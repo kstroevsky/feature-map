@@ -1,0 +1,283 @@
+// Tests for feature-bind. Run: node --test tools/feature-bind/test/bind.test.mjs
+// In a project, the last tests also check the project's own feature map: the one named by
+// FEATURE_MAP_CONFIG, or by .feature-map.json at the project root. Elsewhere they are skipped.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as B from "../bind.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "feature-bind-"));
+
+/** The feature map of the project this copy of the tool lives in, if any. */
+function projectConfig() {
+  if (process.env.FEATURE_MAP_CONFIG) return path.resolve(process.env.FEATURE_MAP_CONFIG);
+  const marker = path.join(here, "../../../.feature-map.json");
+  if (!fs.existsSync(marker)) return null;
+  const f = path.join(path.dirname(marker), JSON.parse(fs.readFileSync(marker, "utf8")).config || "");
+  return fs.existsSync(f) ? f : null;
+}
+const PROJECT = projectConfig();
+const loadProject = () => { const c = JSON.parse(fs.readFileSync(PROJECT, "utf8")); c.__dir = path.dirname(PROJECT); c.__file = PROJECT; return c; };
+
+const BOARD = `<!doctype html><html><head><title>t</title><style>.a{}</style></head><body>
+<nav aria-label="Breadcrumb">Library / Session</nav>
+<h2>Export</h2>
+<div class="opts">
+  <button class="opt" onClick="{{ fmt1.pick }}">Summary <small>one page</small></button>
+  <button class="opt" onClick="{{ fmt2.pick }}">Transcript <small>with timestamps</small></button>
+  <button aria-label="Your private notes" role="switch"></button>
+</div>
+<a href="#cancel">Cancel</a>
+<input placeholder="File name">
+<script>var x = "<button>not real</button>";</script>
+</body></html>`;
+
+test("slug drops the bracketed part and hyphenates", () => {
+  assert.equal(B.slug("Mark a moment (⚑, M)"), "mark-a-moment");
+  assert.equal(B.slug("Face ≠ words card"), "face-words-card");
+});
+
+test("parseHtml nests elements and skips script content", () => {
+  const root = B.parseHtml(BOARD);
+  const tags = [];
+  (function walk(n) { for (const c of n.children) { tags.push(c.tag); walk(c); } })(root);
+  assert.ok(tags.includes("button"));
+  assert.equal(tags.filter((t) => t === "button").length, 3, "the button inside the script string is not an element");
+});
+
+test("tag and untag by text and by attribute", () => {
+  let { out } = B.tagSource(BOARD, { text: "Transcript" }, ["export:2"]);
+  ({ out } = B.tagSource(out, { attr: 'aria-label="Your private notes"', label: "Private notes switch" }, ["export:3", "private-notes"]));
+  const bound = B.boundElements(out);
+  assert.deepEqual(bound.map((b) => b.tokens.map((t) => t.id + ":" + t.step).join(" ")), ["export:2", "export:3 private-notes:null"]);
+  assert.equal(bound[1].label, "Private notes switch");
+  const back = B.untagSource(out, "export");
+  assert.equal(back.count, 2);
+});
+
+test("rules round trip: stripping gives the original back, applying gives the same bindings", () => {
+  let tagged = BOARD;
+  tagged = B.tagSource(tagged, { text: "Transcript" }, ["export:2"]).out;
+  tagged = B.tagSource(tagged, { attr: 'aria-label="Your private notes"', label: "Private notes", do: "click" }, ["export:3"]).out;
+  tagged = B.tagSource(tagged, { text: "Library / Session" }, ["breadcrumbs"]).out;
+  const { stripped, rules } = B.extractHtmlRules(tagged);
+  assert.equal(stripped, BOARD);
+  assert.equal(rules.length, 3);
+  assert.ok(rules.every((r) => r.find.of === 1), "each rule matches one element");
+  const { out, report } = B.applyHtmlRules(stripped, rules);
+  assert.ok(report.every((x) => x.status === "ok"));
+  const key = (s) => B.boundElements(s).map((b) => [b.tag, b.label, b.tokens.map((t) => t.id + ":" + t.step).join(" "), b.do]);
+  assert.deepEqual(key(out), key(tagged));
+});
+
+test("locator prefers unique text, then an attribute, then position", () => {
+  const els = [];
+  (function walk(n) { for (const c of n.children) { els.push(c); walk(c); } })(B.parseHtml(BOARD));
+  const sw = els.find((e) => /role="switch"/.test(e.attrsSrc));
+  const f = B.locatorFor(BOARD, els, sw);
+  assert.equal(f.attr, 'aria-label="Your private notes"');
+  const tr = els.find((e) => e.tag === "button" && /fmt2/.test(e.attrsSrc));
+  assert.equal(B.locatorFor(BOARD, els, tr).text, "Transcript with timestamps");
+});
+
+test("drift: a reworded element is broken, a duplicated one is shifted", () => {
+  const tagged = B.tagSource(BOARD, { text: "Transcript" }, ["export:2"]).out;
+  const { stripped, rules } = B.extractHtmlRules(tagged);
+  const reworded = stripped.replace("with timestamps", "PDF");
+  assert.equal(B.applyHtmlRules(reworded, rules).report[0].status, "broken");
+  const doubled = stripped.replace("<a href", `<button class="opt">Transcript <small>with timestamps</small></button><a href`);
+  assert.equal(B.applyHtmlRules(doubled, rules).report[0].status, "shifted");
+  const unrelated = stripped.replace("<h2>Export</h2>", "<h2>Export</h2><p>New banner</p>");
+  assert.equal(B.applyHtmlRules(unrelated, rules).report[0].status, "ok");
+});
+
+test("script rules insert after a unique anchor and report a missing one", () => {
+  const original = "function row(u){ return `<div class=\"turn\" data-t=\"${u.t}\">` + u.text + `</div>`; }\nconst s=document.createElement('div'); s.className='audit'; host.append(s);";
+  const tagged = original.replace('class="turn"', 'class="turn" data-feature="transcript:2" data-feature-label="A turn"').replace("s.className='audit';", "s.className='audit'; s.setAttribute('data-feature','audit-log');");
+  const { stripped, rules } = B.extractJsRules(tagged);
+  assert.equal(stripped, original);
+  assert.equal(rules.length, 2);
+  const { out, report } = B.applyJsRules(stripped, rules);
+  assert.equal(out, tagged);
+  assert.ok(report.every((x) => x.status === "ok"));
+  assert.equal(B.applyJsRules(original.replace("class=\"turn\"", "class=\"row\""), rules).report[0].status, "broken");
+});
+
+test("inventory, element changes and unbound controls", () => {
+  const inv = B.inventoryOf(BOARD);
+  assert.deepEqual(inv.filter((x) => x.kind === "control").map((x) => x.tag), ["button", "button", "button", "a", "input"]);
+  const next = BOARD.replace("Cancel", "Close").replace("<input", `<button>Print</button><input`);
+  const ch = B.elementChanges(BOARD, next);
+  assert.deepEqual(ch.added.map((x) => x.label).sort(), ["Close", "Print"]);
+  assert.deepEqual(ch.removed.map((x) => x.label), ["Cancel"]);
+  const tagged = B.tagSource(BOARD, { attr: 'class="opts"' }, ["export"]).out;
+  assert.deepEqual(B.unboundOf(tagged).map((x) => x.label), ["Cancel", "File name"], "buttons inside a bound container are covered");
+});
+
+function project() {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, "design"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "design", "Board.html"), BOARD);
+  fs.writeFileSync(path.join(dir, "features.json"), JSON.stringify([{ name: "Export", area: "Share", phase: "1" }, { name: "Breadcrumbs", area: "Nav", phase: "1" }]));
+  fs.writeFileSync(path.join(dir, "page.html"), "<title>t</title><!-- @feature-bind-data --><p>page</p>");
+  const cfg = { features: { file: "features.json" }, rules: "bindings.json", page: "page.html", out: "dist",
+    canvases: [{ id: "c", title: "Canvas", kind: "html", dir: "design", url: "https://example.invalid/c", artifact: { root: "project/" }, boards: [{ file: "Board.html", title: "Board", w: 800, h: 600 }] }] };
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(cfg));
+  const rules = [{ canvas: "c", file: "Board.html", find: { tag: "button", text: "Transcript with timestamps", nth: 1, of: 1 }, feature: "export:1" },
+    { canvas: "c", file: "Board.html", find: { tag: "nav", text: "Library / Session", nth: 1, of: 1 }, feature: "breadcrumbs" }];
+  fs.writeFileSync(path.join(dir, "bindings.json"), JSON.stringify({ rules }));
+  const load = () => { const c = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")); c.__dir = dir; c.__file = path.join(dir, "config.json"); return c; };
+  return { dir, load };
+}
+
+test("build applies rules, writes the page data, and reports drift", () => {
+  const { dir, load } = project();
+  const r = B.build(load());
+  assert.equal(r.problems.length, 0);
+  assert.deepEqual(Object.keys(r.bindings).sort(), ["breadcrumbs", "export"]);
+  const page = fs.readFileSync(path.join(dir, "dist", "index.html"), "utf8");
+  assert.match(page, /window\.FEATURE_BIND = /);
+  const boards = JSON.parse(fs.readFileSync(path.join(dir, "dist", "boards", "c.json"), "utf8"));
+  assert.match(boards.boards[0].html, /data-fb-key="0"/);
+  assert.equal(fs.readFileSync(path.join(dir, "design", "Board.html"), "utf8"), BOARD, "the design file is never changed");
+  fs.writeFileSync(path.join(dir, "design", "Board.html"), BOARD.replace("with timestamps", "PDF"));
+  const r2 = B.build(load());
+  assert.ok(r2.problems.some((p) => p.kind === "broken" && p.id === "export:1"));
+});
+
+test("pull keeps the replaced copy; build shows before/after and element changes", () => {
+  const { dir, load } = project();
+  const next = path.join(dir, "next.html");
+  fs.writeFileSync(next, BOARD.replace("<input", "<button>Print</button><input"));
+  const r = B.pull(load(), "c", "project/Board.html", next);
+  assert.ok(r.changed && r.kept);
+  assert.equal(fs.readFileSync(path.join(dir, "history", "c", "Board.html"), "utf8"), BOARD);
+  assert.equal(B.pull(load(), "c", "project/Board.html", next).changed, false);
+  const b = B.build(load());
+  assert.deepEqual(b.changes[0].added.map((x) => x.label), ["Print"]);
+  const payload = JSON.parse(fs.readFileSync(path.join(dir, "dist", "boards", "c.json"), "utf8"));
+  assert.ok(payload.boards[0].prev, "the previous version travels with the board");
+});
+
+test("pull refuses a file whose hash does not match the listing", () => {
+  const { dir, load } = project();
+  const next = path.join(dir, "next.html");
+  const body = BOARD.replace("<input", "<button>Print</button><input");
+  fs.writeFileSync(next, body);
+  assert.throws(() => B.pull(load(), "c", "project/Board.html", next, "0".repeat(16)), /does not match the listing/);
+  assert.throws(() => B.pull(load(), "c", "project/Board.html", next, "not-a-hash"), /does not match the listing/);
+  assert.equal(fs.readFileSync(path.join(dir, "design", "Board.html"), "utf8"), BOARD, "nothing replaced");
+  assert.ok(B.pull(load(), "c", "project/Board.html", next, require_sha(body)).changed, "a whole hash passes");
+  fs.writeFileSync(path.join(dir, "design", "Board.html"), BOARD);
+  assert.ok(B.pull(load(), "c", "project/Board.html", next, require_sha(body).slice(0, 12).toUpperCase()).changed, "a prefix in any case passes");
+});
+
+test("status finds files to pull, new boards and gone files", () => {
+  const { load } = project();
+  const cfg = load();
+  const sha = (s) => require_sha(s);
+  const live = { c: { version: "v2", files: { "project/Board.html": sha(BOARD).slice(0, 32) } } };
+  let st = B.status(cfg, live)[0];
+  assert.deepEqual(st.pull, []);
+  live.c.files["project/Board.html"] = "0".repeat(32);
+  st = B.status(cfg, live)[0];
+  assert.deepEqual(st.pull, ["project/Board.html"]);
+  delete live.c.files["project/Board.html"];
+  st = B.status(cfg, live)[0];
+  assert.deepEqual(st.gone, ["project/Board.html"]);
+});
+
+import crypto from "node:crypto";
+function require_sha(s) { return crypto.createHash("sha256").update(s).digest("hex"); }
+
+test("this project: every rule finds its element in the current designs", { skip: !PROJECT && "no project feature map here" }, () => {
+  const r = B.check(loadProject());
+  assert.deepEqual(r.drift.filter((d) => d.status !== "ok"), []);
+  assert.ok(r.rules.length > 0, "the project has rules");
+});
+
+test("versions compare, and upgrade replaces only the tool's own files", () => {
+  assert.equal(B.compareVersions("0.3.0", "0.10.0"), -1);
+  assert.equal(B.compareVersions("1.0.0", "1.0"), 0);
+  assert.equal(B.compareVersions("0.3.1", "0.3.0"), 1);
+  const root = tmp();
+  const tool = path.join(root, "tools", "feature-bind");
+  fs.mkdirSync(path.join(tool, "panel"), { recursive: true });
+  fs.writeFileSync(path.join(tool, "bind.mjs"), 'export const VERSION = "0.1.0";\n');
+  fs.writeFileSync(path.join(tool, "panel", "stale.html"), "old");
+  fs.mkdirSync(path.join(root, "feature-map"));
+  fs.writeFileSync(path.join(root, "feature-map", "features.json"), "[1]\n");
+  assert.equal(B.versionAt(tool), "0.1.0");
+  const r = B.vendor(root);
+  assert.deepEqual([r.from, r.to, r.copied], ["0.1.0", B.VERSION, true]);
+  assert.equal(B.versionAt(tool), B.VERSION);
+  assert.ok(fs.existsSync(path.join(tool, "panel", "panel.html")));
+  assert.ok(!fs.existsSync(path.join(tool, "panel", "stale.html")), "files the new version dropped are gone");
+  assert.equal(fs.readFileSync(path.join(root, "feature-map", "features.json"), "utf8"), "[1]\n", "project data untouched");
+});
+
+test("init creates a project and copies the tool in", () => {
+  const root = tmp();
+  const r = B.init("feature-map", { name: "Acme", map: "https://example.invalid/map", canvases: [{ id: "app", url: "https://example.invalid/app" }, { id: "proto", url: "https://example.invalid/p", kind: "html" }], root });
+  for (const f of ["feature-bind.config.json", "features.json", "project.js", "pm-data.js", "reference.html", "bindings.json"]) assert.ok(fs.existsSync(path.join(r.dir, f)), f);
+  const marker = JSON.parse(fs.readFileSync(path.join(root, ".feature-map.json"), "utf8"));
+  assert.equal(marker.config, "feature-map/feature-bind.config.json");
+  assert.ok(fs.existsSync(path.join(root, "tools", "feature-bind", "panel", "panel.html")), "the panel template travels with the tool");
+  assert.equal(r.cfg.canvases[0].runtime, "../tools/feature-bind/runtime/dc-support.js");
+  assert.throws(() => B.init("feature-map", { name: "Acme", root }), /already has/);
+});
+
+test("bind adds a checked rule, merges a second feature, unbind removes it", () => {
+  const { dir, load } = project();
+  const r1 = B.bindRule(load(), "Board.html", { text: "Cancel" }, ["export:3"]);
+  assert.equal(r1.merged, false);
+  assert.deepEqual(r1.rule.find, { tag: "a", text: "Cancel", nth: 1, of: 1 });
+  const r2 = B.bindRule(load(), "Board.html", { text: "Cancel" }, ["breadcrumbs"]);
+  assert.equal(r2.merged, true);
+  assert.equal(r2.rule.feature, "export:3 breadcrumbs");
+  assert.deepEqual(B.check(load()).drift.filter((d) => d.status !== "ok"), []);
+  assert.equal(B.unbindRule(load(), "export").removed, 2);
+  const left = JSON.parse(fs.readFileSync(path.join(dir, "bindings.json"), "utf8")).rules;
+  assert.deepEqual(left.map((r) => r.feature), ["breadcrumbs", "breadcrumbs"]);
+  assert.throws(() => B.bindRule(load(), "Board.html", { text: "Nowhere" }, ["x"]), /not found/);
+});
+
+test("fold moves phases and adds accepted suggestions, keeping the file's format", () => {
+  // The project's own feature list when it is a script file in the column format below, so the round trip is checked on real data.
+  const pc = PROJECT && loadProject();
+  const real = pc && pc.features && /\.js$/.test(pc.features.file || "") && pc.features.global === "FEATURES" && pc.features.columns && pc.features.columns.name === 1 ? path.join(pc.__dir, pc.features.file) : "";
+  const dir = tmp();
+  const src = real && fs.existsSync(real) ? fs.readFileSync(real, "utf8")
+    : '// test\nwindow.FEATURES = [\n  ["A","One","d","1",0,"drawn","",""],\n  ["A","Two","d","1",1,"none","",""],\n\n  ["B","Three","d","2",0,"live","",""]\n];\n';
+  fs.writeFileSync(path.join(dir, "features.js"), src);
+  fs.writeFileSync(path.join(dir, "pm-data.js"), 'window.PM_DATA = { suggestions: [{ id: "add-x", kind: "add", title: "Brand new thing", area: "B", phase: "1", proposal: "Does it." }] };');
+  const cfg = { __dir: dir, features: { file: "features.js", global: "FEATURES", columns: { area: 0, name: 1, desc: 2, phase: 3, inferred: 4, proto: 5, pnote: 6, src: 7 } }, pmData: "pm-data.js" };
+  const first = B.loadFeatures(cfg)[0];
+  const to = first.phase === "1" ? "2" : "1";
+  let r = B.fold(cfg, { pmFeatures: { [first.id]: { phase: to } } }, { write: true });
+  assert.deepEqual(r.changes.map((c) => c.kind), ["phase"]);
+  r = B.fold(cfg, { pmFeatures: { [first.id]: { phase: first.phase } } }, { write: true });
+  if (!first.inferred) assert.equal(fs.readFileSync(path.join(dir, "features.js"), "utf8"), src, "a round trip leaves the file byte-identical");
+  r = B.fold(cfg, { pmSuggestions: { "add-x": { status: "accepted" } } }, { write: true });
+  assert.equal(r.changes[0].kind, "added");
+  assert.ok(B.loadFeatures(cfg).some((f) => f.id === "brand-new-thing" && f.phase === "1" && f.status === "none"));
+  assert.equal(B.fold(cfg, { pmSuggestions: { "add-x": { status: "accepted" } } }, { write: true }).changes.length, 0, "folding twice adds nothing");
+});
+
+test("heal offers the closest element for a lost binding and applies it", () => {
+  const { dir, load } = project();
+  fs.writeFileSync(path.join(dir, "design", "Board.html"), BOARD.replace("with timestamps", "with time codes"));
+  const props = B.healProposals(load());
+  assert.equal(props.length, 1);
+  assert.equal(props[0].feature, "export:1");
+  assert.equal(props[0].find.text, "Transcript with time codes");
+  assert.ok(props[0].score >= 0.5);
+  assert.equal(B.applyHeal(load(), [props[0].key]).applied.length, 1);
+  assert.deepEqual(B.check(load()).drift.filter((d) => d.status !== "ok"), []);
+  fs.writeFileSync(path.join(dir, "design", "Board.html"), BOARD.replace(/<button class="opt" onClick="\{\{ fmt2\.pick \}\}">[\s\S]*?<\/button>/, ""));
+  assert.deepEqual(B.healProposals(load()).filter((x) => x.feature === "export:1"), [], "no guess when nothing similar is left");
+});

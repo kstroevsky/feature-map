@@ -1,0 +1,117 @@
+# feature-bind
+
+Bind elements of a Claude Design canvas to product features, then show each feature on the design itself from a feature-map page: its elements outlined, and a walkthrough that presses the canvas's own buttons.
+
+Project-agnostic: a project supplies only its data (in `feature-map/`); the page is the shared template `panel/panel.html`. Plain Node 18+, no dependencies. `node bind.mjs help` lists every command.
+
+## How a binding looks
+
+One attribute on an element in a board's HTML (`.dc.html` or any HTML board):
+
+```html
+<button data-feature="export:2 private-notes-kept-apart" …>Transcript</button>
+```
+
+- `export:2`: bound to the feature `export` as walkthrough step 2.
+- `private-notes-kept-apart`: bound, without a step (outlined, not played).
+- Optional `data-feature-label="…"` names the element in the list; optional `data-feature-note="…"` replaces the generated caption.
+- Optional `data-feature-do="click|select|none"` sets what a step does. By default a step presses buttons and links (and anything with an `onclick` handler) and only highlights everything else. `select` selects the first words of the element's text and fires `mouseup`, for flows that start from a text selection.
+
+Screens that a script renders are bound in the script, the same way: put `data-feature="…"` (and `data-feature-label`, `-do`) inside the template string, or call `el.setAttribute('data-feature', '…')` followed by `el.setAttribute('data-feature-label', '…')`. One tag in a template covers every element it renders; a step acts on the visible one nearest the middle of the board and scrolls it into view first.
+
+Feature ids come from the feature list: the name, lowercased, with the part in brackets dropped and other characters turned into hyphens. "Mark a moment (⚑, M)" becomes `mark-a-moment`.
+
+Elements that share a feature and a step on one board are highlighted together as one box, so a section without a single wrapper (a heading plus its rows) can still be one step. Do not tag `<sc-if>` or `<sc-for>`: they are template controls and do not render as elements.
+
+## Rules: bindings kept beside the design
+
+In a project that mirrors designs from Claude, the design files stay exactly as the designs have them and the bindings live in `bindings.json` as rules. A rule finds its element by text, an attribute, or both (then its position among equal matches), or, inside a script, by the code right before the spot. The build applies the rules to whatever the files hold now. When the design changes, rules that no longer find their element are reported as `✗ binding lost`, and rules whose match count changed as `! binding may point elsewhere`; the page shows both.
+
+To add a binding: `inventory` lists the elements with a ready locator and `bind` adds a checked rule. (Or `tag` it in the local copy as below, then `extract` turns the tag into a rule and restores the file.) Keeping the copies in step with Claude is described in [SYNC.md](SYNC.md).
+
+## A new project, step by step
+
+1. `node tools/feature-bind/bind.mjs init feature-map --name "Product" --canvas app=<design url> [--canvas proto=<url>,kind=html]` writes `feature-map/` (config, `features.json`, `project.js`, `pm-data.js`, `reference.html`, `bindings.json`) and `.feature-map.json`, and copies this tool in when run from elsewhere. With the feature-map plugin, `/designs init "Product" app=<url>` does this and pulls the designs.
+2. Pull the designs (`/designs`, or SYNC.md by hand). A plain-HTML design lists its boards in the config.
+3. Fill `features.json` (`area, name, desc, phase, status, note, src` per row) and `project.js` (name, map url, summary, rules, phases).
+4. `bind.mjs inventory <config>` lists every button, link, field and heading with a ready locator; `bind.mjs bind <config> <board file> --text "<text>" <feature>:<step>` adds a checked rule.
+5. `bind.mjs build <config>` and publish `dist/index.html` with the files it prints (capabilities: db, user with profile, sample, comments).
+
+The page is the shared template `panel/panel.html`; a project only supplies data. `node --test tools/feature-bind/test/bind.test.mjs` runs the tests.
+
+## Commands
+
+```bash
+B=tools/feature-bind/bind.mjs
+CFG=feature-map/feature-bind.config.json
+
+# Bind: pick the element by a unique piece of its start tag, or by text it directly holds.
+node $B tag design/app/Export.dc.html --attr '{{ fmt1.pick }}' --label "Export format" export:2
+node $B tag design/app/Summary.dc.html --text "Highlights" one-page-summary:1
+#   --up N climbs to a parent, --nth N takes the Nth match, --dry previews without writing.
+
+node $B untag <board> <feature>   # removes one feature from every element in a board
+node $B list  $CFG                # bindings per feature
+node $B check $CFG                # unknown feature ids, gaps in step numbers, coverage
+node $B build $CFG                # writes feature-map/dist/ (page, boards, runtime)
+
+# Rules, without touching the design files:
+node $B inventory $CFG --board Export.dc.html          # elements with a ready locator
+node $B bind $CFG Export.dc.html --text "Cancel" export:3
+node $B unbind $CFG export --board Export.dc.html
+node $B heal $CFG [--accept <key,...>]                # fixes offered for lost bindings
+node $B fold $CFG --pm <export.json> --write          # the PM's phase moves and accepted additions
+
+node $B version                                          # this copy's version
+node <plugin>/tool/bind.mjs upgrade .                    # replace tools/feature-bind with a newer copy
+```
+
+`build` prints the `files` map to publish with the page. Publish `feature-map/dist/index.html` with those files to the feature-map artifact.
+
+## Config
+
+`feature-map/feature-bind.config.json` lists the feature file and the designs. A Claude Design canvas reads its boards from `canvas.json`; a plain HTML design lists its boards and can name localStorage keys to clear before each run, so walkthroughs start from the same state:
+
+```json
+{ "id": "prototype", "title": "Prototype", "kind": "html", "dir": "../design/boards",
+  "boards": [{ "file": "Prototype.html", "title": "P1 · Prototype", "w": 1440, "h": 900 }],
+  "clearStorage": ["proto-ui"] }
+```
+
+## Project settings
+
+`project.js` sets `window.PROJECT`, which the panel reads:
+
+| Key | What it does |
+|---|---|
+| `name`, `logo` | The title and the top bar. |
+| `url` | The map's own link, for links back to a feature. |
+| `storeKey` | The localStorage key for each viewer's view settings. |
+| `summary`, `rules` | What the product is and the rules every feature follows. Shown in the panel and sent with every question to Claude. |
+| `askRules` | One more sentence added to every question to Claude (for example a rule the answer must keep). |
+| `suggestionsNote` | A sentence under the Suggestions heading. |
+| `phases`, `statuses` | The roadmap's phases (`{k, t, s}`, `-` for not phased) and the design statuses. |
+| `presets` | The quick questions in a feature's Workspace. |
+| `boardsIntro` | The text above the Boards view. |
+| `clickablePattern`, `sourceAliases`, `sourcePatterns` | How the feature list's notes and sources are read. |
+
+`pm-data.js` sets `window.PM_DATA`: `links`, `screens`, `boards`, `docs`, `suggestions`, `decisions`, `conflicts` and `flows`. `reference.html` is the Reference view, as is. `init` writes all three with empty values.
+
+## What the build does
+
+- Inlines `viewer.js`, `viewer.css`, the feature list and the bindings index into the page (`<!-- @inline path -->` and `<!-- @feature-bind-data -->` markers).
+- Writes `boards/<canvas>.json` with each board's HTML, adding `data-fb-key` to bound elements (and to bindings inside scripts) so the viewer finds them at runtime. For plain HTML designs it inlines the local stylesheets and scripts, so the board is self-contained. The source boards are not changed.
+- Copies the Claude Design runtime (`support.js`) as `dc-runtime.js`.
+
+## How the viewer works
+
+`FeatureBind.open(id)` (or the URL `#design-<id>`) opens a full-window view. `FeatureBind.sequence(ids)` tells it which features the host page lists now, in order; the view then shows previous and next feature buttons (keys `[` and `]`). Closing the view puts back the host page's own hash (a view or a selected feature) without firing `hashchange`. `FeatureBind.isOpen()` lets the host ignore its own shortcuts while the view is open.
+
+`FeatureBind.register(id, meta, records)` adds a walkthrough the host page composes itself, such as a user flow stitched from several features' walkthroughs. `records` are copies of binding records (same canvas, board and order) with a new `step`, and optionally a `prefix` that goes before each caption ("Step 5 · Fix what was misheard"). The panel builds its user flows this way from `pm-data.js`, so a flow needs no extra tags in the boards. Each board renders in a same-origin `srcdoc` frame with the runtime inlined, so the viewer can measure bound elements and click them. Links between boards switch boards instead of navigating. Steps run in order; a step with exactly one button or link is pressed after a short pause.
+
+## Limits
+
+- With rules, the designs in Claude never carry the bindings, and they don't need to: each sync re-applies them. Without rules (plain tags), bindings live only in the local copy.
+- Nothing tells Claude that a design changed. With the feature-map plugin, the mod checks when a Claude Code session starts in the project and every few minutes while it runs; design edits made while no session runs are caught up at the next start (see SYNC.md).
+- The runtime loads React from unpkg and builds each board's logic with `new Function`. This works in Claude artifacts today; if a host forbids either, the view shows a message and the bound-element list still works.
+- Plain HTML boards must load their scripts and styles by relative path (they are inlined at build time); images referenced by relative path are not copied yet.

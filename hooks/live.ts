@@ -1,0 +1,58 @@
+// Reading the tools' answers. Each reader takes the typed record first (`result`), which is the
+// tool's own structured output, and falls back to the text the model would read only when no
+// record came back. Anything it cannot read for certain is an error, never an empty answer: an
+// empty or garbled listing must not look like "every file changed" or "every file is gone".
+
+export type Listing = { version: string; files: Record<string, string>; via: 'record' | 'text' }
+
+export class FormatError extends Error {
+  constructor(message: string) { super(message); this.name = 'FormatError' }
+}
+
+const HEX = /^[0-9a-f]{8,64}$/
+
+/** A design's files and hashes from `Artifact list scope:files`, limited to `root`. */
+export function listingFrom(r: any, root: string): Listing {
+  const rec = r && r.result && r.result.file_list
+  if (rec && Array.isArray(rec.files)) {
+    const files: Record<string, string> = {}
+    for (const f of rec.files) {
+      const p = String((f && f.path) || ''), h = String((f && f.sha256) || '').toLowerCase()
+      if (!p.startsWith(root)) continue
+      if (!HEX.test(h)) throw new FormatError(`the listing gave "${p}" a hash that is not hex sha256`)
+      files[p] = h
+    }
+    if (!Object.keys(files).length) throw new FormatError(`the listing has no files under "${root || '/'}"`)
+    return { version: String(rec.ver || ''), files, via: 'record' }
+  }
+  const text = String((r && r.text) || '')
+  const version = (/\(version ([^)\s]+)\)/.exec(text) || [])[1] || ''
+  const files: Record<string, string> = {}
+  const re = /^- "([^"]+)"\s+\S+\s+\d+ bytes\s+sha256 ([0-9a-fA-F]+)/gm
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) { const p = m[1] || '', h = (m[2] || '').toLowerCase(); if (p.startsWith(root) && HEX.test(h)) files[p] = h }
+  if (!Object.keys(files).length) throw new FormatError('the listing came back in a shape this mod does not read (no typed record, no file lines)')
+  return { version, files, via: 'text' }
+}
+
+/** Where `Artifact read` saved a file, and the hash it reported, from the typed record when there is one. */
+export function savedFrom(r: any, fallback: string): { path: string; sha: string } {
+  const rec = r && r.result && r.result.file_read
+  if (rec && rec.saved_to) return { path: String(rec.saved_to), sha: String(rec.sha256 || '').toLowerCase() }
+  return { path: fallback, sha: '' }
+}
+
+/** The documents of `ArtifactData list`, as id → data. */
+export function docsFrom(r: any): Record<string, any> {
+  const out: Record<string, any> = {}
+  const rec = r && r.result && r.result.db_read
+  if (rec && Array.isArray(rec.docs)) {
+    for (const d of rec.docs) if (d && d.id) out[d.id] = d.data
+    return out
+  }
+  for (const line of String((r && r.text) || '').split('\n')) {
+    if (!line.startsWith('{"id":')) continue
+    try { const d = JSON.parse(line); out[d.id] = d.data } catch { /* not a document line */ }
+  }
+  return out
+}

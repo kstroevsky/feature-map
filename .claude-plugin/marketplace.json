@@ -1,0 +1,13 @@
+{
+  "name": "feature-map",
+  "owner": {
+    "name": "kstroevsky"
+  },
+  "description": "The feature-map plugin: a product manager control panel bound to Claude Design canvases.",
+  "plugins": [
+    {
+      "name": "feature-map",
+      "source": "./"
+    }
+  ]
+}

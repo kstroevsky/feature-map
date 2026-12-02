@@ -1,0 +1,1297 @@
+#!/usr/bin/env node
+// feature-bind: bind design elements to product features, check the bindings,
+// and build a feature-map page that shows each feature on the design itself.
+// Plain Node (18+), no dependencies. Run `node bind.mjs help` for usage.
+
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import crypto from "node:crypto";
+
+/** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
+export const VERSION = "0.3.0";
+
+const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+const RAW = new Set(["script", "style", "textarea", "title"]);
+const ATTR_RE = /([^\s=\/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+)))?/g;
+const TAG_RE = /<!--[\s\S]*?-->|<\/([a-zA-Z][\w:-]*)\s*>|<([a-zA-Z][\w:-]*)((?:\s+[^\s=\/>"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?)*)\s*(\/?)>/g;
+
+// ---------- ids ----------
+
+/** Feature id from its name: parentheses dropped, lowercase, hyphens. "Mark a moment (⚑, M)" -> "mark-a-moment". */
+export function slug(name) {
+  return String(name).replace(/\s*\([^)]*\)/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+/** "export:2 audit-log" -> [{ id: "export", step: 2 }, { id: "audit-log", step: null }] */
+export function parseTokens(value) {
+  return String(value || "").split(/\s+/).filter(Boolean).map((t) => {
+    const [id, step] = t.split(":");
+    return { id, step: step && /^\d+$/.test(step) ? Number(step) : null };
+  });
+}
+
+// ---------- a forgiving HTML scanner (enough for design files; not a full parser) ----------
+
+export function parseAttrs(src) {
+  const out = {};
+  if (!src) return out;
+  ATTR_RE.lastIndex = 0;
+  let m;
+  while ((m = ATTR_RE.exec(src))) out[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? "";
+  return out;
+}
+
+export function parseHtml(src) {
+  const root = { tag: "#root", start: 0, openEnd: 0, closeStart: src.length, end: src.length, children: [], parent: null, attrsSrc: "" };
+  const stack = [root];
+  const lower = src.toLowerCase();
+  TAG_RE.lastIndex = 0;
+  let m;
+  while ((m = TAG_RE.exec(src))) {
+    if (m[0].startsWith("<!--")) continue;
+    if (m[1]) {
+      const name = m[1].toLowerCase();
+      for (let i = stack.length - 1; i > 0; i--) {
+        if (stack[i].tag !== name) continue;
+        while (stack.length > i + 1) { const inner = stack.pop(); inner.closeStart = inner.end = m.index; }
+        const el = stack.pop(); el.closeStart = m.index; el.end = TAG_RE.lastIndex;
+        break;
+      }
+      continue;
+    }
+    const name = m[2].toLowerCase();
+    const parent = stack[stack.length - 1];
+    const el = { tag: name, start: m.index, openEnd: TAG_RE.lastIndex, attrsSrc: m[3] || "", children: [], parent };
+    parent.children.push(el);
+    if (m[4] || VOID.has(name)) { el.closeStart = el.end = el.openEnd; continue; }
+    if (RAW.has(name)) {
+      const close = lower.indexOf("</" + name, el.openEnd);
+      el.closeStart = close < 0 ? src.length : close;
+      el.end = close < 0 ? src.length : src.indexOf(">", close) + 1;
+      TAG_RE.lastIndex = el.end;
+      continue;
+    }
+    stack.push(el);
+  }
+  while (stack.length > 1) { const el = stack.pop(); el.closeStart = el.end = src.length; }
+  return root;
+}
+
+function walk(node, fn) { for (const c of node.children) { fn(c); walk(c, fn); } }
+
+function decode(s) {
+  return s.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d));
+}
+
+export function textOf(src, el) {
+  if (RAW.has(el.tag) && el.tag !== "textarea") return "";
+  let inner = src.slice(el.openEnd, el.closeStart);
+  inner = inner.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(/<[^>]*>/g, " ");
+  return decode(inner).replace(/\{\{[^}]*\}\}/g, "…").replace(/\s+/g, " ").trim();
+}
+
+export function labelOf(src, el) {
+  const a = parseAttrs(el.attrsSrc);
+  const raw = a["data-feature-label"] || a["aria-label"] || textOf(src, el) || a.placeholder || a.title || "<" + el.tag + ">";
+  const t = raw.replace(/\{\{[^}]*\}\}/g, "…").replace(/\s+/g, " ").trim();
+  return t.length > 72 ? t.slice(0, 71).trimEnd() + "…" : t;
+}
+
+function innermostAt(root, i) {
+  let node = root;
+  for (;;) {
+    const next = node.children.find((c) => c.openEnd <= i && i < c.closeStart);
+    if (!next) return node;
+    node = next;
+  }
+}
+
+function bodyStart(src) {
+  const i = src.search(/<x-dc[\s>]/i);
+  if (i >= 0) return i;
+  const b = src.search(/<body[\s>]/i);
+  return b >= 0 ? b : 0;
+}
+
+/** Elements in a file that carry data-feature, in document order. */
+export function boundElements(src) {
+  const root = parseHtml(src);
+  const out = [];
+  walk(root, (el) => {
+    const a = parseAttrs(el.attrsSrc);
+    if (!("data-feature" in a)) return;
+    out.push({ el, tokens: parseTokens(a["data-feature"]), label: labelOf(src, el), note: a["data-feature-note"] || "", do: a["data-feature-do"] || "", tag: el.tag });
+  });
+  return out;
+}
+
+// ---------- bindings inside scripts (for screens a script renders) ----------
+
+const JS_ATTR_RE = /data-feature="([^"$`<>]*)"/g;
+const JS_SET_RE = /([\w$.]+)\.setAttribute\(\s*(['"])data-feature\2\s*,\s*(['"])([^'"]*)\3\s*\)/g;
+
+/**
+ * Bindings a script writes into the DOM: `data-feature="…"` inside a template string, or
+ * `el.setAttribute('data-feature', '…')`. Put data-feature-label (and -do, -note) right after it.
+ */
+export function scriptBindings(src) {
+  const out = [];
+  const near = (from, name) => {
+    const tail = src.slice(from, from + 400);
+    const stop = tail.search(/data-feature=|setAttribute\(\s*['"]data-feature['"]/);
+    const scope = stop > 0 ? tail.slice(0, stop) : tail;
+    const m = scope.match(new RegExp("data-feature-" + name + "=\"([^\"]*)\"")) || scope.match(new RegExp("setAttribute\\(\\s*['\"]data-feature-" + name + "['\"]\\s*,\\s*['\"]([^'\"]*)['\"]"));
+    return m ? m[1] : "";
+  };
+  let m;
+  JS_ATTR_RE.lastIndex = 0;
+  while ((m = JS_ATTR_RE.exec(src))) {
+    const lt = src.lastIndexOf("<", m.index);
+    const tag = (lt >= 0 && /^<([a-zA-Z][\w-]*)/.exec(src.slice(lt, lt + 40))?.[1]) || "element";
+    const end = m.index + m[0].length;
+    out.push({ pos: end, kind: "attr", tokens: parseTokens(m[1]), tag: tag.toLowerCase(), label: near(end, "label") || "<" + tag.toLowerCase() + ">", note: near(end, "note"), do: near(end, "do") });
+  }
+  JS_SET_RE.lastIndex = 0;
+  while ((m = JS_SET_RE.exec(src))) {
+    const end = m.index + m[0].length;
+    out.push({ pos: end, kind: "set", target: m[1], tokens: parseTokens(m[4]), tag: "element", label: near(end, "label") || "<element>", note: near(end, "note"), do: near(end, "do") });
+  }
+  return out.sort((a, b) => a.pos - b.pos);
+}
+
+/** Copy of a script with data-fb-key added next to each binding, numbered from `first`. */
+export function scriptWithKeys(src, list, first) {
+  let out = src;
+  list.map((b, i) => ({ b, key: first + i })).reverse().forEach(({ b, key }) => {
+    const add = b.kind === "attr" ? ' data-fb-key="' + key + '"' : "," + b.target + ".setAttribute('data-fb-key','" + key + "')";
+    out = out.slice(0, b.pos) + add + out.slice(b.pos);
+  });
+  return out;
+}
+
+const isLocalRef = (u) => !!u && !/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(u) && !/^(data|blob|javascript):/i.test(u) && !u.startsWith("#");
+
+/** Local stylesheets and scripts a plain HTML board loads, in document order. */
+function localAssets(src, dir) {
+  const out = [];
+  walk(parseHtml(src), (el) => {
+    const a = parseAttrs(el.attrsSrc);
+    if (el.tag === "link" && /\bstylesheet\b/i.test(a.rel || "") && isLocalRef(a.href)) out.push({ el, kind: "css", path: path.resolve(dir, decodeURI(a.href)) });
+    if (el.tag === "script" && isLocalRef(a.src)) out.push({ el, kind: "js", path: path.resolve(dir, decodeURI(a.src)) });
+  });
+  return out;
+}
+
+/**
+ * Everything bound on one board, and (with build) the self-contained HTML the viewer renders:
+ * data-fb-key on each binding, and for plain HTML boards the local CSS and JS inlined.
+ */
+export function collectBoard(canvas, board, { build = false, ctx = null, src: override = null } = {}) {
+  const src = override != null ? override : boundSource(canvas, board.path, ctx);
+  const records = boundElements(src).map((x) => ({ tokens: x.tokens, label: x.label, note: x.note, do: x.do, tag: x.tag }));
+  const scripts = [];
+  if (canvas.kind === "html") {
+    for (const asset of localAssets(src, path.dirname(board.path))) {
+      if (asset.kind !== "js" || !fs.existsSync(asset.path)) continue;
+      const js = boundSource(canvas, asset.path, ctx);
+      const list = scriptBindings(js);
+      scripts.push({ path: asset.path, js, list, first: records.length });
+      list.forEach((b) => records.push({ tokens: b.tokens, label: b.label, note: b.note, do: b.do, tag: b.tag }));
+    }
+  }
+  if (!build) return { records };
+  let html = withKeys(src);
+  if (canvas.kind === "html") {
+    const assets = localAssets(html, path.dirname(board.path));
+    for (const asset of assets.reverse()) {
+      if (!fs.existsSync(asset.path)) throw new Error(`${board.file}: missing ${path.relative(process.cwd(), asset.path)}`);
+      let body;
+      if (asset.kind === "css") body = "<style>\n" + fs.readFileSync(asset.path, "utf8") + "\n</style>";
+      else {
+        const s = scripts.find((x) => x.path === asset.path);
+        const js = s ? scriptWithKeys(s.js, s.list, s.first) : fs.readFileSync(asset.path, "utf8");
+        body = "<script>\n" + js.replace(/<\/script/gi, "<\\/script") + "\n</script>";
+      }
+      html = html.slice(0, asset.el.start) + body + html.slice(asset.el.end);
+    }
+  }
+  return { records, html };
+}
+
+// ---------- tagging ----------
+
+function setAttr(startTag, name, value) {
+  const esc = String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  const re = new RegExp("\\s" + name + "\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)");
+  if (re.test(startTag)) return value === null ? startTag.replace(re, "") : startTag.replace(re, " " + name + '="' + esc + '"');
+  if (value === null) return startTag;
+  return startTag.replace(/^<([a-zA-Z][\w:-]*)/, "<$1 " + name + '="' + esc + '"');
+}
+
+function findTarget(src, opts) {
+  const root = parseHtml(src);
+  const from = bodyStart(src);
+  const nth = Math.max(1, Number(opts.nth || 1));
+  let el = null;
+  if (opts.attr) {
+    const hits = [];
+    walk(root, (e) => { if (e.start >= from && src.slice(e.start, e.openEnd).includes(opts.attr)) hits.push(e); });
+    el = hits[nth - 1] || null;
+    if (!el) throw new Error(`no start tag contains ${JSON.stringify(opts.attr)} (found ${hits.length}, wanted #${nth})`);
+  } else if (opts.text) {
+    let i = from, seen = 0;
+    for (;;) {
+      i = src.indexOf(opts.text, i);
+      if (i < 0) throw new Error(`text ${JSON.stringify(opts.text)} not found (wanted #${nth})`);
+      const e = innermostAt(root, i);
+      // skip hits inside a start tag (the element's own or a child's), a script or a style
+      const inTag = (e.tag !== "#root" && i < e.openEnd) || e.children.some((c) => c.start <= i && i < c.openEnd);
+      if (!inTag && !(RAW.has(e.tag) && e.tag !== "textarea") && ++seen === nth) { el = e; break; }
+      i += opts.text.length;
+    }
+  } else throw new Error("give --attr or --text to pick the element");
+  for (let k = 0; k < Number(opts.up || 0); k++) { if (!el.parent || el.parent.tag === "#root") break; el = el.parent; }
+  if (el.tag === "#root") throw new Error("matched outside any element");
+  return el;
+}
+
+export function tagSource(src, opts, tokens) {
+  const el = findTarget(src, opts);
+  const a = parseAttrs(el.attrsSrc);
+  let list = parseTokens(a["data-feature"]);
+  for (const t of parseTokens(tokens.join(" "))) { list = list.filter((x) => x.id !== t.id); list.push(t); }
+  let tag = src.slice(el.start, el.openEnd);
+  tag = setAttr(tag, "data-feature", list.map((t) => t.id + (t.step != null ? ":" + t.step : "")).join(" "));
+  if (opts.label) tag = setAttr(tag, "data-feature-label", opts.label);
+  if (opts.note) tag = setAttr(tag, "data-feature-note", opts.note);
+  if (opts.do) tag = setAttr(tag, "data-feature-do", opts.do);
+  const out = src.slice(0, el.start) + tag + src.slice(el.openEnd);
+  return { out, el, label: labelOf(out, parseFirstAt(out, el.start)) };
+}
+
+function parseFirstAt(src, start) {
+  let found = null;
+  walk(parseHtml(src), (e) => { if (!found && e.start === start) found = e; });
+  return found;
+}
+
+export function untagSource(src, featureId) {
+  const hits = boundElements(src).filter((b) => b.tokens.some((t) => t.id === featureId));
+  let out = src;
+  for (const b of hits.reverse()) {
+    const rest = b.tokens.filter((t) => t.id !== featureId).map((t) => t.id + (t.step != null ? ":" + t.step : "")).join(" ");
+    let tag = out.slice(b.el.start, b.el.openEnd);
+    tag = setAttr(tag, "data-feature", rest || null);
+    if (!rest) { tag = setAttr(tag, "data-feature-label", null); tag = setAttr(tag, "data-feature-note", null); }
+    out = out.slice(0, b.el.start) + tag + out.slice(b.el.openEnd);
+  }
+  return { out, count: hits.length };
+}
+
+// ---------- binding rules: bindings kept beside the design files, not inside them ----------
+//
+// A rule finds one element again in whatever the design currently holds, and binds it:
+//   HTML: { canvas, file, find: { tag, text | textStarts, attr?, nth, of }, feature: "export:2", label?, note?, do? }
+//   script: { canvas, file, after: "<code right before the spot>", insert: " data-feature=\"…\"" }
+// `of` is how many elements matched when the rule was made; a different count later means the
+// design changed around it ("shifted"), and no match means the binding is lost ("broken").
+
+const BIND_ATTRS = ["data-feature", "data-feature-label", "data-feature-note", "data-feature-do"];
+const JS_BIND_RE = / ?data-feature(?:-[a-z]+)?="[^"]*"| ?[\w$.]+\.setAttribute\((['"])data-feature(?:-[a-z]+)?\1\s*,\s*(['"])[^'"]*\2\);?/g;
+
+/** A board without binding attributes: exactly what the design contains. */
+export function stripHtml(src) {
+  const els = [];
+  walk(parseHtml(src), (e) => { if (/\sdata-feature/i.test(e.attrsSrc)) els.push(e); });
+  let out = src;
+  for (const e of els.reverse()) {
+    let tag = out.slice(e.start, e.openEnd);
+    for (const a of BIND_ATTRS) tag = setAttr(tag, a, null);
+    out = out.slice(0, e.start) + tag + out.slice(e.openEnd);
+  }
+  return out;
+}
+export function stripJs(src) { return src.replace(JS_BIND_RE, ""); }
+
+function elementsFrom(src) {
+  const from = bodyStart(src), els = [];
+  walk(parseHtml(src), (e) => { if (e.start >= from) els.push(e); });
+  return els;
+}
+function findMatches(src, els, f) {
+  return els.filter((x) => x.tag === f.tag
+    && (f.text == null || textOf(src, x) === f.text)
+    && (f.textStarts == null || textOf(src, x).startsWith(f.textStarts))
+    && (f.attr == null || src.slice(x.start, x.openEnd).includes(f.attr)));
+}
+
+const STRONG_ATTRS = ["id", "data-screen-label", "data-testid", "aria-label", "name"];
+/**
+ * The steadiest way to find `e` again. In order: a naming attribute (id, data-screen-label, aria-label, name),
+ * its own short text, another attribute, the start of a long text, text and attribute together, an inline style
+ * (it moves with layout), and last its position among elements of the same tag.
+ */
+export function locatorFor(src, els, e) {
+  const text = textOf(src, e);
+  const a = parseAttrs(e.attrsSrc);
+  const attrOf = (k) => ({ attr: k + '="' + a[k] + '"' });
+  const usable = Object.keys(a).filter((k) => a[k] && a[k].length <= 160 && !BIND_ATTRS.includes(k) && k !== "data-fb-key");
+  const strong = STRONG_ATTRS.filter((k) => usable.includes(k)).map(attrOf);
+  const weak = usable.filter((k) => !STRONG_ATTRS.includes(k) && k !== "style").map(attrOf);
+  const style = usable.includes("style") ? [attrOf("style")] : [];
+  const exact = text && text.length <= 90 ? [{ text }] : [];
+  const starts = text && text.length > 90 ? [{ textStarts: text.slice(0, 60) }] : [];
+  const byText = exact[0] || starts[0];
+  const tries = [...strong, ...exact, ...weak, ...starts, ...(byText ? weak.map((x) => ({ ...byText, ...x })) : []), ...style];
+  let best = null;
+  for (const t of tries) {
+    const f = { tag: e.tag, ...t }, hits = findMatches(src, els, f), i = hits.indexOf(e);
+    if (i < 0) continue;
+    if (!best || hits.length < best.of) best = { ...f, nth: i + 1, of: hits.length };
+    if (hits.length === 1) break;
+  }
+  if (!best) { const same = els.filter((x) => x.tag === e.tag); best = { tag: e.tag, nth: same.indexOf(e) + 1, of: same.length }; }
+  return best;
+}
+
+/** Rules for every bound element in a tagged board, and the board without its tags. */
+export function extractHtmlRules(tagged) {
+  const stripped = stripHtml(tagged);
+  const elsT = [], elsS = [];
+  walk(parseHtml(tagged), (e) => elsT.push(e));
+  walk(parseHtml(stripped), (e) => elsS.push(e));
+  if (elsT.length !== elsS.length) throw new Error("the element count changed when the tags were removed");
+  const from = bodyStart(stripped), cand = elsS.filter((e) => e.start >= from), rules = [];
+  elsT.forEach((e, k) => {
+    const a = parseAttrs(e.attrsSrc);
+    if (!("data-feature" in a)) return;
+    const r = { find: locatorFor(stripped, cand, elsS[k]), feature: a["data-feature"] };
+    if (a["data-feature-label"]) r.label = decode(a["data-feature-label"]);
+    if (a["data-feature-note"]) r.note = decode(a["data-feature-note"]);
+    if (a["data-feature-do"]) r.do = a["data-feature-do"];
+    rules.push(r);
+  });
+  return { stripped, rules };
+}
+
+function anchorFor(src, pos) {
+  for (let k = 16; k <= 480; k += 8) {
+    const a = src.slice(Math.max(0, pos - k), pos);
+    if (src.indexOf(a) === src.lastIndexOf(a)) return a;
+  }
+  return src.slice(Math.max(0, pos - 480), pos);
+}
+/** Rules for the bindings a script writes, and the script without them. */
+export function extractJsRules(tagged) {
+  const stripped = stripJs(tagged), groups = [];
+  let shift = 0, m;
+  JS_BIND_RE.lastIndex = 0;
+  while ((m = JS_BIND_RE.exec(tagged))) {
+    const pos = m.index - shift;
+    shift += m[0].length;
+    const last = groups[groups.length - 1];
+    if (last && last.pos === pos) last.text += m[0]; else groups.push({ pos, text: m[0] });
+  }
+  return { stripped, rules: groups.map((g) => ({ after: anchorFor(stripped, g.pos), insert: g.text })) };
+}
+
+/** Applies a board's rules to the design as it is now. Returns the bound copy and a report per rule. */
+export function applyHtmlRules(src, rules) {
+  const els = elementsFrom(src), report = [], sets = new Map();
+  for (const r of rules) {
+    const hits = findMatches(src, els, r.find), el = hits[(r.find.nth || 1) - 1];
+    report.push({ rule: r, status: !el ? "broken" : hits.length !== (r.find.of || 1) ? "shifted" : "ok", found: hits.length });
+    if (!el) continue;
+    const cur = sets.get(el) || { el, tokens: [] };
+    cur.tokens.push(r.feature);
+    for (const k of ["label", "note", "do"]) if (r[k]) cur[k] = r[k];
+    sets.set(el, cur);
+  }
+  let out = src;
+  for (const x of [...sets.values()].sort((a, b) => b.el.start - a.el.start)) {
+    let tag = out.slice(x.el.start, x.el.openEnd);
+    tag = setAttr(tag, "data-feature", x.tokens.join(" "));
+    if (x.label) tag = setAttr(tag, "data-feature-label", x.label);
+    if (x.note) tag = setAttr(tag, "data-feature-note", x.note);
+    if (x.do) tag = setAttr(tag, "data-feature-do", x.do);
+    out = out.slice(0, x.el.start) + tag + out.slice(x.el.openEnd);
+  }
+  return { out, report };
+}
+export function applyJsRules(src, rules) {
+  const report = [], ins = [];
+  for (const r of rules) {
+    const i = src.indexOf(r.after), j = i < 0 ? -1 : src.lastIndexOf(r.after);
+    report.push({ rule: r, status: i < 0 ? "broken" : i !== j ? "shifted" : "ok", found: i < 0 ? 0 : i === j ? 1 : 2 });
+    if (i >= 0) ins.push({ pos: i + r.after.length, text: r.insert });
+  }
+  let out = src;
+  for (const x of ins.sort((a, b) => b.pos - a.pos)) out = out.slice(0, x.pos) + x.text + out.slice(x.pos);
+  return { out, report };
+}
+
+/** A design file as the viewer should see it: the file on disk with its rules applied. */
+function boundSource(canvas, absPath, ctx) {
+  const src = fs.readFileSync(absPath, "utf8");
+  if (!ctx || !ctx.rules || !ctx.rules.length) return src;
+  const file = path.relative(canvas.dir, absPath).split(path.sep).join("/");
+  const rules = ctx.rules.filter((r) => r.canvas === canvas.id && r.file === file);
+  if (!rules.length) return src;
+  const res = /\.js$/i.test(absPath) ? applyJsRules(src, rules) : applyHtmlRules(src, rules);
+  if (ctx.report) res.report.forEach((x) => ctx.report.push({ canvas: canvas.id, file, status: x.status, found: x.found, feature: x.rule.feature || ((x.rule.insert || "").match(/data-feature['"]?\s*[=,]\s*['"]([^'"]*)/) || [])[1] || "", label: x.rule.label || ((x.rule.insert || "").match(/data-feature-label['"]?\s*[=,]\s*['"]([^'"]*)/) || [])[1] || (x.rule.find && (x.rule.find.text || x.rule.find.textStarts)) || "" }));
+  return res.out;
+}
+
+function loadRules(cfg) {
+  if (!cfg.rules) return null;
+  const f = rel(cfg, cfg.rules);
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")).rules || [] : [];
+}
+
+/** Turns the tags in a design's files into rules, and leaves the files exactly as the design had them. */
+export function extract(cfg, { write = false } = {}) {
+  const out = [], files = [];
+  for (const c of (cfg.canvases || []).map((x) => loadCanvas(cfg, x))) {
+    const seen = new Set();
+    const take = (absPath) => {
+      if (seen.has(absPath) || !fs.existsSync(absPath)) return;
+      seen.add(absPath);
+      const tagged = fs.readFileSync(absPath, "utf8");
+      if (!/data-feature/.test(tagged)) return;
+      const file = path.relative(c.dir, absPath).split(path.sep).join("/");
+      const res = /\.js$/i.test(absPath) ? extractJsRules(tagged) : extractHtmlRules(tagged);
+      res.rules.forEach((r) => out.push({ canvas: c.id, file, ...r }));
+      files.push({ path: absPath, stripped: res.stripped, rules: res.rules.length });
+    };
+    for (const b of c.boards) {
+      take(b.path);
+      if (c.kind === "html") for (const a of localAssets(fs.readFileSync(b.path, "utf8"), path.dirname(b.path))) if (a.kind === "js") take(a.path);
+    }
+  }
+  if (write) for (const f of files) fs.writeFileSync(f.path, f.stripped);
+  return { rules: out, files };
+}
+
+// ---------- project config ----------
+
+function loadConfig(file) {
+  const full = path.resolve(file);
+  const cfg = JSON.parse(fs.readFileSync(full, "utf8"));
+  cfg.__dir = path.dirname(full);
+  cfg.__file = full;
+  return cfg;
+}
+const rel = (cfg, p) => path.resolve(cfg.__dir, p);
+/** Runs a small settings script ("window.NAME = …") and returns window[NAME]. */
+function readWindow(file, name) {
+  const ctx = { window: {} };
+  vm.runInNewContext(fs.readFileSync(file, "utf8"), ctx, { filename: file });
+  return ctx.window[name];
+}
+
+export function loadFeatures(cfg) {
+  const file = rel(cfg, cfg.features.file);
+  const src = fs.readFileSync(file, "utf8");
+  let rows;
+  if (file.endsWith(".json")) rows = JSON.parse(src);
+  else {
+    const ctx = { window: {} };
+    vm.runInNewContext(src, ctx, { filename: file });
+    rows = ctx.window[cfg.features.global || "FEATURES"];
+  }
+  if (!Array.isArray(rows)) throw new Error(`${file} did not define an array`);
+  const col = cfg.features.columns || {};
+  const list = rows.map((r, i) => {
+    // Array rows read their fields through config columns; object rows by name (with common alternatives).
+    const pick = (k, alts, d) => {
+      if (Array.isArray(r)) return col[k] != null && r[col[k]] != null ? r[col[k]] : d;
+      for (const a of [k, ...alts]) if (r[a] != null) return r[a];
+      return d;
+    };
+    const name = pick("name", ["title"], "");
+    return { i, id: (Array.isArray(r) ? null : r.id) || slug(name), name, area: pick("area", [], ""), phase: String(pick("phase", [], "-")),
+      desc: pick("desc", ["description"], ""), inferred: !!pick("inferred", [], 0), status: pick("proto", ["status"], "none"),
+      note: pick("pnote", ["note"], ""), src: pick("src", ["source", "sources"], "") };
+  });
+  const seen = new Map();
+  for (const f of list) {
+    if (!f.id) throw new Error(`feature #${f.i} has no name`);
+    if (seen.has(f.id)) throw new Error(`two features share the id "${f.id}": "${seen.get(f.id)}" and "${f.name}". Rename one.`);
+    seen.set(f.id, f.name);
+  }
+  return list;
+}
+
+export function loadCanvas(cfg, c) {
+  const dir = rel(cfg, c.dir);
+  let boards;
+  const cj = path.join(dir, c.canvas || "canvas.json");
+  const explicit = Array.isArray(c.boards) && c.boards.length && typeof c.boards[0] === "object";
+  if (explicit) {
+    boards = c.boards.map((b) => ({ file: b.file, title: b.title || b.file, w: b.w || 1440, h: b.h || 900 }));
+  } else if (fs.existsSync(cj)) {
+    const j = JSON.parse(fs.readFileSync(cj, "utf8"));
+    const order = j.order || Object.keys(j.boards || {});
+    boards = order.map((f) => ({ file: f, title: (j.boards[f] && j.boards[f].title) || f, w: j.boards[f]?.w || 1440, h: j.boards[f]?.h || 900 }));
+  } else {
+    boards = fs.readdirSync(dir).filter((f) => /\.html$/.test(f)).sort().map((f) => ({ file: f, title: f.replace(/(\.dc)?\.html$/, ""), w: 1440, h: 900 }));
+  }
+  if (c.boards && !explicit) boards = boards.filter((b) => c.boards.includes(b.file));
+  for (const b of boards) b.path = path.join(dir, b.file);
+  const kind = c.kind || (boards.every((b) => /\.dc\.html$/.test(b.file)) ? "dc" : "html");
+  return { id: c.id, title: c.title || c.id, url: c.url || "", kind, dir, clearStorage: c.clearStorage || [], runtime: c.runtime ? rel(cfg, c.runtime) : null, boards };
+}
+
+export function scan(cfg) {
+  const canvases = (cfg.canvases || []).map((c) => loadCanvas(cfg, c));
+  const bindings = {};
+  const ctx = { rules: loadRules(cfg), report: [] };
+  for (const c of canvases) {
+    for (const b of c.boards) {
+      collectBoard(c, b, { ctx }).records.forEach((x, order) => {
+        for (const t of x.tokens) {
+          (bindings[t.id] ||= []).push({ canvas: c.id, board: b.file, step: t.step, label: x.label, note: x.note, do: x.do || undefined, tag: x.tag, order });
+        }
+      });
+    }
+  }
+  const boardIndex = {};
+  canvases.forEach((c, ci) => c.boards.forEach((b, bi) => { boardIndex[c.id + "/" + b.file] = ci * 1000 + bi; }));
+  for (const id in bindings) {
+    bindings[id].sort((a, b) => {
+      const sa = a.step ?? 1e6, sb = b.step ?? 1e6;
+      if (sa !== sb) return sa - sb;
+      const ba = boardIndex[a.canvas + "/" + a.board], bb = boardIndex[b.canvas + "/" + b.board];
+      return ba !== bb ? ba - bb : a.order - b.order;
+    });
+  }
+  return { canvases, bindings, drift: ctx.report, rules: ctx.rules };
+}
+
+export function check(cfg) {
+  const features = loadFeatures(cfg);
+  const { canvases, bindings, drift, rules } = scan(cfg);
+  const ids = new Set(features.map((f) => f.id));
+  const problems = [];
+  for (const d of drift) if (d.status !== "ok") problems.push({ kind: d.status, id: d.feature, detail: d.file + (d.label ? " · " + d.label : "") + (d.status === "shifted" ? " (" + d.found + " matches now)" : "") });
+  for (const id of Object.keys(bindings)) {
+    if (!ids.has(id)) {
+      const near = features.filter((f) => f.id.includes(id) || id.includes(f.id)).map((f) => f.id).slice(0, 3);
+      problems.push({ kind: "unknown", id, where: [...new Set(bindings[id].map((b) => b.board))], hint: near });
+    }
+    const steps = bindings[id].filter((b) => b.step != null).map((b) => b.step);
+    const uniq = [...new Set(steps)].sort((a, b) => a - b);
+    uniq.forEach((s, k) => { if (s !== k + 1) problems.push({ kind: "step-gap", id, detail: `steps are ${uniq.join(", ")}` }); });
+  }
+  const unique = (arr) => [...new Set(arr)];
+  for (const p of problems.filter((p) => p.kind === "step-gap")) p.detail = unique([p.detail])[0];
+  const dedup = problems.filter((p, i) => problems.findIndex((q) => q.kind === p.kind && q.id === p.id && q.detail === p.detail) === i);
+  const bound = features.filter((f) => bindings[f.id]);
+  return { features, canvases, bindings, problems: dedup, bound, drift, rules };
+}
+
+// ---------- what is on a board: notable elements, changes between versions, unbound controls ----------
+
+const INTERACTIVE = new Set(["button", "a", "input", "select", "textarea", "summary"]);
+const ROLES = /^(button|switch|tab|checkbox|radio|link|menuitem|option|slider)$/;
+function isInteractive(el) {
+  if (INTERACTIVE.has(el.tag)) return true;
+  const a = parseAttrs(el.attrsSrc);
+  if (ROLES.test(a.role || "")) return true;
+  return Object.keys(a).some((k) => /^on[a-z]+$/.test(k) || k.startsWith("@"));
+}
+function shortLabel(src, el) {
+  const a = parseAttrs(el.attrsSrc);
+  const t = (decode(a["aria-label"] || "") || textOf(src, el) || a.placeholder || a.title || a.value || a.name || "").replace(/\{\{[^}]*\}\}/g, "…").replace(/\s+/g, " ").trim();
+  return t.length > 60 ? t.slice(0, 59).trimEnd() + "…" : t;
+}
+/** Buttons, links, fields and headings on a board, each with a signature (tag and label) that survives unrelated edits. */
+export function inventoryOf(src, els = elementsFrom(src)) {
+  const out = [];
+  for (const el of els) {
+    const heading = /^h[1-4]$/.test(el.tag), inter = isInteractive(el);
+    if (!heading && !inter) continue;
+    const label = shortLabel(src, el);
+    out.push({ el, tag: el.tag, label, kind: heading ? "heading" : "control", sig: el.tag + "|" + label });
+  }
+  return out;
+}
+/** Elements added and removed between two versions of a board, by signature: a reworded control counts as one of each. */
+export function elementChanges(prevSrc, curSrc) {
+  const a = inventoryOf(prevSrc), b = inventoryOf(curSrc);
+  const tally = (list) => list.reduce((m, x) => m.set(x.sig, (m.get(x.sig) || 0) + 1), new Map());
+  const ca = tally(a), cb = tally(b), added = [], removed = [], seenA = new Map(), seenB = new Map();
+  for (const x of b) { const n = (seenB.get(x.sig) || 0) + 1; seenB.set(x.sig, n); if (n > (ca.get(x.sig) || 0)) added.push({ tag: x.tag, label: x.label, kind: x.kind }); }
+  for (const x of a) { const n = (seenA.get(x.sig) || 0) + 1; seenA.set(x.sig, n); if (n > (cb.get(x.sig) || 0)) removed.push({ tag: x.tag, label: x.label, kind: x.kind }); }
+  return { added, removed };
+}
+/** Controls that no binding covers: neither the control nor anything around it carries data-feature. */
+export function unboundOf(boundSrc) {
+  return inventoryOf(boundSrc).filter((x) => {
+    if (x.kind !== "control") return false;
+    for (let e = x.el; e && e.tag !== "#root"; e = e.parent) if (/\sdata-feature=/.test(" " + e.attrsSrc)) return false;
+    return true;
+  }).map((x) => ({ tag: x.tag, label: x.label }));
+}
+
+function historyDir(cfg) { return rel(cfg, cfg.historyDir || "history"); }
+/** Puts a file pulled from the design in place, keeping the copy it replaces (for before/after and element changes). */
+/**
+ * Puts a file read from the design in place of the local copy, keeping the previous copy for before/after.
+ * `expectSha` is the hash the listing gave (whole or a prefix): a file that does not match it is refused,
+ * so a changed listing format or a cut-short read never replaces a good copy.
+ */
+export function pull(cfg, canvasId, publishedPath, fromFile, expectSha = "") {
+  const raw = (cfg.canvases || []).find((c) => c.id === canvasId);
+  if (!raw) throw new Error(`no canvas "${canvasId}" in the config`);
+  const root = (raw.artifact && raw.artifact.root) || "";
+  const relPath = publishedPath.startsWith(root) ? publishedPath.slice(root.length) : publishedPath;
+  const dest = path.join(rel(cfg, raw.dir), relPath);
+  const next = fs.readFileSync(fromFile);
+  const want = String(expectSha || "").toLowerCase();
+  if (want) {
+    const got = crypto.createHash("sha256").update(next).digest("hex");
+    if (!/^[0-9a-f]{8,64}$/.test(want) || !got.startsWith(want)) throw new Error(`${relPath}: the file read (sha256 ${got.slice(0, 12)}) does not match the listing (${want.slice(0, 12)}); nothing replaced`);
+  }
+  let kept = false;
+  if (fs.existsSync(dest)) {
+    const prev = fs.readFileSync(dest);
+    if (Buffer.compare(prev, next) === 0) return { dest, relPath, changed: false, kept };
+    const h = path.join(historyDir(cfg), canvasId, relPath);
+    fs.mkdirSync(path.dirname(h), { recursive: true });
+    fs.writeFileSync(h, prev);
+    const metaF = path.join(historyDir(cfg), canvasId, ".meta.json");
+    const meta = fs.existsSync(metaF) ? JSON.parse(fs.readFileSync(metaF, "utf8")) : {};
+    meta[relPath] = { replacedAt: new Date().toISOString() };
+    fs.writeFileSync(metaF, JSON.stringify(meta, null, 1) + "\n");
+    kept = true;
+  }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, next);
+  return { dest, relPath, changed: true, kept };
+}
+
+// ---------- deterministic project setup and binding ----------
+
+const TOOL_DIR = path.dirname(new URL(import.meta.url).pathname);
+const TOOL_FILES = ["bind.mjs", "viewer.js", "viewer.css", "README.md", "SYNC.md"], TOOL_DIRS = ["panel", "runtime", "test"];
+
+/** The version of the tool copy in `dir`, read from its bind.mjs without running it ("" when there is none). */
+export function versionAt(dir) {
+  const f = path.join(dir, "bind.mjs");
+  return fs.existsSync(f) ? ((/export const VERSION = "([^"]+)"/.exec(fs.readFileSync(f, "utf8")) || [])[1] || "0.0.0") : "";
+}
+
+const vparts = (v) => String(v || "0").split(".").map((n) => parseInt(n, 10) || 0);
+/** -1, 0 or 1 as version a is older than, the same as, or newer than b. */
+export function compareVersions(a, b) {
+  const x = vparts(a), y = vparts(b);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0) ? -1 : 1;
+  return 0;
+}
+
+/** Copies this tool into `root`/tools/feature-bind, replacing only the tool's own files; a project's data is never touched. */
+export function vendor(root) {
+  const toolHere = path.join(root, "tools", "feature-bind");
+  if (path.resolve(TOOL_DIR) === path.resolve(toolHere)) return { dir: toolHere, from: VERSION, to: VERSION, copied: false };
+  const from = versionAt(toolHere);
+  fs.mkdirSync(toolHere, { recursive: true });
+  for (const f of TOOL_FILES) if (fs.existsSync(path.join(TOOL_DIR, f))) fs.copyFileSync(path.join(TOOL_DIR, f), path.join(toolHere, f));
+  for (const sub of TOOL_DIRS) {
+    if (!fs.existsSync(path.join(TOOL_DIR, sub))) continue;
+    fs.rmSync(path.join(toolHere, sub), { recursive: true, force: true });
+    fs.cpSync(path.join(TOOL_DIR, sub), path.join(toolHere, sub), { recursive: true });
+  }
+  return { dir: toolHere, from, to: VERSION, copied: true };
+}
+
+/** Creates a feature map for a project: config, empty lists, settings, the sync marker; copies this tool in if needed. */
+export function init(folder, { name, map = "", canvases = [], root = process.cwd() } = {}) {
+  if (!name) throw new Error("give --name");
+  const dir = path.resolve(root, folder);
+  if (fs.existsSync(path.join(dir, "feature-bind.config.json"))) throw new Error(`${path.relative(root, dir)} already has a feature map`);
+  fs.mkdirSync(dir, { recursive: true });
+  const toolHere = vendor(root).dir;
+  const relTool = (f) => path.relative(dir, path.join(toolHere, f)).split(path.sep).join("/");
+  const cfg = {
+    features: { file: "features.json" }, project: "project.js", pmData: "pm-data.js", reference: "reference.html",
+    rules: "bindings.json", syncFile: "sync.json", page: relTool("panel/panel.html"), out: "dist",
+    canvases: canvases.map((c) => ({ id: c.id, title: c.title || c.id, kind: c.kind || "dc", dir: "../design/" + c.id, url: c.url, artifact: { root: "project/" },
+      ...(c.kind === "html" ? { boards: [] } : { runtime: relTool("runtime/dc-support.js") }) }))
+  };
+  const w = (f, body) => fs.writeFileSync(path.join(dir, f), body);
+  w("feature-bind.config.json", JSON.stringify(cfg, null, 2) + "\n");
+  w("features.json", "[]\n");
+  w("bindings.json", JSON.stringify({ rules: [] }, null, 1) + "\n");
+  w("project.js", "// Settings for the feature-map panel. name and logo fill the title and top bar; url is the map's own link;\n// summary and rules are what Claude is told about the product when asked about a feature.\nwindow.PROJECT = " + JSON.stringify({ name, logo: name.toUpperCase(), url: map, summary: "", rules: [], phases: [{ k: "1", t: "Phase 1", s: "" }, { k: "2", t: "Phase 2", s: "" }, { k: "3", t: "Phase 3", s: "" }, { k: "-", t: "Not phased", s: "No phase yet" }] }, null, 2) + ";\n");
+  w("pm-data.js", "// Suggestions, open decisions, conflicts between boards, the board catalogue and user flows. See tools/feature-bind/README.md.\nwindow.PM_DATA = " + JSON.stringify({ links: {}, screens: {}, boards: [], docs: {}, suggestions: [], decisions: [], conflicts: [], flows: [] }, null, 2) + ";\n");
+  w("reference.html", '<section class="view" id="v-product" hidden aria-labelledby="prod-h">\n  <div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules, how this map was made, and its sources.</p></div>\n</section>\n');
+  const marker = { config: path.relative(root, path.join(dir, "feature-bind.config.json")).split(path.sep).join("/"), map, tool: "tools/feature-bind/bind.mjs", every: 5 };
+  fs.writeFileSync(path.join(root, ".feature-map.json"), JSON.stringify(marker, null, 1) + "\n");
+  return { dir, cfg, marker };
+}
+
+function boardFor(cfg, file, canvasId) {
+  const hits = [];
+  for (const raw of cfg.canvases || []) {
+    if (canvasId && raw.id !== canvasId) continue;
+    const c = loadCanvas(cfg, raw);
+    for (const b of c.boards) if (b.file === file) hits.push({ canvas: c, board: b });
+  }
+  if (!hits.length) throw new Error(`no board "${file}"${canvasId ? " on " + canvasId : ""}`);
+  if (hits.length > 1) throw new Error(`"${file}" is on several designs: add --canvas`);
+  return hits[0];
+}
+
+/** Every button, link, field and heading on each board, with a ready rule and what it is bound to now. */
+export function inventory(cfg, { board: only } = {}) {
+  const rules = loadRules(cfg) || [];
+  const out = [];
+  for (const raw of cfg.canvases || []) {
+    const c = loadCanvas(cfg, raw);
+    for (const b of c.boards) {
+      if (only && b.file !== only) continue;
+      if (!fs.existsSync(b.path)) continue;
+      const src = fs.readFileSync(b.path, "utf8");
+      const els = elementsFrom(src);
+      const own = rules.filter((r) => r.canvas === c.id && r.file === b.file && r.find);
+      const boundAt = new Map();
+      for (const r of own) { const hit = findMatches(src, els, r.find)[(r.find.nth || 1) - 1]; if (hit) boundAt.set(hit.start, (boundAt.get(hit.start) || []).concat(r.feature)); }
+      const items = inventoryOf(src, els).map((x) => {
+        let bound = boundAt.get(x.el.start) || null;
+        for (let e = x.el.parent; !bound && e && e.tag !== "#root"; e = e.parent) if (boundAt.has(e.start)) bound = ["(inside " + boundAt.get(e.start).join(" ") + ")"];
+        return { tag: x.tag, kind: x.kind, label: x.label, bound, find: locatorFor(src, els, x.el) };
+      });
+      out.push({ canvas: c.id, board: b.file, title: b.title, items });
+    }
+  }
+  return out;
+}
+
+/** Adds a rule for one element of the design as it is now (by its text or a piece of its start tag), checked to be unique. */
+export function bindRule(cfg, file, opts, tokens) {
+  const { canvas: c, board: b } = boardFor(cfg, file, opts.canvas);
+  const src = fs.readFileSync(b.path, "utf8");
+  const target = findTarget(src, opts);
+  const els = elementsFrom(src);
+  const el = els.find((e) => e.start === target.start);
+  const find = locatorFor(src, els, el);
+  const ids = loadFeatures(cfg).map((f) => f.id);
+  const unknown = parseTokens(tokens.join(" ")).map((t) => t.id).filter((id) => !ids.includes(id));
+  const file_ = path.resolve(rel(cfg, cfg.rules || "bindings.json"));
+  const all = fs.existsSync(file_) ? JSON.parse(fs.readFileSync(file_, "utf8")) : { rules: [] };
+  all.rules = all.rules || [];
+  const same = all.rules.find((r) => r.canvas === c.id && r.file === b.file && r.find && findMatches(src, els, r.find)[(r.find.nth || 1) - 1] === el);
+  if (same) {
+    let list = parseTokens(same.feature);
+    for (const t of parseTokens(tokens.join(" "))) { list = list.filter((x) => x.id !== t.id); list.push(t); }
+    same.feature = list.map((t) => t.id + (t.step != null ? ":" + t.step : "")).join(" ");
+    for (const k of ["label", "note", "do"]) if (opts[k]) same[k] = opts[k];
+  } else {
+    const r = { canvas: c.id, file: b.file, find, feature: tokens.join(" ") };
+    for (const k of ["label", "note", "do"]) if (opts[k]) r[k] = opts[k];
+    all.rules.push(r);
+  }
+  fs.writeFileSync(file_, JSON.stringify(all, null, 1) + "\n");
+  return { rule: same || all.rules[all.rules.length - 1], merged: !!same, unknown, label: labelOf(src, el) };
+}
+
+/** Removes a feature from the rules (of one board, or all), dropping rules left with nothing. */
+export function unbindRule(cfg, featureId, { board } = {}) {
+  const file_ = path.resolve(rel(cfg, cfg.rules || "bindings.json"));
+  const all = JSON.parse(fs.readFileSync(file_, "utf8"));
+  let removed = 0;
+  all.rules = (all.rules || []).filter((r) => {
+    if (board && r.file !== board) return true;
+    if (r.find) {
+      const before = parseTokens(r.feature), after = before.filter((t) => t.id !== featureId);
+      removed += before.length - after.length;
+      r.feature = after.map((t) => t.id + (t.step != null ? ":" + t.step : "")).join(" ");
+      return after.length > 0;
+    }
+    const m = /data-feature(['"]?\s*[=,]\s*['"])([^'"]*)/.exec(r.insert || "");
+    if (!m) return true;
+    const before = parseTokens(m[2]), after = before.filter((t) => t.id !== featureId);
+    if (after.length === before.length) return true;
+    removed += before.length - after.length;
+    if (!after.length) return false;
+    r.insert = r.insert.replace(m[0], m[1] + after.map((t) => t.id + (t.step != null ? ":" + t.step : "")).join(" "));
+    return true;
+  });
+  fs.writeFileSync(file_, JSON.stringify(all, null, 1) + "\n");
+  return { removed };
+}
+
+/**
+ * Folds a product manager's calls (exported from the map's database) into the feature list:
+ * phase moves become the roadmap phase (no longer "inferred"), accepted additions become features.
+ * pm: { pmFeatures: { <id>: { phase, priority, note } }, pmSuggestions: { <id>: { status } } }
+ */
+export function fold(cfg, pm, { write = false } = {}) {
+  const file = rel(cfg, cfg.features.file), isJson = file.endsWith(".json");
+  const text = fs.readFileSync(file, "utf8");
+  let rows, head = "", global = cfg.features.global || "FEATURES";
+  if (isJson) rows = JSON.parse(text);
+  else { const ctx = { window: {} }; vm.runInNewContext(text, ctx); rows = ctx.window[global]; head = text.slice(0, text.indexOf("window." + global)); }
+  const col = cfg.features.columns || {};
+  const get = (r, k) => Array.isArray(r) ? r[col[k]] : r[k];
+  const set = (r, k, v) => { if (Array.isArray(r)) { if (col[k] != null) r[col[k]] = v; } else r[k] = v; };
+  const changes = [];
+  const feats = pm.pmFeatures || {};
+  for (const r of rows) {
+    const id = (!Array.isArray(r) && r.id) || slug(get(r, "name"));
+    const d = feats[id];
+    if (d && d.phase && String(d.phase) !== String(get(r, "phase"))) {
+      changes.push({ kind: "phase", id, from: get(r, "phase"), to: d.phase });
+      set(r, "phase", String(d.phase)); set(r, "inferred", Array.isArray(r) ? 0 : false);
+    }
+  }
+  const pmData = cfg.pmData && fs.existsSync(rel(cfg, cfg.pmData)) ? readWindow(rel(cfg, cfg.pmData), "PM_DATA") || {} : {};
+  const have = new Set(rows.map((r) => (!Array.isArray(r) && r.id) || slug(get(r, "name"))));
+  for (const sg of pmData.suggestions || []) {
+    if (sg.kind !== "add" || ((pm.pmSuggestions || {})[sg.id] || {}).status !== "accepted" || have.has(slug(sg.title))) continue;
+    let row;
+    if (Array.isArray(rows[0]) || (!rows.length && !isJson)) {
+      row = []; const n = Math.max(...Object.values(col)) + 1; for (let i = 0; i < n; i++) row.push("");
+      set(row, "area", sg.area || ""); set(row, "name", sg.title); set(row, "desc", sg.proposal || ""); set(row, "phase", sg.phase || "-");
+      set(row, "inferred", 0); set(row, "proto", "none"); set(row, "pnote", ""); set(row, "src", "Accepted suggestion");
+    } else row = { area: sg.area || "", name: sg.title, desc: sg.proposal || "", phase: sg.phase || "-", inferred: false, status: "none", note: "", src: "Accepted suggestion" };
+    const lastOfArea = rows.map((r) => get(r, "area")).lastIndexOf(sg.area);
+    rows.splice(lastOfArea < 0 ? rows.length : lastOfArea + 1, 0, row);
+    changes.push({ kind: "added", id: slug(sg.title), area: sg.area, phase: sg.phase });
+  }
+  if (write && changes.length) {
+    let out;
+    if (isJson) out = JSON.stringify(rows, null, 1) + "\n";
+    else {
+      const lines = [];
+      rows.forEach((r, i) => { if (i && get(r, "area") !== get(rows[i - 1], "area")) lines.push(""); lines.push("  " + JSON.stringify(r) + (i < rows.length - 1 ? "," : "")); });
+      out = head + "window." + global + " = [\n" + lines.join("\n").replace(/,\n\n/g, ",\n\n") + "\n];\n";
+    }
+    fs.writeFileSync(file, out);
+  }
+  return { changes, file };
+}
+
+// ---------- self-healing: when a rule breaks, propose the closest remaining element ----------
+
+function similarity(a, b) {
+  const norm = (x) => String(x || "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+  const A = norm(a), Bn = norm(b);
+  if (!A || !Bn) return 0;
+  if (A === Bn) return 1;
+  const grams = (t) => { const m = new Map(); for (let i = 0; i < t.length - 1; i++) { const g = t.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
+  const x = grams(A), y = grams(Bn);
+  let inter = 0;
+  for (const [g, n] of x) inter += Math.min(n, y.get(g) || 0);
+  return (2 * inter) / Math.max(1, A.length - 1 + Bn.length - 1);
+}
+/** A stable name for a rule, usable as a database document id. */
+export function ruleKey(r) { return (r.canvas + "~" + r.file + "~" + r.feature).replace(/[^A-Za-z0-9_\-.~:@+]/g, "-").slice(0, 180); }
+
+/** For each broken element rule, the most similar element of the same kind that no working rule already uses. */
+export function healProposals(cfg) {
+  const rules = loadRules(cfg) || [], out = [];
+  for (const raw of cfg.canvases || []) {
+    const c = loadCanvas(cfg, raw);
+    for (const b of c.boards) {
+      if (!fs.existsSync(b.path)) continue;
+      const src = fs.readFileSync(b.path, "utf8"), els = elementsFrom(src);
+      const own = rules.filter((r) => r.canvas === c.id && r.file === b.file && r.find);
+      const hitOf = (r) => findMatches(src, els, r.find)[(r.find.nth || 1) - 1];
+      const taken = new Set(own.map(hitOf).filter(Boolean));
+      for (const r of own) {
+        if (hitOf(r)) continue;
+        const attrName = r.find.attr ? r.find.attr.split("=")[0] : "";
+        const want = r.find.text || r.find.textStarts || (r.find.attr || "").replace(/^[^=]+="|"$/g, "");
+        let best = null;
+        for (const e of els) {
+          if (e.tag !== r.find.tag || taken.has(e)) continue;
+          const a = parseAttrs(e.attrsSrc), t = textOf(src, e);
+          const cands = [r.find.textStarts ? t.slice(0, want.length + 12) : t, decode(a["aria-label"] || ""), attrName ? decode(a[attrName] || "") : ""].filter(Boolean);
+          const score = Math.max(0, ...cands.map((x) => similarity(want, x)));
+          if (!best || score > best.score) best = { e, score };
+        }
+        if (best && best.score >= 0.5) out.push({ key: ruleKey(r), canvas: c.id, file: b.file, feature: r.feature, label: r.label || want, old: r.find,
+          find: locatorFor(src, els, best.e), to: labelOf(src, best.e), tag: best.e.tag, score: Math.round(best.score * 100) / 100 });
+      }
+    }
+  }
+  return out;
+}
+/** Applies proposals by key (or all of them) to bindings.json. */
+export function applyHeal(cfg, keys) {
+  const props = healProposals(cfg).filter((x) => keys === "all" || keys.includes(x.key));
+  if (!props.length) return { applied: [] };
+  const file_ = rel(cfg, cfg.rules || "bindings.json");
+  const all = JSON.parse(fs.readFileSync(file_, "utf8"));
+  for (const x of props) {
+    const r = all.rules.find((y) => y.find && ruleKey(y) === x.key && JSON.stringify(y.find) === JSON.stringify(x.old));
+    if (r) r.find = x.find;
+  }
+  fs.writeFileSync(file_, JSON.stringify(all, null, 1) + "\n");
+  return { applied: props };
+}
+
+// ---------- sync with the live designs ----------
+//
+// Claude lists each design's files in Claude (with their sha256) and writes them to a "live" file:
+//   { "<canvas id>": { "version": "<artifact version>", "files": { "project/Export.dc.html": "<sha256 or its first 32 hex>" } } }
+// status() compares that with the local copies: what to pull, which boards are new, what is gone.
+// With --record it writes sync.json, which the build puts on the page.
+
+const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+
+/** Every local file a design depends on: canvas.json, its boards, and the stylesheets and scripts plain boards load. */
+export function deps(cfg) {
+  return (cfg.canvases || []).map((raw) => {
+    const c = loadCanvas(cfg, raw), files = new Set();
+    const cj = path.join(c.dir, raw.canvas || "canvas.json");
+    if (fs.existsSync(cj) || c.kind === "dc") files.add(cj);
+    for (const b of c.boards) {
+      files.add(b.path);
+      if (c.kind === "html" && fs.existsSync(b.path)) for (const a of localAssets(fs.readFileSync(b.path, "utf8"), path.dirname(b.path))) files.add(a.path);
+    }
+    return { canvas: c, root: (raw.artifact && raw.artifact.root) || "", files: [...files].map((abs) => ({ abs, rel: path.relative(c.dir, abs).split(path.sep).join("/"), sha: fs.existsSync(abs) ? sha256(fs.readFileSync(abs)) : null })) };
+  });
+}
+
+export function status(cfg, live) {
+  const prev = readSync(cfg) || { canvases: [] };
+  return deps(cfg).map(({ canvas: c, root, files }) => {
+    const L = live && live[c.id];
+    const before = (prev.canvases || []).find((x) => x.id === c.id) || null;
+    const res = { id: c.id, title: c.title, url: c.url, version: L ? L.version : before ? before.version : null, lastVersion: before ? before.version : null, files: {}, pull: [], gone: [], newBoards: [] };
+    for (const f of files) {
+      res.files[f.rel] = f.sha;
+      if (!L) continue;
+      const lv = L.files[root + f.rel];
+      if (lv == null) res.gone.push(root + f.rel);
+      else if (!f.sha || !f.sha.startsWith(String(lv).toLowerCase())) res.pull.push(root + f.rel);
+    }
+    if (L && c.kind === "dc") for (const p of Object.keys(L.files)) if (p.startsWith(root) && /\.dc\.html$/.test(p) && !files.some((f) => root + f.rel === p)) res.newBoards.push(p);
+    res.changedSinceLast = before && before.files ? Object.keys(res.files).filter((k) => before.files[k] !== res.files[k]) : [];
+    return res;
+  });
+}
+
+// ---------- build ----------
+
+/** What the last sync with the live designs recorded (written by the sync procedure), if any. */
+function readSync(cfg) {
+  const f = rel(cfg, cfg.syncFile || "sync.json");
+  try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; }
+}
+
+/** Copy of a board with data-fb-key="<n>" on every bound element (n = its order in scan()), so the viewer can find it at runtime. */
+export function withKeys(src) {
+  const list = boundElements(src).map((b, order) => ({ el: b.el, order }));
+  let out = src;
+  for (const { el, order } of list.reverse()) {
+    const tag = setAttr(out.slice(el.start, el.openEnd), "data-fb-key", String(order));
+    out = out.slice(0, el.start) + tag + out.slice(el.openEnd);
+  }
+  return out;
+}
+
+export function build(cfg) {
+  const res = check(cfg);
+  const out = rel(cfg, cfg.out || "dist");
+  fs.mkdirSync(path.join(out, "boards"), { recursive: true });
+  const files = {}, changes = [], unbound = [];
+  const heal = healProposals(cfg);
+  const healFile = rel(cfg, "heal.json");
+  if (heal.length) fs.writeFileSync(healFile, JSON.stringify(heal, null, 1) + "\n"); else if (fs.existsSync(healFile)) fs.unlinkSync(healFile);
+  let runtimeName = null;
+  for (const c of res.canvases) {
+    const ctx = { rules: loadRules(cfg) };
+    const hdir = path.join(historyDir(cfg), c.id);
+    const meta = fs.existsSync(path.join(hdir, ".meta.json")) ? JSON.parse(fs.readFileSync(path.join(hdir, ".meta.json"), "utf8")) : {};
+    const payload = { id: c.id, boards: c.boards.map((b) => {
+      const entry = { file: b.file, html: collectBoard(c, b, { build: true, ctx }).html };
+      const relFile = path.relative(c.dir, b.path).split(path.sep).join("/");
+      const hf = path.join(hdir, relFile);
+      if (fs.existsSync(hf)) {
+        const prevSrc = fs.readFileSync(hf, "utf8"), curSrc = fs.readFileSync(b.path, "utf8");
+        if (prevSrc !== curSrc) {
+          entry.prev = collectBoard(c, b, { build: true, src: prevSrc }).html;
+          entry.prevAt = (meta[relFile] || {}).replacedAt || "";
+          changes.push({ canvas: c.id, board: b.file, title: b.title, at: entry.prevAt, ...elementChanges(prevSrc, curSrc) });
+        }
+      }
+      unbound.push({ canvas: c.id, board: b.file, title: b.title, items: unboundOf(boundSource(c, b.path, ctx)) });
+      return entry;
+    }) };
+    const name = "boards/" + c.id + ".json";
+    fs.writeFileSync(path.join(out, name), JSON.stringify(payload));
+    files[name] = path.relative(process.cwd(), path.join(out, name));
+    if (c.runtime && !runtimeName) {
+      runtimeName = "dc-runtime.js";
+      fs.copyFileSync(c.runtime, path.join(out, runtimeName));
+      files[runtimeName] = path.relative(process.cwd(), path.join(out, runtimeName));
+    }
+  }
+  const featureMeta = {};
+  for (const f of res.features) featureMeta[f.id] = { name: f.name, area: f.area, phase: f.phase };
+  const data = {
+    builtAt: new Date().toISOString().slice(0, 10),
+    runtime: runtimeName,
+    canvases: res.canvases.map((c) => ({ id: c.id, title: c.title, url: c.url, kind: c.kind, clearStorage: c.clearStorage, src: "boards/" + c.id + ".json", runtimeRef: c.kind === "dc" ? "support.js" : null, boards: c.boards.map((b) => ({ file: b.file, title: b.title, w: b.w, h: b.h })) })),
+    features: featureMeta,
+    bindings: res.bindings,
+    problems: res.problems,
+    rules: res.rules ? res.rules.length : 0,
+    changes,
+    unbound,
+    heal,
+    sync: readSync(cfg)
+  };
+  const page = rel(cfg, cfg.page);
+  let html = fs.readFileSync(page, "utf8");
+  // A shared panel template takes the project's name, logo and intro text, then its settings, rows and notes below.
+  const project = cfg.project ? readWindow(rel(cfg, cfg.project), "PROJECT") || {} : {};
+  const escHtml = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  html = html.replace(/__PROJECT_NAME__/g, escHtml(project.name || "Project"))
+    .replace(/__PROJECT_LOGO__/g, escHtml(project.logo || String(project.name || "Project").toUpperCase()))
+    .replace(/__BOARDS_INTRO__/g, () => project.boardsIntro || "Where each feature is drawn, and which screens open inside this page.");
+  html = html.replace(/<!--\s*@inline\s+(\S+)\s*-->/g, (_, p) => {
+    const f = path.resolve(path.dirname(page), p);
+    const body = fs.readFileSync(f, "utf8");
+    if (f.endsWith(".css")) return "<style>\n" + body + "\n</style>";
+    return "<script>\n" + body.replace(/<\/script/gi, "<\\/script") + "\n</script>";
+  });
+  html = html.replace(/<!--\s*@feature-bind-data\s*-->/, () => "<script>window.FEATURE_BIND = " + JSON.stringify(data).replace(/<\/script/gi, "<\\/script") + ";</script>");
+  const script = (code) => "<script>\n" + code.replace(/<\/script/gi, "<\\/script") + "\n</script>";
+  const rows = res.features.map(({ i, ...row }) => row);
+  html = html.replace(/<!--\s*@project\s*-->/, () => [
+    cfg.project ? script(fs.readFileSync(rel(cfg, cfg.project), "utf8")) : script("window.PROJECT = {};"),
+    script("window.FEATURE_ROWS = " + JSON.stringify(rows) + ";"),
+    cfg.pmData ? script(fs.readFileSync(rel(cfg, cfg.pmData), "utf8")) : script("window.PM_DATA = {};")
+  ].join("\n"));
+  html = html.replace(/<!--\s*@project-reference\s*-->/, () => cfg.reference && fs.existsSync(rel(cfg, cfg.reference))
+    ? fs.readFileSync(rel(cfg, cfg.reference), "utf8")
+    : '<section class="view" id="v-product" hidden aria-labelledby="prod-h"><div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules and notes go in reference.html, next to the feature list.</p></div></section>');
+  fs.writeFileSync(path.join(out, "index.html"), html);
+  return { ...res, out, files, changes, unbound, heal, page: path.join(out, "index.html") };
+}
+
+// ---------- CLI ----------
+
+function parseArgs(argv) {
+  const opts = {}, pos = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--")) {
+      const k = a.slice(2);
+      if (["dry", "json", "record", "force", "write"].includes(k)) opts[k] = true;
+      else { const v = argv[++i]; opts[k] = k in opts ? [].concat(opts[k], v) : v; }
+    } else pos.push(a);
+  }
+  return { opts, pos };
+}
+
+const HELP = `feature-bind: bind design elements to features and build a feature map that shows them.
+
+  node bind.mjs tag <file> (--attr "<text in the start tag>" | --text "<visible text>")
+                [--nth N] [--up N] [--label "..."] [--note "..."]
+                [--do click|select|none] [--dry] <feature[:step]>...
+      Adds data-feature="feature:step" to one element. --text picks the element that directly
+      holds the text; --up climbs to a parent. A step number puts the element in the
+      feature's walkthrough; a button or link with a step is pressed during playback.
+      --do forces the step's action: click any element, select text in it, or none.
+
+  node bind.mjs untag <file> <feature>          Removes a feature from every element in a file.
+  node bind.mjs list  <config> [--json]         Lists bindings per feature.
+  node bind.mjs check <config>                  Unknown feature ids, step gaps, coverage.
+  node bind.mjs build <config>                  Writes the page, boards and runtime to the out folder.
+  node bind.mjs extract <config> [--dry]        Turns tags in the design files into rules (bindings.json)
+                                                and leaves the files exactly as the design has them.
+  node bind.mjs init [folder] --name "Product" [--map <map url>] --canvas id=<design url>[,kind=html] ...
+                                                Creates a feature map (config, lists, settings, sync marker).
+  node bind.mjs inventory <config> [--board <file>] [--json]
+                                                Every button, link, field and heading, with a ready rule.
+  node bind.mjs bind <config> <board file> (--text ... | --attr ...) [--nth N] [--label ...] <feature[:step]>...
+                                                Adds a rule for one element, checked against the design as it is.
+  node bind.mjs heal <config> [--accept <key,...> | --all]
+                                                Lists, or applies, the closest-match fixes offered for lost bindings.
+  node bind.mjs unbind <config> <feature> [--board <file>]
+  node bind.mjs fold <config> --pm <export.json> [--write]
+                                                Folds phase moves and accepted additions into the feature list.
+  node bind.mjs pull <config> --canvas <id> --path <published path> --from <file> [--sha <listed sha256>]
+                                                Puts a file read from the design in place and keeps the copy
+                                                it replaces (history/), for before/after and element changes.
+                                                With --sha, a file that does not match the listing is refused.
+  node bind.mjs status <config> --live <file> [--record]
+                                                Compares local copies with the design in Claude (see SYNC.md);
+                                                --record writes sync.json once nothing is left to pull.
+  node bind.mjs version                         This copy's version.
+  node <newer copy>/bind.mjs upgrade [project root] [--force]
+                                                Replaces the project's tools/feature-bind with this copy;
+                                                the feature map's own files are not touched.
+`;
+
+async function main() {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const { opts, pos } = parseArgs(rest);
+  if (!cmd || cmd === "help" || cmd === "--help") { process.stdout.write(HELP); return; }
+  if (cmd === "tag") {
+    const [file, ...tokens] = pos;
+    if (!file || !tokens.length) throw new Error("usage: tag <file> --attr|--text ... <feature[:step]>");
+    const src = fs.readFileSync(file, "utf8");
+    const { out, el, label } = tagSource(src, opts, tokens);
+    if (!opts.dry) fs.writeFileSync(file, out);
+    console.log(`${opts.dry ? "would tag" : "tagged"} ${path.basename(file)}  <${el.tag}> "${label}"  ← ${tokens.join(" ")}`);
+    return;
+  }
+  if (cmd === "untag") {
+    const [file, id] = pos;
+    const { out, count } = untagSource(fs.readFileSync(file, "utf8"), id);
+    if (!opts.dry) fs.writeFileSync(file, out);
+    console.log(`removed ${id} from ${count} element(s) in ${path.basename(file)}`);
+    return;
+  }
+  if (cmd === "version") { console.log(VERSION); return; }
+  if (cmd === "upgrade") {
+    // Run from the newer copy (the plugin's): node <plugin>/tool/bind.mjs upgrade [project root]
+    const root = path.resolve(pos[0] || ".");
+    const here = versionAt(path.join(root, "tools", "feature-bind"));
+    if (!here) throw new Error(`no tools/feature-bind in ${root}: run init there first`);
+    if (compareVersions(here, VERSION) > 0 && !opts.force) throw new Error(`the project's tool (${here}) is newer than this one (${VERSION}); add --force to replace it anyway`);
+    const r = vendor(root);
+    console.log(r.copied ? `tools/feature-bind: ${r.from} → ${r.to}. Your feature map's data was not touched; rebuild to see the change.` : `tools/feature-bind is this copy (${VERSION}); nothing to do.`);
+    return;
+  }
+  if (cmd === "init") {
+    const folder = pos[0] || "feature-map";
+    const canvases = [].concat(opts.canvas || []).filter(Boolean).map((v) => {
+      const [head, ...rest] = String(v).split(",");
+      const eq = head.indexOf("=");
+      const c = { id: head.slice(0, eq), url: head.slice(eq + 1) };
+      for (const kv of rest) { const [k, val] = kv.split("="); if (k) c[k] = val; }
+      if (!c.id || !c.url) throw new Error("--canvas takes id=<design url>[,kind=html][,title=...]");
+      return c;
+    });
+    const r = init(folder, { name: opts.name, map: opts.map || "", canvases });
+    console.log(`created ${path.relative(process.cwd(), r.dir)}/: feature-bind.config.json, features.json, project.js, pm-data.js, reference.html, bindings.json; and .feature-map.json`);
+    console.log("next: /designs in Claude Code pulls the designs; add features to features.json; then bind (see README).");
+    return;
+  }
+  const cfg = loadConfig(pos[0] || "feature-bind.config.json");
+  if (cmd === "extract") {
+    const { rules, files } = extract(cfg, { write: !opts.dry });
+    const target = rel(cfg, cfg.rules || "bindings.json");
+    const kept = loadRules(cfg) || [];
+    if (!opts.dry) fs.writeFileSync(target, JSON.stringify({ about: "feature-bind rules: each finds one element in the design as it is now and binds it to a feature. Made by bind.mjs extract; edit by hand or with bind.mjs.", rules: kept.concat(rules) }, null, 1) + "\n");
+    for (const f of files) console.log(`${opts.dry ? "would strip" : "stripped"} ${path.relative(process.cwd(), f.path)} · ${f.rules} rule(s)`);
+    console.log(`${rules.length} new rule(s) ${opts.dry ? "(dry run)" : "added to " + path.relative(process.cwd(), target) + " (" + (kept.length + rules.length) + " in all)"}`);
+    return;
+  }
+  if (cmd === "inventory") {
+    const inv = inventory(cfg, { board: opts.board });
+    if (opts.json) { console.log(JSON.stringify(inv, null, 1)); return; }
+    for (const b of inv) {
+      console.log(`${b.title}  (${b.canvas} · ${b.board})`);
+      for (const x of b.items) console.log(`  ${x.bound ? "[" + x.bound.join(" ") + "]" : "[ ]"} ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”  ${x.find.text != null ? "--text " + JSON.stringify(x.find.text) : x.find.attr ? "--attr " + JSON.stringify(x.find.attr) : ""}${x.find.of > 1 ? " --nth " + x.find.nth : ""}`);
+    }
+    return;
+  }
+  if (cmd === "bind") {
+    const [file, ...tokens] = pos.slice(1);
+    if (!file || !tokens.length || (!opts.text && !opts.attr)) throw new Error("usage: bind <config> <board file> (--text ... | --attr ...) [--nth N] [--up N] [--label ...] [--do click|select|none] <feature[:step]>...");
+    const r = bindRule(cfg, file, opts, tokens);
+    console.log(`${r.merged ? "added to" : "bound"} <${r.rule.find.tag}> "${r.label}" ← ${r.rule.feature}${r.unknown.length ? "   (not in the feature list: " + r.unknown.join(", ") + ")" : ""}`);
+    return;
+  }
+  if (cmd === "heal") {
+    if (opts.accept || opts.all) {
+      const keys = opts.all ? "all" : String(opts.accept).split(",").map((k) => k.trim()).filter(Boolean);
+      const r = applyHeal(cfg, keys);
+      for (const x of r.applied) console.log(`  fixed  ${x.feature} on ${x.file}: now <${x.tag}> “${x.to}”`);
+      console.log(r.applied.length ? `${r.applied.length} rule(s) updated in ${cfg.rules || "bindings.json"}` : "nothing to fix");
+    } else for (const x of healProposals(cfg)) console.log(`${x.key}\n  “${x.label}” → <${x.tag}> “${x.to}” (${x.score})`);
+    return;
+  }
+  if (cmd === "unbind") {
+    const r = unbindRule(cfg, pos[1], { board: opts.board });
+    console.log(`removed ${pos[1]} from ${r.removed} binding(s)`);
+    return;
+  }
+  if (cmd === "fold") {
+    if (!opts.pm) throw new Error("usage: fold <config> --pm <export.json> [--write]");
+    const r = fold(cfg, JSON.parse(fs.readFileSync(opts.pm, "utf8")), { write: !!opts.write });
+    for (const c of r.changes) console.log(c.kind === "phase" ? `  phase  ${c.id}: ${c.from} → ${c.to}` : `  add    ${c.id} (${c.area}, phase ${c.phase})`);
+    console.log(r.changes.length ? `${r.changes.length} change(s) ${opts.write ? "written to " + path.relative(process.cwd(), r.file) : "(dry run: add --write)"}` : "nothing to fold");
+    return;
+  }
+  if (cmd === "pull") {
+    if (!opts.canvas || !opts.path || !opts.from) throw new Error("usage: pull <config> --canvas <id> --path <published path> --from <downloaded file> [--sha <listed sha256>]");
+    const r = pull(cfg, opts.canvas, opts.path, opts.from, opts.sha);
+    console.log(r.changed ? `pulled ${r.relPath}${r.kept ? " (previous copy kept for before/after)" : " (new file)"}` : `unchanged ${r.relPath}`);
+    return;
+  }
+  if (cmd === "status") {
+    const live = opts.live ? JSON.parse(fs.readFileSync(opts.live, "utf8")) : null;
+    const st = status(cfg, live);
+    let pending = 0;
+    for (const s of st) {
+      const same = s.version && s.version === s.lastVersion;
+      console.log(`${s.title}: version ${s.version || "?"}${s.lastVersion ? (same ? " (unchanged since the last sync)" : " (last synced " + s.lastVersion + ")") : " (never synced)"}`);
+      s.pull.forEach((f) => console.log("  pull  " + f));
+      s.newBoards.forEach((f) => console.log("  new   " + f));
+      s.gone.forEach((f) => console.log("  gone  " + f));
+      if (!s.pull.length && !s.newBoards.length && !s.gone.length && live) console.log("  local copies match the design");
+      pending += s.pull.length + s.newBoards.length;
+    }
+    if (opts.record) {
+      if (pending && !opts.force) { console.log("not recorded: pull the files above first"); process.exitCode = 2; return; }
+      const prev = readSync(cfg) || {};
+      const out = { syncedAt: new Date().toISOString(), checkedAt: new Date().toISOString(), canvases: st.map((s) => ({ id: s.id, title: s.title, url: s.url, version: s.version, files: s.files, changedInLastSync: s.changedSinceLast.length ? s.changedSinceLast : (((prev.canvases || []).find((x) => x.id === s.id) || {}).changedInLastSync || []), gone: s.gone })) };
+      if (!st.some((s) => s.changedSinceLast.length) && prev.syncedAt) out.syncedAt = prev.syncedAt;
+      fs.writeFileSync(rel(cfg, cfg.syncFile || "sync.json"), JSON.stringify(out, null, 1) + "\n");
+      console.log("recorded " + path.relative(process.cwd(), rel(cfg, cfg.syncFile || "sync.json")));
+    }
+    return;
+  }
+  if (cmd === "list") {
+    const { bindings, features } = check(cfg);
+    if (opts.json) { console.log(JSON.stringify(bindings, null, 2)); return; }
+    for (const f of features) {
+      const b = bindings[f.id];
+      if (!b) continue;
+      console.log(`${f.id}  (${f.name})`);
+      for (const x of b) console.log(`   ${x.step != null ? String(x.step).padStart(2) : " ·"}  ${x.board.padEnd(34)} <${x.tag}> ${x.label}`);
+    }
+    return;
+  }
+  if (cmd === "check" || cmd === "build") {
+    const r = cmd === "build" ? build(cfg) : check(cfg);
+    const walk = r.bound.filter((f) => r.bindings[f.id].some((b) => b.step != null)).length;
+    const els = Object.values(r.bindings).reduce((n, l) => n + l.length, 0);
+    console.log(`${r.bound.length} of ${r.features.length} features bound · ${walk} with a walkthrough · ${els} bindings on ${r.canvases.reduce((n, c) => n + c.boards.length, 0)} boards`);
+    for (const p of r.problems) {
+      if (p.kind === "broken") console.log(`  ✗ binding lost: ${p.id} on ${p.detail}`);
+      else if (p.kind === "shifted") console.log(`  ! binding may point elsewhere: ${p.id} on ${p.detail}`);
+      else if (p.kind === "unknown") console.log(`  ✗ unknown feature "${p.id}" on ${p.where.join(", ")}${p.hint.length ? ` (did you mean ${p.hint.join(", ")}?)` : ""}`);
+      else console.log(`  ! ${p.id}: ${p.detail}`);
+    }
+    if (cmd === "build") {
+      for (const ch of r.changes) {
+        ch.added.forEach((x) => console.log(`  + ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`));
+        ch.removed.forEach((x) => console.log(`  − ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`));
+      }
+      for (const x of r.heal) console.log(`  ~ fix offered: ${x.feature} on ${x.file}: “${x.label}” → <${x.tag}> “${x.to}” (${x.score})`);
+      const nUnbound = r.unbound.reduce((n, b) => n + b.items.length, 0);
+      if (nUnbound) console.log(`${nUnbound} controls on ${r.unbound.filter((b) => b.items.length).length} boards are not bound to any feature (Boards view)`);
+      console.log(`wrote ${path.relative(process.cwd(), r.page)}`);
+      console.log("publish files: " + JSON.stringify(r.files));
+    }
+    if (r.problems.some((p) => p.kind === "unknown" || p.kind === "broken")) process.exitCode = 1;
+    return;
+  }
+  throw new Error(`unknown command "${cmd}"\n\n${HELP}`);
+}
+
+if (import.meta.url === "file://" + process.argv[1] || process.argv[1]?.endsWith("bind.mjs")) {
+  main().catch((e) => { console.error("feature-bind: " + e.message); process.exit(1); });
+}

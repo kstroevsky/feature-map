@@ -1,0 +1,64 @@
+# feature-map
+
+A product manager's control panel for a product designed in Claude Design, kept in step with the designs.
+
+The map is a page published as a Claude artifact. It shows every feature with its phase, design status, priority and readiness, plus the roadmap, user flows, open decisions and the boards. Each feature opens on the real design: its elements are outlined, and a walkthrough presses the design's own buttons. The product manager's calls (priorities, phase moves, notes, ideas, decisions) are saved in the map itself. When a design changes in Claude, the map follows. The designs are only ever read, never written.
+
+## Install
+
+At the prompt of a Claude Code session in a terminal:
+
+```
+/plugin install feature-map --marketplace kstroevsky/feature-map
+```
+
+Answer `y` to add the marketplace, then choose a scope (user scope makes it available in every project).
+
+From a shell:
+
+```
+claude plugin install feature-map --marketplace kstroevsky/feature-map
+```
+
+In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `kstroevsky/feature-map`, then Add plugin.
+
+This repository is private: the install works only for people who can read it on GitHub and whose computer already has a git credential for github.com (an SSH key, or `gh auth login` then `gh auth setup-git`).
+
+## Start a feature map in a project
+
+1. In Claude Code, in the project: `/designs init "Product name" app=<design link>`. Add `proto=<link>,kind=html` for a plain-HTML design. This writes `feature-map/`, copies the tool into `tools/feature-bind/`, writes `.feature-map.json` and pulls the designs.
+2. Claude then publishes the map, drafts the feature list from your spec for you to review, and proposes which design elements belong to which feature. The `feature-map` skill holds every step.
+3. From then on the mod keeps the map in step (below). Requires Node 18+.
+
+## What runs, and when
+
+| Part | Where | What it does |
+|---|---|---|
+| The mod | `hooks/` | When a Claude Code session starts in a project with `.feature-map.json`, and every few minutes after (`every`, default 5), it lists the designs' files and compares their hashes with the local copies. Nothing changed: only the status line moves, with no model call. Something changed: it pulls those files, rebuilds and hands Claude one prompt to review and publish. |
+| The tool | `tool/` | `bind.mjs`: binding rules, checks, drift and fixes, pulls, the build. Each project keeps its own copy in `tools/feature-bind/`, so a build never depends on the installed plugin version. |
+| The panel | `tool/panel/panel.html` | The page template. A project supplies only data: `features.json`, `project.js`, `pm-data.js`, `reference.html`, `bindings.json`. |
+| The skill | `skills/feature-map/` | How Claude sets up a project, binds elements, handles drift and folds decisions back. |
+
+Commands: `/designs` (check now), `/designs status`, `/designs init`, `/designs fold` (write the product manager's phase moves and accepted additions into the feature list), `/designs upgrade` (replace the project's tool copy with this plugin's), `/designs pause`, `/designs resume`.
+
+The map does not change while no Claude Code session runs in the project; design edits made meanwhile are caught up at the next session start. The map's own data (priorities, notes, decisions) is saved in the map and needs no session.
+
+## Reliability
+
+- The mod reads the Artifact tool's typed result. If only text comes back it reads that instead, and if it can read neither for certain it stops and says so in the status line. It never treats an unreadable answer as "everything changed".
+- Every pulled file must match the hash in the listing, or it is refused and the local copy stays as it was.
+- A file that still differs after it was pulled stops the check, so a mismatch cannot cause a pull, and a prompt to Claude, every few minutes.
+
+## Development
+
+```
+node --test tool/test/bind.test.mjs                              # the tool
+FEATURE_MAP_CONFIG=<project>/feature-map/feature-bind.config.json \
+  node --test tool/test/bind.test.mjs                            # plus checks on a real project
+claude plugin test .                                             # the mod's readers
+claude plugin validate .
+```
+
+`tool/README.md` documents bindings, rules, settings and every command; `tool/SYNC.md` is the sync done by hand. Bump `VERSION` in `tool/bind.mjs` and `version` in `.claude-plugin/plugin.json` together; projects pick up a new tool with `/designs upgrade`.
+
+`tool/runtime/dc-support.js` is the Claude Design runtime the board previews run on, copied from a Claude Design export. Replace it with one taken from your own designs if those use a newer runtime.
