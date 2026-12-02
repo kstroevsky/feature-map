@@ -19,6 +19,8 @@ One attribute on an element in a board's HTML (`.dc.html` or any HTML board):
 
 Screens that a script renders are bound in the script, the same way: put `data-feature="…"` (and `data-feature-label`, `-do`) inside the template string, or call `el.setAttribute('data-feature', '…')` followed by `el.setAttribute('data-feature-label', '…')`. One tag in a template covers every element it renders; a step acts on the visible one nearest the middle of the board and scrolls it into view first.
 
+A token may end in `~variant` (`export:2~compact`): that element belongs to one of several ways the feature is drawn (see Variants).
+
 Feature ids come from the feature list: the name, lowercased, with the part in brackets dropped and other characters turned into hyphens. "Mark a moment (⚑, M)" becomes `mark-a-moment`.
 
 Elements that share a feature and a step on one board are highlighted together as one box, so a section without a single wrapper (a heading plus its rows) can still be one step. Do not tag `<sc-if>` or `<sc-for>`: they are template controls and do not render as elements.
@@ -90,12 +92,29 @@ node <plugin>/tool/bind.mjs upgrade .                    # replace tools/feature
 | `summary`, `rules` | What the product is and the rules every feature follows. Shown in the panel and sent with every question to Claude. |
 | `askRules` | One more sentence added to every question to Claude (for example a rule the answer must keep). |
 | `suggestionsNote` | A sentence under the Suggestions heading. |
-| `phases`, `statuses` | The roadmap's phases (`{k, t, s}`, `-` for not phased) and the design statuses. |
+| `phases`, `currentPhase` | The roadmap's phases in order (`{k, t, s, short?}`; any key; `-` is not phased) and the one being built now, which is highlighted and opens the readiness strip. `init --phases "MVP, Beta, Launch" --current MVP` writes them. |
+| `statuses`, `designStatus` | Design statuses, strongest first (default Live, Clickable, Drawn, Not drawn). With `designStatus: "bindings"` (the default) a feature's status is raised to what its bindings show: a walkthrough on a board marked `live` in the config is Live, any walkthrough is Clickable, outlined is Drawn. `"list"` keeps the feature list's word. |
+| `gapFromNotes` | A note on a Live feature means "live with gaps" (off by default). |
+| `priorities` | The priority scale, in order (default Must, Should, Could, Won't). One with `exclude: true` leaves a feature out of readiness. |
+| `tiers` | Board tiers in order of authority; the first is highlighted in the board catalogue. |
 | `presets` | The quick questions in a feature's Workspace. |
 | `boardsIntro` | The text above the Boards view. |
 | `clickablePattern`, `sourceAliases`, `sourcePatterns` | How the feature list's notes and sources are read. |
 
-`pm-data.js` sets `window.PM_DATA`: `links`, `screens`, `boards`, `docs`, `suggestions`, `decisions`, `conflicts` and `flows`. `reference.html` is the Reference view, as is. `init` writes all three with empty values.
+Screens need no list: the build reads them from the designs (a board titled "B4 · Summary", every `data-screen-label="A1 Home"`), and the board catalogue gets an entry for every mirrored design `pm-data.js` does not describe. `pm-data.js` sets `window.PM_DATA`: `links`, `screens` (to add or override), `boards`, `docs`, `suggestions`, `decisions`, `conflicts` and `flows`. `reference.html` is the Reference view, as is. `init` writes all three with empty values.
+
+## Variants: several ways of drawing one feature
+
+When a feature is drawn more than one way (two boards, two options on a canvas), its bindings are marked with a variant name:
+
+```bash
+node $B variants $CFG                       # proposals: features bound on several designs, and whether they look reused
+node $B variants $CFG --mark export --board "Export B.html" --as compact --title "Compact"
+node $B variants $CFG --mark export --canvas app --as full --title "Full"
+node $B bind $CFG Export.html --text "Cancel" --variant compact export:3
+```
+
+Elements without a variant are shared by every way. In the map, the feature gets a "Ways it is drawn" section and appears under Decisions, Ways to choose between: each way can be shown on the design, two can be compared side by side, and the product manager chooses one (or rejects some) with a reason. Until a way is chosen the feature is not ready to build. Walkthroughs and user flows play the chosen way, or the first not rejected. `fold` writes the choice into `bindings.json` (`variants.chosen`). When a variant's elements all leave the design while another way is still there, the build reports it as removed (`◦`), not as lost bindings, and offers no fix; `variants --prune` then removes the rules of rejected variants that are gone.
 
 ## What the build does
 

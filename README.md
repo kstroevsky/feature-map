@@ -39,7 +39,9 @@ This repository is private: the install works only for people who can read it on
 | The panel | `tool/panel/panel.html` | The page template. A project supplies only data: `features.json`, `project.js`, `pm-data.js`, `reference.html`, `bindings.json`. |
 | The skill | `skills/feature-map/` | How Claude sets up a project, binds elements, handles drift and folds decisions back. |
 
-Commands: `/designs` (check now), `/designs status`, `/designs init`, `/designs fold` (write the product manager's phase moves and accepted additions into the feature list), `/designs upgrade` (replace the project's tool copy with this plugin's), `/designs pause`, `/designs resume`.
+**Ways of drawing one feature.** When a feature is drawn more than one way (two boards, two options), its bindings are marked as variants. The map shows them side by side, the product manager chooses one, and walkthroughs, flows and readiness follow that choice.
+
+Commands: `/designs` (check now), `/designs status`, `/designs init`, `/designs fold` (write the product manager's phase moves and accepted additions into the feature list, and variant choices into the bindings), `/designs upgrade` (replace the project's tool copy with this plugin's), `/designs pause`, `/designs resume`.
 
 The map does not change while no Claude Code session runs in the project; design edits made meanwhile are caught up at the next session start. The map's own data (priorities, notes, decisions) is saved in the map and needs no session.
 

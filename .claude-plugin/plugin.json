@@ -1,6 +1,6 @@
 {
   "name": "feature-map",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A product manager's control panel bound to Claude Design canvases: each feature opens on the real design, and the map follows the designs as they change.",
   "author": {
     "name": "kstroevsky"

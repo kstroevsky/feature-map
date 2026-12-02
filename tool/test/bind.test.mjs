@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import * as B from "../bind.mjs";
 
@@ -280,4 +281,79 @@ test("heal offers the closest element for a lost binding and applies it", () => 
   assert.deepEqual(B.check(load()).drift.filter((d) => d.status !== "ok"), []);
   fs.writeFileSync(path.join(dir, "design", "Board.html"), BOARD.replace(/<button class="opt" onClick="\{\{ fmt2\.pick \}\}">[\s\S]*?<\/button>/, ""));
   assert.deepEqual(B.healProposals(load()).filter((x) => x.feature === "export:1"), [], "no guess when nothing similar is left");
+});
+
+// ---------- variants: several ways of drawing one feature ----------
+
+function variantProject() {
+  const p = project();
+  const board2 = BOARD.replace("Transcript <small>with timestamps</small>", "Plain text <small>no timestamps</small>").replace("<h2>Export</h2>", '<h2 data-screen-label="P2 Export options">Export</h2>');
+  fs.writeFileSync(path.join(p.dir, "design", "Board2.html"), board2);
+  const cfg = JSON.parse(fs.readFileSync(path.join(p.dir, "config.json"), "utf8"));
+  cfg.canvases[0].boards = [{ file: "Board.html", title: "P1 · Export", w: 800, h: 600 }, { file: "Board2.html", title: "Option B", w: 800, h: 600 }];
+  fs.writeFileSync(path.join(p.dir, "config.json"), JSON.stringify(cfg));
+  const all = JSON.parse(fs.readFileSync(path.join(p.dir, "bindings.json"), "utf8"));
+  all.rules.push({ canvas: "c", file: "Board2.html", find: { tag: "button", text: "Plain text no timestamps", nth: 1, of: 1 }, feature: "export:1" },
+    { canvas: "c", file: "Board2.html", find: { tag: "nav", text: "Library / Session", nth: 1, of: 1 }, feature: "breadcrumbs" });
+  fs.writeFileSync(path.join(p.dir, "bindings.json"), JSON.stringify(all));
+  return p;
+}
+
+test("tokens carry an optional variant", () => {
+  assert.deepEqual(B.parseTokens("export:2~compact audit-log export~wide"), [{ id: "export", step: 2, variant: "compact" }, { id: "audit-log", step: null }, { id: "export", step: null, variant: "wide" }]);
+  assert.equal(B.tokenString({ id: "export", step: 2, variant: "compact" }), "export:2~compact");
+  assert.equal(B.tokenString({ id: "export", step: null }), "export");
+});
+
+test("variants: proposals, marking, build data and screens", () => {
+  const { dir, load } = variantProject();
+  const v0 = B.variantGroups(load());
+  const byId = Object.fromEntries(v0.proposals.map((x) => [x.id, x]));
+  assert.equal(byId.export.reuse, false, "different elements on two boards: a candidate");
+  assert.equal(byId.breadcrumbs.reuse, true, "the same element on two boards: reused");
+  assert.equal(B.markVariant(load(), "export", { board: "Board.html", variant: "Option A", title: "Option A" }).marked, 1);
+  B.markVariant(load(), "export", { board: "Board2.html", variant: "option-b", title: "Option B" });
+  const v1 = B.variantGroups(load());
+  assert.deepEqual(v1.groups.export.variants.map((x) => [x.name, x.title, x.count, x.steps]), [["option-a", "Option A", 1, 1], ["option-b", "Option B", 1, 1]]);
+  assert.ok(!v1.proposals.some((x) => x.id === "export"));
+  assert.throws(() => B.markVariant(load(), "export", { variant: "x" }), /--canvas|--board/);
+  const r = B.build(load());
+  const page = fs.readFileSync(path.join(dir, "dist", "index.html"), "utf8");
+  const data = JSON.parse(/window\.FEATURE_BIND = (\{.*?\});<\/script>/s.exec(page)[1]);
+  assert.deepEqual(Object.keys(data.variants), ["export"]);
+  assert.deepEqual(data.bindings.export.map((x) => x.variant).sort(), ["option-a", "option-b"]);
+  assert.deepEqual(data.screens.map((x) => [x.code, x.label, x.board]), [["P1", "Export", "Board.html"], ["P2", "Export options", "Board2.html"]]);
+  assert.equal(r.problems.length, 0);
+  const bound = B.bindRule(load(), "Board2.html", { text: "Cancel", variant: "Option B" }, ["export:2"]);
+  assert.equal(bound.rule.feature, "export:2~option-b");
+});
+
+test("variant choices fold into the bindings; a rejected variant that left the design is pruned, not healed", () => {
+  const { dir, load } = variantProject();
+  B.markVariant(load(), "export", { board: "Board.html", variant: "a" });
+  B.markVariant(load(), "export", { board: "Board2.html", variant: "b" });
+  const pm = { pmVariants: { export: { chosen: "b", rejected: [], why: "Simpler", at: "2026-12-03T10:00:00Z" } } };
+  let r = B.fold(load(), pm, { write: true });
+  assert.deepEqual(r.changes, [{ kind: "variant", id: "export", chosen: "b", rejected: [] }]);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "bindings.json"), "utf8")).variants.chosen.export.chosen, "b");
+  assert.equal(B.fold(load(), pm, { write: true }).changes.length, 0, "folding twice changes nothing");
+  // The designer deletes option A from the design.
+  fs.writeFileSync(path.join(dir, "design", "Board.html"), BOARD.replace(/<button class="opt" onClick="\{\{ fmt2\.pick \}\}">[\s\S]*?<\/button>/, ""));
+  const c = B.check(load());
+  assert.deepEqual(c.problems.map((p) => p.kind), ["variant-gone"]);
+  assert.deepEqual(c.variantsGone, [{ id: "export", variant: "a" }]);
+  assert.deepEqual(B.healProposals(load()), [], "no closest-match guess for a variant removed on purpose");
+  const pr = B.pruneVariants(load());
+  assert.equal(pr.removed.length, 1);
+  assert.equal(B.check(load()).problems.length, 0);
+});
+
+test("init takes the project's own phases and the current one", () => {
+  const root = tmp();
+  B.init("feature-map", { name: "Acme", canvases: [{ id: "app", url: "https://example.invalid/app" }], root, phases: ["MVP", "Beta", "Launch"], current: "Beta" });
+  const ctx = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(root, "feature-map", "project.js"), "utf8"), ctx);
+  assert.equal(ctx.window.PROJECT.phases.map((p) => p.k).join(" "), "mvp beta launch -");
+  assert.equal(ctx.window.PROJECT.currentPhase, "beta");
+  assert.throws(() => B.init("other", { name: "Acme", root: tmp(), phases: ["MVP"], current: "GA" }), /not one of the phases/);
 });

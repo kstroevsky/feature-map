@@ -53,7 +53,7 @@ async function readCollection($: any, c: Ctx, collection: string): Promise<Recor
 
 function ask($: any, c: Ctx, head: string[], build: string, extra = '') {
   const lines = build.split('\n')
-  const drift = lines.filter(l => /^\s+[✗!~]/.test(l))
+  const drift = lines.filter(l => /^\s+[✗!~◦]/.test(l))
   const changes = lines.filter(l => /^\s+[+−]\s/.test(l))
   const files = (/publish files: (.+)$/m.exec(build) || [])[1] || '{}'
   const dir = c.mk.config.replace(/[^/]+$/, '')
@@ -160,16 +160,16 @@ async function sync($: any, reason: string): Promise<string> {
   }
 }
 
-/** Folds the product manager's calls (phase moves, accepted additions) into the feature list. */
+/** Folds the product manager's calls into the project: phase moves and accepted additions into the feature list, variant choices into the bindings. */
 async function foldDecisions($: any): Promise<string> {
   const c = await context($)
   if (!c) return `No ${MARKER} here.`
   if (!c.mk.map) return 'The marker names no map URL to read decisions from.'
   const pm: Record<string, any> = {}
-  for (const col of ['pmFeatures', 'pmSuggestions', 'pmDecisions', 'pmFlows']) pm[col] = await readCollection($, c, col)
+  for (const col of ['pmFeatures', 'pmSuggestions', 'pmDecisions', 'pmFlows', 'pmVariants']) pm[col] = await readCollection($, c, col)
   await $.fs.write(`${c.pullDir}/pm-export.json`, JSON.stringify(pm, null, 1))
   const f = await node($, c, ['fold', c.cfgPath, '--pm', `${c.pullDir}/pm-export.json`, '--write'])
-  if (/nothing to fold/.test(f.stdout)) return 'Nothing to fold: no phase moves or accepted additions waiting.'
+  if (/nothing to fold/.test(f.stdout)) return 'Nothing to fold: no phase moves, accepted additions or variant choices waiting.'
   const b = await node($, c, ['build', c.cfgPath], 180000)
   ask($, c, ['[feature-map] Folded the product manager\'s calls into the feature list:', f.stdout.trim()], b.stdout,
     'Check the feature-list diff makes sense. ')

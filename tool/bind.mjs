@@ -9,7 +9,7 @@ import vm from "node:vm";
 import crypto from "node:crypto";
 
 /** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
-export const VERSION = "0.3.0";
+export const VERSION = "0.4.0";
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 const RAW = new Set(["script", "style", "textarea", "title"]);
@@ -23,13 +23,21 @@ export function slug(name) {
   return String(name).replace(/\s*\([^)]*\)/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
-/** "export:2 audit-log" -> [{ id: "export", step: 2 }, { id: "audit-log", step: null }] */
+/**
+ * "export:2 audit-log export:1~compact" -> [{ id: "export", step: 2 }, { id: "audit-log", step: null },
+ * { id: "export", step: 1, variant: "compact" }]. A variant names one of several ways a feature is drawn.
+ */
 export function parseTokens(value) {
   return String(value || "").split(/\s+/).filter(Boolean).map((t) => {
-    const [id, step] = t.split(":");
-    return { id, step: step && /^\d+$/.test(step) ? Number(step) : null };
+    const [head, variant] = t.split("~");
+    const [id, step] = head.split(":");
+    const o = { id, step: step && /^\d+$/.test(step) ? Number(step) : null };
+    if (variant) o.variant = variant;
+    return o;
   });
 }
+export function tokenString(t) { return t.id + (t.step != null ? ":" + t.step : "") + (t.variant ? "~" + t.variant : ""); }
+const sameSlot = (a, b) => a.id === b.id && (a.variant || "") === (b.variant || "");
 
 // ---------- a forgiving HTML scanner (enough for design files; not a full parser) ----------
 
@@ -260,9 +268,9 @@ export function tagSource(src, opts, tokens) {
   const el = findTarget(src, opts);
   const a = parseAttrs(el.attrsSrc);
   let list = parseTokens(a["data-feature"]);
-  for (const t of parseTokens(tokens.join(" "))) { list = list.filter((x) => x.id !== t.id); list.push(t); }
+  for (const t of parseTokens(tokens.join(" "))) { list = list.filter((x) => !sameSlot(x, t)); list.push(t); }
   let tag = src.slice(el.start, el.openEnd);
-  tag = setAttr(tag, "data-feature", list.map((t) => t.id + (t.step != null ? ":" + t.step : "")).join(" "));
+  tag = setAttr(tag, "data-feature", list.map(tokenString).join(" "));
   if (opts.label) tag = setAttr(tag, "data-feature-label", opts.label);
   if (opts.note) tag = setAttr(tag, "data-feature-note", opts.note);
   if (opts.do) tag = setAttr(tag, "data-feature-do", opts.do);
@@ -443,6 +451,32 @@ function boundSource(canvas, absPath, ctx) {
   return res.out;
 }
 
+/** bindings.json as a whole: { rules, variants: { names: { <variant>: "<title>" }, chosen: { <feature>: { chosen, rejected, why, at } } } }. */
+function readBindings(cfg) {
+  const f = rel(cfg, cfg.rules || "bindings.json");
+  const all = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {};
+  all.rules = all.rules || [];
+  all.variants = { names: {}, chosen: {}, ...(all.variants || {}) };
+  return all;
+}
+function writeBindings(cfg, all) {
+  const v = all.variants || {};
+  const out = { ...all };
+  if (!Object.keys(v.names || {}).length && !Object.keys(v.chosen || {}).length) delete out.variants;
+  fs.writeFileSync(rel(cfg, cfg.rules || "bindings.json"), JSON.stringify(out, null, 1) + "\n");
+}
+/** The feature tokens a rule binds: its `feature`, or the data-feature text inside a script rule's insert. */
+function ruleTokens(r) {
+  if (r.find) return parseTokens(r.feature);
+  const m = /data-feature(['"]?\s*[=,]\s*['"])([^'"]*)/.exec(r.insert || "");
+  return m ? parseTokens(m[2]) : [];
+}
+function setRuleTokens(r, toks) {
+  if (r.find) { r.feature = toks.map(tokenString).join(" "); return; }
+  const m = /data-feature(['"]?\s*[=,]\s*['"])([^'"]*)/.exec(r.insert || "");
+  if (m) r.insert = r.insert.replace(m[0], "data-feature" + m[1] + toks.map(tokenString).join(" "));
+}
+
 function loadRules(cfg) {
   if (!cfg.rules) return null;
   const f = rel(cfg, cfg.rules);
@@ -529,7 +563,7 @@ export function loadCanvas(cfg, c) {
   const cj = path.join(dir, c.canvas || "canvas.json");
   const explicit = Array.isArray(c.boards) && c.boards.length && typeof c.boards[0] === "object";
   if (explicit) {
-    boards = c.boards.map((b) => ({ file: b.file, title: b.title || b.file, w: b.w || 1440, h: b.h || 900 }));
+    boards = c.boards.map((b) => ({ file: b.file, title: b.title || b.file, w: b.w || 1440, h: b.h || 900, live: !!b.live }));
   } else if (fs.existsSync(cj)) {
     const j = JSON.parse(fs.readFileSync(cj, "utf8"));
     const order = j.order || Object.keys(j.boards || {});
@@ -551,7 +585,7 @@ export function scan(cfg) {
     for (const b of c.boards) {
       collectBoard(c, b, { ctx }).records.forEach((x, order) => {
         for (const t of x.tokens) {
-          (bindings[t.id] ||= []).push({ canvas: c.id, board: b.file, step: t.step, label: x.label, note: x.note, do: x.do || undefined, tag: x.tag, order });
+          (bindings[t.id] ||= []).push({ canvas: c.id, board: b.file, step: t.step, variant: t.variant || undefined, label: x.label, note: x.note, do: x.do || undefined, tag: x.tag, order });
         }
       });
     }
@@ -574,7 +608,13 @@ export function check(cfg) {
   const { canvases, bindings, drift, rules } = scan(cfg);
   const ids = new Set(features.map((f) => f.id));
   const problems = [];
-  for (const d of drift) if (d.status !== "ok") problems.push({ kind: d.status, id: d.feature, detail: d.file + (d.label ? " · " + d.label : "") + (d.status === "shifted" ? " (" + d.found + " matches now)" : "") });
+  const gone = goneVariants(drift);
+  for (const d of drift) {
+    if (d.status === "ok") continue;
+    const toks = parseTokens(d.feature);
+    const kind = d.status === "broken" && toks.length && toks.every((t) => t.variant && gone.has(t.id + "~" + t.variant)) ? "variant-gone" : d.status;
+    problems.push({ kind, id: d.feature, detail: d.file + (d.label ? " · " + d.label : "") + (d.status === "shifted" ? " (" + d.found + " matches now)" : "") });
+  }
   for (const id of Object.keys(bindings)) {
     if (!ids.has(id)) {
       const near = features.filter((f) => f.id.includes(id) || id.includes(f.id)).map((f) => f.id).slice(0, 3);
@@ -588,7 +628,20 @@ export function check(cfg) {
   for (const p of problems.filter((p) => p.kind === "step-gap")) p.detail = unique([p.detail])[0];
   const dedup = problems.filter((p, i) => problems.findIndex((q) => q.kind === p.kind && q.id === p.id && q.detail === p.detail) === i);
   const bound = features.filter((f) => bindings[f.id]);
-  return { features, canvases, bindings, problems: dedup, bound, drift, rules };
+  return { features, canvases, bindings, problems: dedup, bound, drift, rules, variantsGone: [...gone].map((k) => ({ id: k.split("~")[0], variant: k.split("~")[1] })) };
+}
+
+/** "id~variant" keys of variants none of whose rules find their element, while another variant of the same feature still does. */
+function goneVariants(drift) {
+  const per = new Map();
+  for (const d of drift) for (const t of parseTokens(d.feature)) {
+    const k = t.id + "~" + (t.variant || "");
+    const x = per.get(k) || { id: t.id, variant: t.variant || "", ok: 0 };
+    if (d.status !== "broken") x.ok++;
+    per.set(k, x);
+  }
+  const all = [...per.values()];
+  return new Set(all.filter((x) => x.variant && !x.ok && all.some((y) => y.id === x.id && y.ok && y.variant !== x.variant)).map((x) => x.id + "~" + x.variant));
 }
 
 // ---------- what is on a board: notable elements, changes between versions, unbound controls ----------
@@ -707,7 +760,7 @@ export function vendor(root) {
 }
 
 /** Creates a feature map for a project: config, empty lists, settings, the sync marker; copies this tool in if needed. */
-export function init(folder, { name, map = "", canvases = [], root = process.cwd() } = {}) {
+export function init(folder, { name, map = "", canvases = [], root = process.cwd(), phases = [], current = "" } = {}) {
   if (!name) throw new Error("give --name");
   const dir = path.resolve(root, folder);
   if (fs.existsSync(path.join(dir, "feature-bind.config.json"))) throw new Error(`${path.relative(root, dir)} already has a feature map`);
@@ -724,7 +777,10 @@ export function init(folder, { name, map = "", canvases = [], root = process.cwd
   w("feature-bind.config.json", JSON.stringify(cfg, null, 2) + "\n");
   w("features.json", "[]\n");
   w("bindings.json", JSON.stringify({ rules: [] }, null, 1) + "\n");
-  w("project.js", "// Settings for the feature-map panel. name and logo fill the title and top bar; url is the map's own link;\n// summary and rules are what Claude is told about the product when asked about a feature.\nwindow.PROJECT = " + JSON.stringify({ name, logo: name.toUpperCase(), url: map, summary: "", rules: [], phases: [{ k: "1", t: "Phase 1", s: "" }, { k: "2", t: "Phase 2", s: "" }, { k: "3", t: "Phase 3", s: "" }, { k: "-", t: "Not phased", s: "No phase yet" }] }, null, 2) + ";\n");
+  const ph = phases.length ? phases.map((t) => ({ k: slug(t), t, s: "" })) : [1, 2, 3].map((n) => ({ k: String(n), t: "Phase " + n, s: "" }));
+  const cur = current ? (ph.find((p) => p.k === slug(current) || p.t === current) || {}).k : ph[0].k;
+  if (!cur) throw new Error(`--current "${current}" is not one of the phases`);
+  w("project.js", "// Settings for the feature-map panel (see tools/feature-bind/README.md, Project settings). name and logo fill the title\n// and top bar; url is the map's own link; summary and rules are what Claude is told about the product.\nwindow.PROJECT = " + JSON.stringify({ name, logo: name.toUpperCase(), url: map, summary: "", rules: [], phases: ph.concat([{ k: "-", t: "Not phased", s: "No phase yet" }]), currentPhase: cur }, null, 2) + ";\n");
   w("pm-data.js", "// Suggestions, open decisions, conflicts between boards, the board catalogue and user flows. See tools/feature-bind/README.md.\nwindow.PM_DATA = " + JSON.stringify({ links: {}, screens: {}, boards: [], docs: {}, suggestions: [], decisions: [], conflicts: [], flows: [] }, null, 2) + ";\n");
   w("reference.html", '<section class="view" id="v-product" hidden aria-labelledby="prod-h">\n  <div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules, how this map was made, and its sources.</p></div>\n</section>\n');
   const marker = { config: path.relative(root, path.join(dir, "feature-bind.config.json")).split(path.sep).join("/"), map, tool: "tools/feature-bind/bind.mjs", every: 5 };
@@ -771,6 +827,7 @@ export function inventory(cfg, { board: only } = {}) {
 
 /** Adds a rule for one element of the design as it is now (by its text or a piece of its start tag), checked to be unique. */
 export function bindRule(cfg, file, opts, tokens) {
+  if (opts.variant) tokens = parseTokens(tokens.join(" ")).map((t) => tokenString({ ...t, variant: slug(opts.variant) }));
   const { canvas: c, board: b } = boardFor(cfg, file, opts.canvas);
   const src = fs.readFileSync(b.path, "utf8");
   const target = findTarget(src, opts);
@@ -785,8 +842,8 @@ export function bindRule(cfg, file, opts, tokens) {
   const same = all.rules.find((r) => r.canvas === c.id && r.file === b.file && r.find && findMatches(src, els, r.find)[(r.find.nth || 1) - 1] === el);
   if (same) {
     let list = parseTokens(same.feature);
-    for (const t of parseTokens(tokens.join(" "))) { list = list.filter((x) => x.id !== t.id); list.push(t); }
-    same.feature = list.map((t) => t.id + (t.step != null ? ":" + t.step : "")).join(" ");
+    for (const t of parseTokens(tokens.join(" "))) { list = list.filter((x) => !sameSlot(x, t)); list.push(t); }
+    same.feature = list.map(tokenString).join(" ");
     for (const k of ["label", "note", "do"]) if (opts[k]) same[k] = opts[k];
   } else {
     const r = { canvas: c.id, file: b.file, find, feature: tokens.join(" ") };
@@ -798,25 +855,26 @@ export function bindRule(cfg, file, opts, tokens) {
 }
 
 /** Removes a feature from the rules (of one board, or all), dropping rules left with nothing. */
-export function unbindRule(cfg, featureId, { board } = {}) {
+export function unbindRule(cfg, featureId, { board, variant } = {}) {
+  const drop = (t) => t.id === featureId && (!variant || t.variant === variant);
   const file_ = path.resolve(rel(cfg, cfg.rules || "bindings.json"));
   const all = JSON.parse(fs.readFileSync(file_, "utf8"));
   let removed = 0;
   all.rules = (all.rules || []).filter((r) => {
     if (board && r.file !== board) return true;
     if (r.find) {
-      const before = parseTokens(r.feature), after = before.filter((t) => t.id !== featureId);
+      const before = parseTokens(r.feature), after = before.filter((t) => !drop(t));
       removed += before.length - after.length;
-      r.feature = after.map((t) => t.id + (t.step != null ? ":" + t.step : "")).join(" ");
+      r.feature = after.map(tokenString).join(" ");
       return after.length > 0;
     }
     const m = /data-feature(['"]?\s*[=,]\s*['"])([^'"]*)/.exec(r.insert || "");
     if (!m) return true;
-    const before = parseTokens(m[2]), after = before.filter((t) => t.id !== featureId);
+    const before = parseTokens(m[2]), after = before.filter((t) => !drop(t));
     if (after.length === before.length) return true;
     removed += before.length - after.length;
     if (!after.length) return false;
-    r.insert = r.insert.replace(m[0], m[1] + after.map((t) => t.id + (t.step != null ? ":" + t.step : "")).join(" "));
+    r.insert = r.insert.replace(m[0], m[1] + after.map(tokenString).join(" "));
     return true;
   });
   fs.writeFileSync(file_, JSON.stringify(all, null, 1) + "\n");
@@ -861,7 +919,18 @@ export function fold(cfg, pm, { write = false } = {}) {
     rows.splice(lastOfArea < 0 ? rows.length : lastOfArea + 1, 0, row);
     changes.push({ kind: "added", id: slug(sg.title), area: sg.area, phase: sg.phase });
   }
-  if (write && changes.length) {
+  const listChanged = changes.length > 0;
+  // Variant choices go into bindings.json, beside the rules they decide between.
+  const store = readBindings(cfg), chosen = store.variants.chosen;
+  for (const [id, d] of Object.entries(pm.pmVariants || {})) {
+    const next = { chosen: d.chosen || "", rejected: (d.rejected || []).slice().sort(), why: d.why || "" };
+    const was = chosen[id] ? { chosen: chosen[id].chosen || "", rejected: (chosen[id].rejected || []).slice().sort(), why: chosen[id].why || "" } : { chosen: "", rejected: [], why: "" };
+    if (JSON.stringify(next) === JSON.stringify(was)) continue;
+    if (!next.chosen && !next.rejected.length) delete chosen[id]; else chosen[id] = { ...next, at: d.at || "" };
+    changes.push({ kind: "variant", id, chosen: next.chosen, rejected: next.rejected });
+  }
+  if (write && changes.some((c) => c.kind === "variant")) writeBindings(cfg, store);
+  if (write && listChanged) {
     let out;
     if (isJson) out = JSON.stringify(rows, null, 1) + "\n";
     else {
@@ -872,6 +941,103 @@ export function fold(cfg, pm, { write = false } = {}) {
     fs.writeFileSync(file, out);
   }
   return { changes, file };
+}
+
+// ---------- variants: several ways of drawing one feature ----------
+
+/** Where a binding sits, as a "design family": a Claude Design canvas as a whole, or one plain HTML board. */
+function familyOf(c, file) {
+  if (!c || c.kind === "dc") return { key: c ? c.id : file, title: c ? c.title : file };
+  return { key: c.id + "/" + file, title: file.replace(/(\.dc)?\.html$/i, "").replace(/^[^-]+ - /, "") };
+}
+/**
+ * Variant groups marked in the rules (tokens with ~variant), with the choice recorded in bindings.json, and
+ * proposals: features bound in more than one design family without marks. A proposal whose families bind
+ * the same labels is probably one element reused on several screens (`reuse`), not a second way of drawing it.
+ */
+export function variantGroups(cfg, scanned = null) {
+  const { canvases, bindings } = scanned || scan(cfg);
+  const store = readBindings(cfg).variants;
+  const canvasOf = (id) => canvases.find((c) => c.id === id);
+  const groups = {}, proposals = [];
+  for (const [id, recs] of Object.entries(bindings)) {
+    const names = [...new Set(recs.filter((r) => r.variant).map((r) => r.variant))];
+    if (names.length) {
+      groups[id] = { chosen: store.chosen[id] || null, shared: recs.filter((r) => !r.variant).length, variants: names.map((n) => {
+        const own = recs.filter((r) => r.variant === n);
+        return { name: n, title: store.names[n] || n, boards: [...new Set(own.map((r) => r.canvas + "/" + r.board))], count: own.length, steps: new Set(own.filter((r) => r.step != null).map((r) => r.step)).size };
+      }) };
+      continue;
+    }
+    const fam = new Map();
+    for (const r of recs) {
+      const f = familyOf(canvasOf(r.canvas), r.board);
+      const x = fam.get(f.key) || { ...f, canvas: r.canvas, boards: new Set(), labels: new Set() };
+      x.boards.add(r.board); x.labels.add(r.label); fam.set(f.key, x);
+    }
+    if (fam.size < 2) continue;
+    const list = [...fam.values()].map((x) => ({ name: slug(x.title), title: x.title, canvas: x.canvas, whole: canvasOf(x.canvas) && canvasOf(x.canvas).kind === "dc", boards: [...x.boards], labels: [...x.labels] }));
+    // Reused rather than redrawn: every design binds an element that reads like one in each of the others.
+    const alike = (x, y) => x.labels.some((l) => y.labels.some((m) => similarity(l, m) >= 0.85));
+    proposals.push({ id, reuse: list.every((x) => list.every((y) => x === y || alike(x, y))), families: list });
+  }
+  return { groups, proposals };
+}
+
+/** Marks a feature's bindings on one design (a canvas, or one board) as a named variant. */
+export function markVariant(cfg, featureId, { canvas = null, board = null, variant, title = "" } = {}) {
+  if (!variant) throw new Error("name the variant (--as <name>)");
+  if (!canvas && !board) throw new Error("say where the variant is drawn: --canvas <id> or --board <file>");
+  const name = slug(variant), all = readBindings(cfg);
+  // A plain HTML board also owns the bindings in the scripts it loads.
+  const files = new Set(board ? [board] : []);
+  if (board) for (const raw of cfg.canvases || []) {
+    if (canvas && raw.id !== canvas) continue;
+    const c = loadCanvas(cfg, raw), b = c.boards.find((x) => x.file === board);
+    if (b && c.kind === "html" && fs.existsSync(b.path)) for (const x of localAssets(fs.readFileSync(b.path, "utf8"), path.dirname(b.path))) if (x.kind === "js") files.add(path.relative(c.dir, x.path).split(path.sep).join("/"));
+  }
+  let marked = 0;
+  for (const r of all.rules) {
+    if ((canvas && r.canvas !== canvas) || (board && !files.has(r.file))) continue;
+    const toks = ruleTokens(r);
+    if (!toks.some((t) => t.id === featureId)) continue;
+    setRuleTokens(r, toks.map((t) => (t.id === featureId ? { ...t, variant: name } : t)));
+    marked++;
+  }
+  if (!marked) throw new Error(`no binding of "${featureId}" on ${board || canvas}`);
+  if (title) all.variants.names[name] = title;
+  writeBindings(cfg, all);
+  return { name, marked };
+}
+
+/** Removes the rules of rejected variants that are no longer on the design. */
+export function pruneVariants(cfg) {
+  const gone = new Set(check(cfg).variantsGone.map((x) => x.id + "~" + x.variant));
+  const all = readBindings(cfg), chosen = all.variants.chosen;
+  const rejected = (t) => { const c = chosen[t.id]; return !!c && ((!!c.chosen && c.chosen !== t.variant) || (c.rejected || []).includes(t.variant)); };
+  const removed = [];
+  all.rules = all.rules.filter((r) => {
+    const toks = ruleTokens(r);
+    const drop = toks.length > 0 && toks.every((t) => t.variant && gone.has(t.id + "~" + t.variant) && rejected(t));
+    if (drop) removed.push(r);
+    return !drop;
+  });
+  if (removed.length) writeBindings(cfg, all);
+  return { removed };
+}
+
+/** Screens a board names: its own title ("B4 · Summary") and every data-screen-label ("A1 Home") inside it. */
+function screensOf(c, b, src) {
+  const out = [];
+  const add = (v, fromTitle) => {
+    const t = decode(String(v || "")).trim();
+    const m = /^(\S{1,6})\s+(?:·\s+)?(.+)$/.exec(t);
+    if (m && /\d/.test(m[1]) && !/[–,]/.test(m[1])) out.push({ code: m[1], label: m[2], canvas: c.id, board: b.file });
+    else if (t && !fromTitle) out.push({ code: t, label: t, canvas: c.id, board: b.file });
+  };
+  add(b.title, true);
+  for (const m of src.matchAll(/data-screen-label="([^"]+)"/g)) add(m[1], false);
+  return out;
 }
 
 // ---------- self-healing: when a rule breaks, propose the closest remaining element ----------
@@ -891,8 +1057,10 @@ function similarity(a, b) {
 export function ruleKey(r) { return (r.canvas + "~" + r.file + "~" + r.feature).replace(/[^A-Za-z0-9_\-.~:@+]/g, "-").slice(0, 180); }
 
 /** For each broken element rule, the most similar element of the same kind that no working rule already uses. */
-export function healProposals(cfg) {
+export function healProposals(cfg, gone = null) {
   const rules = loadRules(cfg) || [], out = [];
+  const goneKeys = new Set((gone || check(cfg).variantsGone).map((x) => x.id + "~" + x.variant));
+  const isGone = (r) => { const t = parseTokens(r.feature); return t.length > 0 && t.every((x) => x.variant && goneKeys.has(x.id + "~" + x.variant)); };
   for (const raw of cfg.canvases || []) {
     const c = loadCanvas(cfg, raw);
     for (const b of c.boards) {
@@ -902,7 +1070,7 @@ export function healProposals(cfg) {
       const hitOf = (r) => findMatches(src, els, r.find)[(r.find.nth || 1) - 1];
       const taken = new Set(own.map(hitOf).filter(Boolean));
       for (const r of own) {
-        if (hitOf(r)) continue;
+        if (hitOf(r) || isGone(r)) continue;
         const attrName = r.find.attr ? r.find.attr.split("=")[0] : "";
         const want = r.find.text || r.find.textStarts || (r.find.attr || "").replace(/^[^=]+="|"$/g, "");
         let best = null;
@@ -1000,7 +1168,9 @@ export function build(cfg) {
   const out = rel(cfg, cfg.out || "dist");
   fs.mkdirSync(path.join(out, "boards"), { recursive: true });
   const files = {}, changes = [], unbound = [];
-  const heal = healProposals(cfg);
+  const heal = healProposals(cfg, res.variantsGone);
+  const vg = variantGroups(cfg, res);
+  const screens = [], seenCode = new Set();
   const healFile = rel(cfg, "heal.json");
   if (heal.length) fs.writeFileSync(healFile, JSON.stringify(heal, null, 1) + "\n"); else if (fs.existsSync(healFile)) fs.unlinkSync(healFile);
   let runtimeName = null;
@@ -1021,6 +1191,7 @@ export function build(cfg) {
         }
       }
       unbound.push({ canvas: c.id, board: b.file, title: b.title, items: unboundOf(boundSource(c, b.path, ctx)) });
+      if (fs.existsSync(b.path)) for (const sc of screensOf(c, b, fs.readFileSync(b.path, "utf8"))) if (!seenCode.has(sc.code)) { seenCode.add(sc.code); screens.push(sc); }
       return entry;
     }) };
     const name = "boards/" + c.id + ".json";
@@ -1037,8 +1208,11 @@ export function build(cfg) {
   const data = {
     builtAt: new Date().toISOString().slice(0, 10),
     runtime: runtimeName,
-    canvases: res.canvases.map((c) => ({ id: c.id, title: c.title, url: c.url, kind: c.kind, clearStorage: c.clearStorage, src: "boards/" + c.id + ".json", runtimeRef: c.kind === "dc" ? "support.js" : null, boards: c.boards.map((b) => ({ file: b.file, title: b.title, w: b.w, h: b.h })) })),
+    canvases: res.canvases.map((c) => ({ id: c.id, title: c.title, url: c.url, kind: c.kind, clearStorage: c.clearStorage, src: "boards/" + c.id + ".json", runtimeRef: c.kind === "dc" ? "support.js" : null, boards: c.boards.map((b) => ({ file: b.file, title: b.title, w: b.w, h: b.h, live: b.live || undefined })) })),
     features: featureMeta,
+    variants: vg.groups,
+    variantsGone: res.variantsGone,
+    screens,
     bindings: res.bindings,
     problems: res.problems,
     rules: res.rules ? res.rules.length : 0,
@@ -1073,7 +1247,7 @@ export function build(cfg) {
     ? fs.readFileSync(rel(cfg, cfg.reference), "utf8")
     : '<section class="view" id="v-product" hidden aria-labelledby="prod-h"><div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules and notes go in reference.html, next to the feature list.</p></div></section>');
   fs.writeFileSync(path.join(out, "index.html"), html);
-  return { ...res, out, files, changes, unbound, heal, page: path.join(out, "index.html") };
+  return { ...res, out, files, changes, unbound, heal, variants: vg, screens, page: path.join(out, "index.html") };
 }
 
 // ---------- CLI ----------
@@ -1108,16 +1282,23 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs extract <config> [--dry]        Turns tags in the design files into rules (bindings.json)
                                                 and leaves the files exactly as the design has them.
   node bind.mjs init [folder] --name "Product" [--map <map url>] --canvas id=<design url>[,kind=html] ...
+                [--phases "MVP, Beta, Launch"] [--current MVP]
                                                 Creates a feature map (config, lists, settings, sync marker).
   node bind.mjs inventory <config> [--board <file>] [--json]
                                                 Every button, link, field and heading, with a ready rule.
-  node bind.mjs bind <config> <board file> (--text ... | --attr ...) [--nth N] [--label ...] <feature[:step]>...
+  node bind.mjs bind <config> <board file> (--text ... | --attr ...) [--nth N] [--label ...] [--variant <name>] <feature[:step]>...
                                                 Adds a rule for one element, checked against the design as it is.
+  node bind.mjs variants <config> [--json]      Features drawn more than one way, and proposals for features bound
+                                                on several designs without a variant mark.
+  node bind.mjs variants <config> --mark <feature> (--canvas <id> | --board <file>) --as <name> [--title "..."]
+                                                Marks that feature's bindings on one design as a variant.
+  node bind.mjs variants <config> --prune       Removes rules of rejected variants that have left the design.
   node bind.mjs heal <config> [--accept <key,...> | --all]
                                                 Lists, or applies, the closest-match fixes offered for lost bindings.
-  node bind.mjs unbind <config> <feature> [--board <file>]
+  node bind.mjs unbind <config> <feature> [--board <file>] [--variant <name>]
   node bind.mjs fold <config> --pm <export.json> [--write]
-                                                Folds phase moves and accepted additions into the feature list.
+                                                Folds phase moves and accepted additions into the feature list,
+                                                and variant choices into bindings.json.
   node bind.mjs pull <config> --canvas <id> --path <published path> --from <file> [--sha <listed sha256>]
                                                 Puts a file read from the design in place and keeps the copy
                                                 it replaces (history/), for before/after and element changes.
@@ -1172,7 +1353,8 @@ async function main() {
       if (!c.id || !c.url) throw new Error("--canvas takes id=<design url>[,kind=html][,title=...]");
       return c;
     });
-    const r = init(folder, { name: opts.name, map: opts.map || "", canvases });
+    const phases = opts.phases ? String(opts.phases).split(",").map((x) => x.trim()).filter(Boolean) : [];
+    const r = init(folder, { name: opts.name, map: opts.map || "", canvases, phases, current: opts.current || "" });
     console.log(`created ${path.relative(process.cwd(), r.dir)}/: feature-bind.config.json, features.json, project.js, pm-data.js, reference.html, bindings.json; and .feature-map.json`);
     console.log("next: /designs in Claude Code pulls the designs; add features to features.json; then bind (see README).");
     return;
@@ -1213,14 +1395,39 @@ async function main() {
     return;
   }
   if (cmd === "unbind") {
-    const r = unbindRule(cfg, pos[1], { board: opts.board });
-    console.log(`removed ${pos[1]} from ${r.removed} binding(s)`);
+    const r = unbindRule(cfg, pos[1], { board: opts.board, variant: opts.variant });
+    console.log(`removed ${pos[1]}${opts.variant ? "~" + opts.variant : ""} from ${r.removed} binding(s)`);
+    return;
+  }
+  if (cmd === "variants") {
+    if (opts.mark) {
+      const r = markVariant(cfg, opts.mark, { canvas: opts.canvas, board: opts.board, variant: opts.as, title: opts.title });
+      console.log(`marked ${r.marked} binding(s) of ${opts.mark} as variant "${r.name}"`);
+      return;
+    }
+    if (opts.prune) {
+      const r = pruneVariants(cfg);
+      for (const x of r.removed) console.log(`  removed ${x.feature || "script rule"} on ${x.file}`);
+      console.log(r.removed.length ? `${r.removed.length} rule(s) of rejected variants removed` : "nothing to prune: no rejected variant has left the design");
+      return;
+    }
+    const v = variantGroups(cfg);
+    if (opts.json) { console.log(JSON.stringify(v, null, 1)); return; }
+    for (const [id, g] of Object.entries(v.groups)) {
+      const c = g.chosen && g.chosen.chosen;
+      console.log(`${id}: ${g.variants.map((x) => x.title + (x.name === c ? " (chosen)" : (g.chosen && (g.chosen.rejected || []).includes(x.name)) || (c && x.name !== c) ? " (rejected)" : "")).join(" · ")}${g.shared ? " · " + g.shared + " shared element(s)" : ""}`);
+    }
+    if (v.proposals.length) console.log("\nBound in more than one design, not marked as variants:");
+    for (const x of v.proposals) {
+      console.log(`  ${x.id}${x.reuse ? "   (same elements: probably reused, not a variant)" : ""}`);
+      for (const f of x.families) console.log(`    ${f.title}: ${f.labels.slice(0, 4).map((l) => "“" + l + "”").join(", ")}${f.labels.length > 4 ? " …" : ""}   → variants --mark ${x.id} ${f.whole ? "--canvas " + f.canvas : "--board " + JSON.stringify(f.boards[0])} --as ${f.name} --title ${JSON.stringify(f.title)}`);
+    }
     return;
   }
   if (cmd === "fold") {
     if (!opts.pm) throw new Error("usage: fold <config> --pm <export.json> [--write]");
     const r = fold(cfg, JSON.parse(fs.readFileSync(opts.pm, "utf8")), { write: !!opts.write });
-    for (const c of r.changes) console.log(c.kind === "phase" ? `  phase  ${c.id}: ${c.from} → ${c.to}` : `  add    ${c.id} (${c.area}, phase ${c.phase})`);
+    for (const c of r.changes) console.log(c.kind === "phase" ? `  phase  ${c.id}: ${c.from} → ${c.to}` : c.kind === "variant" ? `  variant ${c.id}: ${c.chosen ? "chose " + c.chosen : "no choice"}${c.rejected.length ? ", rejected " + c.rejected.join(", ") : ""}` : `  add    ${c.id} (${c.area}, phase ${c.phase})`);
     console.log(r.changes.length ? `${r.changes.length} change(s) ${opts.write ? "written to " + path.relative(process.cwd(), r.file) : "(dry run: add --write)"}` : "nothing to fold");
     return;
   }
@@ -1260,7 +1467,7 @@ async function main() {
       const b = bindings[f.id];
       if (!b) continue;
       console.log(`${f.id}  (${f.name})`);
-      for (const x of b) console.log(`   ${x.step != null ? String(x.step).padStart(2) : " ·"}  ${x.board.padEnd(34)} <${x.tag}> ${x.label}`);
+      for (const x of b) console.log(`   ${x.step != null ? String(x.step).padStart(2) : " ·"}  ${x.board.padEnd(34)} <${x.tag}> ${x.label}${x.variant ? "   ~" + x.variant : ""}`);
     }
     return;
   }
@@ -1271,6 +1478,7 @@ async function main() {
     console.log(`${r.bound.length} of ${r.features.length} features bound · ${walk} with a walkthrough · ${els} bindings on ${r.canvases.reduce((n, c) => n + c.boards.length, 0)} boards`);
     for (const p of r.problems) {
       if (p.kind === "broken") console.log(`  ✗ binding lost: ${p.id} on ${p.detail}`);
+      else if (p.kind === "variant-gone") console.log(`  ◦ variant no longer on the design: ${p.id} on ${p.detail}`);
       else if (p.kind === "shifted") console.log(`  ! binding may point elsewhere: ${p.id} on ${p.detail}`);
       else if (p.kind === "unknown") console.log(`  ✗ unknown feature "${p.id}" on ${p.where.join(", ")}${p.hint.length ? ` (did you mean ${p.hint.join(", ")}?)` : ""}`);
       else console.log(`  ! ${p.id}: ${p.detail}`);

@@ -25,7 +25,7 @@ The local design folders (`design/<id>/`) are exact copies of the designs in Cla
 
 ## Setting up a new project
 
-1. `/designs init "<Product>" <id>=<design url> [<id>=<url>,kind=html]` (or `node <plugin>/tool/bind.mjs init feature-map --name ... --canvas id=url`). It copies the tool into `tools/feature-bind/`, writes the files above and `.feature-map.json`, and pulls the designs.
+1. `/designs init "<Product>" <id>=<design url> [<id>=<url>,kind=html]` (add `--phases "MVP, Beta" --current MVP` when running the tool directly; otherwise set `phases` and `currentPhase` in `project.js` from the spec's roadmap) (or `node <plugin>/tool/bind.mjs init feature-map --name ... --canvas id=url`). It copies the tool into `tools/feature-bind/`, writes the files above and `.feature-map.json`, and pulls the designs.
 2. For a plain-HTML design, list its boards in the config (`boards: [{ file, title, w, h }]`); a Claude Design canvas reads them from its `canvas.json`.
 3. Publish `feature-map/dist/index.html` as a new artifact with the `files` map the build prints and capabilities `{ "db": {}, "user": { "scopes": ["profile"] }, "sample": {}, "comments": {} }`. Read every design file in full before the first publish. Put the URL into `project.js` (`url`) and `.feature-map.json` (`map`), rebuild, republish.
 4. Draft `features.json` from the project's spec and boards; show the person the list before relying on it. Feature ids are the names, lowercased, without bracketed parts, hyphenated.
@@ -37,7 +37,12 @@ The local design folders (`design/<id>/`) are exact copies of the designs in Cla
 - The mod checks the designs when a Claude Code session starts in the project (catching up on edits made while none ran) and every few minutes after. When boards changed it pulls them, rebuilds and sends you one prompt: read each changed file in full, look at element changes and binding problems, fix what you can, publish, report by feature name.
 - `✗ binding lost`: the element is gone or reworded. If a `~ fix offered` line names the right element, apply it with `bind.mjs heal <config> --accept <key>`; otherwise rebind with `bind` or ask. The person can also accept an offered fix in the map; the mod applies it.
 - `! may point elsewhere`: the rule now matches a different number of elements; check it.
+- `◦ variant no longer on the design`: every element of one way left while another way remains. If it was rejected, prune it; if no way was chosen, tell the product manager.
 - Unbound controls are listed per screen on the Boards view: bind them or leave them if they belong to no feature.
+
+## Ways of drawing one feature (variants)
+
+`bind.mjs variants <config>` lists features bound on more than one design and says which look reused (the same element on several screens) rather than redrawn. Judge each yourself from what the elements are: a variant is a second answer to the same design question, where the team would build one and not both. The same element on several screens, consecutive steps of one flow, or complementary places (a setting and a per-session switch) are not variants. Mark real ones with `variants --mark <feature> (--canvas <id> | --board <file>) --as <name> --title "<Title>"`; leave elements every way shares unmarked. Never choose for the product manager: the choice is theirs, in the map. After `/designs fold`, `variants --prune` clears rejected variants that have left the design.
 
 ## Upgrading the tool
 

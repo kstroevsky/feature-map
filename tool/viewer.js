@@ -6,6 +6,8 @@
  *   FeatureBind.init(window.FEATURE_BIND)   reads #design-<feature-id> from the URL
  *   FeatureBind.open("export")              opens the design view for one feature
  *   FeatureBind.count("export")             bound elements for a feature (0 if none)
+ *   FeatureBind.open("export", { variant })  one way of drawing it; { compare: true } shows two side by side
+ *   FeatureBind.configure({ phaseName, variantOf })   host hooks: a phase's name, a feature's variant choice
  */
 (function () {
   "use strict";
@@ -20,6 +22,7 @@
   var runId = 0;
   var SEQ = null; // optional ordered list of feature ids the host page is showing; enables previous/next feature
   var maskSeq = 0;
+  var OPTS = {};
 
   // ---------- small helpers ----------
 
@@ -61,9 +64,32 @@
     b.forEach(function (r) { if (r.step != null) set[r.step] = 1; });
     return Object.keys(set).length;
   }
-  function boardsFor(id) {
+  function variantsOf(id) { return (DATA && DATA.variants && DATA.variants[id] && DATA.variants[id].variants) || []; }
+  function choiceOf(id) {
+    if (OPTS.variantOf) return OPTS.variantOf(id) || {};
+    return (DATA.variants && DATA.variants[id] && DATA.variants[id].chosen) || {};
+  }
+  function variantState(id, name) {
+    var c = choiceOf(id);
+    if (c.chosen === name) return "chosen";
+    if ((c.rejected || []).indexOf(name) >= 0 || (c.chosen && c.chosen !== name)) return "rejected";
+    return "";
+  }
+  /** The way of drawing a feature to show first: the chosen one, else the first not rejected. */
+  function defaultVariant(id) {
+    var vs = variantsOf(id);
+    if (!vs.length) return "";
+    var c = choiceOf(id);
+    if (c.chosen && vs.some(function (v) { return v.name === c.chosen; })) return c.chosen;
+    var open = vs.filter(function (v) { return (c.rejected || []).indexOf(v.name) < 0; });
+    return (open[0] || vs[0]).name;
+  }
+  function variantTitle(id, name) { var v = variantsOf(id).filter(function (x) { return x.name === name; })[0]; return v ? v.title : name; }
+  /** Records of one way of drawing the feature, plus the elements every way shares. */
+  function recsFor(id, variant) { return (DATA.bindings[id] || []).filter(function (r) { return !variant || !r.variant || r.variant === variant; }); }
+  function boardsFor(id, variant) {
     var seen = {}, out = [];
-    (DATA.bindings[id] || []).forEach(function (r) {
+    recsFor(id, variant).forEach(function (r) {
       var k = r.canvas + "/" + r.board;
       if (!seen[k]) { seen[k] = 1; out.push({ canvas: r.canvas, board: r.board }); }
     });
@@ -71,13 +97,13 @@
   }
 
   /** Records grouped into what the rail lists: one item per step on a board, one per unstepped element. */
-  function itemsFor(id) {
-    var recs = DATA.bindings[id] || [];
+  function itemsFor(id, variant) {
+    var recs = recsFor(id, variant);
     var groups = {}, items = [];
     recs.forEach(function (r) {
-      if (r.step == null) { items.push({ step: null, canvas: r.canvas, board: r.board, recs: [r] }); return; }
-      var k = r.step + "|" + r.canvas + "|" + r.board;
-      if (!groups[k]) { groups[k] = { step: r.step, canvas: r.canvas, board: r.board, recs: [] }; items.push(groups[k]); }
+      if (r.step == null) { items.push({ step: null, canvas: r.canvas, board: r.board, variant: r.variant || "", recs: [r] }); return; }
+      var k = r.step + "|" + r.canvas + "|" + r.board + "|" + (r.variant || "");
+      if (!groups[k]) { groups[k] = { step: r.step, canvas: r.canvas, board: r.board, variant: r.variant || "", recs: [] }; items.push(groups[k]); }
       groups[k].recs.push(r);
     });
     items.sort(function (a, b) {
@@ -124,8 +150,8 @@
     return html.replace(/<head[^>]*>/i, function (m) { return m + tag; });
   }
 
-  function makeFrame(cid, file) {
-    var key = cid + "/" + file;
+  function makeFrame(cid, file, host, prefix) {
+    var key = (prefix || "") + cid + "/" + file;
     if (cur.frames[key]) return cur.frames[key];
     var b = boardDef(cid, file), c = canvasDef(cid);
     var wrap = h("div", { class: "fb-board" });
@@ -138,7 +164,7 @@
     wrap.appendChild(ifr);
     wrap.appendChild(svg);
     wrap.hidden = true;
-    ui.fit.appendChild(wrap);
+    (host || ui.fit).appendChild(wrap);
     var fr = { key: key, cid: cid, file: file, b: b, wrap: wrap, ifr: ifr, svg: svg, doc: null, rects: {}, failed: false, timers: [] };
     cur.frames[key] = fr;
     fr.ready = new Promise(function (resolve) {
@@ -186,6 +212,7 @@
       var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
       if (!a) return;
       e.preventDefault();
+      if (fr.variant) return;
       var href = (a.getAttribute("href") || "").split("#")[0].replace(/^\.\//, "");
       if (href && boardDef(fr.cid, href)) showBoard(fr.cid, href);
     }, true);
@@ -193,7 +220,7 @@
     function soon() {
       if (pending) return;
       pending = true;
-      requestAnimationFrame(function () { pending = false; if (cur && cur.active === fr) measure(fr); });
+      requestAnimationFrame(function () { pending = false; if (cur && isShown(fr)) measure(fr); });
     }
     try { new MutationObserver(soon).observe(doc.body || doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true }); } catch (err) { /* measure on demand */ }
     doc.addEventListener("scroll", soon, true);
@@ -203,6 +230,8 @@
 
   // ---------- measuring and drawing ----------
 
+  function isShown(fr) { return !!cur && (cur.active === fr || (!!cur.cmp && (cur.cmp.frames || []).indexOf(fr) >= 0)); }
+  function redraw() { if (!cur) return; if (cur.cmp) (cur.cmp.frames || []).forEach(draw); else if (cur.active) draw(cur.active); }
   function measure(fr) {
     fr.rects = {};
     if (!fr.doc) return draw(fr);
@@ -276,10 +305,10 @@
     return list.filter(function (q) { return hits(fr, q); }).slice(0, 12).map(function (q) { return padded(fr, q); }).filter(Boolean);
   }
   function draw(fr) {
-    var svg = fr.svg, sc = cur ? cur.scale || 1 : 1;
+    var svg = fr.svg, sc = fr.scale || (cur ? cur.scale || 1 : 1);
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     if (!cur || fr.failed) return;
-    var mine = cur.items.filter(function (it) { return it.canvas === fr.cid && it.board === fr.file; });
+    var mine = cur.items.filter(function (it) { return it.canvas === fr.cid && it.board === fr.file && (!fr.variant || !it.variant || it.variant === fr.variant); });
     var focus = cur.focus;
     var shown = [];
     mine.forEach(function (it) {
@@ -320,12 +349,27 @@
   }
 
   function fit() {
-    if (!cur || !cur.active) return;
+    if (!cur) return;
+    if (cur.cmp) {
+      (cur.cmp.frames || []).forEach(function (f) {
+        var box = f.fitEl.parentNode, Wc = box.clientWidth - 16, Hc = box.clientHeight - 16;
+        var k = Math.min(1, Wc / f.b.w, Hc > 120 ? Hc / f.b.h : Infinity);
+        if (!isFinite(k) || k <= 0) k = Math.min(1, Wc / f.b.w);
+        f.scale = k;
+        f.wrap.style.transform = "scale(" + k + ")";
+        f.fitEl.style.width = Math.round(f.b.w * k) + "px";
+        f.fitEl.style.height = Math.round(f.b.h * k) + "px";
+        draw(f);
+      });
+      return;
+    }
+    if (!cur.active) return;
     var fr = cur.active, b = fr.b;
     var W = ui.stage.clientWidth - 24, H = ui.stage.clientHeight - 24;
     var sc = Math.min(1, W / b.w, H > 160 ? H / b.h : Infinity);
     if (!isFinite(sc) || sc <= 0) sc = Math.min(1, W / b.w);
     cur.scale = sc;
+    fr.scale = sc;
     fr.wrap.style.transform = "scale(" + sc + ")";
     if (fr.prevWrap) fr.prevWrap.style.transform = fr.wrap.style.transform;
     ui.fit.style.width = Math.round(b.w * sc) + "px";
@@ -361,7 +405,7 @@
   function setFocus(list) {
     cur.focus = list;
     renderRail();
-    if (cur.active) draw(cur.active);
+    redraw();
   }
 
   function captionFor(it, action, el) {
@@ -379,7 +423,7 @@
     if (!q || hits(fr, q)) return Promise.resolve();
     if (instances(fr, rec).length === 1 && q.x >= 0 && q.y >= 0 && q.x + q.w <= fr.b.w && q.y + q.h <= fr.b.h) return Promise.resolve();
     try { q.el.scrollIntoView({ block: "center", inline: "nearest", behavior: RM ? "auto" : "smooth" }); } catch (err) { return Promise.resolve(); }
-    return sleep(RM ? 80 : 550).then(function () { if (cur && cur.active === fr) measure(fr); });
+    return sleep(RM ? 80 : 550).then(function () { if (cur && isShown(fr)) measure(fr); });
   }
 
   function perform(fr, q, action) {
@@ -533,7 +577,7 @@
 
   function caption(it, action, el) {
     var n = cur.steps.indexOf(it);
-    var where = shortTitle(it.canvas, it.board);
+    var where = shortTitle(it.canvas, it.board) + (it.variant && variantsOf(cur.fid).length > 1 ? " · " + variantTitle(cur.fid, it.variant) : "");
     var pos = n < 0 ? (it.step != null ? "Step " + it.step : "Bound element") : (it.step != null ? "Step " : "Element ") + (n + 1) + " of " + cur.steps.length;
     ui.capMeta.textContent = pos + " · " + where;
     ui.cap.textContent = captionFor(it, action, el);
@@ -545,9 +589,65 @@
     ui.prev.disabled = cur.stepIdx == null || cur.stepIdx <= 0;
     ui.next.disabled = cur.stepIdx != null && cur.stepIdx >= cur.steps.length - 1;
   }
+  /** The ways a feature is drawn, as switches above the boards, and the compare toggle. */
+  function renderVbar() {
+    var vs = variantsOf(cur.fid);
+    ui.vbar.textContent = "";
+    ui.vbar.hidden = vs.length < 2;
+    if (vs.length < 2) return;
+    ui.vbar.appendChild(h("span", { class: "fb-vlab", text: "Ways drawn" }));
+    vs.forEach(function (v) {
+      var stt = variantState(cur.fid, v.name);
+      var on = cur.cmp ? (v.name === cur.cmp.a || v.name === cur.cmp.b) : v.name === cur.variant;
+      var b = h("button", { type: "button", class: "fb-vchip" + (stt === "rejected" ? " is-rejected" : ""), "aria-pressed": String(on) },
+        [v.title, stt ? h("small", { text: stt === "chosen" ? "chosen" : "not chosen" }) : null]);
+      b.addEventListener("click", function () {
+        if (cur.cmp) { if (v.name !== cur.cmp.a) open(cur.fid, { compare: [cur.cmp.a, v.name] }); }
+        else if (v.name !== cur.variant) open(cur.fid, { variant: v.name });
+      });
+      ui.vbar.appendChild(b);
+    });
+    var cmpBtn = h("button", { type: "button", class: "fb-btn fb-cmp", "aria-pressed": String(!!cur.cmp), text: cur.cmp ? "Show one" : "Compare side by side" });
+    cmpBtn.addEventListener("click", function () { if (cur.cmp) open(cur.fid, { variant: cur.cmp.a }); else open(cur.fid, { compare: true }); });
+    ui.vbar.appendChild(cmpBtn);
+  }
+
+  /** Two ways of drawing the feature, each on its first board, outlined, side by side. */
+  function showCompare() {
+    ui.fit.hidden = true; ui.loading.hidden = true; ui.failed.hidden = true;
+    ui.split.hidden = false; ui.split.textContent = "";
+    cur.cmp.frames = [];
+    [cur.cmp.a, cur.cmp.b].forEach(function (name, k) {
+      var stt = variantState(cur.fid, name);
+      var playBtn = h("button", { type: "button", class: "fb-btn fb-ghost", text: "Play this one" });
+      playBtn.addEventListener("click", function () { open(cur.fid, { variant: name }); });
+      var fitEl = h("div", { class: "fb-fit" });
+      var pane = h("section", { class: "fb-pane", "aria-label": variantTitle(cur.fid, name) }, [
+        h("div", { class: "fb-phead" }, [h("b", { text: variantTitle(cur.fid, name) }), stt ? h("span", { class: "fb-vst " + stt, text: stt === "chosen" ? "chosen" : "not chosen" }) : null, playBtn]),
+        h("div", { class: "fb-pstage" }, [fitEl])]);
+      ui.split.appendChild(pane);
+      var b0 = boardsFor(cur.fid, name).filter(function (x) { return itemsFor(cur.fid, name).some(function (it) { return it.variant === name && it.canvas === x.canvas && it.board === x.board; }); })[0] || boardsFor(cur.fid, name)[0];
+      if (!b0) return;
+      var fr = makeFrame(b0.canvas, b0.board, fitEl, "v" + k + ":");
+      fr.variant = name; fr.fitEl = fitEl; fr.wrap.hidden = false;
+      cur.cmp.frames.push(fr);
+      fr.ready.then(function (ok) {
+        if (!cur || !cur.cmp || cur.cmp.frames.indexOf(fr) < 0) return;
+        if (!ok) { pane.appendChild(h("p", { class: "fb-pfail", text: "This board did not render here." })); fit(); return; }
+        measure(fr);
+        // Bring this way's own first element into view, as a walkthrough step would.
+        var first = cur.items.filter(function (it) { return it.variant === name && it.canvas === fr.cid && it.board === fr.file; })[0];
+        (first ? reveal(fr, first) : Promise.resolve()).then(function () { if (cur && cur.cmp) fit(); });
+      });
+    });
+    requestAnimationFrame(fit);
+    ui.capMeta.textContent = "Comparing " + variantTitle(cur.fid, cur.cmp.a) + " and " + variantTitle(cur.fid, cur.cmp.b);
+    ui.cap.textContent = "Each way is outlined on its own board. Play one to walk through it; choose between them in the feature's panel.";
+  }
+
   function renderTabs() {
     ui.tabs.textContent = "";
-    var bs = boardsFor(cur.fid);
+    var bs = cur.cmp ? [] : boardsFor(cur.fid, cur.variant);
     ui.tabs.hidden = bs.length < 2;
     bs.forEach(function (x) {
       var n = cur.items.filter(function (it) { return it.canvas === x.canvas && it.board === x.board; }).length;
@@ -563,18 +663,19 @@
       var on = cur.focus && cur.focus.indexOf(it.i) >= 0;
       var btn = h("button", { type: "button", class: "fb-item", "data-i": it.i, "aria-current": on ? "step" : null }, [
         h("span", { class: "fb-step" + (it.step == null ? " is-plain" : ""), text: it.step == null ? "·" : String(it.step) }),
-        h("span", { class: "fb-lab" }, [h("span", { text: it.label }), h("small", { text: (it.prefix ? it.prefix + " · " : "") + shortTitle(it.canvas, it.board) + (it.recs.length > 1 ? " · " + it.recs.length + " parts" : "") })])
+        h("span", { class: "fb-lab" }, [h("span", { text: it.label }), h("small", { text: (it.prefix ? it.prefix + " · " : "") + (cur.cmp && it.variant ? variantTitle(cur.fid, it.variant) + " · " : "") + shortTitle(it.canvas, it.board) + (it.recs.length > 1 ? " · " + it.recs.length + " parts" : "") })])
       ]);
       btn.addEventListener("click", function () {
         pause();
+        if (cur.cmp) { setFocus([it.i]); caption(it, null, null); return; }
         cur.stepIdx = cur.steps.indexOf(it) >= 0 ? cur.steps.indexOf(it) : cur.stepIdx;
         showBoard(it.canvas, it.board).then(function () { return reveal(cur.active, it); }).then(function () {
           if (!cur) return;
           setFocus([it.i]); caption(it, null, null); renderPlayer();
         });
       });
-      btn.addEventListener("mouseenter", function () { cur.hover = it.i; if (cur.active) draw(cur.active); });
-      btn.addEventListener("mouseleave", function () { cur.hover = null; if (cur.active) draw(cur.active); });
+      btn.addEventListener("mouseenter", function () { cur.hover = it.i; redraw(); });
+      btn.addEventListener("mouseleave", function () { cur.hover = null; redraw(); });
       ui.list.appendChild(h("li", null, [btn]));
     });
   }
@@ -592,11 +693,13 @@
     var seqPos = h("span", { class: "fb-seqpos" });
     var seq = h("div", { class: "fb-seqnav", role: "group", "aria-label": "Features in the list", hidden: "" }, [seqPrev, seqPos, seqNext]);
     var bar = h("header", { class: "fb-bar" }, [close, h("div", { class: "fb-head" }, [eyebrow, title]), meta, open, seq]);
+    var vbar = h("div", { class: "fb-vbar", role: "group", "aria-label": "Ways this feature is drawn", hidden: "" });
     var tabs = h("div", { class: "fb-tabs", role: "tablist", "aria-label": "Boards" });
     var fitEl = h("div", { class: "fb-fit" });
+    var split = h("div", { class: "fb-split", hidden: "" });
     var loading = h("div", { class: "fb-loading", role: "status" });
     var failed = h("div", { class: "fb-failed", hidden: "" }, [h("strong", { text: "This board did not render here." }), h("span", { text: "Its runtime could not start inside this page. The list on the right still shows what is bound; open the canvas in Claude to see it." })]);
-    var stage = h("div", { class: "fb-stage" }, [fitEl, loading, failed]);
+    var stage = h("div", { class: "fb-stage" }, [fitEl, split, loading, failed]);
     var play = h("button", { type: "button", class: "fb-btn fb-primary" });
     var prev = h("button", { type: "button", class: "fb-btn", "aria-label": "Previous step" }, [svgIcon("M15 18l-6-6 6-6")]);
     var next = h("button", { type: "button", class: "fb-btn", "aria-label": "Next step" }, [svgIcon("M9 18l6-6-6-6")]);
@@ -608,11 +711,11 @@
     var list = h("ol", { class: "fb-list" });
     var rail = h("aside", { class: "fb-rail", "aria-label": "Bound elements" }, [h("div", { class: "fb-eyebrow", text: "Bound elements" }), list,
       h("p", { class: "fb-how", text: "Numbered elements form the walkthrough; buttons and links with a number are pressed during playback. Elements marked · are bound without a step. You can also click the board itself." })]);
-    var main = h("div", { class: "fb-main" }, [tabs, stage, player]);
+    var main = h("div", { class: "fb-main" }, [vbar, tabs, stage, player]);
     root.appendChild(bar);
     root.appendChild(h("div", { class: "fb-body" }, [main, rail]));
     document.body.appendChild(root);
-    ui = { root: root, close: close, eyebrow: eyebrow, title: title, meta: meta, open: open, seq: seq, seqPrev: seqPrev, seqNext: seqNext, seqPos: seqPos, tabs: tabs, fit: fitEl, stage: stage, loading: loading, failed: failed, play: play, prev: prev, next: next, reset: reset, before: before, cap: cap, capMeta: capMeta, list: list };
+    ui = { root: root, close: close, eyebrow: eyebrow, title: title, meta: meta, open: open, seq: seq, seqPrev: seqPrev, seqNext: seqNext, seqPos: seqPos, vbar: vbar, tabs: tabs, fit: fitEl, split: split, stage: stage, loading: loading, failed: failed, play: play, prev: prev, next: next, reset: reset, before: before, cap: cap, capMeta: capMeta, list: list };
     close.addEventListener("click", function () { closeView(); });
     seqPrev.addEventListener("click", function () { seqGo(-1, seqPrev); });
     before.addEventListener("click", function () { showBefore(!cur.before); });
@@ -620,11 +723,11 @@
     play.addEventListener("click", play_);
     prev.addEventListener("click", function () { stepBy(-1); });
     next.addEventListener("click", function () { stepBy(1); });
-    reset.addEventListener("click", function () { pause(); cur.focus = null; resetFrames().then(function () { overviewCaption(); renderRail(); renderPlayer(); }); });
+    reset.addEventListener("click", function () { if (cur.cmp) return; pause(); cur.focus = null; resetFrames().then(function () { overviewCaption(); renderRail(); renderPlayer(); }); });
     root.addEventListener("keydown", function (e) {
       if (e.key === "Escape") { e.preventDefault(); closeView(); }
-      else if (e.key === "ArrowRight" && !isField(e.target)) { e.preventDefault(); stepBy(1); }
-      else if (e.key === "ArrowLeft" && !isField(e.target)) { e.preventDefault(); stepBy(-1); }
+      else if (e.key === "ArrowRight" && !isField(e.target) && !cur.cmp) { e.preventDefault(); stepBy(1); }
+      else if (e.key === "ArrowLeft" && !isField(e.target) && !cur.cmp) { e.preventDefault(); stepBy(-1); }
       else if (e.key === "]" && !isField(e.target)) { e.preventDefault(); seqGo(1); }
       else if (e.key === "[" && !isField(e.target)) { e.preventDefault(); seqGo(-1); }
       else if (e.key === "Tab") trap(e);
@@ -646,40 +749,52 @@
     return el;
   }
   function overviewCaption() {
-    var st = steps(cur.fid);
+    var st = cur.steps.filter(function (x) { return x.step != null; }).length ? new Set(cur.steps.map(function (x) { return x.step; })).size : 0;
     ui.capMeta.textContent = "Overview";
     ui.cap.textContent = st ? "Every bound element is outlined. Press Play to walk through " + st + (st === 1 ? " step" : " steps") + "." : "Every bound element is outlined. This feature has no walkthrough steps; Tour visits each element.";
   }
 
   // ---------- open / close ----------
 
-  function open(id) {
+  function open(id, o) {
+    o = o || {};
     if (!DATA || !DATA.bindings[id]) return false;
     build();
     // Switching features inside the view keeps where the person came from, so closing returns there.
     var keep = cur ? { lastFocus: cur.lastFocus, scrollY: cur.scrollY, prevHash: cur.prevHash } : null;
     if (cur) teardown();
     var f = DATA.features[id] || { name: id, area: "", phase: "" };
-    var items = itemsFor(id);
+    var vs = variantsOf(id), names = vs.map(function (v) { return v.name; });
+    var variant = vs.length ? (o.variant && names.indexOf(o.variant) >= 0 ? o.variant : defaultVariant(id)) : "";
+    var cmp = null;
+    if (o.compare && vs.length >= 2) {
+      var pair = Array.isArray(o.compare) ? o.compare : [variant, names.filter(function (n) { return n !== variant && variantState(id, n) !== "rejected"; })[0] || names.filter(function (n) { return n !== variant; })[0]];
+      cmp = { a: pair[0], b: pair[1], frames: [] };
+    }
+    var items = cmp ? itemsFor(id, "").filter(function (it) { return !it.variant || it.variant === cmp.a || it.variant === cmp.b; }) : itemsFor(id, variant);
+    items.forEach(function (it, k) { it.i = k; });
     var stepped = items.filter(function (it) { return it.step != null; });
     var hashNow = location.hash.slice(1);
-    cur = { fid: id, items: items, steps: stepped.length ? stepped : items, frames: {}, active: null, focus: null, hover: null, stepIdx: null, playing: false, scale: 1,
+    cur = { fid: id, variant: variant, cmp: cmp, items: items, steps: stepped.length ? stepped : items, frames: {}, active: null, focus: null, hover: null, stepIdx: null, playing: false, scale: 1,
       lastFocus: keep ? keep.lastFocus : document.activeElement, scrollY: keep ? keep.scrollY : window.scrollY,
       prevHash: keep ? keep.prevHash : (hashNow.indexOf(HASH) === 0 ? "" : hashNow) };
     renderSeq();
-    ui.eyebrow.textContent = [f.area, f.phase === "-" ? "not phased" : f.phase ? "Phase " + f.phase : ""].filter(Boolean).join(" · ");
+    ui.eyebrow.textContent = [f.area, OPTS.phaseName ? OPTS.phaseName(f.phase) : f.phase === "-" ? "not phased" : f.phase ? "Phase " + f.phase : ""].filter(Boolean).join(" · ");
     ui.title.textContent = f.name;
-    var bs = boardsFor(id);
+    var bs = boardsFor(id, cmp ? "" : variant);
     ui.meta.textContent = count(id) + (count(id) === 1 ? " element" : " elements") + " · " + bs.length + (bs.length === 1 ? " board" : " boards");
     var c = canvasDef(bs[0].canvas);
     ui.open.hidden = !c.url;
     if (c.url) ui.open.href = c.url;
     ui.root.hidden = false;
     document.documentElement.classList.add("fb-lock");
+    renderVbar();
     renderRail();
     renderPlayer();
-    overviewCaption();
-    showBoard(bs[0].canvas, bs[0].board);
+    [ui.play, ui.prev, ui.next, ui.reset].forEach(function (b) { b.hidden = !!cmp; });
+    ui.split.hidden = !cmp; ui.fit.hidden = !!cmp;
+    if (cmp) { ui.before.hidden = true; renderTabs(); showCompare(); }
+    else { overviewCaption(); showBoard(bs[0].canvas, bs[0].board); }
     ui.close.focus();
     if (location.hash.slice(1) !== HASH + id) { try { location.hash = HASH + id; } catch (err) { /* ignore */ } }
     return true;
@@ -751,5 +866,8 @@
     return true;
   }
 
-  window.FeatureBind = { init: init, open: open, register: register, close: function () { closeView(); }, isOpen: function () { return !!cur; }, sequence: sequence, count: count, steps: steps, boardsFor: boardsFor, slug: slug };
+  /** Host hooks: phaseName(key) → text for the header; variantOf(id) → { chosen, rejected } as the host records it. */
+  function configure(o) { OPTS = Object.assign({}, OPTS, o || {}); }
+
+  window.FeatureBind = { init: init, open: open, register: register, configure: configure, variants: function (id) { return variantsOf(id); }, close: function () { closeView(); }, isOpen: function () { return !!cur; }, sequence: sequence, count: count, steps: steps, boardsFor: boardsFor, slug: slug };
 })();

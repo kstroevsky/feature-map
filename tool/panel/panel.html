@@ -324,7 +324,7 @@ textarea:disabled { opacity: .7; }
 .seg button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
 /* ---------- decisions ---------- */
-.dtiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin-bottom: 2rem; }
+.dtiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .6rem; margin-bottom: 2rem; }
 .dsec { display: grid; gap: .9rem; margin-bottom: 2.75rem; }
 .dsec-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1rem; }
 .dsec-h h2 { font-size: 1.15rem; font-weight: 600; letter-spacing: -.02em; }
@@ -450,6 +450,15 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 .chk.ok { color: var(--ink-2); }
 .chk.ok .icon { color: var(--good); }
 .flag.ok .icon { color: var(--good); }
+.vlist { list-style: none; margin: 0 0 .65rem; padding: 0; display: grid; gap: .4rem; }
+.vrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: .55rem; padding: .55rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: var(--s1); }
+.vrow.chosen { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.vrow.rejected .vname b { color: var(--ink-3); font-weight: 500; }
+.vname { display: grid; gap: .12rem; min-width: 0; }
+.vname small { color: var(--ink-3); font-size: .78rem; line-height: 1.35; }
+.vact { display: inline-flex; gap: .3rem; }
+.vblock .cellrow { margin-bottom: .5rem; }
+@media (max-width: 720px) { .vrow { grid-template-columns: minmax(0, 1fr) auto; } .vact { grid-column: 1 / -1; } }
 .addnote { justify-self: start; font-size: .82rem; }
 .ref-h { font-size: 1.3rem; font-weight: 600; letter-spacing: -.025em; line-height: 1.2; margin-top: 1rem; }
 #sec-activity { margin-bottom: 2rem; }
@@ -714,15 +723,19 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   <section class="view" id="v-decisions" hidden aria-labelledby="dec-h">
     <div class="vhead">
       <h1 id="dec-h">Decisions</h1>
-      <p>Everything that needs a product call: questions the materials leave open, places where boards disagree, and Claude's suggestions. What you record here is saved in this page for everyone with edit access, and Claude reads it back when you ask it to update the feature list.</p>
+      <p>Everything that needs a product call: features drawn more than one way, questions the materials leave open, places where boards disagree, and Claude's suggestions. What you record here is saved in this page for everyone with edit access, and Claude reads it back when you ask it to update the feature list.</p>
     </div>
     <div class="dtiles" id="dtiles"></div>
     <div class="dsec" id="sec-activity">
       <div class="dsec-h"><h2>Recent calls</h2><p>The latest priorities, phase moves, triage, decisions and flow reviews recorded on this page, newest first.</p></div>
       <ul class="qlist" id="activity"></ul>
     </div>
+    <div class="dsec" id="sec-variants" hidden>
+      <div class="dsec-h"><h2>Ways to choose between</h2><p>Features drawn more than one way. Compare them on the design and choose the one to build; walkthroughs and user flows then play it. Claude records the choice in the bindings when you ask it to update the feature list.</p></div>
+      <div class="dgrid" id="varList"></div>
+    </div>
     <div class="dsec" id="sec-decisions">
-      <div class="dsec-h"><h2>Open questions</h2><p>The mockups draw a default for most of these, but the spec and the Research board call each one an assumption.</p></div>
+      <div class="dsec-h"><h2>Open questions</h2><p>Questions the materials leave open. The mockups may draw a default; until it is decided, it is an assumption.</p></div>
       <div class="dgrid" id="decList"></div>
     </div>
     <div class="dsec" id="sec-conflicts">
@@ -843,38 +856,70 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var PHASES = PROJECT.phases && PROJECT.phases.length ? PROJECT.phases : [
     { k: "1", t: "Phase 1", s: "" }, { k: "2", t: "Phase 2", s: "" }, { k: "3", t: "Phase 3", s: "" }, { k: "-", t: "Not phased", s: "No phase yet" }
   ];
+  if (!PHASES.some(function (p) { return p.k === "-"; })) PHASES = PHASES.concat([{ k: "-", t: "Not phased", s: "No phase yet" }]);
   var PH = {}; PHASES.forEach(function (p) { PH[p.k] = p; });
+  // The phase being built now: highlighted, and where the readiness strip opens. Phases keep the list's order; keys can be any word.
+  var CURRENT = PROJECT.currentPhase && PH[PROJECT.currentPhase] ? PROJECT.currentPhase : (PHASES.filter(function (p) { return p.k !== "-"; })[0] || { k: "-" }).k;
+  var PHORD = {}; PHASES.forEach(function (p, i) { PHORD[p.k] = p.k === "-" ? 999 : i; });
+  function phShort(k) { var p = PH[k]; if (k === "-") return "—"; if (!p) return k; return p.short || (/^\d+$/.test(k) ? "P" + k : p.t); }
+  function phCls(k) { return "ph" + (k === CURRENT ? " p1" : ""); }
   var STATUS = PROJECT.statuses || [
     { k: "live", t: "Live", s: "Works in a prototype" }, { k: "clickable", t: "Clickable", s: "Working buttons on the design" },
     { k: "drawn", t: "Drawn", s: "A static mockup" }, { k: "none", t: "Not drawn", s: "Described only" }
   ];
   var STAT = {}; STATUS.forEach(function (s) { STAT[s.k] = s; });
-  var PRIO = [{ k: "must", t: "Must" }, { k: "should", t: "Should" }, { k: "could", t: "Could" }, { k: "wont", t: "Won't" }, { k: "", t: "Not set" }];
+  // Priorities in order (project.js `priorities`); one marked exclude (Won't, by default) leaves a feature out of readiness.
+  var PRIO = (PROJECT.priorities || [{ k: "must", t: "Must" }, { k: "should", t: "Should" }, { k: "could", t: "Could" }, { k: "wont", t: "Won't", exclude: true }]).filter(function (p) { return p.k; }).concat([{ k: "", t: "Not set" }]);
   var PRI = {}; PRIO.forEach(function (p) { PRI[p.k] = p; });
+  function excluded(r) { var p = PRI[prio(r)]; return !!(p && p.exclude); }
+  // Board tiers in order of authority (project.js `tiers`); the first is highlighted.
+  var TIERS = PROJECT.tiers || [];
+  function tierTop(t) { return !!t && !!TIERS.length && t === TIERS[0]; }
   var DESIGN = [{ k: "walk", t: "Walkthrough" }, { k: "outlined", t: "Outlined only" }, { k: "unbound", t: "Not on the design" }];
   var FLAGS = [
-    { k: "inferred", t: "Inferred phase" }, { k: "gap", t: "Live with gaps" }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }
+    { k: "inferred", t: "Inferred phase" }, { k: "gap", t: "Live with gaps" }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }, { k: "variants", t: "Drawn more than one way" }
   ];
   // Ready to build: placed in a phase, prioritised, designed, and nothing waiting for a call. Won't-do features are left out.
   var READY = [
     { k: "ready", t: "Ready to build", s: "Has a phase and a priority, is designed, and nothing waits for a call" },
     { k: "noprio", t: "No priority" }, { k: "undesigned", t: "Not designed" }, { k: "open", t: "Open question" },
-    { k: "untriaged", t: "Suggestion to triage" }, { k: "unplaced", t: "No phase" }
+    { k: "variant", t: "Way to choose" }, { k: "untriaged", t: "Suggestion to triage" }, { k: "unplaced", t: "No phase" }
   ];
 
   // ---------- data ----------
   var SUG = P.suggestions || [], DEC = P.decisions || [], CONF = P.conflicts || [];
-  var BOARDS = P.boards || [], BMAP = {}; BOARDS.forEach(function (b) { BMAP[b.id] = b; });
+  var BOARDS = (P.boards || []).slice(), BMAP = {}; BOARDS.forEach(function (b) { BMAP[b.id] = b; });
+  // Every design the map mirrors is in the board catalogue: one pm-data.js does not describe gets an entry of its own.
+  function catalogueFor(cid, file) {
+    var c = hasFB ? FBD.canvases.filter(function (x) { return x.id === cid; })[0] : null;
+    for (var i = 0; i < BOARDS.length; i++) {
+      var b = BOARDS[i];
+      if (b.canvas === cid && (!c || c.kind === "dc" || !(b.files || []).length || (b.files || []).indexOf(file) >= 0)) return b.id;
+      if (!b.canvas && c && c.kind !== "dc" && (b.files || []).indexOf(file) >= 0) return b.id;
+    }
+    return null;
+  }
+  if (hasFB) FBD.canvases.forEach(function (c) {
+    (c.kind === "dc" ? c.boards.slice(0, 1) : c.boards).forEach(function (bd) {
+      if (catalogueFor(c.id, bd.file)) return;
+      var e = { id: "auto-" + slug(c.id + (c.kind === "dc" ? "" : "-" + bd.file)), title: c.kind === "dc" ? c.title : bd.title, files: c.kind === "dc" ? [] : [bd.file], tier: "", use: "", canvas: c.id, auto: true };
+      BOARDS.push(e); BMAP[e.id] = e;
+    });
+  });
+  // Screens by code: those the designs name (board titles, data-screen-label), then pm-data.js `screens`, which wins.
+  var SCREENS = {};
+  ((hasFB && FBD.screens) || []).forEach(function (x) { var b = catalogueFor(x.canvas, x.board); if (b) SCREENS[x.code] = { board: b, label: x.label }; });
+  Object.keys(P.screens || {}).forEach(function (k) { var v = P.screens[k]; SCREENS[k] = { board: v[0], label: v[1] }; });
+  BOARDS.forEach(function (b) { if (b.auto) b.screens = Object.keys(SCREENS).filter(function (k) { return SCREENS[k].board === b.id; }); });
   // Source names in the feature list resolve to boards by title, alias or pattern (project.js).
   var NAME2BOARD = {}; BOARDS.forEach(function (b) { NAME2BOARD[b.title] = b.id; (b.aliases || []).forEach(function (a) { NAME2BOARD[a] = b.id; }); });
   var SRC_ALIASES = PROJECT.sourceAliases || {};
   var SRC_PATTERNS = (PROJECT.sourcePatterns || []).map(function (x) { return { re: new RegExp(x.pattern), board: x.board, strip: x.strip ? new RegExp(x.strip) : null }; });
   function resolve(tok) {
     tok = tok.trim();
-    var sc = P.screens || {};
-    if (sc[tok]) return [{ board: sc[tok][0], code: tok, label: sc[tok][1] }];
-    var m = tok.match(/^(.+) ([A-Z]\d+)$/);
-    if (m && NAME2BOARD[m[1]]) return [{ board: NAME2BOARD[m[1]], code: m[2], label: sc[m[2]] ? sc[m[2]][1] : "" }];
+    if (SCREENS[tok]) return [{ board: SCREENS[tok].board, code: tok, label: SCREENS[tok].label }];
+    var m = tok.match(/^(.+) (\S+)$/);
+    if (m && NAME2BOARD[m[1]] && (SCREENS[m[2]] || /\d/.test(m[2]))) return [{ board: NAME2BOARD[m[1]], code: m[2], label: SCREENS[m[2]] ? SCREENS[m[2]].label : "" }];
     if (SRC_ALIASES[tok]) return SRC_ALIASES[tok].map(function (b) { return { board: b }; });
     for (var i = 0; i < SRC_PATTERNS.length; i++) { var pt = SRC_PATTERNS[i]; if (pt.re.test(tok)) { var code = pt.strip ? tok.replace(pt.strip, "") : ""; return [{ board: pt.board, code: code || null }]; } }
     if (NAME2BOARD[tok]) return [{ board: NAME2BOARD[tok] }];
@@ -883,17 +928,31 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
   var AREAS = uniq(D.map(function (r) { return r.area; }));
   var CLICKABLE = PROJECT.clickablePattern ? new RegExp(PROJECT.clickablePattern, "i") : null;
+  // Design status: the feature list's word, raised to what the bindings show (project.js designStatus "bindings", the default;
+  // "list" keeps the list's word). A walkthrough on a board marked live is Live; any walkthrough is Clickable; outlined is Drawn.
+  var DESIGN_FROM = PROJECT.designStatus || "bindings";
+  var SORDER = {}; STATUS.forEach(function (x, i) { SORDER[x.k] = i; });
+  function strongest(a, b) { if (!b || !(b in SORDER)) return a; if (!(a in SORDER)) return b; return SORDER[a] <= SORDER[b] ? a : b; }
+  function liveBound(id) {
+    return (FBD.bindings[id] || []).some(function (x) {
+      if (x.step == null) return false;
+      var c = FBD.canvases.filter(function (y) { return y.id === x.canvas; })[0], b = c && c.boards.filter(function (y) { return y.file === x.board; })[0];
+      return !!(b && b.live);
+    });
+  }
   var feats = D.map(function (r, i) {
     var status = r.status || "none";
     if (status === "drawn" && CLICKABLE && CLICKABLE.test(r.note || "")) status = "clickable";
     var f = { kind: "feature", i: i, id: r.id || slug(r.name), area: r.area, name: r.name, desc: r.desc || "", phase: r.phase || "-", inf: !!r.inferred, proto: r.status || "none", pnote: r.note || "", src: r.src || "",
       status: status };
-    f.gap = f.status === "live" && !!f.pnote;
     f.srcs = []; f.src.split(/\s*·\s*/).filter(Boolean).forEach(function (t) { f.srcs = f.srcs.concat(resolve(t)); });
     f.boardIds = uniq(f.srcs.filter(function (s) { return s.board; }).map(function (s) { return s.board; }));
     f.bound = hasFB ? FB.count(f.id) : 0;
     f.steps = hasFB ? FB.steps(f.id) : 0;
     f.design = f.steps ? "walk" : f.bound ? "outlined" : "unbound";
+    if (DESIGN_FROM === "bindings" && hasFB) f.status = strongest(f.status, f.steps && STAT.live && liveBound(f.id) ? "live" : f.steps && STAT.clickable ? "clickable" : f.bound && STAT.drawn ? "drawn" : "");
+    // "Live with gaps": a note on a live feature says what the prototype still lacks (project.js gapFromNotes).
+    f.gap = !!PROJECT.gapFromNotes && f.status === "live" && !!f.pnote;
     if (f.bound) {
       (FBD.bindings[f.id] || []).forEach(function (b) { BOARDS.forEach(function (bd) { if (bd.canvas === b.canvas && f.boardIds.indexOf(bd.id) < 0) f.boardIds.push(bd.id); }); });
     }
@@ -915,23 +974,24 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var DRIFT = {};
   ((hasFB && FBD.problems) || []).forEach(function (pr) {
     if (pr.kind !== "broken" && pr.kind !== "shifted") return;
-    String(pr.id).split(/\s+/).forEach(function (t) { var id = t.split(":")[0]; if (id) (DRIFT[id] = DRIFT[id] || []).push(pr); });
+    String(pr.id).split(/\s+/).forEach(function (t) { var id = t.split(/[:~]/)[0]; if (id) (DRIFT[id] = DRIFT[id] || []).push(pr); });
   });
+  var GONE = {}; ((hasFB && FBD.variantsGone) || []).forEach(function (x) { (GONE[x.id] = GONE[x.id] || []).push(x.variant); });
 
   // ---------- user flows ----------
   // A step plays when its references resolve to bound elements; otherwise it is drawn on a board this page
   // does not open yet, or not drawn at all.
   var FLOWS = (P.flows || []).map(function (fl) {
     var steps = fl.steps.map(function (s, si) {
-      var sc = (P.screens || {})[s.screen];
-      var board = sc ? sc[0] : "";
+      var sc = SCREENS[s.screen];
+      var board = sc ? sc.board : "";
       var refs = (s.play || []).map(function (ref) {
         var m = /^([a-z0-9-]+)(?::(\d+)|@(\d+))$/.exec(ref);
         if (!m || !hasFB) return null;
         var recs = (FBD.bindings[m[1]] || []).filter(function (r) { return m[2] ? r.step === +m[2] : (r.step == null && r.order === +m[3]); });
-        return recs.length ? recs : null;
+        return recs.length ? { id: m[1], recs: recs } : null;
       }).filter(Boolean);
-      return { n: si + 1, title: s.title, does: s.does, screen: s.screen, screenName: sc ? sc[1] : s.screen, board: board,
+      return { n: si + 1, title: s.title, does: s.does, screen: s.screen, screenName: sc ? sc.label : s.screen, board: board,
         features: s.features.filter(function (id) { return BYID[id]; }), refs: refs,
         state: refs.length ? "play" : board && BMAP[board] ? "drawn" : "none", gap: s.gap || "" };
     });
@@ -942,23 +1002,49 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var FLOWBY = {}; FLOWS.forEach(function (fl) { FLOWBY[fl.id] = fl; });
   function flowsOf(id) { return FLOWS.filter(function (fl) { return fl.featureIds.indexOf(id) >= 0; }); }
   // Each flow also plays as one walkthrough in the design view, stitched from the feature walkthroughs it reuses.
-  if (hasFB && FB.register) FLOWS.forEach(function (fl) {
-    var recs = [], n = 0;
-    fl.steps.forEach(function (s) {
-      s.refs.forEach(function (group) {
-        n++;
-        group.forEach(function (r) { recs.push(Object.assign({}, r, { step: n, prefix: "Step " + s.n + " · " + s.title })); });
+  // A feature drawn more than one way plays its chosen way (or the first not rejected) inside a flow.
+  function registerFlows() {
+    if (!hasFB || !FB.register) return;
+    FLOWS.forEach(function (fl) {
+      var recs = [], n = 0;
+      fl.steps.forEach(function (s) {
+        s.refs.forEach(function (g) {
+          var v = playVariant(g.id);
+          var own = g.recs.filter(function (r) { return !v || !r.variant || r.variant === v; });
+          if (!own.length) return;
+          n++;
+          own.forEach(function (r) { recs.push(Object.assign({}, r, { step: n, prefix: "Step " + s.n + " · " + s.title })); });
+        });
       });
+      fl.playable = FB.register(fl.id, { name: fl.title, area: "User flow · " + fl.persona, phase: "" }, recs);
     });
-    fl.playable = FB.register(fl.id, { name: fl.title, area: "User flow · " + fl.persona, phase: "" }, recs);
-  });
-  (function () { var dh = location.hash.slice(1); if (dh.indexOf("design-flow-") === 0 && FLOWBY[dh.slice(7)]) FB.open(dh.slice(7)); })();
+  }
 
   // ---------- saved decisions (artifact database) ----------
-  var COL = { feat: "pmFeatures", sugg: "pmSuggestions", dec: "pmDecisions", flow: "pmFlows", idea: "pmIdeas", heal: "pmHeal" };
+  var COL = { feat: "pmFeatures", sugg: "pmSuggestions", dec: "pmDecisions", flow: "pmFlows", idea: "pmIdeas", heal: "pmHeal", vari: "pmVariants" };
   var KINDS = Object.keys(COL);
-  var PM = { mode: "local", canWrite: false, uid: null, db: null, user: null, feat: {}, sugg: {}, dec: {}, flow: {}, idea: {}, heal: {}, sample: null, comments: null, names: {}, loaded: {}, pending: 0 };
+  var PM = { mode: "local", canWrite: false, uid: null, db: null, user: null, feat: {}, sugg: {}, dec: {}, flow: {}, idea: {}, heal: {}, vari: {}, sample: null, comments: null, names: {}, loaded: {}, pending: 0 };
   function pmF(id) { return PM.feat[id] || {}; }
+  // Variants: several ways one feature is drawn (from the bindings), and the choice: the map's own record, else the one in bindings.json.
+  var VAR = (hasFB && FBD.variants) || {};
+  function variantsOf(id) { return VAR[id] ? VAR[id].variants : []; }
+  function choiceOf(id) {
+    var d = PM.vari[id];
+    if (d) return { chosen: d.chosen || "", rejected: d.rejected || [], why: d.why || "" };
+    var f = VAR[id] && VAR[id].chosen;
+    return f ? { chosen: f.chosen || "", rejected: f.rejected || [], why: f.why || "", file: true } : { chosen: "", rejected: [], why: "" };
+  }
+  function vState(id, name) { var c = choiceOf(id); return c.chosen === name ? "chosen" : (c.rejected.indexOf(name) >= 0 || (c.chosen && c.chosen !== name)) ? "rejected" : ""; }
+  function openVariants(id) { return variantsOf(id).filter(function (v) { return vState(id, v.name) !== "rejected"; }); }
+  function needsVariant(r) { return r.kind === "feature" && variantsOf(r.id).length > 1 && !choiceOf(r.id).chosen && openVariants(r.id).length > 1; }
+  function playVariant(id) { var vs = variantsOf(id); if (!vs.length) return ""; var c = choiceOf(id); return c.chosen || (openVariants(id)[0] || vs[0]).name; }
+  function vTitle(id, name) { var v = variantsOf(id).filter(function (x) { return x.name === name; })[0]; return v ? v.title : name; }
+  registerFlows();
+  (function () { var dh = location.hash.slice(1); if (dh.indexOf("design-flow-") === 0 && FLOWBY[dh.slice(7)]) FB.open(dh.slice(7)); })();
+  if (hasFB && FB.configure) FB.configure({
+    phaseName: function (k) { return k === "-" ? "not phased" : PH[k] ? PH[k].t : k ? "Phase " + k : ""; },
+    variantOf: function (id) { var c = choiceOf(id); return { chosen: c.chosen, rejected: c.rejected }; }
+  });
   function effPhase(r) { return r.kind === "feature" ? (pmF(r.id).phase || r.phase) : r.phase; }
   function moved(r) { return r.kind === "feature" && !!pmF(r.id).phase && pmF(r.id).phase !== r.phase; }
   function prio(r) { return r.kind === "feature" ? (pmF(r.id).priority || "") : ""; }
@@ -974,14 +1060,16 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (pmF(r.id).note) out.push("note");
     if (moved(r)) out.push("moved");
     if (DRIFT[r.id]) out.push("drift");
+    if (variantsOf(r.id).length > 1) out.push("variants");
     return out;
   }
   function blockersOf(r) {
-    if (r.kind !== "feature" || prio(r) === "wont") return null;
+    if (r.kind !== "feature" || excluded(r)) return null;
     var b = [];
     if (effPhase(r) === "-") b.push("unplaced");
     if (!prio(r)) b.push("noprio");
     if (r.status === "none") b.push("undesigned");
+    if (needsVariant(r)) b.push("variant");
     if (openCount(r)) b.push("open");
     if (pendingSugg(r)) b.push("untriaged");
     return b;
@@ -995,7 +1083,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     f: { phase: [], ready: [], area: [], status: [], design: [], prio: [], flags: [], flow: [] },
     source: "", q: "", sugg: !!saved.sugg, group: saved.group || "area", sort: saved.sort || "", dir: saved.dir || 1,
     collapsed: saved.collapsed || {}, sel: "", drawer: "", nav: [], sugFilter: saved.sugFilter || "untriaged",
-    rphase: saved.rphase || "1", fold: saved.fold || { flow: 1, area: 1 }, openTA: {}, allEls: {}, actAll: false
+    rphase: saved.rphase && PH[saved.rphase] ? saved.rphase : CURRENT, fold: saved.fold || { flow: 1, area: 1 }, openTA: {}, allEls: {}, actAll: false
   };
   if (saved.f) Object.keys(st.f).forEach(function (k) { if (Array.isArray(saved.f[k])) st.f[k] = saved.f[k].slice(); });
   function persist() { store(STORE_KEY, { f: st.f, sugg: st.sugg, group: st.group, sort: st.sort, dir: st.dir, collapsed: st.collapsed, sugFilter: st.sugFilter, rphase: st.rphase, fold: st.fold }); }
@@ -1030,14 +1118,12 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     return true;
   }
 
-  var PRANK = { must: 0, should: 1, could: 2, wont: 3, "": 4 };
-  var SRANK = { live: 0, clickable: 1, drawn: 2, none: 3 };
-  var PHRANK = { "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "-": 9 };
+  var PRANK = {}; PRIO.forEach(function (p, i) { PRANK[p.k] = p.k ? i : 99; });
   var SORTS = {
     name: function (r) { return [r.name.toLowerCase()]; },
     area: function (r) { return [AREAS.indexOf(r.area), r.i]; },
-    phase: function (r) { return [PHRANK[effPhase(r)], r.i]; },
-    status: function (r) { return [SRANK[r.status], r.i]; },
+    phase: function (r) { return [PHORD[effPhase(r)] == null ? 998 : PHORD[effPhase(r)], r.i]; },
+    status: function (r) { return [SORDER[r.status] == null ? 99 : SORDER[r.status], r.i]; },
     design: function (r) { return [r.steps ? 0 : r.bound ? 1 : 2, -r.steps, -r.bound, r.i]; },
     prio: function (r) { return [PRANK[prio(r)], r.i]; }
   };
@@ -1065,7 +1151,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function phasePill(r) {
     var p = effPhase(r);
     var mv = moved(r);
-    var pill = el("span", { class: "ph" + (p === "1" ? " p1" : "") + (mv ? " moved" : ""), title: mv ? "Moved by you from " + PH[r.phase].t : PH[p].t + " · " + PH[p].s, text: p === "-" ? "—" : "P" + p });
+    var pill = el("span", { class: phCls(p) + (mv ? " moved" : ""), title: mv ? "Moved by you from " + (PH[r.phase] ? PH[r.phase].t : r.phase) : PH[p] ? PH[p].t + (PH[p].s ? " · " + PH[p].s : "") : p, text: phShort(p) });
     var wrap = el("span", { class: "cellrow" }, [pill]);
     if (r.inf && !mv) wrap.appendChild(el("span", { class: "mk", title: "Phase inferred by Claude; the roadmap does not name it", "aria-label": "inferred" }));
     return wrap;
@@ -1132,20 +1218,20 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
   function needCall() {
     var s = SUG.filter(function (x) { return !suggStatus(x.id); }).length;
-    var d = DEC.filter(isOpenItem).length, c = CONF.filter(isOpenItem).length;
-    return { s: s, d: d, c: c, all: s + d + c };
+    var d = DEC.filter(isOpenItem).length, c = CONF.filter(isOpenItem).length, v = feats.filter(needsVariant).length;
+    return { s: s, d: d, c: c, v: v, all: s + d + c + v };
   }
   // Readiness of one phase: how many of its features could go to build today, and what blocks the rest.
   function renderKpis() {
     var box = document.getElementById("kpis");
     box.textContent = "";
-    var k = st.rphase;
-    var scope = feats.filter(function (r) { return effPhase(r) === k && prio(r) !== "wont"; });
+    var k = PH[st.rphase] && st.rphase !== "-" ? st.rphase : CURRENT;
+    var scope = feats.filter(function (r) { return effPhase(r) === k && !excluded(r); });
     var cnt = function (x) { return scope.filter(function (r) { return blockersOf(r).indexOf(x) >= 0; }).length; };
     var ready = scope.filter(function (r) { return !blockersOf(r).length; }).length;
     var phaseSeg = el("div", { class: "seg rd-seg", role: "group", "aria-label": "Phase to check" });
     PHASES.filter(function (p) { return p.k !== "-"; }).forEach(function (p) {
-      phaseSeg.appendChild(el("button", { type: "button", "aria-pressed": String(p.k === k), "data-fkey": "rp:" + p.k, text: "P" + p.k, title: p.t + " · " + p.s,
+      phaseSeg.appendChild(el("button", { type: "button", "aria-pressed": String(p.k === k), "data-fkey": "rp:" + p.k, text: phShort(p.k), title: p.t + (p.s ? " · " + p.s : ""),
         onclick: function () { st.rphase = p.k; persist(); var f = focusKey(); renderKpis(); restoreFocus(f); } }));
     });
     var bar = el("span", { class: "rd-bar", "aria-hidden": "true" }, [el("i")]);
@@ -1153,9 +1239,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var preset = function (keys) { return { phase: [k], ready: keys }; };
     var mainP = preset(["ready"]), mainOn = presetEq(mainP);
     var main = el("button", { type: "button", class: "rd-main", "aria-pressed": String(mainOn), "data-fkey": "rd-main", onclick: function () { applyPreset(mainOn ? {} : mainP); } },
-      [el("span", { class: "k", text: PH[k].t + " · " + PH[k].s }), el("span", { class: "rd-num" }, [el("b", { text: String(ready) }), " of " + scope.length + " ready to build"]), bar]);
+      [el("span", { class: "k", text: PH[k].t + (PH[k].s ? " · " + PH[k].s : "") }), el("span", { class: "rd-num" }, [el("b", { text: String(ready) }), " of " + scope.length + " ready to build"]), bar]);
     var chips = el("div", { class: "rd-chips", role: "group", "aria-label": "What blocks the rest" });
-    [["noprio", "without a priority"], ["undesigned", "not designed"], ["open", "with an open question"], ["untriaged", "with a suggestion to triage"]].forEach(function (x) {
+    [["noprio", "without a priority"], ["undesigned", "not designed"], ["variant", "with a way to choose"], ["open", "with an open question"], ["untriaged", "with a suggestion to triage"]].forEach(function (x) {
+      if (x[0] === "variant" && !cnt("variant")) return;
       var n = cnt(x[0]), p = preset([x[0]]), on = presetEq(p);
       chips.appendChild(el("button", { type: "button", class: "rd-chip" + (n ? "" : " zero"), "aria-pressed": String(on), disabled: !n && !on, "data-fkey": "rc:" + x[0], onclick: function () { applyPreset(on ? {} : p); } }, [el("b", { text: String(n) }), " " + x[1]]));
     });
@@ -1168,8 +1255,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
   function readyList(r) {
     var b = blockersOf(r);
-    if (b == null) return r.kind === "feature" ? el("p", { class: "who", text: "Won't do: left out of readiness." }) : null;
-    var items = [["unplaced", "In a phase"], ["noprio", "Has a priority"], ["undesigned", "Designed"], ["open", "No open questions"], ["untriaged", "Suggestions triaged"]];
+    if (b == null) return r.kind === "feature" ? el("p", { class: "who", text: (PRI[prio(r)] ? PRI[prio(r)].t : "Left out") + ": left out of readiness." }) : null;
+    var items = [["unplaced", "In a phase"], ["noprio", "Has a priority"], ["undesigned", "Designed"]].concat(variantsOf(r.id).length > 1 ? [["variant", "One way chosen"]] : [], [["open", "No open questions"], ["untriaged", "Suggestions triaged"]]);
     return el("div", { class: "checks", role: "group", "aria-label": b.length ? "Not ready to build" : "Ready to build" }, [el("span", { class: "checks-h" }, [b.length ? "Not ready to build yet" : "Ready to build"])].concat(items.map(function (x) {
       var ok = b.indexOf(x[0]) < 0;
       return el("span", { class: "chk" + (ok ? " ok" : "") }, [icon(ok ? "i-check" : "i-dash"), x[1]]);
@@ -1202,6 +1289,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     Object.keys(PM.dec).forEach(function (id) {
       var d = PM.dec[id], x = DEC.concat(CONF).filter(function (y) { return y.id === id; })[0]; if (!d.at || !x) return;
       out.push({ at: d.at, by: d.by, t: x.question || x.title, s: (x.question ? "Question · " : "Conflict · ") + (d.status && d.status !== "open" ? (x.question ? "decided" : "resolved") : "open") + (d.text ? " · note" : ""), go: function () { showDecision(id); } });
+    });
+    Object.keys(PM.vari).forEach(function (id) {
+      var d = PM.vari[id], r = BYID[id]; if (!d.at || !r) return;
+      out.push({ at: d.at, by: d.by, t: r.name, s: "Ways drawn · " + (d.chosen ? "chose " + vTitle(id, d.chosen) : (d.rejected || []).length ? "rejected " + d.rejected.map(function (n) { return vTitle(id, n); }).join(", ") : "no choice") + (d.why ? " · why" : ""), go: function () { openDrawer(id, true); } });
     });
     Object.keys(PM.flow).forEach(function (id) {
       var d = PM.flow[id], fl = FLOWBY[id]; if (!d.at || !fl) return;
@@ -1488,7 +1579,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var tabBtn = function (k, label, n) { return el("button", { type: "button", role: "tab", class: "dr-tab", "aria-selected": String((st.drTab || "overview") === k), "data-fkey": "dt:" + k, onclick: function () { st.drTab = k; renderDrawer(); } }, [label, n ? el("span", { class: "n", text: String(n) }) : null]); };
     drawer.appendChild(el("div", { class: "dr-tabs", role: "tablist", "aria-label": "Feature views" }, [tabBtn("overview", "Overview"), tabBtn("work", "Workspace", nIdeas)]));
     if (st.drTab === "work") { renderWorkspace(r); restoreFocus(f); return; }
-    ((hasFB && FBD.heal) || []).filter(function (x) { return String(x.feature).split(/\s+/).some(function (t) { return t.split(":")[0] === r.id; }); }).forEach(function (x) { drawer.appendChild(healItem(x)); });
+    ((hasFB && FBD.heal) || []).filter(function (x) { return String(x.feature).split(/\s+/).some(function (t) { return t.split(/[:~]/)[0] === r.id; }); }).forEach(function (x) { drawer.appendChild(healItem(x)); });
     if (DRIFT[r.id]) drawer.appendChild(el("div", { class: "note-box" }, [icon("i-gap"), el("span", null, [el("b", { text: "The design changed under this feature. " }), DRIFT[r.id].map(function (x) { return (x.kind === "broken" ? "Lost: " : "May point elsewhere: ") + x.detail; }).join("; ") + ". Its walkthrough may miss steps until the binding rule is fixed."])]));
 
     if (r.pnote) drawer.appendChild(el("div", { class: "note-box" }, [icon(r.gap ? "i-gap" : "i-frame"), el("span", null, [el("b", { text: r.gap ? "In the prototype: " : "On the canvas: " }), r.pnote])]));
@@ -1520,7 +1611,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       binds.slice().sort(function (a, b) { return (a.step == null ? 99 : a.step) - (b.step == null ? 99 : b.step); }).forEach(function (b) {
         var key = b.canvas + "|" + b.board + "|" + b.order;
         if (seen[key]) return; seen[key] = 1;
-        lis.push(el("li", null, [el("span", { class: "stepn" + (b.step == null ? " plain" : ""), text: b.step == null ? "·" : String(b.step) }), el("span", null, [b.label || b.tag, el("small", { text: boardTitle(b) })])]));
+        lis.push(el("li", null, [el("span", { class: "stepn" + (b.step == null ? " plain" : ""), text: b.step == null ? "·" : String(b.step) }), el("span", null, [b.label || b.tag, el("small", { text: boardTitle(b) + (b.variant && variantsOf(r.id).length > 1 && boardTitle(b).indexOf(vTitle(r.id, b.variant)) < 0 ? " · " + vTitle(r.id, b.variant) : "") })])]));
       });
       var LIM = 5, allEls = !!st.allEls[r.id];
       lis.slice(0, allEls ? lis.length : LIM).forEach(function (li) { ul.appendChild(li); });
@@ -1532,6 +1623,12 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     }
     drawer.appendChild(dsec);
 
+    // Ways it is drawn.
+    if (variantsOf(r.id).length > 1) drawer.appendChild(el("section", { class: "dr-sec", "aria-labelledby": "dr-var" }, [
+      el("h3", { class: "eyebrow", id: "dr-var" }, ["Ways it is drawn ", el("span", { class: "n", text: String(variantsOf(r.id).length) })]),
+      el("p", { class: "who", text: choiceOf(r.id).chosen ? "Walkthroughs and user flows play the chosen way; the others stay here to compare." : "Choose the one to build. Until then, walkthroughs and flows play the first way not rejected." }),
+      variantBlock(r, "dr")]));
+
     // Sources.
     if (r.srcs.length) {
       var sl = el("ul", { class: "srcl" });
@@ -1539,7 +1636,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         if (s.board && BMAP[s.board]) {
           var b = BMAP[s.board];
           sl.appendChild(el("li", null, [el("span", null, [el("b", { text: (s.code ? s.code + " · " : "") + (s.label || b.title) }),
-            el("small", { text: (s.label ? b.title + " · " : "") + b.tier + " · " + b.use })]),
+            el("small", { text: [s.label ? b.title : "", b.tier, b.use].filter(Boolean).join(" · ") })]),
             LINKS[b.url] ? el("a", { class: "ext", href: LINKS[b.url], target: "_blank", rel: "noopener" }, ["Open", icon("i-ext")]) : null]));
         } else if (s.doc) {
           var d = P.docs[s.doc];
@@ -1581,6 +1678,41 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     drawer.appendChild(el("p", { class: "dr-nav" }, [el("span", { text: i >= 0 ? (i + 1) + " of " + st.nav.length + " in this list" : "Not in the current list" }), el("span", null, [el("kbd", { text: "j" }), " ", el("kbd", { text: "k" }), " move · ", el("kbd", { text: "s" }), " show"])]));
     restoreFocus(f);
   }
+  // ---------- variants: choosing between ways a feature is drawn ----------
+  function chooseVariant(id, name) { var c = choiceOf(id); write("vari", id, { chosen: name, rejected: c.rejected.filter(function (x) { return x !== name; }) }); }
+  function rejectVariant(id, name) {
+    var c = choiceOf(id), on = c.rejected.indexOf(name) >= 0;
+    write("vari", id, { chosen: c.chosen === name ? "" : c.chosen, rejected: on ? c.rejected.filter(function (x) { return x !== name; }) : c.rejected.concat([name]) });
+  }
+  function boardTitleOf(key) {
+    var p = key.split("/"), c = FBD.canvases.filter(function (x) { return x.id === p[0]; })[0];
+    var b = c && c.boards.filter(function (x) { return x.file === p.slice(1).join("/"); })[0];
+    return b ? b.title : key;
+  }
+  function variantBlock(r, ctx) {
+    var vs = variantsOf(r.id), c = choiceOf(r.id), gone = GONE[r.id] || [];
+    var ul = el("ul", { class: "vlist" });
+    vs.forEach(function (v) {
+      var stt = vState(r.id, v.name), explicit = c.rejected.indexOf(v.name) >= 0;
+      ul.appendChild(el("li", { class: "vrow" + (stt ? " " + stt : "") }, [
+        el("span", { class: "vname" }, [el("b", { text: v.title }), el("small", { text: v.boards.map(boardTitleOf).join(", ") + " · " + plural(v.count, "element") + (v.steps ? " · " + plural(v.steps, "step") : "") + (gone.indexOf(v.name) >= 0 ? " · no longer on the design" : "") })]),
+        el("span", { class: "sts" + (stt === "chosen" ? " done" : stt ? " off" : ""), text: stt === "chosen" ? "Chosen" : stt ? (explicit ? "Rejected" : "Not chosen") : "Open" }),
+        el("button", { type: "button", class: "ib", title: "Show " + v.title + " on the design", "aria-label": "Show " + v.title + " on the design", onclick: function () { FB.open(r.id, { variant: v.name }); } }, [icon(v.steps ? "i-play" : "i-frame")]),
+        PM.canWrite ? el("span", { class: "vact" }, [
+          stt === "chosen" ? null : el("button", { type: "button", class: "btn", "data-fkey": ctx + "vc:" + r.id + ":" + v.name, onclick: function () { chooseVariant(r.id, v.name); toast(r.name + ": " + v.title + " chosen"); } }, ["Choose"]),
+          stt === "chosen" || (c.chosen && !explicit) ? null : el("button", { type: "button", class: "btn", "data-fkey": ctx + "vr:" + r.id + ":" + v.name, onclick: function () { rejectVariant(r.id, v.name); } }, [explicit ? "Undo reject" : "Reject"])]) : null]));
+    });
+    var gRej = gone.filter(function (n) { return vState(r.id, n) === "rejected"; }), gOpen = gone.filter(function (n) { return vState(r.id, n) !== "rejected"; });
+    return add(el("div", { class: "vblock" }), [ul,
+      el("div", { class: "cellrow" }, [
+        el("button", { type: "button", class: "btn", "data-fkey": ctx + "vcmp:" + r.id, onclick: function () { FB.open(r.id, { compare: true }); } }, [icon("i-frame"), "Compare side by side"]),
+        PM.canWrite && (c.chosen || c.rejected.length) ? el("button", { type: "button", class: "linkbtn", onclick: function () { write("vari", r.id, { chosen: "", rejected: [] }); } }, ["Clear the choice"]) : null]),
+      noteSlot("vari:" + r.id, c.why, "Why this way: what it does better, what to take from the others", "Why, for " + r.name, function (v) { write("vari", r.id, { why: v }); }, "Write why"),
+      c.file ? el("p", { class: "who", text: "Recorded in the bindings" + (c.chosen ? ": " + vTitle(r.id, c.chosen) + " chosen." : ".") }) : whoLine(PM.vari[r.id], c.chosen ? "Chosen" : "Changed"),
+      gRej.length ? el("p", { class: "who", text: gRej.map(function (n) { return vTitle(r.id, n); }).join(", ") + " left the design, as decided; its rules can be cleared (bind.mjs variants --prune)." }) : null,
+      gOpen.length ? el("div", { class: "note-box" }, [icon("i-gap"), el("span", null, [el("b", { text: "Left the design without a choice: " }), gOpen.map(function (n) { return vTitle(r.id, n); }).join(", ") + ". Choose another way, or ask Claude to bind it again."])]) : null,
+      roNote()]);
+  }
   function renderAddDrawer(r) {
     var s = r.s;
     drawer.appendChild(el("section", { class: "dr-sec" }, [el("h3", { class: "eyebrow", text: "Why it is needed" }), el("p", { class: "dr-desc", text: s.problem })]));
@@ -1593,7 +1725,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function suggCard(s, ctx) {
     return el("article", { class: "sg" }, [el("h4", { text: s.title }),
       el("dl", null, [el("dt", { text: "What is weak now" }), el("dd", { text: s.problem }), el("dt", { text: "Proposal" }), el("dd", { text: s.proposal })]),
-      el("div", { class: "sg-foot" }, [triage(s, ctx), el("span", { class: "ph" + (s.phase === "1" ? " p1" : ""), text: s.phase === "-" ? "Later" : "P" + s.phase }), whoLine(PM.sugg[s.id], "Set")])]);
+      el("div", { class: "sg-foot" }, [triage(s, ctx), el("span", { class: phCls(s.phase), text: s.phase === "-" ? "Later" : phShort(s.phase) }), whoLine(PM.sugg[s.id], "Set")])]);
   }
 
   // ---------- decisions view ----------
@@ -1626,7 +1758,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var f = focusKey();
     var nc = needCall();
     var tiles = document.getElementById("dtiles"); tiles.textContent = "";
-    [{ k: "Suggestions to triage", n: nc.s, s: SUG.length + " in all", to: "sec-suggestions" }, { k: "Open questions", n: nc.d, s: DEC.length + " in all", to: "sec-decisions" }, { k: "Open conflicts", n: nc.c, s: CONF.length + " in all", to: "sec-conflicts" }].forEach(function (t) {
+    var vfeats = feats.filter(function (r) { return variantsOf(r.id).length > 1; });
+    (vfeats.length ? [{ k: "Ways to choose", n: nc.v, s: vfeats.length + " in all", to: "sec-variants" }] : []).concat([{ k: "Suggestions to triage", n: nc.s, s: SUG.length + " in all", to: "sec-suggestions" }, { k: "Open questions", n: nc.d, s: DEC.length + " in all", to: "sec-decisions" }, { k: "Open conflicts", n: nc.c, s: CONF.length + " in all", to: "sec-conflicts" }]).forEach(function (t) {
       tiles.appendChild(el("button", { type: "button", class: "kpi" + (t.n ? " hot" : ""), onclick: function () { document.getElementById(t.to).scrollIntoView({ block: "start" }); } }, [el("span", { class: "k", text: t.k }), el("b", { text: String(t.n) }), el("span", { text: t.s })]));
     });
     var act = document.getElementById("activity"); act.textContent = "";
@@ -1636,6 +1769,15 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       act.appendChild(el("li", null, [el("button", { type: "button", onclick: a.go }, [el("span", null, [a.t, el("small", { text: a.s })]), el("span", { class: "who", text: (a.by && PM.names[a.by] ? PM.names[a.by] + " · " : "") + fmtDate(a.at) })])]));
     });
     if (items.length > 5) act.appendChild(el("li", null, [el("button", { type: "button", class: "linkbtn", "data-fkey": "act-all", text: st.actAll ? "Show fewer" : "Show all " + items.length, onclick: function () { st.actAll = !st.actAll; renderDecisions(); } })]));
+    var vl = document.getElementById("varList"); vl.textContent = "";
+    document.getElementById("sec-variants").hidden = !vfeats.length;
+    vfeats.forEach(function (r) {
+      var c = choiceOf(r.id);
+      vl.appendChild(el("article", { class: "card dcard", id: "v-" + r.id }, [
+        el("div", { class: "dcard-h" }, [el("h3", null, [el("button", { type: "button", class: "linkbtn tt", text: r.name, onclick: function () { openDrawer(r.id, true); } })]), el("span", { class: "sts" + (c.chosen ? " done" : ""), text: c.chosen ? "Chosen: " + vTitle(r.id, c.chosen) : "Open" })]),
+        el("p", { class: "who", text: r.area + " · " + (PH[effPhase(r)] ? PH[effPhase(r)].t : effPhase(r)) }),
+        variantBlock(r, "dv")]));
+    });
     var dl = document.getElementById("decList"); dl.textContent = "";
     DEC.forEach(function (d) { dl.appendChild(decCard(d, "dec")); });
     var cl = document.getElementById("confList"); cl.textContent = "";
@@ -1655,7 +1797,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         ? el("td", null, [el("span", { class: "tt", text: s.title }), el("span", { class: "sub", text: "Improves" }), featChips(s.features)])
         : el("td", null, [el("button", { type: "button", class: "linkbtn tt", text: s.title, onclick: function () { if (!st.sugg) { st.sugg = true; document.getElementById("showSugg").checked = true; persist(); } openDrawer(s.id, true); } }), el("span", { class: "sub", text: "New feature · " + s.area })]);
       tb.appendChild(el("tr", { id: "s-" + s.id, class: ss === "rejected" ? "done" : null }, [first, el("td", { class: "t", text: s.problem }), el("td", { class: "t", text: s.proposal }),
-        el("td", null, [el("span", { class: "ph" + (s.phase === "1" ? " p1" : ""), text: s.phase === "-" ? "Later" : "P" + s.phase })]),
+        el("td", null, [el("span", { class: phCls(s.phase), text: s.phase === "-" ? "Later" : phShort(s.phase) })]),
         el("td", null, [triage(s, "st"), whoLine(PM.sugg[s.id], "Set")])]));
     });
     if (!list.length) tb.appendChild(el("tr", null, [el("td", { colspan: "5", class: "t", text: st.sugFilter === "untriaged" ? "Nothing waiting: every suggestion has a call." : "None here." })]));
@@ -1705,8 +1847,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       var walk = onD.filter(function (r) { return r.steps; }).length;
       var fbtn = from.length ? el("button", { type: "button", class: "linkbtn num", text: String(from.length), "aria-label": "Show the " + from.length + " features drawn on " + b.title, onclick: function () { Object.keys(st.f).forEach(function (k) { st.f[k] = []; }); st.source = b.id; st.q = ""; document.getElementById("q").value = ""; go("features"); } }) : el("span", { class: "muted", text: "0" });
       bt.appendChild(el("tr", null, [
-        el("td", null, [el("span", { class: "cellrow" }, [el("span", { class: "tt", text: b.title }), el("span", { class: "tier" + (b.tier === "Tier 1" ? " t1" : ""), text: b.tier })]), el("span", { class: "sub mono", text: b.files.join(", ") })]),
-        el("td", { class: "t" }, [b.use, b.note ? el("span", { class: "sub", text: b.note }) : null]),
+        el("td", null, [el("span", { class: "cellrow" }, [el("span", { class: "tt", text: b.title }), b.tier ? el("span", { class: "tier" + (tierTop(b.tier) ? " t1" : ""), text: b.tier }) : null]), el("span", { class: "sub mono", text: (b.files || []).join(", ") || (b.auto ? "Mirrored design" : "") })]),
+        el("td", { class: "t" }, [b.use || "", b.note ? el("span", { class: "sub", text: b.note }) : null]),
         el("td", { class: "mono t", text: (b.screens || []).join(" ") || "—" }),
         el("td", { class: "r" }, [fbtn]),
         el("td", null, onD.length ? [el("span", { class: "cov" }, [el("span", { class: "num", text: onD.length + " bound" }), el("span", { class: "who", text: walk + " walkthroughs" })])] : [el("span", { class: "muted", text: "Not bound" })]),
@@ -1720,14 +1862,15 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var STATE_TEXT = { play: "Plays on the design", drawn: "Drawn, not bound yet", none: "Not drawn" };
   function flowState(id) { return (PM.flow[id] && PM.flow[id].status) || "proposed"; }
   function flowStateEl(id) { var s = flowState(id); return el("span", { class: "sts" + (s === "agreed" ? " done" : s === "proposed" ? " off" : ""), text: FLOW_ST.filter(function (x) { return x.k === s; })[0].t }); }
+  // A flow is possible from the latest phase among its features, in the phases' own order.
   function flowPhase(fl) {
-    var max = 0, by = [], unphased = [];
+    var max = -1, by = [], unphased = [];
     fl.featureIds.forEach(function (id) {
       var p = effPhase(BYID[id]);
-      if (p === "-") { unphased.push(id); return; }
-      if (+p > max) { max = +p; by = [id]; } else if (+p === max) by.push(id);
+      if (p === "-" || PHORD[p] == null) { unphased.push(id); return; }
+      if (PHORD[p] > max) { max = PHORD[p]; by = [id]; } else if (PHORD[p] === max) by.push(id);
     });
-    return { phase: max ? String(max) : "-", by: by, unphased: unphased };
+    return { phase: max >= 0 ? PHASES[max].k : "-", by: by, unphased: unphased };
   }
   function stateCount(fl, k) { return fl.steps.filter(function (s) { return s.state === k; }).length; }
   function cbar(fl) {
@@ -1756,7 +1899,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     FLOWS.forEach(function (fl) {
       var ph = flowPhase(fl);
       list.appendChild(el("button", { type: "button", class: "fl-item", "aria-current": String(st.flow === fl.id), "data-fkey": "fl:" + fl.id, onclick: function () { selectFlow(fl.id); } }, [
-        el("span", { class: "fl-top" }, [el("b", { text: fl.title }), el("span", { class: "ph" + (ph.phase === "1" ? " p1" : ""), text: ph.phase === "-" ? "—" : "P" + ph.phase })]),
+        el("span", { class: "fl-top" }, [el("b", { text: fl.title }), el("span", { class: phCls(ph.phase), text: phShort(ph.phase) })]),
         el("span", { class: "meta" }, [el("span", { text: fl.persona }), el("span", { text: stateCount(fl, "play") + " of " + fl.steps.length + " steps play" }), flowStateEl(fl.id), (PM.flow[fl.id] || {}).note ? el("span", { class: "flag", title: "Has a note" }, [icon("i-note")]) : null]),
         cbar(fl)]));
     });
@@ -1769,7 +1912,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var box = document.getElementById("flowDetail"); box.textContent = "";
     if (!fl) return;
     var ph = flowPhase(fl), stt = flowState(fl.id);
-    var phPill = el("span", { class: "ph" + (ph.phase === "1" ? " p1" : ""), text: ph.phase === "-" ? "Not phased" : "Possible from " + PH[ph.phase].t });
+    var phPill = el("span", { class: phCls(ph.phase), text: ph.phase === "-" ? "Not phased" : "Possible from " + PH[ph.phase].t });
     var head = el("div", { class: "fl-head" }, [el("span", { class: "eyebrow", text: "User flow · " + fl.persona }), el("h2", { text: fl.title }), el("p", { class: "goal", text: fl.goal }),
       el("div", { class: "dr-pills" }, [phPill, ph.by.length && ph.by.length < fl.featureIds.length - ph.unphased.length ? el("span", { class: "who", text: "because of " + names(ph.by, 2) }) : null, flowStateEl(fl.id)]),
       ph.unphased.length ? el("div", { class: "note-box" }, [icon("i-gap"), el("span", { text: "Also needs " + plural(ph.unphased.length, "feature") + " with no phase yet: " + names(ph.unphased, 3) + "." })]) : null]);
@@ -1841,6 +1984,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     { t: "Smallest version", kind: "idea", q: "Describe the smallest version of this feature worth shipping in its phase, and what to leave for later." }
   ];
   st.ws = {};
+  var VARIANT_PRESET = { t: "Compare the ways it is drawn", kind: "idea", q: "This feature is drawn more than one way (listed above). Compare them against the product rules and the people who use it: which would you build, and what would you take from the others?" };
+  function presetsFor(r) { return variantsOf(r.id).length > 1 ? PRESETS.concat([VARIANT_PRESET]) : PRESETS; }
   function ws(id) { return st.ws[id] || (st.ws[id] = { kind: "idea", answer: "", title: "", saveKind: "idea", busy: false, err: "", can: "", sending: false, sent: "", err2: "" }); }
   function ideasOf(id) {
     return Object.keys(PM.idea).map(function (k) { var d = PM.idea[k]; return d && d.f === id ? Object.assign({ id: k }, d) : null; }).filter(Boolean)
@@ -1866,6 +2011,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       "Roadmap: " + (ph === "-" ? "not placed in a phase" : PH[ph].t + ", " + PH[ph].s) + (r.inf ? " (phase inferred)" : "") + (moved(r) ? " (moved by the PM from " + PH[r.phase].t + ")" : ""),
       "Priority: " + (prio(r) ? PRI[prio(r)].t : "not set"),
       "Design: " + STAT[r.status].s + (r.pnote ? " (" + r.pnote + ")" : ""));
+    if (variantsOf(r.id).length > 1) L.push("Drawn more than one way: " + variantsOf(r.id).map(function (v) { var x = vState(r.id, v.name); return v.title + " (" + v.boards.map(boardTitleOf).join(", ") + (x ? "; " + (x === "chosen" ? "chosen" : "not chosen") : "") + ")"; }).join("; ") + "." + (choiceOf(r.id).why ? " Why: " + choiceOf(r.id).why : ""));
     if (r.bound && hasFB) L.push("Bound design elements: " + uniq((FBD.bindings[r.id] || []).map(function (b) { return b.label; })).slice(0, 12).join("; "));
     flowsOf(r.id).forEach(function (fl) { L.push("User flow \"" + fl.title + "\", steps " + fl.steps.filter(function (s) { return s.features.indexOf(r.id) >= 0; }).map(function (s) { return s.n + " " + s.title; }).join(", ")); });
     r.decs.forEach(function (d) { L.push("Open product question: " + d.question + " (" + decState(d.id) + ((PM.dec[d.id] || {}).text ? "; decision: " + PM.dec[d.id].text : "") + ")"); });
@@ -1942,7 +2088,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (!PM.sample) think.appendChild(el("p", { class: "who", text: PM.mode === "local" ? "Open this page in Claude to ask Claude about this feature here." : "Asking Claude is not available in this view." }));
     else {
       var chips = el("div", { class: "fchips" });
-      PRESETS.forEach(function (pr) { chips.appendChild(el("button", { type: "button", class: "fchip", disabled: w.busy, "data-fkey": "ws-p:" + pr.t, onclick: function () { askClaude(r, pr.q, pr); } }, [pr.t])); });
+      presetsFor(r).forEach(function (pr) { chips.appendChild(el("button", { type: "button", class: "fchip", disabled: w.busy, "data-fkey": "ws-p:" + pr.t, onclick: function () { askClaude(r, pr.q, pr); } }, [pr.t])); });
       var qa = keptArea("ask:" + r.id, "Ask anything about this feature", "Question for Claude about " + r.name, 2);
       var ask = function () { var v = qa.value.trim(); if (v) askClaude(r, v, null); };
       qa.onkeydown = function (e) { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); ask(); } };
@@ -2005,10 +2151,14 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     });
     var nUb = ((hasFB && FBD.unbound) || []).reduce(function (n, u) { return n + u.items.length; }, 0);
     if (nUb) dl.appendChild(el("li", { class: "who", text: plural(nUb, "control") + " on the screens below " + (nUb === 1 ? "is" : "are") + " not bound to any feature: bind them, or leave them if they belong to no feature." }));
+    ((hasFB && FBD.variantsGone) || []).forEach(function (x) {
+      var r = BYID[x.id]; if (!r) return;
+      dl.appendChild(el("li", null, [el("button", { type: "button", onclick: function () { openDrawer(x.id, true); } }, [el("span", null, [r.name, el("small", { text: vTitle(x.id, x.variant) + " is no longer on the design" + (vState(x.id, x.variant) === "rejected" ? ", as decided" : "; no way was chosen yet") })])])]));
+    });
     var probs = ((hasFB && FBD.problems) || []).filter(function (x) { return x.kind === "broken" || x.kind === "shifted"; });
     if (!probs.length) { dl.appendChild(el("li", { class: "who", text: "Every binding was found in the current designs (" + ((hasFB && FBD.rules) || 0) + " rules) · synced " + fmtWhen(sy.syncedAt) + "." })); return; }
     probs.forEach(function (x) {
-      var ids = String(x.id).split(/\s+/).map(function (t) { return t.split(":")[0]; }).filter(function (id) { return BYID[id]; });
+      var ids = String(x.id).split(/\s+/).map(function (t) { return t.split(/[:~]/)[0]; }).filter(function (id) { return BYID[id]; });
       dl.appendChild(el("li", null, [el("button", { type: "button", onclick: function () { if (ids[0]) openDrawer(ids[0], true); } }, [el("span", null, [ids.map(function (id) { return BYID[id].name; }).join(", ") || x.id, el("small", { text: x.detail })]), el("span", { class: "sts" + (x.kind === "broken" ? "" : " off"), text: x.kind === "broken" ? "Binding lost" : "May point elsewhere" })])]));
     });
     ((hasFB && FBD.heal) || []).forEach(function (x) { dl.appendChild(el("li", null, [healItem(x)])); });
@@ -2074,6 +2224,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         var m = {};
         snap.docs.forEach(function (d) { if (d.exists) m[d.id] = d.data(); });
         PM[k] = m;
+        if (k === "vari") registerFlows();
         if (!snap.metadata.fromCache) PM.loaded[k] = true;
         if (Object.keys(PM.loaded).length === KINDS.length) { clearTimeout(timer); if (!PM.pending) setSync(PM.canWrite ? "live" : "readonly"); }
         resolveNames();
