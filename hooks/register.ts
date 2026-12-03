@@ -5,7 +5,7 @@ import type { Tier, Settle } from './live'
 // feature-map: keeps a project's feature map in step with its designs in Claude.
 //
 // A project opts in with `.feature-map.json` at its root (written by `/designs init`):
-//   { "config": "feature-map/feature-bind.config.json", "map": "<feature map artifact URL>",
+//   { "config": "feature-map/config.json", "map": "<feature map artifact URL>",
 //     "tool": "tools/feature-bind/bind.mjs", "every": 5 }
 // At session start (to catch up) and every `every` minutes the mod lists each design's files with the Artifact tool and lets the
 // project's own tool compare them with the local copies. Nothing changed: only the status line
@@ -575,7 +575,7 @@ async function initProject($: any, args: string): Promise<string> {
   submit($, {
     text: [
       '[feature-map] Set up a feature map for this project and pulled its designs:', r.stdout.trim(), first, '',
-      'Now, following the feature-map skill: publish feature-map/dist/index.html as a new artifact with capabilities db, user (profile), sample and comments; write its URL into feature-map/project.js (url) and .feature-map.json (map); then draft the feature list from the project\'s spec into feature-map/features.json for me to review, and propose bindings with `bind.mjs inventory`.'
+      'Now, following the feature-map skill: publish feature-map/dist/index.html as a new artifact with capabilities db, user (profile), sample and comments; write its URL into feature-map/product/project.json (url) and .feature-map.json (map); then draft the feature list from the project\'s spec into feature-map/product/features.json for me to review, and propose bindings with `bind.mjs inventory`.'
     ].join('\n')
   })
   return `Feature map set up for ${name}.`

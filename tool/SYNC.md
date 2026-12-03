@@ -4,7 +4,7 @@ The local design folders are exact copies of the designs in Claude. Bindings liv
 
 With the feature-map plugin installed, the mod does steps 1 to 5 by itself: when a Claude Code session starts in the project and every few minutes after (`every` in `.feature-map.json`). It hands Claude a prompt for steps 6 and 7 only when something changed. `/designs` runs a check now; `/designs status` says what the last one found. The steps below are the same sync by hand, for when the plugin is not installed or a check stopped.
 
-Only Claude can list and read the designs in Claude; the Node tool does the comparing and recording. Below, `CFG` is the project's `feature-map/feature-bind.config.json` and `MAP` the feature map's link (`map` in `.feature-map.json`).
+Only Claude can list and read the designs in Claude; the Node tool does the comparing and recording. Below, `CFG` is the project's `feature-map/config.json` and `MAP` the feature map's link (`map` in `.feature-map.json`).
 
 ## Steps
 

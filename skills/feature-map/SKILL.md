@@ -13,34 +13,39 @@ Everything mechanical is a command. Your judgment goes into three things only, e
 
 | Where | Holds | Who writes it |
 |---|---|---|
-| `config.json` | the designs (id, url, local dir, kind `dc` or `html`), where everything below is | `init`, then you |
-| `product/` | `features.js(on)` (one row per feature: `area, name, desc, phase, status, note, src`, `quality` for a feature with no screen), `project.js` (settings), `reference.html` | you, from the spec; `fold` |
+| `config.json` | the designs (id, url, local dir, kind `dc`, `html` or `images`; boards with `views`), where everything below is, `import` sources | `init`, then you |
+| `product/` | `features.json` (one object per line: `id?, area, name, desc, phase, status, note, src`, `quality` for a feature with no screen), `project.json` (settings), `reference.html` | you, from the spec; `fold`; `import checklist` |
 | `plan/` | your drafts for the product manager: `suggestions`, `decisions` (open questions), `conflicts`, `flows`, `boards`, `screens`, `links`, `docs`, one JSON file each | you |
-| `design/` | `bindings.json` (rules: each finds one element and binds it to `feature[:step]`), `fixes.json` (fixes offered for lost bindings) | `bind`, `extract`, `heal`, `build` |
+| `bindings/` | `bindings.json` (rules: each finds one element and binds it to `feature[:step]`, optionally in a board's `view`), `fixes.json` (fixes offered for lost bindings) | `bind`, `extract`, `heal`, `build` |
 | `decisions/snapshot.json` | every call recorded in the map, written at each fold | the tool |
-| `log/` | `changelog.json` (per build, per feature), `sync.json`, `history/` (replaced design files) | the tool |
+| `log/` | `changelog.json` (per build, per feature), `sync.json`, `history/` (replaced design files), `checks.json` (test runs and reports per platform), `issues.json`, `parity.json` | the tool |
+| `FEATURES.md`, `DESIGNS.md` | the features and the boards in plain text, written at each build: read them instead of the JSON when you only need to know what is where | the tool |
 | `.cache/`, `dist/` | pulls, listings, the lock; the built map (not committed) | the tool |
 
-An older project with everything side by side moves into this layout with `/designs reorganize` (`bind.mjs migrate <config> --write`): it moves the files, splits `pm-data.js` into `plan/`, then reads everything back and compares; any difference undoes every move. `bind.mjs doctor <config>` checks the structure and every reference (flows, suggestions, questions and bindings naming features and screens that exist).
+An older project moves into this layout with `/designs reorganize` (`bind.mjs migrate <config> --write`): it moves the files, splits `pm-data.js` into `plan/`, turns `features.js` and `project.js` into JSON, then reads everything back and compares; any difference undoes every move. `bind.mjs doctor <config>` checks the structure, every data file against its schema (`tools/feature-bind/schemas/`; a misspelt key gets a "did you mean"), and every reference (flows, suggestions, questions and bindings naming features, screens and views that exist). Run it after editing any data file by hand. `/designs doctor` runs it as part of a check of the whole chain.
 
 The local design folders (`design/<id>/`) are exact copies of the designs in Claude. Never write tags into them and never write to the designs in Claude.
 
 ## Setting up a new project
 
-1. `/designs init "<Product>" <id>=<design url> [<id>=<url>,kind=html]` (add `--phases "MVP, Beta" --current MVP` when running the tool directly; otherwise set `phases` and `currentPhase` in `project.js` from the spec's roadmap) (or `node <plugin>/tool/bind.mjs init feature-map --name ... --canvas id=url`). It copies the tool into `tools/feature-bind/`, writes the files above and `.feature-map.json`, and pulls the designs.
-2. For a plain-HTML design, list its boards in the config (`boards: [{ file, title, w, h }]`); a Claude Design canvas reads them from its `canvas.json`.
-3. Publish `feature-map/dist/index.html` as a new artifact with the `files` map the build prints and capabilities `{ "db": {}, "user": { "scopes": ["profile"] }, "sample": {}, "comments": {} }`. Read every design file in full before the first publish. Put the URL into `project.js` (`url`) and `.feature-map.json` (`map`), rebuild, republish.
-4. If the project already lists its features as a coded Markdown checklist, import it (`bind.mjs import <config> checklist <file> --write`) instead of drafting, and name it and the folder of filled test runs in the config's `import` so the mod re-imports both by itself. Otherwise draft `product/features.json` from the spec and boards; show the person the list before relying on it. Feature ids are the names, lowercased, without bracketed parts, hyphenated; a row may give its own `id` (needed for names in other alphabets).
+1. `/designs init "<Product>" <id>=<design url> [<id>=<url>,kind=html]` (add `--phases "MVP, Beta" --current MVP` when running the tool directly; otherwise set `phases` and `currentPhase` in `product/project.json` from the spec's roadmap) (or `node <plugin>/tool/bind.mjs init feature-map --name ... --canvas id=url`). It copies the tool into `tools/feature-bind/`, writes the files above and `.feature-map.json`, and pulls the designs.
+2. For a plain-HTML design, list its boards in the config (`boards: [{ file, title, w, h }]`); a Claude Design canvas reads them from its `canvas.json`. A board whose screens sit behind tabs lists them as `views: [{ id, title, click: "<selector of the tab>" }]`, and its bindings take `--view <id>`: never copy one file per tab. Screenshots without a design are a canvas of kind `images` with a `regions.json` naming each image's regions; bind regions with `--attr 'data-region="<id>"'`.
+3. Publish `feature-map/dist/index.html` as a new artifact with the `files` map the build prints and capabilities `{ "db": {}, "user": { "scopes": ["profile"] }, "sample": {}, "comments": {} }`. Read every design file in full before the first publish. Put the URL into `project.json` (`url`) and `.feature-map.json` (`map`), rebuild, republish. Set `language` in `project.json` when the team reads another language (`"ru"`), and `words` for the few phrases a project names its own way.
+4. If the project already lists its features as a coded Markdown checklist, import it (`bind.mjs import <config> checklist <file> --write`) instead of drafting, and name it, the folder of filled test runs, JUnit reports (`tests: [{ path, platform }]`), a parity document (`parity`) and `issues: true` (GitHub issues through `gh`) in the config's `import`, so the mod re-imports them by itself. Otherwise draft `product/features.json` from the spec and boards; show the person the list before relying on it. Feature ids are the names, lowercased, without bracketed parts, hyphenated; a row may give its own `id` (needed for names in other alphabets).
 5. Bind: `bind.mjs inventory <config>` lists every button, link, field and heading with a ready locator and what it is bound to. Propose a mapping (feature → elements, in step order for a walkthrough), then for each accepted line run `bind.mjs bind <config> <board file> --text "<text>" <feature>:<step>` (or `--attr`, `--nth`, `--label`, `--do click|select|none`). Elements a script renders: tag them in the local copy with `bind.mjs tag`, then `bind.mjs extract <config>` turns the tag into a rule and restores the file.
 6. `bind.mjs check <config>`, then `build`, then publish (keep stored capabilities: omit `capabilities`).
 
 ## Keeping it in step
 
 - The mod checks the designs when a Claude Code session starts in the project (catching up on edits made while none ran) and every few minutes after. When boards changed it pulls them, rebuilds and sends you one prompt: read each changed file in full, look at element changes and binding problems, fix what you can, publish, report by feature name.
+- `↪ board renamed?`: a board disappeared and its rules find their elements on another one. `heal --auto` moves them when the match is clear (most rules found, on exactly one board); otherwise check and move them yourself, or ask. A board that is gone with no match is reported with its rules: do not rebind them elsewhere on a guess.
 - `✗ binding lost`: the element is gone or reworded. A fix that meets the rule (same kind of element, near-identical words, no close second; the `~ fix offered` line says `meets the rule`) is applied by the mod before building (`bind.mjs heal <config> --auto`). For the others: if the offered element is right, `bind.mjs heal <config> --accept <key>`; otherwise rebind with `bind` or ask. The person can also accept an offered fix in the map; the mod applies it.
 - `! may point elsewhere`: the rule now matches a different number of elements; check it.
 - `◦ variant no longer on the design`: every element of one way left while another way remains. If it was rejected, prune it; if no way was chosen, tell the product manager.
 - Unbound controls are listed per screen on the Boards view: bind them or leave them if they belong to no feature.
+- `runtime changed`: the canvas ships a different runtime. Never copy it in by hand: `bind.mjs runtime <config> --try <file>` adopts it only if every board renders at least as well; otherwise the map keeps its runtime and you tell the person which boards would break.
+
+Before you change a board in Claude yourself (when the person asks you to), run `bind.mjs impact <config> <board> <draft>` on the draft and say which bindings it would break. After you publish to a canvas, the mod checks the designs a moment later.
 
 ## Ways of drawing one feature (variants)
 
@@ -79,9 +84,9 @@ A comment sent to Claude from a feature's Workspace names the feature and its li
 
 ## User flows
 
-`pm-data.js` `flows`: each step names its screen (a code in `screens`), its features, and `play` references (`feature:step` replays a walkthrough step, `feature@order` shows one unstepped element). Steps without `play` show as a gap. Validate every reference against the bindings before publishing.
+`plan/flows.json`: each step names its screen (a code in `screens`), its features, and `play` references (`feature:step` replays a walkthrough step, `feature@order` shows one unstepped element). Steps without `play` show as a gap. Validate every reference against the bindings before publishing.
 
 ## Checks
 
-- `node --test tools/feature-bind/test/bind.test.mjs` before changing the tool.
+- The tool's tests are in the plugin (`tool/test/`), not in a project's copy: change the tool there, run `node --test tool/test/*.mjs` and `claude plugin test .`, then `/designs upgrade` the project. `FEATURE_MAP_CONFIG=<config> node --test <plugin>/tool/test/bind.test.mjs` adds checks on a real project.
 - After a rebuild, open the map and check the changed views; the design view must find its elements (no "did not render").

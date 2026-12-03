@@ -797,4 +797,9 @@ test("a board's views: a binding can belong to one (a tab of a single page), and
   const data = JSON.parse(/window\.FEATURE_BIND = (\{.*?\});<\/script>/s.exec(fs.readFileSync(r.page, "utf8"))[1]);
   assert.deepEqual(data.canvases[0].boards[0].views, [{ id: "options", title: "Options", click: ".opts" }]);
   assert.deepEqual(B.dataProblems(load()).filter((p) => /views/.test(p)), []);
+  assert.throws(() => B.bindRule(load(), "Board.html", { text: "Cancel", view: "optoins" }, ["export:3"]), /no view "optoins" \(its views: options\)/);
+  const raw = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  raw.canvases[0].boards[0].views = [];
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(raw));
+  assert.ok(B.doctor(load()).some((p) => p === "a binding on Board.html belongs to an unknown view: options"));
 });

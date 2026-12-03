@@ -200,6 +200,11 @@ export function doctor(cfg) {
   for (const b of plan.boards || []) (b.screens || []).forEach((sc) => { if (screens.size && !screens.has(sc)) out.push(`board "${b.id}" lists an unknown screen: ${sc}`); });
   for (const p of check(cfg).problems.filter((x) => x.kind === "unknown")) out.push(`a binding names an unknown feature: ${p.id}`);
   for (const p of check(cfg).problems.filter((x) => x.kind === "missing-board")) out.push(`design "${p.id}": ${p.detail}`);
+  // A rule that belongs to a view needs that view on its board.
+  try {
+    const views = new Map(); for (const c of cfg.canvases || []) for (const b of c.boards || []) if (typeof b === "object") views.set(c.id + "|" + b.file, new Set((b.views || []).map((v) => v.id)));
+    for (const r of loadRules(cfg)) if (r.view && !(views.get(r.canvas + "|" + r.file) || new Set()).has(r.view)) out.push(`a binding on ${r.file} belongs to an unknown view: ${r.view}`);
+  } catch (e) { /* the rules' own problems are reported above */ }
   out.push(...dataProblems(cfg));
   if ((cfg.layout || 1) >= 2) {
     const known = new Set(["config.json", "README.md", "FEATURES.md", "DESIGNS.md", ...["features", "project", "reference", "plan", "rules", "heal", "snapshot", "changelog", "syncFile", "historyDir", "cache", "out", "page"].map((k) => k === "features" ? cfg.features.file : cfg[k]).filter(Boolean).map((p) => p.split("/")[0])]);
@@ -250,6 +255,7 @@ export function inventory(cfg, { board: only } = {}) {
 export function bindRule(cfg, file, opts, tokens) {
   if (opts.variant) tokens = parseTokens(tokens.join(" ")).map((t) => tokenString({ ...t, variant: slug(opts.variant) }));
   const { canvas: c, board: b } = boardFor(cfg, file, opts.canvas);
+  if (opts.view && !(b.views || []).some((v) => v.id === opts.view)) throw new Error(`${b.file} has no view "${opts.view}"${(b.views || []).length ? " (its views: " + b.views.map((v) => v.id).join(", ") + ")" : ": list its views in the config first"}`);
   const src = readBoard(c, b);
   const target = findTarget(src, opts);
   const els = elementsFrom(src);

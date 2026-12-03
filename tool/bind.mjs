@@ -69,14 +69,14 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 Creates a feature map (config, lists, settings, sync marker).
   node bind.mjs inventory <config> [--board <file>] [--json]
                                                 Every button, link, field and heading, with a ready rule.
-  node bind.mjs bind <config> <board file> (--text ... | --attr ...) [--nth N] [--label ...] [--variant <name>] <feature[:step]>...
+  node bind.mjs bind <config> <board file> (--text ... | --attr ...) [--nth N] [--label ...] [--variant <name>] [--view <id>] <feature[:step]>...
                                                 Adds a rule for one element, checked against the design as it is.
   node bind.mjs variants <config> [--json]      Features drawn more than one way, and proposals for features bound
                                                 on several designs without a variant mark.
   node bind.mjs variants <config> --mark <feature> (--canvas <id> | --board <file>) --as <name> [--title "..."]
                                                 Marks that feature's bindings on one design as a variant.
   node bind.mjs variants <config> --prune       Removes rules of rejected variants that have left the design.
-  node bind.mjs heal <config> [--accept <key,...> | --all]
+  node bind.mjs heal <config> [--accept <key,...> | --all | --auto]
                                                 Lists, or applies, the closest-match fixes offered for lost bindings.
   node bind.mjs unbind <config> <feature> [--board <file>] [--variant <name>]
   node bind.mjs fold <config> --pm <export.json> [--write]
@@ -89,6 +89,22 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs status <config> --live <file> [--record]
                                                 Compares local copies with the design in Claude (see SYNC.md);
                                                 --record writes sync.json once nothing is left to pull.
+  node bind.mjs import <config> [checklist <file.md> | runs <folder> | tests <junit.xml> --platform <k>
+                | issues <gh.json> | parity <file.md>] [--write]
+                                                Features from a coded checklist; test runs, test reports, issues and
+                                                parity with an original, as data the map shows. With no source: the
+                                                ones named in the config's "import".
+  node bind.mjs migrate <config> [--write]      Moves an older feature map into the current layout; anything that
+                                                reads back differently undoes every move.
+  node bind.mjs doctor <config>                 The structure, every data file against its schema, every reference.
+  node bind.mjs impact <config> <board file> <draft>
+                                                The bindings a draft of a board would break, before it is published.
+  node bind.mjs render-check <config> [--runtime <file>]
+                                                Opens each board in headless Chrome and counts the bound elements
+                                                that appear.
+  node bind.mjs runtime <config> [--try <file> [--canvas <id>]]
+                                                The runtime each canvas ships; --try adopts one only if every board
+                                                renders at least as well with it.
   node bind.mjs version                         This copy's version.
   node <newer copy>/bind.mjs upgrade [project root] [--force]
                                                 Replaces the project's tools/feature-bind with this copy;

@@ -37,22 +37,28 @@ This repository is private: the install works only for people who can read it on
 | The mod | `hooks/` | When a Claude Code session starts in a project with `.feature-map.json`, and every few minutes after (`every`, default 5), it lists the designs' files and compares their hashes with the local copies. Nothing changed: only the status line moves, with no model call. Something changed: it waits until the files hold still for one check (at most half an hour, so a run of edits is handled once), pulls them, rebuilds and hands the map to the agent its problems need. |
 | The agents | `agents/` | Who does the work, at a cost that fits it: `publisher` (Sonnet, medium effort) publishes a clean rebuild; `fixer` (Sonnet, extra-high effort) checks offered fixes for lost bindings; `analyst` (Opus, medium effort) rebinds when no fix was offered and does the feature map's judgment calls; `deep-analyst` (Opus, extra-high effort) decides calls the person handed to Claude. Their reports go to the status line and `/designs status`; the chat hears only of a call that needs the person, or a run that did not finish. |
 | The tool | `tool/` | `bind.mjs`: binding rules, checks, drift and fixes, pulls, the build. Each project keeps its own copy in `tools/feature-bind/`, so a build never depends on the installed plugin version. |
-| The panel | `tool/panel/panel.html` | The page template. A project supplies only data: `features.json`, `project.js`, `pm-data.js`, `reference.html`, `bindings.json`. |
+| The panel | `tool/panel/panel.html` | The page template. A project supplies only data: `product/features.json`, `product/project.json`, `plan/*.json`, `product/reference.html`, `bindings/bindings.json`. Its interface can be in the project's language (`"language": "ru"`; dictionaries in `tool/panel/i18n/`). |
 | The skill | `skills/feature-map/` | How Claude sets up a project, binds elements, handles drift and folds decisions back. |
 
 **Ways of drawing one feature.** When a feature is drawn more than one way (two boards, two options), its bindings are marked as variants. The map shows them side by side, the product manager chooses one, and walkthroughs, flows and readiness follow that choice.
 
-**New since your last visit.** Every build records what changed for each feature in `feature-map/changelog.json`. The map shows each viewer what changed since they were last there: features changed on the designs, moved, added or removed, and calls other people recorded.
+**New since your last visit.** Every build records what changed for each feature in `feature-map/log/changelog.json`. The map shows each viewer what changed since they were last there: features changed on the designs, moved, added or removed, and calls other people recorded.
 
 **The product manager's calls reach the files.** Phase moves, accepted additions and variant choices are saved in the map; the mod writes them into the feature list and the bindings at session start and with every design change, so the project's files (and git) agree with the map.
 
-Commands: `/designs` (check now), `/designs status`, `/designs log` (the map's history), `/designs init`, `/designs fold` (fold the product manager's calls now), `/designs upgrade` (replace the project's tool copy with this plugin's), `/designs reorganize` (move an older project into the folder layout), `/designs pause`, `/designs resume`.
+Commands: `/designs` (check now), `/designs status`, `/designs log` (the map's history), `/designs doctor` (check the whole chain: the tool copy, reading a design and the map, the map's database, and the files' structure, schemas and references), `/designs init`, `/designs fold` (fold the product manager's calls now), `/designs upgrade` (replace the project's tool copy with this plugin's), `/designs reorganize` (move an older project into the folder layout), `/designs pause`, `/designs resume`.
 
-**Nothing is kept only in the map.** Every call recorded in the map goes to `feature-map/decisions/snapshot.json` at each fold; every change in the map also goes to a change trail (`pmLog`) with the value it replaced, and someone who changes what you just changed is named on your screen. With `"commit": true` in `.feature-map.json`, each sync is committed (only the feature map's folder and the design copies, with what changed as the message), so every design version and every call has a history. Only one Claude Code session per project syncs at a time.
+**A design edited from this session is checked at once.** When Claude publishes to one of the project's canvases, the mod checks the designs a moment later instead of at the next interval. Before a board is changed, `bind.mjs impact` says which bindings the draft would break.
 
-**Projects that already have a feature checklist** (coded items in Markdown) import it instead of drafting one, and filled copies of it, one per test run, become a status per feature per platform (`platforms` and `readyText` in `project.js`). With `"import"` in the config, the plugin re-imports both at session start and with every design change.
+**Renamed boards are followed; the runtime is never swapped blindly.** When a board disappears and most of its rules find their elements on exactly one new board, the rules move there; a board that is just gone is reported. Each sync records the runtime a canvas ships, and a new one is adopted only if every board still renders its bound elements (`bind.mjs render-check`, `runtime --try`).
 
-**The project's files, by who writes them:** `product/` (the product as agreed), `plan/` (Claude's drafts for the product manager), `design/` (bindings), `decisions/` (the calls), `log/` (what happened). `bind.mjs doctor` checks the structure and every reference.
+**Nothing is kept only in the map.** Every call recorded in the map goes to `feature-map/decisions/snapshot.json` at each fold; every change in the map also goes to a change trail (`pmLog`) with the value it replaced, and someone who changes what you just changed is named on your screen. With `"commit": true` in `.feature-map.json`, each sync is committed on the current branch (only the feature map's folder and the design copies, with what changed as the message), so every design version and every call has a history. With `"commit": "<branch>"` the commits go to that branch instead, through a separate index: the working tree and the checked-out branch are not touched. Only one Claude Code session per project syncs at a time.
+
+**Projects that already have a feature checklist** (coded items in Markdown) import it instead of drafting one, and filled copies of it, one per test run, become a status per feature per platform (`platforms` and `readyText` in `project.json`). Automated test reports (JUnit) count like runs, GitHub issues are matched to features by code, and a parity document with an original marks features that are intentionally different. With `"import"` in the config, the plugin re-imports all of them at session start and with every design change.
+
+**Designs that are not one page per screen.** A board with tabs lists them as views, and a binding can belong to a view: the map opens that tab before showing the element. A design that exists only as screenshots becomes boards with named regions to bind.
+
+**The project's files, by who writes them:** `product/` (the product as agreed), `plan/` (Claude's drafts for the product manager), `bindings/` (the rules and offered fixes), `decisions/` (the calls), `log/` (what happened). Data is JSON with named fields, one feature per line, each file checked against its schema; `FEATURES.md` and `DESIGNS.md`, written at each build, are the same in plain text for an editor or a review. `bind.mjs doctor` checks the structure and every reference.
 
 The map does not change while no Claude Code session runs in the project; design edits made meanwhile are caught up at the next session start. The map's own data (priorities, notes, decisions) is saved in the map and needs no session.
 
@@ -69,14 +75,14 @@ The map does not change while no Claude Code session runs in the project; design
 ```
 node --test tool/test/bind.test.mjs                              # the tool
 node --test --test-timeout=60000 tool/test/ui.test.mjs           # the map in a headless Chrome (CHROME_PATH if not found)
-FEATURE_MAP_CONFIG=<project>/feature-map/feature-bind.config.json \
+FEATURE_MAP_CONFIG=<project>/feature-map/config.json \
   node --test tool/test/bind.test.mjs                            # plus checks on a real project
 claude plugin test .                                             # the mod: its loop against a fake project, its readers
 claude plugin validate .
 ```
 
-GitHub Actions runs the tool's and the page's tests on every push (`.github/workflows/test.yml`); the mod's tests need the Claude Code engine, so they run locally.
+GitHub Actions runs the tool's, the page's and the mod's tests on every push (`.github/workflows/test.yml`; the mod's run on a pinned Claude Code, with no login), and the page's tests 20 times each night.
 
 `tool/README.md` documents bindings, rules, settings and every command; `tool/SYNC.md` is the sync done by hand. Bump `VERSION` in `tool/bind.mjs` and `version` in `.claude-plugin/plugin.json` together; projects pick up a new tool with `/designs upgrade`.
 
-`tool/runtime/dc-support.js` is the Claude Design runtime the board previews run on, copied from a Claude Design export. Replace it with one taken from your own designs if those use a newer runtime.
+`tool/runtime/dc-support.js` is the Claude Design runtime the board previews run on, copied from a Claude Design export. Change it only through `bind.mjs runtime <config> --try <file>`, which adopts a runtime only if every board renders at least as well with it.
