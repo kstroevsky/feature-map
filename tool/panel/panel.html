@@ -246,6 +246,8 @@ tr.gh th { background: var(--s2); padding: 0; border-bottom: 1px solid var(--lin
 .news-more .qlist { margin-top: .5rem; }
 .news-box .icon { color: var(--accent-text); }
 .tag.new { border: 1px solid transparent; background: var(--accent-soft); color: var(--accent-text); }
+.prov { margin-top: .5rem; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.tag.draftmark { border-style: dashed; color: var(--ink-3); }
 
 /* ---------- roadmap ---------- */
 .rm-scroll { overflow-x: auto; padding-bottom: .25rem; }
@@ -892,7 +894,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function tierTop(t) { return !!t && !!TIERS.length && t === TIERS[0]; }
   var DESIGN = [{ k: "walk", t: "Walkthrough" }, { k: "outlined", t: "Outlined only" }, { k: "unbound", t: "Not on the design" }, { k: "quality", t: "A quality, not a screen" }];
   var FLAGS = [
-    { k: "new", t: "New since your last visit" }, { k: "inferred", t: "Inferred phase" }, { k: "gap", t: "Live with gaps" }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }, { k: "variants", t: "Drawn more than one way" }
+    { k: "new", t: "New since your last visit" }, { k: "draft", t: "Drafted by Claude, not confirmed" }, { k: "inferred", t: "Inferred phase" }, { k: "gap", t: "Live with gaps" }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }, { k: "variants", t: "Drawn more than one way" }
   ];
   // Ready to build: placed in a phase, prioritised, designed, and nothing waiting for a call. Won't-do features are left out.
   var READY = [
@@ -948,6 +950,14 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var DESIGN_FROM = PROJECT.designStatus || "bindings";
   var SORDER = {}; STATUS.forEach(function (x, i) { SORDER[x.k] = i; });
   function strongest(a, b) { if (!b || !(b in SORDER)) return a; if (!(a in SORDER)) return b; return SORDER[a] <= SORDER[b] ? a : b; }
+  // Where a status shown from the designs comes from: the board that carries the walkthrough or the outlines.
+  function statusSource(id, st) {
+    var list = FBD.bindings[id] || [], b = list.filter(function (x) { return st === "drawn" || x.step != null; });
+    var pick = (st === "live" ? b.filter(function (x) { var c = FBD.canvases.filter(function (y) { return y.id === x.canvas; })[0]; var bd = c && c.boards.filter(function (y) { return y.file === x.board; })[0]; return bd && bd.live; }) : b)[0] || list[0];
+    var c = pick && FBD.canvases.filter(function (y) { return y.id === pick.canvas; })[0], bd = c && c.boards.filter(function (y) { return y.file === pick.board; })[0];
+    var where = bd ? bd.title : pick ? pick.board : "the design";
+    return st === "live" ? "a walkthrough on the live prototype (" + where + ")" : st === "clickable" ? "a walkthrough on " + where : "elements outlined on " + where;
+  }
   function liveBound(id) {
     return (FBD.bindings[id] || []).some(function (x) {
       if (x.step == null) return false;
@@ -966,7 +976,12 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     f.steps = hasFB ? FB.steps(f.id) : 0;
     f.quality = !!r.quality;
     f.design = f.steps ? "walk" : f.bound ? "outlined" : f.quality ? "quality" : "unbound";
-    if (DESIGN_FROM === "bindings" && hasFB) f.status = strongest(f.status, f.steps && STAT.live && liveBound(f.id) ? "live" : f.steps && STAT.clickable ? "clickable" : f.bound && STAT.drawn ? "drawn" : "");
+    f.statusFrom = "the feature list";
+    if (DESIGN_FROM === "bindings" && hasFB) {
+      var derived = f.steps && STAT.live && liveBound(f.id) ? "live" : f.steps && STAT.clickable ? "clickable" : f.bound && STAT.drawn ? "drawn" : "", listed = f.status;
+      f.status = strongest(listed, derived);
+      if (derived && f.status === derived) f.statusFrom = derived !== listed ? statusSource(f.id, derived) : "the feature list, and the designs agree (" + statusSource(f.id, derived) + ")";
+    }
     // "Live with gaps": a note on a live feature says what the prototype still lacks (project.js gapFromNotes).
     f.gap = !!PROJECT.gapFromNotes && f.status === "live" && !!f.pnote;
     if (f.bound) {
@@ -1072,6 +1087,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function flagsOf(r) {
     var out = [];
     if (NEWS().ids[r.id]) out.push("new");
+    if (r.kind === "feature" && !pmF(r.id).confirmed) out.push("draft");
     if (r.inf && !moved(r)) out.push("inferred");
     if (r.gap) out.push("gap");
     if (pmF(r.id).note) out.push("note");
@@ -1109,10 +1125,11 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   // Kept in this browser only. A visit ends after 30 minutes away from the page. Design and list changes come from the
   // build's change log and count from the newest entry this viewer's page already held, so a change built before the
   // last visit but published after it still shows. Calls other people recorded count from the last moment here.
-  var SEEN_KEY = STORE_KEY + "-seen", VISIT_GAP = 30 * 60000;
+  var SEEN_KEY = STORE_KEY + "-seen", VISIT_GAP = 30 * 60000, SEEN_PREV_ACTIVE = 0;
   var NEWS_LOG = (hasFB && FBD.news) || [];
   var NEWEST = NEWS_LOG.length ? NEWS_LOG[NEWS_LOG.length - 1].at : "";
-  var SEEN = store(SEEN_KEY);
+  var SEEN = store(SEEN_KEY), SEEN_HAD_LOCAL = !!(SEEN && typeof SEEN.active === "number");
+  if (SEEN_HAD_LOCAL) SEEN_PREV_ACTIVE = SEEN.active;
   if (!SEEN || typeof SEEN.active !== "number") SEEN = { base: new Date().toISOString(), entryBase: NEWEST, shown: NEWEST, active: Date.now() };
   var newsMemo = { key: null, val: null };
   // Returns true when this call starts a new visit.
@@ -1125,12 +1142,30 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     return fresh;
   }
   visit();
-  function stillHere() { if (document.visibilityState === "visible" && visit()) scheduleRender(); }
+  // The same, kept for the person in the map's database (data/users/<id>, private to them), so another device or browser
+  // starts from their real last visit. Written when a visit starts, on Mark as seen, and when the page is hidden.
+  function seenDoc() { return PM.db && PM.uid ? PM.db.collection("data/users/" + PM.uid).doc("seen") : null; }
+  function saveSeen() { var d = seenDoc(); if (!d) return; try { Promise.resolve(d.set({ base: SEEN.base, entryBase: SEEN.entryBase || "", shown: SEEN.shown || "", active: SEEN.active })).catch(function () {}); } catch (e) { /* optional */ } }
+  async function loadSeen() {
+    var d = seenDoc(); if (!d || typeof d.get !== "function") return;
+    var snap = null; try { snap = await d.get(); } catch (e) { return; }
+    var r = snap && snap.exists ? snap.data() : null;
+    if (r && typeof r.active === "number" && (!SEEN_HAD_LOCAL || r.active > SEEN_PREV_ACTIVE)) {
+      // Elsewhere was more recent: start from there, as visit() would have.
+      var fresh = Date.now() - r.active > VISIT_GAP;
+      SEEN.base = fresh ? new Date(r.active).toISOString() : r.base;
+      SEEN.entryBase = fresh ? (r.shown || r.entryBase || "") : (r.entryBase || "");
+      SEEN.shown = NEWEST > (r.shown || "") ? NEWEST : r.shown;
+      store(SEEN_KEY, SEEN); newsMemo.key = null; scheduleRender();
+    }
+    saveSeen();
+  }
+  function stillHere() { if (document.visibilityState === "visible" && visit()) { saveSeen(); scheduleRender(); } else if (document.visibilityState === "hidden") saveSeen(); }
   setInterval(stillHere, 60000);
   document.addEventListener("visibilitychange", stillHere);
   function markSeen() {
     SEEN.base = new Date().toISOString(); SEEN.entryBase = NEWEST; SEEN.shown = NEWEST; SEEN.active = Date.now();
-    store(SEEN_KEY, SEEN); newsMemo.key = null;
+    store(SEEN_KEY, SEEN); newsMemo.key = null; saveSeen();
     if (st.f.flags.indexOf("new") >= 0) { st.f.flags = st.f.flags.filter(function (x) { return x !== "new"; }); persist(); }
     scheduleRender();
   }
@@ -1272,7 +1307,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function statusEl(r) {
     if (r.kind === "add") return el("span", { class: "st sugg", text: "Suggested" });
     if (r.quality && r.status === "none") return el("span", { class: "st quality", title: "A quality of the product, not a screen: it is checked in the build, not on the design", text: "Quality" });
-    var s = el("span", { class: "st " + r.status, title: STAT[r.status].s, text: STAT[r.status].t });
+    var s = el("span", { class: "st " + r.status, title: STAT[r.status].s + (r.statusFrom ? " · from " + r.statusFrom : ""), text: STAT[r.status].t });
     var wrap = el("span", { class: "cellrow" }, [s]);
     if (r.gap) wrap.appendChild(el("span", { class: "gap", title: "In the prototype: " + r.pnote, "aria-label": "Gap: " + r.pnote }, [icon("i-gap")]));
     return wrap;
@@ -1613,6 +1648,14 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     t.el.disabled = !PM.canWrite;
     return t.el;
   }
+  // Every feature row was drafted by Claude from the materials; it reads as a draft until someone confirms it.
+  function provenance(r) {
+    var rec = pmF(r.id), from = "Status from " + (r.statusFrom || "the feature list") + ".";
+    if (rec.confirmed) return el("p", { class: "who prov" }, [from + " Confirmed" + (rec.confirmedBy && PM.names[rec.confirmedBy] ? " by " + PM.names[rec.confirmedBy] : "") + (rec.confirmedAt ? " · " + fmtDate(rec.confirmedAt) : "") + ". ",
+      PM.canWrite ? el("button", { type: "button", class: "linkbtn", "data-fkey": "unconfirm:" + r.id, text: "Undo", onclick: function () { setFeat(r.id, { confirmed: false, confirmedBy: null, confirmedAt: null }); } }) : null]);
+    return el("p", { class: "who prov draft" }, [el("span", { class: "tag draftmark", text: "Drafted by Claude" }), " from " + (r.src || "the project's materials") + ". " + from + " ",
+      PM.canWrite ? el("button", { type: "button", class: "linkbtn", "data-fkey": "confirm:" + r.id, text: "Confirm", onclick: function () { setFeat(r.id, { confirmed: true, confirmedBy: PM.uid || null, confirmedAt: new Date().toISOString() }); } }) : null]);
+  }
   function whoLine(rec, verb) {
     if (!rec || !rec.at) return null;
     var name = rec.by ? (PM.names[rec.by] || "") : "";
@@ -1689,7 +1732,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (r.kind === "feature" && prio(r)) pills.appendChild(el("span", { class: "prio-t " + prio(r), text: PRI[prio(r)].t }));
     if (r.kind === "add") pills.appendChild(el("span", { class: "tag", text: "Suggested addition" }));
     drawer.appendChild(el("div", { class: "dr-head" }, [el("h2", { class: "dr-title", tabindex: "-1", text: r.name }), pills,
-      r.kind === "feature" ? el("p", { class: "dr-desc", text: r.desc }) : null]));
+      r.kind === "feature" ? el("p", { class: "dr-desc", text: r.desc }) : null,
+      r.kind === "feature" ? provenance(r) : null]));
 
     if (r.kind === "add") { renderAddDrawer(r); restoreFocus(f); return; }
 
@@ -2286,10 +2330,18 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
 
   // ---------- writes ----------
-  var chains = {};
+  var chains = {}, MINE = {};
+  // Every change also goes to pmLog with what it replaced, so a value someone overwrote is never lost.
+  function logChange(kind, id, patch, prev, at) {
+    var key = (at.replace(/\D/g, "") + "-" + String(PM.uid || "anon").replace(/[^A-Za-z0-9]/g, "").slice(0, 10) + "-" + kind + "-" + id).replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 180);
+    try { Promise.resolve(PM.db.collection("pmLog").doc(key).set({ kind: kind, id: id, patch: patch, prev: prev || null, by: PM.uid || null, at: at })).catch(function () { /* the record itself is saved; the trail is best effort */ }); } catch (e) { /* idem */ }
+  }
   function write(kind, id, patch) {
     if (!PM.db || !PM.canWrite) return;
-    var body = Object.assign({}, PM[kind][id] || {}, patch, { by: PM.uid || null, at: new Date().toISOString() });
+    var at = new Date().toISOString(), prev = PM[kind][id] ? Object.assign({}, PM[kind][id]) : null;
+    var body = Object.assign({}, PM[kind][id] || {}, patch, { by: PM.uid || null, at: at });
+    MINE[kind + "/" + id] = at;
+    logChange(kind, id, patch, prev, at);
     PM[kind][id] = body;
     PM.pending++;
     setSync("saving");
@@ -2337,6 +2389,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       try { can = await user.can("data.write"); } catch (e) { can = null; }
     }
     PM.canWrite = can !== false;
+    loadSeen();
     C.use("sample").then(function (x) { PM.sample = x || null; scheduleRender(); }, function () {});
     C.use("comments").then(function (x) { PM.comments = x || null; scheduleRender(); }, function () {});
     var timer = setTimeout(function () { if (Object.keys(PM.loaded).length < KINDS.length) setSync("stale"); }, 10000);
@@ -2344,6 +2397,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       db.collection(COL[k]).onSnapshot(function (snap) {
         var m = {};
         snap.docs.forEach(function (d) { if (d.exists) m[d.id] = d.data(); });
+        noticeOverwrites(k, m);
         PM[k] = m;
         PM.ver++;
         if (k === "vari") registerFlows();
@@ -2356,6 +2410,16 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         if (e && e.code === "revoked") { PM.canWrite = false; setSync("readonly"); } else setSync("stale");
         scheduleRender();
       });
+    });
+  }
+  // Someone else changed a record this viewer changed in the last few minutes: say so, since the map now shows theirs.
+  function noticeOverwrites(k, m) {
+    Object.keys(m).forEach(function (id) {
+      var mine = MINE[k + "/" + id], d = m[id];
+      if (!mine || !d || !d.by || d.by === PM.uid || !(d.at > mine) || Date.now() - Date.parse(mine) > 5 * 60000) return;
+      delete MINE[k + "/" + id];
+      var what = BYID[id] ? "“" + BYID[id].name + "”" : (k === "flow" && FLOWBY[id] ? "“" + FLOWBY[id].title + "”" : "a record you just changed");
+      toast((PM.names[d.by] || "Someone else") + " changed " + what + " after you. The map shows their version; yours is kept in the change trail.");
     });
   }
   var asked = {};

@@ -1,0 +1,26 @@
+name: page tests, repeated
+# Twenty runs of the page tests every night: a failure here is a bug to fix, not bad luck to re-run.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Twenty runs
+        run: for i in $(seq 1 20); do echo "run $i"; node --test --test-timeout=60000 tool/test/ui.test.mjs || exit 1; done
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+      - name: Screenshots of the failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: page-test-screenshots
+          path: tool/test/.artifacts/
+          if-no-files-found: ignore

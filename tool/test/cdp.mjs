@@ -65,6 +65,14 @@ export async function launch(chrome) {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
       return r.result.value;
     },
+    /** Moves the page's clock by `ms` from the next load on (Date and Date.now), so time-based logic can be tested exactly. */
+    async clockOffset(ms) {
+      if (this._clockScript) await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: this._clockScript });
+      const r = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const off = ${Number(ms) || 0}; const D = Date; class FD extends D { constructor(...a) { super(...(a.length ? a : [D.now() + off])); } static now() { return D.now() + off; } } window.Date = FD; })();` });
+      this._clockScript = r.identifier;
+    },
+    /** A PNG of the page, for a failed test's evidence. */
+    async screenshot(file) { const r = await send("Page.captureScreenshot", { format: "png" }); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.from(r.data, "base64")); return file; },
     async viewport(width, height) { await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }); },
     async close() {
       try { sock.close(); } catch { /* closed */ }

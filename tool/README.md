@@ -70,6 +70,12 @@ node <plugin>/tool/bind.mjs upgrade .                    # replace tools/feature
 
 `build` prints the `files` map to publish with the page. Publish `feature-map/dist/index.html` with those files to the feature-map artifact.
 
+## Layout, migration and checks
+
+New projects start with one folder per writer (`config.json`, `product/`, `plan/`, `design/`, `decisions/`, `log/`; `.cache/` and `dist/` are not committed); the folder's `README.md` says what each holds. `node $B migrate $CFG` lists the moves that put an older project into this layout; `--write` makes them, splits `pm-data.js` into `plan/<kind>.json`, writes `config.json` and points `.feature-map.json` at it, then reads everything back and compares: any difference undoes every move. `node $B doctor $CFG` checks the structure and that every flow, suggestion, open question, conflict and binding names features and screens that exist.
+
+`node $B heal $CFG --auto` applies the fixes that meet the rule (same kind of element, similarity ≥ 0.95, and no other candidate within 0.1); every other offered fix waits for a person.
+
 ## The build's id and summary
 
 `build` writes `dist/build.json`: `buildId` (a hash of the page and every file published with it; the same inputs give the same id), `files` (each published file's sha256) and `summary` (what this build changed, in feature names, and the binding problems now open). The id is also in the page's data (`FEATURE_BIND.buildId`), so a published map can be checked against the build. The build prints the summary as `  » ` lines and `build id: <id>`.

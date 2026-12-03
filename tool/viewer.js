@@ -251,6 +251,14 @@
     return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
   }
   var ZOOM_MAX = 1.25; // a little over the design's own size: close enough to read, with its surroundings
+  /** The step's element with room around it, in board pixels; null when it is not on the board. */
+  function stepBox(fr, it) {
+    var q = it && it.recs && pickInstance(fr, it.recs[0]);
+    if (!q || !inBoard(fr, q)) return null;
+    var m = Math.max(120, Math.max(q.w, q.h) * 0.8);
+    var x1 = Math.max(0, q.x - m), y1 = Math.max(0, q.y - m), x2 = Math.min(fr.b.w, q.x + q.w + m), y2 = Math.min(fr.b.h, q.y + q.h + m);
+    return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  }
   /** Scales and moves one compare pane's board: t = 0 shows the whole board, t = 1 fits the feature; f.pan moves it by hand. */
   function placePane(f) {
     var vp = f.fitEl, W = vp.clientWidth, H = vp.clientHeight;
@@ -437,6 +445,22 @@
     var W = ui.stage.clientWidth - 24, H = ui.stage.clientHeight - 24;
     var sc = Math.min(1, W / b.w, H > 160 ? H / b.h : Infinity);
     if (!isFinite(sc) || sc <= 0) sc = Math.min(1, W / b.w);
+    // A walkthrough step on a board shown much smaller than its size: zoom to the step's element, as compare does.
+    var z = cur.zoomTo && cur.zoomTo.fr === fr ? stepBox(fr, cur.zoomTo.it) : null;
+    var k = z && sc < 0.6 ? Math.max(sc, Math.min(ZOOM_MAX, W / z.w, H / z.h)) : sc;
+    if (k > sc * 1.15) {
+      var vw = Math.min(W, b.w * k), vh = Math.min(H, b.h * k);
+      var clampTo = function (v, size, view) { return size <= view ? (view - size) / 2 : Math.min(0, Math.max(view - size, v)); };
+      var tx = clampTo(vw / 2 - (z.x + z.w / 2) * k, b.w * k, vw), ty = clampTo(vh / 2 - (z.y + z.h / 2) * k, b.h * k, vh);
+      cur.scale = k; fr.scale = k; cur.zoomed = true;
+      fr.wrap.style.transform = "translate(" + tx + "px, " + ty + "px) scale(" + k + ")";
+      if (fr.prevWrap) fr.prevWrap.style.transform = fr.wrap.style.transform;
+      ui.fit.style.width = Math.round(vw) + "px";
+      ui.fit.style.height = Math.round(vh) + "px";
+      draw(fr);
+      return;
+    }
+    cur.zoomed = false;
     cur.scale = sc;
     fr.scale = sc;
     fr.wrap.style.transform = "scale(" + sc + ")";
@@ -452,6 +476,7 @@
     if (!cur) return Promise.resolve();
     var fr = makeFrame(cid, file);
     cur.before = false;
+    cur.zoomTo = null;
     Object.keys(cur.frames).forEach(function (k) { var f = cur.frames[k]; f.wrap.hidden = f !== fr; if (f.prevWrap) f.prevWrap.hidden = true; });
     cur.active = fr;
     renderTabs();
@@ -529,6 +554,8 @@
       var fr = cur.active;
       return reveal(fr, it).then(function () {
         if (my !== runId || !cur) return;
+        cur.zoomTo = { fr: fr, it: it };
+        fit();
         var action = act ? actionOf(it, fr) : null;
         var q = action ? pickInstance(fr, it.recs[0]) : null;
         if (!q) action = null;
@@ -785,7 +812,7 @@
     var player = h("div", { class: "fb-player" }, [h("div", { class: "fb-ctl" }, [play, prev, next, reset, before, zoom]), h("div", { class: "fb-capwrap" }, [capMeta, cap])]);
     var list = h("ol", { class: "fb-list" });
     var rail = h("aside", { class: "fb-rail", "aria-label": "Bound elements" }, [h("div", { class: "fb-eyebrow", text: "Bound elements" }), list,
-      h("p", { class: "fb-how", text: "Numbered elements form the walkthrough; buttons and links with a number are pressed during playback. Elements marked · are bound without a step. You can also click the board itself." })]);
+      h("p", { class: "fb-how", text: "Numbered elements form the walkthrough; buttons and links with a number are pressed during playback. Elements marked · are bound without a step. You can also click the board itself. The element names here were written by Claude when binding; the boards are the designers'." })]);
     var main = h("div", { class: "fb-main" }, [vbar, tabs, stage, player]);
     root.appendChild(bar);
     root.appendChild(h("div", { class: "fb-body" }, [main, rail]));
@@ -953,5 +980,7 @@
   /** Host hooks: phaseName(key) → text for the header; variantOf(id) → { chosen, rejected } as the host records it. */
   function configure(o) { OPTS = Object.assign({}, OPTS, o || {}); }
 
-  window.FeatureBind = { init: init, open: open, register: register, configure: configure, variants: function (id) { return variantsOf(id); }, close: function () { closeView(); }, isOpen: function () { return !!cur; }, sequence: sequence, count: count, steps: steps, boardsFor: boardsFor, slug: slug };
+  window.FeatureBind = { init: init, open: open, register: register, configure: configure, variants: function (id) { return variantsOf(id); }, close: function () { closeView(); }, isOpen: function () { return !!cur; },
+    /** What the viewer shows now, for tests and tools to wait on instead of waiting for time. */
+    state: function () { return cur ? { id: cur.fid, playing: !!cur.playing, step: cur.stepIdx, steps: cur.steps.length, board: cur.active ? cur.active.file : null, ready: !!(cur.active && cur.active.doc), scale: cur.active ? cur.active.scale : null, zoomed: !!cur.zoomed, compare: !!cur.cmp } : null; }, sequence: sequence, count: count, steps: steps, boardsFor: boardsFor, slug: slug };
 })();

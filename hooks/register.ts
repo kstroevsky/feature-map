@@ -15,7 +15,7 @@ import type { Tier, Settle } from './live'
 // The designs in Claude are only read, never written.
 
 type Canvas = { id: string; title?: string; url?: string; dir: string; artifact?: { root?: string } }
-type Marker = { config: string; map?: string; tool?: string; every?: number }
+type Marker = { config: string; map?: string; tool?: string; every?: number; commit?: boolean }
 type Live = Record<string, { version: string; files: Record<string, string> }>
 type Ctx = { root: string; mk: Marker; cfgPath: string; cfgDir: string; cfg: any; tool: string; pullDir: string; canvases: Canvas[] }
 
@@ -47,7 +47,7 @@ async function context($: any): Promise<Ctx | null> {
   const cfgPath = `${root}/${mk.config}`
   const cfgDir = cfgPath.replace(/\/[^/]+$/, '')
   const cfg = JSON.parse(await $.fs.read(cfgPath))
-  return { root, mk, cfgPath, cfgDir, cfg, tool: `${root}/${mk.tool || 'tools/feature-bind/bind.mjs'}`, pullDir: `${cfgDir}/.pull`, canvases: (cfg.canvases || []).filter((c: Canvas) => c.url) }
+  return { root, mk, cfgPath, cfgDir, cfg, tool: `${root}/${mk.tool || 'tools/feature-bind/bind.mjs'}`, pullDir: `${cfgDir}/${cfg.cache || '.pull'}`, canvases: (cfg.canvases || []).filter((c: Canvas) => c.url) }
 }
 
 async function node($: any, c: Ctx, args: string[], timeoutMs = 120000) {
@@ -99,7 +99,7 @@ async function handOff($: any, c: Ctx, head: string[], build: string, read: stri
   const p = buildParts(build)
   const prompt = [
     ...taskLines(head, build), '',
-    `Project root: ${c.root}`, `Tool: ${c.tool}`, `Config: ${c.cfgPath}`, `Previous copies of replaced boards: ${c.cfgDir}/history`,
+    `Project root: ${c.root}`, `Tool: ${c.tool}`, `Config: ${c.cfgPath}`, `Previous copies of replaced boards: ${c.cfgDir}/${c.cfg.historyDir || 'history'}`,
     `Changed files to read in full before publishing: ${read.length ? read.join(' | ') : "none (the page is the project's own build)"}`,
     `Page to publish: ${outDir(c)}/index.html`,
     `Map: ${c.mk.map || '(no map URL in .feature-map.json: do not publish, say so)'}`,
@@ -204,8 +204,9 @@ const handedTo = (who: Tier | 'main') => who === 'main' ? 'Claude' : `the ${who}
 
 /** Accepted fixes waiting in heal.json and the map's database: apply them and rebuild. */
 async function applyAcceptedFixes($: any, c: Ctx, alsoHead: string[] = []): Promise<string | null> {
-  if (!(await $.fs.exists(`${c.cfgDir}/heal.json`))) return null
-  const offered: { key: string }[] = JSON.parse(await $.fs.read(`${c.cfgDir}/heal.json`))
+  const healFile = `${c.cfgDir}/${c.cfg.heal || 'heal.json'}`
+  if (!(await $.fs.exists(healFile))) return null
+  const offered: { key: string }[] = JSON.parse(await $.fs.read(healFile))
   const accepted = await readCollection($, c, 'pmHeal')
   const keys = offered.map(x => x.key).filter(k => accepted[k] && accepted[k].accepted)
   if (!keys.length) return null
@@ -215,8 +216,9 @@ async function applyAcceptedFixes($: any, c: Ctx, alsoHead: string[] = []): Prom
   return `${keys.length} accepted fix(es) applied; handed to ${handedTo(who)} to publish.`
 }
 
-type Folded = { lines: string[]; added: number }
-const PM_CALLS = ['pmFeatures', 'pmSuggestions', 'pmDecisions', 'pmFlows', 'pmVariants']
+type Folded = { lines: string[]; added: number; snapshot?: boolean }
+// Every collection of calls; the snapshot (committed with the project) keeps them all, not only what folds into the files.
+const PM_CALLS = ['pmFeatures', 'pmSuggestions', 'pmDecisions', 'pmFlows', 'pmVariants', 'pmIdeas', 'pmHeal']
 
 /**
  * Writes the product manager's calls from the map's database into the project's files: phase moves and accepted
@@ -230,11 +232,86 @@ async function foldInto($: any, c: Ctx): Promise<Folded | null> {
   await $.fs.write(`${c.pullDir}/pm-export.json`, JSON.stringify(pm, null, 1))
   const f = await node($, c, ['fold', c.cfgPath, '--pm', `${c.pullDir}/pm-export.json`, '--write'])
   if (f.exitCode !== 0) throw new Error('fold failed: ' + (f.stderr || f.stdout).trim().slice(0, 200))
-  if (/nothing to fold/.test(f.stdout)) return null
+  const snapshot = /^snapshot of the map's calls written/m.test(f.stdout)
+  if (/nothing to fold/.test(f.stdout) && !snapshot) return null
   const lines = f.stdout.split('\n').filter((l: string) => /^\s{2}\S/.test(l)).map((l: string) => l.trim())
-  return { lines, added: lines.filter((l: string) => /^add\s/.test(l)).length }
+  return { lines, added: lines.filter((l: string) => /^add\s/.test(l)).length, snapshot }
 }
 const foldHead = (f: Folded) => ["The product manager's calls in the map were written into the project's files (review them with git diff):", ...f.lines.map(l => '- ' + l)]
+
+// ---------- one session at a time; every sync committed; the history readable ----------
+
+// Two Claude Code windows in one project would each pull, build and publish. The session holding the lock does it;
+// it refreshes the lock at every check, and a lock not refreshed for a quarter of an hour is taken over.
+const LOCK_STALE = 15 * 60000
+let lockId = ''
+async function holdLock($: any, c: Ctx): Promise<boolean> {
+  const f = `${c.pullDir}/sync.lock`, now = await $.clock.now()
+  if (!lockId) lockId = `${now}-${Math.random().toString(36).slice(2, 8)}`
+  try {
+    if (await $.fs.exists(f)) {
+      const l = JSON.parse(await $.fs.read(f))
+      if (l && l.id !== lockId && now - Number(l.at || 0) < LOCK_STALE) return false
+    }
+  } catch { /* an unreadable lock is taken over */ }
+  await $.fs.write(f, JSON.stringify({ id: lockId, at: now }) + '\n')
+  return true
+}
+async function dropLock($: any) {
+  try {
+    const c = await context($)
+    if (!c || !lockId) return
+    const f = `${c.pullDir}/sync.lock`
+    if ((await $.fs.exists(f)) && JSON.parse(await $.fs.read(f)).id === lockId) await $.fs.remove(f)
+  } catch { /* it goes stale by itself */ }
+}
+
+const norm = (p: string) => { const out: string[] = []; for (const s of p.split('/')) { if (!s || s === '.') continue; if (s === '..') out.pop(); else out.push(s) } return out.join('/') }
+/**
+ * Commits what a sync changed (the feature map's folder and the design copies) with what changed as the message,
+ * so every design version and every call has a history. Only those paths: anything else staged stays staged.
+ * Projects opt in with `"commit": true` in .feature-map.json.
+ */
+async function commitSync($: any, c: Ctx, title: string, lines: string[]): Promise<string> {
+  if (!c.mk.commit) return ''
+  const cfgRel = norm(c.mk.config.replace(/\/?[^/]+$/, ''))
+  const paths = [...new Set([cfgRel, ...(c.cfg.canvases || []).map((cv: Canvas) => norm(`${cfgRel}/${cv.dir}`))])].filter(Boolean)
+  const git = (args: string[]) => $.process.run(['git', ...args], { cwd: c.root, timeoutMs: 30000 })
+  const st = await git(['status', '--porcelain', '--', ...paths])
+  if (st.exitCode !== 0) return ' Not committed: this project is not a git repository.'
+  if (!st.stdout.trim()) return ''
+  await git(['add', '-A', '--', ...paths])
+  const r = await git(['commit', '--only', '-m', [title, '', ...lines.map(l => '- ' + l)].join('\n').trim(), '--', ...paths])
+  return r.exitCode === 0 ? ` Committed: ${title}.` : ` Not committed: ${(r.stderr || r.stdout).trim().slice(0, 160)}`
+}
+
+/** /designs reorganize: moves an older project into the folder layout (the tool checks nothing reads differently), then rebuilds. */
+async function reorganize($: any): Promise<string> {
+  const c = await context($)
+  if (!c) return `No ${MARKER} here.`
+  const m = await node($, c, ['migrate', c.cfgPath, '--write'])
+  if (m.exitCode !== 0) return 'Not reorganized: ' + (m.stderr || m.stdout).trim().slice(0, 400)
+  if (/already in the layout/.test(m.stdout)) return 'The feature map is already in the folder layout.'
+  const c2 = await context($)
+  const d = c2 ? await node($, c2, ['doctor', c2.cfgPath]) : null
+  const b = c2 ? await node($, c2, ['build', c2.cfgPath], 180000) : null
+  const committed = c2 ? await commitSync($, c2, 'feature-map: files moved into folders by who writes them', ['Nothing was changed, only moved: the tool read everything back and compared it.']) : ''
+  return [m.stdout.trim(), d ? d.stdout.trim() : '', b && b.exitCode === 0 ? 'Rebuilt.' : 'Rebuild failed: see `bind.mjs build`.', committed.trim()].filter(Boolean).join('\n')
+}
+
+/** /designs log: the feature map's history, from git when the project has it, else from the change log. */
+async function historyText($: any): Promise<string> {
+  const c = await context($)
+  if (!c) return `No ${MARKER} here.`
+  const cfgRel = norm(c.mk.config.replace(/\/?[^/]+$/, '')) || '.'
+  const r = await $.process.run(['git', 'log', '-n', '20', '--date=format:%d %b %H:%M', '--format=%h  %ad  %s', '--', cfgRel], { cwd: c.root, timeoutMs: 20000 })
+  if (r.exitCode === 0 && r.stdout.trim()) return 'The feature map in git, newest first:\n' + r.stdout.trim()
+  const f = `${c.cfgDir}/${c.cfg.changelog || 'changelog.json'}`
+  if (!(await $.fs.exists(f))) return 'No history yet.'
+  const entries: any[] = (JSON.parse(await $.fs.read(f)).entries || []).slice(-20).reverse()
+  const n = (e: any, k: string) => (e[k] || []).length
+  return 'The change log, newest first:\n' + entries.map(e => `${String(e.at).slice(0, 16).replace('T', ' ')}  ` + ['changed', 'bound', 'unbound', 'added', 'removed', 'moved', 'edited', 'boards'].filter(k => n(e, k)).map(k => `${n(e, k)} ${k}`).join(', ')).join('\n')
+}
 
 async function sync($: any, reason: string): Promise<string> {
   if (running) return 'A design check is already running.'
@@ -242,6 +319,11 @@ async function sync($: any, reason: string): Promise<string> {
   try {
     const c = await context($)
     if (!c) return `No ${MARKER} here: this project has no feature map. /designs init sets one up.`
+    if (!(await holdLock($, c))) {
+      last = 'Another Claude Code session in this project keeps the map in step; this one stays out of its way.'
+      $.ui.status('designs: another session is syncing')
+      return last
+    }
     const pulled: { canvas: Canvas; path: string }[] = []
     const seen = new Set<string>()
     // A new board's own stylesheets and scripts only show up once the board is in place, so look again.
@@ -306,14 +388,18 @@ async function sync($: any, reason: string): Promise<string> {
         const b = await node($, c, ['build', c.cfgPath], 180000)
         if (folded.added) who = await handOff($, c, ['[feature-map] ' + foldHead(folded)[0], ...foldHead(folded).slice(1), 'Accepted additions show as features only once the map is published again.'], b.stdout, [featuresFile(c)])
       }
-      const foldText = folded ? ` Folded ${folded.lines.length} of the product manager's call(s) into the files${who ? `; ${handedTo(who)} publishes the added feature(s)` : '; the map already shows them'}.` : ''
+      const foldText = folded && folded.lines.length ? ` Folded ${folded.lines.length} of the product manager's call(s) into the files${who ? `; ${handedTo(who)} publishes the added feature(s)` : '; the map already shows them'}.` : ''
+      const committed = fixed || folded ? await commitSync($, c, fixed ? 'feature-map: fixes accepted in the map' : "feature-map: the product manager's calls", folded ? folded.lines : []) : ''
       const unpublished = !fixed && !who ? await ensurePublished($, c).catch((err: any) => ` Could not check the map: ${err && err.message}.`) : ''
-      last = (fixed || `Designs in step at ${time} (${reason}).`) + foldText + foldNote + unpublished
-      $.ui.status(fixed ? 'designs: fixes applied → publishing' : who ? `designs: calls folded → ${who === 'main' ? 'Claude' : who}` : `designs ✓ ${time}` + (folded ? ` · ${folded.lines.length} call(s) folded` : ''))
+      last = (fixed || `Designs in step at ${time} (${reason}).`) + foldText + foldNote + committed + unpublished
+      $.ui.status(fixed ? 'designs: fixes applied → publishing' : who ? `designs: calls folded → ${who === 'main' ? 'Claude' : who}` : `designs ✓ ${time}` + (folded && folded.lines.length ? ` · ${folded.lines.length} call(s) folded` : ''))
       return last
     }
+    // Lost bindings whose match meets the rule (same kind, near-identical words, no close second) are fixed before building.
+    const ruled = (await node($, c, ['heal', c.cfgPath, '--auto'])).stdout.split('\n').filter((l: string) => /^\s+fixed by rule/.test(l)).map((l: string) => l.trim())
     await node($, c, ['status', c.cfgPath, '--live', `${c.pullDir}/live.json`, '--record', '--force'], 60000)
     const b = await node($, c, ['build', c.cfgPath], 180000)
+    const committed = await commitSync($, c, 'feature-map: the designs changed', [...buildParts(b.stdout).report, ...ruled, ...(folded ? folded.lines : [])])
     const byCanvas = c.canvases.map(cv => {
       const own = pulled.filter(t => t.canvas.id === cv.id).map(t => t.path)
       return own.length ? `- ${cv.title || cv.id}: ${own.join(', ')}` : ''
@@ -322,9 +408,10 @@ async function sync($: any, reason: string): Promise<string> {
       const root = (t.canvas.artifact && t.canvas.artifact.root) || ''
       return `${c.cfgDir}/${t.canvas.dir}/${t.path.startsWith(root) ? t.path.slice(root.length) : t.path}`
     })
-    const who = await handOff($, c, ['[feature-map] The designs changed in Claude. The mod pulled these files into the local copies (the previous copies are kept for before/after), recorded the sync and rebuilt the map:', ...byCanvas, ...(folded ? foldHead(folded) : [])], b.stdout, read,
+    const who = await handOff($, c, ['[feature-map] The designs changed in Claude. The mod pulled these files into the local copies (the previous copies are kept for before/after), recorded the sync and rebuilt the map:', ...byCanvas,
+      ...(ruled.length ? ['Fixed by rule (same kind of element, near-identical words, no close second):', ...ruled.map((l: string) => '- ' + l)] : []), ...(folded && folded.lines.length ? foldHead(folded) : [])], b.stdout, read,
       'Fix or flag any lost binding: an offered fix can be applied with `bind.mjs heal --accept <key>`. ')
-    last = `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt, handed to ${handedTo(who)} to publish.` + (folded ? ` Folded ${folded.lines.length} of the product manager's call(s) too.` : '') + foldNote
+    last = `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt, handed to ${handedTo(who)} to publish.` + (ruled.length ? ` ${ruled.length} lost binding(s) fixed by rule.` : '') + (folded && folded.lines.length ? ` Folded ${folded.lines.length} of the product manager's call(s) too.` : '') + foldNote + committed
     $.ui.status(`designs: ${pulled.length} changed → ${who === 'main' ? 'Claude' : who}`)
     return last
   } catch (err: any) {
@@ -416,7 +503,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'designs',
-      description: 'Feature map: /designs (check now) · status · init "<Name>" id=<url> · fold · upgrade · pause · resume'
+      description: 'Feature map: /designs (check now) · status · log · init "<Name>" id=<url> · fold · upgrade · reorganize · pause · resume'
     })
     try {
       const root: string = await $.session.root()
@@ -453,6 +540,8 @@ export const register: Register = on => {
     if (arg === 'fold') return { text: await foldDecisions($) }
     if (arg === 'init') return { text: await initProject($, rest.join(' ')) }
     if (arg === 'upgrade') return { text: await upgradeTool($) }
+    if (arg === 'log') return { text: await historyText($) }
+    if (arg === 'reorganize') return { text: await reorganize($) }
     return { text: await sync($, 'asked') }
   })
 
@@ -485,6 +574,7 @@ export const register: Register = on => {
 
   on('session.end', async ($, e, next) => {
     if (timer) { timer.cancel(); timer = null }
+    await dropLock($)
     return next(e)
   })
 }

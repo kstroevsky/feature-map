@@ -9,18 +9,19 @@ A feature map is a control panel published as an artifact: every feature with ph
 
 Everything mechanical is a command. Your judgment goes into three things only, each shown to the person as a proposal before it lands: the feature list, which elements belong to which feature, and fixing drift.
 
-## Files of a project (in `feature-map/`)
+## Files of a project (in `feature-map/`, one folder per writer)
 
-| File | Holds | Who writes it |
+| Where | Holds | Who writes it |
 |---|---|---|
-| `feature-bind.config.json` | the designs (id, url, local dir, kind `dc` or `html`), file names below | `init`, then you |
-| `features.json` (or `.js`) | one row per feature: `area, name, desc, phase, status (live, drawn, none), note, src` | you, from the spec; `fold` |
-| `bindings.json` | rules: each finds one element in the design as it is now and binds it to `feature[:step]` | `bind`, `extract`, `heal` |
-| `project.js` | `window.PROJECT`: name, logo, map url, summary, rules, phases, statuses, presets, source aliases, `askRules` (a sentence added to every question to Claude), `suggestionsNote` | you |
-| `pm-data.js` | `window.PM_DATA`: boards catalogue, screens, suggestions, decisions, conflicts, user flows | you |
-| `reference.html` | the Reference view: product rules, method, sources | you |
-| `sync.json`, `history/`, `heal.json` | last sync, previous copies of changed boards, offered fixes | the tool |
-| `changelog.json` | what changed per feature at each build; the map's "New since your last visit" reads it | `build` |
+| `config.json` | the designs (id, url, local dir, kind `dc` or `html`), where everything below is | `init`, then you |
+| `product/` | `features.js(on)` (one row per feature: `area, name, desc, phase, status, note, src`, `quality` for a feature with no screen), `project.js` (settings), `reference.html` | you, from the spec; `fold` |
+| `plan/` | your drafts for the product manager: `suggestions`, `decisions` (open questions), `conflicts`, `flows`, `boards`, `screens`, `links`, `docs`, one JSON file each | you |
+| `design/` | `bindings.json` (rules: each finds one element and binds it to `feature[:step]`), `fixes.json` (fixes offered for lost bindings) | `bind`, `extract`, `heal`, `build` |
+| `decisions/snapshot.json` | every call recorded in the map, written at each fold | the tool |
+| `log/` | `changelog.json` (per build, per feature), `sync.json`, `history/` (replaced design files) | the tool |
+| `.cache/`, `dist/` | pulls, listings, the lock; the built map (not committed) | the tool |
+
+An older project with everything side by side moves into this layout with `/designs reorganize` (`bind.mjs migrate <config> --write`): it moves the files, splits `pm-data.js` into `plan/`, then reads everything back and compares; any difference undoes every move. `bind.mjs doctor <config>` checks the structure and every reference (flows, suggestions, questions and bindings naming features and screens that exist).
 
 The local design folders (`design/<id>/`) are exact copies of the designs in Claude. Never write tags into them and never write to the designs in Claude.
 
@@ -36,7 +37,7 @@ The local design folders (`design/<id>/`) are exact copies of the designs in Cla
 ## Keeping it in step
 
 - The mod checks the designs when a Claude Code session starts in the project (catching up on edits made while none ran) and every few minutes after. When boards changed it pulls them, rebuilds and sends you one prompt: read each changed file in full, look at element changes and binding problems, fix what you can, publish, report by feature name.
-- `✗ binding lost`: the element is gone or reworded. If a `~ fix offered` line names the right element, apply it with `bind.mjs heal <config> --accept <key>`; otherwise rebind with `bind` or ask. The person can also accept an offered fix in the map; the mod applies it.
+- `✗ binding lost`: the element is gone or reworded. A fix that meets the rule (same kind of element, near-identical words, no close second; the `~ fix offered` line says `meets the rule`) is applied by the mod before building (`bind.mjs heal <config> --auto`). For the others: if the offered element is right, `bind.mjs heal <config> --accept <key>`; otherwise rebind with `bind` or ask. The person can also accept an offered fix in the map; the mod applies it.
 - `! may point elsewhere`: the rule now matches a different number of elements; check it.
 - `◦ variant no longer on the design`: every element of one way left while another way remains. If it was rejected, prune it; if no way was chosen, tell the product manager.
 - Unbound controls are listed per screen on the Boards view: bind them or leave them if they belong to no feature.
@@ -71,6 +72,8 @@ Each project keeps its own copy of the tool in `tools/feature-bind/`, so a build
 Priorities, phase moves, notes, triage, decisions, flow reviews, ideas, variant choices and accepted fixes live in the map's own database (collections `pmFeatures`, `pmSuggestions`, `pmDecisions`, `pmFlows`, `pmIdeas`, `pmHeal`, `pmVariants`), not in the files. The mod folds them into the files at session start and with every design change (`/designs fold` does it on demand): phase moves and accepted additions into the feature list in its own format, variant choices into `bindings.json`. Folding twice changes nothing. The map already shows these calls, so a fold needs a publish only when it added a feature; the mod asks for one then. Read the calls yourself with ArtifactData when asked about them.
 
 When a design-change prompt lists "Features affected", report by those features' names; the ids come from the change log.
+
+Each feature reads as "Drafted by Claude" in the map until someone confirms it there; each status says where it comes from (the list, or the walkthrough or outlines on a named board). Never confirm on the person's behalf.
 
 A comment sent to Claude from a feature's Workspace names the feature and its link: answer in that thread, do the work, and resolve it.
 

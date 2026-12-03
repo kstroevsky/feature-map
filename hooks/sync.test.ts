@@ -33,15 +33,19 @@ type World = {
   files: Record<string, string>
   mapFiles: Record<string, string>   // the live map's files and hashes
   mapPage: string                     // the live map's page
+  commit: boolean                     // .feature-map.json "commit"
+  gitStatus: string
+  gitLog: string
+  heal: string                        // what `heal --auto` prints
 }
 
 function world(on: any, init: Partial<World> = {}): World {
   const files: Record<string, string> = {
-    [`${ROOT}/.feature-map.json`]: JSON.stringify({ config: 'feature-map/feature-bind.config.json', map: MAP, every: 5 }),
+    [`${ROOT}/.feature-map.json`]: JSON.stringify({ config: 'feature-map/feature-bind.config.json', map: MAP, every: 5, commit: !!init.commit }),
     [`${ROOT}/feature-map/feature-bind.config.json`]: JSON.stringify(CFG),
     [`${ROOT}/tools/feature-bind/bind.mjs`]: 'export const VERSION = "9.9.9";'
   }
-  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', ...init }
+  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', commit: false, gitStatus: '', gitLog: '', heal: 'no fix met the rule', ...init }
   on('session.start', () => ({ cwd: ROOT }))
   on('session.root', () => ({ value: ROOT }))
   on('command.register', () => ({ value: {} }))
@@ -54,6 +58,8 @@ function world(on: any, init: Partial<World> = {}): World {
     w.procs.push(argv)
     const cmd = argv[2]
     const ok = (stdout: string, exitCode = 0) => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+    if (argv[0] === 'git') return ok(argv[1] === 'status' ? w.gitStatus : argv[1] === 'log' ? w.gitLog : '')
+    if (cmd === 'heal' && argv.includes('--auto')) return ok(w.heal)
     if (cmd === 'status') {
       if (argv.includes('--record')) return ok('recorded feature-map/sync.json')
       return ok(w.change && w.change !== w.pulled ? 'App: version v2 (last synced v1)\n  pull  project/B1.dc.html\n' : 'App: version v1 (unchanged since the last sync)\n  local copies match the design\n')
@@ -261,4 +267,56 @@ test('a build that never reached the map is published at the next quiet check, a
   await designs($)
   expect(w.spawns.length).toBe(1)                              // published and recorded: nothing more to do
   expect(await designs($, 'status')).toContain('published and checked')
+})
+
+// ---------- one session at a time; commits; history ----------
+
+test('only one session syncs: a fresh lock held by another session is respected, a stale one is taken over', async ($, on) => {
+  const clock = mock.clock(on)
+  const w = world(on, { change: 'a' })
+  w.files[`${ROOT}/feature-map/.pull/sync.lock`] = JSON.stringify({ id: 'another-session', at: clock.now() })
+  await start($)
+  expect(await designs($)).toContain('Another Claude Code session')
+  expect(ran(w, 'status')).toEqual([])
+  await clock.advance(16 * 60_000)              // the other session stopped refreshing its lock
+  await designs($)
+  expect(ran(w, 'pull').length).toBe(1)
+})
+
+test('with commits on, a sync is committed with what changed, and only the map\'s own paths', async ($, on) => {
+  mock.clock(on)
+  const w = world(on, { change: 'a', commit: true, gitStatus: ' M feature-map/bindings.json\n M design/app/B1.dc.html', build: CLEAN.replace('wrote ', 'summary:\n  » Changed on the design: Export\nbuild id: 0123456789abcdef\nwrote ') })
+  await start($)
+  await designs($)
+  const commit = w.procs.find(p => p[0] === 'git' && p[1] === 'commit')!
+  expect(commit).toContain('--only')
+  expect(commit.join(' ')).toContain('feature-map: the designs changed')
+  expect(commit.join(' ')).toContain('- Changed on the design: Export')
+  expect(commit.slice(commit.indexOf('--') + 1)).toEqual(['feature-map', 'design/app'])
+})
+
+test('with commits off, nothing touches git', async ($, on) => {
+  mock.clock(on)
+  const w = world(on, { change: 'a' })
+  await start($)
+  await designs($)
+  expect(w.procs.filter(p => p[0] === 'git')).toEqual([])
+})
+
+test('lost bindings that meet the rule are fixed before building, and the hand-off says so', async ($, on) => {
+  mock.clock(on)
+  const w = world(on, { change: 'a', heal: '  fixed by rule  export:2 on B1.dc.html: now <button> “Close”\n1 fix(es) applied by rule' })
+  await start($)
+  await designs($)
+  const order = w.procs.map(p => p[2] === 'heal' ? 'heal' : p[2] === 'build' ? 'build' : '').filter(Boolean)
+  expect(order).toEqual(['heal', 'build'])
+  expect(String(w.spawns[0].prompt)).toContain('Fixed by rule')
+  expect(await designs($, 'status')).toContain('1 lost binding(s) fixed by rule')
+})
+
+test('/designs log shows the map\'s history from git', async ($, on) => {
+  mock.clock(on)
+  world(on, { gitLog: 'abc1234  03 Dec 10:00  feature-map: the designs changed' })
+  await start($)
+  expect(await designs($, 'log')).toContain('feature-map: the designs changed')
 })

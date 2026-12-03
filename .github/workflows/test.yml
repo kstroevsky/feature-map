@@ -17,4 +17,11 @@ jobs:
         run: node --test --test-timeout=60000 tool/test/ui.test.mjs
         env:
           CHROME_PATH: /usr/bin/google-chrome
+      - name: Screenshots of failed page tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: page-test-screenshots
+          path: tool/test/.artifacts/
+          if-no-files-found: ignore
 # The plugin's own tests (hooks/*.test.ts) run on the Claude Code engine: `claude plugin test .` locally.

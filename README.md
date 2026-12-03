@@ -46,7 +46,11 @@ This repository is private: the install works only for people who can read it on
 
 **The product manager's calls reach the files.** Phase moves, accepted additions and variant choices are saved in the map; the mod writes them into the feature list and the bindings at session start and with every design change, so the project's files (and git) agree with the map.
 
-Commands: `/designs` (check now), `/designs status`, `/designs init`, `/designs fold` (fold the product manager's calls now), `/designs upgrade` (replace the project's tool copy with this plugin's), `/designs pause`, `/designs resume`.
+Commands: `/designs` (check now), `/designs status`, `/designs log` (the map's history), `/designs init`, `/designs fold` (fold the product manager's calls now), `/designs upgrade` (replace the project's tool copy with this plugin's), `/designs reorganize` (move an older project into the folder layout), `/designs pause`, `/designs resume`.
+
+**Nothing is kept only in the map.** Every call recorded in the map goes to `feature-map/decisions/snapshot.json` at each fold; every change in the map also goes to a change trail (`pmLog`) with the value it replaced, and someone who changes what you just changed is named on your screen. With `"commit": true` in `.feature-map.json`, each sync is committed (only the feature map's folder and the design copies, with what changed as the message), so every design version and every call has a history. Only one Claude Code session per project syncs at a time.
+
+**The project's files, by who writes them:** `product/` (the product as agreed), `plan/` (Claude's drafts for the product manager), `design/` (bindings), `decisions/` (the calls), `log/` (what happened). `bind.mjs doctor` checks the structure and every reference.
 
 The map does not change while no Claude Code session runs in the project; design edits made meanwhile are caught up at the next session start. The map's own data (priorities, notes, decisions) is saved in the map and needs no session.
 

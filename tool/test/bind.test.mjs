@@ -224,9 +224,10 @@ test("versions compare, and upgrade replaces only the tool's own files", () => {
 test("init creates a project and copies the tool in", () => {
   const root = tmp();
   const r = B.init("feature-map", { name: "Acme", map: "https://example.invalid/map", canvases: [{ id: "app", url: "https://example.invalid/app" }, { id: "proto", url: "https://example.invalid/p", kind: "html" }], root });
-  for (const f of ["feature-bind.config.json", "features.json", "project.js", "pm-data.js", "reference.html", "bindings.json"]) assert.ok(fs.existsSync(path.join(r.dir, f)), f);
+  for (const f of ["config.json", "product/features.json", "product/project.js", "product/reference.html", "plan/flows.json", "plan/suggestions.json", "design/bindings.json", "README.md"]) assert.ok(fs.existsSync(path.join(r.dir, f)), f);
   const marker = JSON.parse(fs.readFileSync(path.join(root, ".feature-map.json"), "utf8"));
-  assert.equal(marker.config, "feature-map/feature-bind.config.json");
+  assert.equal(marker.config, "feature-map/config.json");
+  assert.equal(r.cfg.layout, 2);
   assert.ok(fs.existsSync(path.join(root, "tools", "feature-bind", "panel", "panel.html")), "the panel template travels with the tool");
   assert.equal(r.cfg.canvases[0].runtime, "../tools/feature-bind/runtime/dc-support.js");
   assert.throws(() => B.init("feature-map", { name: "Acme", root }), /already has/);
@@ -352,7 +353,7 @@ test("init takes the project's own phases and the current one", () => {
   const root = tmp();
   B.init("feature-map", { name: "Acme", canvases: [{ id: "app", url: "https://example.invalid/app" }], root, phases: ["MVP", "Beta", "Launch"], current: "Beta" });
   const ctx = { window: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(root, "feature-map", "project.js"), "utf8"), ctx);
+  vm.runInNewContext(fs.readFileSync(path.join(root, "feature-map", "product", "project.js"), "utf8"), ctx);
   assert.equal(ctx.window.PROJECT.phases.map((p) => p.k).join(" "), "mvp beta launch -");
   assert.equal(ctx.window.PROJECT.currentPhase, "beta");
   assert.throws(() => B.init("other", { name: "Acme", root: tmp(), phases: ["MVP"], current: "GA" }), /not one of the phases/);
@@ -463,4 +464,82 @@ test("a build has an id from its content, a build.json of published hashes, and 
   assert.ok(c.summary.includes("No longer on the design: Breadcrumbs"), JSON.stringify(c.summary));
   assert.ok(c.summary.some((l) => /^Bindings lost: Breadcrumbs \(Board\.html/.test(l)), JSON.stringify(c.summary));
   assert.ok(c.summary.includes("Boards changed: Board"), JSON.stringify(c.summary));
+});
+
+test("a lost binding is fixed by rule only when the match is near-identical and has no close second", async () => {
+  const { execFileSync } = await import("node:child_process");
+  // One letter changed: same kind, near-identical, nothing else close. The rule applies it.
+  let { dir, load } = project();
+  fs.writeFileSync(path.join(dir, "design", "Board.html"), BOARD.replace("with timestamps", "with timestampz"));
+  let p = B.healProposals(load());
+  assert.equal(p.length, 1); assert.equal(p[0].auto, true, JSON.stringify(p[0]));
+  let out = execFileSync(process.execPath, [path.join(here, "../bind.mjs"), "heal", path.join(dir, "config.json"), "--auto"], { cwd: dir, encoding: "utf8" });
+  assert.match(out, /1 fix\(es\) applied by rule/);
+  assert.equal(B.check(load()).problems.length, 0);
+  // Reworded, and a near twin beside it: offered, but left for a person.
+  ({ dir, load } = project());
+  fs.writeFileSync(path.join(dir, "design", "Board.html"), BOARD.replace("with timestamps", "with time stamps").replace("<a href", '<button class="opt">Transcript <small>with time stamp</small></button><a href'));
+  p = B.healProposals(load());
+  assert.equal(p.length, 1); assert.equal(p[0].auto, false, JSON.stringify(p[0]));
+  out = execFileSync(process.execPath, [path.join(here, "../bind.mjs"), "heal", path.join(dir, "config.json"), "--auto"], { cwd: dir, encoding: "utf8" });
+  assert.match(out, /no fix met the rule/);
+});
+
+test("fold keeps a stable snapshot of every call in the map", () => {
+  const { dir, load } = project();
+  const pm = { pmFeatures: { export: { priority: "must", note: "Ask legal", by: "u1", at: "2026-12-03T10:00:00Z" } }, pmDecisions: { q1: { status: "decided", text: "Yes" } }, pmIdeas: {} };
+  let r = B.fold(load(), pm, { write: true });
+  assert.equal(r.snapshot, true);
+  const f = path.join(dir, "pm-snapshot.json"), text = fs.readFileSync(f, "utf8");
+  assert.deepEqual(JSON.parse(text), pm);
+  assert.ok(text.indexOf('"note"') < text.indexOf('"priority"'), "keys are sorted, so the bytes do not depend on the order the database sent");
+  r = B.fold(load(), { pmIdeas: {}, pmDecisions: { q1: { text: "Yes", status: "decided" } }, pmFeatures: { export: { at: "2026-12-03T10:00:00Z", by: "u1", note: "Ask legal", priority: "must" } } }, { write: true });
+  assert.equal(r.snapshot, false, "the same calls in another order change nothing");
+});
+
+test("migrate moves an older project into the layout, and nothing reads differently afterwards", () => {
+  const { dir, load } = project();
+  fs.writeFileSync(path.join(dir, "pm-data.js"), '// drafts\nwindow.PM_DATA = { screens: { B1: ["c", "Board"] }, suggestions: [{ id: "s1", kind: "improve", title: "T", features: ["export"] }], flows: [{ id: "f1", title: "F", steps: [{ title: "S", screen: "B1", features: ["export"], play: ["export:1"] }] }] };');
+  fs.writeFileSync(path.join(dir, "project.js"), 'window.PROJECT = { name: "Acme" };');
+  const cfg0 = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  cfg0.pmData = "pm-data.js"; cfg0.project = "project.js";
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(cfg0));
+  B.build(load());
+  B.fold(load(), { pmFeatures: { export: { priority: "must" } } }, { write: true });
+  const top = tmp();
+  fs.writeFileSync(path.join(top, ".feature-map.json"), JSON.stringify({ config: "x/config.json" }));
+  const dry = B.migrate(load(), { root: top });
+  assert.ok(dry.moves.some((m) => m.to.endsWith("design/bindings.json")), "a dry run lists the moves");
+  assert.ok(fs.existsSync(path.join(dir, "bindings.json")), "and moves nothing");
+  const before = B.build(load());
+  const r = B.migrate(load(), { write: true, root: top });
+  assert.equal(r.written, true);
+  for (const f of ["config.json", "product/features.json", "product/project.js", "plan/flows.json", "plan/screens.json", "design/bindings.json", "decisions/snapshot.json", "log/changelog.json", "README.md"]) assert.ok(fs.existsSync(path.join(dir, f)), f);
+  for (const f of ["bindings.json", "pm-data.js", "pm-snapshot.json", "changelog.json"]) assert.ok(!fs.existsSync(path.join(dir, f)), f + " is gone from the top");
+  const load2 = () => { const c = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")); c.__dir = dir; c.__file = path.join(dir, "config.json"); return c; };
+  assert.equal(load2().layout, 2);
+  const after = B.build(load2());
+  assert.deepEqual(after.features.map((f) => f.id), before.features.map((f) => f.id));
+  assert.equal(after.rules.length, before.rules.length);
+  assert.equal(after.news, null, "the change log came along: the rebuild records nothing new");
+  assert.deepEqual(B.loadPlan(load2()).flows[0].steps[0].play, ["export:1"]);
+  assert.deepEqual(B.doctor(load2()), []);
+  assert.equal(B.migrate(load2(), { write: true, root: top }).already, true, "a second run changes nothing");
+});
+
+test("doctor names unknown references and files outside the layout", () => {
+  const root = tmp();
+  const r = B.init("feature-map", { name: "Acme", canvases: [{ id: "app", url: "https://example.invalid/app" }], root });
+  fs.mkdirSync(path.join(root, "design", "app"), { recursive: true });
+  const load = () => { const c = JSON.parse(fs.readFileSync(path.join(r.dir, "config.json"), "utf8")); c.__dir = r.dir; c.__file = path.join(r.dir, "config.json"); return c; };
+  assert.deepEqual(B.doctor(load()), []);
+  fs.writeFileSync(path.join(r.dir, "product", "features.json"), JSON.stringify([{ name: "Export", phase: "1" }]));
+  fs.writeFileSync(path.join(r.dir, "plan", "flows.json"), JSON.stringify([{ id: "f1", steps: [{ features: ["export", "imprt"], play: ["share:1"], screen: "Z9" }] }]));
+  fs.writeFileSync(path.join(r.dir, "plan", "screens.json"), JSON.stringify({ B1: ["app", "Board"] }));
+  fs.writeFileSync(path.join(r.dir, "notes.txt"), "stray");
+  const ps = B.doctor(load());
+  assert.ok(ps.some((p) => /flow "f1" step 1 names an unknown feature: imprt/.test(p)), ps.join("\n"));
+  assert.ok(ps.some((p) => /plays an unknown feature: share:1/.test(p)));
+  assert.ok(ps.some((p) => /unknown screen: Z9/.test(p)));
+  assert.ok(ps.some((p) => /outside the layout: notes\.txt/.test(p)));
 });

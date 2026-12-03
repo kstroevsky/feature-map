@@ -1,14 +1,18 @@
 // The map as people use it, in a headless Chrome: a small project set up with this copy of the tool
 // (init, bind, build), served locally, with a fake database standing in for the artifact's.
-// Run: node --test tool/test/ui.test.mjs   (skipped when no Chrome is found; set CHROME_PATH)
+// Run: node --test --test-timeout=60000 tool/test/ui.test.mjs   (skipped when no Chrome is found; set CHROME_PATH)
+// Tests wait on what the page says (FeatureBind.state(), the DOM), never on fixed delays, and run on a page clock
+// they control. A failing test leaves a screenshot in tool/test/.artifacts/.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import * as B from "../bind.mjs";
 import { findChrome, launch, serve } from "./cdp.mjs";
 
+const here = path.dirname(fileURLToPath(import.meta.url));
 const CHROME = findChrome();
 const skip = !CHROME && "no Chrome or Chromium found (set CHROME_PATH)";
 
@@ -20,8 +24,14 @@ const BOARD = `<!doctype html><html><head><title>b1</title></head><body>
 <button class="copy">Copy link</button>
 </body></html>`;
 const BOARD2 = `<!doctype html><html><head><title>b2</title></head><body><h2>Share</h2><button class="share">Share</button></body></html>`;
+// A big static board with the feature far from the corner: a walkthrough there must zoom to its steps.
+const BOARD3 = `<!doctype html><html><head><title>b3</title><style>body{margin:0;width:3200px;height:2400px;position:relative}</style></head><body>
+<h1 style="position:absolute;left:40px;top:30px">Settings sheet</h1>
+<button class="open" style="position:absolute;left:2700px;top:1900px">Open settings</button>
+<p class="hint" style="position:absolute;left:2700px;top:1960px">Layout is kept per person</p>
+</body></html>`;
 
-let root, page, srv, browser;
+let root, srv, page;
 
 function fixture() {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-bind-ui-"));
@@ -29,16 +39,17 @@ function fixture() {
   fs.mkdirSync(path.join(root, "design"));
   fs.writeFileSync(path.join(root, "design", "Board.html"), BOARD);
   fs.writeFileSync(path.join(root, "design", "Board2.html"), BOARD2);
-  const cfgFile = path.join(root, "feature-map", "feature-bind.config.json");
+  fs.writeFileSync(path.join(root, "design", "Board3.html"), BOARD3);
+  const cfgFile = path.join(root, JSON.parse(fs.readFileSync(path.join(root, ".feature-map.json"), "utf8")).config);
   const cfg = JSON.parse(fs.readFileSync(cfgFile, "utf8"));
   cfg.canvases = [{ id: "app", title: "App", kind: "html", dir: "../design", url: "https://example.invalid/app",
-    boards: [{ file: "Board.html", title: "B1 · Export", w: 900, h: 600 }, { file: "Board2.html", title: "B2 · Share", w: 900, h: 600 }] }];
-  cfg.features = { file: "features.json" };
+    boards: [{ file: "Board.html", title: "B1 · Export", w: 900, h: 600 }, { file: "Board2.html", title: "B2 · Share", w: 900, h: 600 }, { file: "Board3.html", title: "B3 · Settings", w: 3200, h: 2400 }] }];
   fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 1));
-  fs.writeFileSync(path.join(root, "feature-map", "features.json"), JSON.stringify([
-    { name: "Export", area: "Share", phase: "mvp", status: "drawn", desc: "Export the session." },
+  fs.writeFileSync(path.join(path.dirname(cfgFile), cfg.features.file), JSON.stringify([
+    { name: "Export", area: "Share", phase: "mvp", status: "drawn", desc: "Export the session.", src: "B1" },
     { name: "Breadcrumbs", area: "Nav", phase: "mvp", status: "drawn" },
     { name: "Share link", area: "Share", phase: "mvp", status: "drawn" },
+    { name: "Settings", area: "Core", phase: "mvp", status: "drawn" },
     { name: "Fast with long sessions", area: "Core", phase: "mvp", quality: true }
   ]));
   const load = () => { const c = JSON.parse(fs.readFileSync(cfgFile, "utf8")); c.__dir = path.dirname(cfgFile); c.__file = cfgFile; return c; };
@@ -47,6 +58,8 @@ function fixture() {
   B.bindRule(load(), "Board.html", { text: "Library / Session" }, ["breadcrumbs"]);
   B.bindRule(load(), "Board.html", { text: "Copy link" }, ["share-link"]);
   B.bindRule(load(), "Board2.html", { attr: 'class="share"' }, ["share-link"]);
+  B.bindRule(load(), "Board3.html", { text: "Open settings" }, ["settings:1"]);
+  B.bindRule(load(), "Board3.html", { text: "Layout is kept per person" }, ["settings:2"]);
   B.markVariant(load(), "share-link", { board: "Board.html", variant: "copy", title: "Copy a link" });
   B.markVariant(load(), "share-link", { board: "Board2.html", variant: "sheet", title: "Share sheet" });
   B.build(load());   // the change log's baseline
@@ -56,82 +69,135 @@ function fixture() {
   return path.join(root, "feature-map", "dist");
 }
 
-/** The page's fake database: collections answer snapshots; writes are recorded, or refused with `refuse`. */
-const FAKE_DB = (uid, can, refuse) => `(() => {
-  window.__writes = [];
+/**
+ * The page's fake database. Collections answer snapshots (and keep the callback, so a test can play another
+ * person's change); writes are recorded, or refused with `refuse`; `docs` seeds documents `get` answers.
+ */
+const FAKE_DB = (uid, can, refuse = "", docs = {}) => `(() => {
+  window.__writes = []; window.__cbs = {}; window.__docs = ${JSON.stringify(docs)};
   const db = { collection(name) { return {
-    onSnapshot(cb) { setTimeout(() => cb({ docs: [], metadata: { fromCache: false } }), 5); return () => {}; },
-    doc(id) { return { set(v) { window.__writes.push({ name, id, v }); return ${refuse ? `Promise.reject({ code: ${JSON.stringify(refuse)} })` : "Promise.resolve()"}; } }; }
+    onSnapshot(cb) { (window.__cbs[name] = window.__cbs[name] || []).push(cb); setTimeout(() => cb({ docs: [], metadata: { fromCache: false } }), 5); return () => {}; },
+    doc(id) { return {
+      set(v) { window.__writes.push({ name, id, v }); return ${refuse ? `Promise.reject({ code: ${JSON.stringify(refuse)} })` : "Promise.resolve()"}; },
+      get() { const d = (window.__docs[name] || {})[id]; return Promise.resolve({ exists: !!d, data: () => d }); }
+    }; }
   }; } };
-  const user = { id: async () => ${JSON.stringify(uid)}, can: async () => ${can}, profiles: async () => ({}) };
+  const user = { id: async () => ${JSON.stringify(uid)}, can: async () => ${can}, profiles: async () => ({ u9: { name: "Anna" } }) };
   return window.FeatureMapPanel.connectWith(db, user);
 })()`;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(fn, ms = 8000) { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) return v; await sleep(150); } }
+/** Plays a snapshot of one collection into the page, as if someone else had changed it. */
+const PUSH = (name, docs) => `window.__cbs[${JSON.stringify(name)}].forEach(cb => cb({ docs: Object.entries(${JSON.stringify(docs)}).map(([id, d]) => ({ id, exists: true, data: () => d })), metadata: { fromCache: false } }))`;
+
+async function until(fn, ms = 8000) { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) return v; await new Promise((r) => setTimeout(r, 100)); } }
 async function open(query = "") { await page.goto(`${srv.url}/index.html${query}`); await until(() => page.eval("!!document.getElementById('count').textContent")); }
+const text = (sel) => page.eval(`(document.querySelector(${JSON.stringify(sel)}) || {}).textContent || ""`);
+const syncText = () => page.eval("document.getElementById('sync').textContent");
+const pickPriority = (name) => page.eval(`(() => { const s = document.querySelector('select[aria-label="Priority for ${name}"]'); s.value = [...s.options].map(o => o.value).find(Boolean); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+
+/** A test with a fresh clock, no errors left over, and a screenshot when it fails. */
+function uiTest(name, body) {
+  test(name, { skip }, async () => {
+    page.errors.length = 0;
+    await page.clockOffset(0);
+    try { await body(); assert.deepEqual(page.errors, [], "no errors in the page"); }
+    catch (e) { try { await page.screenshot(path.join(here, ".artifacts", name.replace(/[^a-z0-9]+/gi, "-").slice(0, 80) + ".png")); } catch { /* best effort */ } throw e; }
+  });
+}
 
 before(async () => {
   if (skip) return;
-  const dist = fixture();
-  srv = await serve(dist);
-  browser = await launch(CHROME);
-  page = browser;
+  srv = await serve(fixture());
+  page = await launch(CHROME);
 });
-after(async () => { if (browser) await browser.close(); if (srv) srv.close(); if (root) fs.rmSync(root, { recursive: true, force: true }); });
+after(async () => { if (page) await page.close(); if (srv) srv.close(); if (root) fs.rmSync(root, { recursive: true, force: true }); });
 
-test("on its own, the page loads with the right counts and no errors", { skip }, async () => {
+uiTest("on its own, the page loads with the right counts", async () => {
   await open();
-  assert.equal(await page.eval("document.getElementById('count').textContent"), "4 of 4 features");
-  assert.match(await page.eval("document.getElementById('sync').textContent"), /Not connected/);
+  assert.equal(await text("#count"), "5 of 5 features");
+  assert.match(await syncText(), /Not connected/);
   const q = await page.eval(`document.querySelector('tr.fr[data-id="fast-with-long-sessions"]').innerText`);
   assert.match(q, /Quality/); assert.match(q, /Not a screen/);
-  assert.equal(await page.eval(`document.querySelector('[data-fkey="rc:undesigned"] b').textContent`), "0", "a quality is not counted as not designed");
-  assert.deepEqual(browser.errors, []);
+  assert.equal(await text('[data-fkey="rc:undesigned"] b'), "0", "a quality is not counted as not designed");
 });
 
-test("a walkthrough presses the design's own button", { skip }, async () => {
+uiTest("each status says where it comes from", async () => {
+  await open();
+  assert.match(await page.eval(`document.querySelector('tr.fr[data-id="export"] .st').title`), /from a walkthrough on B1 · Export/);
+  assert.match(await page.eval(`document.querySelector('tr.fr[data-id="breadcrumbs"] .st').title`), /from the feature list, and the designs agree \(elements outlined on B1 · Export\)/);
+});
+
+uiTest("a walkthrough presses the design's own button", async () => {
   await open();
   await page.eval("FeatureBind.open('export')");
-  await until(() => page.eval("[...document.querySelectorAll('button')].some(b => /Play walkthrough/.test(b.textContent))"));
-  await sleep(800);
+  await until(() => page.eval("(FeatureBind.state() || {}).ready"));
   await page.eval("[...document.querySelectorAll('button')].find(b => /Play walkthrough/.test(b.textContent)).click()");
-  const text = await until(() => page.eval(`[...document.querySelectorAll('iframe')].map(f => f.contentDocument && f.contentDocument.getElementById('st')).filter(Boolean).map(e => e.textContent).find(t => t === 'Exported') || ''`), 10000);
-  assert.equal(text, "Exported");
-  assert.deepEqual(browser.errors, []);
+  const done = await until(() => page.eval(`[...document.querySelectorAll('iframe')].map(f => f.contentDocument && f.contentDocument.getElementById('st')).filter(Boolean).some(e => e.textContent === 'Exported')`), 10000);
+  assert.equal(done, true);
 });
 
-test("two ways of drawing a feature show side by side", { skip }, async () => {
+uiTest("on a big board, a walkthrough zooms to each step", async () => {
+  await open();
+  await page.eval("FeatureBind.open('settings')");
+  await until(() => page.eval("(FeatureBind.state() || {}).ready"));
+  const whole = await page.eval("FeatureBind.state().scale");
+  await page.eval("[...document.querySelectorAll('button')].find(b => /Play walkthrough/.test(b.textContent)).click()");
+  const st = await until(() => page.eval("(s => s && s.zoomed && s.step === 0 && s)(FeatureBind.state())"));
+  assert.ok(st && st.scale > whole * 2, `zoomed from ${whole} to ${st && st.scale}`);
+});
+
+uiTest("two ways of drawing a feature show side by side", async () => {
   await open();
   await page.eval("FeatureBind.open('share-link', { compare: true })");
   assert.equal(await until(() => page.eval("document.querySelectorAll('.fb-pane').length === 2")), true);
-  assert.deepEqual(browser.errors, []);
 });
 
-test("a call is saved to the map's database with who made it and when", { skip }, async () => {
+uiTest("a call is saved with who and when, and the change trail keeps what it replaced", async () => {
   await open();
-  await page.eval(FAKE_DB("u1", true, ""));
+  await page.eval(FAKE_DB("u1", true));
   await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await page.eval(`(() => { const s = document.querySelector('select[aria-label="Priority for Export"]'); s.value = [...s.options].map(o => o.value).find(Boolean); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await pickPriority("Export");
   const w = await until(() => page.eval("window.__writes.find(x => x.name === 'pmFeatures' && x.id === 'export')"));
-  assert.ok(w && w.v.priority, "the priority is written");
-  assert.equal(w.v.by, "u1");
-  assert.ok(!Number.isNaN(Date.parse(w.v.at)), "with the time");
+  assert.ok(w && w.v.priority && w.v.by === "u1" && !Number.isNaN(Date.parse(w.v.at)));
+  const log = await page.eval("window.__writes.find(x => x.name === 'pmLog')");
+  assert.equal(log.v.kind, "feat"); assert.equal(log.v.id, "export"); assert.equal(log.v.prev, null); assert.ok(log.v.patch.priority);
   assert.match(await until(() => page.eval("/saved/i.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /saved/i);
 });
 
-test("without edit access nothing can be changed; a refused save turns the page view-only", { skip }, async () => {
+uiTest("when someone else changes what you just changed, the page says so", async () => {
   await open();
-  await page.eval(FAKE_DB("u2", false, ""));
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await pickPriority("Export");
+  await until(() => page.eval("window.__writes.some(x => x.name === 'pmFeatures')"));
+  await page.eval(PUSH("pmFeatures", { export: { priority: "could", by: "u9", at: new Date(Date.now() + 60000).toISOString() } }));
+  assert.match(await until(() => page.eval("[...document.querySelectorAll('.toast, [role=status]')].map(e => e.textContent).find(t => /after you/.test(t)) || ''")), /“Export” after you/);
+});
+
+uiTest("a feature reads as Claude's draft until someone confirms it", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true));
+  await page.eval("FeatureMapPanel.state && 0");
+  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
+  assert.match(await until(() => page.eval("(document.querySelector('.prov') || {}).textContent || ''")), /Drafted by Claude from B1/);
+  await page.eval(`document.querySelector('[data-fkey="confirm:export"]').click()`);
+  const w = await until(() => page.eval("window.__writes.find(x => x.name === 'pmFeatures' && x.v.confirmed)"));
+  assert.equal(w.v.confirmedBy, "u1");
+  assert.match(await until(() => page.eval("(t => /Confirmed/.test(t) && t)((document.querySelector('.prov') || {}).textContent || '')")), /Confirmed/);
+});
+
+uiTest("without edit access nothing can be changed; a refused save turns the page view-only", async () => {
+  await open();
+  await page.eval(FAKE_DB("u2", false));
   assert.match(await until(() => page.eval("/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /View only/);
   assert.equal(await page.eval(`!!document.querySelector('select[aria-label^="Priority for"]')`), false);
   await open();
   await page.eval(FAKE_DB("u3", true, "invalid_argument"));
   await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await page.eval(`(() => { const s = document.querySelector('select[aria-label="Priority for Export"]'); s.value = [...s.options].map(o => o.value).find(Boolean); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await pickPriority("Export");
   assert.match(await until(() => page.eval("/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /View only/);
 });
 
-test("what changed since the last visit is shown once, until marked as seen", { skip }, async () => {
+uiTest("what changed since the last visit shows until marked as seen; a reload in the same half hour keeps it", async () => {
   await open();
   const key = await page.eval("Object.keys(localStorage).find(k => k.endsWith('-seen'))");
   assert.ok(key, "the visit is remembered");
@@ -141,19 +207,30 @@ test("what changed since the last visit is shown once, until marked as seen", { 
   assert.equal(await page.eval("document.getElementById('news').hidden"), false);
   assert.match(await page.eval("document.getElementById('news').innerText"), /1 feature changed/);
   assert.match(await page.eval(`document.querySelector('tr.fr[data-id="export"]').innerText`), /New/);
-  assert.equal(await page.eval("document.getElementById('nb-features').textContent"), "1");
-  await page.eval(`document.querySelector('[data-fkey="news-seen"]').click()`);
-  await sleep(200);
-  assert.equal(await page.eval("document.getElementById('news').hidden"), true);
+  await page.clockOffset(10 * 60000);           // ten minutes later: the same visit
   await open();
-  assert.equal(await page.eval("document.getElementById('news').hidden"), true, "still seen after a reload");
-  assert.deepEqual(browser.errors, []);
+  assert.equal(await page.eval("document.getElementById('news').hidden"), false, "still new within the half hour");
+  await page.eval(`document.querySelector('[data-fkey="news-seen"]').click()`);
+  assert.equal(await until(() => page.eval("document.getElementById('news').hidden")), true);
+  await page.clockOffset(60 * 60000);           // an hour later: a new visit, nothing new since
+  await open();
+  assert.equal(await page.eval("document.getElementById('news').hidden"), true, "still seen after a new visit");
 });
 
-test("at phone width the page never scrolls sideways", { skip }, async () => {
-  await page.viewport(400, 820);
+uiTest("another device's last visit counts: the person's own record in the map's database", async () => {
   await open();
-  const wide = await page.eval("[document.documentElement.scrollWidth, [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > 401 && getComputedStyle(e).position !== 'fixed').slice(0, 4).map(e => e.tagName + '.' + e.className + '#' + e.id + ' ' + Math.round(e.getBoundingClientRect().right))]");
-  assert.ok(wide[0] <= 400, "no horizontal scroll at 400px: " + JSON.stringify(wide));
-  await page.viewport(1440, 900);
+  await page.eval("localStorage.clear()");
+  await open();                                  // a first visit in this browser: nothing new on its own
+  await page.eval(FAKE_DB("u1", true, "", { "data/users/u1": { seen: { base: "2000-01-01T00:00:00.000Z", entryBase: "", shown: "", active: Date.now() - 3600e3 } } }));
+  assert.equal(await until(() => page.eval("!document.getElementById('news').hidden")), true, "the visit elsewhere an hour ago is the baseline");
+  assert.ok(await until(() => page.eval("window.__writes.some(x => x.name === 'data/users/u1' && x.id === 'seen')")), "the record is kept up to date");
+});
+
+uiTest("at phone width the page never scrolls sideways", async () => {
+  await page.viewport(400, 820);
+  try {
+    await open();
+    const wide = await page.eval("[document.documentElement.scrollWidth, [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > 401 && getComputedStyle(e).position !== 'fixed').slice(0, 4).map(e => e.tagName + '.' + e.className)]");
+    assert.ok(wide[0] <= 400, "no horizontal scroll at 400px: " + JSON.stringify(wide));
+  } finally { await page.viewport(1440, 900); }
 });
