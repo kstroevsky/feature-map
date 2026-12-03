@@ -1,0 +1,42 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Conflicts between boards (plan/conflicts.json)",
+ "type": "array",
+ "items": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "title": {
+    "type": "string"
+   },
+   "quote": {
+    "type": "string"
+   },
+   "where": {
+    "type": "string"
+   },
+   "resolution": {
+    "type": "string"
+   },
+   "suggestion": {
+    "type": "string"
+   },
+   "decision": {
+    "type": "string"
+   },
+   "features": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   }
+  },
+  "additionalProperties": false,
+  "required": [
+   "id",
+   "title"
+  ]
+ }
+}

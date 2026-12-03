@@ -1,0 +1,36 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Open questions (plan/decisions.json)",
+ "type": "array",
+ "items": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "question": {
+    "type": "string"
+   },
+   "assumption": {
+    "type": "string"
+   },
+   "why": {
+    "type": "string"
+   },
+   "features": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "default": {
+    "type": "string"
+   }
+  },
+  "additionalProperties": false,
+  "required": [
+   "id",
+   "question"
+  ]
+ }
+}

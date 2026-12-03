@@ -33,6 +33,8 @@ let settle: Settle = { sig: '', since: 0 }
 const mine = new Map<string, Tier>()
 // Started agents whose id did not come back: their reports are recognised by type instead.
 const pending: Record<Tier, number> = { publisher: 0, fixer: 0, analyst: 0 }
+// The URLs each design answers to (its configured one, and the one the Artifact tool reports), by design id.
+const aliases = new Map<string, string>()
 const TIER_TEXT: Record<Tier, string> = { publisher: 'publish', fixer: 'repair bindings and publish', analyst: 'rebind and publish' }
 
 async function hhmm($: any): Promise<string> {
@@ -297,6 +299,37 @@ async function commitSync($: any, c: Ctx, title: string, lines: string[]): Promi
   return r.exitCode === 0 ? ` Committed: ${title}.` : ` Not committed: ${(r.stderr || r.stdout).trim().slice(0, 160)}`
 }
 
+/** /designs doctor: one real round trip through every tool the plugin relies on, and the tool's own checks. */
+async function selfCheck($: any): Promise<string> {
+  const c = await context($)
+  if (!c) return `No ${MARKER} here.`
+  const lines: string[] = []
+  const ok = (good: boolean, text: string) => lines.push(`${good ? '✓' : '✗'} ${text}`)
+  const v = await toolVersions($, c)
+  ok(!newer(v.plugin, v.project), `the project's tool is ${v.project}${newer(v.plugin, v.project) ? `; the plugin has ${v.plugin}: /designs upgrade` : ''}`)
+  const cv = c.canvases[0]
+  if (cv) {
+    try {
+      const r = await $.tool.call({ tool: 'Artifact', action: 'list', scope: 'files', url: cv.url })
+      const l = listingFrom(r, (cv.artifact && cv.artifact.root) || '')
+      ok(true, `${cv.title || cv.id}: ${Object.keys(l.files).length} files listed (read from the tool's ${l.via === 'record' ? 'typed record' : 'text, as a fallback'})`)
+      const [path, sha] = Object.entries(l.files).sort((a, b) => a[0].localeCompare(b[0]))[0] || []
+      if (path) {
+        const rr = await $.tool.call({ tool: 'Artifact', action: 'read', url: cv.url, path, out_dir: `${c.pullDir}/doctor` })
+        const saved = savedFrom(rr, `${c.pullDir}/doctor/${path}`)
+        ok(!!saved.sha && (saved.sha.startsWith(sha!) || sha!.startsWith(saved.sha)), `reading ${path} gives the listed hash${saved.sha ? '' : ' (no hash came back)'}`)
+      }
+    } catch (err: any) { ok(false, `${cv.title || cv.id}: ${err && err.message}`) }
+  }
+  if (c.mk.map) {
+    try { const r = await $.tool.call({ tool: 'Artifact', action: 'list', scope: 'files', url: c.mk.map }); ok(Object.keys(listingFrom(r, '').files).length > 0, 'the map lists its files') } catch (err: any) { ok(false, `the map: ${err && err.message}`) }
+    try { await readCollection($, c, 'pmFeatures'); ok(true, "the map's database answers") } catch (err: any) { ok(false, `the map's database: ${err && err.message}`) }
+  } else ok(false, 'no map URL in .feature-map.json')
+  const d = await node($, c, ['doctor', c.cfgPath])
+  ok(d.exitCode === 0, d.exitCode === 0 ? 'the files and every reference check out' : 'the files have problems:\n' + d.stdout.trim())
+  return lines.join('\n')
+}
+
 /** /designs reorganize: moves an older project into the folder layout (the tool checks nothing reads differently), then rebuilds. */
 async function reorganize($: any): Promise<string> {
   const c = await context($)
@@ -345,6 +378,8 @@ async function sync($: any, reason: string): Promise<string> {
         const r = await $.tool.call({ tool: 'Artifact', action: 'list', scope: 'files', url: cv.url })
         if (r.deny || r.isError) throw new Error(`could not list ${cv.title || cv.id}: ${r.deny || r.text || 'no answer'}`)
         const l = listingFrom(r, (cv.artifact && cv.artifact.root) || '')
+        const said = r && r.result && r.result.file_list && r.result.file_list.url
+        if (said) aliases.set(String(said), cv.id)
         live[cv.id] = { version: l.version, files: l.files }
         via = l.via
       }
@@ -411,7 +446,7 @@ async function sync($: any, reason: string): Promise<string> {
       return last
     }
     // Lost bindings whose match meets the rule (same kind, near-identical words, no close second) are fixed before building.
-    const ruled = (await node($, c, ['heal', c.cfgPath, '--auto'])).stdout.split('\n').filter((l: string) => /^\s+fixed by rule/.test(l)).map((l: string) => l.trim())
+    const ruled = (await node($, c, ['heal', c.cfgPath, '--auto'])).stdout.split('\n').filter((l: string) => /^\s+(fixed|moved) by rule/.test(l)).map((l: string) => l.trim())
     await node($, c, ['status', c.cfgPath, '--live', `${c.pullDir}/live.json`, '--record', '--force'], 60000)
     const b = await node($, c, ['build', c.cfgPath], 180000)
     const committed = await commitSync($, c, 'feature-map: the designs changed', [...buildParts(b.stdout).report, ...ruled, ...(folded ? folded.lines : [])])
@@ -518,7 +553,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'designs',
-      description: 'Feature map: /designs (check now) · status · log · init "<Name>" id=<url> · fold · upgrade · reorganize · pause · resume'
+      description: 'Feature map: /designs (check now) · status · log · doctor · init "<Name>" id=<url> · fold · upgrade · reorganize · pause · resume'
     })
     try {
       const root: string = await $.session.root()
@@ -557,6 +592,7 @@ export const register: Register = on => {
     if (arg === 'upgrade') return { text: await upgradeTool($) }
     if (arg === 'log') return { text: await historyText($) }
     if (arg === 'reorganize') return { text: await reorganize($) }
+    if (arg === 'doctor') return { text: await selfCheck($) }
     return { text: await sync($, 'asked') }
   })
 
@@ -585,6 +621,20 @@ export const register: Register = on => {
       $.clock.after(1, () => { void (async () => { const c = await context($); if (c) await confirmPublish($, c) })().catch((err: any) => { last += ` Could not check the map: ${err && err.message}.`; $.ui.status('designs: map not checked, see /designs status') }) })
     }
     return { consumed: 'feature-map shows it in the status line and in /designs status' }
+  })
+
+  // Claude just published to one of the watched designs: check now rather than at the next round.
+  on('tool.call', { tool: 'Artifact' }, async ($, e: any, next) => {
+    const r = await next(e)
+    try {
+      const a = e.input || e
+      if ((a.action || 'publish') === 'publish' && a.url && !r.isError && !r.deny) {
+        const c = await context($)
+        const url = String(a.url), hit = c && c.canvases.find(cv => cv.url === url || aliases.get(url) === cv.id || (cv.url && url.split('/').pop() === cv.url.split('/').pop()))
+        if (hit && !paused) $.clock.after(1500, () => { void sync($, `${hit.title || hit.id} was just edited`) })
+      }
+    } catch { /* never in the way of the call itself */ }
+    return r
   })
 
   on('session.end', async ($, e, next) => {

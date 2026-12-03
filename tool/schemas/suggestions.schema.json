@@ -1,0 +1,50 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Claude's suggestions (plan/suggestions.json)",
+ "type": "array",
+ "items": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "kind": {
+    "type": "string",
+    "enum": [
+     "improve",
+     "add"
+    ]
+   },
+   "title": {
+    "type": "string"
+   },
+   "area": {
+    "type": "string"
+   },
+   "phase": {
+    "type": [
+     "string",
+     "number"
+    ]
+   },
+   "features": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    }
+   },
+   "problem": {
+    "type": "string"
+   },
+   "proposal": {
+    "type": "string"
+   }
+  },
+  "additionalProperties": false,
+  "required": [
+   "id",
+   "kind",
+   "title"
+  ]
+ }
+}

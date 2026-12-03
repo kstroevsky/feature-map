@@ -1,0 +1,176 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "type": "object",
+ "properties": {
+  "$schema": {
+   "type": "string"
+  },
+  "name": {
+   "type": "string"
+  },
+  "logo": {
+   "type": "string"
+  },
+  "url": {
+   "type": "string"
+  },
+  "storeKey": {
+   "type": "string"
+  },
+  "summary": {
+   "type": "string"
+  },
+  "rules": {
+   "type": "array"
+  },
+  "askRules": {
+   "type": "string"
+  },
+  "suggestionsNote": {
+   "type": "string"
+  },
+  "phases": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "k": {
+      "type": "string"
+     },
+     "t": {
+      "type": "string"
+     },
+     "s": {
+      "type": "string"
+     },
+     "short": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "k",
+     "t"
+    ],
+    "title": "A phase"
+   }
+  },
+  "currentPhase": {
+   "type": "string"
+  },
+  "statuses": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "k": {
+      "type": "string"
+     },
+     "t": {
+      "type": "string"
+     },
+     "s": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "k",
+     "t"
+    ]
+   }
+  },
+  "designStatus": {
+   "type": "string",
+   "enum": [
+    "bindings",
+    "list"
+   ]
+  },
+  "gapFromNotes": {
+   "type": "boolean"
+  },
+  "priorities": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "k": {
+      "type": "string"
+     },
+     "t": {
+      "type": "string"
+     },
+     "exclude": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "k",
+     "t"
+    ]
+   }
+  },
+  "tiers": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "presets": {
+   "type": "array"
+  },
+  "boardsIntro": {
+   "type": "string"
+  },
+  "clickablePattern": {
+   "type": "string"
+  },
+  "sourceAliases": {
+   "type": "object"
+  },
+  "sourcePatterns": {
+   "type": "array"
+  },
+  "platforms": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "k": {
+      "type": "string"
+     },
+     "t": {
+      "type": "string"
+     },
+     "match": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "k",
+     "t"
+    ]
+   }
+  },
+  "readyText": {
+   "type": "string"
+  },
+  "words": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string"
+   }
+  },
+  "language": {
+   "type": "string"
+  }
+ },
+ "additionalProperties": false,
+ "required": [
+  "name"
+ ],
+ "title": "The map's settings (product/project.json)"
+}

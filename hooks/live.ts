@@ -82,7 +82,7 @@ export function buildParts(build: string) {
     summary: lines[0] || '',
     affected: lines.filter(l => /^\s+·\s/.test(l)),
     changes: lines.filter(l => /^\s+[+−]\s/.test(l)),
-    drift: lines.filter(l => /^\s+[✗!~◦]\s/.test(l)),
+    drift: lines.filter(l => /^\s+[✗!~◦↪]\s/.test(l)),
     report: lines.filter(l => /^\s+»\s/.test(l)).map(l => l.replace(/^\s+»\s/, '')),
     id: (/^build id: ([0-9a-f]+)$/m.exec(build) || [])[1] || '',
     files: (/publish files: (.+)$/m.exec(build) || [])[1] || '{}'

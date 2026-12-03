@@ -63,6 +63,7 @@ function world(on: any, init: Partial<World> = {}): World {
     if (argv[0] === 'git') return ok(argv[1] === 'status' ? w.gitStatus : argv[1] === 'log' ? w.gitLog : '')
     if (cmd === 'heal' && argv.includes('--auto')) return ok(w.heal)
     if (cmd === 'import') return ok(w.importOut)
+    if (cmd === 'doctor') return ok('the structure and every reference check out')
     if (cmd === 'status') {
       if (argv.includes('--record')) return ok('recorded feature-map/sync.json')
       return ok(w.change && w.change !== w.pulled ? 'App: version v2 (last synced v1)\n  pull  project/B1.dc.html\n' : 'App: version v1 (unchanged since the last sync)\n  local copies match the design\n')
@@ -81,6 +82,7 @@ function world(on: any, init: Partial<World> = {}): World {
       return { text: '', result: { file_list: { ver: w.change ? 'v2' : 'v1', files: [{ path: 'project/B1.dc.html', sha256: H(w.change || 'f') }] } } }
     }
     if (e.tool === 'Artifact' && a.action === 'read') return { text: '', result: { file_read: { saved_to: `${a.out_dir}/project/B1.dc.html`, sha256: H(w.change) } } }
+    if (e.tool === 'Artifact' && (a.action || 'publish') === 'publish') return { text: 'Published', result: {} }
     if (e.tool === 'ArtifactData') return { text: '', result: { db_read: { op: 'list', collection: a.collection, docs: [] } } }
     throw new Error('unexpected tool call ' + e.tool)
   })
@@ -352,4 +354,33 @@ test('an import that changes nothing builds and publishes nothing', async ($, on
   expect(ran(w, 'import').length).toBe(1)
   expect(ran(w, 'build')).toEqual([])
   expect(w.spawns).toEqual([])
+})
+
+test('publishing to a watched design starts a check right away', async ($, on) => {
+  const clock = mock.clock(on)
+  const w = world(on, { change: 'a' })
+  await start($)
+  await $.tool.call({ tool: 'Artifact', action: 'publish', url: CFG.canvases[0]!.url, file_path: '/x/B1.dc.html' } as any)
+  await clock.advance(2_000)
+  expect(ran(w, 'pull').length).toBe(1)                     // no settling wait: the edit is known to be done
+})
+
+test('publishing anything else starts nothing', async ($, on) => {
+  const clock = mock.clock(on)
+  const w = world(on, { change: 'a' })
+  await start($)
+  await $.tool.call({ tool: 'Artifact', action: 'publish', url: 'https://claude.ai/artifact/OTHER', file_path: '/x/a.html' } as any)
+  await clock.advance(2_000)
+  expect(ran(w, 'status')).toEqual([])
+})
+
+test('/designs doctor runs one real round trip and the tool\'s checks', async ($, on) => {
+  mock.clock(on)
+  world(on, { change: 'a' })
+  await start($)
+  const t = await designs($, 'doctor')
+  expect(t).toContain('✓ App: 1 files listed (read from the tool\'s typed record)')
+  expect(t).toContain('✓ reading project/B1.dc.html gives the listed hash')
+  expect(t).toContain("✓ the map's database answers")
+  expect(t).toContain('✓ the files and every reference check out')
 })

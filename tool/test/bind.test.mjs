@@ -617,3 +617,53 @@ test("filled checklist runs become a status per feature per platform; the latest
   assert.equal(r.status["ed-01"], undefined, "never checked");
   assert.ok(fs.existsSync(path.join(dir, "checks.json")));
 });
+
+test("a renamed board: its bindings are reported lost, then followed to the new file by rule", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { dir, load } = project();
+  // The designer renames Board.html to Export.html in the canvas: the config's board list follows, the old file goes.
+  fs.renameSync(path.join(dir, "design", "Board.html"), path.join(dir, "design", "Export.html"));
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  cfg.canvases[0].boards = [{ file: "Export.html", title: "Export", w: 800, h: 600 }];
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(cfg));
+  const c = B.check(load());
+  assert.equal(c.problems.filter((p) => p.kind === "broken").length, 2, "nothing goes silently");
+  assert.ok(c.problems.every((p) => /the board is no longer in the design/.test(p.detail)));
+  assert.deepEqual(B.boardRenames(load()), [{ canvas: "c", from: "Board.html", to: "Export.html", rules: 2, found: 2, auto: true }]);
+  const out = execFileSync(process.execPath, [path.join(here, "../bind.mjs"), "heal", path.join(dir, "config.json"), "--auto"], { cwd: dir, encoding: "utf8" });
+  assert.match(out, /moved by rule {2}2 rule\(s\) from Board\.html to Export\.html/);
+  assert.equal(B.check(load()).problems.length, 0);
+});
+
+test("a board listed but missing is reported, not a crash", () => {
+  const { dir, load } = project();
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  cfg.canvases[0].boards.push({ file: "Gone.html", title: "Gone" });
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(cfg));
+  const r = B.build(load());
+  assert.ok(r.problems.some((p) => p.kind === "missing-board" && /Gone\.html/.test(p.detail)));
+});
+
+test("impact: what a draft of a board would break, by feature and step, before anything is published", () => {
+  const { dir, load } = project();
+  const ok = B.impactOf(load(), "Board.html", BOARD.replace("<h2>Export</h2>", "<h2>Export options</h2>"));
+  assert.deepEqual(ok.breaks, [], "a change elsewhere breaks nothing");
+  const bad = B.impactOf(load(), "Board.html", BOARD.replace("with timestamps", "PDF"));
+  assert.deepEqual(bad.breaks.map((x) => [x.status, x.features]), [["broken", ["Export step 1"]]]);
+  assert.deepEqual(bad.changes.added.map((x) => x.label), ["Transcript PDF"]);
+});
+
+test("the data files are checked against their schemas: typos, wrong types, phases and statuses the settings do not have", () => {
+  const root = tmp();
+  const r = B.init("feature-map", { name: "Acme", canvases: [{ id: "app", url: "https://example.invalid/app" }], root, phases: ["MVP"] });
+  fs.mkdirSync(path.join(root, "design", "app"), { recursive: true });
+  const load = () => { const c = JSON.parse(fs.readFileSync(path.join(r.dir, "config.json"), "utf8")); c.__dir = r.dir; c.__file = path.join(r.dir, "config.json"); return c; };
+  assert.deepEqual(B.dataProblems(load()), []);
+  fs.writeFileSync(path.join(r.dir, "product", "features.json"), JSON.stringify([{ name: "Export", phase: "mvp", stauts: "drawn" }, { name: "Share", phase: "beta", quality: "yes" }]));
+  fs.writeFileSync(path.join(r.dir, "plan", "flows.json"), JSON.stringify([{ id: "f1", title: "F", steps: [{ title: "S", feature: ["export"] }] }]));
+  const ps = B.dataProblems(load());
+  assert.ok(ps.includes('feature "Export": unknown field "stauts" (did you mean "status"?)'), ps.join("\n"));
+  assert.ok(ps.includes('feature "Share".quality: expected boolean or number, found string'), ps.join("\n"));
+  assert.ok(ps.includes('feature "Share": phase "beta" is not one of the phases in the settings'), ps.join("\n"));
+  assert.ok(ps.some((p) => /flows\[0\]\.steps\[0\]: unknown field "feature" \(did you mean "features"\?\)/.test(p)), ps.join("\n"));
+});

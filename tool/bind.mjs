@@ -499,7 +499,7 @@ export function extract(cfg, { write = false } = {}) {
       res.rules.forEach((r) => out.push({ canvas: c.id, file, ...r }));
       files.push({ path: absPath, stripped: res.stripped, rules: res.rules.length });
     };
-    for (const b of c.boards) {
+    for (const b of c.boards) { if (b.missing) continue;
       take(b.path);
       if (c.kind === "html") for (const a of localAssets(fs.readFileSync(b.path, "utf8"), path.dirname(b.path))) if (a.kind === "js") take(a.path);
     }
@@ -577,7 +577,7 @@ export function loadCanvas(cfg, c) {
     boards = fs.readdirSync(dir).filter((f) => /\.html$/.test(f)).sort().map((f) => ({ file: f, title: f.replace(/(\.dc)?\.html$/, ""), w: 1440, h: 900 }));
   }
   if (c.boards && !explicit) boards = boards.filter((b) => c.boards.includes(b.file));
-  for (const b of boards) b.path = path.join(dir, b.file);
+  for (const b of boards) { b.path = path.join(dir, b.file); b.missing = !fs.existsSync(b.path); }
   const kind = c.kind || (boards.every((b) => /\.dc\.html$/.test(b.file)) ? "dc" : "html");
   return { id: c.id, title: c.title || c.id, url: c.url || "", kind, dir, clearStorage: c.clearStorage || [], runtime: c.runtime ? rel(cfg, c.runtime) : null, boards };
 }
@@ -588,6 +588,7 @@ export function scan(cfg) {
   const ctx = { rules: loadRules(cfg), report: [] };
   for (const c of canvases) {
     for (const b of c.boards) {
+      if (b.missing) continue;
       collectBoard(c, b, { ctx }).records.forEach((x, order) => {
         for (const t of x.tokens) {
           (bindings[t.id] ||= []).push({ canvas: c.id, board: b.file, step: t.step, variant: t.variant || undefined, label: x.label, note: x.note, do: x.do || undefined, tag: x.tag, order, sig: x.sig });
@@ -605,6 +606,13 @@ export function scan(cfg) {
       return ba !== bb ? ba - bb : a.order - b.order;
     });
   }
+  // A rule whose board left the design (renamed, removed) would otherwise just stop applying: report it as lost.
+  const known = new Map(canvases.map((c) => [c.id, new Set(c.boards.filter((b) => !b.missing).flatMap((b) => [b.file, ...(c.kind === "html" ? localAssets(fs.readFileSync(b.path, "utf8"), path.dirname(b.path)).map((a) => path.relative(c.dir, a.path).split(path.sep).join("/")) : [])]))]));
+  for (const r of ctx.rules || []) {
+    const files = known.get(r.canvas);
+    if (files && files.has(r.file)) continue;
+    ctx.report.push({ canvas: r.canvas, file: r.file, status: "broken", found: 0, orphan: true, feature: ruleTokens(r).map(tokenString).join(" "), label: r.label || (r.find && (r.find.text || r.find.textStarts)) || "" });
+  }
   return { canvases, bindings, drift: ctx.report, rules: ctx.rules };
 }
 
@@ -618,7 +626,7 @@ export function check(cfg) {
     if (d.status === "ok") continue;
     const toks = parseTokens(d.feature);
     const kind = d.status === "broken" && toks.length && toks.every((t) => t.variant && gone.has(t.id + "~" + t.variant)) ? "variant-gone" : d.status;
-    problems.push({ kind, id: d.feature, detail: d.file + (d.label ? " · " + d.label : "") + (d.status === "shifted" ? " (" + d.found + " matches now)" : "") });
+    problems.push({ kind, id: d.feature, detail: d.file + (d.label ? " · " + d.label : "") + (d.status === "shifted" ? " (" + d.found + " matches now)" : "") + (d.orphan ? " (the board is no longer in the design)" : "") });
   }
   for (const id of Object.keys(bindings)) {
     if (!ids.has(id)) {
@@ -631,6 +639,7 @@ export function check(cfg) {
   }
   const unique = (arr) => [...new Set(arr)];
   for (const p of problems.filter((p) => p.kind === "step-gap")) p.detail = unique([p.detail])[0];
+  for (const c of canvases) for (const b of c.boards) if (b.missing) problems.push({ kind: "missing-board", id: c.id, detail: `${b.file} is listed but not on disk` });
   const dedup = problems.filter((p, i) => problems.findIndex((q) => q.kind === p.kind && q.id === p.id && q.detail === p.detail) === i);
   const bound = features.filter((f) => bindings[f.id]);
   return { features, canvases, bindings, problems: dedup, bound, drift, rules, variantsGone: [...gone].map((k) => ({ id: k.split("~")[0], variant: k.split("~")[1] })) };
@@ -733,7 +742,7 @@ export function pull(cfg, canvasId, publishedPath, fromFile, expectSha = "") {
 // ---------- deterministic project setup and binding ----------
 
 const TOOL_DIR = path.dirname(new URL(import.meta.url).pathname);
-const TOOL_FILES = ["bind.mjs", "viewer.js", "viewer.css", "README.md", "SYNC.md"], TOOL_DIRS = ["panel", "runtime", "test"];
+const TOOL_FILES = ["bind.mjs", "viewer.js", "viewer.css", "README.md", "SYNC.md"], TOOL_DIRS = ["panel", "runtime", "test", "schemas"];
 
 /** The version of the tool copy in `dir`, read from its bind.mjs without running it ("" when there is none). */
 export function versionAt(dir) {
@@ -1040,6 +1049,8 @@ export function doctor(cfg) {
   });
   for (const b of plan.boards || []) (b.screens || []).forEach((sc) => { if (screens.size && !screens.has(sc)) out.push(`board "${b.id}" lists an unknown screen: ${sc}`); });
   for (const p of check(cfg).problems.filter((x) => x.kind === "unknown")) out.push(`a binding names an unknown feature: ${p.id}`);
+  for (const p of check(cfg).problems.filter((x) => x.kind === "missing-board")) out.push(`design "${p.id}": ${p.detail}`);
+  out.push(...dataProblems(cfg));
   if (cfg.layout === 2) {
     const known = new Set(["config.json", "README.md", ...["features", "project", "reference", "plan", "rules", "heal", "snapshot", "changelog", "syncFile", "historyDir", "cache", "out", "page"].map((k) => k === "features" ? cfg.features.file : cfg[k]).filter(Boolean).map((p) => p.split("/")[0])]);
     for (const n of fs.readdirSync(cfg.__dir)) if (!known.has(n) && n !== ".DS_Store") out.push(`a file outside the layout: ${n} (move it into a folder, or remove it)`);
@@ -1065,7 +1076,7 @@ export function inventory(cfg, { board: only } = {}) {
   const out = [];
   for (const raw of cfg.canvases || []) {
     const c = loadCanvas(cfg, raw);
-    for (const b of c.boards) {
+    for (const b of c.boards) { if (b.missing) continue;
       if (only && b.file !== only) continue;
       if (!fs.existsSync(b.path)) continue;
       const src = fs.readFileSync(b.path, "utf8");
@@ -1339,7 +1350,7 @@ export function healProposals(cfg, gone = null) {
   const isGone = (r) => { const t = parseTokens(r.feature); return t.length > 0 && t.every((x) => x.variant && goneKeys.has(x.id + "~" + x.variant)); };
   for (const raw of cfg.canvases || []) {
     const c = loadCanvas(cfg, raw);
-    for (const b of c.boards) {
+    for (const b of c.boards) { if (b.missing) continue;
       if (!fs.existsSync(b.path)) continue;
       const src = fs.readFileSync(b.path, "utf8"), els = elementsFrom(src);
       const own = rules.filter((r) => r.canvas === c.id && r.file === b.file && r.find);
@@ -1369,6 +1380,110 @@ export function healProposals(cfg, gone = null) {
   return out;
 }
 /** Applies proposals by key (or all of them) to bindings.json. */
+/**
+ * Boards that left the design while a board with their elements arrived: a rename. For each board some rules still
+ * point at, the current board of the same canvas where most of those rules find their element. Safe to move by the
+ * rule alone when at least 80 % are found there and no other board does as well.
+ */
+export function boardRenames(cfg) {
+  const rules = loadRules(cfg) || [], out = [];
+  for (const raw of cfg.canvases || []) {
+    const c = loadCanvas(cfg, raw), present = c.boards.filter((b) => !b.missing), files = new Set(present.map((b) => b.file));
+    for (const from of [...new Set(rules.filter((r) => r.canvas === c.id && r.find && !files.has(r.file)).map((r) => r.file))]) {
+      const own = rules.filter((r) => r.canvas === c.id && r.file === from && r.find);
+      const scored = present.map((b) => { const src = fs.readFileSync(b.path, "utf8"), els = elementsFrom(src); return { to: b.file, found: own.filter((r) => findMatches(src, els, r.find).length > 0).length }; }).sort((a, b) => b.found - a.found || a.to.localeCompare(b.to));
+      const best = scored[0], second = scored[1] ? scored[1].found : 0;
+      if (best && best.found) out.push({ canvas: c.id, from, to: best.to, rules: own.length, found: best.found, auto: best.found / own.length >= 0.8 && best.found > second });
+    }
+  }
+  return out;
+}
+export function applyRenames(cfg, list) {
+  const store = readBindings(cfg);
+  let n = 0;
+  for (const x of list) for (const r of store.rules) if (r.canvas === x.canvas && r.file === x.from) { r.file = x.to; n++; }
+  if (n) writeBindings(cfg, store);
+  return n;
+}
+
+/** What a draft of a board would break: rules that find their element now but not in the draft, by feature and step. */
+export function impactOf(cfg, file, draftSrc) {
+  const { canvas: c, board: b } = boardFor(cfg, file);
+  const rules = (loadRules(cfg) || []).filter((r) => r.canvas === c.id && r.file === b.file && r.find);
+  const names = Object.fromEntries(loadFeatures(cfg).map((f) => [f.id, f.name]));
+  const curSrc = fs.readFileSync(b.path, "utf8"), now = applyHtmlRules(curSrc, rules).report, then = applyHtmlRules(draftSrc, rules).report;
+  const breaks = [];
+  then.forEach((x, i) => {
+    if (x.status === "ok" || now[i].status !== "ok") return;
+    breaks.push({ status: x.status, label: x.rule.label || x.rule.find.text || x.rule.find.attr || "", features: parseTokens(x.rule.feature).map((t) => (names[t.id] || t.id) + (t.step != null ? " step " + t.step : "") + (t.variant ? " (" + t.variant + ")" : "")) });
+  });
+  return { board: b.file, breaks, changes: elementChanges(curSrc, draftSrc) };
+}
+
+// ---------- every data file against its schema (tool/schemas), and the values that depend on the settings ----------
+
+/** Edits between two words (insert, delete, change, or swap two neighbours), for "did you mean". */
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+function closest(k, keys) {
+  let best = null, dist = Infinity;
+  for (const x of keys) { const e = editDistance(k.toLowerCase(), x.toLowerCase()); if (e < dist) { dist = e; best = x; } }
+  return best && dist <= Math.max(1, Math.floor(k.length / 3)) ? best : null;
+}
+/** A small JSON Schema check (type, enum, required, properties, additionalProperties, items, anyOf, minLength). */
+export function validate(schema, v, where, out = []) {
+  if (schema.anyOf) { if (!schema.anyOf.some((sub) => !validate(sub, v, where).length)) out.push(`${where}: does not match any allowed shape`); return out; }
+  const t = Array.isArray(v) ? "array" : v === null ? "null" : typeof v;
+  const types = schema.type ? [].concat(schema.type) : null;
+  if (types && !types.includes(t)) { out.push(`${where}: expected ${types.join(" or ")}, found ${t}`); return out; }
+  if (schema.enum && !schema.enum.includes(v)) out.push(`${where}: ${JSON.stringify(v)} is not one of ${schema.enum.join(", ")}`);
+  if (t === "string" && schema.minLength && v.length < schema.minLength) out.push(`${where}: empty`);
+  if (t === "object") {
+    for (const k of schema.required || []) if (!(k in v)) out.push(`${where}: missing "${k}"`);
+    const props = schema.properties || {};
+    for (const [k, val] of Object.entries(v)) {
+      if (props[k]) validate(props[k], val, `${where}.${k}`, out);
+      else if (schema.additionalProperties === false) { const near = closest(k, Object.keys(props)); out.push(`${where}: unknown field "${k}"${near ? ` (did you mean "${near}"?)` : ""}`); }
+      else if (schema.additionalProperties && typeof schema.additionalProperties === "object") validate(schema.additionalProperties, val, `${where}.${k}`, out);
+    }
+  }
+  if (t === "array" && schema.items) v.forEach((x, i) => validate(schema.items, x, `${where}[${i}]`, out));
+  return out;
+}
+const SCHEMA_DIR = path.join(path.dirname(new URL(import.meta.url).pathname), "schemas");
+function schemaOf(name) { const f = path.join(SCHEMA_DIR, name + ".schema.json"); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; }
+/** Problems in the data files: shapes and field names by schema, then phases and statuses by the settings. */
+export function dataProblems(cfg) {
+  const out = [], sch = (n) => schemaOf(n);
+  const fFile = rel(cfg, cfg.features.file);
+  if (sch("config")) { const raw = cfg.__file && fs.existsSync(cfg.__file) ? JSON.parse(fs.readFileSync(cfg.__file, "utf8")) : null; if (raw) validate(sch("config"), raw, "config", out); }
+  if (fs.existsSync(fFile) && fFile.endsWith(".json") && sch("features")) {
+    const rows = JSON.parse(fs.readFileSync(fFile, "utf8")), item = sch("features").items;
+    rows.forEach((r, i) => validate(item, r, `feature "${(r && (r.name || r.id)) || "#" + (i + 1)}"`, out));
+  }
+  const proj = cfg.project && fs.existsSync(rel(cfg, cfg.project)) ? (cfg.project.endsWith(".json") ? JSON.parse(fs.readFileSync(rel(cfg, cfg.project), "utf8")) : readWindow(rel(cfg, cfg.project), "PROJECT")) : null;
+  if (proj && sch("project")) validate(sch("project"), proj, "settings", out);
+  if (cfg.plan) for (const k of ["suggestions", "decisions", "conflicts", "flows", "boards"]) {
+    const f = path.join(rel(cfg, cfg.plan), k + ".json");
+    if (fs.existsSync(f) && sch(k)) validate(sch(k), JSON.parse(fs.readFileSync(f, "utf8")), k, out);
+  }
+  try {
+    const phases = new Set(((proj && proj.phases) || []).map((p) => String(p.k))), statuses = new Set(((proj && proj.statuses) || [{ k: "live" }, { k: "clickable" }, { k: "drawn" }, { k: "none" }]).map((x) => x.k));
+    for (const f of loadFeatures(cfg)) {
+      if (phases.size && f.phase !== "-" && !phases.has(f.phase)) out.push(`feature "${f.name}": phase "${f.phase}" is not one of the phases in the settings`);
+      if (f.status && !statuses.has(f.status)) out.push(`feature "${f.name}": status "${f.status}" is not one of the statuses in the settings`);
+    }
+  } catch (e) { out.push(e.message); }
+  return out;
+}
+
 export function applyHeal(cfg, keys) {
   const props = healProposals(cfg).filter((x) => keys === "all" || keys.includes(x.key));
   if (!props.length) return { applied: [] };
@@ -1566,7 +1681,7 @@ export function build(cfg) {
     const ctx = { rules: loadRules(cfg) };
     const hdir = path.join(historyDir(cfg), c.id);
     const meta = fs.existsSync(path.join(hdir, ".meta.json")) ? JSON.parse(fs.readFileSync(path.join(hdir, ".meta.json"), "utf8")) : {};
-    const payload = { id: c.id, boards: c.boards.map((b) => {
+    const payload = { id: c.id, boards: c.boards.filter((b) => !b.missing).map((b) => {
       const entry = { file: b.file, html: collectBoard(c, b, { build: true, ctx }).html };
       const relFile = path.relative(c.dir, b.path).split(path.sep).join("/");
       const hf = path.join(hdir, relFile);
@@ -1601,7 +1716,7 @@ export function build(cfg) {
     // Filled in once the page and its files are written: a hash of all of them, so the published map can be checked.
     buildId: BUILD_ID_SLOT,
     runtime: runtimeName,
-    canvases: res.canvases.map((c) => ({ id: c.id, title: c.title, url: c.url, kind: c.kind, clearStorage: c.clearStorage, src: "boards/" + c.id + ".json", runtimeRef: c.kind === "dc" ? "support.js" : null, boards: c.boards.map((b) => ({ file: b.file, title: b.title, w: b.w, h: b.h, live: b.live || undefined })) })),
+    canvases: res.canvases.map((c) => ({ id: c.id, title: c.title, url: c.url, kind: c.kind, clearStorage: c.clearStorage, src: "boards/" + c.id + ".json", runtimeRef: c.kind === "dc" ? "support.js" : null, boards: c.boards.filter((b) => !b.missing).map((b) => ({ file: b.file, title: b.title, w: b.w, h: b.h, live: b.live || undefined })) })),
     features: featureMeta,
     variants: vg.groups,
     variantsGone: res.variantsGone,
@@ -1763,6 +1878,16 @@ async function main() {
     return;
   }
   const cfg = loadConfig(pos[0] || (fs.existsSync("feature-map/config.json") ? "feature-map/config.json" : "feature-bind.config.json"));
+  if (cmd === "impact") {
+    if (!pos[1] || !pos[2]) throw new Error("usage: impact <config> <board file> <draft of that board>");
+    const r = impactOf(cfg, pos[1], fs.readFileSync(pos[2], "utf8"));
+    for (const x of r.breaks) console.log(`  ✗ ${x.status === "broken" ? "breaks" : "may move"} ${x.features.join(", ")} (“${x.label}”)`);
+    r.changes.added.forEach((x) => console.log(`  + ${x.tag} “${x.label}”`));
+    r.changes.removed.forEach((x) => console.log(`  − ${x.tag} “${x.label}”`));
+    console.log(r.breaks.length ? `${r.breaks.length} binding(s) on ${r.board} would break: rebind after publishing, or keep their words` : `no binding on ${r.board} would break`);
+    if (r.breaks.length) process.exitCode = 1;
+    return;
+  }
   if (cmd === "import") {
     // import <config> [checklist <file>] [runs <dir>]; with neither, the paths in the config's "import" (relative to it).
     const what = pos[1] ? { [pos[1]]: pos[2] } : { checklist: cfg.import && cfg.import.checklist && rel(cfg, cfg.import.checklist), runs: cfg.import && cfg.import.runs && rel(cfg, cfg.import.runs) };
@@ -1829,10 +1954,12 @@ async function main() {
   if (cmd === "heal") {
     if (opts.auto) {
       // The rule alone: same kind of element, near-identical words, no close second (AUTO_FIX). Anything else waits for a person.
+      const moved = boardRenames(cfg).filter((x) => x.auto);
+      for (const x of moved) { const n = applyRenames(cfg, [x]); console.log(`  moved by rule  ${n} rule(s) from ${x.from} to ${x.to} (${x.found} of ${x.rules} found there)`); }
       const keys = healProposals(cfg).filter((x) => x.auto).map((x) => x.key);
       const r = keys.length ? applyHeal(cfg, keys) : { applied: [] };
       for (const x of r.applied) console.log(`  fixed by rule  ${x.feature} on ${x.file}: now <${x.tag}> “${x.to}”`);
-      console.log(r.applied.length ? `${r.applied.length} fix(es) applied by rule` : "no fix met the rule");
+      console.log(r.applied.length || moved.length ? `${r.applied.length} fix(es) applied by rule${moved.length ? `, ${moved.length} board rename(s) followed` : ""}` : "no fix met the rule");
     } else if (opts.accept || opts.all) {
       const keys = opts.all ? "all" : String(opts.accept).split(",").map((k) => k.trim()).filter(Boolean);
       const r = applyHeal(cfg, keys);
@@ -1938,6 +2065,7 @@ async function main() {
         ch.added.forEach((x) => console.log(`  + ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`));
         ch.removed.forEach((x) => console.log(`  − ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`));
       }
+      for (const x of boardRenames(cfg)) console.log(`  ↪ board renamed? ${x.from} → ${x.to}: ${x.found} of ${x.rules} rules find their element there${x.auto ? " · meets the rule" : ""}`);
       for (const x of r.heal) console.log(`  ~ fix offered: ${x.feature} on ${x.file}: “${x.label}” → <${x.tag}> “${x.to}” (${x.score})${x.auto ? " · meets the rule" : ""}`);
       const nUnbound = r.unbound.reduce((n, b) => n + b.items.length, 0);
       if (nUnbound) console.log(`${nUnbound} controls on ${r.unbound.filter((b) => b.items.length).length} boards are not bound to any feature (Boards view)`);

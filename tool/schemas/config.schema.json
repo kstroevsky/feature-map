@@ -1,0 +1,229 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "type": "object",
+ "properties": {
+  "$schema": {
+   "type": "string"
+  },
+  "layout": {
+   "type": "number"
+  },
+  "features": {
+   "type": "object",
+   "properties": {
+    "file": {
+     "type": "string"
+    },
+    "global": {
+     "type": "string"
+    },
+    "columns": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "number"
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "file"
+   ]
+  },
+  "project": {
+   "type": "string"
+  },
+  "reference": {
+   "type": "string"
+  },
+  "plan": {
+   "type": "string"
+  },
+  "pmData": {
+   "type": "string"
+  },
+  "rules": {
+   "type": "string"
+  },
+  "heal": {
+   "type": "string"
+  },
+  "snapshot": {
+   "type": "string"
+  },
+  "changelog": {
+   "type": "string"
+  },
+  "syncFile": {
+   "type": "string"
+  },
+  "historyDir": {
+   "type": "string"
+  },
+  "cache": {
+   "type": "string"
+  },
+  "checks": {
+   "type": "string"
+  },
+  "issues": {
+   "type": "string"
+  },
+  "runtimeDir": {
+   "type": "string"
+  },
+  "page": {
+   "type": "string"
+  },
+  "out": {
+   "type": "string"
+  },
+  "views": {
+   "type": "boolean"
+  },
+  "canvases": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "dc",
+       "html",
+       "images"
+      ]
+     },
+     "dir": {
+      "type": "string"
+     },
+     "canvas": {
+      "type": "string"
+     },
+     "artifact": {
+      "type": "object",
+      "properties": {
+       "root": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false
+     },
+     "boards": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "file": {
+           "type": "string"
+          },
+          "title": {
+           "type": "string"
+          },
+          "w": {
+           "type": "number"
+          },
+          "h": {
+           "type": "number"
+          },
+          "live": {
+           "type": "boolean"
+          },
+          "open": {
+           "type": "object",
+           "properties": {
+            "click": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "file"
+         ]
+        }
+       ]
+      }
+     },
+     "clearStorage": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "runtime": {
+      "type": "string"
+     },
+     "runtimeFrom": {
+      "type": "string"
+     },
+     "images": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "dir"
+    ]
+   }
+  },
+  "import": {
+   "type": "object",
+   "properties": {
+    "checklist": {
+     "type": "string"
+    },
+    "runs": {
+     "type": "string"
+    },
+    "tests": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string"
+       },
+       "platform": {
+        "type": "string"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "path"
+      ]
+     }
+    },
+    "issues": {
+     "type": "boolean"
+    },
+    "parity": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ "additionalProperties": false,
+ "required": [
+  "features",
+  "canvases"
+ ],
+ "title": "The feature map's config (config.json)"
+}
