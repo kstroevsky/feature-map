@@ -803,3 +803,16 @@ test("a board's views: a binding can belong to one (a tab of a single page), and
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(raw));
   assert.ok(B.doctor(load()).some((p) => p === "a binding on Board.html belongs to an unknown view: options"));
 });
+
+test("a build for checking (dry, into its own folder) leaves the project's dist, change log and views as they are", () => {
+  const { dir, load } = project();
+  B.build(load());
+  const snap = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null);
+  const cfg = load(), watched = [path.join(dir, "dist", "build.json"), path.join(dir, "dist", "index.html"), path.join(dir, cfg.changelog || "changelog.json"), path.join(dir, "FEATURES.md"), path.join(dir, "DESIGNS.md")];
+  const before = watched.map(snap);
+  fs.writeFileSync(path.join(dir, "design", "Board.html"), fs.readFileSync(path.join(dir, "design", "Board.html"), "utf8").replace("<h2>Export</h2>", "<h2>Export</h2><button>New control</button>"));
+  const out = tmp(), r = B.build(load(), { out, dry: true });
+  assert.ok(fs.existsSync(path.join(out, "index.html")) && fs.existsSync(path.join(out, "build.json")), "the check's own build is complete");
+  assert.equal(r.page, path.join(out, "index.html"));
+  assert.deepEqual(watched.map(snap), before);
+});

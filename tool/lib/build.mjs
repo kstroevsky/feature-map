@@ -87,7 +87,7 @@ export function designPrints(bindings) {
  * removed, moved to another phase or edited in the list, and the boards whose files changed. A build that
  * changes nothing adds nothing; the first build only records where things stand. Returns the kept entries.
  */
-export function recordNews(cfg, res, boardChanges = [], now = new Date().toISOString()) {
+export function recordNews(cfg, res, boardChanges = [], now = new Date().toISOString(), { write = true } = {}) {
   const file = rel(cfg, cfg.changelog || "changelog.json");
   let raw = "", log = null;
   try { raw = fs.readFileSync(file, "utf8"); log = JSON.parse(raw); } catch { log = null; }
@@ -125,7 +125,7 @@ export function recordNews(cfg, res, boardChanges = [], now = new Date().toISOSt
   if (entry) entries.push(entry);
   const kept = entries.slice(-NEWS_KEEP);
   const text = JSON.stringify({ prints, rows, boards, entries: kept }, null, 1) + "\n";
-  if (text !== raw) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
+  if (write && text !== raw) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); }
   return { entries: kept, entry };
 }
 /** One line for the build's output: what this build recorded as news. */
@@ -230,16 +230,20 @@ export function withKeys(src) {
   return out;
 }
 
-export function build(cfg) {
+/**
+ * Builds the map into the out folder. With `dry` (and an `out` of its own) it is a build for checking: the project's
+ * dist, change log, offered fixes and FEATURES.md / DESIGNS.md are left as they are.
+ */
+export function build(cfg, { out: outDir = null, dry = false } = {}) {
   const res = check(cfg);
-  const out = rel(cfg, cfg.out || "dist");
+  const out = outDir || rel(cfg, cfg.out || "dist");
   fs.mkdirSync(path.join(out, "boards"), { recursive: true });
   const files = {}, changes = [], unbound = [];
   const heal = healProposals(cfg, res.variantsGone);
   const vg = variantGroups(cfg, res);
   const screens = [], seenCode = new Set();
   const healFile = rel(cfg, cfg.heal || "heal.json");
-  if (heal.length) { fs.mkdirSync(path.dirname(healFile), { recursive: true }); fs.writeFileSync(healFile, JSON.stringify(heal, null, 1) + "\n"); } else if (fs.existsSync(healFile)) fs.unlinkSync(healFile);
+  if (dry) { /* a check leaves the offered fixes as they are */ } else if (heal.length) { fs.mkdirSync(path.dirname(healFile), { recursive: true }); fs.writeFileSync(healFile, JSON.stringify(heal, null, 1) + "\n"); } else if (fs.existsSync(healFile)) fs.unlinkSync(healFile);
   let runtimeName = null;
   for (const c of res.canvases) {
     const ctx = { rules: loadRules(cfg) };
@@ -278,7 +282,7 @@ export function build(cfg) {
   }
   const featureMeta = {};
   for (const f of res.features) featureMeta[f.id] = { name: f.name, area: f.area, phase: f.phase };
-  const news = recordNews(cfg, res, changes);
+  const news = recordNews(cfg, res, changes, undefined, { write: !dry });
   // Element prints only serve the change log; the page does not need them.
   const pageBindings = {};
   for (const [id, list] of Object.entries(res.bindings)) pageBindings[id] = list.map(({ sig, ...b }) => b);
@@ -342,7 +346,7 @@ export function build(cfg) {
   html = html.replace(BUILD_ID_SLOT, buildId);
   fs.writeFileSync(path.join(out, "index.html"), html);
   const summary = summaryOf(res, news.entry);
-  writeViews(cfg, res, news.entries);
+  if (!dry) writeViews(cfg, res, news.entries);
   fs.writeFileSync(path.join(out, "build.json"), JSON.stringify({ buildId, page: "index.html", files: fileHashes, summary }, null, 1) + "\n");
   return { ...res, out, files, changes, unbound, heal, variants: vg, screens, news: news.entry, buildId, summary, page: path.join(out, "index.html") };
 }

@@ -19,9 +19,9 @@ export async function renderCheck(cfg, { runtime = null } = {}) {
   const { findChrome, launch, serve } = await import("../cdp.mjs");
   const chrome = findChrome();
   if (!chrome) return { chrome: false, boards: [] };
-  const res = build(cfg);
+  // A check: built into a folder of its own, so the project's dist, change log and views stay as they are.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "feature-bind-render-"));
-  fs.cpSync(res.out, dir, { recursive: true });
+  build(cfg, { out: dir, dry: true });
   if (runtime) fs.copyFileSync(runtime, path.join(dir, "dc-runtime.js"));
   const srv = await serve(dir), page = await launch(chrome);
   try {
