@@ -40,7 +40,7 @@ const BOARD4 = `<!doctype html><html><head><title>b4</title><style>section{displ
 </body></html>`;
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
-let root, srv, page;
+let root, srv, page, LOAD, PROJ;
 
 function fixture() {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-bind-ui-"));
@@ -70,6 +70,8 @@ function fixture() {
     { name: "Save on the phone", area: "Core", phase: "mvp", status: "drawn" }
   ]));
   const load = () => { const c = JSON.parse(fs.readFileSync(cfgFile, "utf8")); c.__dir = path.dirname(cfgFile); c.__file = cfgFile; return c; };
+  const projFile = path.join(path.dirname(cfgFile), "product", "project.json");
+  LOAD = load; PROJ = projFile;
   B.bindRule(load(), "Board.html", { text: "Export now" }, ["export:1"]);
   B.bindRule(load(), "Board.html", { attr: 'id="st"' }, ["export:2"]);
   B.bindRule(load(), "Board.html", { text: "Library / Session" }, ["breadcrumbs"]);
@@ -82,7 +84,7 @@ function fixture() {
   B.markVariant(load(), "share-link", { board: "Board.html", variant: "copy", title: "Copy a link" });
   B.markVariant(load(), "share-link", { board: "Board2.html", variant: "sheet", title: "Share sheet" });
   // Two platforms, and what a test run found: Export works on iOS; Breadcrumbs does not.
-  const projFile = path.join(path.dirname(cfgFile), "product", "project.json"), proj = JSON.parse(fs.readFileSync(projFile, "utf8"));
+  const proj = JSON.parse(fs.readFileSync(projFile, "utf8"));
   fs.writeFileSync(projFile, JSON.stringify({ ...proj, platforms: [{ k: "ios", t: "iOS" }, { k: "android", t: "Android" }], readyText: "verified everywhere" }));
   fs.mkdirSync(path.join(path.dirname(cfgFile), "log"), { recursive: true });
   fs.writeFileSync(path.join(path.dirname(cfgFile), "log", "checks.json"), JSON.stringify({ runs: [], status: { export: { ios: { v: "works", build: "142", date: "2026-12-03" } }, breadcrumbs: { ios: { v: "fails", build: "142", note: "Back goes to Library" } } } }));
@@ -295,4 +297,25 @@ uiTest("a screenshot is a board: its region is outlined over the image", async (
   await page.eval("FeatureBind.open('save-on-the-phone')");
   const r = await until(() => page.eval(`(() => { const f = [...document.querySelectorAll('iframe')].find(x => x.contentDocument && x.contentDocument.querySelector('[data-region="save"]')); if (!f) return null; const img = f.contentDocument.querySelector('img'); return img && img.complete && img.naturalWidth > 0 && { keyed: !!f.contentDocument.querySelector('[data-region="save"][data-fb-key]') }; })()`));
   assert.deepEqual(r, { keyed: true });
+});
+
+uiTest("in the project's language: the interface is translated, counts with their plural forms", async () => {
+  const proj = JSON.parse(fs.readFileSync(PROJ, "utf8"));
+  fs.writeFileSync(PROJ, JSON.stringify({ ...proj, language: "ru" }));
+  try {
+    B.build(LOAD());
+    await open();
+    assert.equal(await until(() => page.eval("(t => t === 'Функции' && t)(document.querySelector('[data-view=features]').firstChild.textContent.trim())")), "Функции");
+    assert.equal(await page.eval("document.getElementById('count').textContent"), "7 из 7 функций");
+    assert.equal(await page.eval("document.getElementById('sync').textContent.trim()"), "Не подключено");
+    assert.equal(await page.eval("document.documentElement.lang"), "ru");
+    assert.equal(await page.eval("FeatureMapI18n.tr('1 feature changed · 2 boards updated')"), "1 функция изменилась · 2 макета обновлены");
+    assert.equal(await page.eval("FeatureMapI18n.tr('5 features')"), "5 функций");
+    // Interface text only: group headers carry the project's own area names, and brand names stay as they are.
+    const left = await page.eval("[...document.querySelectorAll('header .nav a, .bar button, .bar label, th button:not(.gbtn), .rd-chip, #sync')].map(e => e.textContent.replace(/Markdown|Sheets|Excel|Claude/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))");
+    assert.deepEqual(left, [], "no English left in the main controls");
+  } finally {
+    fs.writeFileSync(PROJ, JSON.stringify(proj));
+    B.build(LOAD());
+  }
 });

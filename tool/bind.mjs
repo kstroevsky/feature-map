@@ -1991,6 +1991,12 @@ export function build(cfg) {
     script("window.FEATURE_ROWS = " + JSON.stringify(rows) + ";"),
     cfg.plan ? script("window.PM_DATA = " + JSON.stringify(loadPlan(cfg)) + ";") : cfg.pmData ? script(fs.readFileSync(rel(cfg, cfg.pmData), "utf8")) : script("window.PM_DATA = {};")
   ].join("\n"));
+  // The interface in the project's language, when the template has a dictionary for it; English otherwise.
+  html = html.replace(/<!--\s*@i18n\s*-->/, () => {
+    const dict = project.language && path.join(path.dirname(page), "i18n", project.language + ".json");
+    if (!dict || !fs.existsSync(dict)) return "";
+    return script("window.FEATURE_MAP_I18N = " + fs.readFileSync(dict, "utf8").trim() + ";") + "\n" + script(fs.readFileSync(path.join(path.dirname(page), "i18n", "translate.js"), "utf8"));
+  });
   html = html.replace(/<!--\s*@project-reference\s*-->/, () => cfg.reference && fs.existsSync(rel(cfg, cfg.reference))
     ? fs.readFileSync(rel(cfg, cfg.reference), "utf8")
     : '<section class="view" id="v-product" hidden aria-labelledby="prod-h"><div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules and notes go in reference.html, next to the feature list.</p></div></section>');
