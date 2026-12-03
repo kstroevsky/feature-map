@@ -749,3 +749,16 @@ test("parity: the original's behaviour per feature, and intentional deltas with 
   assert.equal(r.byFeature["pr-08"], undefined);
   assert.match(r.byFeature["pr-10"].note, /^PR-24: Projects become the Project tab/);
 });
+
+test("each build writes FEATURES.md and DESIGNS.md, the same data as the map, readable anywhere", () => {
+  const { dir, load } = project();
+  B.build(load());
+  const F = fs.readFileSync(path.join(dir, "FEATURES.md"), "utf8"), D = fs.readFileSync(path.join(dir, "DESIGNS.md"), "utf8");
+  assert.match(F, /^# Project: features/);
+  assert.match(F, /\| Export ·draft \| 1 \| none \|  \| 1-step walkthrough \|/);
+  assert.match(F, /\| Breadcrumbs ·draft \| 1 \| none \|  \| 1 outlined \|/);
+  assert.match(D, /\| Board \(`Board\.html`\) \| Export, Breadcrumbs \|/);
+  const before = fs.readFileSync(path.join(dir, "FEATURES.md"), "utf8");
+  B.build(load());
+  assert.equal(fs.readFileSync(path.join(dir, "FEATURES.md"), "utf8"), before, "the same data gives the same bytes");
+});

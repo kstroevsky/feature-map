@@ -15,7 +15,7 @@ import type { Tier, Settle } from './live'
 // The designs in Claude are only read, never written.
 
 type Canvas = { id: string; title?: string; url?: string; dir: string; artifact?: { root?: string } }
-type Marker = { config: string; map?: string; tool?: string; every?: number; commit?: boolean }
+type Marker = { config: string; map?: string; tool?: string; every?: number; commit?: boolean | string }
 type Live = Record<string, { version: string; files: Record<string, string> }>
 type Ctx = { root: string; mk: Marker; cfgPath: string; cfgDir: string; cfg: any; tool: string; pullDir: string; canvases: Canvas[] }
 
@@ -289,6 +289,7 @@ async function dropLock($: any) {
   } catch { /* it goes stale by itself */ }
 }
 
+const FIXED_BRANCH_COMMIT = 'set -e; B="refs/heads/$1"; M="$2"; shift 2; IDX="$(git rev-parse --git-dir)/feature-map-index"; P="$(git rev-parse -q --verify "$B" || git rev-parse HEAD)"; rm -f "$IDX"; GIT_INDEX_FILE="$IDX" git read-tree "$P"; GIT_INDEX_FILE="$IDX" git add -A -- "$@"; T="$(GIT_INDEX_FILE="$IDX" git write-tree)"; rm -f "$IDX"; if [ "$T" = "$(git rev-parse "$P^{tree}")" ]; then echo unchanged; exit 0; fi; C="$(git commit-tree "$T" -p "$P" -m "$M")"; git update-ref "$B" "$C"; echo "$C"'
 const norm = (p: string) => { const out: string[] = []; for (const s of p.split('/')) { if (!s || s === '.') continue; if (s === '..') out.pop(); else out.push(s) } return out.join('/') }
 /**
  * Commits what a sync changed (the feature map's folder and the design copies) with what changed as the message,
@@ -300,11 +301,19 @@ async function commitSync($: any, c: Ctx, title: string, lines: string[]): Promi
   const cfgRel = norm(c.mk.config.replace(/\/?[^/]+$/, ''))
   const paths = [...new Set([cfgRel, ...(c.cfg.canvases || []).map((cv: Canvas) => norm(`${cfgRel}/${cv.dir}`))])].filter(Boolean)
   const git = (args: string[]) => $.process.run(['git', ...args], { cwd: c.root, timeoutMs: 30000 })
+  const message = [title, '', ...lines.map(l => '- ' + l)].join('\n').trim()
+  if (typeof c.mk.commit === 'string') {
+    // A fixed branch: committed through a temporary index, so the checked-out branch, the index and the working tree
+    // are never touched; the branch starts from HEAD the first time.
+    const r = await $.process.run(['sh', '-c', FIXED_BRANCH_COMMIT, 'sh', c.mk.commit, message, ...paths], { cwd: c.root, timeoutMs: 30000 })
+    if (r.exitCode !== 0) return ` Not committed: ${(r.stderr || r.stdout).trim().slice(0, 160)}`
+    return /unchanged/.test(r.stdout) ? '' : ` Committed to ${c.mk.commit}: ${title}.`
+  }
   const st = await git(['status', '--porcelain', '--', ...paths])
   if (st.exitCode !== 0) return ' Not committed: this project is not a git repository.'
   if (!st.stdout.trim()) return ''
   await git(['add', '-A', '--', ...paths])
-  const r = await git(['commit', '--only', '-m', [title, '', ...lines.map(l => '- ' + l)].join('\n').trim(), '--', ...paths])
+  const r = await git(['commit', '--only', '-m', message, '--', ...paths])
   return r.exitCode === 0 ? ` Committed: ${title}.` : ` Not committed: ${(r.stderr || r.stdout).trim().slice(0, 160)}`
 }
 

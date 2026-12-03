@@ -33,7 +33,7 @@ type World = {
   files: Record<string, string>
   mapFiles: Record<string, string>   // the live map's files and hashes
   mapPage: string                     // the live map's page
-  commit: boolean                     // .feature-map.json "commit"
+  commit: boolean | string            // .feature-map.json "commit"
   gitStatus: string
   gitLog: string
   heal: string                        // what `heal --auto` prints
@@ -45,7 +45,7 @@ type World = {
 
 function world(on: any, init: Partial<World> = {}): World {
   const files: Record<string, string> = {
-    [`${ROOT}/.feature-map.json`]: JSON.stringify({ config: 'feature-map/feature-bind.config.json', map: MAP, every: 5, commit: !!init.commit }),
+    [`${ROOT}/.feature-map.json`]: JSON.stringify({ config: 'feature-map/feature-bind.config.json', map: MAP, every: 5, commit: init.commit || false }),
     [`${ROOT}/feature-map/feature-bind.config.json`]: JSON.stringify(init.importCfg ? { ...CFG, import: { checklist: '../list.md', runs: '../runs', issues: true } } : CFG),
     [`${ROOT}/tools/feature-bind/bind.mjs`]: 'export const VERSION = "9.9.9";'
   }
@@ -62,6 +62,7 @@ function world(on: any, init: Partial<World> = {}): World {
     w.procs.push(argv)
     const cmd = argv[2]
     const ok = (stdout: string, exitCode = 0) => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+    if (argv[0] === 'sh') return ok('0123abc')
     if (argv[0] === 'git') return ok(argv[1] === 'status' ? w.gitStatus : argv[1] === 'log' ? w.gitLog : '')
     if (argv[0] === 'gh') return ok('[{"number":12,"title":"APP-01: cut off","state":"OPEN","url":"https://github.com/o/r/issues/12","labels":[]}]')
     if (cmd === 'heal' && argv.includes('--auto')) return ok(w.heal)
@@ -413,4 +414,17 @@ test('a project that asks for issues gets them from gh and imported with the res
   const imp = ran(w, 'import')[0]!
   expect(imp).toContain('--issues')
   expect(w.files[`${ROOT}/feature-map/.pull/issues.json`]).toContain('APP-01')
+})
+
+test('with commits to a fixed branch, the sync is committed there without touching the checked-out branch', async ($, on) => {
+  mock.clock(on)
+  const w = world(on, { change: 'a', commit: 'feature-map', build: CLEAN.replace('wrote ', 'summary:\n  » Changed on the design: Export\nbuild id: 0123456789abcdef\nwrote ') })
+  await start($)
+  await designs($)
+  const sh = w.procs.find(p => p[0] === 'sh')!
+  expect(sh[2]).toContain('commit-tree')
+  expect(sh[2]).toContain('GIT_INDEX_FILE')
+  expect(sh.slice(4)).toEqual(['feature-map', 'feature-map: the designs changed\n\n- Changed on the design: Export', 'feature-map', 'design/app'])
+  expect(w.procs.some(p => p[0] === 'git' && p[1] === 'commit')).toBe(false)
+  expect(await designs($, 'status')).toContain('Committed to feature-map')
 })
