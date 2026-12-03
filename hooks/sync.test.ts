@@ -39,6 +39,8 @@ type World = {
   heal: string                        // what `heal --auto` prints
   importCfg: boolean                  // the config names a checklist and test runs
   importOut: string                   // what `import` prints
+  runtimeChanged: boolean             // `status` says the design's runtime changed
+  renderOk: boolean                   // `render-check` passes
 }
 
 function world(on: any, init: Partial<World> = {}): World {
@@ -47,7 +49,7 @@ function world(on: any, init: Partial<World> = {}): World {
     [`${ROOT}/feature-map/feature-bind.config.json`]: JSON.stringify(init.importCfg ? { ...CFG, import: { checklist: '../list.md', runs: '../runs' } } : CFG),
     [`${ROOT}/tools/feature-bind/bind.mjs`]: 'export const VERSION = "9.9.9";'
   }
-  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', commit: false, gitStatus: '', gitLog: '', heal: 'no fix met the rule', importCfg: false, importOut: 'nothing changed', ...init }
+  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', commit: false, gitStatus: '', gitLog: '', heal: 'no fix met the rule', importCfg: false, importOut: 'nothing changed', runtimeChanged: false, renderOk: true, ...init }
   on('session.start', () => ({ cwd: ROOT }))
   on('session.root', () => ({ value: ROOT }))
   on('command.register', () => ({ value: {} }))
@@ -64,9 +66,10 @@ function world(on: any, init: Partial<World> = {}): World {
     if (cmd === 'heal' && argv.includes('--auto')) return ok(w.heal)
     if (cmd === 'import') return ok(w.importOut)
     if (cmd === 'doctor') return ok('the structure and every reference check out')
+    if (cmd === 'render-check') return ok(w.renderOk ? 'every board renders (7 checked)' : '  ✗ app · B6.dc.html: 0 of 11 bound elements appear\n1 board(s) do not render their elements', w.renderOk ? 0 : 1)
     if (cmd === 'status') {
       if (argv.includes('--record')) return ok('recorded feature-map/sync.json')
-      return ok(w.change && w.change !== w.pulled ? 'App: version v2 (last synced v1)\n  pull  project/B1.dc.html\n' : 'App: version v1 (unchanged since the last sync)\n  local copies match the design\n')
+      return ok((w.change && w.change !== w.pulled ? 'App: version v2 (last synced v1)\n  pull  project/B1.dc.html\n' : 'App: version v1 (unchanged since the last sync)\n  local copies match the design\n') + (w.runtimeChanged ? '  runtime changed  artifact-type/dc-runtime.js\n' : ''))
     }
     if (cmd === 'pull') { w.pulled = w.change; return ok('pulled B1.dc.html (previous copy kept for before/after)') }
     if (cmd === 'build') return ok(w.build, /✗/.test(w.build) ? 1 : 0)
@@ -383,4 +386,19 @@ test('/designs doctor runs one real round trip and the tool\'s checks', async ($
   expect(t).toContain('✓ reading project/B1.dc.html gives the listed hash')
   expect(t).toContain("✓ the map's database answers")
   expect(t).toContain('✓ the files and every reference check out')
+})
+
+test("a change to the design's runtime is checked by rendering every board; only a failure reaches Claude", async ($, on) => {
+  const clock = mock.clock(on)
+  const w = world(on, { runtimeChanged: true })
+  await start($)
+  await designs($)
+  expect(ran(w, 'render-check').length).toBe(1)
+  expect(w.procs.some(p => p[2] === 'status' && p.includes('--record'))).toBe(true)
+  expect(await designs($, 'status')).toContain("every board still renders with the map's own runtime")
+  w.renderOk = false
+  await designs($)
+  await clock.advance(5)
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('no longer render')
 })

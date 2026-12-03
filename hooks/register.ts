@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { listingFrom, savedFrom, docsFrom, FormatError, tierFor, buildParts, callsIn, settleStep, publishProblems } from './live'
+import { listingFrom, savedFrom, docsFrom, FormatError, tierFor, buildParts, callsIn, settleStep, publishProblems, RUNTIME_PATHS } from './live'
 import type { Tier, Settle } from './live'
 
 // feature-map: keeps a project's feature map in step with its designs in Claude.
@@ -371,13 +371,14 @@ async function sync($: any, reason: string): Promise<string> {
     }
     const pulled: { canvas: Canvas; path: string }[] = []
     const seen = new Set<string>()
+    let runtimeChanged = false
     // A new board's own stylesheets and scripts only show up once the board is in place, so look again.
     for (let round = 0; round < 3; round++) {
       const live: Live = {}
       for (const cv of c.canvases) {
         const r = await $.tool.call({ tool: 'Artifact', action: 'list', scope: 'files', url: cv.url })
         if (r.deny || r.isError) throw new Error(`could not list ${cv.title || cv.id}: ${r.deny || r.text || 'no answer'}`)
-        const l = listingFrom(r, (cv.artifact && cv.artifact.root) || '')
+        const l = listingFrom(r, (cv.artifact && cv.artifact.root) || '', RUNTIME_PATHS)
         const said = r && r.result && r.result.file_list && r.result.file_list.url
         if (said) aliases.set(String(said), cv.id)
         live[cv.id] = { version: l.version, files: l.files }
@@ -391,6 +392,7 @@ async function sync($: any, reason: string): Promise<string> {
       for (const line of st.stdout.split('\n')) {
         const head = c.canvases.find(cv => line.startsWith((cv.title || cv.id) + ':'))
         if (head) { cur = head; continue }
+        if (round === 0 && /^\s+runtime changed\s/.test(line)) runtimeChanged = true
         const m = /^\s+(pull|new)\s+(.+)$/.exec(line)
         if (m && cur) todo.push({ canvas: cur, path: (m[2] || "").trim() })
       }
@@ -423,6 +425,18 @@ async function sync($: any, reason: string): Promise<string> {
       }
     }
     const time = await hhmm($)
+    // The design's own runtime changed: record it, and check that every board still renders with the map's runtime.
+    let runtimeNote = ''
+    if (runtimeChanged) {
+      if (!pulled.length) await node($, c, ['status', c.cfgPath, '--live', `${c.pullDir}/live.json`, '--record'], 60000)
+      const rc = await node($, c, ['render-check', c.cfgPath], 300000)
+      if (rc.exitCode === 0) runtimeNote = ` The design's runtime changed; ${/no Chrome/.test(rc.stdout) ? 'no Chrome here to check the boards with.' : 'every board still renders with the map\'s own runtime.'}`
+      else {
+        runtimeNote = " The design's runtime changed and some boards no longer render: Claude was asked."
+        submit($, { text: ['[feature-map] The design\'s runtime changed in Claude, and some boards no longer render their bound elements with the map\'s runtime:', rc.stdout.trim(), '',
+          'Show me which boards and features are affected. Do not switch the runtime unless `bind.mjs runtime <config> --try <file>` adopts it.'].join('\n') })
+      }
+    }
     // The product manager's calls reach the files at session start and with every design change.
     let folded: Folded | null = null, foldNote = '', imported: string[] | null = null
     if (reason === 'session start' || pulled.length) {
@@ -441,7 +455,7 @@ async function sync($: any, reason: string): Promise<string> {
       const foldText = folded && folded.lines.length ? ` Folded ${folded.lines.length} of the product manager's call(s) into the files${who ? `; ${handedTo(who)} publishes the added feature(s)` : '; the map already shows them'}.` : ''
       const committed = fixed || folded || imported ? await commitSync($, c, fixed ? 'feature-map: fixes accepted in the map' : imported ? 'feature-map: the checklist or the test runs changed' : "feature-map: the product manager's calls", [...(imported || []), ...(folded ? folded.lines : [])]) : ''
       const unpublished = !fixed && !who ? await ensurePublished($, c).catch((err: any) => ` Could not check the map: ${err && err.message}.`) : ''
-      last = (fixed || `Designs in step at ${time} (${reason}).`) + (imported ? ' Re-imported the checklist or the test runs.' : '') + foldText + foldNote + committed + unpublished
+      last = (fixed || `Designs in step at ${time} (${reason}).`) + (imported ? ' Re-imported the checklist or the test runs.' : '') + foldText + foldNote + committed + unpublished + runtimeNote
       $.ui.status(fixed ? 'designs: fixes applied → publishing' : who ? `designs: calls folded → ${who === 'main' ? 'Claude' : who}` : `designs ✓ ${time}` + (folded && folded.lines.length ? ` · ${folded.lines.length} call(s) folded` : ''))
       return last
     }
@@ -461,7 +475,7 @@ async function sync($: any, reason: string): Promise<string> {
     const who = await handOff($, c, ['[feature-map] The designs changed in Claude. The mod pulled these files into the local copies (the previous copies are kept for before/after), recorded the sync and rebuilt the map:', ...byCanvas,
       ...(ruled.length ? ['Fixed by rule (same kind of element, near-identical words, no close second):', ...ruled.map((l: string) => '- ' + l)] : []), ...(folded && folded.lines.length ? foldHead(folded) : [])], b.stdout, read,
       'Fix or flag any lost binding: an offered fix can be applied with `bind.mjs heal --accept <key>`. ')
-    last = `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt, handed to ${handedTo(who)} to publish.` + (ruled.length ? ` ${ruled.length} lost binding(s) fixed by rule.` : '') + (folded && folded.lines.length ? ` Folded ${folded.lines.length} of the product manager's call(s) too.` : '') + foldNote + committed
+    last = `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt, handed to ${handedTo(who)} to publish.` + runtimeNote + (ruled.length ? ` ${ruled.length} lost binding(s) fixed by rule.` : '') + (folded && folded.lines.length ? ` Folded ${folded.lines.length} of the product manager's call(s) too.` : '') + foldNote + committed
     $.ui.status(`designs: ${pulled.length} changed → ${who === 'main' ? 'Claude' : who}`)
     return last
   } catch (err: any) {
@@ -517,7 +531,7 @@ async function upgradeTool($: any): Promise<string> {
   if (!newer(v.plugin, v.project)) return `The project's tool is up to date (${v.project}).`
   const u = await $.process.run(['node', `${$.plugin.root}/tool/bind.mjs`, 'upgrade', c.root], { cwd: c.root, timeoutMs: 60000 })
   if (u.exitCode !== 0) return 'Upgrade failed: ' + (u.stderr || u.stdout).trim()
-  const t = await $.process.run(['node', '--test', c.tool.replace(/bind\.mjs$/, 'test/bind.test.mjs')], { cwd: c.root, timeoutMs: 120000 })
+  const t = await $.process.run(['env', `FEATURE_MAP_CONFIG=${c.cfgPath}`, 'node', '--test', `${$.plugin.root}/tool/test/bind.test.mjs`], { cwd: c.root, timeoutMs: 180000 })
   const tests = (/# pass (\d+)[\s\S]*# fail (\d+)/.exec(t.stdout) || [])
   const b = await node($, c, ['build', c.cfgPath], 180000)
   $.ui.status(`designs: tool ${v.plugin}`)

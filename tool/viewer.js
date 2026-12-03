@@ -981,6 +981,8 @@
   function configure(o) { OPTS = Object.assign({}, OPTS, o || {}); }
 
   window.FeatureBind = { init: init, open: open, register: register, configure: configure, variants: function (id) { return variantsOf(id); }, close: function () { closeView(); }, isOpen: function () { return !!cur; },
+    /** A board's HTML with the design runtime inlined, as the viewer renders it (used by the render check too). */
+    withRuntime: withRuntime,
     /** What the viewer shows now, for tests and tools to wait on instead of waiting for time. */
     state: function () { return cur ? { id: cur.fid, playing: !!cur.playing, step: cur.stepIdx, steps: cur.steps.length, board: cur.active ? cur.active.file : null, ready: !!(cur.active && cur.active.doc), scale: cur.active ? cur.active.scale : null, zoomed: !!cur.zoomed, compare: !!cur.cmp } : null; }, sequence: sequence, count: count, steps: steps, boardsFor: boardsFor, slug: slug };
 })();

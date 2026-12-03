@@ -690,3 +690,15 @@ test("migrate turns positional rows and a script of settings into JSON with name
   assert.ok(!fs.existsSync(path.join(dir, "features.js")) && !fs.existsSync(path.join(dir, "project.js")));
   assert.match(fs.readFileSync(path.join(B.build(load()).page), "utf8"), /window\.PROJECT = \{"name":"Acme"/, "the page gets the settings from JSON");
 });
+
+test("the design's runtime is tracked by hash: recorded at a sync, its change said, never followed", () => {
+  const { load } = project();
+  const live = (sha) => ({ c: { version: "v1", files: { "project/Board.html": "0".repeat(64), "artifact-type/dc-runtime.js": sha } } });
+  let st = B.status(load(), live("a".repeat(64)));
+  assert.equal(st[0].runtimeChanged, false, "the first sighting is only recorded");
+  assert.equal(st[0].runtime.path, "artifact-type/dc-runtime.js");
+  const cfg = load();
+  fs.writeFileSync(path.join(cfg.__dir, "sync.json"), JSON.stringify({ canvases: [{ id: "c", runtime: { path: "artifact-type/dc-runtime.js", sha: "a".repeat(64) } }] }));
+  assert.equal(B.status(load(), live("a".repeat(64)))[0].runtimeChanged, false);
+  assert.equal(B.status(load(), live("b".repeat(64)))[0].runtimeChanged, true);
+});

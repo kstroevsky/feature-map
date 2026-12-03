@@ -11,14 +11,17 @@ export class FormatError extends Error {
 
 const HEX = /^[0-9a-f]{8,64}$/
 
-/** A design's files and hashes from `Artifact list scope:files`, limited to `root`. */
-export function listingFrom(r: any, root: string): Listing {
+/** Where a Claude Design canvas keeps its runtime: listed beside the design's files so a change to it is seen. */
+export const RUNTIME_PATHS = ['artifact-type/dc-runtime.js', 'artifact-type/compat/support.js']
+
+/** A design's files and hashes from `Artifact list scope:files`, limited to `root` (and the paths in `also`). */
+export function listingFrom(r: any, root: string, also: string[] = []): Listing {
   const rec = r && r.result && r.result.file_list
   if (rec && Array.isArray(rec.files)) {
     const files: Record<string, string> = {}
     for (const f of rec.files) {
       const p = String((f && f.path) || ''), h = String((f && f.sha256) || '').toLowerCase()
-      if (!p.startsWith(root)) continue
+      if (!p.startsWith(root) && !also.includes(p)) continue
       if (!HEX.test(h)) throw new FormatError(`the listing gave "${p}" a hash that is not hex sha256`)
       files[p] = h
     }
@@ -30,7 +33,7 @@ export function listingFrom(r: any, root: string): Listing {
   const files: Record<string, string> = {}
   const re = /^- "([^"]+)"\s+\S+\s+\d+ bytes\s+sha256 ([0-9a-fA-F]+)/gm
   let m: RegExpExecArray | null
-  while ((m = re.exec(text))) { const p = m[1] || '', h = (m[2] || '').toLowerCase(); if (p.startsWith(root) && HEX.test(h)) files[p] = h }
+  while ((m = re.exec(text))) { const p = m[1] || '', h = (m[2] || '').toLowerCase(); if ((p.startsWith(root) || also.includes(p)) && HEX.test(h)) files[p] = h }
   if (!Object.keys(files).length) throw new FormatError('the listing came back in a shape this mod does not read (no typed record, no file lines)')
   return { version, files, via: 'text' }
 }

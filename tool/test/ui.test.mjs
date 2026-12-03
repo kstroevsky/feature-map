@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as B from "../bind.mjs";
-import { findChrome, launch, serve } from "./cdp.mjs";
+import { findChrome, launch, serve } from "../cdp.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CHROME = findChrome();

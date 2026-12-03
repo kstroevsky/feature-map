@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { listingFrom, savedFrom, docsFrom, FormatError, tierFor, buildParts, callsIn, settleStep, publishProblems } from './live'
+import { listingFrom, savedFrom, docsFrom, FormatError, tierFor, buildParts, callsIn, settleStep, publishProblems, RUNTIME_PATHS } from './live'
 
 const H = 'ab'.repeat(32)
 
@@ -83,4 +83,10 @@ test("the tool's summary and build id are read from the build; a publish is comp
   expect(publishProblems(b, { 'boards/a.json': 'ab'.repeat(16), 'dc-runtime.js': 'cd'.repeat(32) }, 'x "buildId":"0123456789abcdef" y')).toEqual([])
   expect(publishProblems(b, { 'boards/a.json': 'ef'.repeat(32) }, 'old page')).toEqual([
     'boards/a.json on the map is not this build\'s', 'dc-runtime.js is not on the map', "the map's page is not build 0123456789abcdef"])
+})
+
+test("the design's runtime is kept in its listing, outside the design root", () => {
+  const r = { result: { file_list: { ver: '1', files: [{ path: 'project/B1.dc.html', sha256: 'ab'.repeat(32) }, { path: 'artifact-type/dc-runtime.js', sha256: 'cd'.repeat(32) }, { path: 'artifact-type/app.js', sha256: 'ef'.repeat(32) }] } } }
+  expect(Object.keys(listingFrom(r, 'project/', RUNTIME_PATHS).files)).toEqual(['project/B1.dc.html', 'artifact-type/dc-runtime.js'])
+  expect(Object.keys(listingFrom(r, 'project/').files)).toEqual(['project/B1.dc.html'])
 })

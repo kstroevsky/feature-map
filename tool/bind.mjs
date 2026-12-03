@@ -7,9 +7,10 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import crypto from "node:crypto";
+import os from "node:os";
 
 /** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
-export const VERSION = "0.8.0";
+export const VERSION = "0.9.0";
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 const RAW = new Set(["script", "style", "textarea", "title"]);
@@ -743,7 +744,9 @@ export function pull(cfg, canvasId, publishedPath, fromFile, expectSha = "") {
 // ---------- deterministic project setup and binding ----------
 
 const TOOL_DIR = path.dirname(new URL(import.meta.url).pathname);
-const TOOL_FILES = ["bind.mjs", "viewer.js", "viewer.css", "README.md", "SYNC.md"], TOOL_DIRS = ["panel", "runtime", "test", "schemas"];
+// What a project's copy holds: the tool, the page template, the pinned design runtime, the schemas. The tests stay in
+// the plugin (they check a project through FEATURE_MAP_CONFIG), so a copy left by an older version loses them.
+const TOOL_FILES = ["bind.mjs", "viewer.js", "viewer.css", "cdp.mjs", "README.md", "SYNC.md"], TOOL_DIRS = ["panel", "runtime", "schemas"], TOOL_GONE = ["test"];
 
 /** The version of the tool copy in `dir`, read from its bind.mjs without running it ("" when there is none). */
 export function versionAt(dir) {
@@ -766,6 +769,7 @@ export function vendor(root) {
   const from = versionAt(toolHere);
   fs.mkdirSync(toolHere, { recursive: true });
   for (const f of TOOL_FILES) if (fs.existsSync(path.join(TOOL_DIR, f))) fs.copyFileSync(path.join(TOOL_DIR, f), path.join(toolHere, f));
+  for (const sub of TOOL_GONE) fs.rmSync(path.join(toolHere, sub), { recursive: true, force: true });
   for (const sub of TOOL_DIRS) {
     if (!fs.existsSync(path.join(TOOL_DIR, sub))) continue;
     fs.rmSync(path.join(toolHere, sub), { recursive: true, force: true });
@@ -1456,6 +1460,50 @@ export function impactOf(cfg, file, draftSrc) {
   return { board: b.file, breaks, changes: elementChanges(curSrc, draftSrc) };
 }
 
+// ---------- does every Claude Design board still render? ----------
+
+/**
+ * Renders every bound Claude Design board of the built map in a headless Chrome, with the map's runtime or a candidate,
+ * and counts the bound elements that appear. A board whose elements do not appear means the boards' format or the runtime
+ * changed. Needs Chrome (CHROME_PATH); without it, says so and checks nothing.
+ */
+export async function renderCheck(cfg, { runtime = null } = {}) {
+  const { findChrome, launch, serve } = await import("./cdp.mjs");
+  const chrome = findChrome();
+  if (!chrome) return { chrome: false, boards: [] };
+  const res = build(cfg);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "feature-bind-render-"));
+  fs.cpSync(res.out, dir, { recursive: true });
+  if (runtime) fs.copyFileSync(runtime, path.join(dir, "dc-runtime.js"));
+  const srv = await serve(dir), page = await launch(chrome);
+  try {
+    await page.goto(srv.url + "/index.html");
+    const boards = await page.eval(`(async () => {
+      const D = window.FEATURE_BIND, out = [], rt = D.runtime ? await (await fetch(D.runtime)).text() : "";
+      for (const c of D.canvases.filter((x) => x.kind === "dc")) {
+        const pay = await (await fetch(c.src)).json();
+        for (const b of pay.boards) {
+          const expected = (b.html.match(/data-fb-key=/g) || []).length;
+          if (!expected) continue;
+          const def = c.boards.find((x) => x.file === b.file) || { w: 1440, h: 900 };
+          const f = document.createElement("iframe");
+          f.style.cssText = "position:fixed;left:-30000px;top:0;border:0;width:" + def.w + "px;height:" + def.h + "px";
+          document.body.appendChild(f);
+          await new Promise((r) => { f.onload = r; f.srcdoc = FeatureBind.withRuntime(b.html, rt, c.runtimeRef); });
+          let rendered = 0;
+          for (let k = 0; k < 40; k++) { rendered = f.contentDocument.querySelectorAll("[data-fb-key]").length; if (rendered >= expected) break; await new Promise((r) => setTimeout(r, 100)); }
+          out.push({ canvas: c.id, board: b.file, expected, rendered });
+          f.remove();
+        }
+      }
+      return out;
+    })()`);
+    return { chrome: true, boards, errors: page.errors.slice() };
+  } finally { await page.close(); srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+}
+/** A board renders when at least half of its bound elements appear (some sit in states a board does not open on). */
+export const RENDERS = (b) => b.rendered >= Math.ceil(b.expected / 2);
+
 // ---------- every data file against its schema (tool/schemas), and the values that depend on the settings ----------
 
 /** Edits between two words (insert, delete, change, or swap two neighbours), for "did you mean". */
@@ -1557,6 +1605,8 @@ export function deps(cfg) {
   });
 }
 
+/** Where a Claude Design canvas keeps its runtime, newest first. */
+export const RUNTIME_PATHS = ["artifact-type/dc-runtime.js", "artifact-type/compat/support.js"];
 export function status(cfg, live) {
   const prev = readSync(cfg) || { canvases: [] };
   return deps(cfg).map(({ canvas: c, root, files }) => {
@@ -1572,6 +1622,10 @@ export function status(cfg, live) {
     }
     if (L && c.kind === "dc") for (const p of Object.keys(L.files)) if (p.startsWith(root) && /\.dc\.html$/.test(p) && !files.some((f) => root + f.rel === p)) res.newBoards.push(p);
     res.changedSinceLast = before && before.files ? Object.keys(res.files).filter((k) => before.files[k] !== res.files[k]) : [];
+    // The design's own runtime (the canvas ships it beside the boards): its hash is recorded; a change is said, never followed.
+    const rt = L ? Object.entries(L.files).find(([p]) => RUNTIME_PATHS.includes(p)) : null;
+    res.runtime = rt ? { path: rt[0], sha: String(rt[1]).toLowerCase() } : (before && before.runtime) || null;
+    res.runtimeChanged = !!(rt && before && before.runtime && !res.runtime.sha.startsWith(before.runtime.sha) && !before.runtime.sha.startsWith(res.runtime.sha));
     return res;
   });
 }
@@ -1914,6 +1968,32 @@ async function main() {
     return;
   }
   const cfg = loadConfig(pos[0] || (fs.existsSync("feature-map/config.json") ? "feature-map/config.json" : "feature-bind.config.json"));
+  if (cmd === "render-check") {
+    const r = await renderCheck(cfg, { runtime: opts.runtime || null });
+    if (!r.chrome) { console.log("no Chrome found (set CHROME_PATH): nothing checked"); return; }
+    for (const b of r.boards) console.log(`  ${RENDERS(b) ? "✓" : "✗"} ${b.canvas} · ${b.board}: ${b.rendered} of ${b.expected} bound elements appear`);
+    const bad = r.boards.filter((b) => !RENDERS(b));
+    console.log(bad.length ? `${bad.length} board(s) do not render their elements` : `every board renders (${r.boards.length} checked)`);
+    if (bad.length) process.exitCode = 1;
+    return;
+  }
+  if (cmd === "runtime") {
+    if (!opts.try) { for (const c of (readSync(cfg) || { canvases: [] }).canvases) if (c.runtime) console.log(`${c.title || c.id}: the canvas ships ${c.runtime.path} (${c.runtime.sha.slice(0, 12)}); the map uses ${(cfg.canvases.find((x) => x.id === c.id) || {}).runtime || "no runtime"}`); return; }
+    // A candidate runtime is adopted only if every board renders at least as many bound elements as with the current one.
+    const now = await renderCheck(cfg), cand = await renderCheck(cfg, { runtime: opts.try });
+    if (!now.chrome) throw new Error("no Chrome found (set CHROME_PATH): a runtime is never switched unchecked");
+    const worse = cand.boards.filter((b) => { const o = now.boards.find((x) => x.canvas === b.canvas && x.board === b.board); return o && b.rendered < o.rendered; });
+    for (const b of worse) console.log(`  ✗ ${b.canvas} · ${b.board}: ${b.rendered} bound elements appear with it, ${now.boards.find((x) => x.canvas === b.canvas && x.board === b.board).rendered} with the current one`);
+    if (worse.length) { console.log("not adopted: the boards render worse with it"); process.exitCode = 1; return; }
+    const canvasId = opts.canvas || (cfg.canvases.find((c) => (c.kind || "dc") === "dc") || {}).id;
+    const dest = rel(cfg, path.join(cfg.runtimeDir || "runtime", canvasId + ".js"));
+    fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(opts.try, dest);
+    const raw = JSON.parse(fs.readFileSync(cfg.__file, "utf8"));
+    for (const c of raw.canvases) if (c.id === canvasId) c.runtime = path.relative(cfg.__dir, dest).split(path.sep).join("/");
+    fs.writeFileSync(cfg.__file, JSON.stringify(raw, null, 2) + "\n");
+    console.log(`adopted: every board renders at least as well (${cand.boards.length} checked); ${canvasId} now uses ${path.relative(process.cwd(), dest)}`);
+    return;
+  }
   if (cmd === "impact") {
     if (!pos[1] || !pos[2]) throw new Error("usage: impact <config> <board file> <draft of that board>");
     const r = impactOf(cfg, pos[1], fs.readFileSync(pos[2], "utf8"));
@@ -2059,13 +2139,14 @@ async function main() {
       s.pull.forEach((f) => console.log("  pull  " + f));
       s.newBoards.forEach((f) => console.log("  new   " + f));
       s.gone.forEach((f) => console.log("  gone  " + f));
+      if (s.runtimeChanged) console.log("  runtime changed  " + s.runtime.path);
       if (!s.pull.length && !s.newBoards.length && !s.gone.length && live) console.log("  local copies match the design");
       pending += s.pull.length + s.newBoards.length;
     }
     if (opts.record) {
       if (pending && !opts.force) { console.log("not recorded: pull the files above first"); process.exitCode = 2; return; }
       const prev = readSync(cfg) || {};
-      const out = { syncedAt: new Date().toISOString(), checkedAt: new Date().toISOString(), canvases: st.map((s) => ({ id: s.id, title: s.title, url: s.url, version: s.version, files: s.files, changedInLastSync: s.changedSinceLast.length ? s.changedSinceLast : (((prev.canvases || []).find((x) => x.id === s.id) || {}).changedInLastSync || []), gone: s.gone })) };
+      const out = { syncedAt: new Date().toISOString(), checkedAt: new Date().toISOString(), canvases: st.map((s) => ({ id: s.id, title: s.title, url: s.url, version: s.version, files: s.files, runtime: s.runtime || undefined, changedInLastSync: s.changedSinceLast.length ? s.changedSinceLast : (((prev.canvases || []).find((x) => x.id === s.id) || {}).changedInLastSync || []), gone: s.gone })) };
       if (!st.some((s) => s.changedSinceLast.length) && prev.syncedAt) out.syncedAt = prev.syncedAt;
       fs.mkdirSync(path.dirname(rel(cfg, cfg.syncFile || "sync.json")), { recursive: true });
       fs.writeFileSync(rel(cfg, cfg.syncFile || "sync.json"), JSON.stringify(out, null, 1) + "\n");
