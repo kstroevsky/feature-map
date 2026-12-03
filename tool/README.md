@@ -149,7 +149,7 @@ The page reads the log for **New since your last visit**: a strip above the read
 | `summary`, `rules` | What the product is and the rules every feature follows. Shown in the panel and sent with every question to Claude. |
 | `askRules` | One more sentence added to every question to Claude (for example a rule the answer must keep). |
 | `suggestionsNote` | A sentence under the Suggestions heading. |
-| `phases`, `currentPhase` | The roadmap's phases in order (`{k, t, s, short?}`; any key; `-` is not phased) and the one being built now, which is highlighted and opens the readiness strip. `init --phases "MVP, Beta, Launch" --current MVP` writes them. |
+| `phases`, `currentPhase` | The roadmap's phases in order (`{k, t, s, short?}`; any key; `-` is not phased) and the one being built now, which is highlighted on the overview and opens the readiness strip. `init --phases "MVP, Beta, Launch" --current MVP` writes them. |
 | `statuses`, `designStatus` | Design statuses, strongest first (default Live, Clickable, Drawn, Not drawn). With `designStatus: "bindings"` (the default) a feature's status is raised to what its bindings show: a walkthrough on a board marked `live` in the config is Live, any walkthrough is Clickable, outlined is Drawn. `"list"` keeps the feature list's word. |
 | `gapFromNotes` | A note on a Live feature means "live with gaps" (off by default). |
 | `priorities` | The priority scale, in order (default Must, Should, Could, Won't). One with `exclude: true` leaves a feature out of readiness. |

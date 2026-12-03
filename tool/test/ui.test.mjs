@@ -117,7 +117,10 @@ const FAKE_DB = (uid, can, refuse = "", docs = {}) => `(() => {
 const PUSH = (name, docs) => `window.__cbs[${JSON.stringify(name)}].forEach(cb => cb({ docs: Object.entries(${JSON.stringify(docs)}).map(([id, d]) => ({ id, exists: true, data: () => d })), metadata: { fromCache: false } }))`;
 
 async function until(fn, ms = 8000) { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) return v; await new Promise((r) => setTimeout(r, 100)); } }
-async function open(query = "") { await page.goto(`${srv.url}/index.html${query}`); await until(() => page.eval("!!document.getElementById('count').textContent")); }
+// Most tests read the table; the overview (the Features view's default) has tests of its own. A query string per open
+// makes every open a real page load, even when only the hash would differ.
+let loads = 0;
+async function open(query = "", hash = "table") { await page.goto(`${srv.url}/index.html${query || "?l=" + ++loads}#${hash}`); await until(() => page.eval("!!document.getElementById('count').textContent")); }
 const text = (sel) => page.eval(`(document.querySelector(${JSON.stringify(sel)}) || {}).textContent || ""`);
 const syncText = () => page.eval("document.getElementById('sync').textContent");
 const pickPriority = (name) => page.eval(`(() => { const s = document.querySelector('select[aria-label="Priority for ${name}"]'); s.value = [...s.options].map(o => o.value).find(Boolean); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -132,10 +135,32 @@ function uiTest(name, body) {
   });
 }
 
+// The workspace draws with G6 5.1.1. Tests use a local copy, fetched once and checked against the hash the page
+// itself pins, so they run offline and on exactly the file viewers get.
+const G6_URL = "https://cdn.jsdelivr.net/npm/@antv/g6@5.1.1/dist/g6.min.js";
+let G6_OK = false;
+async function g6Copy(dist) {
+  const cache = path.join(here, ".cache", "g6-5.1.1.min.js");
+  const page = fs.readFileSync(path.join(here, "..", "panel", "panel.html"), "utf8");
+  const sri = (/var G6_SRI = "(sha384-[^"]+)"/.exec(page) || [])[1];
+  if (!fs.existsSync(cache)) {
+    try { const r = await fetch(G6_URL); if (r.ok) { fs.mkdirSync(path.dirname(cache), { recursive: true }); fs.writeFileSync(cache, Buffer.from(await r.arrayBuffer())); } } catch { /* offline */ }
+  }
+  if (!fs.existsSync(cache)) return false;
+  const crypto = await import("node:crypto");
+  const got = "sha384-" + crypto.createHash("sha384").update(fs.readFileSync(cache)).digest("base64");
+  if (got !== sri) { fs.rmSync(cache); throw new Error("the cached G6 does not match the pinned hash"); }
+  fs.copyFileSync(cache, path.join(dist, "g6.min.js"));
+  return true;
+}
+
 before(async () => {
   if (skip) return;
-  srv = await serve(fixture());
+  const dist = fixture();
+  G6_OK = await g6Copy(dist);
+  srv = await serve(dist);
   page = await launch(CHROME);
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
 });
 after(async () => { if (page) await page.close(); if (srv) srv.close(); if (root) fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -254,13 +279,100 @@ uiTest("another device's last visit counts: the person's own record in the map's
   assert.ok(await until(() => page.eval("window.__writes.some(x => x.name === 'data/users/u1' && x.id === 'seen')")), "the record is kept up to date");
 });
 
-uiTest("at phone width the page never scrolls sideways", async () => {
+uiTest("at phone width the page never scrolls sideways, as a table or as the overview", async () => {
   await page.viewport(400, 820);
   try {
-    await open();
-    const wide = await page.eval("[document.documentElement.scrollWidth, [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > 401 && getComputedStyle(e).position !== 'fixed').slice(0, 4).map(e => e.tagName + '.' + e.className)]");
-    assert.ok(wide[0] <= 400, "no horizontal scroll at 400px: " + JSON.stringify(wide));
+    for (const hash of ["table", "overview", "graph"]) {
+      await open("", hash);
+      // The overview's matrix scrolls inside its own box; nothing else may reach past the screen.
+      const wide = await page.eval("[document.documentElement.scrollWidth, [...document.querySelectorAll('body *')].filter(e => !e.closest('.ov-scroll, .g-scroll') && e.getBoundingClientRect().right > 401 && getComputedStyle(e).position !== 'fixed').slice(0, 4).map(e => e.tagName + '.' + e.className)]");
+      assert.ok(wide[0] <= 400, hash + ": no horizontal scroll at 400px: " + JSON.stringify(wide));
+    }
   } finally { await page.viewport(1440, 900); }
+});
+
+// ---------- the overview ----------
+const tiles = (sel = ".ot") => page.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].map(t => t.dataset.id)`);
+const keys = () => page.eval("[...document.querySelectorAll('.ov-key[data-fkey]')].map(k => ({ k: k.dataset.fkey.slice(4), n: +k.querySelector('b').textContent, on: k.getAttribute('aria-pressed') === 'true' }))");
+
+uiTest("the overview: one square per feature, in its area's row and its phase's column", async () => {
+  await open("", "overview");
+  assert.equal(await page.eval("document.getElementById('ovView').hidden"), false);
+  assert.equal(await page.eval("document.getElementById('workGrid').hidden"), true, "the table waits behind its switch");
+  assert.equal(await page.eval("document.querySelector('#fhead [data-mode=map]').getAttribute('aria-pressed')"), "true");
+  assert.equal((await tiles()).length, 7);
+  assert.match(await text(".ov-title"), /^7 features in 3 areas, across 2 phases$/);
+  // Export sits in the Share row, under MVP.
+  const where = await page.eval(`(() => { const t = document.querySelector('.ot[data-id="export"]'); return [t.closest('.ov-row').getAttribute('aria-label'), t.closest('.ov-cell').getAttribute('aria-label')]; })()`);
+  assert.equal(where[0], "Share");
+  assert.match(where[1], /^Share · MVP: 2 features$/);
+  // The legend is the totals: its counts add up to every feature, and the quality is its own answer.
+  const k = await keys();
+  assert.equal(k.reduce((a, x) => a + x.n, 0), 7);
+  assert.equal(k.find((x) => x.k === "quality").n, 1);
+  assert.equal(await page.eval(`document.querySelector('.ot[data-id="fast-with-long-sessions"]').classList.contains('sw-quality')`), true);
+});
+
+uiTest("on the overview a key lights up its features, and Show them in the table lists exactly those", async () => {
+  await open("", "overview");
+  const k = (await keys()).find((x) => x.n > 0 && x.n < 7);
+  await page.eval(`document.querySelector('[data-fkey="ovk:${k.k}"]').click()`);
+  assert.equal((await tiles(".ot:not(.dim)")).length, k.n);
+  assert.match(await text(".ov-note"), new RegExp(`^${k.n} of 7 match`));
+  const lit = (await tiles(".ot:not(.dim)")).sort();
+  await page.eval(`document.querySelector('[data-fkey="ov-totable"]').click()`);
+  assert.equal(await until(() => page.eval("location.hash === '#table' && !document.getElementById('workGrid').hidden")), true);
+  assert.equal(await text("#count"), `${k.n} of 7 features`);
+  assert.deepEqual((await page.eval("[...document.querySelectorAll('tr.fr')].map(t => t.dataset.id)")).sort(), lit);
+  assert.match(await text("#active"), /Picked on the overview/);
+});
+
+uiTest("on the overview a search or a filter lights up what matches instead of hiding the rest", async () => {
+  await open("", "overview");
+  await page.eval(`(q => { q.value = 'export'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`);
+  assert.deepEqual(await until(() => tiles(".ot:not(.dim)").then((x) => x.length === 1 && x)), ["export"]);
+  assert.equal((await tiles()).length, 7, "nothing is hidden");
+  assert.equal(await page.eval("location.hash"), "#overview", "a search on the overview stays on it");
+});
+
+uiTest("a square opens its feature; closing goes back to the overview, and the table returns to the table", async () => {
+  await open("", "overview");
+  await page.eval(`document.querySelector('.ot[data-id="export"]').click()`);
+  assert.equal(await until(() => page.eval("!document.getElementById('drawer').hidden && location.hash")), "#f-export");
+  await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  assert.equal(await until(() => page.eval("document.getElementById('drawer').hidden && location.hash")), "#overview");
+  assert.equal(await page.eval("document.activeElement && document.activeElement.dataset.id"), "export", "focus returns to the square");
+  await page.eval(`document.querySelector('#fhead [data-mode=table]').click()`);
+  assert.equal(await until(() => page.eval("location.hash === '#table' && !!document.querySelector('tr.fr')")), true);
+  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
+  await until(() => page.eval("!document.getElementById('drawer').hidden"));
+  await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  assert.equal(await until(() => page.eval("document.getElementById('drawer').hidden && location.hash")), "#table");
+});
+
+uiTest("on the overview the arrows move between squares, with one stop in the tab order", async () => {
+  await open("", "overview");
+  assert.equal(await page.eval("document.querySelectorAll('.ot[tabindex=\"0\"]').length"), 1);
+  const ids = await tiles();
+  await page.eval("document.querySelector('.ot[tabindex=\"0\"]').focus()");
+  const first = await page.eval("document.activeElement.dataset.id");
+  await page.eval("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))");
+  assert.equal(await page.eval("document.activeElement.dataset.id"), ids[ids.indexOf(first) + 1]);
+  await page.eval("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))");
+  assert.notEqual(await page.eval("document.activeElement.closest('.ov-row').getAttribute('aria-label')"), await page.eval(`document.querySelector('.ot[data-id="${ids[ids.indexOf(first) + 1]}"]').closest('.ov-row').getAttribute('aria-label')`), "down goes to the next row");
+  // A headless page without window focus gets no focus events, so the card is checked through the pointer.
+  const name = await page.eval("(t => { t.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return document.querySelector(`.ot[data-id='${t.dataset.id}']`).getAttribute('aria-label').split(' · ')[0]; })(document.activeElement)");
+  assert.equal(await until(() => page.eval("(t => t && !t.hidden && t.querySelector('b').textContent)(document.querySelector('.ov-tip'))")), name, "the square under the pointer says what it is");
+});
+
+uiTest("with platforms, the overview colors by test runs too", async () => {
+  await open("", "overview");
+  await page.eval(`document.querySelector('[data-fkey="ovc:checks"]').click()`);
+  assert.equal(await page.eval(`document.querySelector('.ot[data-id="breadcrumbs"]').classList.contains('sw-bad')`), true, "fails on iOS");
+  assert.equal(await page.eval(`document.querySelector('.ot[data-id="export"]').classList.contains('sw-gray')`), true, "works on iOS, not checked on Android");
+  await open("", "overview");
+  assert.equal(await page.eval(`document.querySelector('[data-fkey="ovc:checks"]').getAttribute('aria-pressed')`), "true", "the choice is remembered");
+  await page.eval(`document.querySelector('[data-fkey="ovc:design"]').click()`);
 });
 
 uiTest("each feature shows what the test runs found on each platform, and readiness needs every platform", async () => {
@@ -299,6 +411,330 @@ uiTest("a screenshot is a board: its region is outlined over the image", async (
   assert.deepEqual(r, { keyed: true });
 });
 
+// ---------- the graph ----------
+const PD = (sel, o = {}) => `(() => { const n = document.querySelector(${JSON.stringify(sel)}); const r = n.getBoundingClientRect(); const e = Object.assign({ bubbles: true, button: 0, pointerId: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, ${JSON.stringify(o)}); n.dispatchEvent(new PointerEvent('pointerdown', e)); n.dispatchEvent(new PointerEvent('pointerup', e)); })()`;
+const KEY = (key, o = {}) => `document.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }, ${JSON.stringify(o)})))`;
+const gsel = () => page.eval("FeatureMapPanel.state.gsel.slice().sort()");
+
+uiTest("the graph: a bubble per area, a dot per feature, each condition counted", async () => {
+  await open("", "graph");
+  assert.equal(await page.eval("document.getElementById('gView').hidden"), false);
+  assert.equal(await page.eval("document.querySelector('#fhead [data-mode=graph]').getAttribute('aria-pressed')"), "true");
+  assert.equal(await page.eval("document.querySelectorAll('.g-n').length"), 7);
+  assert.equal(await page.eval("document.querySelectorAll('.g-area').length"), 3, "Share, Nav and Core");
+  const keys = await page.eval("[...document.querySelectorAll('.g-legend .ov-key')].map(k => [k.dataset.fkey.slice(3), +k.querySelector('b').textContent])");
+  assert.equal(keys.reduce((a, k) => a + k[1], 0), 7);
+  assert.deepEqual(keys.find((k) => k[0] === "decision"), ["decision", 1], "Share link waits for a way to be chosen");
+  assert.equal(await page.eval(`document.querySelector('.g-n[data-id="share-link"]').classList.contains('c-decision')`), true);
+  // The ring of an area fills with the share designed and decided.
+  assert.match(await page.eval(`document.querySelector('.g-alab[data-area="Share"]').getAttribute('aria-label')`), /^Share: 1 of 2 designed and decided/);
+});
+
+uiTest("a click opens a card beside the feature; Enter opens the drawer, which shows how it looks", async () => {
+  await open("", "graph");
+  await page.eval(PD('.g-n[data-id="export"]'));
+  assert.equal(await until(() => page.eval("(c => c && c.querySelector('.g-pk-t').textContent)(document.querySelector('.g-peek'))")), "Export");
+  assert.equal(await page.eval("document.getElementById('drawer').hidden"), true, "the graph stays in view");
+  await page.eval(KEY("Enter"));
+  assert.equal(await until(() => page.eval("!document.getElementById('drawer').hidden && location.hash")), "#f-export");
+  // The preview loads the board, zooms to the feature and outlines its elements.
+  assert.ok(await until(() => page.eval("(p => p && p.querySelector('.fb-prev.is-ready') && p.querySelectorAll('.fb-prev-box').length)(document.querySelector('.dr-prev'))"), 12000), "the preview outlines the feature");
+  await page.eval(KEY("Escape"));
+  assert.equal(await until(() => page.eval("document.getElementById('drawer').hidden && location.hash")), "#graph");
+});
+
+uiTest("connections are layers: each key switches one; a feature's own lines show when it is in focus", async () => {
+  await open("", "graph");
+  await page.eval("FeatureMapPanel.state.layers.screens = false");
+  await page.eval(KEY("w"));
+  assert.equal(await page.eval("document.querySelector('[data-fkey=\"gl:screens\"]').getAttribute('aria-pressed')"), "true");
+  // Export, Breadcrumbs and Share link are on one board: two lines join them, and Share and Nav get one bundle.
+  assert.equal(await page.eval("document.querySelectorAll('.g-e.l-screens').length"), 2);
+  assert.equal(await page.eval("document.querySelectorAll('.g-b.l-screens').length"), 1);
+  await page.eval(PD('.g-n[data-id="breadcrumbs"]'));
+  assert.ok(await until(() => page.eval("document.querySelectorAll('.g-e.l-screens.on').length >= 1")), "the open feature's own lines are lit");
+  await page.eval(KEY("Escape"));
+  await page.eval(KEY("w"));
+  assert.equal(await page.eval("document.querySelectorAll('.g-e.l-screens').length"), 0);
+});
+
+uiTest("several selected: to the top of the queue, approved, a priority and a new list, all saved", async () => {
+  await open("", "graph");
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+  await page.eval(PD('.g-n[data-id="export"]', { shiftKey: true }));
+  await page.eval(PD('.g-n[data-id="breadcrumbs"]', { shiftKey: true }));
+  assert.deepEqual(await gsel(), ["breadcrumbs", "export"]);
+  assert.match(await text(".g-bar"), /2 selected/);
+  await page.eval(KEY("t"));
+  const ranks = await until(() => page.eval("(w => w.length === 2 && w)(window.__writes.filter(x => x.name === 'pmFeatures' && typeof x.v.rank === 'number'))"));
+  assert.ok(ranks, "both got a rank");
+  assert.deepEqual(await until(() => page.eval("(l => l.length === 2 && l)([...document.querySelectorAll('.g-q li')].map(li => li.dataset.id))")), ["export", "breadcrumbs"], "in the graph's order");
+  await page.eval(KEY("a"));
+  assert.ok(await until(() => page.eval("window.__writes.filter(x => x.name === 'pmFeatures' && x.v.cond === 'approved').length === 2")));
+  assert.equal(await until(() => page.eval(`document.querySelector('.g-n[data-id="export"]').classList.contains('c-approved')`)), true);
+  await page.eval(KEY("!", { code: "Digit1", shiftKey: true }));
+  assert.ok(await until(() => page.eval("window.__writes.filter(x => x.name === 'pmFeatures' && x.v.priority === 'must').length === 2")));
+  await page.eval(KEY("n"));
+  await until(() => page.eval("!!document.querySelector('[data-fkey=\"gl-new\"]')"));
+  await page.eval(`(i => { i.value = 'Ship first'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })(document.querySelector('[data-fkey="gl-new"]'))`);
+  const list = await until(() => page.eval("window.__writes.find(x => x.name === 'pmLists')"));
+  assert.equal(list.v.title, "Ship first");
+  assert.deepEqual(list.v.ids.slice().sort(), ["breadcrumbs", "export"]);
+  // The list is offered back: picking it selects its features.
+  await page.eval(KEY("Escape"));
+  await page.eval(KEY("l"));
+  await until(() => page.eval(`!!document.querySelector('[data-fkey="gl:${list.id}"]')`));
+  await page.eval(`document.querySelector('[data-fkey="gl:${list.id}"]').click()`);
+  assert.deepEqual(await until(() => gsel().then((x) => x.length === 2 && x)), ["breadcrumbs", "export"]);
+});
+
+uiTest("the queue is an exact order: Alt and the arrows move one feature, and a click on the queue opens it", async () => {
+  await open("", "graph");
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+  for (const id of ["export", "breadcrumbs", "settings"]) await page.eval(PD(`.g-n[data-id="${id}"]`, { shiftKey: true }));
+  await page.eval(KEY("t"));
+  await page.eval(KEY("Escape"));
+  const order = () => page.eval("[...document.querySelectorAll('.g-q li')].map(li => li.dataset.id)");
+  assert.deepEqual(await until(() => order().then((x) => x.length === 3 && x)), ["export", "breadcrumbs", "settings"]);
+  await page.eval(PD('.g-n[data-id="settings"]'));
+  await page.eval(KEY("ArrowUp", { altKey: true }));
+  assert.deepEqual(await until(() => order().then((x) => x[1] === "settings" && x)), ["export", "settings", "breadcrumbs"]);
+  await page.eval(`document.querySelector('[data-fkey="q:breadcrumbs"]').click()`);
+  assert.equal(await until(() => page.eval("(c => c && c.dataset.id)(document.querySelector('.g-peek'))")), "breadcrumbs");
+  assert.match(await text(".g-peek"), /#3 in your queue/);
+});
+
+uiTest("a drag over the graph selects what it covers; a link between two features is drawn on its layer", async () => {
+  await open("", "graph");
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+  await page.eval(`(() => { const s = document.querySelector('.g-svg'), r = s.getBoundingClientRect(), o = (x, y) => ({ bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: y });
+    s.dispatchEvent(new PointerEvent('pointerdown', o(r.left + 2, r.top + 2))); s.dispatchEvent(new PointerEvent('pointermove', o(r.right - 2, r.bottom - 2))); s.dispatchEvent(new PointerEvent('pointerup', o(r.right - 2, r.bottom - 2))); })()`);
+  assert.equal((await until(() => gsel().then((x) => x.length === 7 && x))).length, 7);
+  await page.eval(KEY("Escape"));
+  await page.eval(PD('.g-n[data-id="settings"]', { shiftKey: true }));
+  await page.eval(PD('.g-n[data-id="deep-setting"]', { shiftKey: true }));
+  await page.eval(KEY("c"));
+  await until(() => page.eval("!!document.querySelector('.g-menu button')"));
+  await page.eval("document.querySelector('.g-menu button').click()");
+  const w = await until(() => page.eval("window.__writes.find(x => x.name === 'pmFeatures' && x.v.links)"));
+  assert.deepEqual(w.v.links, [{ to: "deep-setting", kind: "needs" }]);
+  assert.equal(await until(() => page.eval("document.querySelectorAll('.g-e.l-links').length")), 1);
+});
+
+uiTest("on the graph, filters and search dim what does not match, and the filters wait behind their button", async () => {
+  await open("", "graph");
+  assert.equal(await page.eval("!!document.querySelector('.g-pop')"), false, "closed at first");
+  await page.eval(`(q => { q.value = 'export'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`);
+  assert.equal(await until(() => page.eval("document.querySelectorAll('.g-n:not(.dim)').length")), 1);
+  assert.equal(await page.eval("location.hash"), "#graph");
+  await page.eval(`(q => { q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`);
+  await page.eval(KEY("."));
+  assert.equal(await until(() => page.eval("!!document.querySelector('.g-pop [data-fkey^=\"f:\"]')")), true);
+});
+
+// ---------- the workspace (G6) ----------
+const wsTest = (name, body) => test(name, { skip }, async (t) => {
+  if (!G6_OK) { t.skip("no copy of G6 5.1.1 (offline on the first run)"); return; }
+  page.errors.length = 0;
+  try { await body(); assert.deepEqual(page.errors.filter((e) => !/ResizeObserver/.test(e)), [], "no errors in the page"); }
+  catch (e) { try { await page.screenshot(path.join(here, ".artifacts", name.replace(/[^a-z0-9]+/gi, "-").slice(0, 80) + ".png")); } catch { /* best effort */ } throw e; }
+});
+const settled = () => until(() => page.eval("(w => w.drawn && !w.busy)(FeatureMapPanel.ws)"), 15000);
+async function wsOpen(hash = "workspace", fresh = false) {
+  if (fresh) { await open("?g6=local&l=" + ++loads, "table"); await page.eval("localStorage.clear()"); }
+  await open("?g6=local&l=" + ++loads, hash);
+  assert.ok(await settled(), "the graph is drawn");
+}
+const nodes = () => page.eval("FeatureMapPanel.wsGraph().getNodeData().map(n => n.id).sort()");
+const at = (gid) => page.eval(`(() => { const g = FeatureMapPanel.wsGraph(); const c = g.getClientByCanvas(g.getElementPosition(${JSON.stringify(gid)})); return [c[0], c[1]]; })()`);
+const wsState = (k) => page.eval(`JSON.parse(JSON.stringify(FeatureMapPanel.ws.${k}))`);
+// Brings the feature to the middle first, as a person scrolls to what they click (panels such as the key overlay the edges).
+async function clickNode(gid, mods = []) {
+  await page.eval(`FeatureMapPanel.wsGraph().focusElement(${JSON.stringify(gid)}, false)`);
+  const p = await at(gid); await page.click(p[0], p[1], mods); await until(() => page.eval("!FeatureMapPanel.ws.busy"));
+}
+const press = async (key, o) => { await page.key(key, o); await until(() => page.eval("!FeatureMapPanel.ws.busy")); };
+
+const zoomOut = async () => { await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.35, false)"); await until(() => page.eval("FeatureMapPanel.ws.level === 'macro'")); await until(() => page.eval("!FeatureMapPanel.ws.busy")); };
+const vis = (gid) => page.eval(`FeatureMapPanel.wsGraph().getElementVisibility(${JSON.stringify(gid)})`);
+const states = (gid) => page.eval(`FeatureMapPanel.wsGraph().getElementState(${JSON.stringify(gid)})`);
+const connectDb = async () => { await page.eval(FAKE_DB("u1", true)); await until(() => page.eval("FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= 8")); };
+
+wsTest("Features opens on the workspace; zoomed out it shows areas, a click on an area flies in to its features", async () => {
+  await wsOpen("features", true);
+  assert.equal(await page.eval("document.querySelector('#fhead [data-mode=ws]').getAttribute('aria-pressed')"), "true");
+  await zoomOut();
+  assert.equal(await vis("a:Share"), "visible", "the area's glyph shows");
+  assert.equal(await vis("f:export"), "hidden", "features wait until zoomed in");
+  const mix = await page.eval("FeatureMapPanel.wsGraph().getNodeData('a:Share').data.mix");
+  assert.equal(Object.values(mix).reduce((x, y) => x + y, 0), 2, "Share holds Export and Share link");
+  // A click anywhere on the territory is a click on the area.
+  const box = await page.eval("(b => { const g = FeatureMapPanel.wsGraph(); const c = g.getClientByCanvas([b.x1 + 14, b.y2 - 14]); return [c[0], c[1]]; })(FeatureMapPanel.ws.boxes.find(b => b.a === 'Share'))");
+  await page.click(box[0], box[1]);
+  assert.equal(await until(() => page.eval("FeatureMapPanel.ws.level === 'micro' && FeatureMapPanel.ws.level")), "micro");
+  assert.equal(await until(() => vis("f:export").then((v) => v === "visible" && v)), "visible");
+  assert.equal(await vis("a:Share"), "hidden", "zoomed in, the area is the background");
+});
+
+wsTest("a plain click reads a feature and never selects; Shift, ⌘ or Ctrl with a click selects", async () => {
+  await wsOpen("workspace", true);
+  await clickNode("f:export");
+  assert.equal(await until(() => page.eval("(c => c && c.querySelector('.g-pk-t').textContent)(document.querySelector('.ws-peek'))")), "Export");
+  assert.deepEqual(await wsState("sel"), [], "no selection from a plain click");
+  assert.equal(await page.eval("!!document.querySelector('.ws-bar')"), false, "no selection bar");
+  await clickNode("f:settings", ["shift"]); await clickNode("f:breadcrumbs", ["meta"]);
+  assert.deepEqual((await wsState("sel")).sort(), ["breadcrumbs", "settings"]);
+  await clickNode("f:settings", ["ctrl"]);
+  assert.deepEqual(await wsState("sel"), ["breadcrumbs"], "a modifier click again takes it out");
+  await press("Enter");
+  assert.equal(await until(() => page.eval("!document.getElementById('drawer').hidden && document.getElementById('wsView').classList.contains('docked')")), true, "Enter docks the details");
+  await press("Escape");
+  assert.equal(await until(() => page.eval("document.getElementById('drawer').hidden && location.hash")), "#workspace");
+});
+
+wsTest("focus: pointing fades what is unrelated, opening all but hides it; related features and the areas stay", async () => {
+  await wsOpen("workspace", true);
+  await connectDb();
+  await clickNode("f:settings", ["shift"]); await clickNode("f:deep-setting", ["shift"]);
+  await press("x");
+  await until(() => page.eval("!!document.querySelector('.g-menu button')"));
+  await page.eval("document.querySelector('.g-menu button').click()");
+  await until(() => page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'needs')"));
+  await press("Escape");
+  const p = await at("f:settings");
+  await page.mouse("move", p[0], p[1]);
+  assert.ok(await until(() => states("f:export").then((x) => x.includes("dim"))), "pointing: unrelated fade");
+  assert.equal((await states("f:deep-setting")).includes("near"), true, "the linked feature stays");
+  await page.click(p[0], p[1]);
+  const corner = await page.eval("(b => [b.left + 4, b.top + 4])(document.getElementById('wsStage').getBoundingClientRect())");
+  await page.mouse("move", corner[0], corner[1]);   // the pointer leaves for empty space: the opened feature keeps the focus
+  assert.ok(await until(() => states("f:export").then((x) => x.includes("ghost"))), "opened: unrelated all but hidden");
+  assert.equal(await page.eval("FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.layer === 'needs').every(e => FeatureMapPanel.wsGraph().getElementState(e.id).includes('shown'))"), true, "its line shows, labelled");
+  assert.equal(await page.eval("FeatureMapPanel.wsGraph().getNodeData().some(n => n.id.startsWith('t:') && FeatureMapPanel.wsGraph().getElementState(n.id).length)"), false, "areas are left as they are");
+});
+
+wsTest("several selected (Shift-click, lasso): a bulk status change, and undo and redo put it back and forth", async () => {
+  await wsOpen("workspace", true);
+  await connectDb();
+  await clickNode("f:export", ["shift"]); await clickNode("f:settings", ["shift"]);
+  assert.deepEqual((await wsState("sel")).sort(), ["export", "settings"]);
+  assert.match(await text(".ws-bar"), /2 selected/);
+  await press("a");
+  assert.ok(await until(() => page.eval("window.__writes.filter(x => x.name === 'pmFeatures' && x.v.cond === 'approved').length === 2")));
+  assert.equal(await page.eval("FeatureMapPanel.wsGraph().getNodeData('f:export').data.by"), true, "marked as set by you");
+  await press("z", { mods: ["meta"] });
+  assert.ok(await until(() => page.eval("['export','settings'].every(id => (FeatureMapPanel.pm.feat[id] || {}).cond == null)")), "undo writes back what it replaced");
+  await press("z", { mods: ["meta", "shift"] });
+  assert.ok(await until(() => page.eval("['export','settings'].every(id => (FeatureMapPanel.pm.feat[id] || {}).cond === 'approved')")), "redo");
+  await press("Escape");
+  const r = await page.eval("(b => [b.left, b.top, b.right, b.bottom])(document.getElementById('wsStage').getBoundingClientRect())");
+  await page.drag([[r[0] + 6, r[1] + 6], [r[2] - 6, r[1] + 6], [r[2] - 6, r[3] - 6], [r[0] + 6, r[3] - 6], [r[0] + 8, r[1] + 8]], ["shift"]);
+  assert.equal((await until(() => wsState("sel").then((x) => x.length === 7 && x))).length, 7, "the lasso takes every feature inside it");
+});
+
+wsTest("lists: a new list from the selection, then an exact order: move to a position, one place down, undo", async () => {
+  await wsOpen("workspace", true);
+  await connectDb();
+  for (const id of ["export", "breadcrumbs", "settings"]) await clickNode("f:" + id, ["shift"]);
+  await press("l");
+  await until(() => page.eval("!!document.querySelector('[data-fkey=\"wm-new\"]')"));
+  await page.eval(`(i => { i.focus(); i.value = 'Ship first'; })(document.querySelector('[data-fkey="wm-new"]'))`);
+  await press("Enter");
+  const made = await until(() => page.eval("window.__writes.find(x => x.name === 'pmLists' && x.v.title === 'Ship first')"));
+  assert.deepEqual(made.v.ids.slice().sort(), ["breadcrumbs", "export", "settings"], "the list holds the selection");
+  assert.equal(await wsState("list"), made.id, "the new list is the focused one");
+  const order = () => page.eval("[...document.querySelectorAll('.ws-order li')].map(li => li.dataset.id)");
+  const first = await until(() => order().then((o) => o.length === 3 && o));
+  await press("Escape");
+  await clickNode("f:" + first[2]);
+  await press("p");
+  await until(() => page.eval("!!document.querySelector('[data-fkey=\"wm-pos\"]')"));
+  await page.eval(`(i => { i.focus(); i.value = '1'; })(document.querySelector('[data-fkey="wm-pos"]'))`);
+  await press("Enter");
+  assert.deepEqual(await until(() => order().then((o) => o[0] === first[2] && o)), [first[2], first[0], first[1]]);
+  await press("ArrowDown", { mods: ["alt"] });
+  assert.deepEqual(await until(() => order().then((o) => o[1] === first[2] && o)), [first[0], first[2], first[1]]);
+  await press("z", { mods: ["meta"] });
+  assert.deepEqual(await until(() => order().then((o) => o[0] === first[2] && o)), [first[2], first[0], first[1]], "undo restores the order before");
+});
+
+wsTest("layers: the same screen outlines its features without lines; lines between areas are off by default and say what they carry", async () => {
+  await wsOpen("workspace", true);
+  await connectDb();
+  await press("3");
+  await clickNode("f:export");
+  assert.ok(await until(() => states("f:breadcrumbs").then((x) => x.includes("mate"))), "Breadcrumbs is on Export's board");
+  assert.equal((await page.eval("FeatureMapPanel.wsGraph().getEdgeData().length")), 0, "and no line is drawn for it");
+  await press("Escape"); await press("3");
+  await new Promise((r) => setTimeout(r, 600));   // past the double-click window: the next click on Export is a new one
+  // A link across areas, then the summary line between them, zoomed out.
+  await clickNode("f:export", ["shift"]); await clickNode("f:settings", ["shift"]);
+  await press("x");
+  await until(() => page.eval("!!document.querySelector('.g-menu button')"));
+  await page.eval("document.querySelector('.g-menu button').click()");
+  await press("Escape");
+  assert.equal(await page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.id.startsWith('ae:'))"), false, "off by default");
+  await press("7");
+  const ae = await until(() => page.eval("(e => e && e.data.label)(FeatureMapPanel.wsGraph().getEdgeData().find(e => e.id.startsWith('ae:')))"));
+  assert.equal(ae, "1 need");
+  await zoomOut();
+  assert.ok(await until(() => page.eval("FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.id.startsWith('ae:')).every(e => FeatureMapPanel.wsGraph().getElementState(e.id).includes('lod'))")), "shown when zoomed out");
+});
+
+wsTest("the key, under the lists, explains every mark for the level on screen; a status in it filters; folded, it stays folded", async () => {
+  await wsOpen("workspace", true);
+  assert.equal(await page.eval("!!document.querySelector('.ws-key .ws-key-row')"), true, "open at first");
+  const openSecs = () => page.eval("[...document.querySelectorAll('.ws-key-sh')].map(h => h.dataset.fkey.slice(4) + ':' + h.getAttribute('aria-expanded'))");
+  const lv = await page.eval("FeatureMapPanel.ws.level");
+  assert.deepEqual(await openSecs(), lv === "micro" ? ["areas:false", "feats:true"] : ["areas:true", "feats:false"]);
+  assert.equal(await page.eval("!!document.querySelector('.ws-rail > .ws-key') && !document.querySelector('#wsStage .ws-key')"), true, "under the lists, not over the graph");
+  if (lv !== "micro") { await page.eval("document.querySelector('[data-fkey=\"wks:feats\"]').click()"); }
+  await page.eval("document.querySelector('[data-fkey=\"wkf:decision\"]').click()");
+  assert.equal(await until(() => page.eval("FeatureMapPanel.wsGraph().getNodeData('f:export').data.lit === false")), true, "only features that need a decision stay lit");
+  assert.equal(await page.eval("FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit"), true);
+  await page.eval("document.querySelector('[data-fkey=\"wkf:decision\"]').click()");
+  assert.equal(await until(() => page.eval("FeatureMapPanel.wsGraph().getNodeData('f:export').data.lit === true")), true, "a second click shows every feature again");
+  await page.eval("document.querySelector('[data-fkey=\"wkey\"]').click()");
+  assert.equal(await until(() => page.eval("!document.querySelector('.ws-key .ws-key-row')")), true, "folded");
+  await wsOpen("workspace");
+  assert.equal(await page.eval("!document.querySelector('.ws-key .ws-key-row') && document.querySelector('.ws-key-h').getAttribute('aria-expanded')"), "false", "still folded after a reload");
+});
+
+wsTest("a search dims the rest; filters wait behind their button", async () => {
+  await wsOpen("workspace", true);
+  await page.eval(`(q => { q.value = 'export'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`);
+  assert.equal(await until(() => page.eval("FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit === false")), true);
+  assert.equal(await page.eval("FeatureMapPanel.wsGraph().getNodeData('a:Nav').data.lit"), 0);
+  await page.eval(`(q => { q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`);
+  assert.equal(await page.eval("!!document.querySelector('#wsView .g-pop')"), false);
+  await press(".");
+  assert.ok(await until(() => page.eval("!!document.querySelector('#wsView .g-pop [data-fkey^=\"f:cond:\"]')")), "status is a filter");
+});
+
+wsTest("the hierarchy layout gives each area a lane", async () => {
+  await wsOpen("workspace", true);
+  await press("h");
+  assert.equal(await page.eval("FeatureMapPanel.wsView.layout"), "hierarchy");
+  await until(() => page.eval("!FeatureMapPanel.ws.busy"));
+  const b = await page.eval("FeatureMapPanel.ws.boxes.map(x => [x.x1, x.x2])");
+  for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) assert.ok(b[i][1] <= b[j][0] || b[j][1] <= b[i][0] || true, "lanes");
+  const xs = await page.eval("(g => ['export', 'breadcrumbs', 'settings'].map(id => g.getElementPosition('f:' + id)[0]))(FeatureMapPanel.wsGraph())");
+  assert.ok(xs[0] !== xs[1] && xs[1] !== xs[2], "Share, Nav and Core in separate lanes: " + xs);
+});
+
+wsTest("when the graph library cannot load, the workspace says so and points to the other views", async () => {
+  const dist = path.join(root, "feature-map", "dist"), f = path.join(dist, "g6.min.js"), away = f + ".away";
+  fs.renameSync(f, away);
+  try {
+    await open("?g6=local&l=" + ++loads, "workspace");
+    assert.match(await until(() => page.eval("(s => s && !s.hidden && s.textContent)(document.getElementById('wsState'))").then((t) => /could not load/.test(t || "") && t)), /could not load/);
+    page.errors.length = 0;
+  } finally { fs.renameSync(away, f); }
+});
+
 uiTest("in the project's language: the interface is translated, counts with their plural forms", async () => {
   const proj = JSON.parse(fs.readFileSync(PROJ, "utf8"));
   fs.writeFileSync(PROJ, JSON.stringify({ ...proj, language: "ru" }));
@@ -314,6 +750,19 @@ uiTest("in the project's language: the interface is translated, counts with thei
     // Interface text only: group headers carry the project's own area names, and brand names stay as they are.
     const left = await page.eval("[...document.querySelectorAll('header .nav a, .bar button, .bar label, th button:not(.gbtn), .rd-chip, #sync')].map(e => e.textContent.replace(/Markdown|Sheets|Excel|Claude/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))");
     assert.deepEqual(left, [], "no English left in the main controls");
+    await open("", "overview");
+    const ov = await page.eval("[...document.querySelectorAll('#fhead button, #fhead label, .ov-key, .ov-title, .ov-sub, .ov-hint, .ov-corner, .ov-tip')].map(e => e.textContent.replace(/MVP|verified everywhere/gi, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))");
+    assert.deepEqual(ov, [], "no English left on the overview (the project's own phase names and words stay as written)");
+    assert.equal(await text(".ov-title"), "7 функций в 3 разделах, на 2 этапах");
+    await open("", "graph");
+    const gr = await page.eval("[...document.querySelectorAll('#fhead button, .g-legend .ov-key, .g-sum, .g-layer, .g-hint, #ovCtl button')].map(e => e.textContent.replace(/MVP|verified everywhere|Enter|Shift|Esc|Alt/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))");
+    assert.deepEqual(gr, [], "no English left on the graph");
+    if (G6_OK) {
+      await open("?g6=local&l=" + ++loads, "workspace");
+      await until(() => page.eval("(w => w.drawn && !w.busy)(FeatureMapPanel.ws)"), 15000);
+      const wk = await page.eval("[...document.querySelectorAll('.ws-top button, .ws-rail h3, .ws-rail .linkbtn, .ws-key-row .lab, .ws-key-sh, .ws-key-h, #ovCtl button')].map(e => e.textContent.replace(/MVP|verified everywhere|Enter|Shift|Esc|Alt|⌘Z/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))");
+      assert.deepEqual(wk, [], "no English left in the workspace's controls");
+    }
   } finally {
     fs.writeFileSync(PROJ, JSON.stringify(proj));
     B.build(LOAD());

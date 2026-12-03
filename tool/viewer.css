@@ -138,3 +138,16 @@ html.fb-lock, html.fb-lock body { overflow: hidden; }
   .fb-box.is-focus, .fb-press { animation: none; }
   .fb-dim, .fb-box { transition: none; }
 }
+
+/* a still preview of a feature on its board, for the host page (FeatureBind.preview) */
+.fb-prev { margin: 0; display: grid; gap: .35rem; }
+.fb-prev-frame { position: relative; overflow: hidden; border-radius: 10px; border: 1px solid var(--line, #e4e6ea); background: var(--s2, #f3f4f6); }
+.fb-prev-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0; transition: opacity .2s ease; pointer-events: none; }
+.fb-prev.is-ready .fb-prev-stage { opacity: 1; }
+.fb-prev-stage iframe { border: 0; display: block; background: #fff; }
+.fb-prev-ov { position: absolute; left: 0; top: 0; overflow: visible; }
+.fb-prev-box { fill: none; stroke: var(--accent, #5e6ad2); }
+.fb-prev-wait { position: absolute; inset: 0; display: grid; place-items: center; font-size: .78rem; color: var(--ink-3, #6a6f79); }
+.fb-prev.is-ready .fb-prev-wait { display: none; }
+.fb-prev-cap { font-size: .76rem; color: var(--ink-3, #6a6f79); }
+@media (prefers-reduced-motion: reduce) { .fb-prev-stage { transition: none; } }
