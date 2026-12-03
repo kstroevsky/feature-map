@@ -73,6 +73,29 @@ export async function launch(chrome) {
     },
     /** A PNG of the page, for a failed test's evidence. */
     async screenshot(file) { const r = await send("Page.captureScreenshot", { format: "png" }); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.from(r.data, "base64")); return file; },
+    /** Real input, as a person gives it (trusted events): modifiers are names, e.g. ["shift"]. */
+    async mouse(type, x, y, mods = []) {
+      const modifiers = mods.reduce((m, k) => m | ({ alt: 1, ctrl: 2, meta: 4, shift: 8 }[k] || 0), 0);
+      const t = { down: "mousePressed", up: "mouseReleased", move: "mouseMoved" }[type];
+      await send("Input.dispatchMouseEvent", { type: t, x, y, modifiers, button: type === "move" && !this._down ? "none" : "left", buttons: this._down || type === "down" ? 1 : 0, clickCount: type === "move" ? 0 : (this._clicks || 1) });
+      if (type === "down") this._down = true; if (type === "up") this._down = false;
+    },
+    async click(x, y, mods = [], count = 1) {
+      for (let c = 1; c <= count; c++) { this._clicks = c; await this.mouse("down", x, y, mods); await this.mouse("up", x, y, mods); }
+      this._clicks = 1;
+    },
+    async drag(points, mods = []) {
+      await this.mouse("down", points[0][0], points[0][1], mods);
+      for (const p of points.slice(1)) await this.mouse("move", p[0], p[1], mods);
+      const last = points[points.length - 1];
+      await this.mouse("up", last[0], last[1], mods);
+    },
+    async key(key, { code = "", mods = [], text } = {}) {
+      const modifiers = mods.reduce((m, k) => m | ({ alt: 1, ctrl: 2, meta: 4, shift: 8 }[k] || 0), 0);
+      const t = text != null ? text : key.length === 1 ? key : "";
+      await send("Input.dispatchKeyEvent", { type: t ? "keyDown" : "rawKeyDown", key, code: code || (key.length === 1 ? (/[a-z]/i.test(key) ? "Key" + key.toUpperCase() : /\d/.test(key) ? "Digit" + key : "") : key), text: t, modifiers, windowsVirtualKeyCode: { Enter: 13, Escape: 27, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, " ": 32 }[key] || (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0) });
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key, code: code || "", modifiers });
+    },
     async viewport(width, height) { await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }); },
     async close() {
       try { sock.close(); } catch { /* closed */ }

@@ -220,7 +220,7 @@ async function applyAcceptedFixes($: any, c: Ctx, alsoHead: string[] = []): Prom
 
 type Folded = { lines: string[]; added: number; snapshot?: boolean }
 // Every collection of calls; the snapshot (committed with the project) keeps them all, not only what folds into the files.
-const PM_CALLS = ['pmFeatures', 'pmSuggestions', 'pmDecisions', 'pmFlows', 'pmVariants', 'pmIdeas', 'pmHeal']
+const PM_CALLS = ['pmFeatures', 'pmSuggestions', 'pmDecisions', 'pmFlows', 'pmVariants', 'pmIdeas', 'pmHeal', 'pmLists']
 
 /**
  * Writes the product manager's calls from the map's database into the project's files: phase moves and accepted

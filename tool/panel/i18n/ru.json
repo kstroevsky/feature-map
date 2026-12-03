@@ -217,7 +217,237 @@
   "Zoom both to the feature (F)": "Оба по функции (F)",
   "Zoom both out to the whole board (0)": "Оба целиком (0)",
   "Close design view (Esc)": "Закрыть дизайн (Esc)",
-  "Close details (Esc)": "Закрыть подробности (Esc)"
+  "Close details (Esc)": "Закрыть подробности (Esc)",
+  "Table": "Таблица",
+  "Show features as": "Показать функции как",
+  "Color by": "Цвет по",
+  "Names": "Названия",
+  "Test runs": "Проверки",
+  "Now": "Сейчас",
+  "ready to build": "готово к разработке",
+  "Waiting for a call": "Ждёт решения",
+  "Needs a phase or a priority": "Нужны этап или приоритет",
+  "Left out": "Исключено",
+  "Works everywhere": "Работает везде",
+  "Checked on some platforms": "Проверено не на всех платформах",
+  "Differs somewhere": "Где-то отличается",
+  "Does not work somewhere": "Где-то не работает",
+  "Not checked yet": "Ещё не проверено",
+  "Not set": "Не задан",
+  "Not phased": "Без этапа",
+  "No phase yet": "Этап ещё не назначен",
+  "Show them in the table": "Показать их в таблице",
+  "Show in the table": "Показать в таблице",
+  "Clear": "Сбросить",
+  "Checked in the build, not on the design": "Проверяется в сборке, а не в дизайне",
+  "Planned, designed and decided; not yet working on every platform": "Запланировано, нарисовано и решено; работает ещё не на всех платформах",
+  "Decided and designed; not placed in a phase, or no priority yet": "Решено и нарисовано; нет этапа или приоритета",
+  "An open question, a way to choose or a suggestion to triage": "Открытый вопрос, выбор варианта или предложение на решение",
+  "Nothing drawn for it yet": "Для неё пока ничего не нарисовано",
+  "Won't do, or no longer in the checklist": "Не будем делать, или больше нет в чек-листе",
+  "What the colors mean. Press one to light up those features.": "Что значат цвета. Нажмите, чтобы подсветить эти функции.",
+  "Each square is one feature. Point at it to read it, click it to open it. Click an area or a phase to list it in the table.": "Каждый квадрат — одна функция. Наведите, чтобы прочитать, нажмите, чтобы открыть. Нажмите на раздел или этап, чтобы увидеть его в таблице.",
+  "Point at a feature to read about it, click it to open it. Click an area or a phase to list it in the table.": "Наведите на функцию, чтобы прочитать о ней, нажмите, чтобы открыть. Нажмите на раздел или этап, чтобы увидеть его в таблице.",
+  "Graph": "Граф",
+  "Approved": "Одобрено",
+  "Ready for approval": "Ждёт одобрения",
+  "Needs a decision": "Нужно решение",
+  "Needs more work": "Нужна доработка",
+  "Experimental": "Эксперимент",
+  "You approved it: designed, decided and ready to hand over": "Вы одобрили: нарисовано, решено и готово к передаче",
+  "Designed and decided, with nothing open: waiting for your approval": "Нарисовано и решено, ничего не открыто: ждёт вашего одобрения",
+  "An open question, a way to choose, a conflict or a suggestion waits for a call": "Открытый вопрос, выбор варианта, противоречие или предложение ждут решения",
+  "Not designed yet: only described": "Ещё не нарисовано: только описано",
+  "Not in the plan yet: no phase, or marked experimental": "Ещё не в плане: нет этапа или отмечено как эксперимент",
+  "Connections": "Связи",
+  "Shared decisions": "Общие решения",
+  "Same screen": "Один экран",
+  "Your links": "Ваши связи",
+  "Consecutive steps of a user flow": "Соседние шаги сценария",
+  "Features one open question, conflict or suggestion touches": "Функции, которых касается один вопрос, противоречие или предложение",
+  "Features bound on the same board": "Функции, привязанные к одному макету",
+  "Links you drew: one needs the other, or they are related": "Связи, которые вы провели: одна нужна другой или они связаны",
+  "Lists": "Списки",
+  "Queue": "Очередь",
+  "Your queue": "Ваша очередь",
+  "Condition": "Состояние",
+  "Order": "Порядок",
+  "Waiting on": "Ждёт",
+  "Connected": "Связано",
+  "Details": "Подробнее",
+  "Show on the design": "Показать в дизайне",
+  "Link to…": "Связать с…",
+  "Approve": "Одобрить",
+  "Make it first": "Сделать первой",
+  "Add to the end": "В конец",
+  "Move to the top (t)": "Наверх (t)",
+  "Up (Alt ↑)": "Выше (Alt ↑)",
+  "Down (Alt ↓)": "Ниже (Alt ↓)",
+  "Take it out of your queue": "Убрать из очереди",
+  "From the map": "По карте",
+  "Mark as…": "Отметить как…",
+  "Priority…": "Приоритет…",
+  "Phase…": "Этап…",
+  "To the top": "Наверх",
+  "Lists…": "Списки…",
+  "New list": "Новый список",
+  "Link": "Связать",
+  "Clear the selection (Esc)": "Снять выделение (Esc)",
+  "Clear (Esc)": "Снять (Esc)",
+  "Find a list": "Найти список",
+  "Name of the new list": "Название нового списка",
+  "Save": "Сохранить",
+  "Your lists": "Ваши списки",
+  "Built from the map": "Собраны по карте",
+  "With your notes": "С вашими заметками",
+  "Select these features (Shift adds them to the selection)": "Выделить эти функции (с Shift — добавить к выделению)",
+  "Add the selected": "Добавить выделенные",
+  "Delete the list": "Удалить список",
+  "Press again to delete": "Нажмите ещё раз, чтобы удалить",
+  "Filter features": "Фильтр функций",
+  "Features that do not match stay on the graph, dimmed.": "Неподходящие функции остаются на графе, приглушёнными.",
+  "User flows to show": "Какие сценарии показывать",
+  "None": "Ни одного",
+  "Choose the user flows to show": "Выбрать сценарии для показа",
+  "Choose the flows": "Выбрать сценарии",
+  "As the map works it out": "Как определяет карта",
+  "Link two features": "Связать две функции",
+  "They are related": "Они связаны",
+  "Select a feature first": "Сначала выберите функцию",
+  "It needs…": "Ей нужна…",
+  "Related to…": "Связана с…",
+  "Find the other feature": "Найти другую функцию",
+  "Kind of link": "Вид связи",
+  "The exact order to work through. Drag to reorder; t puts the selection first.": "Точный порядок работы. Перетаскивайте, чтобы переставить; t ставит выделенное первым.",
+  "Nothing here yet. Select features and press t to put them first, or use Make it first on a feature's card.": "Пока пусто. Выделите функции и нажмите t, чтобы поставить их первыми, или нажмите «Сделать первой» в карточке функции.",
+  "Up": "Выше",
+  "Down": "Ниже",
+  "Take it out": "Убрать",
+  "Open this page in Claude to record this.": "Откройте страницу в Claude, чтобы это записать.",
+  "Recording this needs edit access to this page.": "Чтобы это записать, нужен доступ на редактирование.",
+  "Select a feature first: click it, or Shift-click several.": "Сначала выберите функцию: нажмите на неё или на несколько с Shift.",
+  "Conditions. Press one to select those features.": "Состояния. Нажмите, чтобы выделить эти функции.",
+  "Features by area, with their connections": "Функции по разделам и их связи",
+  "Click a feature to read it, Enter for its details. Shift-click or drag to select several; click an area to select it. ? lists every key.": "Нажмите на функцию, чтобы прочитать о ней, Enter — подробности. С Shift или рамкой — выделить несколько; нажмите на раздел, чтобы выделить его. ? — все клавиши.",
+  "Click to read it · Enter for details": "Нажмите, чтобы прочитать · Enter — подробности",
+  "Bound on the same board": "Привязаны к одному макету",
+  "Your link": "Ваша связь",
+  "Decided question": "Решённый вопрос",
+  "Resolved conflict": "Решённое противоречие",
+  "Remove this link": "Убрать связь",
+  "Selected on the graph": "Выделено на графе",
+  "On the graph": "На графе",
+  "Read a feature, then its details": "Прочитать функцию, затем подробности",
+  "Select more": "Выделить ещё",
+  "Select every feature lit": "Выделить все подсвеченные",
+  "Move to the top of your queue": "Наверх очереди",
+  "Up or down in your queue": "Выше или ниже в очереди",
+  "Must, Should, Could, Won't, none": "Обязательно, Желательно, Можно, Не будем, без приоритета",
+  "Lists; a new list from the selection": "Списки; новый список из выделенного",
+  "Queue; filters": "Очередь; фильтры",
+  "Layers: flows, decisions, same screen, your links": "Слои: сценарии, решения, один экран, ваши связи",
+  "Point at a feature to see its own": "Наведите на функцию, чтобы увидеть её связи",
+  "condition from the map again": "состояние снова по карте",
+  "no priority": "без приоритета",
+  "Select its features": "Выделить его функции",
+  "Force": "Силы",
+  "Hierarchy": "Иерархия",
+  "Expand all": "Раскрыть все",
+  "Collapse all": "Свернуть все",
+  "Re-arrange": "Перестроить",
+  "Lay everything out again": "Расположить всё заново",
+  "Relationships": "Связи",
+  "Flow": "Сценарий",
+  "Decision": "Решение",
+  "Needs": "Зависит",
+  "Related": "Связано",
+  "Touched by the same open question, conflict or suggestion": "Их касается один вопрос, противоречие или предложение",
+  "Your link: one needs the other": "Ваша связь: одна зависит от другой",
+  "Your link: related": "Ваша связь: связаны",
+  "Redo": "Повторить",
+  "Nothing to undo": "Нечего отменять",
+  "Nothing to redo": "Нечего повторять",
+  "Needs decision": "Нужно решение",
+  "Needs refinement": "Нужна доработка",
+  "Implementation-ready: designed, decided and in a phase": "Готово к реализации: нарисовано, решено и в этапе",
+  "An open question, a conflict, a way to choose or a suggestion waits for a call": "Открытый вопрос, противоречие, выбор варианта или предложение ждут решения",
+  "Not designed yet, or its design changed under it": "Ещё не нарисовано, или её дизайн изменился",
+  "Not in a phase yet, or marked experimental": "Ещё не в этапе, или отмечено как эксперимент",
+  "+ New": "+ Новый",
+  "Smart lists": "Умные списки",
+  "Click to order it and light it up; Shift-click to select its features": "Нажмите, чтобы упорядочить и подсветить; с Shift — выделить его функции",
+  "Stop focusing this list": "Перестать работать с этим списком",
+  "Stop focusing it": "Перестать",
+  "Empty. Select features and press l to add them.": "Пусто. Выделите функции и нажмите l, чтобы добавить.",
+  "Nothing in it right now.": "Сейчас в нём ничего нет.",
+  "Status…": "Статус…",
+  "Add to list…": "В список…",
+  "Position…": "Позиция…",
+  "Comment": "Комментарий",
+  "Status of": "Статус для",
+  "Priority of": "Приоритет для",
+  "Add to a list": "Добавить в список",
+  "Create": "Создать",
+  "Move to position in": "Переместить на позицию в",
+  "Move": "Переместить",
+  "Note on": "Заметка к",
+  "Comment on": "Комментарий к",
+  "Added to each feature's note": "Добавится к заметке каждой функции",
+  "Added as a comment on each feature": "Добавится комментарием к каждой функции",
+  "Kind of comment": "Вид комментария",
+  "Select exactly two features, then press x.": "Выделите ровно две функции и нажмите x.",
+  "Features that do not match stay on the graph, dimmed. Layers are not filters.": "Неподходящие функции остаются на графе, приглушёнными. Слои связей — не фильтры.",
+  "Workspace status": "Статус в рабочем месте",
+  "In a list": "В списке",
+  "Position": "Позиция",
+  "Not in it": "Не в нём",
+  "Click to open · Shift-click to select its features": "Нажмите, чтобы раскрыть · с Shift — выделить функции",
+  "Double-click to close · Shift-click to select its features": "Двойной щелчок — свернуть · с Shift — выделить функции",
+  "Click to see each one": "Нажмите, чтобы увидеть каждую",
+  "Select them": "Выделить их",
+  "Open in Decisions": "Открыть в Решениях",
+  "Loading the graph…": "Загрузка графа…",
+  "Try again": "Повторить",
+  "Zoom out (-)": "Уменьшить (-)",
+  "Zoom in (+)": "Увеличить (+)",
+  "Fit (0)": "Целиком (0)",
+  "Layout": "Раскладка",
+  "Relationship layers": "Слои связей",
+  "Select features first, then name the list.": "Сначала выделите функции, затем назовите список.",
+  "Selected in the workspace": "Выделено в рабочем месте",
+  "Status from the map": "Статус по карте",
+  "Remove a link": "Убрать связь",
+  "Areas": "Разделы",
+  "All lines": "Все линии",
+  "Between areas": "Между разделами",
+  "Zoom level": "Масштаб",
+  "filled once you approve": "заполнится, когда вы одобрите",
+  "a quality": "качество",
+  "Click to zoom in · Shift-click to select its features": "Нажмите, чтобы приблизить · с Shift — выделить функции",
+  "Enter to zoom in": "Enter — приблизить",
+  "Click for details": "Нажмите для подробностей",
+  "Draw every relationship faintly, not only those of the feature in focus": "Показывать все связи бледно, а не только связи функции в фокусе",
+  "Zoomed out: one line per pair of areas, saying what connects them": "При отдалении: одна линия на пару разделов, с подписью, что их связывает",
+  "Bound on the same board: those features are outlined, without lines": "Привязаны к одному макету: эти функции обводятся, без линий",
+  "needs": "зависит",
+  "related": "связана",
+  "Key": "Условные обозначения",
+  "zoomed out": "при отдалении",
+  "zoomed in": "при приближении",
+  "Features in the area": "Функций в разделе",
+  "Its territory": "Его область",
+  "click it to zoom in": "нажмите, чтобы приблизить",
+  "Show every status again": "Снова показать все статусы",
+  "Show every feature again": "Снова показать все функции",
+  "Show only these": "Показать только эти",
+  "the green arc: how many are approved": "зелёная дуга: сколько одобрено",
+  "To decide": "Решить",
+  "To refine": "Доработать",
+  "a number: its open calls": "число: открытые вопросы",
+  "More links": "Больше связей",
+  "A quality": "Качество",
+  "List place": "Место в списке",
+  "Since last visit": "С прошлого визита"
  },
  "phrases": {
   "Moved by you from ": "Перенесено вами из ",
@@ -271,9 +501,192 @@
   "Show the ": "Показать ",
   "Comparing ": "Сравнение ",
   "Remove filter ": "Убрать фильтр ",
-  "Element names here were written by Claude when binding; the boards are the designers'.": "Названия элементов написал Claude при привязке; макеты — дизайнеров."
+  "Element names here were written by Claude when binding; the boards are the designers'.": "Названия элементов написал Claude при привязке; макеты — дизайнеров.",
+  "Waiting on: ": "Ждёт: ",
+  "Picked on the overview: ": "Выбрано в обзоре: ",
+  " in your queue": " в вашей очереди",
+  " (set by you)": " (задано вами)",
+  "Condition of ": "Состояние: ",
+  " · with ": " · с ",
+  "Needs ": "Нужна ",
+  "Needed by ": "Нужна для ",
+  "Related to ": "Связана с ",
+  "Suggestion · ": "Предложение · ",
+  "Up: ": "Выше: ",
+  "Down: ": "Ниже: ",
+  "Take out of your queue: ": "Убрать из очереди: ",
+  "Undone: ": "Отменено: ",
+  "Redone: ": "Повторено: ",
+  "The graph could not load here. ": "Граф здесь не загрузился. ",
+  "Remove from “": "Убрать из «",
+  "Order of “": "Порядок «",
+  "Size: connections · ": "Размер: связи · "
  },
  "patterns": [
+  [
+   "^(\\d+) to decide$",
+   "решить: $1"
+  ],
+  [
+   "^(\\d+) to refine$",
+   "доработать: $1"
+  ],
+  [
+   "^(\\d+) match$",
+   "подходит: $1"
+  ],
+  [
+   "^(\\d+) flow steps?$",
+   "$1 {plural $1|шаг сценария|шага сценариев|шагов сценариев}"
+  ],
+  [
+   "^(\\d+) decisions?$",
+   "$1 {plural $1|решение|решения|решений}"
+  ],
+  [
+   "^(\\d+) needs?$",
+   "$1 {plural $1|зависимость|зависимости|зависимостей}"
+  ],
+  [
+   "^(\\d+) links?$",
+   "$1 {plural $1|связь|связи|связей}"
+  ],
+  [
+   "^(\\d+) of (\\d+) approved$",
+   "одобрено $1 из $2"
+  ],
+  [
+   "^#(\\d+) of (\\d+)$",
+   "№$1 из $2"
+  ],
+  [
+   "^(\\d+) connections?$",
+   "$1 {plural $1|связь|связи|связей}"
+  ],
+  [
+   "^and (\\d+) more in the details$",
+   "и ещё $1 в подробностях"
+  ],
+  [
+   "^New list from the (\\d+) selected features?$",
+   "Новый список из $1 {plural $1|выделенной функции|выделенных функций|выделенных функций}"
+  ],
+  [
+   "^(\\d+) in this list now\\. Pick a list on the left to order another one\\.$",
+   "Сейчас в списке: $1. Выберите слева другой список, чтобы упорядочить его."
+  ],
+  [
+   "^Only features already in “(.+)” can be ordered there\\.$",
+   "Упорядочить в «$1» можно только функции, которые уже в нём."
+  ],
+  [
+   "\\bof (\\d+) designed and decided\\b",
+   "из $1 нарисованы и решены"
+  ],
+  [
+   "^(\\d+) of (\\d+) designed and decided$",
+   "$1 из $2 нарисованы и решены"
+  ],
+  [
+   "^(\\d+) selected$",
+   "Выделено: $1"
+  ],
+  [
+   "^#(\\d+) in your queue$",
+   "№$1 в вашей очереди"
+  ],
+  [
+   "^“(.+)” is first in your queue$",
+   "«$1» — первая в очереди"
+  ],
+  [
+   "^(\\d+) features? lead your queue$",
+   "$1 {plural $1|функция теперь первая|функции теперь первые|функций теперь первые} в очереди"
+  ],
+  [
+   "^List “(.+)” saved: (\\d+) features?$",
+   "Список «$1» сохранён: $2 {plural $2|функция|функции|функций}"
+  ],
+  [
+   "^(\\d+) features? added to “(.+)”$",
+   "$1 {plural $1|функция добавлена|функции добавлены|функций добавлены} в «$2»"
+  ],
+  [
+   "^Selected (\\d+) features?: ",
+   "Выделено $1: "
+  ],
+  [
+   "^Name a list of the (\\d+) selected features?$",
+   "Название списка из $1 {plural $1|выделенной функции|выделенных функций|выделенных функций}"
+  ],
+  [
+   "^Mark (\\d+) features? as$",
+   "Отметить $1 {plural $1|функцию|функции|функций} как"
+  ],
+  [
+   "^Priority of (\\d+) features?$",
+   "Приоритет для $1 {plural $1|функции|функций|функций}"
+  ],
+  [
+   "^Move (\\d+) features? to$",
+   "Перенести $1 {plural $1|функцию|функции|функций} в"
+  ],
+  [
+   "^Link “(.+)” to…$",
+   "Связать «$1» с…"
+  ],
+  [
+   "\\b(\\d+) connections? in user flows\\b",
+   "$1 {plural $1|связь|связи|связей} в сценариях"
+  ],
+  [
+   "\\b(\\d+) connections? through shared decisions\\b",
+   "$1 {plural $1|связь|связи|связей} через общие решения"
+  ],
+  [
+   "\\b(\\d+) connections? on the same screen\\b",
+   "$1 {plural $1|связь|связи|связей} на одном экране"
+  ],
+  [
+   "\\b(\\d+) connections? your links\\b",
+   "$1 {plural $1|ваша связь|ваши связи|ваших связей}"
+  ],
+  [
+   "^(\\d+) features? bound on this board$",
+   "$1 {plural $1|функция привязана|функции привязаны|функций привязаны} к этому макету"
+  ],
+  [
+   "^Steps? ([\\d, ]+) of (\\d+)$",
+   "Шаг $1 из $2"
+  ],
+  [
+   "^Step (\\d+) → (\\d+)$",
+   "Шаг $1 → $2"
+  ],
+  [
+   "\\band (\\d+) more\\b",
+   "и ещё $1"
+  ],
+  [
+   "^Add the (\\d+) selected features? to ",
+   "Добавить $1 выделенных в "
+  ],
+  [
+   "^(\\d+) features? → ",
+   "$1 {plural $1|функция|функции|функций} → "
+  ],
+  [
+   "^(\\d+) features? in (\\d+) areas?, across (\\d+) phases?$",
+   "$1 {plural $1|функция|функции|функций} в $2 {plural $2|разделе|разделах|разделах}, на $3 {plural $3|этапе|этапах|этапах}"
+  ],
+  [
+   "\\b(\\d+) calls? waiting\\b",
+   "$1 {plural $1|решение ждёт|решения ждут|решений ждут}"
+  ],
+  [
+   "^(\\d+) of (\\d+) match$",
+   "$1 из $2 подходят"
+  ],
   [
    "^(\\d+) of (\\d+) features$",
    "$1 из $2 {plural $2|функции|функций|функций}"
@@ -341,6 +754,10 @@
   [
    "\\b(\\d+) open questions?\\b",
    "$1 {plural $1|открытый вопрос|открытых вопроса|открытых вопросов}"
+  ],
+  [
+   "^filled: by you \\((\\d+)\\)$",
+   "заполнены: вами ($1)"
   ]
  ]
 }

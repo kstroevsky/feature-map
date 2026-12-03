@@ -997,11 +997,83 @@
   }
 
   /** Host hooks: phaseName(key) → text for the header; variantOf(id) → { chosen, rejected } as the host records it. */
+  // ---------- a still preview ----------
+  // How a feature looks, without opening the viewer: the board with most of its elements (the chosen way, else the
+  // first not rejected), zoomed to them and outlined. Nothing in it can be pressed. Returns { destroy } or null.
+  function preview(id, host, o) {
+    if (!DATA || !count(id) || !host) return null;
+    o = o || {};
+    var recs = recsFor(id, defaultVariant(id)), by = {};
+    recs.forEach(function (r) { var k = r.canvas + "\n" + r.board; (by[k] = by[k] || []).push(r); });
+    var keys = Object.keys(by).sort(function (a, b) {
+      var x = by[a][0], y = by[b][0];
+      return by[b].length - by[a].length || boardRank(x.canvas, x.board) - boardRank(y.canvas, y.board);
+    });
+    var mine = by[keys[0]], cid = mine[0].canvas, file = mine[0].board, b = boardDef(cid, file), c = canvasDef(cid);
+    if (!b || !c) return null;
+    var dead = false, H = o.height || 220;
+    var stage = h("div", { class: "fb-prev-stage" });
+    var ifr = h("iframe", { title: "", scrolling: "no", tabindex: "-1", "aria-hidden": "true" });
+    ifr.style.width = b.w + "px"; ifr.style.height = b.h + "px";
+    var svg = s("svg", { class: "fb-prev-ov", width: b.w, height: b.h, viewBox: "0 0 " + b.w + " " + b.h, "aria-hidden": "true" });
+    stage.appendChild(ifr); stage.appendChild(svg);
+    var frame = h("div", { class: "fb-prev-frame" }, [stage, h("div", { class: "fb-prev-wait" }, ["Loading the design…"])]);
+    frame.style.height = H + "px";
+    var box = h("figure", { class: "fb-prev", role: "img", "aria-label": "How it looks on " + b.title }, [frame,
+      h("figcaption", { class: "fb-prev-cap" }, [b.title + (keys.length > 1 ? " · and " + (keys.length - 1) + " more" : "")])]);
+    host.appendChild(box);
+    function place(x1, y1, x2, y2) {
+      var W = frame.clientWidth || 320, m = Math.max(40, Math.max(x2 - x1, y2 - y1) * 0.35);
+      x1 = Math.max(0, x1 - m); y1 = Math.max(0, y1 - m); x2 = Math.min(b.w, x2 + m); y2 = Math.min(b.h, y2 + m);
+      var sc = Math.min(W / (x2 - x1), H / (y2 - y1), 1);
+      var cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+      var tx = Math.min(0, Math.max(W - b.w * sc, W / 2 - cx * sc)), ty = Math.min(0, Math.max(H - b.h * sc, H / 2 - cy * sc));
+      stage.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + sc + ")";
+      svg.setAttribute("stroke-width", String(Math.max(2, 2.5 / sc)));
+    }
+    function show(doc) {
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      var want = {}; mine.forEach(function (r) { want[r.order] = 1; });
+      var els = doc.querySelectorAll("[data-fb-key]"), x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+      for (var i = 0; i < els.length; i++) {
+        if (!want[els[i].getAttribute("data-fb-key")]) continue;
+        var q = els[i].getBoundingClientRect();
+        if (q.width < 1 || q.height < 1 || q.right < 0 || q.bottom < 0 || q.left > b.w || q.top > b.h) continue;
+        svg.appendChild(s("rect", { class: "fb-prev-box", x: q.left - 4, y: q.top - 4, width: q.width + 8, height: q.height + 8, rx: 6 }));
+        x1 = Math.min(x1, q.left); y1 = Math.min(y1, q.top); x2 = Math.max(x2, q.right); y2 = Math.max(y2, q.bottom);
+      }
+      if (!isFinite(x1)) { x1 = 0; y1 = 0; x2 = b.w; y2 = b.h; }
+      place(x1, y1, x2, y2);
+      box.classList.add("is-ready");
+    }
+    var t0 = Date.now(), viewed = false;
+    function poll() {
+      if (dead) return;
+      var doc = null; try { doc = ifr.contentDocument; } catch (err) { doc = null; }
+      var view = mine[0].view, vd = view && (b.views || []).filter(function (x) { return x.id === view; })[0];
+      if (doc && vd && !viewed) {
+        var t = null; try { t = vd.click ? doc.querySelector(vd.click) : null; } catch (err) { t = null; }
+        if (t) { viewed = true; t.dispatchEvent(new ifr.contentWindow.MouseEvent("click", { bubbles: true, cancelable: true, view: ifr.contentWindow })); }
+      }
+      if (doc && visibleBound(doc)) { setTimeout(function () { if (!dead) show(doc); }, 250); return; }
+      if (Date.now() - t0 > 9000) { box.classList.add("is-failed"); frame.lastChild.textContent = "The design did not load here; open it on the design."; return; }
+      setTimeout(poll, 150);
+    }
+    ifr.addEventListener("load", poll);
+    (c.clearStorage || []).forEach(function (k) { try { window.localStorage.removeItem(k); } catch (err) { /* storage blocked */ } });
+    Promise.all([getCanvas(cid), c.kind === "html" ? Promise.resolve("") : getRuntime()]).then(function (res) {
+      var entry = res[0].boards.filter(function (x) { return x.file === file; })[0];
+      if (!entry || dead) return;
+      ifr.srcdoc = withRuntime(entry.html, res[1], c.runtimeRef);
+    }).catch(function () { box.classList.add("is-failed"); frame.lastChild.textContent = "The design did not load here."; });
+    return { board: b.title, destroy: function () { dead = true; ifr.srcdoc = ""; if (box.parentNode) box.parentNode.removeChild(box); } };
+  }
   function configure(o) { OPTS = Object.assign({}, OPTS, o || {}); }
 
   window.FeatureBind = { init: init, open: open, register: register, configure: configure, variants: function (id) { return variantsOf(id); }, close: function () { closeView(); }, isOpen: function () { return !!cur; },
     /** A board's HTML with the design runtime inlined, as the viewer renders it (used by the render check too). */
     withRuntime: withRuntime,
     /** What the viewer shows now, for tests and tools to wait on instead of waiting for time. */
+    preview: preview,
     state: function () { return cur ? { id: cur.fid, playing: !!cur.playing, step: cur.stepIdx, steps: cur.steps.length, board: cur.active ? cur.active.file : null, ready: !!(cur.active && cur.active.doc), scale: cur.active ? cur.active.scale : null, zoomed: !!cur.zoomed, compare: !!cur.cmp } : null; }, sequence: sequence, count: count, steps: steps, boardsFor: boardsFor, slug: slug };
 })();
