@@ -46,7 +46,7 @@ type World = {
 function world(on: any, init: Partial<World> = {}): World {
   const files: Record<string, string> = {
     [`${ROOT}/.feature-map.json`]: JSON.stringify({ config: 'feature-map/feature-bind.config.json', map: MAP, every: 5, commit: !!init.commit }),
-    [`${ROOT}/feature-map/feature-bind.config.json`]: JSON.stringify(init.importCfg ? { ...CFG, import: { checklist: '../list.md', runs: '../runs' } } : CFG),
+    [`${ROOT}/feature-map/feature-bind.config.json`]: JSON.stringify(init.importCfg ? { ...CFG, import: { checklist: '../list.md', runs: '../runs', issues: true } } : CFG),
     [`${ROOT}/tools/feature-bind/bind.mjs`]: 'export const VERSION = "9.9.9";'
   }
   const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', commit: false, gitStatus: '', gitLog: '', heal: 'no fix met the rule', importCfg: false, importOut: 'nothing changed', runtimeChanged: false, renderOk: true, ...init }
@@ -63,6 +63,7 @@ function world(on: any, init: Partial<World> = {}): World {
     const cmd = argv[2]
     const ok = (stdout: string, exitCode = 0) => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     if (argv[0] === 'git') return ok(argv[1] === 'status' ? w.gitStatus : argv[1] === 'log' ? w.gitLog : '')
+    if (argv[0] === 'gh') return ok('[{"number":12,"title":"APP-01: cut off","state":"OPEN","url":"https://github.com/o/r/issues/12","labels":[]}]')
     if (cmd === 'heal' && argv.includes('--auto')) return ok(w.heal)
     if (cmd === 'import') return ok(w.importOut)
     if (cmd === 'doctor') return ok('the structure and every reference check out')
@@ -401,4 +402,15 @@ test("a change to the design's runtime is checked by rendering every board; only
   await clock.advance(5)
   expect(w.prompts.length).toBe(1)
   expect(w.prompts[0]).toContain('no longer render')
+})
+
+test('a project that asks for issues gets them from gh and imported with the rest', async ($, on) => {
+  const clock = mock.clock(on)
+  const w = world(on, { importCfg: true })
+  await start($)
+  await clock.advance(20_000)
+  expect(w.procs.some(p => p[0] === 'gh' && p[1] === 'issue')).toBe(true)
+  const imp = ran(w, 'import')[0]!
+  expect(imp).toContain('--issues')
+  expect(w.files[`${ROOT}/feature-map/.pull/issues.json`]).toContain('APP-01')
 })

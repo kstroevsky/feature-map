@@ -67,6 +67,8 @@ function fixture() {
   fs.writeFileSync(projFile, JSON.stringify({ ...proj, platforms: [{ k: "ios", t: "iOS" }, { k: "android", t: "Android" }], readyText: "verified everywhere" }));
   fs.mkdirSync(path.join(path.dirname(cfgFile), "log"), { recursive: true });
   fs.writeFileSync(path.join(path.dirname(cfgFile), "log", "checks.json"), JSON.stringify({ runs: [], status: { export: { ios: { v: "works", build: "142", date: "2026-12-03" } }, breadcrumbs: { ios: { v: "fails", build: "142", note: "Back goes to Library" } } } }));
+  fs.writeFileSync(path.join(path.dirname(cfgFile), "log", "issues.json"), JSON.stringify({ byFeature: { export: [{ number: 12, title: "Export button misaligned", state: "open", url: "https://github.com/o/r/issues/12" }] } }));
+  fs.writeFileSync(path.join(path.dirname(cfgFile), "log", "parity.json"), JSON.stringify({ byFeature: { breadcrumbs: { state: "different", note: "PR-24: crumbs become tabs", ref: "Library / Session crumbs" } } }));
   B.build(load());   // the change log's baseline
   fs.writeFileSync(path.join(root, "design", "Board.html"), BOARD.replace('<button id="go"', '<button id="go" class="primary"'));
   const r = B.build(load());
@@ -251,4 +253,13 @@ uiTest("each feature shows what the test runs found on each platform, and readin
   assert.match(await page.eval("document.getElementById('kpis').innerText"), /not working everywhere yet/);
   await page.eval(`document.querySelector('tr.fr[data-id="breadcrumbs"] .fname').click()`);
   assert.match(await until(() => page.eval("(document.querySelector('.plat-list') || {}).innerText || ''")), /does not work · build 142/);
+});
+
+uiTest("open issues and parity with the original show on the feature", async () => {
+  await open();
+  assert.match(await page.eval(`document.querySelector('tr.fr[data-id="export"] .flags').innerText`), /1/);
+  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
+  assert.equal(await until(() => page.eval(`(a => a && a.href)(document.querySelector('.plat-list a[href^="https://github.com"]'))`)), "https://github.com/o/r/issues/12");
+  await page.eval(`document.querySelector('tr.fr[data-id="breadcrumbs"] .fname').click()`);
+  assert.match(await until(() => page.eval("[...document.querySelectorAll('.note-box')].map(n => n.innerText).find(t => /original/.test(t)) || ''")), /Intentionally different from the original\. PR-24: crumbs become tabs The original: Library \/ Session crumbs/);
 });

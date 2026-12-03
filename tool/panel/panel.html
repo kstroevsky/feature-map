@@ -902,6 +902,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var READY_TEXT = PROJECT.readyText || "ready to build";
   var CHECK_T = { works: { t: "works", m: "✓" }, differs: { t: "differs", m: "≈" }, fails: { t: "does not work", m: "✗" } };
   function checkOf(id, k) { return (CHECKS[id] || {})[k] || null; }
+  // Issues matched to features (log/issues.json) and parity with an original (log/parity.json), when a project has them.
+  var ISSUES = (hasFB && FBD.issues) || {}, PARITY = (hasFB && FBD.parity) || {};
+  function openIssues(id) { return (ISSUES[id] || []).filter(function (x) { return x.state === "open"; }); }
   function fullyChecked(r) { return PLATS.every(function (p) { var c = checkOf(r.id, p.k); return c && c.v === "works"; }); }
   function failsSomewhere(r) { return PLATS.some(function (p) { var c = checkOf(r.id, p.k); return c && c.v !== "works"; }); }
   function checkLine(p, c) { return p.t + ": " + (c ? CHECK_T[c.v].t + (c.build ? " · build " + c.build : "") + (c.date ? " · " + c.date : "") + (c.note ? " · " + c.note : "") : "not checked yet"); }
@@ -910,7 +913,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function tierTop(t) { return !!t && !!TIERS.length && t === TIERS[0]; }
   var DESIGN = [{ k: "walk", t: "Walkthrough" }, { k: "outlined", t: "Outlined only" }, { k: "unbound", t: "Not on the design" }, { k: "quality", t: "A quality, not a screen" }];
   var FLAGS = [
-    { k: "new", t: "New since your last visit" }, { k: "draft", t: "Drafted by Claude, not confirmed" }, { k: "fails", t: "Does not work on a platform" }, { k: "retired", t: "No longer in the checklist" }, { k: "inferred", t: "Inferred phase" }, { k: "gap", t: WORDS.gap }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }, { k: "variants", t: "Drawn more than one way" }
+    { k: "new", t: "New since your last visit" }, { k: "draft", t: "Drafted by Claude, not confirmed" }, { k: "fails", t: "Does not work on a platform" }, { k: "issues", t: "Has open issues" }, { k: "different", t: "Intentionally different from the original" }, { k: "retired", t: "No longer in the checklist" }, { k: "inferred", t: "Inferred phase" }, { k: "gap", t: WORDS.gap }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }, { k: "variants", t: "Drawn more than one way" }
   ];
   // Ready to build: placed in a phase, prioritised, designed, and nothing waiting for a call. Won't-do features are left out.
   var READY = [
@@ -1107,6 +1110,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (r.kind === "feature" && !pmF(r.id).confirmed) out.push("draft");
     if (PLATS.length && r.kind === "feature" && failsSomewhere(r)) out.push("fails");
     if (r.retired) out.push("retired");
+    if (openIssues(r.id).length) out.push("issues");
+    if (PARITY[r.id] && PARITY[r.id].state === "different") out.push("different");
     if (r.inf && !moved(r)) out.push("inferred");
     if (r.gap) out.push("gap");
     if (pmF(r.id).note) out.push("note");
@@ -1370,6 +1375,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (readyKeys(r)[0] === "ready") w.appendChild(el("span", { class: "flag ok", title: "Ready to build" }, [icon("i-check")]));
     var ps = r.kind === "feature" ? r.sugg.length : 0;
     if (ps) w.appendChild(el("span", { class: "flag" + (pendingSugg(r) ? " hot" : ""), title: plural(ps, "suggestion") + (pendingSugg(r) ? ", " + pendingSugg(r) + " waiting for your call" : "") }, [icon("i-bulb"), String(ps)]));
+    var oi = r.kind === "feature" ? openIssues(r.id).length : 0;
+    if (oi) w.appendChild(el("span", { class: "flag hot", title: plural(oi, "open issue"), "aria-label": plural(oi, "open issue") }, [icon("i-link"), String(oi)]));
     var oc = openCount(r);
     if (oc) w.appendChild(el("span", { class: "flag hot", title: plural(oc, "open question") }, [icon("i-help"), String(oc)]));
     if (pmF(r.id).note) w.appendChild(el("span", { class: "flag", title: "Your note: " + pmF(r.id).note }, [icon("i-note")]));
@@ -1682,6 +1689,22 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       return el("li", null, [el("span", { class: "plat " + (c ? c.v : "none"), text: p.t + " " + (c ? CHECK_T[c.v].m : "—") }), " " + checkLine(p, c).slice(p.t.length + 2) + (c && c.run ? " (" + c.run + ")" : "")]);
     }));
   }
+  function parityBlock(r) {
+    var p = PARITY[r.id];
+    if (!p) return null;
+    return el("div", { class: "note-box news-box" }, [icon("i-frame"), el("span", null, p.state === "different"
+      ? [el("b", { text: "Intentionally different from the original. " }), p.note || "", p.ref ? el("span", { class: "who", text: " The original: " + p.ref }) : null]
+      : [el("b", { text: "As in the original: " }), p.ref || ""])]);
+  }
+  function issuesBlock(r) {
+    var list = ISSUES[r.id] || [];
+    if (!list.length) return null;
+    return el("ul", { class: "plat-list", "aria-label": "Issues" }, list.map(function (x) {
+      var t = "#" + x.number + " " + x.title;
+      return el("li", null, [el("span", { class: "plat " + (x.state === "open" ? "fails" : "works"), text: x.state === "open" ? "open" : "closed" }), " ",
+        x.url ? el("a", { href: x.url, target: "_blank", rel: "noopener", text: t }) : t]);
+    }));
+  }
   function provenance(r) {
     var rec = pmF(r.id), from = "Status from " + (r.statusFrom || "the feature list") + ".";
     if (rec.confirmed) return el("p", { class: "who prov" }, [from + " Confirmed" + (rec.confirmedBy && PM.names[rec.confirmedBy] ? " by " + PM.names[rec.confirmedBy] : "") + (rec.confirmedAt ? " · " + fmtDate(rec.confirmedAt) : "") + ". ",
@@ -1767,7 +1790,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     drawer.appendChild(el("div", { class: "dr-head" }, [el("h2", { class: "dr-title", tabindex: "-1", text: r.name }), pills,
       r.kind === "feature" ? el("p", { class: "dr-desc", text: r.desc }) : null,
       r.kind === "feature" ? provenance(r) : null,
-      r.kind === "feature" ? checksBlock(r) : null]));
+      r.kind === "feature" ? checksBlock(r) : null,
+      r.kind === "feature" ? parityBlock(r) : null,
+      r.kind === "feature" ? issuesBlock(r) : null]));
 
     if (r.kind === "add") { renderAddDrawer(r); restoreFocus(f); return; }
 

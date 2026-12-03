@@ -877,11 +877,41 @@ export function checksPath(cfg) { return rel(cfg, cfg.checks || ((cfg.layout || 
  * The run's platform is found from its header ("Platform / device" in any language) by the platforms in project.js
  * (`{ k, t, match }`, match a regular expression); per platform, the latest run that checked a feature decides.
  */
-export function importRuns(cfg, dir, { write = false } = {}) {
+const CODE_RE = /\b([A-Z][A-Z0-9]*-\d+)\b/g;
+/**
+ * An automated test report (JUnit XML: <testcase name classname> with <failure>, <error> or <skipped>) as a run: every
+ * feature code in a test's name or class takes its result; a code with any failing test fails, else works. Skipped tests
+ * check nothing. The date is the report's timestamp.
+ */
+export function junitRun(xml, file, platform) {
+  const results = {}, notes = {};
+  const date = isoDate((/<testsuites?\b[^>]*\btimestamp="([^"]+)"/.exec(xml) || [])[1] || "");
+  const attr = (tag, k) => { const m = new RegExp("\\b" + k + '="([^"]*)"').exec(tag); return m ? m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">") : ""; };
+  const re = /<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g;
+  let m;
+  while ((m = re.exec(xml))) {
+    const head = m[1], body = m[3] || "", label = attr(head, "classname") + " " + attr(head, "name");
+    if (/<skipped\b/.test(body)) continue;
+    const failed = /<(failure|error)\b/.test(body);
+    for (const code of new Set([...label.matchAll(CODE_RE)].map((x) => x[1]))) {
+      const id = slug(code);
+      if (failed) { results[id] = "fails"; notes[id] = (notes[id] ? notes[id] + "; " : "") + attr(head, "name") + ": " + (attr(body, "message") || "failed").slice(0, 160); }
+      else if (results[id] !== "fails") results[id] = "works";
+    }
+  }
+  return { file, platform, device: "", build: "", date, tester: "tests", source: "tests", results, notes };
+}
+export function importRuns(cfg, dir, { write = false, tests = [] } = {}) {
   const plats = (loadProject(cfg) || {}).platforms || [];
-  if (!plats.length) throw new Error("name the platforms in project.js first: platforms: [{ k: \"ios\", t: \"iOS\", match: \"iphone|ipad|ios\" }, …]");
+  if (!plats.length) throw new Error("name the platforms in project.json first: platforms: [{ k: \"ios\", t: \"iOS\", match: \"iphone|ipad|ios\" }, …]");
   const runs = [];
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".md")).sort()) {
+  for (const t of tests) {
+    const f = rel(cfg, t.path);
+    if (!fs.existsSync(f)) continue;
+    if (!plats.some((p) => p.k === t.platform)) throw new Error(`${t.path}: platform "${t.platform}" is not one of the platforms in the settings`);
+    runs.push(junitRun(fs.readFileSync(f, "utf8"), path.basename(f), t.platform));
+  }
+  for (const f of (dir && fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith(".md")).sort() : [])) {
     const { items, header } = parseChecklist(fs.readFileSync(path.join(dir, f), "utf8"));
     if (!items.some((i) => i.ticked || i.note)) continue;
     const val = (re) => (Object.entries(header).find(([k]) => re.test(k)) || [])[1] || "";
@@ -899,6 +929,57 @@ export function importRuns(cfg, dir, { write = false } = {}) {
   const out = { runs: runs.map(({ results, notes, ...r }) => ({ ...r, checked: Object.values(results).filter((v) => v !== "unchecked").length })), status };
   if (write) { const f = checksPath(cfg); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, stableJson(out)); }
   return { ...out, unmapped: runs.filter((r) => !r.platform).map((r) => r.file) };
+}
+
+/** Where the issues matched to features, and the parity with an original, are kept. */
+export function issuesPath(cfg) { return rel(cfg, cfg.issues || ((cfg.layout || 1) >= 2 ? "log/issues.json" : "issues.json")); }
+export function parityPath(cfg) { return rel(cfg, cfg.parity || ((cfg.layout || 1) >= 2 ? "log/parity.json" : "parity.json")); }
+/**
+ * Issues (as `gh issue list --json number,title,labels,state,url` gives them) matched to features: by a code in the
+ * title or a label (APP-01), or by a label `feature:<id>`. Open ones first, then by number.
+ */
+export function importIssues(cfg, issues, { write = false } = {}) {
+  const ids = new Set(loadFeatures(cfg).map((f) => f.id)), byFeature = {};
+  let matched = 0;
+  for (const it of issues || []) {
+    const labels = (it.labels || []).map((l) => (typeof l === "string" ? l : l.name || ""));
+    const hit = new Set([...String(it.title || "").matchAll(CODE_RE), ...labels.join(" ").matchAll(CODE_RE)].map((m) => slug(m[1])).filter((id) => ids.has(id)));
+    for (const l of labels) { const m = /^feature:(.+)$/i.exec(l); if (m && ids.has(slug(m[1]))) hit.add(slug(m[1])); }
+    if (hit.size) matched++;
+    const url = /^https:\/\//.test(it.url || "") ? it.url : undefined;
+    for (const id of hit) (byFeature[id] ||= []).push({ number: it.number, title: it.title, state: String(it.state || "").toLowerCase(), url });
+  }
+  for (const id of Object.keys(byFeature)) byFeature[id].sort((a, b) => (a.state === "open" ? 0 : 1) - (b.state === "open" ? 0 : 1) || a.number - b.number);
+  const out = { byFeature };
+  if (write) { const f = issuesPath(cfg); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, stableJson(out)); }
+  return { ...out, total: (issues || []).length, matched };
+}
+/**
+ * Parity with an original, from a Markdown document of tables "| `CODE` | what the original does |": every such row is the
+ * original's behaviour for that feature (it matches unless said otherwise); rows under a heading about intentional
+ * changes or deltas mark the features they name (ranges like PR-09…PR-22 included) as intentionally different.
+ */
+export function importParity(cfg, file, { write = false } = {}) {
+  const ids = new Set(loadFeatures(cfg).map((f) => f.id)), byFeature = {};
+  let deltas = false, baseline = 0;
+  const expand = (text) => {
+    const out = new Set();
+    for (const m of text.matchAll(/\b([A-Z][A-Z0-9]*)-(\d+)\s*(?:…|\.\.\.|–|—)\s*\1-(\d+)\b/g)) for (let n = +m[2]; n <= +m[3]; n++) out.add(slug(`${m[1]}-${String(n).padStart(m[2].length, "0")}`));
+    for (const m of text.matchAll(CODE_RE)) out.add(slug(m[1]));
+    return out;
+  };
+  for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+    const h = /^#{1,4}\s+(.+)$/.exec(line);
+    if (h) { deltas = /intentional|delta|намерен|отлич|change/i.test(h[1]); continue; }
+    const row = /^\|\s*`([A-Z][A-Z0-9]*-\d+)`\s*\|\s*(.+?)\s*\|\s*$/.exec(line);
+    if (!row) continue;
+    const id = slug(row[1]), text = row[2].replace(/`/g, "");
+    if (!deltas) { if (ids.has(id)) { byFeature[id] = { ...(byFeature[id] || {}), state: (byFeature[id] || {}).state || "matches", ref: text }; baseline++; } continue; }
+    for (const x of new Set([id, ...expand(text)])) if (ids.has(x)) byFeature[x] = { ...(byFeature[x] || {}), state: "different", note: `${row[1]}: ${text}`.slice(0, 240) };
+  }
+  const out = { byFeature };
+  if (write) { const f = parityPath(cfg); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, stableJson(out)); }
+  return { ...out, baseline, different: Object.values(byFeature).filter((x) => x.state === "different").length };
 }
 
 // ---------- the project's files, in folders by who writes them ----------
@@ -1819,6 +1900,8 @@ export function build(cfg) {
     heal,
     news: news.entries,
     checks: fs.existsSync(checksPath(cfg)) ? JSON.parse(fs.readFileSync(checksPath(cfg), "utf8")) : null,
+    issues: fs.existsSync(issuesPath(cfg)) ? JSON.parse(fs.readFileSync(issuesPath(cfg), "utf8")).byFeature : null,
+    parity: fs.existsSync(parityPath(cfg)) ? JSON.parse(fs.readFileSync(parityPath(cfg), "utf8")).byFeature : null,
     sync: readSync(cfg)
   };
   const page = rel(cfg, cfg.page);
@@ -2005,9 +2088,12 @@ async function main() {
     return;
   }
   if (cmd === "import") {
-    // import <config> [checklist <file>] [runs <dir>]; with neither, the paths in the config's "import" (relative to it).
-    const what = pos[1] ? { [pos[1]]: pos[2] } : { checklist: cfg.import && cfg.import.checklist && rel(cfg, cfg.import.checklist), runs: cfg.import && cfg.import.runs && rel(cfg, cfg.import.runs) };
-    if (!what.checklist && !what.runs) throw new Error('usage: import <config> checklist <file.md> | runs <folder>, or set "import": { "checklist": …, "runs": … } in the config');
+    // import <config> [checklist <file> | runs <dir> | tests <report> --platform <k> | issues <gh.json> | parity <file>];
+    // with none, the sources named in the config's "import" (paths relative to the config).
+    const I = cfg.import || {};
+    const what = pos[1] ? { [pos[1]]: pos[2] } : { checklist: I.checklist && rel(cfg, I.checklist), runs: I.runs && rel(cfg, I.runs), tests: I.tests, parity: I.parity && rel(cfg, I.parity), issues: opts.issues || null };
+    if (pos[1] === "tests") { what.tests = [{ path: path.relative(cfg.__dir, path.resolve(pos[2])), platform: opts.platform }]; what.runs = I.runs && rel(cfg, I.runs); }
+    if (!what.checklist && !what.runs && !what.tests && !what.parity && !what.issues) throw new Error('usage: import <config> checklist <file.md> | runs <folder> | tests <junit.xml> --platform <k> | issues <gh.json> | parity <file.md>, or set "import" in the config');
     let changed = false;
     if (what.checklist) {
       const r = importChecklist(cfg, what.checklist, { write: !!opts.write });
@@ -2016,9 +2102,18 @@ async function main() {
       changed = changed || Object.values(c).some((x) => x.length);
       console.log(`checklist: ${r.count} items · ${c.added.length} added, ${c.updated.length} updated, ${c.retired.length} retired${opts.write ? "" : " (dry run: add --write)"}`);
     }
-    if (what.runs && fs.existsSync(what.runs)) {
+    const changedFile = (f, fn) => { const b = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : ""; const r = fn(); if (opts.write && fs.existsSync(f) && fs.readFileSync(f, "utf8") !== b) changed = true; return r; };
+    if (what.issues) {
+      const r = changedFile(issuesPath(cfg), () => importIssues(cfg, JSON.parse(fs.readFileSync(what.issues, "utf8")), { write: !!opts.write }));
+      console.log(`issues: ${r.matched} of ${r.total} name a feature · ${Object.keys(r.byFeature).length} features have issues${opts.write ? "" : " (dry run: add --write)"}`);
+    }
+    if (what.parity) {
+      const r = changedFile(parityPath(cfg), () => importParity(cfg, what.parity, { write: !!opts.write }));
+      console.log(`parity: ${r.baseline} baseline entries · ${r.different} features intentionally different${opts.write ? "" : " (dry run: add --write)"}`);
+    }
+    if ((what.runs && fs.existsSync(what.runs)) || (what.tests && what.tests.length)) {
       const before = fs.existsSync(checksPath(cfg)) ? fs.readFileSync(checksPath(cfg), "utf8") : "";
-      const r = importRuns(cfg, what.runs, { write: !!opts.write });
+      const r = importRuns(cfg, what.runs, { write: !!opts.write, tests: what.tests || [] });
       for (const u of r.unmapped) console.log(`  ! ${u}: no platform in project.js matches its device line`);
       if (opts.write && fs.readFileSync(checksPath(cfg), "utf8") !== before) changed = true;
       console.log(`runs: ${r.runs.length} · ${Object.keys(r.status).length} features checked${opts.write ? "" : " (dry run: add --write)"}`);

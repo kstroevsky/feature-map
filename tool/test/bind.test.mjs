@@ -702,3 +702,50 @@ test("the design's runtime is tracked by hash: recorded at a sync, its change sa
   assert.equal(B.status(load(), live("a".repeat(64)))[0].runtimeChanged, false);
   assert.equal(B.status(load(), live("b".repeat(64)))[0].runtimeChanged, true);
 });
+
+test("an automated test report is a run: test names carry feature codes; any failing test fails its feature", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "project.json"), JSON.stringify({ name: "A", platforms: [{ k: "ios", t: "iOS" }, { k: "android", t: "Android" }] }));
+  fs.writeFileSync(path.join(dir, "ios.xml"), `<?xml version="1.0"?><testsuites><testsuite name="e2e" timestamp="2026-12-05T10:00:00">
+<testcase classname="tabs" name="APP-01 shows the brand and three actions"/>
+<testcase classname="tabs" name="APP-02 nine tabs in order"><failure message="expected 9 tabs, found 8">…</failure></testcase>
+<testcase classname="tabs" name="APP-02 tabs keep their order"/>
+<testcase classname="editor" name="ED-01 grid toggles"><skipped/></testcase></testsuite></testsuites>`);
+  fs.mkdirSync(path.join(dir, "runs"));
+  fs.writeFileSync(path.join(dir, "runs", "manual.md"), CHECKLIST.replace("Платформа / устройство: ____________________", "Платформа / устройство: iPhone").replace("## Каркас", "- Дата: 01.12.2026\n\n## Каркас").replace("- [ ] `APP-02`", "- [x] `APP-02`"));
+  const cfg = { __dir: dir, project: "project.json", features: { file: "f.json" } };
+  const r = B.importRuns(cfg, path.join(dir, "runs"), { tests: [{ path: "ios.xml", platform: "ios" }] });
+  assert.equal(r.status["app-01"].ios.v, "works");
+  assert.equal(r.status["app-02"].ios.v, "fails", "the report (5 Dec) is later than the manual run (1 Dec), and one of its two tests failed");
+  assert.match(r.status["app-02"].ios.note, /expected 9 tabs, found 8/);
+  assert.equal(r.status["ed-01"], undefined, "a skipped test checks nothing");
+  assert.throws(() => B.importRuns(cfg, null, { tests: [{ path: "ios.xml", platform: "web" }] }), /platform "web" is not one of the platforms/);
+});
+
+test("issues are matched to features by code or by a feature: label, open ones first", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "f.json"), JSON.stringify([{ id: "APP-01", name: "Заголовок" }, { name: "Export" }]));
+  const cfg = { __dir: dir, features: { file: "f.json" } };
+  const r = B.importIssues(cfg, [
+    { number: 12, title: "APP-01: the brand is cut off on iPhone SE", state: "OPEN", url: "https://github.com/o/r/issues/12", labels: [] },
+    { number: 7, title: "Header spacing", state: "CLOSED", url: "https://github.com/o/r/issues/7", labels: [{ name: "APP-01" }] },
+    { number: 9, title: "Export is slow", state: "OPEN", url: "javascript:alert(1)", labels: [{ name: "feature:export" }] },
+    { number: 3, title: "Unrelated", state: "OPEN", url: "https://github.com/o/r/issues/3", labels: [] }
+  ]);
+  assert.deepEqual(r.byFeature["app-01"].map((x) => [x.number, x.state]), [[12, "open"], [7, "closed"]]);
+  assert.equal(r.byFeature.export[0].url, undefined, "only https links are kept");
+  assert.equal(r.matched, 3);
+});
+
+test("parity: the original's behaviour per feature, and intentional deltas with their ranges", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "f.json"), JSON.stringify(["PR-08", "PR-09", "PR-10", "PR-11", "GR-05", "ED-01"].map((id) => ({ id, name: id }))));
+  fs.writeFileSync(path.join(dir, "parity.md"), "# Editor\n\n| ID | Baseline capability |\n| --- | --- |\n| `ED-01` | Set BPM through a numeric field constrained to 40–250 BPM. |\n| `PR-09` | Save a project under a name. |\n\n# Intentional deltas\n\n| ID | Change |\n| --- | --- |\n| `PR-24` | Projects become the Project tab (changes `PR-09`…`PR-11`, `GR-05`). |\n");
+  const r = B.importParity({ __dir: dir, features: { file: "f.json" } }, path.join(dir, "parity.md"));
+  assert.deepEqual(r.byFeature["ed-01"], { state: "matches", ref: "Set BPM through a numeric field constrained to 40–250 BPM." });
+  assert.equal(r.byFeature["pr-09"].state, "different");
+  assert.equal(r.byFeature["pr-09"].ref, "Save a project under a name.", "the original's behaviour stays beside the change");
+  assert.deepEqual(["pr-10", "pr-11", "gr-05"].map((id) => r.byFeature[id].state), ["different", "different", "different"], "the range is expanded");
+  assert.equal(r.byFeature["pr-08"], undefined);
+  assert.match(r.byFeature["pr-10"].note, /^PR-24: Projects become the Project tab/);
+});
