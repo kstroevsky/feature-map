@@ -74,7 +74,7 @@ The map does not change while no Claude Code session runs in the project; design
 
 ```
 node --test tool/test/bind.test.mjs                              # the tool
-node --test --test-timeout=60000 tool/test/ui.test.mjs           # the map in a headless Chrome (CHROME_PATH if not found)
+node --test --test-timeout=900000 tool/test/ui.test.mjs           # the map in a headless Chrome (CHROME_PATH if not found)
 FEATURE_MAP_CONFIG=<project>/feature-map/config.json \
   node --test tool/test/bind.test.mjs                            # plus checks on a real project
 claude plugin test .                                             # the mod: its loop against a fake project, its readers

@@ -14,7 +14,7 @@ jobs:
         with:
           node-version: 22
       - name: Twenty runs
-        run: for i in $(seq 1 20); do echo "run $i"; node --test --test-timeout=60000 tool/test/ui.test.mjs || exit 1; done
+        run: for i in $(seq 1 20); do echo "run $i"; node --test --test-timeout=900000 tool/test/ui.test.mjs || exit 1; done
         env:
           CHROME_PATH: /usr/bin/google-chrome
       - name: Screenshots of the failed run

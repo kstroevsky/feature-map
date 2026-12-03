@@ -14,7 +14,7 @@ jobs:
       - name: The binding tool
         run: node --test tool/test/bind.test.mjs
       - name: The map in a headless Chrome
-        run: node --test --test-timeout=60000 tool/test/ui.test.mjs
+        run: node --test --test-timeout=900000 tool/test/ui.test.mjs
         env:
           CHROME_PATH: /usr/bin/google-chrome
       - name: Screenshots of failed page tests

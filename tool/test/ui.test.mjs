@@ -1,6 +1,7 @@
 // The map as people use it, in a headless Chrome: a small project set up with this copy of the tool
 // (init, bind, build), served locally, with a fake database standing in for the artifact's.
-// Run: node --test --test-timeout=60000 tool/test/ui.test.mjs   (skipped when no Chrome is found; set CHROME_PATH)
+// Run: node --test --test-timeout=900000 tool/test/ui.test.mjs   (each test has its own 60 s limit; on Node 22 the
+// command-line limit also bounds the whole file)   (skipped when no Chrome is found; set CHROME_PATH)
 // Tests wait on what the page says (FeatureBind.state(), the DOM), never on fixed delays, and run on a page clock
 // they control. A failing test leaves a screenshot in tool/test/.artifacts/.
 import { test, before, after } from "node:test";
@@ -127,7 +128,7 @@ const pickPriority = (name) => page.eval(`(() => { const s = document.querySelec
 
 /** A test with a fresh clock, no errors left over, and a screenshot when it fails. */
 function uiTest(name, body) {
-  test(name, { skip }, async () => {
+  test(name, { skip, timeout: 60000 }, async () => {
     page.errors.length = 0;
     await page.clockOffset(0);
     try { await body(); assert.deepEqual(page.errors, [], "no errors in the page"); }
@@ -536,7 +537,7 @@ uiTest("on the graph, filters and search dim what does not match, and the filter
 });
 
 // ---------- the workspace (G6) ----------
-const wsTest = (name, body) => test(name, { skip }, async (t) => {
+const wsTest = (name, body) => test(name, { skip, timeout: 60000 }, async (t) => {
   if (!G6_OK) { t.skip("no copy of G6 5.1.1 (offline on the first run)"); return; }
   page.errors.length = 0;
   try { await body(); assert.deepEqual(page.errors.filter((e) => !/ResizeObserver/.test(e)), [], "no errors in the page"); }
