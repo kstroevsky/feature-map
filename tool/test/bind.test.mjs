@@ -357,3 +357,46 @@ test("init takes the project's own phases and the current one", () => {
   assert.equal(ctx.window.PROJECT.currentPhase, "beta");
   assert.throws(() => B.init("other", { name: "Acme", root: tmp(), phases: ["MVP"], current: "GA" }), /not one of the phases/);
 });
+
+test("news: the change log records what changed for each feature between builds", () => {
+  const { dir, load } = project();
+  const logFile = path.join(dir, "changelog.json");
+  const pageData = () => JSON.parse(/window\.FEATURE_BIND = (\{.*?\});<\/script>/s.exec(fs.readFileSync(path.join(dir, "dist", "index.html"), "utf8"))[1]);
+  const last = () => { const e = JSON.parse(fs.readFileSync(logFile, "utf8")).entries; return e[e.length - 1]; };
+  // The first build only records where things stand.
+  assert.equal(B.build(load()).news, null);
+  assert.deepEqual(JSON.parse(fs.readFileSync(logFile, "utf8")).entries, []);
+  const before = fs.readFileSync(logFile, "utf8");
+  assert.equal(B.build(load()).news, null, "a build that changes nothing records nothing");
+  assert.equal(fs.readFileSync(logFile, "utf8"), before, "and leaves the log file as it was");
+  // Binding the same element differently (a walkthrough step) is not a design change.
+  const rules = JSON.parse(fs.readFileSync(path.join(dir, "bindings.json"), "utf8"));
+  rules.rules[1].feature = "breadcrumbs:1";
+  fs.writeFileSync(path.join(dir, "bindings.json"), JSON.stringify(rules));
+  assert.equal(B.build(load()).news, null);
+  // The designer restyles the bound button: Export changed on the design, on that board.
+  fs.writeFileSync(path.join(dir, "design", "Board.html"), BOARD.replace('<button class="opt" onClick="{{ fmt2.pick }}">', '<button class="opt primary" onClick="{{ fmt2.pick }}">'));
+  let n = B.build(load()).news;
+  assert.deepEqual(n.changed, ["export"]);
+  assert.deepEqual(n.boards.map((b) => b.board), ["Board.html"]);
+  assert.equal(n.added, undefined, "empty kinds are left out");
+  // The feature list changes: a phase move, an edit and a new feature.
+  fs.writeFileSync(path.join(dir, "features.json"), JSON.stringify([{ name: "Export", area: "Share", phase: "1", desc: "Now with PDF" }, { name: "Breadcrumbs", area: "Nav", phase: "2" }, { name: "Print", area: "Share", phase: "2" }]));
+  n = B.build(load()).news;
+  assert.deepEqual(n.moved, [{ id: "breadcrumbs", from: "1", to: "2" }]);
+  assert.deepEqual(n.edited, ["export"]);
+  assert.deepEqual(n.added, ["print"]);
+  assert.match(B.newsLine(n), /1 added, 1 moved to another phase, 1 edited in the list/);
+  // A feature taken off the design, and one removed from the list.
+  rules.rules = rules.rules.filter((r) => !r.feature.startsWith("export"));
+  fs.writeFileSync(path.join(dir, "bindings.json"), JSON.stringify(rules));
+  fs.writeFileSync(path.join(dir, "features.json"), JSON.stringify([{ name: "Export", area: "Share", phase: "1", desc: "Now with PDF" }, { name: "Breadcrumbs", area: "Nav", phase: "2" }]));
+  n = B.build(load()).news;
+  assert.deepEqual(n.unbound, ["export"]);
+  assert.deepEqual(n.removed, [{ id: "print", name: "Print" }]);
+  assert.deepEqual(last(), JSON.parse(JSON.stringify(n)));
+  // The page carries the log; element prints stay out of it.
+  const data = pageData();
+  assert.equal(data.news.length, 3);
+  assert.ok(Object.values(data.bindings).flat().every((b) => !("sig" in b)));
+});

@@ -55,11 +55,13 @@ function ask($: any, c: Ctx, head: string[], build: string, extra = '') {
   const lines = build.split('\n')
   const drift = lines.filter(l => /^\s+[✗!~◦]/.test(l))
   const changes = lines.filter(l => /^\s+[+−]\s/.test(l))
+  const affected = lines.filter(l => /^\s+·\s/.test(l))
   const files = (/publish files: (.+)$/m.exec(build) || [])[1] || '{}'
   const dir = c.mk.config.replace(/[^/]+$/, '')
   void $.prompt.submit({
     text: [
       ...head, '', lines[0] || '',
+      ...(affected.length ? ['Features affected (feature ids):', ...affected] : []),
       ...(changes.length ? ['Element changes:', ...changes.slice(0, 40)] : []),
       ...(drift.length ? ['Binding problems and offered fixes:', ...drift] : ['No binding problems.']),
       '',
@@ -69,7 +71,7 @@ function ask($: any, c: Ctx, head: string[], build: string, extra = '') {
 }
 
 /** Accepted fixes waiting in heal.json and the map's database: apply them and rebuild. */
-async function applyAcceptedFixes($: any, c: Ctx): Promise<string | null> {
+async function applyAcceptedFixes($: any, c: Ctx, alsoHead: string[] = []): Promise<string | null> {
   if (!(await $.fs.exists(`${c.cfgDir}/heal.json`))) return null
   const offered: { key: string }[] = JSON.parse(await $.fs.read(`${c.cfgDir}/heal.json`))
   const accepted = await readCollection($, c, 'pmHeal')
@@ -77,9 +79,30 @@ async function applyAcceptedFixes($: any, c: Ctx): Promise<string | null> {
   if (!keys.length) return null
   const h = await node($, c, ['heal', c.cfgPath, '--accept', keys.join(',')])
   const b = await node($, c, ['build', c.cfgPath], 180000)
-  ask($, c, ['[feature-map] Fixes accepted in the map were applied to the binding rules:', h.stdout.trim()], b.stdout)
+  ask($, c, ['[feature-map] Fixes accepted in the map were applied to the binding rules:', h.stdout.trim(), ...alsoHead], b.stdout)
   return `${keys.length} accepted fix(es) applied; waiting for Claude to publish.`
 }
+
+type Folded = { lines: string[]; added: number }
+const PM_CALLS = ['pmFeatures', 'pmSuggestions', 'pmDecisions', 'pmFlows', 'pmVariants']
+
+/**
+ * Writes the product manager's calls from the map's database into the project's files: phase moves and accepted
+ * additions into the feature list, variant choices into the bindings. The map already shows these calls, so only an
+ * added feature needs the map published again. A second run finds nothing to do.
+ */
+async function foldInto($: any, c: Ctx): Promise<Folded | null> {
+  if (!c.mk.map) return null
+  const pm: Record<string, any> = {}
+  for (const col of PM_CALLS) pm[col] = await readCollection($, c, col)
+  await $.fs.write(`${c.pullDir}/pm-export.json`, JSON.stringify(pm, null, 1))
+  const f = await node($, c, ['fold', c.cfgPath, '--pm', `${c.pullDir}/pm-export.json`, '--write'])
+  if (f.exitCode !== 0) throw new Error('fold failed: ' + (f.stderr || f.stdout).trim().slice(0, 200))
+  if (/nothing to fold/.test(f.stdout)) return null
+  const lines = f.stdout.split('\n').filter((l: string) => /^\s{2}\S/.test(l)).map((l: string) => l.trim())
+  return { lines, added: lines.filter((l: string) => /^add\s/.test(l)).length }
+}
+const foldHead = (f: Folded) => ["The product manager's calls in the map were written into the project's files (review them with git diff):", ...f.lines.map(l => '- ' + l)]
 
 async function sync($: any, reason: string): Promise<string> {
   if (running) return 'A design check is already running.'
@@ -128,21 +151,31 @@ async function sync($: any, reason: string): Promise<string> {
       }
     }
     const time = await hhmm($)
+    // The product manager's calls reach the files at session start and with every design change.
+    let folded: Folded | null = null, foldNote = ''
+    if (reason === 'session start' || pulled.length) {
+      try { folded = await foldInto($, c) } catch (err: any) { foldNote = ` Could not fold the product manager's calls: ${err && err.message ? err.message : err}.` }
+    }
     if (!pulled.length) {
-      const fixed = await applyAcceptedFixes($, c)
-      last = fixed || `Designs in step at ${time} (${reason}).`
-      $.ui.status(fixed ? 'designs: fixes applied → Claude' : `designs ✓ ${time}`)
+      const fixed = await applyAcceptedFixes($, c, folded ? foldHead(folded) : [])
+      if (!fixed && folded) {
+        const b = await node($, c, ['build', c.cfgPath], 180000)
+        if (folded.added) ask($, c, ['[feature-map] ' + foldHead(folded)[0], ...foldHead(folded).slice(1), 'Accepted additions show as features only once the map is published again.'], b.stdout)
+      }
+      const foldText = folded ? ` Folded ${folded.lines.length} of the product manager's call(s) into the files${folded.added ? '; waiting for Claude to publish the added feature(s)' : '; the map already shows them'}.` : ''
+      last = (fixed || `Designs in step at ${time} (${reason}).`) + foldText + foldNote
+      $.ui.status(fixed ? 'designs: fixes applied → Claude' : folded && folded.added ? 'designs: calls folded → Claude' : `designs ✓ ${time}` + (folded ? ` · ${folded.lines.length} call(s) folded` : ''))
       return last
     }
     await node($, c, ['status', c.cfgPath, '--live', `${c.pullDir}/live.json`, '--record', '--force'], 60000)
     const b = await node($, c, ['build', c.cfgPath], 180000)
-    last = `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt, waiting for Claude to publish.`
+    last = `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt, waiting for Claude to publish.` + (folded ? ` Folded ${folded.lines.length} of the product manager's call(s) too.` : '') + foldNote
     $.ui.status(`designs: ${pulled.length} changed → Claude`)
     const byCanvas = c.canvases.map(cv => {
       const own = pulled.filter(t => t.canvas.id === cv.id).map(t => t.path)
       return own.length ? `- ${cv.title || cv.id}: ${own.join(', ')}` : ''
     }).filter(Boolean)
-    ask($, c, ['[feature-map] The designs changed in Claude. The mod pulled these files into the local copies (the previous copies are kept for before/after), recorded the sync and rebuilt the map:', ...byCanvas], b.stdout,
+    ask($, c, ['[feature-map] The designs changed in Claude. The mod pulled these files into the local copies (the previous copies are kept for before/after), recorded the sync and rebuilt the map:', ...byCanvas, ...(folded ? foldHead(folded) : [])], b.stdout,
       'Fix or flag any lost binding: an offered fix can be applied with `bind.mjs heal --accept <key>`. ')
     return last
   } catch (err: any) {
@@ -165,15 +198,13 @@ async function foldDecisions($: any): Promise<string> {
   const c = await context($)
   if (!c) return `No ${MARKER} here.`
   if (!c.mk.map) return 'The marker names no map URL to read decisions from.'
-  const pm: Record<string, any> = {}
-  for (const col of ['pmFeatures', 'pmSuggestions', 'pmDecisions', 'pmFlows', 'pmVariants']) pm[col] = await readCollection($, c, col)
-  await $.fs.write(`${c.pullDir}/pm-export.json`, JSON.stringify(pm, null, 1))
-  const f = await node($, c, ['fold', c.cfgPath, '--pm', `${c.pullDir}/pm-export.json`, '--write'])
-  if (/nothing to fold/.test(f.stdout)) return 'Nothing to fold: no phase moves, accepted additions or variant choices waiting.'
+  let folded: Folded | null
+  try { folded = await foldInto($, c) } catch (err: any) { return 'Could not fold: ' + (err && err.message ? err.message : String(err)) }
+  if (!folded) return 'Nothing to fold: no phase moves, accepted additions or variant choices waiting.'
   const b = await node($, c, ['build', c.cfgPath], 180000)
-  ask($, c, ['[feature-map] Folded the product manager\'s calls into the feature list:', f.stdout.trim()], b.stdout,
-    'Check the feature-list diff makes sense. ')
-  return f.stdout.trim()
+  const head = foldHead(folded)
+  if (folded.added) ask($, c, ['[feature-map] ' + head[0], ...head.slice(1), 'Accepted additions show as features only once the map is published again.'], b.stdout)
+  return head.join('\n') + (folded.added ? '\nClaude will publish the map so the added features show.' : '\nThe map already shows these calls: nothing to publish.')
 }
 
 const versionIn = (src: string) => (/export const VERSION = "([^"]+)"/.exec(src) || [])[1] || '0.0.0'

@@ -9,7 +9,7 @@ import vm from "node:vm";
 import crypto from "node:crypto";
 
 /** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
-export const VERSION = "0.4.0";
+export const VERSION = "0.5.0";
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 const RAW = new Set(["script", "style", "textarea", "title"]);
@@ -197,7 +197,7 @@ function localAssets(src, dir) {
  */
 export function collectBoard(canvas, board, { build = false, ctx = null, src: override = null } = {}) {
   const src = override != null ? override : boundSource(canvas, board.path, ctx);
-  const records = boundElements(src).map((x) => ({ tokens: x.tokens, label: x.label, note: x.note, do: x.do, tag: x.tag }));
+  const records = boundElements(src).map((x) => ({ tokens: x.tokens, label: x.label, note: x.note, do: x.do, tag: x.tag, sig: elementPrint(src, x.el) }));
   const scripts = [];
   if (canvas.kind === "html") {
     for (const asset of localAssets(src, path.dirname(board.path))) {
@@ -205,7 +205,7 @@ export function collectBoard(canvas, board, { build = false, ctx = null, src: ov
       const js = boundSource(canvas, asset.path, ctx);
       const list = scriptBindings(js);
       scripts.push({ path: asset.path, js, list, first: records.length });
-      list.forEach((b) => records.push({ tokens: b.tokens, label: b.label, note: b.note, do: b.do, tag: b.tag }));
+      list.forEach((b) => records.push({ tokens: b.tokens, label: b.label, note: b.note, do: b.do, tag: b.tag, sig: shortHash(b.tag + "\u0001" + b.label) }));
     }
   }
   if (!build) return { records };
@@ -585,7 +585,7 @@ export function scan(cfg) {
     for (const b of c.boards) {
       collectBoard(c, b, { ctx }).records.forEach((x, order) => {
         for (const t of x.tokens) {
-          (bindings[t.id] ||= []).push({ canvas: c.id, board: b.file, step: t.step, variant: t.variant || undefined, label: x.label, note: x.note, do: x.do || undefined, tag: x.tag, order });
+          (bindings[t.id] ||= []).push({ canvas: c.id, board: b.file, step: t.step, variant: t.variant || undefined, label: x.label, note: x.note, do: x.do || undefined, tag: x.tag, order, sig: x.sig });
         }
       });
     }
@@ -1152,6 +1152,83 @@ function readSync(cfg) {
   try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; }
 }
 
+// ---------- the map's news: what changed for each feature since the previous build ----------
+
+const NEWS_KEEP = 100;
+const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+const shortHash = (s) => crypto.createHash("sha1").update(s).digest("hex").slice(0, 12);
+/** One bound element as it looks on the design: its own markup without the binding attributes, so binding it differently is not a design change. */
+function elementPrint(src, el) {
+  return shortHash(src.slice(el.start, el.end).replace(/\s(?:data-feature(?:-[a-z]+)?|data-fb-key)="[^"]*"/g, "").replace(/\s+/g, " "));
+}
+/** Per feature, one hash of how its elements look on every design, variants included. */
+export function designPrints(bindings) {
+  const out = {};
+  for (const [id, list] of Object.entries(bindings)) out[id] = shortHash(list.map((b) => `${b.canvas}/${b.board}~${b.variant || ""}:${b.sig || ""}`).sort().join("|"));
+  return out;
+}
+/**
+ * Records what changed since the previous build in the change log (changelog.json beside the config):
+ * features whose elements changed on a design, features put on or taken off the design, features added,
+ * removed, moved to another phase or edited in the list, and the boards whose files changed. A build that
+ * changes nothing adds nothing; the first build only records where things stand. Returns the kept entries.
+ */
+export function recordNews(cfg, res, boardChanges = [], now = new Date().toISOString()) {
+  const file = rel(cfg, cfg.changelog || "changelog.json");
+  let raw = "", log = null;
+  try { raw = fs.readFileSync(file, "utf8"); log = JSON.parse(raw); } catch { log = null; }
+  const prints = designPrints(res.bindings), rows = {}, boards = {}, titles = {};
+  for (const f of res.features) rows[f.id] = [f.phase, shortHash([f.name, f.area, f.desc, f.status, f.note].join("\u0001")), f.name];
+  for (const c of res.canvases) for (const b of c.boards) {
+    if (!fs.existsSync(b.path)) continue;
+    boards[c.id + "/" + b.file] = shortHash(fs.readFileSync(b.path));
+    titles[c.id + "/" + b.file] = b.title;
+  }
+  const entries = log && Array.isArray(log.entries) ? log.entries.slice() : [];
+  let entry = null;
+  if (log && log.prints && log.rows) {
+    const was = log.prints, had = log.rows, hadBoards = log.boards || {}, known = (id) => !!rows[id];
+    const e = {
+      changed: Object.keys(prints).filter((id) => known(id) && was[id] && was[id] !== prints[id]),
+      bound: Object.keys(prints).filter((id) => known(id) && !was[id]),
+      unbound: Object.keys(was).filter((id) => known(id) && !prints[id]),
+      added: Object.keys(rows).filter((id) => !had[id]),
+      removed: Object.keys(had).filter((id) => !rows[id]).map((id) => ({ id, name: had[id][2] || id })),
+      moved: Object.keys(rows).filter((id) => had[id] && had[id][0] !== rows[id][0]).map((id) => ({ id, from: had[id][0], to: rows[id][0] })),
+      edited: Object.keys(rows).filter((id) => had[id] && had[id][1] !== rows[id][1]),
+      boards: Object.keys(boards).filter((k) => hadBoards[k] !== boards[k]).map((k) => {
+        const cut = k.indexOf("/"), canvas = k.slice(0, cut), board = k.slice(cut + 1);
+        const ch = boardChanges.find((x) => x.canvas === canvas && x.board === board);
+        const out = { canvas, board, title: titles[k] };
+        if (!hadBoards[k]) out.new = true;
+        else if (ch) { out.added = ch.added.length; out.removed = ch.removed.length; }
+        return out;
+      })
+    };
+    for (const k of Object.keys(e)) if (!e[k].length) delete e[k];
+    if (Object.keys(e).length) entry = { at: now, ...e };
+  }
+  if (entry) entries.push(entry);
+  const kept = entries.slice(-NEWS_KEEP);
+  const text = JSON.stringify({ prints, rows, boards, entries: kept }, null, 1) + "\n";
+  if (text !== raw) fs.writeFileSync(file, text);
+  return { entries: kept, entry };
+}
+/** One line for the build's output: what this build recorded as news. */
+export function newsLine(entry) {
+  if (!entry) return "";
+  const n = (k) => (entry[k] || []).length, parts = [];
+  if (n("changed")) parts.push(plural(n("changed"), "feature") + " changed on the design");
+  if (n("bound")) parts.push(n("bound") + " now on the design");
+  if (n("unbound")) parts.push(n("unbound") + " off the design");
+  if (n("added")) parts.push(n("added") + " added");
+  if (n("removed")) parts.push(n("removed") + " removed");
+  if (n("moved")) parts.push(n("moved") + " moved to another phase");
+  if (n("edited")) parts.push(n("edited") + " edited in the list");
+  if (n("boards")) parts.push(plural(n("boards"), "board") + " changed");
+  return parts.join(", ");
+}
+
 /** Copy of a board with data-fb-key="<n>" on every bound element (n = its order in scan()), so the viewer can find it at runtime. */
 export function withKeys(src) {
   const list = boundElements(src).map((b, order) => ({ el: b.el, order }));
@@ -1205,6 +1282,10 @@ export function build(cfg) {
   }
   const featureMeta = {};
   for (const f of res.features) featureMeta[f.id] = { name: f.name, area: f.area, phase: f.phase };
+  const news = recordNews(cfg, res, changes);
+  // Element prints only serve the change log; the page does not need them.
+  const pageBindings = {};
+  for (const [id, list] of Object.entries(res.bindings)) pageBindings[id] = list.map(({ sig, ...b }) => b);
   const data = {
     builtAt: new Date().toISOString().slice(0, 10),
     runtime: runtimeName,
@@ -1213,12 +1294,13 @@ export function build(cfg) {
     variants: vg.groups,
     variantsGone: res.variantsGone,
     screens,
-    bindings: res.bindings,
+    bindings: pageBindings,
     problems: res.problems,
     rules: res.rules ? res.rules.length : 0,
     changes,
     unbound,
     heal,
+    news: news.entries,
     sync: readSync(cfg)
   };
   const page = rel(cfg, cfg.page);
@@ -1247,7 +1329,7 @@ export function build(cfg) {
     ? fs.readFileSync(rel(cfg, cfg.reference), "utf8")
     : '<section class="view" id="v-product" hidden aria-labelledby="prod-h"><div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules and notes go in reference.html, next to the feature list.</p></div></section>');
   fs.writeFileSync(path.join(out, "index.html"), html);
-  return { ...res, out, files, changes, unbound, heal, variants: vg, screens, page: path.join(out, "index.html") };
+  return { ...res, out, files, changes, unbound, heal, variants: vg, screens, news: news.entry, page: path.join(out, "index.html") };
 }
 
 // ---------- CLI ----------
@@ -1491,6 +1573,12 @@ async function main() {
       for (const x of r.heal) console.log(`  ~ fix offered: ${x.feature} on ${x.file}: “${x.label}” → <${x.tag}> “${x.to}” (${x.score})`);
       const nUnbound = r.unbound.reduce((n, b) => n + b.items.length, 0);
       if (nUnbound) console.log(`${nUnbound} controls on ${r.unbound.filter((b) => b.items.length).length} boards are not bound to any feature (Boards view)`);
+      if (r.news) {
+        console.log(`news recorded: ${newsLine(r.news)}`);
+        const ids = (k) => (r.news[k] || []).map((x) => (typeof x === "string" ? x : x.id));
+        for (const [k, t] of [["changed", "changed on the design"], ["bound", "now on the design"], ["unbound", "no longer on the design"], ["added", "added"], ["removed", "removed"], ["moved", "moved to another phase"], ["edited", "edited in the list"]])
+          if (ids(k).length) console.log(`  · ${t}: ${ids(k).join(", ")}`);
+      }
       console.log(`wrote ${path.relative(process.cwd(), r.page)}`);
       console.log("publish files: " + JSON.stringify(r.files));
     }

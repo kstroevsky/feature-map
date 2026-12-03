@@ -62,13 +62,19 @@ node $B inventory $CFG --board Export.dc.html          # elements with a ready l
 node $B bind $CFG Export.dc.html --text "Cancel" export:3
 node $B unbind $CFG export --board Export.dc.html
 node $B heal $CFG [--accept <key,...>]                # fixes offered for lost bindings
-node $B fold $CFG --pm <export.json> --write          # the PM's phase moves and accepted additions
+node $B fold $CFG --pm <export.json> --write          # the PM's phase moves, accepted additions and variant choices (the mod runs it)
 
 node $B version                                          # this copy's version
 node <plugin>/tool/bind.mjs upgrade .                    # replace tools/feature-bind with a newer copy
 ```
 
 `build` prints the `files` map to publish with the page. Publish `feature-map/dist/index.html` with those files to the feature-map artifact.
+
+## What changed: the change log
+
+Each `build` compares the project with the previous build and appends what changed to `feature-map/changelog.json` (config key `changelog`): features whose elements changed on a design (each bound element's own markup, so binding it differently does not count), features put on or taken off the design, features added, removed, moved to another phase or edited in the list, and the boards whose files changed. A build that changes nothing adds nothing; the first build only records where things stand. The last 100 entries are kept. Commit the file with the project: it is the map's history.
+
+The page reads the log for **New since your last visit**: a strip above the readiness numbers, a "New" marker on each feature (and a filter for them), a note in the feature's details, and a count on the Features tab. Calls other people recorded in the map since the viewer was last there count too. "Last visit" is kept in the viewer's own browser; a visit ends after 30 minutes away, and "Mark as seen" clears the list.
 
 ## Config
 

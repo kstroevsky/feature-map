@@ -232,6 +232,19 @@ tr.gh th { background: var(--s2); padding: 0; border-bottom: 1px solid var(--lin
 .flag { display: inline-flex; align-items: center; gap: .18rem; }
 .flag .icon { width: .85rem; height: .85rem; }
 .flag.hot { color: var(--accent-text); }
+.flag.new { color: var(--accent-text); font-weight: 500; letter-spacing: .02em; }
+/* New since this viewer's last visit: a strip above the readiness numbers, a marker on each feature, a note in its details. */
+.news { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .7rem .9rem; margin-bottom: .75rem; border: 1px solid var(--line); border-left: 2px solid var(--accent); border-radius: 12px; background: var(--s1); font-size: .86rem; }
+.news-h { font-weight: 500; color: var(--ink); }
+.news-h small { font: 400 .76rem/1 var(--font-mono); color: var(--ink-3); margin-left: .4rem; }
+.news-n { color: var(--ink-2); min-width: 0; }
+.news-acts { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; margin-left: auto; }
+.news-more { flex-basis: 100%; min-width: 0; }
+.news-more > summary { cursor: pointer; color: var(--accent-text); font-size: .8rem; font-weight: 500; width: max-content; }
+.news-more > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.news-more .qlist { margin-top: .5rem; }
+.news-box .icon { color: var(--accent-text); }
+.tag.new { border: 1px solid transparent; background: var(--accent-soft); color: var(--accent-text); }
 
 /* ---------- roadmap ---------- */
 .rm-scroll { overflow-x: auto; padding-bottom: .25rem; }
@@ -618,7 +631,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   <div class="top-in">
     <a class="brand" href="#features"><span class="logo">__PROJECT_LOGO__</span><span>Feature map</span></a>
     <nav class="nav" id="nav" aria-label="Views">
-      <a href="#features" data-view="features">Features</a>
+      <a href="#features" data-view="features">Features <span class="n hot" id="nb-features" hidden></span></a>
       <a href="#roadmap" data-view="roadmap">Roadmap</a>
       <a href="#flows" data-view="flows">Flows</a>
       <a href="#decisions" data-view="decisions">Decisions <span class="n hot" id="nb-decisions"></span></a>
@@ -647,6 +660,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   <!-- Features and Roadmap share the numbers, facets and toolbar. -->
   <section class="view" id="v-work" aria-labelledby="work-h">
     <h1 class="sr" id="work-h">Features</h1>
+    <div class="news" id="news" role="region" aria-label="New since your last visit" hidden></div>
     <div class="ready" id="kpis" role="region" aria-label="Readiness of a phase. Each number filters the list."></div>
     <div class="work">
       <details class="side" id="side" open>
@@ -877,7 +891,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function tierTop(t) { return !!t && !!TIERS.length && t === TIERS[0]; }
   var DESIGN = [{ k: "walk", t: "Walkthrough" }, { k: "outlined", t: "Outlined only" }, { k: "unbound", t: "Not on the design" }];
   var FLAGS = [
-    { k: "inferred", t: "Inferred phase" }, { k: "gap", t: "Live with gaps" }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }, { k: "variants", t: "Drawn more than one way" }
+    { k: "new", t: "New since your last visit" }, { k: "inferred", t: "Inferred phase" }, { k: "gap", t: "Live with gaps" }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }, { k: "variants", t: "Drawn more than one way" }
   ];
   // Ready to build: placed in a phase, prioritised, designed, and nothing waiting for a call. Won't-do features are left out.
   var READY = [
@@ -1023,7 +1037,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   // ---------- saved decisions (artifact database) ----------
   var COL = { feat: "pmFeatures", sugg: "pmSuggestions", dec: "pmDecisions", flow: "pmFlows", idea: "pmIdeas", heal: "pmHeal", vari: "pmVariants" };
   var KINDS = Object.keys(COL);
-  var PM = { mode: "local", canWrite: false, uid: null, db: null, user: null, feat: {}, sugg: {}, dec: {}, flow: {}, idea: {}, heal: {}, vari: {}, sample: null, comments: null, names: {}, loaded: {}, pending: 0 };
+  var PM = { mode: "local", canWrite: false, uid: null, db: null, user: null, feat: {}, sugg: {}, dec: {}, flow: {}, idea: {}, heal: {}, vari: {}, sample: null, comments: null, names: {}, loaded: {}, pending: 0, ver: 0 };
   function pmF(id) { return PM.feat[id] || {}; }
   // Variants: several ways one feature is drawn (from the bindings), and the choice: the map's own record, else the one in bindings.json.
   var VAR = (hasFB && FBD.variants) || {};
@@ -1055,6 +1069,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function pendingSugg(r) { return r.sugg.filter(function (s) { return !suggStatus(s.id); }).length; }
   function flagsOf(r) {
     var out = [];
+    if (NEWS().ids[r.id]) out.push("new");
     if (r.inf && !moved(r)) out.push("inferred");
     if (r.gap) out.push("gap");
     if (pmF(r.id).note) out.push("note");
@@ -1087,6 +1102,102 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   };
   if (saved.f) Object.keys(st.f).forEach(function (k) { if (Array.isArray(saved.f[k])) st.f[k] = saved.f[k].slice(); });
   function persist() { store(STORE_KEY, { f: st.f, sugg: st.sugg, group: st.group, sort: st.sort, dir: st.dir, collapsed: st.collapsed, sugFilter: st.sugFilter, rphase: st.rphase, fold: st.fold }); }
+
+  // ---------- new since this viewer's last visit ----------
+  // Kept in this browser only. A visit ends after 30 minutes away from the page. Design and list changes come from the
+  // build's change log and count from the newest entry this viewer's page already held, so a change built before the
+  // last visit but published after it still shows. Calls other people recorded count from the last moment here.
+  var SEEN_KEY = STORE_KEY + "-seen", VISIT_GAP = 30 * 60000;
+  var NEWS_LOG = (hasFB && FBD.news) || [];
+  var NEWEST = NEWS_LOG.length ? NEWS_LOG[NEWS_LOG.length - 1].at : "";
+  var SEEN = store(SEEN_KEY);
+  if (!SEEN || typeof SEEN.active !== "number") SEEN = { base: new Date().toISOString(), entryBase: NEWEST, shown: NEWEST, active: Date.now() };
+  var newsMemo = { key: null, val: null };
+  // Returns true when this call starts a new visit.
+  function visit() {
+    var now = Date.now(), fresh = now - SEEN.active > VISIT_GAP;
+    if (fresh) { SEEN.base = new Date(SEEN.active).toISOString(); SEEN.entryBase = SEEN.shown || SEEN.entryBase || ""; newsMemo.key = null; }
+    if (NEWEST > (SEEN.shown || "")) SEEN.shown = NEWEST;
+    SEEN.active = now;
+    store(SEEN_KEY, SEEN);
+    return fresh;
+  }
+  visit();
+  function stillHere() { if (document.visibilityState === "visible" && visit()) scheduleRender(); }
+  setInterval(stillHere, 60000);
+  document.addEventListener("visibilitychange", stillHere);
+  function markSeen() {
+    SEEN.base = new Date().toISOString(); SEEN.entryBase = NEWEST; SEEN.shown = NEWEST; SEEN.active = Date.now();
+    store(SEEN_KEY, SEEN); newsMemo.key = null;
+    if (st.f.flags.indexOf("new") >= 0) { st.f.flags = st.f.flags.filter(function (x) { return x !== "new"; }); persist(); }
+    scheduleRender();
+  }
+  function phaseTitle(k) { return k === "-" ? "not phased" : PH[k] ? PH[k].t : "phase " + k; }
+  // What is new for this viewer: features with the reasons, boards that changed, features removed, other people's calls.
+  function NEWS() {
+    var key = SEEN.base + "|" + SEEN.entryBase + "|" + PM.ver + "|" + PM.uid;
+    if (newsMemo.key === key) return newsMemo.val;
+    var ids = {}, boards = [], removed = [], calls = [];
+    var note = function (id, text, at) {
+      if (!BYID[id] || BYID[id].kind !== "feature") return;
+      var x = ids[id] || (ids[id] = { at: at, what: [] });
+      if (x.what.indexOf(text) < 0) x.what.push(text);
+      if (at > x.at) x.at = at;
+    };
+    NEWS_LOG.forEach(function (e) {
+      if (!(e.at > (SEEN.entryBase || ""))) return;
+      (e.changed || []).forEach(function (id) { note(id, "changed on the design", e.at); });
+      (e.bound || []).forEach(function (id) { note(id, "now shown on the design", e.at); });
+      (e.unbound || []).forEach(function (id) { note(id, "no longer on the design", e.at); });
+      (e.added || []).forEach(function (id) { note(id, "added to the list", e.at); });
+      (e.moved || []).forEach(function (m) { note(m.id, "moved to " + phaseTitle(m.to), e.at); });
+      (e.edited || []).forEach(function (id) { note(id, "edited in the list", e.at); });
+      (e.removed || []).forEach(function (x) { if (removed.indexOf(x.name) < 0) removed.push(x.name); });
+      (e.boards || []).forEach(function (b) { if (!boards.some(function (y) { return y.canvas === b.canvas && y.board === b.board; })) boards.push(b); });
+    });
+    if (PM.mode !== "local") activity().forEach(function (a) {
+      if (!(a.at > SEEN.base) || !a.by || a.by === PM.uid) return;
+      calls.push(a);
+      if (a.fid) note(a.fid, (PM.names[a.by] || "someone else") + ": " + a.s.charAt(0).toLowerCase() + a.s.slice(1), a.at);
+    });
+    var order = Object.keys(ids).sort(function (a, b) { return ids[a].at < ids[b].at ? 1 : ids[a].at > ids[b].at ? -1 : 0; });
+    newsMemo = { key: key, val: { ids: ids, order: order, boards: boards, removed: removed, calls: calls, any: order.length + boards.length + removed.length + calls.length > 0 } };
+    return newsMemo.val;
+  }
+  function renderNews() {
+    var box = document.getElementById("news"), n = NEWS();
+    var badge = document.getElementById("nb-features"); badge.textContent = n.order.length ? String(n.order.length) : ""; badge.hidden = !n.order.length;
+    box.textContent = "";
+    box.hidden = !n.any;
+    if (!n.any) return;
+    var parts = [];
+    if (n.order.length) parts.push(plural(n.order.length, "feature") + " changed");
+    if (n.removed.length) parts.push(n.removed.length + " removed");
+    if (n.boards.length) parts.push(plural(n.boards.length, "board") + " updated");
+    if (n.calls.length) parts.push(plural(n.calls.length, "call") + " by others");
+    var showOn = presetEq({ flags: ["new"] });
+    var list = el("ul", { class: "qlist" });
+    n.order.slice(0, 12).forEach(function (id) {
+      var r = BYID[id];
+      list.appendChild(el("li", null, [el("button", { type: "button", onclick: function () { openDrawer(id, true); } }, [el("span", null, [r.name, el("small", { text: newsWhat(n, id) })]), el("span", { class: "who", text: fmtWhen(n.ids[id].at) })])]));
+    });
+    if (n.order.length > 12) list.appendChild(el("li", { class: "who", text: "and " + (n.order.length - 12) + " more: Show these features lists them all." }));
+    n.calls.filter(function (a) { return !a.fid; }).slice(0, 8).forEach(function (a) {
+      list.appendChild(el("li", null, [el("button", { type: "button", onclick: a.go }, [el("span", null, [a.t, el("small", { text: a.s })]), el("span", { class: "who", text: (PM.names[a.by] ? PM.names[a.by] + " · " : "") + fmtWhen(a.at) })])]));
+    });
+    if (n.boards.length) list.appendChild(el("li", { class: "who", text: "Boards updated: " + n.boards.map(function (b) { return b.title + (b.new ? " (new)" : b.added != null ? " (+" + b.added + " / −" + b.removed + ")" : ""); }).join(", ") + "." }));
+    if (n.removed.length) list.appendChild(el("li", { class: "who", text: "Removed from the list: " + n.removed.join(", ") + "." }));
+    add(box, [
+      el("span", { class: "news-h" }, ["New since your last visit", el("small", { text: fmtWhen(SEEN.base) })]),
+      el("span", { class: "news-n", text: parts.join(" · ") }),
+      el("span", { class: "news-acts" }, [
+        n.order.length ? el("button", { type: "button", class: "linkbtn", "aria-pressed": String(showOn), "data-fkey": "news-show", text: showOn ? "Show all features" : "Show these features", onclick: function () { applyPreset(showOn ? {} : { flags: ["new"] }); } }) : null,
+        el("button", { type: "button", class: "linkbtn", "data-fkey": "news-seen", text: "Mark as seen", onclick: markSeen })
+      ]),
+      el("details", { class: "news-more" }, [el("summary", { text: "What changed" }), list])
+    ]);
+  }
+  function newsWhat(n, id) { return n.ids[id].what.join("; "); }
 
   var FACETS = [
     { k: "phase", t: "Phase", vals: PHASES, get: function (r) { return [effPhase(r)]; } },
@@ -1191,6 +1302,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
   function flagsEl(r) {
     var w = el("span", { class: "flags" });
+    var nw = NEWS().ids[r.id];
+    if (nw) w.appendChild(el("span", { class: "flag new", title: "Since your last visit: " + nw.what.join("; "), "aria-label": "New since your last visit: " + nw.what.join("; ") }, ["New"]));
     if (readyKeys(r)[0] === "ready") w.appendChild(el("span", { class: "flag ok", title: "Ready to build" }, [icon("i-check")]));
     var ps = r.kind === "feature" ? r.sugg.length : 0;
     if (ps) w.appendChild(el("span", { class: "flag" + (pendingSugg(r) ? " hot" : ""), title: plural(ps, "suggestion") + (pendingSugg(r) ? ", " + pendingSugg(r) + " waiting for your call" : "") }, [icon("i-bulb"), String(ps)]));
@@ -1252,6 +1365,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     add(box, [phaseSeg, main, chips, flowsBtn]);
     var nc = needCall();
     var nb = document.getElementById("nb-decisions"); nb.textContent = nc.all ? String(nc.all) : ""; nb.hidden = !nc.all;
+    renderNews();
   }
   function readyList(r) {
     var b = blockersOf(r);
@@ -1275,12 +1389,12 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var out = [], TRI = { accepted: "accepted", later: "later", rejected: "rejected" };
     Object.keys(PM.idea).forEach(function (id) {
       var d = PM.idea[id], r = d && BYID[d.f]; if (!d || !d.at || !r) return;
-      out.push({ at: d.at, by: d.by, t: r.name, s: (IK[d.kind] || IK.idea).t + " · " + String(d.text || "").slice(0, 70), go: function () { st.drTab = "work"; openDrawer(d.f, true); } });
+      out.push({ at: d.at, by: d.by, fid: d.f, t: r.name, s: (IK[d.kind] || IK.idea).t + " · " + String(d.text || "").slice(0, 70), go: function () { st.drTab = "work"; openDrawer(d.f, true); } });
     });
     Object.keys(PM.feat).forEach(function (id) {
       var d = PM.feat[id], r = BYID[id]; if (!d.at || !r) return;
       var bits = []; if (d.priority) bits.push(PRI[d.priority].t); if (d.phase && d.phase !== r.phase) bits.push("moved to " + PH[d.phase].t); if (d.note) bits.push("note");
-      out.push({ at: d.at, by: d.by, t: r.name, s: "Feature · " + (bits.join(" · ") || "cleared"), go: function () { openDrawer(id, true); } });
+      out.push({ at: d.at, by: d.by, fid: id, t: r.name, s: "Feature · " + (bits.join(" · ") || "cleared"), go: function () { openDrawer(id, true); } });
     });
     Object.keys(PM.sugg).forEach(function (id) {
       var d = PM.sugg[id], x = SUG.filter(function (y) { return y.id === id; })[0]; if (!d.at || !x) return;
@@ -1292,7 +1406,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     });
     Object.keys(PM.vari).forEach(function (id) {
       var d = PM.vari[id], r = BYID[id]; if (!d.at || !r) return;
-      out.push({ at: d.at, by: d.by, t: r.name, s: "Ways drawn · " + (d.chosen ? "chose " + vTitle(id, d.chosen) : (d.rejected || []).length ? "rejected " + d.rejected.map(function (n) { return vTitle(id, n); }).join(", ") : "no choice") + (d.why ? " · why" : ""), go: function () { openDrawer(id, true); } });
+      out.push({ at: d.at, by: d.by, fid: id, t: r.name, s: "Ways drawn · " + (d.chosen ? "chose " + vTitle(id, d.chosen) : (d.rejected || []).length ? "rejected " + d.rejected.map(function (n) { return vTitle(id, n); }).join(", ") : "no choice") + (d.why ? " · why" : ""), go: function () { openDrawer(id, true); } });
     });
     Object.keys(PM.flow).forEach(function (id) {
       var d = PM.flow[id], fl = FLOWBY[id]; if (!d.at || !fl) return;
@@ -1582,6 +1696,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     ((hasFB && FBD.heal) || []).filter(function (x) { return String(x.feature).split(/\s+/).some(function (t) { return t.split(/[:~]/)[0] === r.id; }); }).forEach(function (x) { drawer.appendChild(healItem(x)); });
     if (DRIFT[r.id]) drawer.appendChild(el("div", { class: "note-box" }, [icon("i-gap"), el("span", null, [el("b", { text: "The design changed under this feature. " }), DRIFT[r.id].map(function (x) { return (x.kind === "broken" ? "Lost: " : "May point elsewhere: ") + x.detail; }).join("; ") + ". Its walkthrough may miss steps until the binding rule is fixed."])]));
 
+    var nwr = NEWS().ids[r.id];
+    if (nwr) drawer.appendChild(el("div", { class: "note-box news-box" }, [icon("i-bookmark"), el("span", null, [el("b", { text: "Since your last visit: " }), nwr.what.join("; ") + "."])]));
     if (r.pnote) drawer.appendChild(el("div", { class: "note-box" }, [icon(r.gap ? "i-gap" : "i-frame"), el("span", null, [el("b", { text: r.gap ? "In the prototype: " : "On the canvas: " }), r.pnote])]));
 
     // Plan: the PM's own fields.
@@ -1766,7 +1882,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var items = activity();
     if (!items.length) act.appendChild(el("li", { class: "who", text: PM.mode === "local" ? "Open this page in Claude to see the calls recorded on it." : "Nothing recorded yet." }));
     items.slice(0, st.actAll ? 40 : 5).forEach(function (a) {
-      act.appendChild(el("li", null, [el("button", { type: "button", onclick: a.go }, [el("span", null, [a.t, el("small", { text: a.s })]), el("span", { class: "who", text: (a.by && PM.names[a.by] ? PM.names[a.by] + " · " : "") + fmtDate(a.at) })])]));
+      var fresh = a.at > SEEN.base && a.by && a.by !== PM.uid;
+      act.appendChild(el("li", null, [el("button", { type: "button", onclick: a.go }, [el("span", null, [a.t, fresh ? " " : null, fresh ? el("span", { class: "tag new", text: "New" }) : null, el("small", { text: a.s })]), el("span", { class: "who", text: (a.by && PM.names[a.by] ? PM.names[a.by] + " · " : "") + fmtDate(a.at) })])]));
     });
     if (items.length > 5) act.appendChild(el("li", null, [el("button", { type: "button", class: "linkbtn", "data-fkey": "act-all", text: st.actAll ? "Show fewer" : "Show all " + items.length, onclick: function () { st.actAll = !st.actAll; renderDecisions(); } })]));
     var vl = document.getElementById("varList"); vl.textContent = "";
@@ -2224,6 +2341,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         var m = {};
         snap.docs.forEach(function (d) { if (d.exists) m[d.id] = d.data(); });
         PM[k] = m;
+        PM.ver++;
         if (k === "vari") registerFlows();
         if (!snap.metadata.fromCache) PM.loaded[k] = true;
         if (Object.keys(PM.loaded).length === KINDS.length) { clearTimeout(timer); if (!PM.pending) setSync(PM.canWrite ? "live" : "readonly"); }

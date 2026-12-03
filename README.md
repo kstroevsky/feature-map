@@ -41,7 +41,11 @@ This repository is private: the install works only for people who can read it on
 
 **Ways of drawing one feature.** When a feature is drawn more than one way (two boards, two options), its bindings are marked as variants. The map shows them side by side, the product manager chooses one, and walkthroughs, flows and readiness follow that choice.
 
-Commands: `/designs` (check now), `/designs status`, `/designs init`, `/designs fold` (write the product manager's phase moves and accepted additions into the feature list, and variant choices into the bindings), `/designs upgrade` (replace the project's tool copy with this plugin's), `/designs pause`, `/designs resume`.
+**New since your last visit.** Every build records what changed for each feature in `feature-map/changelog.json`. The map shows each viewer what changed since they were last there: features changed on the designs, moved, added or removed, and calls other people recorded.
+
+**The product manager's calls reach the files.** Phase moves, accepted additions and variant choices are saved in the map; the mod writes them into the feature list and the bindings at session start and with every design change, so the project's files (and git) agree with the map.
+
+Commands: `/designs` (check now), `/designs status`, `/designs init`, `/designs fold` (fold the product manager's calls now), `/designs upgrade` (replace the project's tool copy with this plugin's), `/designs pause`, `/designs resume`.
 
 The map does not change while no Claude Code session runs in the project; design edits made meanwhile are caught up at the next session start. The map's own data (priorities, notes, decisions) is saved in the map and needs no session.
 

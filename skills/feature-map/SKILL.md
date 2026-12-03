@@ -20,6 +20,7 @@ Everything mechanical is a command. Your judgment goes into three things only, e
 | `pm-data.js` | `window.PM_DATA`: boards catalogue, screens, suggestions, decisions, conflicts, user flows | you |
 | `reference.html` | the Reference view: product rules, method, sources | you |
 | `sync.json`, `history/`, `heal.json` | last sync, previous copies of changed boards, offered fixes | the tool |
+| `changelog.json` | what changed per feature at each build; the map's "New since your last visit" reads it | `build` |
 
 The local design folders (`design/<id>/`) are exact copies of the designs in Claude. Never write tags into them and never write to the designs in Claude.
 
@@ -50,7 +51,9 @@ Each project keeps its own copy of the tool in `tools/feature-bind/`, so a build
 
 ## The product manager's calls
 
-Priorities, phase moves, notes, triage, decisions, flow reviews, ideas and accepted fixes live in the map's own database (collections `pmFeatures`, `pmSuggestions`, `pmDecisions`, `pmFlows`, `pmIdeas`, `pmHeal`), not in the files. `/designs fold` exports them and runs `bind.mjs fold`, which writes phase moves and accepted additions into the feature list in its own format; review the diff and publish. Read them yourself with ArtifactData when asked about them.
+Priorities, phase moves, notes, triage, decisions, flow reviews, ideas, variant choices and accepted fixes live in the map's own database (collections `pmFeatures`, `pmSuggestions`, `pmDecisions`, `pmFlows`, `pmIdeas`, `pmHeal`, `pmVariants`), not in the files. The mod folds them into the files at session start and with every design change (`/designs fold` does it on demand): phase moves and accepted additions into the feature list in its own format, variant choices into `bindings.json`. Folding twice changes nothing. The map already shows these calls, so a fold needs a publish only when it added a feature; the mod asks for one then. Read the calls yourself with ArtifactData when asked about them.
+
+When a design-change prompt lists "Features affected", report by those features' names; the ids come from the change log.
 
 A comment sent to Claude from a feature's Workspace names the feature and its link: answer in that thread, do the work, and resolve it.
 
