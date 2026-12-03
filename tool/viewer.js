@@ -230,6 +230,86 @@
 
   // ---------- measuring and drawing ----------
 
+  // ---------- compare: zoom and pan ----------
+
+  /** The area a pane zooms to: this way's own bound elements on the board (else the shared ones), with room around them. */
+  function focusBox(f) {
+    var mine = function (shared) { return cur.items.filter(function (it) { return it.canvas === f.cid && it.board === f.file && (shared ? !it.variant : it.variant === f.variant); }); };
+    var its = mine(false);
+    if (!its.length) its = mine(true);
+    var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    its.forEach(function (it) {
+      it.recs.forEach(function (rec) {
+        var q = pickInstance(f, rec);
+        if (!q || !inBoard(f, q)) return;
+        x1 = Math.min(x1, q.x); y1 = Math.min(y1, q.y); x2 = Math.max(x2, q.x + q.w); y2 = Math.max(y2, q.y + q.h);
+      });
+    });
+    if (!isFinite(x1)) return null;
+    var m = Math.max(140, Math.max(x2 - x1, y2 - y1) * 0.6);
+    x1 = Math.max(0, x1 - m); y1 = Math.max(0, y1 - m); x2 = Math.min(f.b.w, x2 + m); y2 = Math.min(f.b.h, y2 + m);
+    return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  }
+  var ZOOM_MAX = 1.25; // a little over the design's own size: close enough to read, with its surroundings
+  /** Scales and moves one compare pane's board: t = 0 shows the whole board, t = 1 fits the feature; f.pan moves it by hand. */
+  function placePane(f) {
+    var vp = f.fitEl, W = vp.clientWidth, H = vp.clientHeight;
+    if (!W || !H) return;
+    var whole = Math.min(1, W / f.b.w, H / f.b.h);
+    var box = focusBox(f);
+    var feat = box ? Math.max(whole, Math.min(ZOOM_MAX, W / box.w, H / box.h)) : whole;
+    var t = cur.cmp.t, k = whole * Math.pow(feat / whole, t);
+    var cx = f.b.w / 2 + ((box ? box.x + box.w / 2 : f.b.w / 2) - f.b.w / 2) * Math.min(1, t * 1.5);
+    var cy = f.b.h / 2 + ((box ? box.y + box.h / 2 : f.b.h / 2) - f.b.h / 2) * Math.min(1, t * 1.5);
+    var base = { x: W / 2 - cx * k, y: H / 2 - cy * k }, p = f.pan || { x: 0, y: 0 };
+    var clamp = function (v, size, view) { return size <= view ? (view - size) / 2 : Math.min(0, Math.max(view - size, v)); };
+    var tx = clamp(base.x + p.x, f.b.w * k, W), ty = clamp(base.y + p.y, f.b.h * k, H);
+    f.pan = { x: tx - base.x, y: ty - base.y };
+    f.scale = k;
+    f.wrap.style.transform = "translate(" + tx + "px, " + ty + "px) scale(" + k + ")";
+    draw(f);
+  }
+  /** Zooms both compare panes together; a new zoom level re-centres each on its feature. */
+  function setZoom(t) {
+    if (!cur || !cur.cmp) return;
+    cur.cmp.t = Math.max(0, Math.min(1, Math.round(t * 100) / 100));
+    (cur.cmp.frames || []).forEach(function (f) { f.pan = null; f.userPanned = false; });
+    fit();
+  }
+  function renderZoom() {
+    if (!ui || !cur || !cur.cmp) return;
+    var t = cur.cmp.t;
+    ui.zoomOut.disabled = t <= 0; ui.zoomIn.disabled = t >= 1;
+    ui.zoomWhole.setAttribute("aria-pressed", String(t <= 0));
+    ui.zoomFeat.setAttribute("aria-pressed", String(t >= 1));
+  }
+  /** Drag to move a pane's board; scroll moves it too; pinch or Ctrl/⌘ + scroll zooms both panes. */
+  function panLayer(fr) {
+    var layer = h("div", { class: "fb-panlayer", "aria-hidden": "true" });
+    var drag = null;
+    layer.addEventListener("pointerdown", function (e) { drag = { x: e.clientX, y: e.clientY }; layer.setPointerCapture(e.pointerId); layer.classList.add("is-dragging"); });
+    layer.addEventListener("pointermove", function (e) {
+      if (!drag) return;
+      var p = fr.pan || { x: 0, y: 0 };
+      fr.pan = { x: p.x + e.clientX - drag.x, y: p.y + e.clientY - drag.y };
+      fr.userPanned = true;
+      drag = { x: e.clientX, y: e.clientY };
+      placePane(fr);
+    });
+    var end = function () { drag = null; layer.classList.remove("is-dragging"); };
+    layer.addEventListener("pointerup", end);
+    layer.addEventListener("pointercancel", end);
+    layer.addEventListener("wheel", function (e) {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) { setZoom(cur.cmp.t - e.deltaY / 400); return; }
+      var p = fr.pan || { x: 0, y: 0 };
+      fr.pan = { x: p.x - e.deltaX, y: p.y - e.deltaY };
+      fr.userPanned = true;
+      placePane(fr);
+    }, { passive: false });
+    return layer;
+  }
+
   function isShown(fr) { return !!cur && (cur.active === fr || (!!cur.cmp && (cur.cmp.frames || []).indexOf(fr) >= 0)); }
   function redraw() { if (!cur) return; if (cur.cmp) (cur.cmp.frames || []).forEach(draw); else if (cur.active) draw(cur.active); }
   function measure(fr) {
@@ -242,6 +322,7 @@
       var k = els[i].getAttribute("data-fb-key");
       (fr.rects[k] = fr.rects[k] || []).push({ x: r.left, y: r.top, w: r.width, h: r.height, el: els[i] });
     }
+    if (cur && cur.cmp && fr.fitEl && !fr.userPanned) { placePane(fr); return; }
     draw(fr);
   }
 
@@ -350,19 +431,7 @@
 
   function fit() {
     if (!cur) return;
-    if (cur.cmp) {
-      (cur.cmp.frames || []).forEach(function (f) {
-        var box = f.fitEl.parentNode, Wc = box.clientWidth - 16, Hc = box.clientHeight - 16;
-        var k = Math.min(1, Wc / f.b.w, Hc > 120 ? Hc / f.b.h : Infinity);
-        if (!isFinite(k) || k <= 0) k = Math.min(1, Wc / f.b.w);
-        f.scale = k;
-        f.wrap.style.transform = "scale(" + k + ")";
-        f.fitEl.style.width = Math.round(f.b.w * k) + "px";
-        f.fitEl.style.height = Math.round(f.b.h * k) + "px";
-        draw(f);
-      });
-      return;
-    }
+    if (cur.cmp) { (cur.cmp.frames || []).forEach(placePane); renderZoom(); return; }
     if (!cur.active) return;
     var fr = cur.active, b = fr.b;
     var W = ui.stage.clientWidth - 24, H = ui.stage.clientHeight - 24;
@@ -621,7 +690,7 @@
       var stt = variantState(cur.fid, name);
       var playBtn = h("button", { type: "button", class: "fb-btn fb-ghost", text: "Play this one" });
       playBtn.addEventListener("click", function () { open(cur.fid, { variant: name }); });
-      var fitEl = h("div", { class: "fb-fit" });
+      var fitEl = h("div", { class: "fb-fit fb-vp" });
       var pane = h("section", { class: "fb-pane", "aria-label": variantTitle(cur.fid, name) }, [
         h("div", { class: "fb-phead" }, [h("b", { text: variantTitle(cur.fid, name) }), stt ? h("span", { class: "fb-vst " + stt, text: stt === "chosen" ? "chosen" : "not chosen" }) : null, playBtn]),
         h("div", { class: "fb-pstage" }, [fitEl])]);
@@ -630,6 +699,7 @@
       if (!b0) return;
       var fr = makeFrame(b0.canvas, b0.board, fitEl, "v" + k + ":");
       fr.variant = name; fr.fitEl = fitEl; fr.wrap.hidden = false;
+      fitEl.appendChild(panLayer(fr));
       cur.cmp.frames.push(fr);
       fr.ready.then(function (ok) {
         if (!cur || !cur.cmp || cur.cmp.frames.indexOf(fr) < 0) return;
@@ -642,7 +712,7 @@
     });
     requestAnimationFrame(fit);
     ui.capMeta.textContent = "Comparing " + variantTitle(cur.fid, cur.cmp.a) + " and " + variantTitle(cur.fid, cur.cmp.b);
-    ui.cap.textContent = "Each way is outlined on its own board. Play one to walk through it; choose between them in the feature's panel.";
+    ui.cap.textContent = "Each way is zoomed to its own elements. Zoom out to see both whole boards; drag or scroll to move one. Play one to walk through it.";
   }
 
   function renderTabs() {
@@ -705,9 +775,14 @@
     var next = h("button", { type: "button", class: "fb-btn", "aria-label": "Next step" }, [svgIcon("M9 18l6-6-6-6")]);
     var reset = h("button", { type: "button", class: "fb-btn fb-ghost", text: "Reset boards" });
     var before = h("button", { type: "button", class: "fb-btn fb-ghost", "aria-pressed": "false", hidden: "", text: "Before the last change" });
+    var zoomWhole = h("button", { type: "button", class: "fb-btn", "aria-pressed": "false", text: "Whole boards", title: "Zoom both out to the whole board (0)" });
+    var zoomOut = h("button", { type: "button", class: "fb-btn", "aria-label": "Zoom both out (−)", title: "Zoom both out (−)", text: "−" });
+    var zoomIn = h("button", { type: "button", class: "fb-btn", "aria-label": "Zoom both in (+)", title: "Zoom both in (+)", text: "+" });
+    var zoomFeat = h("button", { type: "button", class: "fb-btn", "aria-pressed": "true", text: "Fit the feature", title: "Zoom both to the feature (F)" });
+    var zoom = h("div", { class: "fb-zoom", role: "group", "aria-label": "Zoom both boards", hidden: "" }, [zoomWhole, zoomOut, zoomIn, zoomFeat]);
     var capMeta = h("div", { class: "fb-capmeta" });
     var cap = h("p", { class: "fb-cap", "aria-live": "polite" });
-    var player = h("div", { class: "fb-player" }, [h("div", { class: "fb-ctl" }, [play, prev, next, reset, before]), h("div", { class: "fb-capwrap" }, [capMeta, cap])]);
+    var player = h("div", { class: "fb-player" }, [h("div", { class: "fb-ctl" }, [play, prev, next, reset, before, zoom]), h("div", { class: "fb-capwrap" }, [capMeta, cap])]);
     var list = h("ol", { class: "fb-list" });
     var rail = h("aside", { class: "fb-rail", "aria-label": "Bound elements" }, [h("div", { class: "fb-eyebrow", text: "Bound elements" }), list,
       h("p", { class: "fb-how", text: "Numbered elements form the walkthrough; buttons and links with a number are pressed during playback. Elements marked · are bound without a step. You can also click the board itself." })]);
@@ -715,11 +790,15 @@
     root.appendChild(bar);
     root.appendChild(h("div", { class: "fb-body" }, [main, rail]));
     document.body.appendChild(root);
-    ui = { root: root, close: close, eyebrow: eyebrow, title: title, meta: meta, open: open, seq: seq, seqPrev: seqPrev, seqNext: seqNext, seqPos: seqPos, vbar: vbar, tabs: tabs, fit: fitEl, split: split, stage: stage, loading: loading, failed: failed, play: play, prev: prev, next: next, reset: reset, before: before, cap: cap, capMeta: capMeta, list: list };
+    ui = { root: root, close: close, eyebrow: eyebrow, title: title, meta: meta, open: open, seq: seq, seqPrev: seqPrev, seqNext: seqNext, seqPos: seqPos, vbar: vbar, tabs: tabs, fit: fitEl, split: split, stage: stage, loading: loading, failed: failed, play: play, prev: prev, next: next, reset: reset, before: before, zoom: zoom, zoomWhole: zoomWhole, zoomOut: zoomOut, zoomIn: zoomIn, zoomFeat: zoomFeat, cap: cap, capMeta: capMeta, list: list };
     close.addEventListener("click", function () { closeView(); });
     seqPrev.addEventListener("click", function () { seqGo(-1, seqPrev); });
     before.addEventListener("click", function () { showBefore(!cur.before); });
     seqNext.addEventListener("click", function () { seqGo(1, seqNext); });
+    zoomWhole.addEventListener("click", function () { setZoom(0); });
+    zoomOut.addEventListener("click", function () { setZoom(cur.cmp.t - 0.25); });
+    zoomIn.addEventListener("click", function () { setZoom(cur.cmp.t + 0.25); });
+    zoomFeat.addEventListener("click", function () { setZoom(1); });
     play.addEventListener("click", play_);
     prev.addEventListener("click", function () { stepBy(-1); });
     next.addEventListener("click", function () { stepBy(1); });
@@ -728,6 +807,10 @@
       if (e.key === "Escape") { e.preventDefault(); closeView(); }
       else if (e.key === "ArrowRight" && !isField(e.target) && !cur.cmp) { e.preventDefault(); stepBy(1); }
       else if (e.key === "ArrowLeft" && !isField(e.target) && !cur.cmp) { e.preventDefault(); stepBy(-1); }
+      else if (cur && cur.cmp && !isField(e.target) && (e.key === "-" || e.key === "_")) { e.preventDefault(); setZoom(cur.cmp.t - 0.25); }
+      else if (cur && cur.cmp && !isField(e.target) && (e.key === "=" || e.key === "+")) { e.preventDefault(); setZoom(cur.cmp.t + 0.25); }
+      else if (cur && cur.cmp && !isField(e.target) && e.key === "0") { e.preventDefault(); setZoom(0); }
+      else if (cur && cur.cmp && !isField(e.target) && (e.key === "f" || e.key === "F")) { e.preventDefault(); setZoom(1); }
       else if (e.key === "]" && !isField(e.target)) { e.preventDefault(); seqGo(1); }
       else if (e.key === "[" && !isField(e.target)) { e.preventDefault(); seqGo(-1); }
       else if (e.key === "Tab") trap(e);
@@ -761,7 +844,7 @@
     if (!DATA || !DATA.bindings[id]) return false;
     build();
     // Switching features inside the view keeps where the person came from, so closing returns there.
-    var keep = cur ? { lastFocus: cur.lastFocus, scrollY: cur.scrollY, prevHash: cur.prevHash } : null;
+    var keep = cur ? { lastFocus: cur.lastFocus, scrollY: cur.scrollY, prevHash: cur.prevHash, zoom: cur.cmp ? cur.cmp.t : null } : null;
     if (cur) teardown();
     var f = DATA.features[id] || { name: id, area: "", phase: "" };
     var vs = variantsOf(id), names = vs.map(function (v) { return v.name; });
@@ -769,7 +852,7 @@
     var cmp = null;
     if (o.compare && vs.length >= 2) {
       var pair = Array.isArray(o.compare) ? o.compare : [variant, names.filter(function (n) { return n !== variant && variantState(id, n) !== "rejected"; })[0] || names.filter(function (n) { return n !== variant; })[0]];
-      cmp = { a: pair[0], b: pair[1], frames: [] };
+      cmp = { a: pair[0], b: pair[1], frames: [], t: keep && keep.zoom != null ? keep.zoom : 1 };
     }
     var items = cmp ? itemsFor(id, "").filter(function (it) { return !it.variant || it.variant === cmp.a || it.variant === cmp.b; }) : itemsFor(id, variant);
     items.forEach(function (it, k) { it.i = k; });
@@ -792,6 +875,7 @@
     renderRail();
     renderPlayer();
     [ui.play, ui.prev, ui.next, ui.reset].forEach(function (b) { b.hidden = !!cmp; });
+    ui.zoom.hidden = !cmp;
     ui.split.hidden = !cmp; ui.fit.hidden = !!cmp;
     if (cmp) { ui.before.hidden = true; renderTabs(); showCompare(); }
     else { overviewCaption(); showBoard(bs[0].canvas, bs[0].board); }
