@@ -130,7 +130,7 @@ export function boundElements(src) {
   walk(root, (el) => {
     const a = parseAttrs(el.attrsSrc);
     if (!("data-feature" in a)) return;
-    out.push({ el, tokens: parseTokens(a["data-feature"]), label: labelOf(src, el), note: a["data-feature-note"] || "", do: a["data-feature-do"] || "", tag: el.tag });
+    out.push({ el, tokens: parseTokens(a["data-feature"]), label: labelOf(src, el), note: a["data-feature-note"] || "", do: a["data-feature-do"] || "", view: a["data-feature-view"] || "", tag: el.tag });
   });
   return out;
 }
@@ -197,8 +197,8 @@ function localAssets(src, dir) {
  * data-fb-key on each binding, and for plain HTML boards the local CSS and JS inlined.
  */
 export function collectBoard(canvas, board, { build = false, ctx = null, src: override = null } = {}) {
-  const src = override != null ? override : boundSource(canvas, board.path, ctx);
-  const records = boundElements(src).map((x) => ({ tokens: x.tokens, label: x.label, note: x.note, do: x.do, tag: x.tag, sig: elementPrint(src, x.el) }));
+  const src = override != null ? override : boundSource(canvas, board.path, ctx, board.image ? readBoard(canvas, board) : null);
+  const records = boundElements(src).map((x) => ({ tokens: x.tokens, label: x.label, note: x.note, do: x.do, view: x.view, tag: x.tag, sig: elementPrint(src, x.el) }));
   const scripts = [];
   if (canvas.kind === "html") {
     for (const asset of localAssets(src, path.dirname(board.path))) {
@@ -414,7 +414,7 @@ export function applyHtmlRules(src, rules) {
     if (!el) continue;
     const cur = sets.get(el) || { el, tokens: [] };
     cur.tokens.push(r.feature);
-    for (const k of ["label", "note", "do"]) if (r[k]) cur[k] = r[k];
+    for (const k of ["label", "note", "do", "view"]) if (r[k]) cur[k] = r[k];
     sets.set(el, cur);
   }
   let out = src;
@@ -424,6 +424,7 @@ export function applyHtmlRules(src, rules) {
     if (x.label) tag = setAttr(tag, "data-feature-label", x.label);
     if (x.note) tag = setAttr(tag, "data-feature-note", x.note);
     if (x.do) tag = setAttr(tag, "data-feature-do", x.do);
+    if (x.view) tag = setAttr(tag, "data-feature-view", x.view);
     out = out.slice(0, x.el.start) + tag + out.slice(x.el.openEnd);
   }
   return { out, report };
@@ -441,8 +442,15 @@ export function applyJsRules(src, rules) {
 }
 
 /** A design file as the viewer should see it: the file on disk with its rules applied. */
-function boundSource(canvas, absPath, ctx) {
-  const src = fs.readFileSync(absPath, "utf8");
+/** A board's HTML as the tool reads it: the file itself, or for a screenshot the page made from its regions. */
+export function readBoard(c, b) {
+  if (!b.image) return fs.readFileSync(b.path, "utf8");
+  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const regions = (b.regions || []).map((r) => `<div data-region="${esc(r.id)}" aria-label="${esc(r.label || r.id)}" style="position:absolute;left:${+r.x}px;top:${+r.y}px;width:${+r.w}px;height:${+r.h}px"></div>`).join("\n");
+  return `<!doctype html><html><head><title>${esc(b.title)}</title></head><body style="margin:0"><div style="position:relative;width:${b.w}px;height:${b.h}px"><img src="img/${esc(c.id)}/${esc(encodeURIComponent(b.file))}" alt="${esc(b.title)}" style="display:block;width:100%;height:100%">\n${regions}\n</div></body></html>`;
+}
+function boundSource(canvas, absPath, ctx, raw = null) {
+  const src = raw != null ? raw : fs.readFileSync(absPath, "utf8");
   if (!ctx || !ctx.rules || !ctx.rules.length) return src;
   const file = path.relative(canvas.dir, absPath).split(path.sep).join("/");
   const rules = ctx.rules.filter((r) => r.canvas === canvas.id && r.file === file);
@@ -569,8 +577,12 @@ export function loadCanvas(cfg, c) {
   let boards;
   const cj = path.join(dir, c.canvas || "canvas.json");
   const explicit = Array.isArray(c.boards) && c.boards.length && typeof c.boards[0] === "object";
-  if (explicit) {
-    boards = c.boards.map((b) => ({ file: b.file, title: b.title || b.file, w: b.w || 1440, h: b.h || 900, live: !!b.live }));
+  if (c.kind === "images") {
+    // Screenshots: regions.json names each image's size and regions ({ "<image>": { title, w, h, regions: [{ id, label, x, y, w, h }] } }).
+    const rf = path.join(dir, c.regions || "regions.json"), spec = fs.existsSync(rf) ? JSON.parse(fs.readFileSync(rf, "utf8")) : {};
+    boards = Object.entries(spec).map(([file, v]) => ({ file, title: v.title || file, w: v.w || 1170, h: v.h || 2532, image: true, regions: v.regions || [] }));
+  } else if (explicit) {
+    boards = c.boards.map((b) => ({ file: b.file, title: b.title || b.file, w: b.w || 1440, h: b.h || 900, live: !!b.live, views: b.views || undefined }));
   } else if (fs.existsSync(cj)) {
     const j = JSON.parse(fs.readFileSync(cj, "utf8"));
     const order = j.order || Object.keys(j.boards || {});
@@ -593,7 +605,7 @@ export function scan(cfg) {
       if (b.missing) continue;
       collectBoard(c, b, { ctx }).records.forEach((x, order) => {
         for (const t of x.tokens) {
-          (bindings[t.id] ||= []).push({ canvas: c.id, board: b.file, step: t.step, variant: t.variant || undefined, label: x.label, note: x.note, do: x.do || undefined, tag: x.tag, order, sig: x.sig });
+          (bindings[t.id] ||= []).push({ canvas: c.id, board: b.file, step: t.step, variant: t.variant || undefined, label: x.label, note: x.note, do: x.do || undefined, view: x.view || undefined, tag: x.tag, order, sig: x.sig });
         }
       });
     }
@@ -1201,7 +1213,7 @@ export function inventory(cfg, { board: only } = {}) {
     for (const b of c.boards) { if (b.missing) continue;
       if (only && b.file !== only) continue;
       if (!fs.existsSync(b.path)) continue;
-      const src = fs.readFileSync(b.path, "utf8");
+      const src = readBoard(c, b);
       const els = elementsFrom(src);
       const own = rules.filter((r) => r.canvas === c.id && r.file === b.file && r.find);
       const boundAt = new Map();
@@ -1221,7 +1233,7 @@ export function inventory(cfg, { board: only } = {}) {
 export function bindRule(cfg, file, opts, tokens) {
   if (opts.variant) tokens = parseTokens(tokens.join(" ")).map((t) => tokenString({ ...t, variant: slug(opts.variant) }));
   const { canvas: c, board: b } = boardFor(cfg, file, opts.canvas);
-  const src = fs.readFileSync(b.path, "utf8");
+  const src = readBoard(c, b);
   const target = findTarget(src, opts);
   const els = elementsFrom(src);
   const el = els.find((e) => e.start === target.start);
@@ -1236,10 +1248,10 @@ export function bindRule(cfg, file, opts, tokens) {
     let list = parseTokens(same.feature);
     for (const t of parseTokens(tokens.join(" "))) { list = list.filter((x) => !sameSlot(x, t)); list.push(t); }
     same.feature = list.map(tokenString).join(" ");
-    for (const k of ["label", "note", "do"]) if (opts[k]) same[k] = opts[k];
+    for (const k of ["label", "note", "do", "view"]) if (opts[k]) same[k] = opts[k];
   } else {
     const r = { canvas: c.id, file: b.file, find, feature: tokens.join(" ") };
-    for (const k of ["label", "note", "do"]) if (opts[k]) r[k] = opts[k];
+    for (const k of ["label", "note", "do", "view"]) if (opts[k]) r[k] = opts[k];
     all.rules.push(r);
   }
   fs.mkdirSync(path.dirname(file_), { recursive: true });
@@ -1474,7 +1486,7 @@ export function healProposals(cfg, gone = null) {
     const c = loadCanvas(cfg, raw);
     for (const b of c.boards) { if (b.missing) continue;
       if (!fs.existsSync(b.path)) continue;
-      const src = fs.readFileSync(b.path, "utf8"), els = elementsFrom(src);
+      const src = readBoard(c, b), els = elementsFrom(src);
       const own = rules.filter((r) => r.canvas === c.id && r.file === b.file && r.find);
       const hitOf = (r) => findMatches(src, els, r.find)[(r.find.nth || 1) - 1];
       const taken = new Set(own.map(hitOf).filter(Boolean));
@@ -1513,7 +1525,7 @@ export function boardRenames(cfg) {
     const c = loadCanvas(cfg, raw), present = c.boards.filter((b) => !b.missing), files = new Set(present.map((b) => b.file));
     for (const from of [...new Set(rules.filter((r) => r.canvas === c.id && r.find && !files.has(r.file)).map((r) => r.file))]) {
       const own = rules.filter((r) => r.canvas === c.id && r.file === from && r.find);
-      const scored = present.map((b) => { const src = fs.readFileSync(b.path, "utf8"), els = elementsFrom(src); return { to: b.file, found: own.filter((r) => findMatches(src, els, r.find).length > 0).length }; }).sort((a, b) => b.found - a.found || a.to.localeCompare(b.to));
+      const scored = present.map((b) => { const src = readBoard(c, b), els = elementsFrom(src); return { to: b.file, found: own.filter((r) => findMatches(src, els, r.find).length > 0).length }; }).sort((a, b) => b.found - a.found || a.to.localeCompare(b.to));
       const best = scored[0], second = scored[1] ? scored[1].found : 0;
       if (best && best.found) out.push({ canvas: c.id, from, to: best.to, rules: own.length, found: best.found, auto: best.found / own.length >= 0.8 && best.found > second });
     }
@@ -1533,7 +1545,7 @@ export function impactOf(cfg, file, draftSrc) {
   const { canvas: c, board: b } = boardFor(cfg, file);
   const rules = (loadRules(cfg) || []).filter((r) => r.canvas === c.id && r.file === b.file && r.find);
   const names = Object.fromEntries(loadFeatures(cfg).map((f) => [f.id, f.name]));
-  const curSrc = fs.readFileSync(b.path, "utf8"), now = applyHtmlRules(curSrc, rules).report, then = applyHtmlRules(draftSrc, rules).report;
+  const curSrc = readBoard(c, b), now = applyHtmlRules(curSrc, rules).report, then = applyHtmlRules(draftSrc, rules).report;
   const breaks = [];
   then.forEach((x, i) => {
     if (x.status === "ok" || now[i].status !== "ok") return;
@@ -1903,7 +1915,7 @@ export function build(cfg) {
       const entry = { file: b.file, html: collectBoard(c, b, { build: true, ctx }).html };
       const relFile = path.relative(c.dir, b.path).split(path.sep).join("/");
       const hf = path.join(hdir, relFile);
-      if (fs.existsSync(hf)) {
+      if (fs.existsSync(hf) && !b.image) {
         const prevSrc = fs.readFileSync(hf, "utf8"), curSrc = fs.readFileSync(b.path, "utf8");
         if (prevSrc !== curSrc) {
           entry.prev = collectBoard(c, b, { build: true, src: prevSrc }).html;
@@ -1911,12 +1923,18 @@ export function build(cfg) {
           changes.push({ canvas: c.id, board: b.file, title: b.title, at: entry.prevAt, ...elementChanges(prevSrc, curSrc) });
         }
       }
-      unbound.push({ canvas: c.id, board: b.file, title: b.title, items: unboundOf(boundSource(c, b.path, ctx)) });
-      if (fs.existsSync(b.path)) for (const sc of screensOf(c, b, fs.readFileSync(b.path, "utf8"))) if (!seenCode.has(sc.code)) { seenCode.add(sc.code); screens.push(sc); }
+      unbound.push({ canvas: c.id, board: b.file, title: b.title, items: b.image ? [] : unboundOf(boundSource(c, b.path, ctx)) });
+      if (fs.existsSync(b.path) && !b.image) for (const sc of screensOf(c, b, fs.readFileSync(b.path, "utf8"))) if (!seenCode.has(sc.code)) { seenCode.add(sc.code); screens.push(sc); }
       return entry;
     }) };
     const name = "boards/" + c.id + ".json";
     fs.writeFileSync(path.join(out, name), JSON.stringify(payload));
+    for (const b of c.boards.filter((x) => x.image && !x.missing)) {
+      const pub = `img/${c.id}/${b.file}`;
+      fs.mkdirSync(path.dirname(path.join(out, pub)), { recursive: true });
+      fs.copyFileSync(b.path, path.join(out, pub));
+      files[pub] = path.relative(process.cwd(), path.join(out, pub));
+    }
     files[name] = path.relative(process.cwd(), path.join(out, name));
     if (c.runtime && !runtimeName) {
       runtimeName = "dc-runtime.js";
@@ -1934,7 +1952,7 @@ export function build(cfg) {
     // Filled in once the page and its files are written: a hash of all of them, so the published map can be checked.
     buildId: BUILD_ID_SLOT,
     runtime: runtimeName,
-    canvases: res.canvases.map((c) => ({ id: c.id, title: c.title, url: c.url, kind: c.kind, clearStorage: c.clearStorage, src: "boards/" + c.id + ".json", runtimeRef: c.kind === "dc" ? "support.js" : null, boards: c.boards.filter((b) => !b.missing).map((b) => ({ file: b.file, title: b.title, w: b.w, h: b.h, live: b.live || undefined })) })),
+    canvases: res.canvases.map((c) => ({ id: c.id, title: c.title, url: c.url, kind: c.kind === "images" ? "html" : c.kind, clearStorage: c.clearStorage, src: "boards/" + c.id + ".json", runtimeRef: c.kind === "dc" ? "support.js" : null, boards: c.boards.filter((b) => !b.missing).map((b) => ({ file: b.file, title: b.title, w: b.w, h: b.h, live: b.live || undefined, views: b.views || undefined })) })),
     features: featureMeta,
     variants: vg.groups,
     variantsGone: res.variantsGone,

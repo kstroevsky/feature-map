@@ -150,6 +150,28 @@
             }
            },
            "additionalProperties": false
+          },
+          "views": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "title": {
+              "type": "string"
+             },
+             "click": {
+              "type": "string"
+             }
+            },
+            "required": [
+             "id",
+             "click"
+            ],
+            "additionalProperties": false
+           }
           }
          },
          "additionalProperties": false,
@@ -173,6 +195,9 @@
       "type": "string"
      },
      "images": {
+      "type": "string"
+     },
+     "regions": {
       "type": "string"
      }
     },

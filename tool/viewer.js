@@ -182,7 +182,8 @@
         (function poll() {
           if (done || !cur || cur.frames[key] !== fr) return;
           try { fr.doc = ifr.contentDocument; } catch (err) { finish(false); return; }
-          if (fr.doc && visibleBound(fr.doc)) { hookDoc(fr); finish(true); return; }
+          // Loaded once a bound element is visible; on a board with views, once one exists (it may wait on a closed tab).
+          if (fr.doc && (visibleBound(fr.doc) || (b && b.views && b.views.length && fr.doc.querySelector("[data-fb-key]")))) { hookDoc(fr); finish(true); return; }
           if (Date.now() - t0 > 9000) { finish(false); return; }
           setTimeout(poll, 120);
         })();
@@ -493,6 +494,9 @@
         return;
       }
       measure(fr);
+      // Every element of this feature on this board is in one view: open it, so the outlines show.
+      var views = (cur.items || []).filter(function (it) { return it.canvas === cid && it.board === file; }).map(function (it) { return it.recs[0].view || ""; });
+      if (views.length && views[0] && views.every(function (v) { return v === views[0]; })) return openView(fr, { recs: [{ view: views[0] }] });
     });
   }
 
@@ -511,6 +515,21 @@
     return it.prefix ? it.prefix + " — " + c : c;
   }
 
+  /**
+   * A board with views (tabs of one page, say): an element that belongs to a view needs that view open first. The view's
+   * `click` selector is pressed inside the board, once; then the board is measured again.
+   */
+  function openView(fr, it) {
+    var view = it && it.recs && it.recs[0] && it.recs[0].view;
+    if (!view || !fr || !fr.doc || fr.view === view) return Promise.resolve();
+    var b = boardDef(fr.cid, fr.file), v = b && (b.views || []).filter(function (x) { return x.id === view; })[0];
+    var el = null;
+    try { el = v && v.click ? fr.doc.querySelector(v.click) : null; } catch (err) { el = null; }
+    if (!el) return Promise.resolve();
+    el.dispatchEvent(new fr.ifr.contentWindow.MouseEvent("click", { bubbles: true, cancelable: true, view: fr.ifr.contentWindow }));
+    fr.view = view;
+    return sleep(RM ? 60 : 250).then(function () { if (cur && isShown(fr)) measure(fr); });
+  }
   /** Scrolls the item's element into view when it is off screen inside a scrolling board. */
   function reveal(fr, it) {
     var rec = it.recs[0], q = fr && pickInstance(fr, rec);
@@ -552,7 +571,7 @@
     return showBoard(it.canvas, it.board).then(function () {
       if (my !== runId || !cur) return;
       var fr = cur.active;
-      return reveal(fr, it).then(function () {
+      return openView(fr, it).then(function () { return reveal(fr, it); }).then(function () {
         if (my !== runId || !cur) return;
         cur.zoomTo = { fr: fr, it: it };
         fit();

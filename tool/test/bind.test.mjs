@@ -762,3 +762,38 @@ test("each build writes FEATURES.md and DESIGNS.md, the same data as the map, re
   B.build(load());
   assert.equal(fs.readFileSync(path.join(dir, "FEATURES.md"), "utf8"), before, "the same data gives the same bytes");
 });
+
+const PNG_1X1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+test("screenshots are boards: regions from a sidecar file can be bound; the images travel with the page", () => {
+  const { dir, load } = project();
+  fs.mkdirSync(path.join(dir, "shots"));
+  fs.writeFileSync(path.join(dir, "shots", "home.png"), PNG_1X1);
+  fs.writeFileSync(path.join(dir, "shots", "regions.json"), JSON.stringify({ "home.png": { title: "Home · iPhone", w: 390, h: 844, regions: [{ id: "save", label: "Save", x: 20, y: 700, w: 120, h: 44 }] } }));
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  cfg.canvases.push({ id: "ios", title: "iOS screens", kind: "images", dir: "shots" });
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(cfg));
+  B.bindRule(load(), "home.png", { attr: 'data-region="save"' }, ["export:2"]);
+  const r = B.build(load());
+  assert.deepEqual(r.bindings.export.filter((b) => b.canvas === "ios").map((b) => [b.board, b.step, b.label]), [["home.png", 2, "Save"]]);
+  assert.equal(r.files["img/ios/home.png"] && fs.existsSync(path.join(dir, "dist", "img", "ios", "home.png")), true);
+  const data = JSON.parse(/window\.FEATURE_BIND = (\{.*?\});<\/script>/s.exec(fs.readFileSync(r.page, "utf8"))[1]);
+  assert.equal(data.canvases.find((c) => c.id === "ios").kind, "html", "a screenshot board is plain HTML to the viewer");
+  const html = JSON.parse(fs.readFileSync(path.join(dir, "dist", "boards", "ios.json"), "utf8")).boards[0].html;
+  assert.match(html, /<img src="img\/ios\/home\.png"/);
+  assert.match(html, /data-region="save"[^>]*data-feature="export:2"|data-feature="export:2"[^>]*data-region="save"/);
+});
+
+test("a board's views: a binding can belong to one (a tab of a single page), and the page knows how to open it", () => {
+  const { dir, load } = project();
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  cfg.canvases[0].boards[0].views = [{ id: "options", title: "Options", click: ".opts" }];
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(cfg));
+  const r0 = B.bindRule(load(), "Board.html", { text: "Cancel", view: "options" }, ["export:3"]);
+  assert.equal(r0.rule.view, "options");
+  const r = B.build(load());
+  assert.equal(r.bindings.export.find((b) => b.step === 3).view, "options");
+  const data = JSON.parse(/window\.FEATURE_BIND = (\{.*?\});<\/script>/s.exec(fs.readFileSync(r.page, "utf8"))[1]);
+  assert.deepEqual(data.canvases[0].boards[0].views, [{ id: "options", title: "Options", click: ".opts" }]);
+  assert.deepEqual(B.dataProblems(load()).filter((p) => /views/.test(p)), []);
+});
