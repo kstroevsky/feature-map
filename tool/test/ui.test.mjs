@@ -62,6 +62,10 @@ function fixture() {
   B.bindRule(load(), "Board3.html", { text: "Layout is kept per person" }, ["settings:2"]);
   B.markVariant(load(), "share-link", { board: "Board.html", variant: "copy", title: "Copy a link" });
   B.markVariant(load(), "share-link", { board: "Board2.html", variant: "sheet", title: "Share sheet" });
+  // Two platforms, and what a test run found: Export works on iOS; Breadcrumbs does not.
+  fs.appendFileSync(path.join(path.dirname(cfgFile), "product", "project.js"), '\nwindow.PROJECT.platforms = [{ k: "ios", t: "iOS" }, { k: "android", t: "Android" }]; window.PROJECT.readyText = "verified everywhere";\n');
+  fs.mkdirSync(path.join(path.dirname(cfgFile), "log"), { recursive: true });
+  fs.writeFileSync(path.join(path.dirname(cfgFile), "log", "checks.json"), JSON.stringify({ runs: [], status: { export: { ios: { v: "works", build: "142", date: "2026-12-03" } }, breadcrumbs: { ios: { v: "fails", build: "142", note: "Back goes to Library" } } } }));
   B.build(load());   // the change log's baseline
   fs.writeFileSync(path.join(root, "design", "Board.html"), BOARD.replace('<button id="go"', '<button id="go" class="primary"'));
   const r = B.build(load());
@@ -233,4 +237,17 @@ uiTest("at phone width the page never scrolls sideways", async () => {
     const wide = await page.eval("[document.documentElement.scrollWidth, [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > 401 && getComputedStyle(e).position !== 'fixed').slice(0, 4).map(e => e.tagName + '.' + e.className)]");
     assert.ok(wide[0] <= 400, "no horizontal scroll at 400px: " + JSON.stringify(wide));
   } finally { await page.viewport(1440, 900); }
+});
+
+uiTest("each feature shows what the test runs found on each platform, and readiness needs every platform", async () => {
+  await open();
+  const exp = await page.eval(`[...document.querySelectorAll('tr.fr[data-id="export"] .plat')].map(e => e.textContent + "|" + e.title)`);
+  assert.deepEqual(exp.map((x) => x.split("|")[0]), ["iOS ✓", "Android —"]);
+  assert.match(exp[0], /iOS: works · build 142 · 2026-12-03/);
+  const bc = await page.eval(`document.querySelector('tr.fr[data-id="breadcrumbs"] .plat').title`);
+  assert.match(bc, /iOS: does not work · build 142 · Back goes to Library/);
+  assert.match(await page.eval("document.getElementById('kpis').innerText"), /verified everywhere/);
+  assert.match(await page.eval("document.getElementById('kpis').innerText"), /not working everywhere yet/);
+  await page.eval(`document.querySelector('tr.fr[data-id="breadcrumbs"] .fname').click()`);
+  assert.match(await until(() => page.eval("(document.querySelector('.plat-list') || {}).innerText || ''")), /does not work · build 142/);
 });

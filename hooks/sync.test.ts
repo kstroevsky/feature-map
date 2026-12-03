@@ -37,15 +37,17 @@ type World = {
   gitStatus: string
   gitLog: string
   heal: string                        // what `heal --auto` prints
+  importCfg: boolean                  // the config names a checklist and test runs
+  importOut: string                   // what `import` prints
 }
 
 function world(on: any, init: Partial<World> = {}): World {
   const files: Record<string, string> = {
     [`${ROOT}/.feature-map.json`]: JSON.stringify({ config: 'feature-map/feature-bind.config.json', map: MAP, every: 5, commit: !!init.commit }),
-    [`${ROOT}/feature-map/feature-bind.config.json`]: JSON.stringify(CFG),
+    [`${ROOT}/feature-map/feature-bind.config.json`]: JSON.stringify(init.importCfg ? { ...CFG, import: { checklist: '../list.md', runs: '../runs' } } : CFG),
     [`${ROOT}/tools/feature-bind/bind.mjs`]: 'export const VERSION = "9.9.9";'
   }
-  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', commit: false, gitStatus: '', gitLog: '', heal: 'no fix met the rule', ...init }
+  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', commit: false, gitStatus: '', gitLog: '', heal: 'no fix met the rule', importCfg: false, importOut: 'nothing changed', ...init }
   on('session.start', () => ({ cwd: ROOT }))
   on('session.root', () => ({ value: ROOT }))
   on('command.register', () => ({ value: {} }))
@@ -60,6 +62,7 @@ function world(on: any, init: Partial<World> = {}): World {
     const ok = (stdout: string, exitCode = 0) => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     if (argv[0] === 'git') return ok(argv[1] === 'status' ? w.gitStatus : argv[1] === 'log' ? w.gitLog : '')
     if (cmd === 'heal' && argv.includes('--auto')) return ok(w.heal)
+    if (cmd === 'import') return ok(w.importOut)
     if (cmd === 'status') {
       if (argv.includes('--record')) return ok('recorded feature-map/sync.json')
       return ok(w.change && w.change !== w.pulled ? 'App: version v2 (last synced v1)\n  pull  project/B1.dc.html\n' : 'App: version v1 (unchanged since the last sync)\n  local copies match the design\n')
@@ -319,4 +322,34 @@ test('/designs log shows the map\'s history from git', async ($, on) => {
   world(on, { gitLog: 'abc1234  03 Dec 10:00  feature-map: the designs changed' })
   await start($)
   expect(await designs($, 'log')).toContain('feature-map: the designs changed')
+})
+
+test('a project with a checklist and test runs has them re-imported at session start; a change is published', async ($, on) => {
+  const clock = mock.clock(on)
+  const w = world(on, { importCfg: true, importOut: '  updated: app-02\nchecklist: 275 items · 0 added, 1 updated, 0 retired\nruns: 3 · 120 features checked\nthe feature map\'s data changed: rebuild' })
+  await start($)
+  await clock.advance(20_000)
+  expect(ran(w, 'import').length).toBe(1)
+  expect(ran(w, 'build').length).toBe(1)
+  expect(w.spawns.length).toBe(1)
+  expect(String(w.spawns[0].prompt)).toContain('re-imported')
+  expect(String(w.spawns[0].prompt)).toContain('updated: app-02')
+})
+
+test('without an import in the config, nothing is imported', async ($, on) => {
+  const clock = mock.clock(on)
+  const w = world(on)
+  await start($)
+  await clock.advance(20_000)
+  expect(ran(w, 'import')).toEqual([])
+})
+
+test('an import that changes nothing builds and publishes nothing', async ($, on) => {
+  const clock = mock.clock(on)
+  const w = world(on, { importCfg: true })
+  await start($)
+  await clock.advance(20_000)
+  expect(ran(w, 'import').length).toBe(1)
+  expect(ran(w, 'build')).toEqual([])
+  expect(w.spawns).toEqual([])
 })

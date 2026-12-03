@@ -248,6 +248,10 @@ tr.gh th { background: var(--s2); padding: 0; border-bottom: 1px solid var(--lin
 .tag.new { border: 1px solid transparent; background: var(--accent-soft); color: var(--accent-text); }
 .prov { margin-top: .5rem; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .tag.draftmark { border-style: dashed; color: var(--ink-3); }
+.plat { display: inline-flex; align-items: center; font: 500 .7rem/1 var(--font-mono); padding: .15rem .35rem; border-radius: 6px; border: 1px solid var(--line); color: var(--ink-3); margin-left: .3rem; white-space: nowrap; }
+.plat.works { color: var(--good); } .plat.differs { color: var(--warn); } .plat.fails { color: var(--bad); border-color: currentColor; }
+.plat-list { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .3rem; font-size: .82rem; color: var(--ink-2); }
+.plat-list .plat { margin-left: 0; }
 
 /* ---------- roadmap ---------- */
 .rm-scroll { overflow-x: auto; padding-bottom: .25rem; }
@@ -888,20 +892,28 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   // Priorities in order (project.js `priorities`); one marked exclude (Won't, by default) leaves a feature out of readiness.
   var PRIO = (PROJECT.priorities || [{ k: "must", t: "Must" }, { k: "should", t: "Should" }, { k: "could", t: "Could" }, { k: "wont", t: "Won't", exclude: true }]).filter(function (p) { return p.k; }).concat([{ k: "", t: "Not set" }]);
   var PRI = {}; PRIO.forEach(function (p) { PRI[p.k] = p; });
-  function excluded(r) { var p = PRI[prio(r)]; return !!(p && p.exclude); }
+  function excluded(r) { var p = PRI[prio(r)]; return !!(p && p.exclude) || !!r.retired; }
+  // Platforms a feature must work on (project.js platforms), and what the test runs found (log/checks.json).
+  var PLATS = PROJECT.platforms || [], CHECKS = (hasFB && FBD.checks && FBD.checks.status) || {};
+  var READY_TEXT = PROJECT.readyText || "ready to build";
+  var CHECK_T = { works: { t: "works", m: "✓" }, differs: { t: "differs", m: "≈" }, fails: { t: "does not work", m: "✗" } };
+  function checkOf(id, k) { return (CHECKS[id] || {})[k] || null; }
+  function fullyChecked(r) { return PLATS.every(function (p) { var c = checkOf(r.id, p.k); return c && c.v === "works"; }); }
+  function failsSomewhere(r) { return PLATS.some(function (p) { var c = checkOf(r.id, p.k); return c && c.v !== "works"; }); }
+  function checkLine(p, c) { return p.t + ": " + (c ? CHECK_T[c.v].t + (c.build ? " · build " + c.build : "") + (c.date ? " · " + c.date : "") + (c.note ? " · " + c.note : "") : "not checked yet"); }
   // Board tiers in order of authority (project.js `tiers`); the first is highlighted.
   var TIERS = PROJECT.tiers || [];
   function tierTop(t) { return !!t && !!TIERS.length && t === TIERS[0]; }
   var DESIGN = [{ k: "walk", t: "Walkthrough" }, { k: "outlined", t: "Outlined only" }, { k: "unbound", t: "Not on the design" }, { k: "quality", t: "A quality, not a screen" }];
   var FLAGS = [
-    { k: "new", t: "New since your last visit" }, { k: "draft", t: "Drafted by Claude, not confirmed" }, { k: "inferred", t: "Inferred phase" }, { k: "gap", t: "Live with gaps" }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }, { k: "variants", t: "Drawn more than one way" }
+    { k: "new", t: "New since your last visit" }, { k: "draft", t: "Drafted by Claude, not confirmed" }, { k: "fails", t: "Does not work on a platform" }, { k: "retired", t: "No longer in the checklist" }, { k: "inferred", t: "Inferred phase" }, { k: "gap", t: "Live with gaps" }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }, { k: "variants", t: "Drawn more than one way" }
   ];
   // Ready to build: placed in a phase, prioritised, designed, and nothing waiting for a call. Won't-do features are left out.
   var READY = [
-    { k: "ready", t: "Ready to build", s: "Has a phase and a priority, is designed, and nothing waits for a call" },
+    { k: "ready", t: READY_TEXT.charAt(0).toUpperCase() + READY_TEXT.slice(1), s: "Has a phase and a priority, is designed" + (PLATS.length ? ", works on every platform" : "") + ", and nothing waits for a call" },
     { k: "noprio", t: "No priority" }, { k: "undesigned", t: "Not designed" }, { k: "open", t: "Open question" },
     { k: "variant", t: "Way to choose" }, { k: "untriaged", t: "Suggestion to triage" }, { k: "unplaced", t: "No phase" }
-  ];
+  ].concat(PLATS.length ? [{ k: "unverified", t: "Not working everywhere yet" }] : []);
 
   // ---------- data ----------
   var SUG = P.suggestions || [], DEC = P.decisions || [], CONF = P.conflicts || [];
@@ -975,6 +987,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     f.bound = hasFB ? FB.count(f.id) : 0;
     f.steps = hasFB ? FB.steps(f.id) : 0;
     f.quality = !!r.quality;
+    f.retired = r.retired || "";
     f.design = f.steps ? "walk" : f.bound ? "outlined" : f.quality ? "quality" : "unbound";
     f.statusFrom = "the feature list";
     if (DESIGN_FROM === "bindings" && hasFB) {
@@ -1088,6 +1101,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var out = [];
     if (NEWS().ids[r.id]) out.push("new");
     if (r.kind === "feature" && !pmF(r.id).confirmed) out.push("draft");
+    if (PLATS.length && r.kind === "feature" && failsSomewhere(r)) out.push("fails");
+    if (r.retired) out.push("retired");
     if (r.inf && !moved(r)) out.push("inferred");
     if (r.gap) out.push("gap");
     if (pmF(r.id).note) out.push("note");
@@ -1103,6 +1118,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (!prio(r)) b.push("noprio");
     if (r.status === "none" && !r.quality) b.push("undesigned");
     if (needsVariant(r)) b.push("variant");
+    if (PLATS.length && !fullyChecked(r)) b.push("unverified");
     if (openCount(r)) b.push("open");
     if (pendingSugg(r)) b.push("untriaged");
     return b;
@@ -1309,6 +1325,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (r.quality && r.status === "none") return el("span", { class: "st quality", title: "A quality of the product, not a screen: it is checked in the build, not on the design", text: "Quality" });
     var s = el("span", { class: "st " + r.status, title: STAT[r.status].s + (r.statusFrom ? " · from " + r.statusFrom : ""), text: STAT[r.status].t });
     var wrap = el("span", { class: "cellrow" }, [s]);
+    PLATS.forEach(function (p) {
+      var c = checkOf(r.id, p.k);
+      wrap.appendChild(el("span", { class: "plat " + (c ? c.v : "none"), title: checkLine(p, c), "aria-label": checkLine(p, c) }, [p.t + " " + (c ? CHECK_T[c.v].m : "—")]));
+    });
     if (r.gap) wrap.appendChild(el("span", { class: "gap", title: "In the prototype: " + r.pnote, "aria-label": "Gap: " + r.pnote }, [icon("i-gap")]));
     return wrap;
   }
@@ -1391,9 +1411,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var preset = function (keys) { return { phase: [k], ready: keys }; };
     var mainP = preset(["ready"]), mainOn = presetEq(mainP);
     var main = el("button", { type: "button", class: "rd-main", "aria-pressed": String(mainOn), "data-fkey": "rd-main", onclick: function () { applyPreset(mainOn ? {} : mainP); } },
-      [el("span", { class: "k", text: PH[k].t + (PH[k].s ? " · " + PH[k].s : "") }), el("span", { class: "rd-num" }, [el("b", { text: String(ready) }), " of " + scope.length + " ready to build"]), bar]);
+      [el("span", { class: "k", text: PH[k].t + (PH[k].s ? " · " + PH[k].s : "") }), el("span", { class: "rd-num" }, [el("b", { text: String(ready) }), " of " + scope.length + " " + READY_TEXT]), bar]);
     var chips = el("div", { class: "rd-chips", role: "group", "aria-label": "What blocks the rest" });
-    [["noprio", "without a priority"], ["undesigned", "not designed"], ["variant", "with a way to choose"], ["open", "with an open question"], ["untriaged", "with a suggestion to triage"]].forEach(function (x) {
+    [["noprio", "without a priority"], ["undesigned", "not designed"], ["variant", "with a way to choose"], ["open", "with an open question"], ["untriaged", "with a suggestion to triage"]].concat(PLATS.length ? [["unverified", "not working everywhere yet"]] : []).forEach(function (x) {
       if (x[0] === "variant" && !cnt("variant")) return;
       var n = cnt(x[0]), p = preset([x[0]]), on = presetEq(p);
       chips.appendChild(el("button", { type: "button", class: "rd-chip" + (n ? "" : " zero"), "aria-pressed": String(on), disabled: !n && !on, "data-fkey": "rc:" + x[0], onclick: function () { applyPreset(on ? {} : p); } }, [el("b", { text: String(n) }), " " + x[1]]));
@@ -1409,8 +1429,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function readyList(r) {
     var b = blockersOf(r);
     if (b == null) return r.kind === "feature" ? el("p", { class: "who", text: (PRI[prio(r)] ? PRI[prio(r)].t : "Left out") + ": left out of readiness." }) : null;
-    var items = [["unplaced", "In a phase"], ["noprio", "Has a priority"], ["undesigned", r.quality ? "Designed: a quality, not a screen" : "Designed"]].concat(variantsOf(r.id).length > 1 ? [["variant", "One way chosen"]] : [], [["open", "No open questions"], ["untriaged", "Suggestions triaged"]]);
-    return el("div", { class: "checks", role: "group", "aria-label": b.length ? "Not ready to build" : "Ready to build" }, [el("span", { class: "checks-h" }, [b.length ? "Not ready to build yet" : "Ready to build"])].concat(items.map(function (x) {
+    var items = [["unplaced", "In a phase"], ["noprio", "Has a priority"], ["undesigned", r.quality ? "Designed: a quality, not a screen" : "Designed"]].concat(PLATS.length ? [["unverified", "Works on " + PLATS.map(function (p) { return p.t; }).join(", ")]] : []).concat(variantsOf(r.id).length > 1 ? [["variant", "One way chosen"]] : [], [["open", "No open questions"], ["untriaged", "Suggestions triaged"]]);
+    var RT = READY_TEXT.charAt(0).toUpperCase() + READY_TEXT.slice(1);
+    return el("div", { class: "checks", role: "group", "aria-label": b.length ? "Not " + READY_TEXT : RT }, [el("span", { class: "checks-h" }, [b.length ? "Not " + READY_TEXT + " yet" : RT])].concat(items.map(function (x) {
       var ok = b.indexOf(x[0]) < 0;
       return el("span", { class: "chk" + (ok ? " ok" : "") }, [icon(ok ? "i-check" : "i-dash"), x[1]]);
     })));
@@ -1520,6 +1541,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var nameBtn = el("button", { type: "button", class: "fname", "data-fkey": "n:" + r.id, text: r.name, title: r.name, onclick: function (e) { e.stopPropagation(); openDrawer(r.id, true); } });
     var top = el("div", { class: "nm-top" }, [nameBtn]);
     if (r.kind === "add") top.appendChild(el("span", { class: "tag", text: "Suggested" }));
+    if (r.retired) top.appendChild(el("span", { class: "tag", title: "Removed from the checklist on " + r.retired + "; kept with what was decided about it", text: "Not in the checklist" }));
     add(tr, [
       el("td", { class: "c-name-td" }, [el("div", { class: "nm" }, [top, el("span", { class: "fdesc", text: r.desc, title: r.desc })])]),
       el("td", { class: "c-area c-area-td", text: r.area }),
@@ -1649,6 +1671,13 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     return t.el;
   }
   // Every feature row was drafted by Claude from the materials; it reads as a draft until someone confirms it.
+  function checksBlock(r) {
+    if (!PLATS.length) return null;
+    return el("ul", { class: "plat-list", "aria-label": "Checked in the running app" }, PLATS.map(function (p) {
+      var c = checkOf(r.id, p.k);
+      return el("li", null, [el("span", { class: "plat " + (c ? c.v : "none"), text: p.t + " " + (c ? CHECK_T[c.v].m : "—") }), " " + checkLine(p, c).slice(p.t.length + 2) + (c && c.run ? " (" + c.run + ")" : "")]);
+    }));
+  }
   function provenance(r) {
     var rec = pmF(r.id), from = "Status from " + (r.statusFrom || "the feature list") + ".";
     if (rec.confirmed) return el("p", { class: "who prov" }, [from + " Confirmed" + (rec.confirmedBy && PM.names[rec.confirmedBy] ? " by " + PM.names[rec.confirmedBy] : "") + (rec.confirmedAt ? " · " + fmtDate(rec.confirmedAt) : "") + ". ",
@@ -1733,7 +1762,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (r.kind === "add") pills.appendChild(el("span", { class: "tag", text: "Suggested addition" }));
     drawer.appendChild(el("div", { class: "dr-head" }, [el("h2", { class: "dr-title", tabindex: "-1", text: r.name }), pills,
       r.kind === "feature" ? el("p", { class: "dr-desc", text: r.desc }) : null,
-      r.kind === "feature" ? provenance(r) : null]));
+      r.kind === "feature" ? provenance(r) : null,
+      r.kind === "feature" ? checksBlock(r) : null]));
 
     if (r.kind === "add") { renderAddDrawer(r); restoreFocus(f); return; }
 

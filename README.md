@@ -50,6 +50,8 @@ Commands: `/designs` (check now), `/designs status`, `/designs log` (the map's h
 
 **Nothing is kept only in the map.** Every call recorded in the map goes to `feature-map/decisions/snapshot.json` at each fold; every change in the map also goes to a change trail (`pmLog`) with the value it replaced, and someone who changes what you just changed is named on your screen. With `"commit": true` in `.feature-map.json`, each sync is committed (only the feature map's folder and the design copies, with what changed as the message), so every design version and every call has a history. Only one Claude Code session per project syncs at a time.
 
+**Projects that already have a feature checklist** (coded items in Markdown) import it instead of drafting one, and filled copies of it, one per test run, become a status per feature per platform (`platforms` and `readyText` in `project.js`). With `"import"` in the config, the plugin re-imports both at session start and with every design change.
+
 **The project's files, by who writes them:** `product/` (the product as agreed), `plan/` (Claude's drafts for the product manager), `design/` (bindings), `decisions/` (the calls), `log/` (what happened). `bind.mjs doctor` checks the structure and every reference.
 
 The map does not change while no Claude Code session runs in the project; design edits made meanwhile are caught up at the next session start. The map's own data (priorities, notes, decisions) is saved in the map and needs no session.

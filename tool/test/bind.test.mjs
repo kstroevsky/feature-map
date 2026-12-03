@@ -543,3 +543,77 @@ test("doctor names unknown references and files outside the layout", () => {
   assert.ok(ps.some((p) => /unknown screen: Z9/.test(p)));
   assert.ok(ps.some((p) => /outside the layout: notes\.txt/.test(p)));
 });
+
+const CHECKLIST = `# Чек-лист проверки функций
+
+## Проверяемая сборка
+
+- Версия / сборка: ____________________
+- Платформа / устройство: ____________________
+
+## Каркас приложения и навигация
+
+- [ ] \`APP-01\` — Показывать заголовок бренда SpokoDrums и три быстрых действия: загрузка проекта, экспорт
+- [ ] \`APP-02\` — Предоставлять девять вкладок верхнего уровня в базовом порядке.
+
+## Вкладка редактора — Партия
+
+- [ ] \`ED-01\` — Позволять ставить и снимать ноты на сетке.
+`;
+
+test("feature ids: a given code wins, in any row format; a name with no Latin letters needs one", () => {
+  const dir = tmp();
+  const cfg = { __dir: dir, features: { file: "f.json" } };
+  fs.writeFileSync(path.join(dir, "f.json"), JSON.stringify([{ id: "APP-02", name: "Вкладки верхнего уровня" }, { name: "Export" }]));
+  assert.deepEqual(B.loadFeatures(cfg).map((f) => f.id), ["app-02", "export"]);
+  fs.writeFileSync(path.join(dir, "f.json"), JSON.stringify([{ name: "Вкладки верхнего уровня" }]));
+  assert.throws(() => B.loadFeatures(cfg), /“Вкладки верхнего уровня”\) has no id: .*give the row an "id"/);
+  const acfg = { __dir: dir, features: { file: "a.js", global: "FEATURES", columns: { id: 0, name: 1, phase: 2 } } };
+  fs.writeFileSync(path.join(dir, "a.js"), 'window.FEATURES = [["APP-01", "Заголовок", "1"]];');
+  assert.equal(B.loadFeatures(acfg)[0].id, "app-01");
+});
+
+test("a coded checklist becomes the feature list, exactly; importing again updates, adds and retires by code", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "list.md"), CHECKLIST);
+  const cfg = { __dir: dir, features: { file: "product/features.json" } };
+  let r = B.importChecklist(cfg, path.join(dir, "list.md"), { write: true, today: "2026-12-03" });
+  assert.deepEqual(r.changes.added, ["app-01", "app-02", "ed-01"]);
+  let f = B.loadFeatures(cfg);
+  assert.deepEqual(f.map((x) => [x.id, x.area]), [["app-01", "Каркас приложения и навигация"], ["app-02", "Каркас приложения и навигация"], ["ed-01", "Вкладка редактора — Партия"]]);
+  assert.equal(f[0].name, "Показывать заголовок бренда SpokoDrums и три быстрых действия", "the name runs to the first colon");
+  assert.match(f[0].desc, /загрузка проекта, экспорт$/);
+  assert.equal(f[0].src, "list.md APP-01");
+  // People set a phase; the checklist then changes: one item reworded, one removed, one added.
+  const rows = JSON.parse(fs.readFileSync(path.join(dir, "product/features.json"), "utf8"));
+  rows[1].phase = "1"; rows[1].note = "keep";
+  fs.writeFileSync(path.join(dir, "product/features.json"), JSON.stringify(rows));
+  fs.writeFileSync(path.join(dir, "list.md"), CHECKLIST.replace("девять вкладок", "десять вкладок").replace(/- \[ \] `ED-01`.*\n/, "- [ ] `ED-02` — Позволять менять темп.\n"));
+  r = B.importChecklist(cfg, path.join(dir, "list.md"), { write: true, today: "2026-12-04" });
+  assert.deepEqual(r.changes, { added: ["ed-02"], updated: ["app-02"], retired: ["ed-01"], back: [] });
+  f = B.loadFeatures(cfg);
+  const app02 = f.find((x) => x.id === "app-02");
+  assert.equal(app02.phase, "1", "what people set is kept"); assert.equal(app02.note, "keep"); assert.match(app02.name, /десять/);
+  assert.equal(f.find((x) => x.id === "ed-01").retired, "2026-12-04", "a removed code is marked, not deleted");
+  assert.deepEqual(B.importChecklist(cfg, path.join(dir, "list.md"), { write: true }).changes, { added: [], updated: [], retired: [], back: [] }, "importing again changes nothing");
+  assert.match(fs.readFileSync(path.join(dir, "product/features.json"), "utf8"), /^\[\n \{"id":"app-01"/, "one feature per line, for readable diffs");
+});
+
+test("filled checklist runs become a status per feature per platform; the latest run decides", () => {
+  const dir = tmp(), runs = path.join(dir, "runs");
+  fs.mkdirSync(runs);
+  fs.writeFileSync(path.join(dir, "project.js"), 'window.PROJECT = { platforms: [{ k: "ios", t: "iOS", match: "iphone|ios" }, { k: "android", t: "Android", match: "android|pixel" }] };');
+  const fill = (head, ticks) => CHECKLIST.replace("Версия / сборка: ____________________", "Версия / сборка: " + head.build).replace("Платформа / устройство: ____________________", "Платформа / устройство: " + head.device).replace("## Каркас", "- Дата: " + head.date + "\n\n## Каркас").replace(/- \[ \] `(APP-01|APP-02|ED-01)`(.*)/g, (m, code, rest) => ticks[code] ? `- [${ticks[code][0]}] \`${code}\`${rest}${ticks[code][1] ? "\n  " + ticks[code][1] : ""}` : m);
+  fs.writeFileSync(path.join(runs, "2026-12-01-ios.md"), fill({ build: "141", device: "iPhone 15, iOS 18", date: "01.12.2026" }, { "APP-01": ["x"], "APP-02": [" ", "Не открывается вкладка Грувы"] }));
+  fs.writeFileSync(path.join(runs, "2026-12-03-ios.md"), fill({ build: "142", device: "iPhone 15", date: "2026-12-03" }, { "APP-02": ["x", "Порядок отличается"] }));
+  fs.writeFileSync(path.join(runs, "2026-12-02-android.md"), fill({ build: "141", device: "Pixel 8", date: "02.12.2026" }, { "APP-01": ["x"] }));
+  fs.writeFileSync(path.join(runs, "blank.md"), CHECKLIST);
+  const cfg = { __dir: dir, project: "project.js", features: { file: "f.json" } };
+  const r = B.importRuns(cfg, runs, { write: true });
+  assert.equal(r.runs.length, 3, "a blank copy is not a run");
+  assert.deepEqual(r.status["app-01"], { ios: { v: "works", run: "2026-12-01-ios.md", date: "2026-12-01", build: "141", note: undefined }, android: { v: "works", run: "2026-12-02-android.md", date: "2026-12-02", build: "141", note: undefined } });
+  assert.equal(r.status["app-02"].ios.v, "differs", "the later run (build 142) decides");
+  assert.equal(r.status["app-02"].ios.note, "Порядок отличается");
+  assert.equal(r.status["ed-01"], undefined, "never checked");
+  assert.ok(fs.existsSync(path.join(dir, "checks.json")));
+});

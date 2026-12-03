@@ -237,6 +237,18 @@ async function foldInto($: any, c: Ctx): Promise<Folded | null> {
   const lines = f.stdout.split('\n').filter((l: string) => /^\s{2}\S/.test(l)).map((l: string) => l.trim())
   return { lines, added: lines.filter((l: string) => /^add\s/.test(l)).length, snapshot }
 }
+/**
+ * A project whose config names its checklist and test runs (`"import": { "checklist": …, "runs": … }`) gets them
+ * re-read at session start and with every design change: features matched by code, results per platform.
+ * Returns what changed, or null when nothing did.
+ */
+async function importInto($: any, c: Ctx): Promise<string[] | null> {
+  if (!c.cfg.import) return null
+  const r = await node($, c, ['import', c.cfgPath, '--write'])
+  if (r.exitCode !== 0) throw new Error((r.stderr || r.stdout).trim().slice(0, 200))
+  if (!/the feature map's data changed/.test(r.stdout)) return null
+  return r.stdout.split('\n').map((l: string) => l.trim()).filter((l: string) => l && !/^the feature map's data changed/.test(l))
+}
 const foldHead = (f: Folded) => ["The product manager's calls in the map were written into the project's files (review them with git diff):", ...f.lines.map(l => '- ' + l)]
 
 // ---------- one session at a time; every sync committed; the history readable ----------
@@ -377,21 +389,24 @@ async function sync($: any, reason: string): Promise<string> {
     }
     const time = await hhmm($)
     // The product manager's calls reach the files at session start and with every design change.
-    let folded: Folded | null = null, foldNote = ''
+    let folded: Folded | null = null, foldNote = '', imported: string[] | null = null
     if (reason === 'session start' || pulled.length) {
       try { folded = await foldInto($, c) } catch (err: any) { foldNote = ` Could not fold the product manager's calls: ${err && err.message ? err.message : err}.` }
+      try { imported = await importInto($, c) } catch (err: any) { foldNote += ` Could not import the checklist or the test runs: ${err && err.message ? err.message : err}.` }
     }
     if (!pulled.length) {
       const fixed = await applyAcceptedFixes($, c, folded ? foldHead(folded) : [])
       let who: Tier | 'main' | '' = ''
-      if (!fixed && folded) {
+      if (!fixed && (folded || imported)) {
         const b = await node($, c, ['build', c.cfgPath], 180000)
-        if (folded.added) who = await handOff($, c, ['[feature-map] ' + foldHead(folded)[0], ...foldHead(folded).slice(1), 'Accepted additions show as features only once the map is published again.'], b.stdout, [featuresFile(c)])
+        if ((folded && folded.added) || imported) who = await handOff($, c, [
+          ...(imported ? ['[feature-map] The checklist or the test runs changed; the feature list and the results per platform were re-imported:', ...imported.map(l => '- ' + l)] : []),
+          ...(folded && folded.added ? [(imported ? '' : '[feature-map] ') + foldHead(folded)[0], ...foldHead(folded).slice(1), 'Accepted additions show as features only once the map is published again.'] : [])], b.stdout, [featuresFile(c)])
       }
       const foldText = folded && folded.lines.length ? ` Folded ${folded.lines.length} of the product manager's call(s) into the files${who ? `; ${handedTo(who)} publishes the added feature(s)` : '; the map already shows them'}.` : ''
-      const committed = fixed || folded ? await commitSync($, c, fixed ? 'feature-map: fixes accepted in the map' : "feature-map: the product manager's calls", folded ? folded.lines : []) : ''
+      const committed = fixed || folded || imported ? await commitSync($, c, fixed ? 'feature-map: fixes accepted in the map' : imported ? 'feature-map: the checklist or the test runs changed' : "feature-map: the product manager's calls", [...(imported || []), ...(folded ? folded.lines : [])]) : ''
       const unpublished = !fixed && !who ? await ensurePublished($, c).catch((err: any) => ` Could not check the map: ${err && err.message}.`) : ''
-      last = (fixed || `Designs in step at ${time} (${reason}).`) + foldText + foldNote + committed + unpublished
+      last = (fixed || `Designs in step at ${time} (${reason}).`) + (imported ? ' Re-imported the checklist or the test runs.' : '') + foldText + foldNote + committed + unpublished
       $.ui.status(fixed ? 'designs: fixes applied → publishing' : who ? `designs: calls folded → ${who === 'main' ? 'Claude' : who}` : `designs ✓ ${time}` + (folded && folded.lines.length ? ` · ${folded.lines.length} call(s) folded` : ''))
       return last
     }

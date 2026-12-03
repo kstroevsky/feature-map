@@ -9,7 +9,7 @@ import vm from "node:vm";
 import crypto from "node:crypto";
 
 /** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
-export const VERSION = "0.7.0";
+export const VERSION = "0.8.0";
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 const RAW = new Set(["script", "style", "textarea", "title"]);
@@ -545,15 +545,17 @@ export function loadFeatures(cfg) {
       return d;
     };
     const name = pick("name", ["title"], "");
-    return { i, id: (Array.isArray(r) ? null : r.id) || slug(name), name, area: pick("area", [], ""), phase: String(pick("phase", [], "-")),
+    // A given id (a checklist code, say) wins; otherwise the id is made from the name. Either way: a–z, 0–9, hyphens.
+    const given = Array.isArray(r) ? (col.id != null ? r[col.id] : null) : r.id;
+    return { i, id: slug(given || "") || slug(name), name, area: pick("area", [], ""), phase: String(pick("phase", [], "-")),
       desc: pick("desc", ["description"], ""), inferred: !!pick("inferred", [], 0), status: pick("proto", ["status"], "none"),
       note: pick("pnote", ["note"], ""), src: pick("src", ["source", "sources"], ""),
       // A quality (performance, say) has no element to show; it is not counted as missing from the design.
-      quality: !!pick("quality", [], 0) };
+      quality: !!pick("quality", [], 0), retired: pick("retired", [], "") || undefined };
   });
   const seen = new Map();
   for (const f of list) {
-    if (!f.id) throw new Error(`feature #${f.i} has no name`);
+    if (!f.id) throw new Error(f.name ? `feature #${f.i + 1} (“${f.name.slice(0, 60)}”) has no id: its name has no Latin letters or digits to make one from, so give the row an "id" (a code such as APP-01 works)` : `feature #${f.i + 1} has no name`);
     if (seen.has(f.id)) throw new Error(`two features share the id "${f.id}": "${seen.get(f.id)}" and "${f.name}". Rename one.`);
     seen.set(f.id, f.name);
   }
@@ -789,6 +791,99 @@ export function init(folder, { name, map = "", canvases = [], root = process.cwd
   const marker = { config: path.relative(root, path.join(dir, LAYOUT.config)).split(path.sep).join("/"), map, tool: "tools/feature-bind/bind.mjs", every: 5 };
   fs.writeFileSync(path.join(root, ".feature-map.json"), JSON.stringify(marker, null, 1) + "\n");
   return { dir, cfg, marker };
+}
+
+// ---------- a coded checklist as the feature list; test runs filled from it ----------
+
+const CHECK_ITEM = /^\s*[-*]\s+\[([ xX])\]\s+`([A-Za-z][A-Za-z0-9]*-[0-9A-Za-z]+)`\s*[—–-]\s*(.+?)\s*$/;
+/**
+ * A Markdown checklist: items `- [ ] \`CODE\` — text` under `##` headings (the area). Text after an item, up to the
+ * next item or heading, is its note. `- Label: value` lines before the first item are the header (build, platform, …).
+ */
+export function parseChecklist(text) {
+  const items = [], header = {};
+  let area = "", cur = null;
+  for (const line of text.split(/\r?\n/)) {
+    const h = /^#{2,4}\s+(.+?)\s*$/.exec(line);
+    if (h) { area = h[1]; cur = null; continue; }
+    const m = CHECK_ITEM.exec(line);
+    if (m) { cur = { code: m[2], ticked: m[1] !== " ", text: m[3], area, note: "" }; items.push(cur); continue; }
+    if (!items.length) { const f = /^\s*[-*]\s+([^:\[\]]{2,40}):\s*(.*?)\s*$/.exec(line); if (f) header[f[1].trim()] = f[2].replace(/^_+$/, "").trim(); continue; }
+    if (cur && line.trim() && !/^\s*[-*]\s+\[/.test(line)) cur.note = (cur.note ? cur.note + " " : "") + line.trim().replace(/^[-*>]\s*/, "");
+  }
+  return { items, header };
+}
+/** A short name from a checklist line: up to its first colon, at most 80 characters, cut at a word. */
+export function shortName(text) {
+  let t = String(text).split(/:\s/)[0].replace(/[.;,]\s*$/, "");
+  if (t.length > 80) { t = t.slice(0, 80); t = t.slice(0, Math.max(40, t.lastIndexOf(" "))) + "…"; }
+  return t;
+}
+/**
+ * Brings a coded checklist into the feature list (a .json file of rows, one per line). Matched by code: changed text is
+ * updated, new codes are added (phase and status left for people to set), and codes that left the checklist are marked
+ * `retired` with the date, never deleted, so what was decided about them stays. Everything else in a row is kept.
+ */
+export function importChecklist(cfg, file, { write = false, today = new Date().toISOString().slice(0, 10) } = {}) {
+  const { items } = parseChecklist(fs.readFileSync(file, "utf8"));
+  if (!items.length) throw new Error(`${file}: no items of the form - [ ] \`CODE\` — text`);
+  const featFile = rel(cfg, cfg.features.file);
+  if (!featFile.endsWith(".json")) throw new Error("import writes rows with named fields: point features.file in the config at a .json file");
+  const rows = fs.existsSync(featFile) ? JSON.parse(fs.readFileSync(featFile, "utf8")) : [];
+  const idOf = (r) => slug(r.id || "") || slug(r.name || "");
+  const byId = new Map(rows.map((r) => [idOf(r), r]));
+  const src = path.basename(file), seen = new Set(), changes = { added: [], updated: [], retired: [], back: [] };
+  for (const it of items) {
+    const id = slug(it.code);
+    if (seen.has(id)) throw new Error(`${src}: the code ${it.code} appears twice`);
+    seen.add(id);
+    const next = { area: it.area, name: shortName(it.text), desc: it.text, src: `${src} ${it.code}` };
+    const r = byId.get(id);
+    if (!r) { const row = { id, ...next, phase: "-", status: "none" }; rows.push(row); byId.set(id, row); changes.added.push(id); continue; }
+    if (r.retired) { delete r.retired; changes.back.push(id); }
+    if (["area", "name", "desc", "src"].some((k) => r[k] !== next[k])) { Object.assign(r, next); changes.updated.push(id); }
+  }
+  for (const r of rows) if (String(r.src || "").startsWith(src + " ") && !seen.has(idOf(r)) && !r.retired) { r.retired = today; changes.retired.push(idOf(r)); }
+  if (write) { fs.mkdirSync(path.dirname(featFile), { recursive: true }); fs.writeFileSync(featFile, "[\n" + rows.map((r) => " " + JSON.stringify(r)).join(",\n") + "\n]\n"); }
+  return { changes, count: items.length };
+}
+function isoDate(s) {
+  const t = String(s || "");
+  let m = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  m = /(\d{1,2})[./](\d{1,2})[./](\d{4})/.exec(t);
+  return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "";
+}
+/** Where the per-platform results of the test runs are kept. */
+export function checksPath(cfg) { return rel(cfg, cfg.checks || (cfg.layout === 2 ? "log/checks.json" : "checks.json")); }
+/**
+ * Reads filled copies of the checklist (one .md file per test run) into a status per feature per platform.
+ * A ticked item works; ticked with a note it differs; a note without a tick means it does not work; neither, not checked.
+ * The run's platform is found from its header ("Platform / device" in any language) by the platforms in project.js
+ * (`{ k, t, match }`, match a regular expression); per platform, the latest run that checked a feature decides.
+ */
+export function importRuns(cfg, dir, { write = false } = {}) {
+  const plats = ((cfg.project && fs.existsSync(rel(cfg, cfg.project)) ? readWindow(rel(cfg, cfg.project), "PROJECT") : null) || {}).platforms || [];
+  if (!plats.length) throw new Error("name the platforms in project.js first: platforms: [{ k: \"ios\", t: \"iOS\", match: \"iphone|ipad|ios\" }, …]");
+  const runs = [];
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".md")).sort()) {
+    const { items, header } = parseChecklist(fs.readFileSync(path.join(dir, f), "utf8"));
+    if (!items.some((i) => i.ticked || i.note)) continue;
+    const val = (re) => (Object.entries(header).find(([k]) => re.test(k)) || [])[1] || "";
+    const device = val(/platform|device|платформ|устройств/i);
+    const p = plats.find((x) => new RegExp(x.match || "\\b" + x.k + "\\b", "i").test(device + " " + f));
+    const results = {}, notes = {};
+    for (const it of items) { const id = slug(it.code); results[id] = it.ticked ? (it.note ? "differs" : "works") : it.note ? "fails" : "unchecked"; if (it.note) notes[id] = it.note; }
+    runs.push({ file: f, platform: p ? p.k : "", device, build: val(/build|version|сборк|верси/i), date: isoDate(val(/date|дат/i)), tester: val(/tester|тестиров/i), results, notes });
+  }
+  const status = {};
+  for (const r of runs.slice().sort((a, b) => a.date.localeCompare(b.date) || a.file.localeCompare(b.file))) {
+    if (!r.platform) continue;
+    for (const [id, v] of Object.entries(r.results)) if (v !== "unchecked") (status[id] ||= {})[r.platform] = { v, run: r.file, date: r.date || undefined, build: r.build || undefined, note: r.notes[id] };
+  }
+  const out = { runs: runs.map(({ results, notes, ...r }) => ({ ...r, checked: Object.values(results).filter((v) => v !== "unchecked").length })), status };
+  if (write) { const f = checksPath(cfg); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, stableJson(out)); }
+  return { ...out, unmapped: runs.filter((r) => !r.platform).map((r) => r.file) };
 }
 
 // ---------- the project's files, in folders by who writes them ----------
@@ -1071,7 +1166,7 @@ export function fold(cfg, pm, { write = false } = {}) {
   const changes = [];
   const feats = pm.pmFeatures || {};
   for (const r of rows) {
-    const id = (!Array.isArray(r) && r.id) || slug(get(r, "name"));
+    const id = (!Array.isArray(r) && slug(r.id || "")) || slug(get(r, "name"));
     const d = feats[id];
     if (d && d.phase && String(d.phase) !== String(get(r, "phase"))) {
       changes.push({ kind: "phase", id, from: get(r, "phase"), to: d.phase });
@@ -1079,7 +1174,7 @@ export function fold(cfg, pm, { write = false } = {}) {
     }
   }
   const pmData = loadPlan(cfg);
-  const have = new Set(rows.map((r) => (!Array.isArray(r) && r.id) || slug(get(r, "name"))));
+  const have = new Set(rows.map((r) => (!Array.isArray(r) && slug(r.id || "")) || slug(get(r, "name"))));
   for (const sg of pmData.suggestions || []) {
     if (sg.kind !== "add" || ((pm.pmSuggestions || {})[sg.id] || {}).status !== "accepted" || have.has(slug(sg.title))) continue;
     let row;
@@ -1518,6 +1613,7 @@ export function build(cfg) {
     unbound,
     heal,
     news: news.entries,
+    checks: fs.existsSync(checksPath(cfg)) ? JSON.parse(fs.readFileSync(checksPath(cfg), "utf8")) : null,
     sync: readSync(cfg)
   };
   const page = rel(cfg, cfg.page);
@@ -1667,6 +1763,28 @@ async function main() {
     return;
   }
   const cfg = loadConfig(pos[0] || (fs.existsSync("feature-map/config.json") ? "feature-map/config.json" : "feature-bind.config.json"));
+  if (cmd === "import") {
+    // import <config> [checklist <file>] [runs <dir>]; with neither, the paths in the config's "import" (relative to it).
+    const what = pos[1] ? { [pos[1]]: pos[2] } : { checklist: cfg.import && cfg.import.checklist && rel(cfg, cfg.import.checklist), runs: cfg.import && cfg.import.runs && rel(cfg, cfg.import.runs) };
+    if (!what.checklist && !what.runs) throw new Error('usage: import <config> checklist <file.md> | runs <folder>, or set "import": { "checklist": …, "runs": … } in the config');
+    let changed = false;
+    if (what.checklist) {
+      const r = importChecklist(cfg, what.checklist, { write: !!opts.write });
+      const c = r.changes;
+      for (const [k, t] of [["added", "added"], ["updated", "updated"], ["retired", "no longer in the checklist"], ["back", "back in the checklist"]]) if (c[k].length) console.log(`  ${t}: ${c[k].join(", ")}`);
+      changed = changed || Object.values(c).some((x) => x.length);
+      console.log(`checklist: ${r.count} items · ${c.added.length} added, ${c.updated.length} updated, ${c.retired.length} retired${opts.write ? "" : " (dry run: add --write)"}`);
+    }
+    if (what.runs && fs.existsSync(what.runs)) {
+      const before = fs.existsSync(checksPath(cfg)) ? fs.readFileSync(checksPath(cfg), "utf8") : "";
+      const r = importRuns(cfg, what.runs, { write: !!opts.write });
+      for (const u of r.unmapped) console.log(`  ! ${u}: no platform in project.js matches its device line`);
+      if (opts.write && fs.readFileSync(checksPath(cfg), "utf8") !== before) changed = true;
+      console.log(`runs: ${r.runs.length} · ${Object.keys(r.status).length} features checked${opts.write ? "" : " (dry run: add --write)"}`);
+    }
+    console.log(changed ? "the feature map's data changed: rebuild" : "nothing changed");
+    return;
+  }
   if (cmd === "migrate") {
     const r = migrate(cfg, { write: !!opts.write });
     if (r.already) { console.log("already in the layout"); return; }

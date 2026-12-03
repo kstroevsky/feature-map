@@ -76,6 +76,22 @@ New projects start with one folder per writer (`config.json`, `product/`, `plan/
 
 `node $B heal $CFG --auto` applies the fixes that meet the rule (same kind of element, similarity ≥ 0.95, and no other candidate within 0.1); every other offered fix waits for a person.
 
+## A coded checklist as the feature list; test runs
+
+A project whose features are already listed as a Markdown checklist (`## Area`, then items `- [ ] \`CODE\` — text`) imports it instead of having the list drafted:
+
+```bash
+node $B import $CFG checklist ../Product-checklist.md --write   # features matched by code; rerun any time
+node $B import $CFG runs ../docs/checks --write                  # filled copies of the checklist, one per test run
+node $B import $CFG --write                                      # both, from "import": { "checklist": …, "runs": … } in the config
+```
+
+The checklist import writes `product/features.json` with one feature per line: the code is the id (`APP-01` → `app-01`), the heading is the area, the text up to its first colon is the name and the whole line the description. Importing again updates changed text, adds new codes and marks codes that left the checklist `retired` (with the date) without deleting them; what people set on a feature (phase, notes, priorities) is kept.
+
+A test run is a filled copy of the checklist: its header names the build, the platform or device, the date and the tester; a ticked item works, ticked with a note it differs, a note without a tick means it does not work. The run's platform comes from its device line, matched by `platforms` in `project.js` (`[{ k: "ios", t: "iOS", match: "iphone|ipad|ios" }, …]`). Per feature and platform the latest run decides; the result is `log/checks.json`, shown in the map beside each status, in the feature's details, as a filter ("Does not work on a platform") and in readiness ("works on every platform"). `readyText` in `project.js` names what ready means for the project (default "ready to build").
+
+Feature ids are made from a given `id` when a row has one (in any language), else from the name; a name with no Latin letters or digits needs an id, and the tool says so.
+
 ## The build's id and summary
 
 `build` writes `dist/build.json`: `buildId` (a hash of the page and every file published with it; the same inputs give the same id), `files` (each published file's sha256) and `summary` (what this build changed, in feature names, and the binding problems now open). The id is also in the page's data (`FEATURE_BIND.buildId`), so a published map can be checked against the build. The build prints the summary as `  » ` lines and `build id: <id>`.
