@@ -34,7 +34,8 @@ This repository is private: the install works only for people who can read it on
 
 | Part | Where | What it does |
 |---|---|---|
-| The mod | `hooks/` | When a Claude Code session starts in a project with `.feature-map.json`, and every few minutes after (`every`, default 5), it lists the designs' files and compares their hashes with the local copies. Nothing changed: only the status line moves, with no model call. Something changed: it pulls those files, rebuilds and hands Claude one prompt to review and publish. |
+| The mod | `hooks/` | When a Claude Code session starts in a project with `.feature-map.json`, and every few minutes after (`every`, default 5), it lists the designs' files and compares their hashes with the local copies. Nothing changed: only the status line moves, with no model call. Something changed: it waits until the files hold still for one check (at most half an hour, so a run of edits is handled once), pulls them, rebuilds and hands the map to the agent its problems need. |
+| The agents | `agents/` | Who does the work, at a cost that fits it: `publisher` (Sonnet, medium effort) publishes a clean rebuild; `fixer` (Sonnet, extra-high effort) checks offered fixes for lost bindings; `analyst` (Opus, medium effort) rebinds when no fix was offered and does the feature map's judgment calls; `deep-analyst` (Opus, extra-high effort) decides calls the person handed to Claude. Their reports go to the status line and `/designs status`; the chat hears only of a call that needs the person, or a run that did not finish. |
 | The tool | `tool/` | `bind.mjs`: binding rules, checks, drift and fixes, pulls, the build. Each project keeps its own copy in `tools/feature-bind/`, so a build never depends on the installed plugin version. |
 | The panel | `tool/panel/panel.html` | The page template. A project supplies only data: `features.json`, `project.js`, `pm-data.js`, `reference.html`, `bindings.json`. |
 | The skill | `skills/feature-map/` | How Claude sets up a project, binds elements, handles drift and folds decisions back. |
@@ -59,11 +60,14 @@ The map does not change while no Claude Code session runs in the project; design
 
 ```
 node --test tool/test/bind.test.mjs                              # the tool
+node --test --test-timeout=60000 tool/test/ui.test.mjs           # the map in a headless Chrome (CHROME_PATH if not found)
 FEATURE_MAP_CONFIG=<project>/feature-map/feature-bind.config.json \
   node --test tool/test/bind.test.mjs                            # plus checks on a real project
-claude plugin test .                                             # the mod's readers
+claude plugin test .                                             # the mod: its loop against a fake project, its readers
 claude plugin validate .
 ```
+
+GitHub Actions runs the tool's and the page's tests on every push (`.github/workflows/test.yml`); the mod's tests need the Claude Code engine, so they run locally.
 
 `tool/README.md` documents bindings, rules, settings and every command; `tool/SYNC.md` is the sync done by hand. Bump `VERSION` in `tool/bind.mjs` and `version` in `.claude-plugin/plugin.json` together; projects pick up a new tool with `/designs upgrade`.
 

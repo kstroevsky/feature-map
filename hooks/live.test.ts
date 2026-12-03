@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { listingFrom, savedFrom, docsFrom, FormatError } from './live'
+import { listingFrom, savedFrom, docsFrom, FormatError, tierFor, buildParts, callsIn, settleStep } from './live'
 
 const H = 'ab'.repeat(32)
 
@@ -27,4 +27,46 @@ test('a read gives where the file was saved, and the database list gives its doc
   expect(savedFrom({ text: 'saved' }, '/fallback')).toEqual({ path: '/fallback', sha: '' })
   expect(docsFrom({ result: { db_read: { op: 'list', collection: 'pmHeal', docs: [{ id: 'k1', data: { accepted: true } }] } } })).toEqual({ k1: { accepted: true } })
   expect(docsFrom({ text: '{"id":"k2","data":{"accepted":false}}\nnot json' })).toEqual({ k2: { accepted: false } })
+})
+
+// The build's output, as the tool prints it (tool/test/bind.test.mjs checks the tool still prints these shapes).
+const BUILD = [
+  '12 of 14 features bound · 5 with a walkthrough · 30 bindings on 2 boards',
+  '  ✗ binding lost: export:2 share on B1.dc.html · Cancel',
+  '  ! binding may point elsewhere: audit-log on B2.dc.html · Log (2 matches now)',
+  '  + B1.dc.html: button “Print”',
+  '  − B1.dc.html: button “Cancel”',
+  '  ~ fix offered: export:2 share on B1.dc.html: “Cancel” → <button> “Close” (0.91)',
+  'news recorded: 1 feature changed on the design',
+  '  · changed on the design: export',
+  'wrote feature-map/dist/index.html',
+  'publish files: {"boards/app.json":"feature-map/dist/boards/app.json"}'
+].join('\n')
+
+test('a rebuilt map goes to the tier its problems need', () => {
+  const clean = BUILD.split('\n').filter(l => !/^\s+[✗!~]/.test(l)).join('\n')
+  expect(tierFor(clean)).toBe('publisher')
+  expect(tierFor(BUILD)).toBe('fixer')                                      // every lost binding has a fix offered
+  expect(tierFor(BUILD.replace(/^\s+~ fix offered.*$/m, ''))).toBe('analyst') // a lost binding with none needs judgment
+  expect(tierFor(clean + '\n  ◦ variant no longer on the design: export~a on B1.dc.html')).toBe('fixer')
+})
+
+test('the parts of a build the hand-off carries', () => {
+  const p = buildParts(BUILD)
+  expect(p.summary).toContain('12 of 14')
+  expect(p.affected).toEqual(['  · changed on the design: export'])
+  expect(p.changes.length).toBe(2)
+  expect(p.drift.length).toBe(3)
+  expect(JSON.parse(p.files)).toEqual({ 'boards/app.json': 'feature-map/dist/boards/app.json' })
+  expect(callsIn('Published.\n NEEDS DECISION: export:2 — Close or Dismiss?\nneeds decision: rename?')).toEqual(['NEEDS DECISION: export:2 — Close or Dismiss?', 'needs decision: rename?'])
+})
+
+test('settling: wait while the files to pull change, go when they hold still or the cap is reached', () => {
+  const cap = 30 * 60000
+  let s = { sig: '', since: 0 }
+  let r = settleStep(s, 'a', 0, cap); expect(r.wait).toBe(true); s = r.next
+  r = settleStep(s, 'a', 5 * 60000, cap); expect(r.wait).toBe(false); expect(r.next).toEqual({ sig: '', since: 0 })
+  s = { sig: '', since: 0 }
+  for (let k = 0; k < 6; k++) { r = settleStep(s, 'x' + k, k * 5 * 60000, cap); expect(r.wait).toBe(true); s = r.next }
+  expect(settleStep(s, 'y', 30 * 60000, cap).wait).toBe(false)
 })

@@ -35,7 +35,7 @@ To add a binding: `inventory` lists the elements with a ready locator and `bind`
 
 1. `node tools/feature-bind/bind.mjs init feature-map --name "Product" --canvas app=<design url> [--canvas proto=<url>,kind=html]` writes `feature-map/` (config, `features.json`, `project.js`, `pm-data.js`, `reference.html`, `bindings.json`) and `.feature-map.json`, and copies this tool in when run from elsewhere. With the feature-map plugin, `/designs init "Product" app=<url>` does this and pulls the designs.
 2. Pull the designs (`/designs`, or SYNC.md by hand). A plain-HTML design lists its boards in the config.
-3. Fill `features.json` (`area, name, desc, phase, status, note, src` per row) and `project.js` (name, map url, summary, rules, phases).
+3. Fill `features.json` (`area, name, desc, phase, status, note, src` per row, and `quality: true` for a feature with no screen, such as performance) and `project.js` (name, map url, summary, rules, phases).
 4. `bind.mjs inventory <config>` lists every button, link, field and heading with a ready locator; `bind.mjs bind <config> <board file> --text "<text>" <feature>:<step>` adds a checked rule.
 5. `bind.mjs build <config>` and publish `dist/index.html` with the files it prints (capabilities: db, user with profile, sample, comments).
 

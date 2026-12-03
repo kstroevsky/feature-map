@@ -1,5 +1,6 @@
 import type { Register } from 'claude-code'
-import { listingFrom, savedFrom, docsFrom, FormatError } from './live'
+import { listingFrom, savedFrom, docsFrom, FormatError, tierFor, buildParts, callsIn, settleStep } from './live'
+import type { Tier, Settle } from './live'
 
 // feature-map: keeps a project's feature map in step with its designs in Claude.
 //
@@ -24,6 +25,15 @@ let running = false
 let paused = false
 let last = 'Not checked yet in this session.'
 let via = ''
+// Design edits come in runs: a scheduled check waits until the files to pull are the same at two checks in a row,
+// for at most half an hour, so a run of edits costs one hand-off instead of one per check.
+const SETTLE_CAP = 30 * 60000
+let settle: Settle = { sig: '', since: 0 }
+// Agents this mod started, by id: their reports go to the status line and /designs status, not to the chat.
+const mine = new Map<string, Tier>()
+// Started agents whose id did not come back: their reports are recognised by type instead.
+const pending: Record<Tier, number> = { publisher: 0, fixer: 0, analyst: 0 }
+const TIER_TEXT: Record<Tier, string> = { publisher: 'publish', fixer: 'repair bindings and publish', analyst: 'rebind and publish' }
 
 async function hhmm($: any): Promise<string> {
   const d = new Date(await $.clock.now())
@@ -51,24 +61,58 @@ async function readCollection($: any, c: Ctx, collection: string): Promise<Recor
   return docsFrom(r)
 }
 
+function taskLines(head: string[], build: string): string[] {
+  const p = buildParts(build)
+  return [
+    ...head, '', p.summary,
+    ...(p.affected.length ? ['Features affected (feature ids):', ...p.affected] : []),
+    ...(p.changes.length ? ['Element changes:', ...p.changes.slice(0, 40)] : []),
+    ...(p.drift.length ? ['Binding problems and offered fixes:', ...p.drift] : ['No binding problems.'])
+  ]
+}
+
+/**
+ * Sends Claude a prompt from a moment later. A hook that holds the turn (a command, an agent's report) may not
+ * submit one itself: the host refuses it, since the prompt would wait on that very turn.
+ */
+function submit($: any, prompt: { text: string }) {
+  $.clock.after(1, () => { Promise.resolve($.prompt.submit(prompt)).catch(() => { /* the session is closing */ }) })
+}
+
+/** Claude in the main session: for what needs the person (failed tests, a call an agent handed back), or when no agent can start. */
 function ask($: any, c: Ctx, head: string[], build: string, extra = '') {
-  const lines = build.split('\n')
-  const drift = lines.filter(l => /^\s+[✗!~◦]/.test(l))
-  const changes = lines.filter(l => /^\s+[+−]\s/.test(l))
-  const affected = lines.filter(l => /^\s+·\s/.test(l))
-  const files = (/publish files: (.+)$/m.exec(build) || [])[1] || '{}'
   const dir = c.mk.config.replace(/[^/]+$/, '')
-  void $.prompt.submit({
-    text: [
-      ...head, '', lines[0] || '',
-      ...(affected.length ? ['Features affected (feature ids):', ...affected] : []),
-      ...(changes.length ? ['Element changes:', ...changes.slice(0, 40)] : []),
-      ...(drift.length ? ['Binding problems and offered fixes:', ...drift] : ['No binding problems.']),
-      '',
-      `${extra}Read each changed file in full, publish ${dir}dist/index.html to ${c.mk.map || 'the feature map'} with files ${files} keeping its stored capabilities, and tell me what changed, by feature name. Never write to the designs.`
+  submit($, {
+    text: [...taskLines(head, build), '',
+      `${extra}Read each changed file in full, publish ${dir}dist/index.html to ${c.mk.map || 'the feature map'} with files ${buildParts(build).files} keeping its stored capabilities, and tell me what changed, by feature name. Never write to the designs.`
     ].join('\n')
   })
 }
+
+/**
+ * Hands a rebuilt map to the agent of its tier (see `tierFor`); the main session hears back only when a call needs
+ * the person. `read` lists the changed files the agent reads in full before publishing.
+ */
+async function handOff($: any, c: Ctx, head: string[], build: string, read: string[], extra = ''): Promise<Tier | 'main'> {
+  const tier = tierFor(build)
+  const dir = c.mk.config.replace(/[^/]+$/, '')
+  const prompt = [
+    ...taskLines(head, build), '',
+    `Project root: ${c.root}`, `Tool: ${c.tool}`, `Config: ${c.cfgPath}`, `Previous copies of replaced boards: ${c.cfgDir}/history`,
+    `Changed files to read in full before publishing: ${read.length ? read.join(' | ') : "none (the page is the project's own build)"}`,
+    `Page to publish: ${c.root}/${dir}dist/index.html`,
+    `Map: ${c.mk.map || '(no map URL in .feature-map.json: do not publish, say so)'}`,
+    `Files map: ${buildParts(build).files}`,
+    ...(extra ? ['', extra] : [])
+  ].join('\n')
+  try {
+    const r = await $.agent.spawn({ prompt, subagentType: `feature-map:${tier}`, description: `Feature map: ${TIER_TEXT[tier]}` })
+    if (r && !r.deny) { if (r.agentId) mine.set(r.agentId, tier); else pending[tier]++; return tier }
+  } catch { /* no agent could start: the main session does it */ }
+  ask($, c, head, build, extra)
+  return 'main'
+}
+const handedTo = (who: Tier | 'main') => who === 'main' ? 'Claude' : `the ${who} agent`
 
 /** Accepted fixes waiting in heal.json and the map's database: apply them and rebuild. */
 async function applyAcceptedFixes($: any, c: Ctx, alsoHead: string[] = []): Promise<string | null> {
@@ -79,8 +123,8 @@ async function applyAcceptedFixes($: any, c: Ctx, alsoHead: string[] = []): Prom
   if (!keys.length) return null
   const h = await node($, c, ['heal', c.cfgPath, '--accept', keys.join(',')])
   const b = await node($, c, ['build', c.cfgPath], 180000)
-  ask($, c, ['[feature-map] Fixes accepted in the map were applied to the binding rules:', h.stdout.trim(), ...alsoHead], b.stdout)
-  return `${keys.length} accepted fix(es) applied; waiting for Claude to publish.`
+  const who = await handOff($, c, ['[feature-map] Fixes accepted in the map were applied to the binding rules:', h.stdout.trim(), ...alsoHead], b.stdout, [])
+  return `${keys.length} accepted fix(es) applied; handed to ${handedTo(who)} to publish.`
 }
 
 type Folded = { lines: string[]; added: number }
@@ -133,7 +177,18 @@ async function sync($: any, reason: string): Promise<string> {
         const m = /^\s+(pull|new)\s+(.+)$/.exec(line)
         if (m && cur) todo.push({ canvas: cur, path: (m[2] || "").trim() })
       }
-      if (!todo.length) break
+      if (!todo.length) { if (round === 0) settle = { sig: '', since: 0 }; break }
+      if (round === 0 && reason === 'scheduled') {
+        const sig = todo.map(t => `${t.canvas.id}/${t.path}@${(live[t.canvas.id] && live[t.canvas.id]!.files[t.path]) || ''}`).sort().join('|')
+        const s = settleStep(settle, sig, await $.clock.now(), SETTLE_CAP)
+        settle = s.next
+        if (s.wait) {
+          last = `Designs are being edited (${todo.length} file(s) differ); waiting until they stay the same for one check.`
+          $.ui.status('designs: edits in progress, waiting')
+          return last
+        }
+      }
+      if (round === 0) settle = { sig: '', since: 0 }
       // A file pulled once already in this check that still differs means the listing's hashes and the
       // files read back disagree: stop rather than pull and prompt again every few minutes.
       const again = todo.find(t => seen.has(t.canvas.id + '/' + t.path))
@@ -158,25 +213,30 @@ async function sync($: any, reason: string): Promise<string> {
     }
     if (!pulled.length) {
       const fixed = await applyAcceptedFixes($, c, folded ? foldHead(folded) : [])
+      let who: Tier | 'main' | '' = ''
       if (!fixed && folded) {
         const b = await node($, c, ['build', c.cfgPath], 180000)
-        if (folded.added) ask($, c, ['[feature-map] ' + foldHead(folded)[0], ...foldHead(folded).slice(1), 'Accepted additions show as features only once the map is published again.'], b.stdout)
+        if (folded.added) who = await handOff($, c, ['[feature-map] ' + foldHead(folded)[0], ...foldHead(folded).slice(1), 'Accepted additions show as features only once the map is published again.'], b.stdout, [featuresFile(c)])
       }
-      const foldText = folded ? ` Folded ${folded.lines.length} of the product manager's call(s) into the files${folded.added ? '; waiting for Claude to publish the added feature(s)' : '; the map already shows them'}.` : ''
+      const foldText = folded ? ` Folded ${folded.lines.length} of the product manager's call(s) into the files${who ? `; ${handedTo(who)} publishes the added feature(s)` : '; the map already shows them'}.` : ''
       last = (fixed || `Designs in step at ${time} (${reason}).`) + foldText + foldNote
-      $.ui.status(fixed ? 'designs: fixes applied → Claude' : folded && folded.added ? 'designs: calls folded → Claude' : `designs ✓ ${time}` + (folded ? ` · ${folded.lines.length} call(s) folded` : ''))
+      $.ui.status(fixed ? 'designs: fixes applied → publishing' : who ? `designs: calls folded → ${who === 'main' ? 'Claude' : who}` : `designs ✓ ${time}` + (folded ? ` · ${folded.lines.length} call(s) folded` : ''))
       return last
     }
     await node($, c, ['status', c.cfgPath, '--live', `${c.pullDir}/live.json`, '--record', '--force'], 60000)
     const b = await node($, c, ['build', c.cfgPath], 180000)
-    last = `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt, waiting for Claude to publish.` + (folded ? ` Folded ${folded.lines.length} of the product manager's call(s) too.` : '') + foldNote
-    $.ui.status(`designs: ${pulled.length} changed → Claude`)
     const byCanvas = c.canvases.map(cv => {
       const own = pulled.filter(t => t.canvas.id === cv.id).map(t => t.path)
       return own.length ? `- ${cv.title || cv.id}: ${own.join(', ')}` : ''
     }).filter(Boolean)
-    ask($, c, ['[feature-map] The designs changed in Claude. The mod pulled these files into the local copies (the previous copies are kept for before/after), recorded the sync and rebuilt the map:', ...byCanvas, ...(folded ? foldHead(folded) : [])], b.stdout,
+    const read = pulled.map(t => {
+      const root = (t.canvas.artifact && t.canvas.artifact.root) || ''
+      return `${c.cfgDir}/${t.canvas.dir}/${t.path.startsWith(root) ? t.path.slice(root.length) : t.path}`
+    })
+    const who = await handOff($, c, ['[feature-map] The designs changed in Claude. The mod pulled these files into the local copies (the previous copies are kept for before/after), recorded the sync and rebuilt the map:', ...byCanvas, ...(folded ? foldHead(folded) : [])], b.stdout, read,
       'Fix or flag any lost binding: an offered fix can be applied with `bind.mjs heal --accept <key>`. ')
+    last = `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt, handed to ${handedTo(who)} to publish.` + (folded ? ` Folded ${folded.lines.length} of the product manager's call(s) too.` : '') + foldNote
+    $.ui.status(`designs: ${pulled.length} changed → ${who === 'main' ? 'Claude' : who}`)
     return last
   } catch (err: any) {
     const msg = err && err.message ? err.message : String(err)
@@ -203,9 +263,11 @@ async function foldDecisions($: any): Promise<string> {
   if (!folded) return 'Nothing to fold: no phase moves, accepted additions or variant choices waiting.'
   const b = await node($, c, ['build', c.cfgPath], 180000)
   const head = foldHead(folded)
-  if (folded.added) ask($, c, ['[feature-map] ' + head[0], ...head.slice(1), 'Accepted additions show as features only once the map is published again.'], b.stdout)
-  return head.join('\n') + (folded.added ? '\nClaude will publish the map so the added features show.' : '\nThe map already shows these calls: nothing to publish.')
+  if (!folded.added) return head.join('\n') + '\nThe map already shows these calls: nothing to publish.'
+  const who = await handOff($, c, ['[feature-map] ' + head[0], ...head.slice(1), 'Accepted additions show as features only once the map is published again.'], b.stdout, [featuresFile(c)])
+  return head.join('\n') + `\n${handedTo(who)} publishes the map so the added features show.`
 }
+const featuresFile = (c: Ctx) => `${c.cfgDir}/${(c.cfg.features && c.cfg.features.file) || 'features.json'}`
 
 const versionIn = (src: string) => (/export const VERSION = "([^"]+)"/.exec(src) || [])[1] || '0.0.0'
 const newer = (a: string, b: string) => {
@@ -233,10 +295,11 @@ async function upgradeTool($: any): Promise<string> {
   const tests = (/# pass (\d+)[\s\S]*# fail (\d+)/.exec(t.stdout) || [])
   const b = await node($, c, ['build', c.cfgPath], 180000)
   $.ui.status(`designs: tool ${v.plugin}`)
-  ask($, c, [`[feature-map] Upgraded the project's feature-map tool from ${v.project} to ${v.plugin}:`, u.stdout.trim(),
-    `Tests: ${tests[1] || '?'} passed, ${tests[2] || '?'} failed.`], b.stdout,
-    'If any test failed, show me the failures before publishing. ')
-  return `Tool upgraded ${v.project} → ${v.plugin}.`
+  const head = [`[feature-map] Upgraded the project's feature-map tool from ${v.project} to ${v.plugin}:`, u.stdout.trim(), `Tests: ${tests[1] || '?'} passed, ${tests[2] || '?'} failed.`]
+  // Failing (or unreadable) tests need the person; a clean upgrade only needs publishing.
+  if (tests[2] !== '0') { ask($, c, head, b.stdout, 'Show me the failures before publishing. '); return `Tool upgraded ${v.project} → ${v.plugin}; tests need a look.` }
+  const who = await handOff($, c, head, b.stdout, [])
+  return `Tool upgraded ${v.project} → ${v.plugin}; tests pass; ${handedTo(who)} publishes.`
 }
 
 /** /designs init <Name> id=<design url>[,kind=html] ... : a feature map for this project. */
@@ -251,7 +314,7 @@ async function initProject($: any, args: string): Promise<string> {
   const r = await $.process.run(argv, { cwd: root, timeoutMs: 60000 })
   if (r.exitCode !== 0) return 'Could not set up: ' + (r.stderr || r.stdout).trim()
   const first = await sync($, 'first sync')
-  void $.prompt.submit({
+  submit($, {
     text: [
       '[feature-map] Set up a feature map for this project and pulled its designs:', r.stdout.trim(), first, '',
       'Now, following the feature-map skill: publish feature-map/dist/index.html as a new artifact with capabilities db, user (profile), sample and comments; write its URL into feature-map/project.js (url) and .feature-map.json (map); then draft the feature list from the project\'s spec into feature-map/features.json for me to review, and propose bindings with `bind.mjs inventory`.'
@@ -296,6 +359,32 @@ export const register: Register = on => {
     if (arg === 'init') return { text: await initProject($, rest.join(' ')) }
     if (arg === 'upgrade') return { text: await upgradeTool($) }
     return { text: await sync($, 'asked') }
+  })
+
+  // An agent this mod started reports here, not in the chat. The main session hears back only when the agent
+  // handed a call to the person or did not finish.
+  on('agent.report', async ($, e, next) => {
+    let tier = mine.get(e.agentId)
+    if (tier) mine.delete(e.agentId)
+    else {
+      const t = String(e.subagentType || '').replace(/^feature-map:/, '') as Tier
+      if (t in pending && pending[t] > 0) { pending[t]--; tier = t }
+    }
+    if (!tier) return next(e)
+    const text = String(e.text || '').trim()
+    const calls = callsIn(text)
+    const time = await hhmm($)
+    last = `${time} · the ${tier} agent ${e.status}: ${text.slice(0, 800) || '(no report)'}`
+    if (e.status !== 'completed' || calls.length) {
+      $.ui.status(e.status !== 'completed' ? `designs: ${tier} agent ${e.status} → Claude` : `designs: ${calls.length} call(s) need you → Claude`)
+      submit($, {
+        text: [`[feature-map] The ${tier} agent ${e.status === 'completed' ? 'finished and left calls for the person' : e.status}. Its report:`, text || '(none)', '',
+          e.status === 'completed' ? 'Show me each call and ask what to do. Do not decide them yourself.' : 'Tell me what it did and did not do, then ask whether to publish the map.'].join('\n')
+      })
+    } else {
+      $.ui.status(`designs ✓ ${time} · ${tier} agent published`)
+    }
+    return { consumed: 'feature-map shows it in the status line and in /designs status' }
   })
 
   on('session.end', async ($, e, next) => {

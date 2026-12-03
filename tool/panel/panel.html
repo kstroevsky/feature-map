@@ -205,6 +205,7 @@ tr.gh th { background: var(--s2); padding: 0; border-bottom: 1px solid var(--lin
 .st.clickable::before { background: var(--accent); }
 .st.none::before { background: transparent; border: 1px dashed var(--ink-4); }
 .st.sugg::before { background: transparent; border: 1px dashed var(--accent); }
+.st.quality::before { background: transparent; border: 1px solid var(--ink-4); }
 .gap { color: var(--warn); display: inline-flex; }
 .gap .icon { width: .9rem; height: .9rem; }
 .tag { display: inline-flex; align-items: center; font-size: .72rem; font-weight: 500; letter-spacing: .02em; padding: .12rem .4rem; border-radius: 999px; border: 1px dashed var(--accent); color: var(--accent-text); white-space: nowrap; flex: none; }
@@ -889,7 +890,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   // Board tiers in order of authority (project.js `tiers`); the first is highlighted.
   var TIERS = PROJECT.tiers || [];
   function tierTop(t) { return !!t && !!TIERS.length && t === TIERS[0]; }
-  var DESIGN = [{ k: "walk", t: "Walkthrough" }, { k: "outlined", t: "Outlined only" }, { k: "unbound", t: "Not on the design" }];
+  var DESIGN = [{ k: "walk", t: "Walkthrough" }, { k: "outlined", t: "Outlined only" }, { k: "unbound", t: "Not on the design" }, { k: "quality", t: "A quality, not a screen" }];
   var FLAGS = [
     { k: "new", t: "New since your last visit" }, { k: "inferred", t: "Inferred phase" }, { k: "gap", t: "Live with gaps" }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }, { k: "variants", t: "Drawn more than one way" }
   ];
@@ -963,7 +964,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     f.boardIds = uniq(f.srcs.filter(function (s) { return s.board; }).map(function (s) { return s.board; }));
     f.bound = hasFB ? FB.count(f.id) : 0;
     f.steps = hasFB ? FB.steps(f.id) : 0;
-    f.design = f.steps ? "walk" : f.bound ? "outlined" : "unbound";
+    f.quality = !!r.quality;
+    f.design = f.steps ? "walk" : f.bound ? "outlined" : f.quality ? "quality" : "unbound";
     if (DESIGN_FROM === "bindings" && hasFB) f.status = strongest(f.status, f.steps && STAT.live && liveBound(f.id) ? "live" : f.steps && STAT.clickable ? "clickable" : f.bound && STAT.drawn ? "drawn" : "");
     // "Live with gaps": a note on a live feature says what the prototype still lacks (project.js gapFromNotes).
     f.gap = !!PROJECT.gapFromNotes && f.status === "live" && !!f.pnote;
@@ -1083,7 +1085,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var b = [];
     if (effPhase(r) === "-") b.push("unplaced");
     if (!prio(r)) b.push("noprio");
-    if (r.status === "none") b.push("undesigned");
+    if (r.status === "none" && !r.quality) b.push("undesigned");
     if (needsVariant(r)) b.push("variant");
     if (openCount(r)) b.push("open");
     if (pendingSugg(r)) b.push("untriaged");
@@ -1269,6 +1271,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
   function statusEl(r) {
     if (r.kind === "add") return el("span", { class: "st sugg", text: "Suggested" });
+    if (r.quality && r.status === "none") return el("span", { class: "st quality", title: "A quality of the product, not a screen: it is checked in the build, not on the design", text: "Quality" });
     var s = el("span", { class: "st " + r.status, title: STAT[r.status].s, text: STAT[r.status].t });
     var wrap = el("span", { class: "cellrow" }, [s]);
     if (r.gap) wrap.appendChild(el("span", { class: "gap", title: "In the prototype: " + r.pnote, "aria-label": "Gap: " + r.pnote }, [icon("i-gap")]));
@@ -1283,6 +1286,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     return bar;
   }
   function designBtn(r, compact) {
+    if (r.quality && !r.bound) return el("span", { class: "muted", text: "Not a screen", title: "A quality: nothing on the design to outline" });
     if (!r.bound || !hasFB) return el("span", { class: "muted", text: "—", "aria-label": "Not on the design" });
     var b = el("button", { type: "button", class: "dbtn" + (r.steps ? "" : " outl"), "data-fkey": "d:" + r.id,
       "aria-label": "Show " + r.name + " on the design: " + plural(r.bound, "element") + (r.steps ? ", " + r.steps + "-step walkthrough" : ""),
@@ -1370,7 +1374,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function readyList(r) {
     var b = blockersOf(r);
     if (b == null) return r.kind === "feature" ? el("p", { class: "who", text: (PRI[prio(r)] ? PRI[prio(r)].t : "Left out") + ": left out of readiness." }) : null;
-    var items = [["unplaced", "In a phase"], ["noprio", "Has a priority"], ["undesigned", "Designed"]].concat(variantsOf(r.id).length > 1 ? [["variant", "One way chosen"]] : [], [["open", "No open questions"], ["untriaged", "Suggestions triaged"]]);
+    var items = [["unplaced", "In a phase"], ["noprio", "Has a priority"], ["undesigned", r.quality ? "Designed: a quality, not a screen" : "Designed"]].concat(variantsOf(r.id).length > 1 ? [["variant", "One way chosen"]] : [], [["open", "No open questions"], ["untriaged", "Suggestions triaged"]]);
     return el("div", { class: "checks", role: "group", "aria-label": b.length ? "Not ready to build" : "Ready to build" }, [el("span", { class: "checks-h" }, [b.length ? "Not ready to build yet" : "Ready to build"])].concat(items.map(function (x) {
       var ok = b.indexOf(x[0]) < 0;
       return el("span", { class: "chk" + (ok ? " ok" : "") }, [icon(ok ? "i-check" : "i-dash"), x[1]]);

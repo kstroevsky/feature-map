@@ -9,7 +9,7 @@ import vm from "node:vm";
 import crypto from "node:crypto";
 
 /** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
-export const VERSION = "0.5.0";
+export const VERSION = "0.6.0";
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 const RAW = new Set(["script", "style", "textarea", "title"]);
@@ -546,7 +546,9 @@ export function loadFeatures(cfg) {
     const name = pick("name", ["title"], "");
     return { i, id: (Array.isArray(r) ? null : r.id) || slug(name), name, area: pick("area", [], ""), phase: String(pick("phase", [], "-")),
       desc: pick("desc", ["description"], ""), inferred: !!pick("inferred", [], 0), status: pick("proto", ["status"], "none"),
-      note: pick("pnote", ["note"], ""), src: pick("src", ["source", "sources"], "") };
+      note: pick("pnote", ["note"], ""), src: pick("src", ["source", "sources"], ""),
+      // A quality (performance, say) has no element to show; it is not counted as missing from the design.
+      quality: !!pick("quality", [], 0) };
   });
   const seen = new Map();
   for (const f of list) {
@@ -1557,7 +1559,8 @@ async function main() {
     const r = cmd === "build" ? build(cfg) : check(cfg);
     const walk = r.bound.filter((f) => r.bindings[f.id].some((b) => b.step != null)).length;
     const els = Object.values(r.bindings).reduce((n, l) => n + l.length, 0);
-    console.log(`${r.bound.length} of ${r.features.length} features bound · ${walk} with a walkthrough · ${els} bindings on ${r.canvases.reduce((n, c) => n + c.boards.length, 0)} boards`);
+    const nq = r.features.filter((f) => f.quality && !r.bindings[f.id]).length;
+    console.log(`${r.bound.length} of ${r.features.length - nq} features bound${nq ? ` (${nq} more ${nq === 1 ? "is a quality" : "are qualities"} with no screen)` : ""} · ${walk} with a walkthrough · ${els} bindings on ${r.canvases.reduce((n, c) => n + c.boards.length, 0)} boards`);
     for (const p of r.problems) {
       if (p.kind === "broken") console.log(`  ✗ binding lost: ${p.id} on ${p.detail}`);
       else if (p.kind === "variant-gone") console.log(`  ◦ variant no longer on the design: ${p.id} on ${p.detail}`);

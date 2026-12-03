@@ -45,6 +45,21 @@ The local design folders (`design/<id>/`) are exact copies of the designs in Cla
 
 `bind.mjs variants <config>` lists features bound on more than one design and says which look reused (the same element on several screens) rather than redrawn. Judge each yourself from what the elements are: a variant is a second answer to the same design question, where the team would build one and not both. The same element on several screens, consecutive steps of one flow, or complementary places (a setting and a per-session switch) are not variants. Mark real ones with `variants --mark <feature> (--canvas <id> | --board <file>) --as <name> --title "<Title>"`; leave elements every way shares unmarked. Never choose for the product manager: the choice is theirs, in the map. After `/designs fold`, `variants --prune` clears rejected variants that have left the design.
 
+## Who does the work (model tiers)
+
+The plugin ships four agents, each with its own model and effort, so routine work does not cost what judgment does:
+
+| Agent | Model, effort | Takes |
+|---|---|---|
+| `feature-map:publisher` | Sonnet, medium | publishing a clean rebuild, an added feature, a tool upgrade whose tests passed |
+| `feature-map:fixer` | Sonnet, extra-high | lost bindings where the tool offered a fix |
+| `feature-map:analyst` | Opus, medium | a lost binding with no fix offered; drafting the feature list, proposing bindings, sorting variants, drafting flows |
+| `feature-map:deep-analyst` | Opus, extra-high | calls the person handed to Claude ("decide yourself, I don't know"), and evidence that conflicts across many features or boards |
+
+The mod starts the first three by itself. In the chat, give the analyst's tasks to `feature-map:analyst` with the Agent tool, and show its proposal before anything lands. When you asked the person something you could not verify and they answered that you should decide, give it to `feature-map:deep-analyst`: it decides, and marks each call as Claude's with the evidence it rests on. A line starting `NEEDS DECISION:` in an agent's report is a question for the person: show it and ask; never decide it yourself.
+
+A feature that is a quality (performance, say) has nothing to outline: mark it `quality` in the feature list (`quality: true`, or a `quality` column) instead of binding something arbitrary.
+
 ## Upgrading the tool
 
 Each project keeps its own copy of the tool in `tools/feature-bind/`, so a build never depends on which plugin version is installed. When the plugin carries a newer one, the status line says so: `/designs upgrade` (or `node <plugin>/tool/bind.mjs upgrade .`) replaces the copy, runs its tests and rebuilds; the project's own files are not touched. Check the test result, then publish.

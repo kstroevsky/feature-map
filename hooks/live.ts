@@ -56,3 +56,53 @@ export function docsFrom(r: any): Record<string, any> {
   }
   return out
 }
+
+// ---------- who takes a rebuilt map: the model tiers ----------
+
+/**
+ * The agent a rebuilt map goes to, by what the build reported. A lost binding with no fix offered needs judgment
+ * (`analyst`: Opus, medium effort); other binding problems need checking (`fixer`: Sonnet, extra-high effort);
+ * a clean rebuild only needs publishing (`publisher`: Sonnet, medium effort).
+ */
+export type Tier = 'publisher' | 'fixer' | 'analyst'
+export function tierFor(build: string): Tier {
+  const lines = build.split('\n')
+  const first = (re: RegExp) => lines.map(l => (re.exec(l) || [])[1]).filter((x): x is string => !!x)
+  const lost = first(/^\s+✗ binding lost: (\S+)/)
+  const offered = first(/^\s+~ fix offered: (\S+)/)
+  if (lost.some(f => !offered.includes(f))) return 'analyst'
+  if (lines.some(l => /^\s+[✗!◦~]\s/.test(l))) return 'fixer'
+  return 'publisher'
+}
+
+/** The parts of a build's output an agent or Claude needs, in the order the mod hands them over. */
+export function buildParts(build: string) {
+  const lines = build.split('\n')
+  return {
+    summary: lines[0] || '',
+    affected: lines.filter(l => /^\s+·\s/.test(l)),
+    changes: lines.filter(l => /^\s+[+−]\s/.test(l)),
+    drift: lines.filter(l => /^\s+[✗!~◦]\s/.test(l)),
+    files: (/publish files: (.+)$/m.exec(build) || [])[1] || '{}'
+  }
+}
+
+/** Lines of an agent's report that hand a call back to the person. */
+export function callsIn(report: string): string[] {
+  return report.split('\n').map(l => l.trim()).filter(l => /^NEEDS DECISION:/i.test(l))
+}
+
+// ---------- waiting for design edits to settle ----------
+
+/**
+ * Whether a scheduled check should wait: the designs differ from the local copies but are still changing
+ * (the files to pull are not the same as at the previous check), and the wait has not reached its cap.
+ * Returns the state to keep for the next check.
+ */
+export type Settle = { sig: string; since: number }
+export function settleStep(prev: Settle, sig: string, now: number, capMs: number): { wait: boolean; next: Settle } {
+  if (sig === prev.sig) return { wait: false, next: { sig: '', since: 0 } }
+  const since = prev.sig ? prev.since : now
+  if (now - since >= capMs) return { wait: false, next: { sig: '', since: 0 } }
+  return { wait: true, next: { sig, since } }
+}

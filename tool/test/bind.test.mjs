@@ -400,3 +400,40 @@ test("news: the change log records what changed for each feature between builds"
   assert.equal(data.news.length, 3);
   assert.ok(Object.values(data.bindings).flat().every((b) => !("sig" in b)));
 });
+
+test("the build's printed lines keep the shapes the plugin reads (hooks/live.ts)", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { dir, load } = project();
+  B.build(load()); // the change log's baseline
+  // The designer rewords the bound button and adds one: a lost binding, a fix offered, element changes, news.
+  const next = path.join(dir, "next.html");
+  fs.writeFileSync(next, BOARD.replace("with timestamps", "with time stamps").replace("<input", "<button>Print</button><input"));
+  B.pull(load(), "c", "project/Board.html", next);
+  let out = "", code = 0;
+  try { out = execFileSync(process.execPath, [path.join(here, "../bind.mjs"), "build", path.join(dir, "config.json")], { cwd: dir, encoding: "utf8" }); }
+  catch (e) { out = e.stdout; code = e.status; }
+  const lines = out.split("\n");
+  assert.equal(code, 1, "a lost binding makes build exit 1");
+  assert.match(lines[0], /^\d+ of \d+ features bound/, "the summary comes first");
+  assert.ok(lines.some((l) => /^ {2}✗ binding lost: export:1 on Board\.html/.test(l)), out);
+  assert.ok(lines.some((l) => /^ {2}~ fix offered: export:1 on Board\.html: “.+” → <button> “.+” \(\d/.test(l)), out);
+  assert.ok(lines.some((l) => /^ {2}\+ Board\.html: button “Print”$/.test(l)), out);
+  assert.ok(lines.some((l) => /^news recorded: /.test(l)), out);
+  assert.ok(lines.some((l) => /^ {2}· no longer on the design: export$/.test(l) || /^ {2}· changed on the design: /.test(l)), out);
+  assert.ok(lines.some((l) => /^publish files: \{.*"boards\/c\.json".*\}$/.test(l)), out);
+});
+
+test("a feature marked as a quality is not counted as missing from the design", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { dir, load } = project();
+  fs.writeFileSync(path.join(dir, "features.json"), JSON.stringify([{ name: "Export", area: "Share", phase: "1" }, { name: "Breadcrumbs", area: "Nav", phase: "1" }, { name: "Fast with long sessions", area: "Core", phase: "1", quality: true }]));
+  const f = B.loadFeatures(load()).find((x) => x.id === "fast-with-long-sessions");
+  assert.equal(f.quality, true);
+  assert.equal(B.loadFeatures(load()).find((x) => x.id === "export").quality, false);
+  const out = execFileSync(process.execPath, [path.join(here, "../bind.mjs"), "check", path.join(dir, "config.json")], { cwd: dir, encoding: "utf8" });
+  assert.match(out, /^2 of 2 features bound \(1 more is a quality with no screen\)/);
+  fs.writeFileSync(path.join(dir, "page.html"), "<title>t</title><!-- @feature-bind-data --><!-- @project --><p>page</p>");
+  B.build(load());
+  const data = JSON.parse(/window\.FEATURE_ROWS = (\[.*?\]);/s.exec(fs.readFileSync(path.join(dir, "dist", "index.html"), "utf8"))?.[1] || "[]");
+  assert.equal(data.find((r) => r.id === "fast-with-long-sessions")?.quality, true, "the page gets the mark");
+});

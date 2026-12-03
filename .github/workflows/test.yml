@@ -1,0 +1,20 @@
+name: tests
+on:
+  push:
+  pull_request:
+jobs:
+  tool-and-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The binding tool
+        run: node --test tool/test/bind.test.mjs
+      - name: The map in a headless Chrome
+        run: node --test --test-timeout=60000 tool/test/ui.test.mjs
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+# The plugin's own tests (hooks/*.test.ts) run on the Claude Code engine: `claude plugin test .` locally.
