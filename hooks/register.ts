@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { listingFrom, savedFrom, docsFrom, FormatError, tierFor, buildParts, callsIn, settleStep } from './live'
+import { listingFrom, savedFrom, docsFrom, FormatError, tierFor, buildParts, callsIn, settleStep, publishProblems } from './live'
 import type { Tier, Settle } from './live'
 
 // feature-map: keeps a project's feature map in step with its designs in Claude.
@@ -65,6 +65,7 @@ function taskLines(head: string[], build: string): string[] {
   const p = buildParts(build)
   return [
     ...head, '', p.summary,
+    ...(p.report.length ? ['Summary (written by the tool; show it as it is):', ...p.report.map(l => '- ' + l)] : []),
     ...(p.affected.length ? ['Features affected (feature ids):', ...p.affected] : []),
     ...(p.changes.length ? ['Element changes:', ...p.changes.slice(0, 40)] : []),
     ...(p.drift.length ? ['Binding problems and offered fixes:', ...p.drift] : ['No binding problems.'])
@@ -84,7 +85,7 @@ function ask($: any, c: Ctx, head: string[], build: string, extra = '') {
   const dir = c.mk.config.replace(/[^/]+$/, '')
   submit($, {
     text: [...taskLines(head, build), '',
-      `${extra}Read each changed file in full, publish ${dir}dist/index.html to ${c.mk.map || 'the feature map'} with files ${buildParts(build).files} keeping its stored capabilities, and tell me what changed, by feature name. Never write to the designs.`
+      `${extra}Read each changed file in full, publish ${dir}${c.cfg.out || 'dist'}/index.html to ${c.mk.map || 'the feature map'} with files ${buildParts(build).files} keeping its stored capabilities, then show me the summary above as it is. Never write to the designs. The mod checks the published map against build ${buildParts(build).id || '(no id)'} afterwards.`
     ].join('\n')
   })
 }
@@ -95,22 +96,109 @@ function ask($: any, c: Ctx, head: string[], build: string, extra = '') {
  */
 async function handOff($: any, c: Ctx, head: string[], build: string, read: string[], extra = ''): Promise<Tier | 'main'> {
   const tier = tierFor(build)
-  const dir = c.mk.config.replace(/[^/]+$/, '')
+  const p = buildParts(build)
   const prompt = [
     ...taskLines(head, build), '',
     `Project root: ${c.root}`, `Tool: ${c.tool}`, `Config: ${c.cfgPath}`, `Previous copies of replaced boards: ${c.cfgDir}/history`,
     `Changed files to read in full before publishing: ${read.length ? read.join(' | ') : "none (the page is the project's own build)"}`,
-    `Page to publish: ${c.root}/${dir}dist/index.html`,
+    `Page to publish: ${outDir(c)}/index.html`,
     `Map: ${c.mk.map || '(no map URL in .feature-map.json: do not publish, say so)'}`,
-    `Files map: ${buildParts(build).files}`,
+    `Files map: ${p.files}`,
+    `Build: ${p.id || '(no id)'} (the mod checks the published map against it)`,
     ...(extra ? ['', extra] : [])
   ].join('\n')
-  try {
-    const r = await $.agent.spawn({ prompt, subagentType: `feature-map:${tier}`, description: `Feature map: ${TIER_TEXT[tier]}` })
-    if (r && !r.deny) { if (r.agentId) mine.set(r.agentId, tier); else pending[tier]++; return tier }
-  } catch { /* no agent could start: the main session does it */ }
+  if (await spawnAgent($, tier, prompt)) return tier
   ask($, c, head, build, extra)
   return 'main'
+}
+const outDir = (c: Ctx) => `${c.cfgDir}/${c.cfg.out || 'dist'}`
+
+/** Starts one of the plugin's agents; false when none could start. */
+async function spawnAgent($: any, tier: Tier, prompt: string): Promise<boolean> {
+  try {
+    const r = await $.agent.spawn({ prompt, subagentType: `feature-map:${tier}`, description: `Feature map: ${TIER_TEXT[tier]}` })
+    if (r && !r.deny) { if (r.agentId) mine.set(r.agentId, tier); else pending[tier]++; return true }
+  } catch { /* no agent could start */ }
+  return false
+}
+
+// ---------- checking that the map is the project's latest build ----------
+
+type Built = { buildId: string; files: Record<string, string>; summary: string[] }
+// Publish attempts per build id: the publisher gets two, then the person is told.
+const attempts: Record<string, number> = {}
+let publishedId = ''
+
+async function readBuilt($: any, c: Ctx): Promise<Built | null> {
+  const f = `${outDir(c)}/build.json`
+  if (!(await $.fs.exists(f))) return null
+  try { const b = JSON.parse(await $.fs.read(f)); return b && b.buildId ? b : null } catch { return null }
+}
+async function knownPublished($: any, c: Ctx): Promise<string> {
+  if (publishedId) return publishedId
+  const f = `${c.pullDir}/published.json`
+  try { if (await $.fs.exists(f)) publishedId = String(JSON.parse(await $.fs.read(f)).buildId || '') } catch { /* unknown */ }
+  return publishedId
+}
+/** Reads the live map (its file list and its page) and compares it with the build. */
+async function checkLive($: any, c: Ctx, b: Built): Promise<string[]> {
+  const r = await $.tool.call({ tool: 'Artifact', action: 'list', scope: 'files', url: c.mk.map })
+  if (r.deny || r.isError) return [`could not list the map: ${r.deny || r.text || 'no answer'}`]
+  let live: Record<string, string>
+  try { live = listingFrom(r, '').files } catch (err: any) { return [`the map's file list is unreadable: ${err && err.message}`] }
+  const rr = await $.tool.call({ tool: 'Artifact', action: 'read', url: c.mk.map, path: 'index.html', out_dir: `${c.pullDir}/published` })
+  if (rr.deny || rr.isError) return [`could not read the map's page: ${rr.deny || rr.text || ''}`]
+  const page = String(await $.fs.read(savedFrom(rr, `${c.pullDir}/published/index.html`).path))
+  return publishProblems(b, live, page)
+}
+async function recordPublished($: any, c: Ctx, b: Built) {
+  publishedId = b.buildId
+  await $.fs.write(`${c.pullDir}/published.json`, JSON.stringify({ buildId: b.buildId, checkedAt: new Date(await $.clock.now()).toISOString() }) + '\n')
+}
+function publishPrompt(c: Ctx, b: Built, why: string): string {
+  const files: Record<string, string> = {}
+  for (const k of Object.keys(b.files)) files[k] = `${outDir(c)}/${k}`
+  return [`[feature-map] ${why}`, '', 'Summary (written by the tool; show it as it is):', ...b.summary.map(l => '- ' + l), '',
+    `Project root: ${c.root}`, "Changed files to read in full before publishing: none (the page is the project's own build)",
+    `Page to publish: ${outDir(c)}/index.html`, `Map: ${c.mk.map}`, `Files map: ${JSON.stringify(files)}`, `Build: ${b.buildId} (the mod checks the published map against it)`].join('\n')
+}
+/**
+ * After a publish was reported: is the live map this build? Yes: recorded. No: the publisher tries once more;
+ * after that the person is told exactly what differs. Runs from a timer, never inside the report's hook.
+ */
+async function confirmPublish($: any, c: Ctx): Promise<void> {
+  const b = await readBuilt($, c)
+  if (!b || !c.mk.map) return
+  const problems = await checkLive($, c, b)
+  const time = await hhmm($)
+  if (!problems.length) {
+    await recordPublished($, c, b)
+    last = [`${time} · the map is build ${b.buildId}, published and checked.`, ...b.summary.map(l => '  ' + l)].join('\n')
+    $.ui.status(`designs ✓ ${time} · published, checked`)
+    return
+  }
+  const n = (attempts[b.buildId] = (attempts[b.buildId] || 0) + 1)
+  if (n < 2 && (await spawnAgent($, 'publisher', publishPrompt(c, b, `The last publish of build ${b.buildId} did not reach the map (${problems.join('; ')}). Publish it again.`)))) {
+    last = `${time} · publish of build ${b.buildId} not confirmed (${problems.join('; ')}); trying again.`
+    $.ui.status('designs: publish not confirmed, trying again')
+    return
+  }
+  last = `${time} · the map is not build ${b.buildId}: ${problems.join('; ')}.`
+  $.ui.status('designs: publish failed → Claude')
+  submit($, { text: [`[feature-map] The map could not be confirmed as build ${b.buildId} after ${n} tries:`, ...problems.map(p => '- ' + p), '',
+    'Summary of that build (written by the tool):', ...b.summary.map(l => '- ' + l), '', 'Tell me, and ask whether to publish it from here.'].join('\n') })
+}
+/** At a quiet check: a build that never reached the map (a publish that failed, a session that closed first) is published now. */
+async function ensurePublished($: any, c: Ctx): Promise<string> {
+  const b = await readBuilt($, c)
+  if (!b || !c.mk.map || mine.size || Object.values(pending).some(n => n > 0)) return ''
+  if (b.buildId === (await knownPublished($, c))) return ''
+  const problems = await checkLive($, c, b)
+  if (!problems.length) { await recordPublished($, c, b); return '' }
+  if ((attempts[b.buildId] || 0) >= 2) return ` The map is still not build ${b.buildId}.`
+  attempts[b.buildId] = (attempts[b.buildId] || 0) + 1
+  const started = await spawnAgent($, 'publisher', publishPrompt(c, b, `The project's latest build (${b.buildId}) is not on the map (${problems.join('; ')}). Publish it.`))
+  return started ? ` Build ${b.buildId} was not on the map; the publisher agent publishes it.` : ''
 }
 const handedTo = (who: Tier | 'main') => who === 'main' ? 'Claude' : `the ${who} agent`
 
@@ -219,7 +307,8 @@ async function sync($: any, reason: string): Promise<string> {
         if (folded.added) who = await handOff($, c, ['[feature-map] ' + foldHead(folded)[0], ...foldHead(folded).slice(1), 'Accepted additions show as features only once the map is published again.'], b.stdout, [featuresFile(c)])
       }
       const foldText = folded ? ` Folded ${folded.lines.length} of the product manager's call(s) into the files${who ? `; ${handedTo(who)} publishes the added feature(s)` : '; the map already shows them'}.` : ''
-      last = (fixed || `Designs in step at ${time} (${reason}).`) + foldText + foldNote
+      const unpublished = !fixed && !who ? await ensurePublished($, c).catch((err: any) => ` Could not check the map: ${err && err.message}.`) : ''
+      last = (fixed || `Designs in step at ${time} (${reason}).`) + foldText + foldNote + unpublished
       $.ui.status(fixed ? 'designs: fixes applied → publishing' : who ? `designs: calls folded → ${who === 'main' ? 'Claude' : who}` : `designs ✓ ${time}` + (folded ? ` · ${folded.lines.length} call(s) folded` : ''))
       return last
     }
@@ -352,7 +441,13 @@ export const register: Register = on => {
     const raw = String(e.args || '').trim()
     const [word, ...rest] = raw.split(/\s+/)
     const arg = (word || '').toLowerCase()
-    if (arg === 'status') return { text: (paused ? 'Paused. ' : '') + last + (via ? ` (listing read from the tool's ${via === 'record' ? 'typed record' : 'text, as a fallback'})` : '') }
+    if (arg === 'status') {
+      const c = await context($).catch(() => null)
+      const b = c ? await readBuilt($, c) : null
+      const pub = c ? await knownPublished($, c) : ''
+      const map = !b ? '' : b.buildId === pub ? `\nMap: build ${b.buildId}, published and checked.` : `\nMap: the latest build (${b.buildId}) is not confirmed on the map yet${pub ? `; the map was last checked as build ${pub}` : ''}.`
+      return { text: (paused ? 'Paused. ' : '') + last + map + (via ? ` (listing read from the tool's ${via === 'record' ? 'typed record' : 'text, as a fallback'})` : '') }
+    }
     if (arg === 'pause') { paused = true; $.ui.status('designs: paused'); return { text: 'Design checks paused for this session.' } }
     if (arg === 'resume') { paused = false; return { text: await sync($, 'resumed') } }
     if (arg === 'fold') return { text: await foldDecisions($) }
@@ -382,7 +477,8 @@ export const register: Register = on => {
           e.status === 'completed' ? 'Show me each call and ask what to do. Do not decide them yourself.' : 'Tell me what it did and did not do, then ask whether to publish the map.'].join('\n')
       })
     } else {
-      $.ui.status(`designs ✓ ${time} · ${tier} agent published`)
+      $.ui.status(`designs: ${tier} agent done, checking the map…`)
+      $.clock.after(1, () => { void (async () => { const c = await context($); if (c) await confirmPublish($, c) })().catch((err: any) => { last += ` Could not check the map: ${err && err.message}.`; $.ui.status('designs: map not checked, see /designs status') }) })
     }
     return { consumed: 'feature-map shows it in the status line and in /designs status' }
   })

@@ -54,6 +54,8 @@ The map does not change while no Claude Code session runs in the project; design
 
 - The mod reads the Artifact tool's typed result. If only text comes back it reads that instead, and if it can read neither for certain it stops and says so in the status line. It never treats an unreadable answer as "everything changed".
 - Every pulled file must match the hash in the listing, or it is refused and the local copy stays as it was.
+- Every publish is checked, not trusted: each build has an id (a hash of the page and its files) and a `build.json` of the files' hashes. After a publish the plugin compares the live map's files with those hashes and looks for the id in the published page. If the map is not that build, the publisher tries once more; after that you are told exactly what differs. A build that never reached the map (a failed publish, a session that closed first) is published at the next check.
+- What changed is written by the tool, in feature names (`build.json` `summary`, and the build's `» ` lines). Agents publish; they do not describe.
 - A file that still differs after it was pulled stops the check, so a mismatch cannot cause a pull, and a prompt to Claude, every few minutes.
 
 ## Development

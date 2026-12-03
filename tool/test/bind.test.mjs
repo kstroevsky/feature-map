@@ -421,6 +421,9 @@ test("the build's printed lines keep the shapes the plugin reads (hooks/live.ts)
   assert.ok(lines.some((l) => /^news recorded: /.test(l)), out);
   assert.ok(lines.some((l) => /^ {2}· no longer on the design: export$/.test(l) || /^ {2}· changed on the design: /.test(l)), out);
   assert.ok(lines.some((l) => /^publish files: \{.*"boards\/c\.json".*\}$/.test(l)), out);
+  assert.ok(lines.includes("summary:"), out);
+  assert.ok(lines.some((l) => /^ {2}» Bindings lost: Export \(/.test(l)), out);
+  assert.ok(lines.some((l) => /^build id: [0-9a-f]{16}$/.test(l)), out);
 });
 
 test("a feature marked as a quality is not counted as missing from the design", async () => {
@@ -436,4 +439,28 @@ test("a feature marked as a quality is not counted as missing from the design", 
   B.build(load());
   const data = JSON.parse(/window\.FEATURE_ROWS = (\[.*?\]);/s.exec(fs.readFileSync(path.join(dir, "dist", "index.html"), "utf8"))?.[1] || "[]");
   assert.equal(data.find((r) => r.id === "fast-with-long-sessions")?.quality, true, "the page gets the mark");
+});
+
+test("a build has an id from its content, a build.json of published hashes, and a summary in feature names", async () => {
+  const crypto = await import("node:crypto");
+  const { dir, load } = project();
+  const a = B.build(load()), b = B.build(load());
+  assert.match(a.buildId, /^[0-9a-f]{16}$/);
+  assert.equal(a.buildId, b.buildId, "the same inputs give the same id");
+  const bj = JSON.parse(fs.readFileSync(path.join(dir, "dist", "build.json"), "utf8"));
+  assert.equal(bj.buildId, a.buildId);
+  const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(path.join(dir, "dist", f))).digest("hex");
+  assert.deepEqual(bj.files, { "boards/c.json": sha("boards/c.json") });
+  const page = fs.readFileSync(path.join(dir, "dist", "index.html"), "utf8");
+  assert.ok(page.includes(`"buildId":"${a.buildId}"`), "the page carries its id");
+  assert.ok(!/builtAt|__feature_map_build_id__/.test(page), "nothing dated, no placeholder left");
+  assert.deepEqual(bj.summary, ["No change to any feature."]);
+  // The designer restyles the Export button and rewords the breadcrumb: a new id, and the summary says so by name.
+  fs.writeFileSync(path.join(dir, "design", "Board.html"), BOARD.replace('<button class="opt" onClick="{{ fmt2.pick }}">', '<button class="opt primary" onClick="{{ fmt2.pick }}">').replace("Library / Session", "Home / Session"));
+  const c = B.build(load());
+  assert.notEqual(c.buildId, a.buildId);
+  assert.ok(c.summary.includes("Changed on the design: Export"), JSON.stringify(c.summary));
+  assert.ok(c.summary.includes("No longer on the design: Breadcrumbs"), JSON.stringify(c.summary));
+  assert.ok(c.summary.some((l) => /^Bindings lost: Breadcrumbs \(Board\.html/.test(l)), JSON.stringify(c.summary));
+  assert.ok(c.summary.includes("Boards changed: Board"), JSON.stringify(c.summary));
 });

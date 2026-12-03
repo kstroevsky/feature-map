@@ -9,7 +9,7 @@ import vm from "node:vm";
 import crypto from "node:crypto";
 
 /** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
-export const VERSION = "0.6.0";
+export const VERSION = "0.6.1";
 
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 const RAW = new Set(["script", "style", "textarea", "title"]);
@@ -1231,6 +1231,36 @@ export function newsLine(entry) {
   return parts.join(", ");
 }
 
+const BUILD_ID_SLOT = "__feature_map_build_id__";
+
+/**
+ * What a build changed, in feature names, written by code: the change log's entry for this build and the
+ * binding problems now open. It is what the plugin shows and reports, so no model rewrites it.
+ */
+export function summaryOf(res, entry) {
+  const names = Object.fromEntries(res.features.map((f) => [f.id, f.name]));
+  const name = (x) => (typeof x === "string" ? names[x] || x : x.name || names[x.id] || x.id);
+  const ofToken = (t) => name(String(t).split(/\s+/)[0].split(/[:~]/)[0]);
+  const out = [];
+  if (entry) {
+    const list = (k, label) => { if ((entry[k] || []).length) out.push(label + ": " + entry[k].map(name).join(", ")); };
+    list("changed", "Changed on the design");
+    list("bound", "Now on the design");
+    list("unbound", "No longer on the design");
+    list("added", "Added to the list");
+    list("removed", "Removed from the list");
+    if ((entry.moved || []).length) out.push("Moved to another phase: " + entry.moved.map((m) => `${name(m.id)} (${m.from} → ${m.to})`).join(", "));
+    list("edited", "Edited in the list");
+    if ((entry.boards || []).length) out.push("Boards changed: " + entry.boards.map((b) => b.title + (b.new ? " (new)" : b.added != null ? ` (+${b.added} / −${b.removed} elements)` : "")).join(", "));
+  }
+  const kinds = [["broken", "Bindings lost"], ["shifted", "Bindings that may point elsewhere"], ["variant-gone", "Ways no longer on the design"], ["unknown", "Bindings to features not in the list"]];
+  for (const [k, label] of kinds) {
+    const ps = res.problems.filter((p) => p.kind === k);
+    if (ps.length) out.push(label + ": " + ps.map((p) => `${ofToken(p.id)} (${p.detail || (p.where || []).join(", ")})`).join("; "));
+  }
+  return out.length ? out : ["No change to any feature."];
+}
+
 /** Copy of a board with data-fb-key="<n>" on every bound element (n = its order in scan()), so the viewer can find it at runtime. */
 export function withKeys(src) {
   const list = boundElements(src).map((b, order) => ({ el: b.el, order }));
@@ -1289,7 +1319,8 @@ export function build(cfg) {
   const pageBindings = {};
   for (const [id, list] of Object.entries(res.bindings)) pageBindings[id] = list.map(({ sig, ...b }) => b);
   const data = {
-    builtAt: new Date().toISOString().slice(0, 10),
+    // Filled in once the page and its files are written: a hash of all of them, so the published map can be checked.
+    buildId: BUILD_ID_SLOT,
     runtime: runtimeName,
     canvases: res.canvases.map((c) => ({ id: c.id, title: c.title, url: c.url, kind: c.kind, clearStorage: c.clearStorage, src: "boards/" + c.id + ".json", runtimeRef: c.kind === "dc" ? "support.js" : null, boards: c.boards.map((b) => ({ file: b.file, title: b.title, w: b.w, h: b.h, live: b.live || undefined })) })),
     features: featureMeta,
@@ -1330,8 +1361,16 @@ export function build(cfg) {
   html = html.replace(/<!--\s*@project-reference\s*-->/, () => cfg.reference && fs.existsSync(rel(cfg, cfg.reference))
     ? fs.readFileSync(rel(cfg, cfg.reference), "utf8")
     : '<section class="view" id="v-product" hidden aria-labelledby="prod-h"><div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules and notes go in reference.html, next to the feature list.</p></div></section>');
+  // The build's id: a hash of the page and every file published with it. Same inputs, same id; the plugin finds it in
+  // the published page and compares the other files by hash, so a publish can be checked rather than trusted.
+  const fileHashes = {};
+  for (const k of Object.keys(files).sort()) fileHashes[k] = crypto.createHash("sha256").update(fs.readFileSync(path.resolve(process.cwd(), files[k]))).digest("hex");
+  const buildId = crypto.createHash("sha256").update(html + "\n" + JSON.stringify(fileHashes)).digest("hex").slice(0, 16);
+  html = html.replace(BUILD_ID_SLOT, buildId);
   fs.writeFileSync(path.join(out, "index.html"), html);
-  return { ...res, out, files, changes, unbound, heal, variants: vg, screens, news: news.entry, page: path.join(out, "index.html") };
+  const summary = summaryOf(res, news.entry);
+  fs.writeFileSync(path.join(out, "build.json"), JSON.stringify({ buildId, page: "index.html", files: fileHashes, summary }, null, 1) + "\n");
+  return { ...res, out, files, changes, unbound, heal, variants: vg, screens, news: news.entry, buildId, summary, page: path.join(out, "index.html") };
 }
 
 // ---------- CLI ----------
@@ -1582,6 +1621,9 @@ async function main() {
         for (const [k, t] of [["changed", "changed on the design"], ["bound", "now on the design"], ["unbound", "no longer on the design"], ["added", "added"], ["removed", "removed"], ["moved", "moved to another phase"], ["edited", "edited in the list"]])
           if (ids(k).length) console.log(`  · ${t}: ${ids(k).join(", ")}`);
       }
+      console.log("summary:");
+      for (const l of r.summary) console.log("  » " + l);
+      console.log(`build id: ${r.buildId}`);
       console.log(`wrote ${path.relative(process.cwd(), r.page)}`);
       console.log("publish files: " + JSON.stringify(r.files));
     }

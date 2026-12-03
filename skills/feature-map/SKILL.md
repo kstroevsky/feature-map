@@ -58,6 +58,8 @@ The plugin ships four agents, each with its own model and effort, so routine wor
 
 The mod starts the first three by itself. In the chat, give the analyst's tasks to `feature-map:analyst` with the Agent tool, and show its proposal before anything lands. When you asked the person something you could not verify and they answered that you should decide, give it to `feature-map:deep-analyst`: it decides, and marks each call as Claude's with the evidence it rests on. A line starting `NEEDS DECISION:` in an agent's report is a question for the person: show it and ask; never decide it yourself.
 
+What changed is written by the tool (`  » ` lines of `build`, `summary` in `dist/build.json`). Show it as it is; do not paraphrase it. After any publish, the plugin checks the live map against the build's id and hashes; when you publish by hand, check the same way (`Artifact list` of the map's files against `build.json`, and the page containing `"buildId":"<id>"`).
+
 A feature that is a quality (performance, say) has nothing to outline: mark it `quality` in the feature list (`quality: true`, or a `quality` column) instead of binding something arbitrary.
 
 ## Upgrading the tool

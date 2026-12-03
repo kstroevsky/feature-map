@@ -30,15 +30,18 @@ type World = {
   spawns: any[]
   prompts: string[]
   status: string[]
+  files: Record<string, string>
+  mapFiles: Record<string, string>   // the live map's files and hashes
+  mapPage: string                     // the live map's page
 }
 
 function world(on: any, init: Partial<World> = {}): World {
-  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], ...init }
   const files: Record<string, string> = {
     [`${ROOT}/.feature-map.json`]: JSON.stringify({ config: 'feature-map/feature-bind.config.json', map: MAP, every: 5 }),
     [`${ROOT}/feature-map/feature-bind.config.json`]: JSON.stringify(CFG),
     [`${ROOT}/tools/feature-bind/bind.mjs`]: 'export const VERSION = "9.9.9";'
   }
+  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', ...init }
   on('session.start', () => ({ cwd: ROOT }))
   on('session.root', () => ({ value: ROOT }))
   on('command.register', () => ({ value: {} }))
@@ -62,6 +65,8 @@ function world(on: any, init: Partial<World> = {}): World {
   })
   on('tool.call', (_: any, e: any) => {
     const a = e.input || e
+    if (e.tool === 'Artifact' && a.url === MAP && a.action === 'list') return { text: '', result: { file_list: { ver: 'm1', files: Object.entries(w.mapFiles).map(([path, sha256]) => ({ path, sha256 })) } } }
+    if (e.tool === 'Artifact' && a.url === MAP && a.action === 'read') { files[`${a.out_dir}/index.html`] = w.mapPage; return { text: '', result: { file_read: { saved_to: `${a.out_dir}/index.html`, sha256: H('9') } } } }
     if (e.tool === 'Artifact' && a.action === 'list') {
       if (w.listing === 'garbage') return { result: {}, text: 'Something new\n* B1.dc.html, 10 B' }
       return { text: '', result: { file_list: { ver: w.change ? 'v2' : 'v1', files: [{ path: 'project/B1.dc.html', sha256: H(w.change || 'f') }] } } }
@@ -199,4 +204,61 @@ test("the product manager's calls fold at session start: phase moves need no pub
   expect(await designs($, 'fold')).toContain('publishes the map')
   expect(w.spawns.at(-1).subagentType).toBe('feature-map:publisher')
   expect(String(w.spawns.at(-1).prompt)).toContain(`${ROOT}/feature-map/features.json`)
+})
+
+// ---------- checking that a publish reached the map ----------
+
+const BUILT = { buildId: 'b1b1b1b1b1b1b1b1', files: { 'boards/app.json': H('1') }, summary: ['Changed on the design: Export'] }
+const LIVE_OK = { mapFiles: { 'boards/app.json': H('1'), 'index.html': H('9') }, mapPage: '<html>... "buildId":"b1b1b1b1b1b1b1b1" ...</html>' }
+const withBuild = (w: World) => { w.files[`${ROOT}/feature-map/dist/build.json`] = JSON.stringify(BUILT); return w }
+
+test('a reported publish is checked against the build, and recorded when the map is that build', async ($, on) => {
+  const clock = mock.clock(on)
+  const w = withBuild(world(on, { change: 'a', ...LIVE_OK }))
+  await start($)
+  await designs($)
+  await report($, 'ag1', 'Published version 20')
+  await clock.advance(5)
+  expect(w.status.at(-1)).toContain('published, checked')
+  expect(JSON.parse(w.files[`${ROOT}/feature-map/.pull/published.json`]!).buildId).toBe(BUILT.buildId)
+  expect(w.prompts).toEqual([])
+  const st = await designs($, 'status')
+  expect(st).toContain('Changed on the design: Export')       // the tool's summary, not the agent's words
+  expect(st).toContain('published and checked')
+})
+
+test('a publish that did not reach the map is tried once more, then the person is told what differs', async ($, on) => {
+  const clock = mock.clock(on)
+  const w = withBuild(world(on, { change: 'a', mapFiles: { 'boards/app.json': H('2') }, mapPage: '<html>old</html>' }))
+  await start($)
+  await designs($)
+  expect(w.spawns.length).toBe(1)
+  await report($, 'ag1', 'Published version 20')
+  await clock.advance(5)
+  expect(w.spawns.length).toBe(2)                              // the publisher, once more
+  expect(String(w.spawns[1].prompt)).toContain('did not reach the map')
+  expect(w.prompts).toEqual([])
+  await report($, 'ag2', 'Published version 21')
+  await clock.advance(5)
+  expect(w.spawns.length).toBe(2)
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('could not be confirmed')
+  expect(w.prompts[0]).toContain('boards/app.json on the map is not this build')
+  expect(w.prompts[0]).toContain("the map's page is not build b1b1b1b1b1b1b1b1")
+})
+
+test('a build that never reached the map is published at the next quiet check, and only until it is', async ($, on) => {
+  const clock = mock.clock(on)
+  const w = withBuild(world(on, { mapFiles: { 'boards/app.json': H('2') }, mapPage: '<html>old</html>' }))
+  await start($)
+  await designs($)
+  expect(w.spawns.length).toBe(1)
+  expect(w.spawns[0].subagentType).toBe('feature-map:publisher')
+  expect(String(w.spawns[0].prompt)).toContain('is not on the map')
+  w.mapFiles = LIVE_OK.mapFiles; w.mapPage = LIVE_OK.mapPage
+  await report($, 'ag1', 'Published version 22')
+  await clock.advance(5)
+  await designs($)
+  expect(w.spawns.length).toBe(1)                              // published and recorded: nothing more to do
+  expect(await designs($, 'status')).toContain('published and checked')
 })

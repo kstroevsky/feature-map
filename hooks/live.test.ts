@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { listingFrom, savedFrom, docsFrom, FormatError, tierFor, buildParts, callsIn, settleStep } from './live'
+import { listingFrom, savedFrom, docsFrom, FormatError, tierFor, buildParts, callsIn, settleStep, publishProblems } from './live'
 
 const H = 'ab'.repeat(32)
 
@@ -39,6 +39,10 @@ const BUILD = [
   '  ~ fix offered: export:2 share on B1.dc.html: “Cancel” → <button> “Close” (0.91)',
   'news recorded: 1 feature changed on the design',
   '  · changed on the design: export',
+  'summary:',
+  '  » Changed on the design: Export',
+  '  » Bindings lost: Export (B1.dc.html · Cancel)',
+  'build id: 0123456789abcdef',
   'wrote feature-map/dist/index.html',
   'publish files: {"boards/app.json":"feature-map/dist/boards/app.json"}'
 ].join('\n')
@@ -69,4 +73,14 @@ test('settling: wait while the files to pull change, go when they hold still or 
   s = { sig: '', since: 0 }
   for (let k = 0; k < 6; k++) { r = settleStep(s, 'x' + k, k * 5 * 60000, cap); expect(r.wait).toBe(true); s = r.next }
   expect(settleStep(s, 'y', 30 * 60000, cap).wait).toBe(false)
+})
+
+test("the tool's summary and build id are read from the build; a publish is compared file by file", () => {
+  const p = buildParts(BUILD)
+  expect(p.report).toEqual(['Changed on the design: Export', 'Bindings lost: Export (B1.dc.html · Cancel)'])
+  expect(p.id).toBe('0123456789abcdef')
+  const b = { buildId: '0123456789abcdef', files: { 'boards/a.json': 'ab'.repeat(32), 'dc-runtime.js': 'cd'.repeat(32) } }
+  expect(publishProblems(b, { 'boards/a.json': 'ab'.repeat(16), 'dc-runtime.js': 'cd'.repeat(32) }, 'x "buildId":"0123456789abcdef" y')).toEqual([])
+  expect(publishProblems(b, { 'boards/a.json': 'ef'.repeat(32) }, 'old page')).toEqual([
+    'boards/a.json on the map is not this build\'s', 'dc-runtime.js is not on the map', "the map's page is not build 0123456789abcdef"])
 })
