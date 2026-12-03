@@ -24,4 +24,19 @@ jobs:
           name: page-test-screenshots
           path: tool/test/.artifacts/
           if-no-files-found: ignore
-# The plugin's own tests (hooks/*.test.ts) run on the Claude Code engine: `claude plugin test .` locally.
+
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The plugin's own tests run on the Claude Code engine; no login is needed for them.
+      - name: Claude Code (the version the tests were last checked with)
+        run: npm install -g @anthropic-ai/claude-code@2.1.334
+      - name: The plugin validates
+        run: claude plugin validate .
+      - name: The plugin's tests
+        run: claude plugin test .
