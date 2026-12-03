@@ -732,7 +732,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   <section class="view" id="v-flows" hidden aria-labelledby="flows-h">
     <div class="vhead">
       <h1 id="flows-h">User flows</h1>
-      <p>How people move through __PROJECT_NAME__, step by step across screens. Each step names its screen and the features it uses; steps on a bound design play as one walkthrough, and the rest show where the design is missing. Claude drafted these from the spec: mark each one Agreed or Needs changes.</p>
+      <p>How people move through __PROJECT_NAME__, step by step across screens. Each step names its screen and the features it uses; steps on a bound design play as one walkthrough, and the rest show where the design is missing. <span data-word="flowsSource">Claude drafted these from the project's materials</span>: mark each one Agreed or Needs changes.</p>
       <div class="legend" id="flowLegend"></div>
     </div>
     <div class="flows">
@@ -756,7 +756,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       <div class="dgrid" id="varList"></div>
     </div>
     <div class="dsec" id="sec-decisions">
-      <div class="dsec-h"><h2>Open questions</h2><p>Questions the materials leave open. The mockups may draw a default; until it is decided, it is an assumption.</p></div>
+      <div class="dsec-h"><h2>Open questions</h2><p>Questions the materials leave open. <span data-word="designsDefault">The designs may show a default</span>; until it is decided, it is an assumption.</p></div>
       <div class="dgrid" id="decList"></div>
     </div>
     <div class="dsec" id="sec-conflicts">
@@ -884,9 +884,13 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var PHORD = {}; PHASES.forEach(function (p, i) { PHORD[p.k] = p.k === "-" ? 999 : i; });
   function phShort(k) { var p = PH[k]; if (k === "-") return "—"; if (!p) return k; return p.short || (/^\d+$/.test(k) ? "P" + k : p.t); }
   function phCls(k) { return "ph" + (k === CURRENT ? " p1" : ""); }
+  // The panel's wording about designs: neutral defaults; a project sets its own in project.json "words".
+  var WORDS = Object.assign({ liveNote: "On the live board: ", canvasNote: "On the canvas: ", liveSource: "a walkthrough on a live board", gap: "Live with gaps",
+    designsAssume: "The designs assume", designsDefault: "The designs may show a default", flowsSource: "Claude drafted these from the project's materials" }, PROJECT.words || {});
+  document.querySelectorAll("[data-word]").forEach(function (n) { if (WORDS[n.dataset.word]) n.textContent = WORDS[n.dataset.word]; });
   var STATUS = PROJECT.statuses || [
-    { k: "live", t: "Live", s: "Works in a prototype" }, { k: "clickable", t: "Clickable", s: "Working buttons on the design" },
-    { k: "drawn", t: "Drawn", s: "A static mockup" }, { k: "none", t: "Not drawn", s: "Described only" }
+    { k: "live", t: "Live", s: "Works in a live build of the design" }, { k: "clickable", t: "Clickable", s: "Working buttons on the design" },
+    { k: "drawn", t: "Drawn", s: "Drawn, not clickable" }, { k: "none", t: "Not drawn", s: "Described only" }
   ];
   var STAT = {}; STATUS.forEach(function (s) { STAT[s.k] = s; });
   // Priorities in order (project.js `priorities`); one marked exclude (Won't, by default) leaves a feature out of readiness.
@@ -906,7 +910,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function tierTop(t) { return !!t && !!TIERS.length && t === TIERS[0]; }
   var DESIGN = [{ k: "walk", t: "Walkthrough" }, { k: "outlined", t: "Outlined only" }, { k: "unbound", t: "Not on the design" }, { k: "quality", t: "A quality, not a screen" }];
   var FLAGS = [
-    { k: "new", t: "New since your last visit" }, { k: "draft", t: "Drafted by Claude, not confirmed" }, { k: "fails", t: "Does not work on a platform" }, { k: "retired", t: "No longer in the checklist" }, { k: "inferred", t: "Inferred phase" }, { k: "gap", t: "Live with gaps" }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }, { k: "variants", t: "Drawn more than one way" }
+    { k: "new", t: "New since your last visit" }, { k: "draft", t: "Drafted by Claude, not confirmed" }, { k: "fails", t: "Does not work on a platform" }, { k: "retired", t: "No longer in the checklist" }, { k: "inferred", t: "Inferred phase" }, { k: "gap", t: WORDS.gap }, { k: "note", t: "Your note" }, { k: "moved", t: "Moved by you" }, { k: "drift", t: "Design changed" }, { k: "variants", t: "Drawn more than one way" }
   ];
   // Ready to build: placed in a phase, prioritised, designed, and nothing waiting for a call. Won't-do features are left out.
   var READY = [
@@ -968,7 +972,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var pick = (st === "live" ? b.filter(function (x) { var c = FBD.canvases.filter(function (y) { return y.id === x.canvas; })[0]; var bd = c && c.boards.filter(function (y) { return y.file === x.board; })[0]; return bd && bd.live; }) : b)[0] || list[0];
     var c = pick && FBD.canvases.filter(function (y) { return y.id === pick.canvas; })[0], bd = c && c.boards.filter(function (y) { return y.file === pick.board; })[0];
     var where = bd ? bd.title : pick ? pick.board : "the design";
-    return st === "live" ? "a walkthrough on the live prototype (" + where + ")" : st === "clickable" ? "a walkthrough on " + where : "elements outlined on " + where;
+    return st === "live" ? WORDS.liveSource + " (" + where + ")" : st === "clickable" ? "a walkthrough on " + where : "elements outlined on " + where;
   }
   function liveBound(id) {
     return (FBD.bindings[id] || []).some(function (x) {
@@ -1329,7 +1333,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       var c = checkOf(r.id, p.k);
       wrap.appendChild(el("span", { class: "plat " + (c ? c.v : "none"), title: checkLine(p, c), "aria-label": checkLine(p, c) }, [p.t + " " + (c ? CHECK_T[c.v].m : "—")]));
     });
-    if (r.gap) wrap.appendChild(el("span", { class: "gap", title: "In the prototype: " + r.pnote, "aria-label": "Gap: " + r.pnote }, [icon("i-gap")]));
+    if (r.gap) wrap.appendChild(el("span", { class: "gap", title: WORDS.liveNote + r.pnote, "aria-label": "Gap: " + r.pnote }, [icon("i-gap")]));
     return wrap;
   }
   function sbar(rows) {
@@ -1776,7 +1780,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 
     var nwr = NEWS().ids[r.id];
     if (nwr) drawer.appendChild(el("div", { class: "note-box news-box" }, [icon("i-bookmark"), el("span", null, [el("b", { text: "Since your last visit: " }), nwr.what.join("; ") + "."])]));
-    if (r.pnote) drawer.appendChild(el("div", { class: "note-box" }, [icon(r.gap ? "i-gap" : "i-frame"), el("span", null, [el("b", { text: r.gap ? "In the prototype: " : "On the canvas: " }), r.pnote])]));
+    if (r.pnote) drawer.appendChild(el("div", { class: "note-box" }, [icon(r.gap ? "i-gap" : "i-frame"), el("span", null, [el("b", { text: r.gap ? WORDS.liveNote : WORDS.canvasNote }), r.pnote])]));
 
     // Plan: the PM's own fields.
     var rec = PM.feat[r.id];
@@ -1932,7 +1936,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var stt = decState(x.id), doneK = kind === "dec" ? "decided" : "resolved";
     var card = el("article", { class: "card dcard", id: "d-" + x.id });
     var rows = kind === "dec"
-      ? [el("dt", { text: "Mockups assume" }), el("dd", { text: x.assumption }), el("dt", { text: "Why it matters" }), el("dd", { text: x.why })]
+      ? [el("dt", { text: WORDS.designsAssume }), el("dd", { text: x.assumption }), el("dt", { text: "Why it matters" }), el("dd", { text: x.why })]
       : [el("dt", { text: "On the board" }), el("dd", { class: "q", text: x.quote }), el("dt", { text: "Where" }), el("dd", { text: x.where }), el("dt", { text: "Recommendation" }), el("dd", { text: x.resolution })];
     if (x.decision && BYID) { var dq = DEC.filter(function (d) { return d.id === x.decision; })[0]; if (dq) rows.push(el("dt", { text: "Depends on" }), el("dd", null, [el("button", { type: "button", class: "linkbtn", onclick: function () { showDecision(dq.id); }, text: dq.question })])); }
     if (x.suggestion) { var sq = SUG.filter(function (s) { return s.id === x.suggestion; })[0]; if (sq) rows.push(el("dt", { text: "Suggestion" }), el("dd", null, [el("button", { type: "button", class: "linkbtn", onclick: function () { st.sugFilter = "all"; renderDecisions(); var n = document.getElementById("s-" + sq.id); if (n) { n.scrollIntoView({ block: "center" }); } }, text: sq.title })])); }

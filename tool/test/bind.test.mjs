@@ -224,10 +224,11 @@ test("versions compare, and upgrade replaces only the tool's own files", () => {
 test("init creates a project and copies the tool in", () => {
   const root = tmp();
   const r = B.init("feature-map", { name: "Acme", map: "https://example.invalid/map", canvases: [{ id: "app", url: "https://example.invalid/app" }, { id: "proto", url: "https://example.invalid/p", kind: "html" }], root });
-  for (const f of ["config.json", "product/features.json", "product/project.js", "product/reference.html", "plan/flows.json", "plan/suggestions.json", "design/bindings.json", "README.md"]) assert.ok(fs.existsSync(path.join(r.dir, f)), f);
+  for (const f of ["config.json", "product/features.json", "product/project.json", "product/reference.html", "plan/flows.json", "plan/suggestions.json", "bindings/bindings.json", "README.md"]) assert.ok(fs.existsSync(path.join(r.dir, f)), f);
   const marker = JSON.parse(fs.readFileSync(path.join(root, ".feature-map.json"), "utf8"));
   assert.equal(marker.config, "feature-map/config.json");
-  assert.equal(r.cfg.layout, 2);
+  assert.equal(r.cfg.layout, 3);
+  assert.match(r.cfg.$schema, /schemas\/config\.schema\.json$/);
   assert.ok(fs.existsSync(path.join(root, "tools", "feature-bind", "panel", "panel.html")), "the panel template travels with the tool");
   assert.equal(r.cfg.canvases[0].runtime, "../tools/feature-bind/runtime/dc-support.js");
   assert.throws(() => B.init("feature-map", { name: "Acme", root }), /already has/);
@@ -353,7 +354,7 @@ test("init takes the project's own phases and the current one", () => {
   const root = tmp();
   B.init("feature-map", { name: "Acme", canvases: [{ id: "app", url: "https://example.invalid/app" }], root, phases: ["MVP", "Beta", "Launch"], current: "Beta" });
   const ctx = { window: {} };
-  vm.runInNewContext(fs.readFileSync(path.join(root, "feature-map", "product", "project.js"), "utf8"), ctx);
+  ctx.window.PROJECT = JSON.parse(fs.readFileSync(path.join(root, "feature-map", "product", "project.json"), "utf8"));
   assert.equal(ctx.window.PROJECT.phases.map((p) => p.k).join(" "), "mvp beta launch -");
   assert.equal(ctx.window.PROJECT.currentPhase, "beta");
   assert.throws(() => B.init("other", { name: "Acme", root: tmp(), phases: ["MVP"], current: "GA" }), /not one of the phases/);
@@ -509,15 +510,15 @@ test("migrate moves an older project into the layout, and nothing reads differen
   const top = tmp();
   fs.writeFileSync(path.join(top, ".feature-map.json"), JSON.stringify({ config: "x/config.json" }));
   const dry = B.migrate(load(), { root: top });
-  assert.ok(dry.moves.some((m) => m.to.endsWith("design/bindings.json")), "a dry run lists the moves");
+  assert.ok(dry.moves.some((m) => m.to.endsWith("bindings/bindings.json")), "a dry run lists the moves");
   assert.ok(fs.existsSync(path.join(dir, "bindings.json")), "and moves nothing");
   const before = B.build(load());
   const r = B.migrate(load(), { write: true, root: top });
   assert.equal(r.written, true);
-  for (const f of ["config.json", "product/features.json", "product/project.js", "plan/flows.json", "plan/screens.json", "design/bindings.json", "decisions/snapshot.json", "log/changelog.json", "README.md"]) assert.ok(fs.existsSync(path.join(dir, f)), f);
+  for (const f of ["config.json", "product/features.json", "product/project.json", "plan/flows.json", "plan/screens.json", "bindings/bindings.json", "decisions/snapshot.json", "log/changelog.json", "README.md"]) assert.ok(fs.existsSync(path.join(dir, f)), f);
   for (const f of ["bindings.json", "pm-data.js", "pm-snapshot.json", "changelog.json"]) assert.ok(!fs.existsSync(path.join(dir, f)), f + " is gone from the top");
   const load2 = () => { const c = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")); c.__dir = dir; c.__file = path.join(dir, "config.json"); return c; };
-  assert.equal(load2().layout, 2);
+  assert.equal(load2().layout, 3);
   const after = B.build(load2());
   assert.deepEqual(after.features.map((f) => f.id), before.features.map((f) => f.id));
   assert.equal(after.rules.length, before.rules.length);
@@ -666,4 +667,26 @@ test("the data files are checked against their schemas: typos, wrong types, phas
   assert.ok(ps.includes('feature "Share".quality: expected boolean or number, found string'), ps.join("\n"));
   assert.ok(ps.includes('feature "Share": phase "beta" is not one of the phases in the settings'), ps.join("\n"));
   assert.ok(ps.some((p) => /flows\[0\]\.steps\[0\]: unknown field "feature" \(did you mean "features"\?\)/.test(p)), ps.join("\n"));
+});
+
+test("migrate turns positional rows and a script of settings into JSON with named fields, reading the same", () => {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, "design"));
+  fs.writeFileSync(path.join(dir, "design", "Board.html"), BOARD);
+  fs.writeFileSync(path.join(dir, "features.js"), '// [area, name, desc, phase, inferred, proto, pnote, src, quality]\nwindow.FEATURES = [\n  ["Share","Export","Export the session.","1",1,"drawn","Opens a sheet","B1"],\n  ["Core","Fast with long sessions","","1",0,"none","","Spec",1]\n];\n');
+  fs.writeFileSync(path.join(dir, "project.js"), 'window.PROJECT = { name: "Acme", phases: [{ k: "1", t: "Phase 1" }] };');
+  fs.writeFileSync(path.join(dir, "page.html"), "<title>t</title><!-- @feature-bind-data --><!-- @project --><p>page</p>");
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ layout: 2, features: { file: "features.js", global: "FEATURES", columns: { area: 0, name: 1, desc: 2, phase: 3, inferred: 4, proto: 5, pnote: 6, src: 7, quality: 8 } }, project: "project.js", page: "page.html", out: "dist",
+    canvases: [{ id: "c", title: "Canvas", kind: "html", dir: "design", boards: [{ file: "Board.html", title: "Board" }] }] }));
+  const load = () => { const c = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")); c.__dir = dir; c.__file = path.join(dir, "config.json"); return c; };
+  const before = B.loadFeatures(load());
+  const r = B.migrate(load(), { write: true, root: tmp() });
+  assert.deepEqual(r.converts.map((c) => c.kind), ["features", "project"]);
+  const rows = JSON.parse(fs.readFileSync(path.join(dir, "product", "features.json"), "utf8"));
+  assert.deepEqual(rows[0], { area: "Share", name: "Export", desc: "Export the session.", phase: "1", inferred: true, status: "drawn", note: "Opens a sheet", src: "B1" });
+  assert.equal(rows[1].quality, true);
+  assert.deepEqual(B.loadFeatures(load()).map(({ i, ...f }) => f), before.map(({ i, ...f }) => f), "the list reads exactly as before");
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "product", "project.json"), "utf8")).phases, [{ k: "1", t: "Phase 1" }]);
+  assert.ok(!fs.existsSync(path.join(dir, "features.js")) && !fs.existsSync(path.join(dir, "project.js")));
+  assert.match(fs.readFileSync(path.join(B.build(load()).page), "utf8"), /window\.PROJECT = \{"name":"Acme"/, "the page gets the settings from JSON");
 });

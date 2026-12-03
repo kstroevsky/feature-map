@@ -537,7 +537,8 @@ export function loadFeatures(cfg) {
   }
   if (!Array.isArray(rows)) throw new Error(`${file} did not define an array`);
   const col = cfg.features.columns || {};
-  const list = rows.map((r, i) => {
+  // Array.from: a list read from a script comes from the sandbox's realm; the result is always an ordinary array.
+  const list = Array.from(rows).map((r, i) => {
     // Array rows read their fields through config columns; object rows by name (with common alternatives).
     const pick = (k, alts, d) => {
       if (Array.isArray(r)) return col[k] != null && r[col[k]] != null ? r[col[k]] : d;
@@ -778,11 +779,12 @@ export function init(folder, { name, map = "", canvases = [], root = process.cwd
   if (!name) throw new Error("give --name");
   const dir = path.resolve(root, folder);
   if (fs.existsSync(path.join(dir, LAYOUT.config)) || fs.existsSync(path.join(dir, "feature-bind.config.json"))) throw new Error(`${path.relative(root, dir)} already has a feature map`);
+  const schemaRef = (n) => path.relative(dir, path.join(path.resolve(root, "tools/feature-bind"), "schemas", n + ".schema.json")).split(path.sep).join("/");
   fs.mkdirSync(dir, { recursive: true });
   const toolHere = vendor(root).dir;
   const relTool = (f) => path.relative(dir, path.join(toolHere, f)).split(path.sep).join("/");
   const cfg = {
-    layout: 2, ...layoutPaths(), page: relTool("panel/panel.html"),
+    $schema: schemaRef("config"), layout: LAYOUT_VERSION, ...layoutPaths(), page: relTool("panel/panel.html"),
     canvases: canvases.map((c) => ({ id: c.id, title: c.title || c.id, kind: c.kind || "dc", dir: "../design/" + c.id, url: c.url, artifact: { root: "project/" },
       ...(c.kind === "html" ? { boards: [] } : { runtime: relTool("runtime/dc-support.js") }) }))
   };
@@ -793,7 +795,7 @@ export function init(folder, { name, map = "", canvases = [], root = process.cwd
   const ph = phases.length ? phases.map((t) => ({ k: slug(t), t, s: "" })) : [1, 2, 3].map((n) => ({ k: String(n), t: "Phase " + n, s: "" }));
   const cur = current ? (ph.find((p) => p.k === slug(current) || p.t === current) || {}).k : ph[0].k;
   if (!cur) throw new Error(`--current "${current}" is not one of the phases`);
-  w(cfg.project, "// Settings for the feature-map panel (see tools/feature-bind/README.md, Project settings). name and logo fill the title\n// and top bar; url is the map's own link; summary and rules are what Claude is told about the product.\nwindow.PROJECT = " + JSON.stringify({ name, logo: name.toUpperCase(), url: map, summary: "", rules: [], phases: ph.concat([{ k: "-", t: "Not phased", s: "No phase yet" }]), currentPhase: cur }, null, 2) + ";\n");
+  w(cfg.project, JSON.stringify({ $schema: path.posix.join("..", schemaRef("project")), name, logo: name.toUpperCase(), url: map, summary: "", rules: [], phases: ph.concat([{ k: "-", t: "Not phased", s: "No phase yet" }]), currentPhase: cur }, null, 2) + "\n");
   for (const [k, v] of Object.entries(EMPTY_PLAN)) w(`${cfg.plan}/${k}.json`, JSON.stringify(v, null, 1) + "\n");
   w(cfg.reference, '<section class="view" id="v-product" hidden aria-labelledby="prod-h">\n  <div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules, how this map was made, and its sources.</p></div>\n</section>\n');
   w("README.md", layoutReadme());
@@ -864,7 +866,7 @@ function isoDate(s) {
   return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "";
 }
 /** Where the per-platform results of the test runs are kept. */
-export function checksPath(cfg) { return rel(cfg, cfg.checks || (cfg.layout === 2 ? "log/checks.json" : "checks.json")); }
+export function checksPath(cfg) { return rel(cfg, cfg.checks || ((cfg.layout || 1) >= 2 ? "log/checks.json" : "checks.json")); }
 /**
  * Reads filled copies of the checklist (one .md file per test run) into a status per feature per platform.
  * A ticked item works; ticked with a note it differs; a note without a tick means it does not work; neither, not checked.
@@ -872,7 +874,7 @@ export function checksPath(cfg) { return rel(cfg, cfg.checks || (cfg.layout === 
  * (`{ k, t, match }`, match a regular expression); per platform, the latest run that checked a feature decides.
  */
 export function importRuns(cfg, dir, { write = false } = {}) {
-  const plats = ((cfg.project && fs.existsSync(rel(cfg, cfg.project)) ? readWindow(rel(cfg, cfg.project), "PROJECT") : null) || {}).platforms || [];
+  const plats = (loadProject(cfg) || {}).platforms || [];
   if (!plats.length) throw new Error("name the platforms in project.js first: platforms: [{ k: \"ios\", t: \"iOS\", match: \"iphone|ipad|ios\" }, …]");
   const runs = [];
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".md")).sort()) {
@@ -905,30 +907,60 @@ export function importRuns(cfg, dir, { write = false } = {}) {
  */
 export const LAYOUT = {
   config: "config.json",
-  features: "product/features.json", project: "product/project.js", reference: "product/reference.html",
+  features: "product/features.json", project: "product/project.json", reference: "product/reference.html",
   plan: "plan",
-  rules: "design/bindings.json", heal: "design/fixes.json",
+  rules: "bindings/bindings.json", heal: "bindings/fixes.json",
   snapshot: "decisions/snapshot.json",
   changelog: "log/changelog.json", syncFile: "log/sync.json", historyDir: "log/history",
   cache: ".cache", out: "dist"
 };
 const EMPTY_PLAN = { links: {}, screens: {}, boards: [], docs: {}, suggestions: [], decisions: [], conflicts: [], flows: [] };
-function layoutPaths(featuresName = "features.json") {
+const LAYOUT_VERSION = 3;
+function layoutPaths() {
   const { config, features, ...rest } = LAYOUT;
-  return { features: { file: path.posix.join(path.posix.dirname(features), featuresName) }, ...rest };
+  return { features: { file: features }, ...rest };
+}
+/** The settings, from project.json or an older project.js (window.PROJECT = …). */
+export function loadProject(cfg) {
+  if (!cfg.project) return null;
+  const f = rel(cfg, cfg.project);
+  if (!fs.existsSync(f)) return null;
+  return f.endsWith(".json") ? JSON.parse(fs.readFileSync(f, "utf8")) : readWindow(f, "PROJECT");
+}
+/** A feature list as rows with named fields, one per line (the format imports and fold write too). */
+export function featureRowsJson(rows) { return "[\n" + rows.map((r) => " " + JSON.stringify(r)).join(",\n") + "\n]\n"; }
+/** Any feature list (array rows by column, or objects) as objects with named fields; empty and false fields left out. */
+function namedRows(cfg) {
+  const file = rel(cfg, cfg.features.file);
+  if (file.endsWith(".json")) return JSON.parse(fs.readFileSync(file, "utf8"));
+  const ctx = { window: {} }; vm.runInNewContext(fs.readFileSync(file, "utf8"), ctx);
+  const rows = ctx.window[cfg.features.global || "FEATURES"], col = cfg.features.columns || {};
+  return rows.map((r) => {
+    if (!Array.isArray(r)) return r;
+    const g = (k) => (col[k] != null ? r[col[k]] : undefined), o = {};
+    if (g("id")) o.id = g("id");
+    o.area = g("area") || ""; o.name = g("name"); o.desc = g("desc") || ""; o.phase = String(g("phase") ?? "-");
+    if (g("inferred")) o.inferred = true;
+    o.status = g("proto") || g("status") || "none";
+    if (g("pnote") || g("note")) o.note = g("pnote") || g("note");
+    if (g("src")) o.src = g("src");
+    if (g("quality")) o.quality = true;
+    if (g("retired")) o.retired = g("retired");
+    return o;
+  });
 }
 /** The folder's own README: what each part is and who writes it. Written by init and migrate. */
 export function layoutReadme() {
   return `# The feature map's files
 
-Written by the feature-map tool (\`tools/feature-bind/bind.mjs\`); \`bind.mjs doctor\` checks this structure.
+Written by the feature-map tool (\`tools/feature-bind/bind.mjs\`); \`bind.mjs doctor\` checks this structure, and \`tools/feature-bind/schemas/\` describes every file (editors use it for completion).
 
 | Folder | Holds | Written by |
 |---|---|---|
 | \`config.json\` | where everything is: the designs, these folders, the page template | set up once; Claude |
-| \`product/\` | the product as agreed: \`features\` (the list), \`project.js\` (settings), \`reference.html\` | Claude, reviewed by the team; \`fold\` writes the product manager's phase moves and additions |
+| \`product/\` | the product as agreed: \`features.json\` (the list, one feature per line), \`project.json\` (settings), \`reference.html\` | Claude, reviewed by the team; \`fold\` writes the product manager's phase moves and additions |
 | \`plan/\` | Claude's drafts for the product manager to judge: suggestions, open questions, conflicts, flows, the board catalogue, screens | Claude |
-| \`design/\` | how features sit on the designs: \`bindings.json\` (rules), \`fixes.json\` (fixes offered for lost bindings) | the tool (\`bind\`, \`heal\`, \`build\`) |
+| \`bindings/\` | how features sit on the designs: \`bindings.json\` (rules), \`fixes.json\` (fixes offered for lost bindings) | the tool (\`bind\`, \`heal\`, \`build\`) |
 | \`decisions/\` | \`snapshot.json\`: every call recorded in the map (priorities, notes, answers, triage, reviews, choices) | the tool, at each fold |
 | \`log/\` | what happened: \`changelog.json\` (per build, per feature), \`sync.json\` (last sync), \`history/\` (replaced design files) | the tool |
 | \`.cache/\`, \`dist/\` | pulls, listings, the lock; the built map | the tool; not committed |
@@ -954,7 +986,7 @@ function contentOf(cfg) {
   const json = (k, d) => { const t = read(k, null); return t == null ? d : JSON.parse(t); };
   return {
     features: loadFeatures(cfg).map(({ i, ...f }) => f), plan: loadPlan(cfg),
-    project: cfg.project && fs.existsSync(rel(cfg, cfg.project)) ? readWindow(rel(cfg, cfg.project), "PROJECT") : null,
+    project: loadProject(cfg),
     reference: read("reference", ""), rules: json("rules", { rules: [] }), heal: fs.existsSync(rel(cfg, cfg.heal || "heal.json")) ? JSON.parse(fs.readFileSync(rel(cfg, cfg.heal || "heal.json"), "utf8")) : null,
     snapshot: fs.existsSync(snapshotPath(cfg)) ? JSON.parse(fs.readFileSync(snapshotPath(cfg), "utf8")) : null,
     changelog: json("changelog", null), sync: json("syncFile", null),
@@ -976,57 +1008,60 @@ function sortDeep(x) { return Array.isArray(x) ? x.map(sortDeep) : x && typeof x
  * back through the new config and compares it with what was there; any difference undoes every move.
  */
 export function migrate(cfg, { write = false, root = path.resolve(cfg.__dir, "..") } = {}) {
-  if (cfg.layout === 2) return { moves: [], already: true };
+  if ((cfg.layout || 1) >= LAYOUT_VERSION) return { moves: [], converts: [], already: true };
   const from = (k, d) => (cfg[k] ? rel(cfg, cfg[k]) : rel(cfg, d));
-  const featuresName = path.basename(cfg.features.file);
-  const target = { layout: 2, ...cfg, ...layoutPaths(featuresName) };
+  const target = { $schema: path.relative(cfg.__dir, path.join(TOOL_DIR, "schemas", "config.schema.json")).split(path.sep).join("/"), ...cfg, layout: LAYOUT_VERSION, ...layoutPaths() };
   delete target.pmData; delete target.__dir; delete target.__file;
-  // A file the project never had stays unnamed, rather than named and missing.
   if (!fs.existsSync(from("project", "project.js"))) delete target.project;
   if (!fs.existsSync(from("reference", "reference.html"))) delete target.reference;
-  target.features = { ...cfg.features, file: layoutPaths(featuresName).features.file };
-  const moves = [];
+  const at = (p) => path.join(cfg.__dir, p);
+  const moves = [], converts = [];
   const plan = (src, dst) => { if (fs.existsSync(src) && path.resolve(src) !== path.resolve(dst)) moves.push({ from: src, to: dst }); };
-  plan(rel(cfg, cfg.features.file), path.join(cfg.__dir, target.features.file));
-  plan(from("project", "project.js"), path.join(cfg.__dir, LAYOUT.project));
-  plan(from("reference", "reference.html"), path.join(cfg.__dir, LAYOUT.reference));
-  plan(from("rules", "bindings.json"), path.join(cfg.__dir, LAYOUT.rules));
-  plan(from("heal", "heal.json"), path.join(cfg.__dir, LAYOUT.heal));
-  plan(snapshotPath(cfg), path.join(cfg.__dir, LAYOUT.snapshot));
-  plan(from("changelog", "changelog.json"), path.join(cfg.__dir, LAYOUT.changelog));
-  plan(from("syncFile", "sync.json"), path.join(cfg.__dir, LAYOUT.syncFile));
-  plan(from("historyDir", "history"), path.join(cfg.__dir, LAYOUT.historyDir));
-  plan(from("cache", ".pull"), path.join(cfg.__dir, LAYOUT.cache));
-  const pmFile = cfg.pmData ? rel(cfg, cfg.pmData) : null;
-  const planFiles = pmFile && fs.existsSync(pmFile) ? Object.keys(loadPlan(cfg)).map((k) => path.join(cfg.__dir, LAYOUT.plan, k + ".json")) : [];
-  const cfgFile = cfg.__file, newCfg = path.join(cfg.__dir, LAYOUT.config);
-  if (!write) return { moves, planFiles, config: { from: cfgFile, to: newCfg } };
-  const before = contentOf(cfg);
+  // The feature list and the settings become JSON with named fields; everything else is moved as it is.
+  const featSrc = rel(cfg, cfg.features.file);
+  if (featSrc.endsWith(".json")) plan(featSrc, at(LAYOUT.features)); else converts.push({ from: featSrc, to: at(LAYOUT.features), kind: "features" });
+  const projSrc = from("project", "project.js");
+  if (target.project) { if (projSrc.endsWith(".json")) plan(projSrc, at(LAYOUT.project)); else converts.push({ from: projSrc, to: at(LAYOUT.project), kind: "project" }); }
+  plan(from("reference", "reference.html"), at(LAYOUT.reference));
+  plan(from("rules", "bindings.json"), at(LAYOUT.rules));
+  plan(from("heal", "heal.json"), at(LAYOUT.heal));
+  plan(snapshotPath(cfg), at(LAYOUT.snapshot));
+  plan(from("changelog", "changelog.json"), at(LAYOUT.changelog));
+  plan(from("syncFile", "sync.json"), at(LAYOUT.syncFile));
+  plan(from("historyDir", "history"), at(LAYOUT.historyDir));
+  plan(from("cache", ".pull"), at(LAYOUT.cache));
+  if (cfg.checks || fs.existsSync(checksPath(cfg))) plan(checksPath(cfg), at("log/checks.json"));
+  const pmFile = !cfg.plan && cfg.pmData ? rel(cfg, cfg.pmData) : null;
+  const planFiles = pmFile && fs.existsSync(pmFile) ? Object.keys(loadPlan(cfg)).map((k) => at(path.join(LAYOUT.plan, k + ".json"))) : [];
+  if (cfg.plan && rel(cfg, cfg.plan) !== at(LAYOUT.plan)) plan(rel(cfg, cfg.plan), at(LAYOUT.plan));
+  const cfgFile = cfg.__file, newCfg = at(LAYOUT.config);
+  if (!write) return { moves, converts, planFiles, config: { from: cfgFile, to: newCfg } };
+  const before = contentOf(cfg), rows = namedRows(cfg), proj = loadProject(cfg);
   const done = [], written = [];
   const undo = () => { for (const m of done.reverse()) { fs.mkdirSync(path.dirname(m.from), { recursive: true }); fs.renameSync(m.to, m.from); } for (const f of written) fs.rmSync(f, { force: true }); };
+  const put = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); written.push(f); };
   try {
     for (const m of moves) { fs.mkdirSync(path.dirname(m.to), { recursive: true }); fs.renameSync(m.from, m.to); done.push(m); }
-    if (pmFile && fs.existsSync(pmFile)) {
-      const p = readWindow(pmFile, "PM_DATA") || {};
-      for (const [k, v] of Object.entries(p)) { const f = path.join(cfg.__dir, LAYOUT.plan, k + ".json"); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v, null, 1) + "\n"); written.push(f); }
-    }
-    fs.writeFileSync(newCfg, JSON.stringify(target, null, 2) + "\n"); written.push(newCfg);
-    const readme = path.join(cfg.__dir, "README.md");
-    if (!fs.existsSync(readme)) { fs.writeFileSync(readme, layoutReadme()); written.push(readme); }
+    for (const c of converts) put(c.to, c.kind === "features" ? featureRowsJson(rows) : JSON.stringify(proj, null, 2) + "\n");
+    if (pmFile && fs.existsSync(pmFile)) for (const [k, v] of Object.entries(readWindow(pmFile, "PM_DATA") || {})) put(at(path.join(LAYOUT.plan, k + ".json")), JSON.stringify(v, null, 1) + "\n");
+    put(newCfg + (newCfg === cfgFile ? ".next" : ""), JSON.stringify(target, null, 2) + "\n");
+    if (!fs.existsSync(at("README.md")) || /^# The feature map's files/.test(fs.readFileSync(at("README.md"), "utf8"))) put(at("README.md"), layoutReadme());
     const after = contentOf({ ...target, __dir: cfg.__dir, __file: newCfg });
     const diff = Object.keys(before).filter((k) => !same(before[k], after[k]));
     if (diff.length) throw new Error("after the move these read differently: " + diff.join(", ") + "; every move was undone");
   } catch (e) { undo(); throw e; }
-  // Only now that everything reads the same: the old single files go, and the marker points at the new config.
+  // Only now that everything reads the same: the old files go, and the marker points at the new config.
+  for (const c of converts) if (fs.existsSync(c.from)) fs.rmSync(c.from);
   if (pmFile && fs.existsSync(pmFile)) fs.rmSync(pmFile);
-  if (cfgFile !== newCfg && fs.existsSync(cfgFile)) fs.rmSync(cfgFile);
+  if (newCfg === cfgFile) fs.renameSync(newCfg + ".next", newCfg); else if (fs.existsSync(cfgFile)) fs.rmSync(cfgFile);
+  for (const d of ["design"]) { const p = at(d); try { if (fs.existsSync(p) && !fs.readdirSync(p).length) fs.rmdirSync(p); } catch { /* not empty */ } }
   const marker = path.join(root, ".feature-map.json");
   if (fs.existsSync(marker)) {
     const mk = JSON.parse(fs.readFileSync(marker, "utf8"));
     mk.config = path.relative(root, newCfg).split(path.sep).join("/");
     fs.writeFileSync(marker, JSON.stringify(mk, null, 1) + "\n");
   }
-  return { moves, planFiles, config: { from: cfgFile, to: newCfg }, written: true };
+  return { moves, converts, planFiles, config: { from: cfgFile, to: newCfg }, written: true };
 }
 
 /** Checks a feature map's structure and every reference between its files. Returns the problems found. */
@@ -1051,8 +1086,9 @@ export function doctor(cfg) {
   for (const p of check(cfg).problems.filter((x) => x.kind === "unknown")) out.push(`a binding names an unknown feature: ${p.id}`);
   for (const p of check(cfg).problems.filter((x) => x.kind === "missing-board")) out.push(`design "${p.id}": ${p.detail}`);
   out.push(...dataProblems(cfg));
-  if (cfg.layout === 2) {
+  if ((cfg.layout || 1) >= 2) {
     const known = new Set(["config.json", "README.md", ...["features", "project", "reference", "plan", "rules", "heal", "snapshot", "changelog", "syncFile", "historyDir", "cache", "out", "page"].map((k) => k === "features" ? cfg.features.file : cfg[k]).filter(Boolean).map((p) => p.split("/")[0])]);
+    for (const c of cfg.canvases || []) if (c.dir && !c.dir.startsWith("..")) known.add(c.dir.split("/")[0]);
     for (const n of fs.readdirSync(cfg.__dir)) if (!known.has(n) && n !== ".DS_Store") out.push(`a file outside the layout: ${n} (move it into a folder, or remove it)`);
   }
   return out;
@@ -1217,7 +1253,7 @@ export function fold(cfg, pm, { write = false } = {}) {
   }
   if (write && listChanged) {
     let out;
-    if (isJson) out = JSON.stringify(rows, null, 1) + "\n";
+    if (isJson) out = featureRowsJson(rows);
     else {
       const lines = [];
       rows.forEach((r, i) => { if (i && get(r, "area") !== get(rows[i - 1], "area")) lines.push(""); lines.push("  " + JSON.stringify(r) + (i < rows.length - 1 ? "," : "")); });
@@ -1468,7 +1504,7 @@ export function dataProblems(cfg) {
     const rows = JSON.parse(fs.readFileSync(fFile, "utf8")), item = sch("features").items;
     rows.forEach((r, i) => validate(item, r, `feature "${(r && (r.name || r.id)) || "#" + (i + 1)}"`, out));
   }
-  const proj = cfg.project && fs.existsSync(rel(cfg, cfg.project)) ? (cfg.project.endsWith(".json") ? JSON.parse(fs.readFileSync(rel(cfg, cfg.project), "utf8")) : readWindow(rel(cfg, cfg.project), "PROJECT")) : null;
+  const proj = loadProject(cfg);
   if (proj && sch("project")) validate(sch("project"), proj, "settings", out);
   if (cfg.plan) for (const k of ["suggestions", "decisions", "conflicts", "flows", "boards"]) {
     const f = path.join(rel(cfg, cfg.plan), k + ".json");
@@ -1734,7 +1770,7 @@ export function build(cfg) {
   const page = rel(cfg, cfg.page);
   let html = fs.readFileSync(page, "utf8");
   // A shared panel template takes the project's name, logo and intro text, then its settings, rows and notes below.
-  const project = cfg.project ? readWindow(rel(cfg, cfg.project), "PROJECT") || {} : {};
+  const project = loadProject(cfg) || {};
   const escHtml = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   html = html.replace(/__PROJECT_NAME__/g, escHtml(project.name || "Project"))
     .replace(/__PROJECT_LOGO__/g, escHtml(project.logo || String(project.name || "Project").toUpperCase()))
@@ -1749,7 +1785,7 @@ export function build(cfg) {
   const script = (code) => "<script>\n" + code.replace(/<\/script/gi, "<\\/script") + "\n</script>";
   const rows = res.features.map(({ i, ...row }) => row);
   html = html.replace(/<!--\s*@project\s*-->/, () => [
-    cfg.project ? script(fs.readFileSync(rel(cfg, cfg.project), "utf8")) : script("window.PROJECT = {};"),
+    cfg.project && fs.existsSync(rel(cfg, cfg.project)) ? script(cfg.project.endsWith(".json") ? "window.PROJECT = " + JSON.stringify(loadProject(cfg)) + ";" : fs.readFileSync(rel(cfg, cfg.project), "utf8")) : script("window.PROJECT = {};"),
     script("window.FEATURE_ROWS = " + JSON.stringify(rows) + ";"),
     cfg.plan ? script("window.PM_DATA = " + JSON.stringify(loadPlan(cfg)) + ";") : cfg.pmData ? script(fs.readFileSync(rel(cfg, cfg.pmData), "utf8")) : script("window.PM_DATA = {};")
   ].join("\n"));
@@ -1873,7 +1909,7 @@ async function main() {
     });
     const phases = opts.phases ? String(opts.phases).split(",").map((x) => x.trim()).filter(Boolean) : [];
     const r = init(folder, { name: opts.name, map: opts.map || "", canvases, phases, current: opts.current || "" });
-    console.log(`created ${path.relative(process.cwd(), r.dir)}/: config.json, product/, plan/, design/, README.md; and .feature-map.json`);
+    console.log(`created ${path.relative(process.cwd(), r.dir)}/: config.json, product/, plan/, bindings/, README.md; and .feature-map.json`);
     console.log("next: /designs in Claude Code pulls the designs; add features to features.json; then bind (see README).");
     return;
   }
@@ -1915,6 +1951,7 @@ async function main() {
     if (r.already) { console.log("already in the layout"); return; }
     for (const m of r.moves) console.log(`  move  ${path.relative(process.cwd(), m.from)} → ${path.relative(process.cwd(), m.to)}`);
     for (const f of r.planFiles) console.log(`  plan  ${path.relative(process.cwd(), f)}`);
+    for (const c of r.converts) console.log(`  as JSON  ${path.relative(process.cwd(), c.from)} → ${path.relative(process.cwd(), c.to)}`);
     console.log(`  config  ${path.relative(process.cwd(), r.config.from)} → ${path.relative(process.cwd(), r.config.to)}`);
     console.log(r.written ? "moved; everything reads back the same (checked)" : "dry run: add --write");
     return;

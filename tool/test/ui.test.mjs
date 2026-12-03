@@ -63,7 +63,8 @@ function fixture() {
   B.markVariant(load(), "share-link", { board: "Board.html", variant: "copy", title: "Copy a link" });
   B.markVariant(load(), "share-link", { board: "Board2.html", variant: "sheet", title: "Share sheet" });
   // Two platforms, and what a test run found: Export works on iOS; Breadcrumbs does not.
-  fs.appendFileSync(path.join(path.dirname(cfgFile), "product", "project.js"), '\nwindow.PROJECT.platforms = [{ k: "ios", t: "iOS" }, { k: "android", t: "Android" }]; window.PROJECT.readyText = "verified everywhere";\n');
+  const projFile = path.join(path.dirname(cfgFile), "product", "project.json"), proj = JSON.parse(fs.readFileSync(projFile, "utf8"));
+  fs.writeFileSync(projFile, JSON.stringify({ ...proj, platforms: [{ k: "ios", t: "iOS" }, { k: "android", t: "Android" }], readyText: "verified everywhere" }));
   fs.mkdirSync(path.join(path.dirname(cfgFile), "log"), { recursive: true });
   fs.writeFileSync(path.join(path.dirname(cfgFile), "log", "checks.json"), JSON.stringify({ runs: [], status: { export: { ios: { v: "works", build: "142", date: "2026-12-03" } }, breadcrumbs: { ios: { v: "fails", build: "142", note: "Back goes to Library" } } } }));
   B.build(load());   // the change log's baseline
