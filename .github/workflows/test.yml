@@ -19,6 +19,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm check:legacy-types
       - run: pnpm lint
+      - run: pnpm format:check
       - run: pnpm check:architecture
       - run: pnpm test:unit
       - run: pnpm build

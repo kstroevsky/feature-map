@@ -6,7 +6,10 @@ import { fileURLToPath } from "node:url";
 import { build } from "../../../tool/lib/build.mjs";
 import { generateTemplate } from "../../../scripts/build-template.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const root = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../..",
+);
 
 // Resolve requested files after symlinks, so a linked asset cannot escape the preview.
 export function previewFile(output, pathname) {
@@ -41,13 +44,19 @@ export function legacyPreview(configFile) {
       server.watcher.add(watched);
       server.watcher.on("all", (event, changed) => {
         if (!["add", "change", "unlink"].includes(event)) return;
-        if (!watched.some((base) => changed === base || changed.startsWith(base + path.sep))) return;
+        if (
+          !watched.some(
+            (base) => changed === base || changed.startsWith(base + path.sep),
+          )
+        )
+          return;
         dirty = true;
         server.ws.send({ type: "full-reload" });
       });
 
       server.middlewares.use("/legacy", async (request, response, next) => {
-        if (request.method !== "GET" && request.method !== "HEAD") return next();
+        if (request.method !== "GET" && request.method !== "HEAD")
+          return next();
         try {
           if (dirty) {
             generateTemplate();
@@ -59,21 +68,42 @@ export function legacyPreview(configFile) {
             build(cfg, { out: output, dry: true });
             dirty = false;
           }
-          const route = new URL(request.url || "/index.html", "http://localhost").pathname;
+          const route = new URL(
+            request.url || "/index.html",
+            "http://localhost",
+          ).pathname;
           const filename = previewFile(output, route);
           if (!filename) return response.writeHead(404).end();
           const extension = path.extname(filename).toLowerCase();
-          const types = { ".html": "text/html", ".json": "application/json", ".js": "text/javascript", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml" };
-          response.setHeader("Content-Type", (types[extension] || "application/octet-stream") + "; charset=utf-8");
+          const types = {
+            ".html": "text/html",
+            ".json": "application/json",
+            ".js": "text/javascript",
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".svg": "image/svg+xml",
+          };
+          response.setHeader(
+            "Content-Type",
+            (types[extension] || "application/octet-stream") +
+              "; charset=utf-8",
+          );
           const contents = fs.readFileSync(filename);
           if (extension === ".html") {
-            response.end(await server.transformIndexHtml("/legacy/index.html", contents.toString("utf8")));
+            response.end(
+              await server.transformIndexHtml(
+                "/legacy/index.html",
+                contents.toString("utf8"),
+              ),
+            );
           } else response.end(contents);
         } catch (error) {
           next(error);
         }
       });
-      server.httpServer?.once("close", () => fs.rmSync(temp, { recursive: true, force: true }));
-    }
+      server.httpServer?.once("close", () =>
+        fs.rmSync(temp, { recursive: true, force: true }),
+      );
+    },
   };
 }
