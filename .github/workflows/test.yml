@@ -3,6 +3,28 @@ on:
   push:
   pull_request:
 jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.29.0
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm check:architecture
+      - run: pnpm test:unit
+      - run: pnpm build
+      - run: pnpm check:template
+      - run: pnpm check:budget
+      - run: git diff --exit-code -- tool/panel/panel.html
+
   tool-and-page:
     runs-on: ubuntu-latest
     timeout-minutes: 10

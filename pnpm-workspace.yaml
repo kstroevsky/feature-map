@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+minimumReleaseAge: 1440
+
+overrides:
+  "@antv/g6": 5.1.1

@@ -2,6 +2,7 @@
 *.log
 .claude-plugin/types/
 node_modules/
+apps/panel/dist-artifact/
 tool/test/.artifacts/
 tool/test/.cache/
 .codegraph

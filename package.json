@@ -1,0 +1,32 @@
+{
+  "name": "feature-map-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.29.0",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "pnpm --filter @feature-map/panel build && node scripts/build-template.mjs",
+    "check:template": "node scripts/build-template.mjs --check",
+    "check:budget": "node scripts/check-page-budget.mjs",
+    "typecheck": "tsc --project apps/panel/tsconfig.json --noEmit",
+    "lint": "eslint apps/panel/src apps/panel/vite.config.ts",
+    "test:unit": "vitest run",
+    "test:cli": "node --test tool/test/bind.test.mjs",
+    "test:browser": "node --test --test-timeout=900000 tool/test/ui.test.mjs",
+    "check:architecture": "depcruise --config .dependency-cruiser.cjs apps/panel/src"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.19.3",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "dependency-cruiser": "18.9.0",
+    "eslint": "10.16.0",
+    "typescript": "6.0.2",
+    "typescript-eslint": "8.74.0",
+    "vite": "8.4.1",
+    "vitest": "5.1.0"
+  }
+}

@@ -1,0 +1,10 @@
+:global(*) { box-sizing: border-box; }
+:global(body) { margin: 0; font-family: system-ui, sans-serif; }
+.main { display: flex; flex-direction: column; height: 100dvh; min-height: 420px; color: #17212b; }
+.header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; border-bottom: 1px solid #d5dce3; background: #f9fafb; }
+.subtle { color: #63717f; margin-right: auto; font-size: 13px; }
+.controls { display: flex; align-items: center; gap: 7px; color: #55616c; font-size: 13px; }
+.header select, .header button { font: inherit; background: white; border: 1px solid #b9c3cf; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.header a { color: #0754aa; font-size: 13px; text-decoration: none; }
+.frame { display: block; flex: 1; width: 100%; border: 0; }
+@media (max-width: 700px) { .header { flex-wrap: wrap; gap: 9px; } .subtle { width: 100%; margin-right: 0; } }

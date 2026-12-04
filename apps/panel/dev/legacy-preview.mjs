@@ -1,0 +1,79 @@
+// Vite-only middleware for a read-only build of the existing Feature Map page.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "../../../tool/lib/build.mjs";
+import { generateTemplate } from "../../../scripts/build-template.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+
+// Resolve requested files after symlinks, so a linked asset cannot escape the preview.
+export function previewFile(output, pathname) {
+  const filename = path.resolve(output, "." + decodeURIComponent(pathname));
+  if (!filename.startsWith(output + path.sep)) return null;
+  try {
+    if (!fs.statSync(filename).isFile()) return null;
+    const realRoot = fs.realpathSync(output);
+    const realFile = fs.realpathSync(filename);
+    return realFile.startsWith(realRoot + path.sep) ? realFile : null;
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+    throw error;
+  }
+}
+
+export function legacyPreview(configFile) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-preview-"));
+  const output = path.join(temp, "map");
+  const source = path.join(root, "apps/panel/legacy/panel.html");
+  const configDir = path.dirname(configFile);
+  let dirty = true;
+
+  return {
+    name: "feature-map-read-only-preview",
+    configureServer(server) {
+      const config = JSON.parse(fs.readFileSync(configFile, "utf8"));
+      const watched = [source, configDir];
+      for (const canvas of config.canvases || []) {
+        if (canvas.dir) watched.push(path.resolve(configDir, canvas.dir));
+      }
+      server.watcher.add(watched);
+      server.watcher.on("all", (event, changed) => {
+        if (!["add", "change", "unlink"].includes(event)) return;
+        if (!watched.some((base) => changed === base || changed.startsWith(base + path.sep))) return;
+        dirty = true;
+        server.ws.send({ type: "full-reload" });
+      });
+
+      server.middlewares.use("/legacy", async (request, response, next) => {
+        if (request.method !== "GET" && request.method !== "HEAD") return next();
+        try {
+          if (dirty) {
+            generateTemplate();
+            const cfg = JSON.parse(fs.readFileSync(configFile, "utf8"));
+            cfg.__dir = configDir;
+            cfg.__file = configFile;
+            cfg.page = path.join(root, "tool/panel/panel.html");
+            fs.rmSync(output, { recursive: true, force: true });
+            build(cfg, { out: output, dry: true });
+            dirty = false;
+          }
+          const route = new URL(request.url || "/index.html", "http://localhost").pathname;
+          const filename = previewFile(output, route);
+          if (!filename) return response.writeHead(404).end();
+          const extension = path.extname(filename).toLowerCase();
+          const types = { ".html": "text/html", ".json": "application/json", ".js": "text/javascript", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml" };
+          response.setHeader("Content-Type", (types[extension] || "application/octet-stream") + "; charset=utf-8");
+          const contents = fs.readFileSync(filename);
+          if (extension === ".html") {
+            response.end(await server.transformIndexHtml("/legacy/index.html", contents.toString("utf8")));
+          } else response.end(contents);
+        } catch (error) {
+          next(error);
+        }
+      });
+      server.httpServer?.once("close", () => fs.rmSync(temp, { recursive: true, force: true }));
+    }
+  };
+}

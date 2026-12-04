@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createServer } from "vite";
+import { resolveConfig } from "./dev.mjs";
+import { developmentFixture } from "../packages/fixtures/development.mjs";
+import { previewFile } from "../apps/panel/dev/legacy-preview.mjs";
+import { build } from "../tool/lib/build.mjs";
+
+describe("development preview", () => {
+  it("resolves project roots, feature-map folders and explicit configuration files", () => {
+    const fixture = developmentFixture();
+    try {
+      expect(resolveConfig(fixture.configFile)).toBe(fixture.configFile);
+      expect(resolveConfig(path.dirname(fixture.configFile))).toBe(fixture.configFile);
+      expect(resolveConfig(path.dirname(path.dirname(fixture.configFile)))).toBe(fixture.configFile);
+    } finally { fixture.dispose(); }
+  });
+
+  it("builds a preview without altering the project documents", () => {
+    const fixture = developmentFixture();
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-preview-test-"));
+    try {
+      const directory = path.dirname(fixture.configFile);
+      const config = JSON.parse(fs.readFileSync(fixture.configFile, "utf8"));
+      config.__dir = directory;
+      config.__file = fixture.configFile;
+      config.page = path.resolve("tool/panel/panel.html");
+      const before = fs.readFileSync(path.join(directory, "product/features.json"));
+      const result = build(config, { out, dry: true });
+      expect(result.buildId).toMatch(/^[a-f0-9]{16}$/);
+      expect(fs.readFileSync(path.join(directory, "product/features.json"))).toEqual(before);
+      expect(fs.readFileSync(result.page, "utf8")).toContain("Sample product");
+      expect(fs.existsSync(path.join(out, "boards/sample.json"))).toBe(true);
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true });
+      fixture.dispose();
+    }
+  });
+
+  it("serves actual legacy data alongside the React shell without writing project files", async () => {
+    const fixture = developmentFixture();
+    const original = process.env.FEATURE_MAP_DEV_CONFIG;
+    const projectDir = path.dirname(fixture.configFile);
+    const featureFile = path.join(projectDir, "product/features.json");
+    const watched = [fixture.configFile, featureFile, path.join(projectDir, "product/project.json")];
+    const before = watched.map((file) => fs.readFileSync(file));
+    let server;
+    try {
+      process.env.FEATURE_MAP_DEV_CONFIG = fixture.configFile;
+      server = await createServer({
+        configFile: path.resolve("apps/panel/vite.config.ts"),
+        logLevel: "silent",
+        server: { host: "127.0.0.1", port: 0 }
+      });
+      await server.listen();
+      const base = `http://127.0.0.1:${server.httpServer.address().port}`;
+      const legacy = await fetch(`${base}/legacy/index.html`);
+      const page = await legacy.text();
+      expect(legacy.status).toBe(200);
+      expect(page).toContain("<title>Sample product Feature Map</title>");
+      expect(page).toContain("window.FeatureMapPanel =");
+      expect(page).toContain("window.FEATURE_BIND =");
+      const board = await fetch(`${base}/legacy/boards/sample.json`);
+      expect(board.status).toBe(200);
+      expect((await board.json()).boards[0].html).toContain("Explore feature map");
+      expect((await fetch(`${base}/`)).status).toBe(200);
+      expect((await fetch(`${base}/legacy/missing.json`)).status).toBe(404);
+      watched.forEach((file, i) => expect(fs.readFileSync(file)).toEqual(before[i]));
+
+      const features = JSON.parse(fs.readFileSync(featureFile, "utf8"));
+      features.push({ name: "Live preview update", area: "Planning", phase: "later", status: "planned" });
+      fs.writeFileSync(featureFile, JSON.stringify(features));
+      let updated = false;
+      for (let retry = 0; retry < 40; retry++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        const fresh = await (await fetch(`${base}/legacy/index.html`)).text();
+        if (fresh.includes('"live-preview-update"')) { updated = true; break; }
+      }
+      expect(updated).toBe(true);
+    } finally {
+      if (server) await server.close();
+      if (original === undefined) delete process.env.FEATURE_MAP_DEV_CONFIG;
+      else process.env.FEATURE_MAP_DEV_CONFIG = original;
+      fixture.dispose();
+    }
+  }, 20000);
+
+  it("keeps preview files within the built directory, including linked assets", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-preview-files-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-preview-outside-"));
+    try {
+      const safe = path.join(dir, "safe.json");
+      fs.writeFileSync(safe, "{}");
+      fs.writeFileSync(path.join(outside, "secret.txt"), "private");
+      fs.symlinkSync(path.join(outside, "secret.txt"), path.join(dir, "linked.json"));
+      expect(previewFile(dir, "/safe.json")).toBe(fs.realpathSync(safe));
+      expect(previewFile(dir, "/linked.json")).toBeNull();
+      expect(previewFile(dir, "/../missing.json")).toBeNull();
+      expect(previewFile(dir, "/nonexistent.json")).toBeNull();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+});

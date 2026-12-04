@@ -3,8 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { fileURLToPath } from "node:url";
 import { loadFeatures, rel } from "./project.mjs";
-import { TOOL_DIR } from "./setup.mjs";
 import { loadProject } from "./layout.mjs";
 import { build } from "./build.mjs";
 
@@ -89,7 +89,7 @@ export function validate(schema, v, where, out = []) {
   if (t === "array" && schema.items) v.forEach((x, i) => validate(schema.items, x, `${where}[${i}]`, out));
   return out;
 }
-export const SCHEMA_DIR = path.join(TOOL_DIR, "schemas");
+export const SCHEMA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../schemas");
 export function schemaOf(name) { const f = path.join(SCHEMA_DIR, name + ".schema.json"); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; }
 /** Problems in the data files: shapes and field names by schema, then phases and statuses by the settings. */
 export function dataProblems(cfg) {
