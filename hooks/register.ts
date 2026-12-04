@@ -1,6 +1,7 @@
 import type { Register } from 'claude-code'
 import { listingFrom, savedFrom, docsFrom, FormatError, tierFor, buildParts, callsIn, settleStep, publishProblems, RUNTIME_PATHS } from './live'
 import type { Tier, Settle } from './live'
+import { builtInArtifactPort } from './artifact-port'
 
 // feature-map: keeps a project's feature map in step with its designs in Claude.
 //
@@ -36,6 +37,7 @@ const pending: Record<Tier, number> = { publisher: 0, fixer: 0, analyst: 0 }
 // The URLs each design answers to (its configured one, and the one the Artifact tool reports), by design id.
 const aliases = new Map<string, string>()
 const TIER_TEXT: Record<Tier, string> = { publisher: 'publish', fixer: 'repair bindings and publish', analyst: 'rebind and publish' }
+const artifacts = ($: any) => builtInArtifactPort((request) => $.tool.call(request))
 
 async function hhmm($: any): Promise<string> {
   const d = new Date(await $.clock.now())
@@ -58,7 +60,7 @@ async function node($: any, c: Ctx, args: string[], timeoutMs = 120000) {
 
 async function readCollection($: any, c: Ctx, collection: string): Promise<Record<string, any>> {
   if (!c.mk.map) return {}
-  const r = await $.tool.call({ tool: 'ArtifactData', action: 'list', url: c.mk.map, collection, query: { limit: 1000 } })
+  const r = await artifacts($).listCollection(c.mk.map, collection)
   if (r.deny || r.isError) throw new Error(`could not read ${collection}: ${r.deny || r.text || ''}`)
   return docsFrom(r)
 }
@@ -144,11 +146,11 @@ async function knownPublished($: any, c: Ctx): Promise<string> {
 }
 /** Reads the live map (its file list and its page) and compares it with the build. */
 async function checkLive($: any, c: Ctx, b: Built): Promise<string[]> {
-  const r = await $.tool.call({ tool: 'Artifact', action: 'list', scope: 'files', url: c.mk.map })
+  const r = await artifacts($).listFiles(c.mk.map!)
   if (r.deny || r.isError) return [`could not list the map: ${r.deny || r.text || 'no answer'}`]
   let live: Record<string, string>
   try { live = listingFrom(r, '').files } catch (err: any) { return [`the map's file list is unreadable: ${err && err.message}`] }
-  const rr = await $.tool.call({ tool: 'Artifact', action: 'read', url: c.mk.map, path: 'index.html', out_dir: `${c.pullDir}/published` })
+  const rr = await artifacts($).readFile(c.mk.map!, 'index.html', `${c.pullDir}/published`)
   if (rr.deny || rr.isError) return [`could not read the map's page: ${rr.deny || rr.text || ''}`]
   const page = String(await $.fs.read(savedFrom(rr, `${c.pullDir}/published/index.html`).path))
   return publishProblems(b, live, page)
@@ -322,25 +324,26 @@ async function selfCheck($: any): Promise<string> {
   const c = await context($)
   if (!c) return `No ${MARKER} here.`
   const lines: string[] = []
+  lines.push(`Artifact provider: ${artifacts($).driver}`)
   const ok = (good: boolean, text: string) => lines.push(`${good ? '✓' : '✗'} ${text}`)
   const v = await toolVersions($, c)
   ok(!newer(v.plugin, v.project), `the project's tool is ${v.project}${newer(v.plugin, v.project) ? `; the plugin has ${v.plugin}: /designs upgrade` : ''}`)
   const cv = c.canvases[0]
   if (cv) {
     try {
-      const r = await $.tool.call({ tool: 'Artifact', action: 'list', scope: 'files', url: cv.url })
+      const r = await artifacts($).listFiles(cv.url!)
       const l = listingFrom(r, (cv.artifact && cv.artifact.root) || '')
       ok(true, `${cv.title || cv.id}: ${Object.keys(l.files).length} files listed (read from the tool's ${l.via === 'record' ? 'typed record' : 'text, as a fallback'})`)
       const [path, sha] = Object.entries(l.files).sort((a, b) => a[0].localeCompare(b[0]))[0] || []
       if (path) {
-        const rr = await $.tool.call({ tool: 'Artifact', action: 'read', url: cv.url, path, out_dir: `${c.pullDir}/doctor` })
+        const rr = await artifacts($).readFile(cv.url!, path, `${c.pullDir}/doctor`)
         const saved = savedFrom(rr, `${c.pullDir}/doctor/${path}`)
         ok(!!saved.sha && (saved.sha.startsWith(sha!) || sha!.startsWith(saved.sha)), `reading ${path} gives the listed hash${saved.sha ? '' : ' (no hash came back)'}`)
       }
     } catch (err: any) { ok(false, `${cv.title || cv.id}: ${err && err.message}`) }
   }
   if (c.mk.map) {
-    try { const r = await $.tool.call({ tool: 'Artifact', action: 'list', scope: 'files', url: c.mk.map }); ok(Object.keys(listingFrom(r, '').files).length > 0, 'the map lists its files') } catch (err: any) { ok(false, `the map: ${err && err.message}`) }
+    try { const r = await artifacts($).listFiles(c.mk.map); ok(Object.keys(listingFrom(r, '').files).length > 0, 'the map lists its files') } catch (err: any) { ok(false, `the map: ${err && err.message}`) }
     try { await readCollection($, c, 'pmFeatures'); ok(true, "the map's database answers") } catch (err: any) { ok(false, `the map's database: ${err && err.message}`) }
   } else ok(false, 'no map URL in .feature-map.json')
   const d = await node($, c, ['doctor', c.cfgPath])
@@ -394,7 +397,7 @@ async function sync($: any, reason: string): Promise<string> {
     for (let round = 0; round < 3; round++) {
       const live: Live = {}
       for (const cv of c.canvases) {
-        const r = await $.tool.call({ tool: 'Artifact', action: 'list', scope: 'files', url: cv.url })
+        const r = await artifacts($).listFiles(cv.url!)
         if (r.deny || r.isError) throw new Error(`could not list ${cv.title || cv.id}: ${r.deny || r.text || 'no answer'}`)
         const l = listingFrom(r, (cv.artifact && cv.artifact.root) || '', RUNTIME_PATHS)
         const said = r && r.result && r.result.file_list && r.result.file_list.url
@@ -432,7 +435,7 @@ async function sync($: any, reason: string): Promise<string> {
       if (again) throw new FormatError(`${again.path} still differs from the listing after it was pulled`)
       $.ui.status(`designs: pulling ${todo.length} file(s)…`)
       for (const t of todo) {
-        const r = await $.tool.call({ tool: 'Artifact', action: 'read', url: t.canvas.url, path: t.path, out_dir: `${c.pullDir}/${t.canvas.id}` })
+        const r = await artifacts($).readFile(t.canvas.url!, t.path, `${c.pullDir}/${t.canvas.id}`)
         if (r.deny || r.isError) throw new Error(`could not read ${t.path}: ${r.deny || r.text || ''}`)
         const listed = (live[t.canvas.id] && live[t.canvas.id]!.files[t.path]) || ''
         const saved = savedFrom(r, `${c.pullDir}/${t.canvas.id}/${t.path}`)

@@ -384,6 +384,7 @@ test('/designs doctor runs one real round trip and the tool\'s checks', async ($
   world(on, { change: 'a' })
   await start($)
   const t = await designs($, 'doctor')
+  expect(t).toContain('Artifact provider: built-in Artifact / ArtifactData')
   expect(t).toContain('✓ App: 1 files listed (read from the tool\'s typed record)')
   expect(t).toContain('✓ reading project/B1.dc.html gives the listed hash')
   expect(t).toContain("✓ the map's database answers")
