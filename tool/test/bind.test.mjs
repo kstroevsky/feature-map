@@ -150,6 +150,31 @@ test("build applies rules, writes the page data, and reports drift", () => {
   assert.ok(r2.problems.some((p) => p.kind === "broken" && p.id === "export:1"));
 });
 
+test("project JSON is safely embedded without changing its values", () => {
+  const { dir, load } = project();
+  const attack = '</script><script>window.injection=1</script><!-- <script';
+  const cfg = load();
+  cfg.project = "project.json";
+  cfg.plan = "plan";
+  fs.mkdirSync(path.join(dir, "plan"));
+  fs.writeFileSync(path.join(dir, "project.json"), JSON.stringify({ name: attack }));
+  fs.writeFileSync(path.join(dir, "plan", "decisions.json"), JSON.stringify([{ id: "d", question: attack }]));
+  fs.writeFileSync(path.join(dir, "features.json"), JSON.stringify([{ name: attack, area: "Share" }]));
+  fs.writeFileSync(path.join(dir, "page.html"), '<!-- @project --><!-- @feature-bind-data -->');
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(cfg));
+  const html = fs.readFileSync(B.build(load()).page, "utf8");
+  assert.ok(!html.includes(attack), "the injected HTML cannot terminate a script");
+  assert.ok(!html.includes("<!-- <script"), "unescaped HTML comments cannot affect the script parser");
+  assert.match(html, /\\u003c\/script>/);
+  const context = { window: {} };
+  for (const [, body] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInNewContext(body, context);
+  assert.equal(context.window.PROJECT.name, attack);
+  assert.equal(context.window.FEATURE_ROWS[0].name, attack);
+  assert.equal(context.window.PM_DATA.decisions[0].question, attack);
+  assert.equal(context.window.FEATURE_BIND.features["script-window-injection-1-script-script"], undefined);
+  assert.equal(context.window.injection, undefined);
+});
+
 test("pull keeps the replaced copy; build shows before/after and element changes", () => {
   const { dir, load } = project();
   const next = path.join(dir, "next.html");
@@ -213,13 +238,56 @@ test("versions compare, and upgrade replaces only the tool's own files", () => {
   fs.mkdirSync(path.join(root, "feature-map"));
   fs.writeFileSync(path.join(root, "feature-map", "features.json"), "[1]\n");
   assert.equal(B.versionAt(tool), "0.1.0");
-  const r = B.vendor(root);
+  const r = B.vendor(root, { force: true });
   assert.deepEqual([r.from, r.to, r.copied], ["0.1.0", B.VERSION, true]);
   assert.equal(B.versionAt(tool), B.VERSION);
   assert.ok(fs.existsSync(path.join(tool, "panel", "panel.html")));
   for (const m of fs.readdirSync(path.join(path.dirname(new URL(import.meta.url).pathname), "..", "lib"))) assert.ok(fs.existsSync(path.join(tool, "lib", m)), "lib/" + m);
   assert.ok(!fs.existsSync(path.join(tool, "panel", "stale.html")), "files the new version dropped are gone");
   assert.equal(fs.readFileSync(path.join(root, "feature-map", "features.json"), "utf8"), "[1]\n", "project data untouched");
+});
+
+test("vendor refuses changed or newly added panel files until explicitly forced", () => {
+  const root = tmp();
+  B.init("feature-map", { name: "Acme", root });
+  const dir = path.join(root, "tools", "feature-bind");
+  const panel = path.join(dir, "panel", "panel.html");
+  const baseline = fs.readFileSync(panel, "utf8");
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, ".feature-map-vendor.json"), "utf8"));
+  assert.equal(manifest.files["panel/panel.html"], require_sha(baseline));
+  fs.appendFileSync(panel, "\n<!-- local custom changes -->");
+  const changed = fs.readFileSync(panel, "utf8");
+  assert.throws(() => B.vendor(root), /local changes.*panel\/panel\.html/);
+  assert.equal(fs.readFileSync(panel, "utf8"), changed, "a refused upgrade leaves the edit intact");
+  B.vendor(root, { force: true });
+  assert.equal(fs.readFileSync(panel, "utf8"), baseline, "force replaces an edited panel");
+  const custom = path.join(dir, "panel", "local.css");
+  fs.writeFileSync(custom, ".custom { color: red }");
+  assert.throws(() => B.vendor(root), /panel\/local\.css/);
+  fs.writeFileSync(path.join(dir, "my-project-notes.txt"), "keep");
+  B.vendor(root, { force: true });
+  assert.equal(fs.existsSync(custom), false, "force removes a file in a managed directory");
+  assert.equal(fs.readFileSync(path.join(dir, "my-project-notes.txt"), "utf8"), "keep", "unmanaged root files survive");
+});
+
+test("vendor refuses symlinked managed files and symlinked tool roots", () => {
+  const root = tmp();
+  B.vendor(root);
+  const managed = path.join(root, "tools", "feature-bind");
+  const outside = path.join(root, "outside.txt");
+  fs.writeFileSync(outside, "outside contents");
+  const original = path.join(managed, "panel", "panel.html");
+  fs.unlinkSync(original);
+  fs.symlinkSync(outside, original);
+  assert.throws(() => B.vendor(root), /symlink in managed tool files/);
+  assert.equal(fs.readFileSync(outside, "utf8"), "outside contents");
+  fs.unlinkSync(original);
+  B.vendor(root, { force: true });
+  const externalTool = path.join(root, "external-tool");
+  fs.renameSync(managed, externalTool);
+  fs.symlinkSync(externalTool, managed, "dir");
+  assert.throws(() => B.vendor(root, { force: true }), /is a symlink/);
+  assert.ok(fs.existsSync(path.join(externalTool, "panel", "panel.html")));
 });
 
 test("init creates a project and copies the tool in", () => {

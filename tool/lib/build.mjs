@@ -312,6 +312,9 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   // A shared panel template takes the project's name, logo and intro text, then its settings, rows and notes below.
   const project = loadProject(cfg) || {};
   const escHtml = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  // JSON embedded in HTML script elements must not contain a literal '<'. Escaping only
+  // </script> also leaves HTML comment and parser-state injection paths open.
+  const json = (value) => JSON.stringify(value).replace(/</g, "\\u003c");
   html = html.replace(/__PROJECT_NAME__/g, escHtml(project.name || "Project"))
     .replace(/__PROJECT_LOGO__/g, escHtml(project.logo || String(project.name || "Project").toUpperCase()))
     .replace(/__BOARDS_INTRO__/g, () => project.boardsIntro || "Where each feature is drawn, and which screens open inside this page.");
@@ -321,19 +324,19 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     if (f.endsWith(".css")) return "<style>\n" + body + "\n</style>";
     return "<script>\n" + body.replace(/<\/script/gi, "<\\/script") + "\n</script>";
   });
-  html = html.replace(/<!--\s*@feature-bind-data\s*-->/, () => "<script>window.FEATURE_BIND = " + JSON.stringify(data).replace(/<\/script/gi, "<\\/script") + ";</script>");
+  html = html.replace(/<!--\s*@feature-bind-data\s*-->/, () => "<script>window.FEATURE_BIND = " + json(data) + ";</script>");
   const script = (code) => "<script>\n" + code.replace(/<\/script/gi, "<\\/script") + "\n</script>";
   const rows = res.features.map(({ i, ...row }) => row);
   html = html.replace(/<!--\s*@project\s*-->/, () => [
-    cfg.project && fs.existsSync(rel(cfg, cfg.project)) ? script(cfg.project.endsWith(".json") ? "window.PROJECT = " + JSON.stringify(loadProject(cfg)) + ";" : fs.readFileSync(rel(cfg, cfg.project), "utf8")) : script("window.PROJECT = {};"),
-    script("window.FEATURE_ROWS = " + JSON.stringify(rows) + ";"),
-    cfg.plan ? script("window.PM_DATA = " + JSON.stringify(loadPlan(cfg)) + ";") : cfg.pmData ? script(fs.readFileSync(rel(cfg, cfg.pmData), "utf8")) : script("window.PM_DATA = {};")
+    cfg.project && fs.existsSync(rel(cfg, cfg.project)) ? script(cfg.project.endsWith(".json") ? "window.PROJECT = " + json(loadProject(cfg)) + ";" : fs.readFileSync(rel(cfg, cfg.project), "utf8")) : script("window.PROJECT = {};"),
+    script("window.FEATURE_ROWS = " + json(rows) + ";"),
+    cfg.plan ? script("window.PM_DATA = " + json(loadPlan(cfg)) + ";") : cfg.pmData ? script(fs.readFileSync(rel(cfg, cfg.pmData), "utf8")) : script("window.PM_DATA = {};")
   ].join("\n"));
   // The interface in the project's language, when the template has a dictionary for it; English otherwise.
   html = html.replace(/<!--\s*@i18n\s*-->/, () => {
     const dict = project.language && path.join(path.dirname(page), "i18n", project.language + ".json");
     if (!dict || !fs.existsSync(dict)) return "";
-    return script("window.FEATURE_MAP_I18N = " + fs.readFileSync(dict, "utf8").trim() + ";") + "\n" + script(fs.readFileSync(path.join(path.dirname(page), "i18n", "translate.js"), "utf8"));
+    return script("window.FEATURE_MAP_I18N = " + json(JSON.parse(fs.readFileSync(dict, "utf8"))) + ";") + "\n" + script(fs.readFileSync(path.join(path.dirname(page), "i18n", "translate.js"), "utf8"));
   });
   html = html.replace(/<!--\s*@project-reference\s*-->/, () => cfg.reference && fs.existsSync(rel(cfg, cfg.reference))
     ? fs.readFileSync(rel(cfg, cfg.reference), "utf8")

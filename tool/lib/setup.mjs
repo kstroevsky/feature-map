@@ -1,6 +1,7 @@
 // feature-bind · The tool's copy in a project, and a new feature map.
 
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { slug } from "./html.mjs";
@@ -29,19 +30,83 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-/** Copies this tool into `root`/tools/feature-bind, replacing only the tool's own files; a project's data is never touched. */
-export function vendor(root) {
+const MANIFEST = ".feature-map-vendor.json";
+const digest = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+
+/** Hash each shipped file, including the contents of the copied tool directories. */
+function ownedFiles(dir) {
+  const files = [];
+  function walk(rel) {
+    const full = path.join(dir, rel);
+    if (!fs.existsSync(full)) return;
+    if (fs.lstatSync(full).isSymbolicLink()) {
+      throw new Error(`symlink in managed tool files: ${rel}; remove it before upgrading`);
+    }
+    if (fs.statSync(full).isDirectory()) {
+      for (const name of fs.readdirSync(full).sort()) walk(path.join(rel, name));
+    } else files.push(rel.split(path.sep).join("/"));
+  }
+  for (const name of [...TOOL_FILES, ...TOOL_DIRS]) walk(name);
+  return Object.fromEntries(files.map((file) => [file, digest(path.join(dir, file))]));
+}
+
+/** Report edits to a previous install before any files are replaced. */
+function localEdits(dir) {
+  const file = path.join(dir, MANIFEST);
+  const installed = ownedFiles(dir);
+  if (!fs.existsSync(file)) {
+    // Legacy copies have no baseline hashes. An identical copy can be adopted safely.
+    const source = ownedFiles(TOOL_DIR);
+    return Object.keys(installed).filter((name) => installed[name] !== source[name]);
+  }
+  let baseline;
+  try { baseline = JSON.parse(fs.readFileSync(file, "utf8")); } catch { throw new Error(`invalid ${MANIFEST}; use --force to replace this tool`); }
+  if (baseline.format !== 1 || !baseline.files || typeof baseline.files !== "object") throw new Error(`unsupported ${MANIFEST}; use --force to replace this tool`);
+  return [...new Set([...Object.keys(installed), ...Object.keys(baseline.files)])]
+    .filter((name) => installed[name] !== baseline.files[name]);
+}
+
+/** Stage a replacement and protect local edits to a project's vendored tool. */
+export function vendor(root, { force = false } = {}) {
   const toolHere = path.join(root, "tools", "feature-bind");
   if (path.resolve(TOOL_DIR) === path.resolve(toolHere)) return { dir: toolHere, from: VERSION, to: VERSION, copied: false };
-  const from = versionAt(toolHere);
-  fs.mkdirSync(toolHere, { recursive: true });
-  for (const f of TOOL_FILES) if (fs.existsSync(path.join(TOOL_DIR, f))) fs.copyFileSync(path.join(TOOL_DIR, f), path.join(toolHere, f));
-  for (const sub of TOOL_GONE) fs.rmSync(path.join(toolHere, sub), { recursive: true, force: true });
-  for (const sub of TOOL_DIRS) {
-    if (!fs.existsSync(path.join(TOOL_DIR, sub))) continue;
-    fs.rmSync(path.join(toolHere, sub), { recursive: true, force: true });
-    fs.cpSync(path.join(TOOL_DIR, sub), path.join(toolHere, sub), { recursive: true });
+  if (fs.existsSync(toolHere) && fs.lstatSync(toolHere).isSymbolicLink()) {
+    throw new Error("tools/feature-bind is a symlink; replace it with a directory before upgrading");
   }
+  const from = versionAt(toolHere);
+  const edits = from && !force ? localEdits(toolHere) : [];
+  if (edits.length) {
+    throw new Error(`local changes in tools/feature-bind: ${edits.slice(0, 8).join(", ")}${edits.length > 8 ? ` (+${edits.length - 8} more)` : ""}. Back them up or use --force to replace them`);
+  }
+  const parent = path.dirname(toolHere);
+  fs.mkdirSync(parent, { recursive: true });
+  const tmp = fs.mkdtempSync(path.join(parent, ".feature-bind-stage-"));
+  const staged = path.join(tmp, "feature-bind");
+  const backup = path.join(tmp, "previous");
+  let removeStage = true;
+  try {
+    if (fs.existsSync(toolHere)) fs.cpSync(toolHere, staged, { recursive: true });
+    else fs.mkdirSync(staged);
+    for (const f of TOOL_FILES) if (fs.existsSync(path.join(TOOL_DIR, f))) fs.copyFileSync(path.join(TOOL_DIR, f), path.join(staged, f));
+    for (const sub of TOOL_GONE) fs.rmSync(path.join(staged, sub), { recursive: true, force: true });
+    for (const sub of TOOL_DIRS) {
+      fs.rmSync(path.join(staged, sub), { recursive: true, force: true });
+      if (fs.existsSync(path.join(TOOL_DIR, sub))) fs.cpSync(path.join(TOOL_DIR, sub), path.join(staged, sub), { recursive: true });
+    }
+    fs.writeFileSync(path.join(staged, MANIFEST), JSON.stringify({ format: 1, version: VERSION, files: ownedFiles(TOOL_DIR) }, null, 2) + "\n");
+    if (fs.existsSync(toolHere)) fs.renameSync(toolHere, backup);
+    try { fs.renameSync(staged, toolHere); }
+    catch (error) {
+      if (fs.existsSync(backup)) {
+        try { fs.renameSync(backup, toolHere); }
+        catch (restoreError) {
+          removeStage = false;
+          throw new AggregateError([error, restoreError], `upgrade failed; previous tool retained at ${backup}`);
+        }
+      }
+      throw error;
+    }
+  } finally { if (removeStage) fs.rmSync(tmp, { recursive: true, force: true }); }
   return { dir: toolHere, from, to: VERSION, copied: true };
 }
 

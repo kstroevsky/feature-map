@@ -138,7 +138,7 @@ async function main() {
     const here = versionAt(path.join(root, "tools", "feature-bind"));
     if (!here) throw new Error(`no tools/feature-bind in ${root}: run init there first`);
     if (compareVersions(here, VERSION) > 0 && !opts.force) throw new Error(`the project's tool (${here}) is newer than this one (${VERSION}); add --force to replace it anyway`);
-    const r = vendor(root);
+    const r = vendor(root, { force: !!opts.force });
     console.log(r.copied ? `tools/feature-bind: ${r.from} → ${r.to}. Your feature map's data was not touched; rebuild to see the change.` : `tools/feature-bind is this copy (${VERSION}); nothing to do.`);
     return;
   }
