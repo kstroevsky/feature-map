@@ -104,4 +104,57 @@ describe("development preview", () => {
       fs.rmSync(outside, { recursive: true, force: true });
     }
   });
+
+  it("isolates caches and project data for concurrent previews", async () => {
+    const first = developmentFixture();
+    const second = developmentFixture();
+    const original = process.env.FEATURE_MAP_DEV_CONFIG;
+    const servers = [];
+    try {
+      const fixtureName = path.join(path.dirname(second.configFile), "product/project.json");
+      const project = JSON.parse(fs.readFileSync(fixtureName, "utf8"));
+      project.name = "Other preview";
+      fs.writeFileSync(fixtureName, JSON.stringify(project));
+      for (const fixture of [first, second]) {
+        process.env.FEATURE_MAP_DEV_CONFIG = fixture.configFile;
+        const server = await createServer({
+          configFile: path.resolve("apps/panel/vite.config.ts"),
+          logLevel: "silent",
+          server: { host: "127.0.0.1", port: 0 }
+        });
+        servers.push(server);
+      }
+      expect(servers[0].config.cacheDir).not.toBe(servers[1].config.cacheDir);
+      await Promise.all(servers.map((server) => server.listen()));
+      const previews = await Promise.all(servers.map(async (server) => {
+        const port = server.httpServer.address().port;
+        const base = `http://127.0.0.1:${port}`;
+        const [root, entry, legacy] = await Promise.all([
+          fetch(`${base}/`),
+          fetch(`${base}/src/entries/development.tsx`),
+          fetch(`${base}/legacy/index.html`)
+        ]);
+        expect(root.status).toBe(200);
+        expect(entry.status).toBe(200);
+        expect(legacy.status).toBe(200);
+        return {
+          entry: await entry.text(),
+          legacy: await legacy.text()
+        };
+      }));
+      expect(previews[0].entry).toContain("createRoot");
+      expect(previews[1].entry).toContain("createRoot");
+      expect(previews[0].legacy).toContain("<title>Sample product Feature Map</title>");
+      expect(previews[1].legacy).toContain("<title>Other preview Feature Map</title>");
+    } finally {
+      try {
+        await Promise.all(servers.map((server) => server.close()));
+      } finally {
+        if (original === undefined) delete process.env.FEATURE_MAP_DEV_CONFIG;
+        else process.env.FEATURE_MAP_DEV_CONFIG = original;
+        first.dispose();
+        second.dispose();
+      }
+    }
+  }, 20000);
 });
