@@ -1,0 +1,123 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Legacy shared PM document formats (additive)",
+  "description": "Definitions are addressed by collection. Absent optional fields and unknown additive fields remain valid for older published maps.",
+  "definitions": {
+    "stamp": {
+      "type": "object",
+      "properties": {
+        "by": { "type": ["string", "null"] },
+        "at": { "type": "string" }
+      }
+    },
+    "pmFeatures": {
+      "type": "object",
+      "properties": {
+        "priority": { "type": "string" },
+        "phase": { "type": "string" },
+        "note": { "type": "string" },
+        "cond": { "type": "string" },
+        "rank": { "type": ["number", "null"] },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "to": { "type": "string" },
+              "kind": { "type": "string" }
+            },
+            "required": ["to"],
+            "additionalProperties": true
+          }
+        },
+        "confirmed": { "type": "boolean" },
+        "confirmedBy": { "type": ["string", "null"] },
+        "confirmedAt": { "type": ["string", "null"] },
+        "by": { "type": ["string", "null"] },
+        "at": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "pmSuggestions": {
+      "type": "object",
+      "properties": {
+        "status": { "type": "string" },
+        "by": { "type": ["string", "null"] },
+        "at": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "pmDecisions": {
+      "type": "object",
+      "properties": {
+        "status": { "type": "string" },
+        "text": { "type": "string" },
+        "note": { "type": "string" },
+        "by": { "type": ["string", "null"] },
+        "at": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "pmFlows": {
+      "type": "object",
+      "properties": {
+        "status": { "type": "string" },
+        "by": { "type": ["string", "null"] },
+        "at": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "pmIdeas": {
+      "type": "object",
+      "properties": {
+        "by": { "type": ["string", "null"] },
+        "at": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "pmHeal": {
+      "type": "object",
+      "properties": {
+        "by": { "type": ["string", "null"] },
+        "at": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "pmVariants": {
+      "type": "object",
+      "properties": {
+        "chosen": { "type": "string" },
+        "rejected": { "type": "array", "items": { "type": "string" } },
+        "why": { "type": "string" },
+        "by": { "type": ["string", "null"] },
+        "at": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "pmLists": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "ids": { "type": "array", "items": { "type": "string" } },
+        "order": { "type": "array", "items": { "type": "string" } },
+        "deleted": { "type": "boolean" },
+        "by": { "type": ["string", "null"] },
+        "at": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "pmLog": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string" },
+        "id": { "type": "string" },
+        "patch": { "type": "object" },
+        "prev": { "type": ["object", "null"] },
+        "by": { "type": ["string", "null"] },
+        "at": { "type": "string" }
+      },
+      "required": ["kind", "id", "patch", "at"],
+      "additionalProperties": true
+    }
+  }
+}

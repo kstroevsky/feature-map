@@ -1,0 +1,241 @@
+{
+  "features": [
+    {
+      "id": "export",
+      "name": "Export",
+      "area": "Share",
+      "phase": "mvp",
+      "status": "clickable",
+      "design": "walk",
+      "condition": "review",
+      "priority": "",
+      "ready": [
+        "noprio",
+        "unverified"
+      ],
+      "lists": [
+        "smart:approved",
+        "smart:phase"
+      ]
+    },
+    {
+      "id": "breadcrumbs",
+      "name": "Breadcrumbs",
+      "area": "Nav",
+      "phase": "mvp",
+      "status": "drawn",
+      "design": "outlined",
+      "condition": "review",
+      "priority": "",
+      "ready": [
+        "noprio",
+        "unverified"
+      ],
+      "lists": [
+        "smart:approved",
+        "smart:phase"
+      ]
+    },
+    {
+      "id": "share-link",
+      "name": "Share link",
+      "area": "Share",
+      "phase": "mvp",
+      "status": "drawn",
+      "design": "outlined",
+      "condition": "decision",
+      "priority": "",
+      "ready": [
+        "noprio",
+        "variant",
+        "unverified"
+      ],
+      "lists": [
+        "smart:decision",
+        "smart:phase"
+      ]
+    },
+    {
+      "id": "settings",
+      "name": "Settings",
+      "area": "Core",
+      "phase": "mvp",
+      "status": "clickable",
+      "design": "walk",
+      "condition": "review",
+      "priority": "",
+      "ready": [
+        "noprio",
+        "unverified"
+      ],
+      "lists": [
+        "smart:approved",
+        "smart:phase"
+      ]
+    },
+    {
+      "id": "fast-with-long-sessions",
+      "name": "Fast with long sessions",
+      "area": "Core",
+      "phase": "mvp",
+      "status": "none",
+      "design": "quality",
+      "condition": "review",
+      "priority": "",
+      "ready": [
+        "noprio",
+        "unverified"
+      ],
+      "lists": [
+        "smart:approved",
+        "smart:phase"
+      ]
+    },
+    {
+      "id": "deep-setting",
+      "name": "Deep setting",
+      "area": "Core",
+      "phase": "mvp",
+      "status": "drawn",
+      "design": "outlined",
+      "condition": "review",
+      "priority": "",
+      "ready": [
+        "noprio",
+        "unverified"
+      ],
+      "lists": [
+        "smart:approved",
+        "smart:phase"
+      ]
+    },
+    {
+      "id": "save-on-the-phone",
+      "name": "Save on the phone",
+      "area": "Core",
+      "phase": "mvp",
+      "status": "drawn",
+      "design": "outlined",
+      "condition": "review",
+      "priority": "",
+      "ready": [
+        "noprio",
+        "unverified"
+      ],
+      "lists": [
+        "smart:approved",
+        "smart:phase"
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "id": "smart:queue",
+      "kind": "queue",
+      "ids": []
+    },
+    {
+      "id": "smart:approved",
+      "kind": "smart",
+      "ids": [
+        "export",
+        "breadcrumbs",
+        "settings",
+        "fast-with-long-sessions",
+        "deep-setting",
+        "save-on-the-phone"
+      ]
+    },
+    {
+      "id": "smart:decision",
+      "kind": "smart",
+      "ids": [
+        "share-link"
+      ]
+    },
+    {
+      "id": "smart:refine",
+      "kind": "smart",
+      "ids": []
+    },
+    {
+      "id": "smart:experimental",
+      "kind": "smart",
+      "ids": []
+    },
+    {
+      "id": "smart:phase",
+      "kind": "smart",
+      "ids": [
+        "export",
+        "breadcrumbs",
+        "share-link",
+        "settings",
+        "fast-with-long-sessions",
+        "deep-setting",
+        "save-on-the-phone"
+      ]
+    },
+    {
+      "id": "smart:notes",
+      "kind": "smart",
+      "ids": []
+    },
+    {
+      "id": "smart:unbound",
+      "kind": "smart",
+      "ids": []
+    }
+  ],
+  "relations": {
+    "flows": [],
+    "decisions": [],
+    "screens": [
+      {
+        "id": "app\nBoard.html",
+        "ids": [
+          "export",
+          "breadcrumbs",
+          "share-link"
+        ]
+      }
+    ],
+    "links": []
+  },
+  "flows": [],
+  "variants": [
+    {
+      "id": "share-link",
+      "names": [
+        "copy",
+        "sheet"
+      ],
+      "choice": {
+        "chosen": "",
+        "rejected": [],
+        "why": ""
+      }
+    }
+  ],
+  "filtered": [
+    "export",
+    "breadcrumbs",
+    "share-link",
+    "settings",
+    "fast-with-long-sessions",
+    "deep-setting",
+    "save-on-the-phone"
+  ],
+  "workspace": {
+    "layout": "force",
+    "layers": {
+      "flow": true,
+      "decision": false,
+      "screen": false,
+      "needs": true,
+      "related": true
+    },
+    "apos": {},
+    "mpos": {}
+  }
+}

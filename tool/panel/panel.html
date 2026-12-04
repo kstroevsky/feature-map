@@ -5460,7 +5460,34 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   if (h0.indexOf("f-") === 0) route();
   connect();
 
+  // Differential migration baseline. Read from the legacy calculations themselves so any
+  // replacement can be compared on the same fixtures, including saved PM overrides.
+  function exportBaseline() {
+    return {
+      features: feats.map(function (r) {
+        return { id: r.id, name: r.name, area: r.area, phase: effPhase(r), status: r.status,
+          design: r.design, condition: condOf(r), priority: prio(r), ready: readyKeys(r),
+          lists: wsMember(r.id).filter(function (id) { return id !== "smart:new"; }) };
+      }),
+      lists: wsListsRaw().filter(function (l) { return l.id !== "smart:new"; })
+        .map(function (l) { return { id: l.id, kind: l.kind, ids: l.ids }; }),
+      relations: {
+        flows: flowEdges(),
+        decisions: decisionGroups().map(function (g) { return { id: g.id, kind: g.kind, ids: g.ids }; }),
+        screens: screenGroups().map(function (g) { return { id: g.id, ids: g.ids }; }),
+        links: linkEdges()
+      },
+      flows: FLOWS.map(function (f) { return { id: f.id, featureIds: f.featureIds,
+        steps: f.steps.map(function (s) { return { n: s.n, title: s.title, features: s.features, state: s.state }; }) }; }),
+      variants: Object.keys(VAR).sort().map(function (id) {
+        return { id: id, names: variantsOf(id).map(function (v) { return v.name; }), choice: choiceOf(id) };
+      }),
+      filtered: visible().map(function (r) { return r.id; }),
+      workspace: { layout: WSV.layout, layers: WSV.layers, apos: WSV.apos, mpos: WSV.mpos }
+    };
+  }
+
   // A test hook for local checks: lets a script stand in for the artifact database.
-  window.FeatureMapPanel = { state: st, pm: PM, ws: WS, wsView: WSV, wsGraph: function () { return WS.graph; }, wsFly: function (a) { return wsFlyArea(a); }, connectWith: function (db, user) { window.claude = { use: function (n) { return Promise.resolve(n === "db" ? db : n === "user" ? user : null); } }; return connect(); } };
+  window.FeatureMapPanel = { state: st, pm: PM, ws: WS, wsView: WSV, wsGraph: function () { return WS.graph; }, wsFly: function (a) { return wsFlyArea(a); }, exportBaseline: exportBaseline, connectWith: function (db, user) { window.claude = { use: function (n) { return Promise.resolve(n === "db" ? db : n === "user" ? user : null); } }; return connect(); } };
 })();
 </script>

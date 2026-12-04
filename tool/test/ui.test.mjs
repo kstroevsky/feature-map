@@ -174,6 +174,58 @@ uiTest("on its own, the page loads with the right counts", async () => {
   assert.equal(await text('[data-fkey="rc:undesigned"] b'), "0", "a quality is not counted as not designed");
 });
 
+uiTest("legacy derived state matches committed migration golden files", async () => {
+  await open();
+  async function check(name) {
+    const snapshot = await page.eval("FeatureMapPanel.exportBaseline()");
+    const file = path.join(here, "fixtures", `baseline-${name}.json`);
+    if (process.env.FEATURE_MAP_UPDATE_GOLDENS === "1") {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(snapshot, null, 2) + "\n");
+    }
+    const expected = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.deepEqual(snapshot, expected, `derived state changed for ${name}`);
+  }
+  await check("local");
+  await page.eval(`(() => {
+    const { state, pm } = FeatureMapPanel;
+    pm.feat.export = { phase: "later", priority: "high", cond: "approved", rank: 1,
+      note: "Review this", links: [{ to: "settings", kind: "needs" }] };
+    pm.feat.settings = { rank: 2, priority: "medium" };
+    pm.list.review = { title: "Review", ids: ["settings", "export"] };
+    pm.list["smart:phase"] = { order: ["settings", "export"] };
+    pm.ver++;
+    state.q = "export";
+  })()`);
+  await check("overrides");
+});
+
+uiTest("old browser storage keys restore filters and workspace positions", async () => {
+  await open();
+  const key = "fmap-ui-acme-v2";
+  try {
+    await page.eval(`(() => {
+      const key = ${JSON.stringify(key)};
+      localStorage.setItem(key, JSON.stringify({ group: "phase", sort: "name",
+        f: { area: ["Share"], prio: [] }, collapsed: { Nav: true } }));
+      localStorage.setItem(key + "-ws", JSON.stringify({ layout: "hierarchy", rail: false,
+        apos: { Share: [150, 200] }, mpos: { export: [125, 180] }, screenLines: true }));
+    })()`);
+    await open();
+    const restored = await page.eval(`(() => {
+      const { state, wsView } = FeatureMapPanel;
+      return { group: state.group, sort: state.sort, areas: state.f.area,
+        collapsed: state.collapsed.Nav, layout: wsView.layout, rail: wsView.rail,
+        apos: wsView.apos.Share, mpos: wsView.mpos.export, screenLines: wsView.screenLines };
+    })()`);
+    assert.deepEqual(restored, { group: "phase", sort: "name", areas: ["Share"], collapsed: true,
+      layout: "hierarchy", rail: false, apos: [150, 200], mpos: [125, 180], screenLines: true });
+  } finally {
+    await page.eval(`(() => { localStorage.removeItem(${JSON.stringify(key)});
+      localStorage.removeItem(${JSON.stringify(key + "-ws")}); })()`);
+  }
+});
+
 uiTest("each status says where it comes from", async () => {
   await open();
   assert.match(await page.eval(`document.querySelector('tr.fr[data-id="export"] .st').title`), /from a walkthrough on B1 · Export/);

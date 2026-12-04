@@ -1,0 +1,63 @@
+# Feature Map compatibility contracts — baseline 0.11.0
+
+This document freezes the interfaces in [modernization/plan.md](modernization/plan.md), §§2.3–2.4, before replacing the UI. A contract is verified only to the extent described below. Host-dependent behavior requires a scratch Claude Artifact. Existing published maps and the `bind.mjs` tool must continue to consume additive PM data.
+
+## C1 — Generated HTML template
+
+`tool/panel/panel.html` is the project-specific build template. `tool/lib/build.mjs` consumes `<!-- @project -->`, `<!-- @i18n -->`, `<!-- @feature-bind-data -->`, `<!-- @inline PATH -->`, and `<!-- @project-reference -->`. It replaces `__PROJECT_NAME__`, `__PROJECT_LOGO__`, and `__BOARDS_INTRO__`, stamps the build ID, and inlines `viewer.js`, `viewer.css`, and the language engine. Keep `window.PROJECT`, `FEATURE_ROWS`, `PM_DATA`, `FEATURE_BIND`, and `FEATURE_MAP_I18N` (when translated). Projects use `config.page`, often `../tools/feature-bind/panel/panel.html`.
+
+Embedded JSON escapes literal `<` as `\\u003c`. Legacy `project.js` and `pm-data.js` remain executable JavaScript and are trusted project code. `boardsIntro` and `reference.html` are also trusted project HTML. Regression tests exercise the JSON escaping and real build paths. A future generated template must be byte-reproducible from committed sources.
+
+## C2 — Shared PM database
+
+The legacy panel reads `pmFeatures`, `pmSuggestions`, `pmDecisions`, `pmFlows`, `pmIdeas`, `pmHeal`, `pmVariants`, and `pmLists` through `db.collection(name).onSnapshot` and writes each document with `doc(id).set`. The agent reads those eight collections through `PM_CALLS`. `pmLog` is the separate best-effort audit trail, with documents containing `kind`, `id`, `patch`, `prev`, `by`, and `at`. `data/users/<uid>/seen` is per-viewer activity state. `tool/schemas/pm-documents.schema.json` describes the observed field shapes and permits additive properties.
+
+`pmFeatures` holds `priority`, `phase`, `note`, `cond`, `rank`, `links`, `confirmed`, `confirmedBy`, and `confirmedAt`. `pmLists` holds a manual list's `{title, ids, deleted}` or a smart list's `order` under `smart:<key>`. Other PM collections hold decisions about suggestions, flows, variants and related entities. The panel stamps document writes with `by` and `at` (which can be `null` for anonymous callers), without enforcing a revision or a transaction.
+
+**Additive only.** Preserve collection names, document IDs, field meanings, old values, and old-reader behavior. New collections must also be registered with `PM_CALLS` to reach `snapshot.json`. The `fold` command reads PM documents from snapshots. Existing `bind.test.mjs` tests verify fold semantics, including choices and ordering. The hosted database's `update` semantics, snapshot consistency, and effective quotas remain **unverified**.
+
+## C3 — Self-contained tool copy
+
+`setup.mjs` ships `TOOL_FILES` and `TOOL_DIRS` (`lib`, `panel`, `runtime`, `schemas`) into a consumer project's `tools/feature-bind`. No frontend package manager is required in that project. `bind.mjs VERSION` and `.claude-plugin/plugin.json` agree. Upgrades now keep a hash manifest, refuse locally changed managed files (or files added inside managed directories), and accept explicit `--force` to replace them. Legacy installs without a manifest can be adopted if byte-identical; other legacy copies require explicit force. Unmanaged top-level files survive. Tests exercise refused and forced upgrades.
+
+## C4 — Existing routes
+
+Keep `#workspace`, `#graph`, `#overview`, `#table`, `#features`, `#roadmap`, `#flows`, `#decisions`, `#boards`, `#reference`, aliases `#product` and `#about`, and deep links `#f-<id>`, `#flow-<id>`, and `#design-<id>`. The panel's `route`, `MODEH`, and viewer own the behavior. Existing UI tests exercise navigation and deep links.
+
+## C5 — Local browser storage
+
+The main key is `project.storeKey` or `fmap-ui-<slug>-v2`, with a `-ws` companion and a `-seen` visit marker. Main fields include `f`, `sugg`, `group`, `sort`, `dir`, `collapsed`, `sugFilter`, `rphase`, `fold`, `ovColor`, `ovNames`, `mode`, `layers`, `flowsOff`, and `qOpen`. Workspace fields include `layout`, `layers`, `rail`, `apos`, `mpos`, `lines`, `areaLinks`, `key`, `flow`, and `screenLines`. New formats must upgrade existing keys before writing.
+
+## C6 — Browser test API
+
+Keep `window.FeatureMapPanel.state`, `.pm`, `.ws`, `.wsView`, `.wsGraph()`, `.wsFly(area)`, and `.connectWith(db,user)` and the existing `[data-fkey]` selectors. Browser tests currently read `state.gsel`, `state.layers`, `pm.canWrite`, `pm.feat`, `pm.list`, `pm.loaded`, `ws.boxes`, `ws.busy`, `ws.level`, and `ws.pos`. Preserve `FeatureBind` behavior and selectors used elsewhere in the tests. The extra `.exportBaseline()` gives an independently captured projection from the legacy calculations. Golden files are in `tool/test/fixtures/` for the local and PM-overridden cases.
+
+## C7 — Project localization
+
+`panel/i18n/<language>.json` contains `exact`, `phrases`, and `patterns`. The build inlines the selected dictionary and `i18n/translate.js` exposes `FeatureMapI18n.tr`. English remains the fallback. The page suite exercises Russian and plural forms.
+
+## C8 — Keyboard and selection
+
+`docs/workspace.md` §6 specifies workspace navigation and keyboard behavior. Preserve `1`–`6` view switches, `/`, `?`, `j`/`k`, `Enter`/`o`, `s`, `t`, `Alt+↑`/`↓`, `[`/`]`, workspace layers `1`–`5`, and Escape. Shift, Command, and Control modify multiselection. Page interaction tests remain release gates.
+
+## C9 — Design preview API
+
+The page calls `FeatureBind.init`, `open`, `sequence`, `register`, `preview`, and `isOpen` from `tool/viewer.js`. Preserve binding, element targeting, walkthroughs, before/after, variants, and supported board kinds. The existing viewer is tested by the page suite.
+
+## C10 — Agent-side Artifact operations
+
+The plugin and publishing agents retrieve design sources, list/read database collections, publish files, and verify build IDs and file hashes (`build.json`). Preserve two publisher attempts and human escalation. Behavior with built-in `Artifact` / `ArtifactData` and `claude-artifacts` MCP is **pending scratch-host tests**. Page-side `window.claude.use()` and agent-side APIs are separate boundaries.
+
+## C11 — Project data layouts and schemas
+
+Preserve `config.json`, `product/project.json`, `product/features.json`, `bindings/`, `plan/`, screenshots, boards, and their existing schemas under `tool/schemas/`. Existing `bind.mjs migrate`, `doctor`, `check`, and `fold` validate or transform the established layouts. A schema change requires an explicit migration and round-trip tests.
+
+## C12 — Graph runtime
+
+The workspace lazy-loads exactly `@antv/g6@5.1.1` with `G6_SRI`. Tests can load a local cached copy only after verifying the same SHA-384 SRI. Keep the existing layout and interaction workarounds. The dependency is deliberately pinned pending provenance/security review of later versions.
+
+## Baseline acceptance and unresolved checks
+
+Tool tests, Claude plugin tests, browser tests, and determinism checks provide local evidence. `tool/test/fixtures/baseline-*.json` is generated once from 0.11.0 behavior and then compared byte-for-byte as structured data. It covers feature status, priorities, readiness blockers, smart/manual list membership and order, relationships, flows, variants, filtering, and persisted positions (when present). Graph physics, accessibility, and routes are additionally exercised through browser tests.
+
+Host capabilities, security boundaries of cross-origin previews, roles and permissions, actual memory/storage limits, and live publishing remain unresolved until the matrix in [ADR 0001](adr/0001-artifact-runtime.md) can be tested using **scratch resources**. Never use Psyght's live Artifact or modify its production data for those tests.
