@@ -17,7 +17,7 @@ import { RENDERS, dataProblems, renderCheck, validate } from "./lib/checks.mjs";
 import { RUNTIME_PATHS, build, deps, designPrints, newsLine, readSync, recordNews, status, summaryOf, withKeys, writeViews } from "./lib/build.mjs";
 
 /** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
-export const VERSION = "0.10.0";
+export const VERSION = "0.11.0";
 
 export {
   AUTO_FIX, LAYOUT, RENDERS, RUNTIME_PATHS, applyHeal, applyHtmlRules, applyJsRules, applyRenames,

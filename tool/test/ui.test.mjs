@@ -570,14 +570,37 @@ wsTest("Features opens on the workspace; zoomed out it shows areas, a click on a
   await zoomOut();
   assert.equal(await vis("a:Share"), "visible", "the area's glyph shows");
   assert.equal(await vis("f:export"), "hidden", "features wait until zoomed in");
+  assert.equal(await page.eval("document.querySelectorAll('#wsTerr > .ws-territory').length"), 0, "area backgrounds are hidden in the overview");
   const mix = await page.eval("FeatureMapPanel.wsGraph().getNodeData('a:Share').data.mix");
   assert.equal(Object.values(mix).reduce((x, y) => x + y, 0), 2, "Share holds Export and Share link");
+  assert.deepEqual(await page.eval("[...document.querySelectorAll('.ws-area-mix[data-area=Share] .ws-feature-mark')].map(n => n.classList[1]).sort()"), ["k-dec", "k-ok"], "the overview shows one status mark per feature");
+  const dot = await page.eval("(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('.ws-feature-mark[data-feature-id=export]').getBoundingClientRect())");
+  await page.mouse("move", dot[0], dot[1]);
+  assert.equal(await until(() => page.eval("document.querySelector('.ov-tip:not([hidden]) b')?.textContent")), "Export", "overview dot identifies its feature");
+  await page.click(dot[0], dot[1]);
+  assert.equal(await until(() => text(".ws-peek .g-pk-t")), "Export", "overview dot opens the feature card");
+  assert.equal(await wsState("level"), "macro", "inspecting a dot keeps the overview scale");
+  await press("Escape");
+  const [progress, circumference] = await page.eval("document.querySelector('.ws-area-mix[data-area=Share] .k-arc').getAttribute('stroke-dasharray').split(' ').map(Number)");
+  assert.equal(progress / circumference, 0.5, "one of the two features is ready");
   // A click anywhere on the territory is a click on the area.
   const box = await page.eval("(b => { const g = FeatureMapPanel.wsGraph(); const c = g.getClientByCanvas([b.x1 + 14, b.y2 - 14]); return [c[0], c[1]]; })(FeatureMapPanel.ws.boxes.find(b => b.a === 'Share'))");
   await page.click(box[0], box[1]);
   assert.equal(await until(() => page.eval("FeatureMapPanel.ws.level === 'micro' && FeatureMapPanel.ws.level")), "micro");
   assert.equal(await until(() => vis("f:export").then((v) => v === "visible" && v)), "visible");
   assert.equal(await vis("a:Share"), "hidden", "zoomed in, the area is the background");
+  assert.equal(await page.eval("document.querySelectorAll('.ws-area-mix').length"), 0, "overview marks give way to feature nodes");
+  assert.ok(await page.eval("document.querySelector('#wsTerr > path.ws-territory')?.getAttribute('d').includes(' C ')"), "area backgrounds use curved contours around feature nodes");
+  const core = await page.eval("FeatureMapPanel.ws.boxes.find(b => b.a === 'Core').features.map(f => FeatureMapPanel.ws.pos[f.id])");
+  assert.equal(core.length, 4);
+  assert.equal(new Set(core.map(([, y]) => y)).size, 4, "the four-feature ring avoids grid rows");
+  assert.ok(core[0].every((v, axis) => Math.abs(v + core[2][axis] - core[1][axis] - core[3][axis]) < 1), "opposite pairs share a center");
+  const label = await page.eval("(g => { const s = g.getOptions().node.style(g.getNodeData('f:export')); return [s.labelWordWrap, s.labelMaxWidth, s.labelMaxLines]; })(FeatureMapPanel.wsGraph())");
+  assert.deepEqual(label, [true, 84, 3], "feature labels use a narrow, three-line wrap");
+  await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.70, false)");
+  assert.ok(await until(() => wsState("level").then((level) => level === "macro")), "70% stays on the Areas scale");
+  await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.76, false)");
+  assert.ok(await until(() => wsState("level").then((level) => level === "micro")), "76% switches to Features");
 });
 
 wsTest("a plain click reads a feature and never selects; Shift, ⌘ or Ctrl with a click selects", async () => {
@@ -599,12 +622,13 @@ wsTest("a plain click reads a feature and never selects; Shift, ⌘ or Ctrl with
 wsTest("focus: pointing fades what is unrelated, opening all but hides it; related features and the areas stay", async () => {
   await wsOpen("workspace", true);
   await connectDb();
-  await clickNode("f:settings", ["shift"]); await clickNode("f:deep-setting", ["shift"]);
-  await press("x");
-  await until(() => page.eval("!!document.querySelector('.g-menu button')"));
-  await page.eval("document.querySelector('.g-menu button').click()");
-  await until(() => page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'needs')"));
-  await press("Escape");
+  await page.eval(PUSH("pmFeatures", {
+    settings: { links: [{ kind: "needs", to: "deep-setting" }] },
+    "deep-setting": { links: [{ kind: "needs", to: "breadcrumbs" }] },
+  }));
+  const primary = "e:needs:settings>deep-setting", preview = "e:needs:deep-setting>breadcrumbs";
+  assert.ok(await until(() => page.eval("!FeatureMapPanel.ws.busy && FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.layer === 'needs').length === 2")));
+  await page.eval("FeatureMapPanel.wsGraph().focusElement('f:settings', false)");
   const p = await at("f:settings");
   await page.mouse("move", p[0], p[1]);
   assert.ok(await until(() => states("f:export").then((x) => x.includes("dim"))), "pointing: unrelated fade");
@@ -613,7 +637,20 @@ wsTest("focus: pointing fades what is unrelated, opening all but hides it; relat
   const corner = await page.eval("(b => [b.left + 4, b.top + 4])(document.getElementById('wsStage').getBoundingClientRect())");
   await page.mouse("move", corner[0], corner[1]);   // the pointer leaves for empty space: the opened feature keeps the focus
   assert.ok(await until(() => states("f:export").then((x) => x.includes("ghost"))), "opened: unrelated all but hidden");
-  assert.equal(await page.eval("FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.layer === 'needs').every(e => FeatureMapPanel.wsGraph().getElementState(e.id).includes('shown'))"), true, "its line shows, labelled");
+  await page.eval("FeatureMapPanel.wsGraph().focusElement('f:export', false)");
+  const unrelated = await at("f:export");
+  await page.mouse("move", unrelated[0], unrelated[1]);
+  assert.equal(await page.eval("!!document.querySelector('.ov-tip:not([hidden])')"), false, "an unrelated node does not show a tooltip");
+  await page.eval("FeatureMapPanel.wsGraph().focusElement('f:deep-setting', false)");
+  const related = await at("f:deep-setting");
+  await page.mouse("move", related[0], related[1]);
+  assert.equal(await until(() => page.eval("document.querySelector('.ov-tip:not([hidden]) b')?.textContent")), "Deep setting", "a related node still shows its tooltip");
+  assert.ok(await until(() => states(preview).then((s) => s.includes("preview"))), "hovering a neighbor previews its own connections");
+  assert.equal(await wsState("peek"), "settings", "hovering does not replace the open feature");
+  assert.ok((await states(primary)).includes("shown"), "the original connection remains visible");
+  await page.mouse("move", corner[0], corner[1]);
+  assert.ok(await until(() => states(preview).then((s) => !s.includes("preview"))), "the preview clears on pointer leave");
+  assert.ok((await states(primary)).includes("shown"), "the selected feature keeps its connections");
   assert.equal(await page.eval("FeatureMapPanel.wsGraph().getNodeData().some(n => n.id.startsWith('t:') && FeatureMapPanel.wsGraph().getElementState(n.id).length)"), false, "areas are left as they are");
 });
 
@@ -660,6 +697,25 @@ wsTest("lists: a new list from the selection, then an exact order: move to a pos
   assert.deepEqual(await until(() => order().then((o) => o[1] === first[2] && o)), [first[0], first[2], first[1]]);
   await press("z", { mods: ["meta"] });
   assert.deepEqual(await until(() => order().then((o) => o[0] === first[2] && o)), [first[2], first[0], first[1]], "undo restores the order before");
+  await settled();
+  await page.eval(`(() => { const g = FeatureMapPanel.wsGraph(), draw = g.draw; window.__listRedraws = 0;
+    g.draw = function (...args) { window.__listRedraws++; return draw.apply(this, args); }; })()`);
+  await page.eval("document.querySelector('[data-fkey=\"wt:lists\"]').click()");
+  await page.eval("(q => { q.value = 'Ship'; q.dispatchEvent(new Event('input')); })(document.querySelector('[data-fkey=wl-query]'))");
+  assert.equal(await page.eval("document.querySelectorAll('#wsView .g-pop li:not([hidden]) button.pick').length"), 1, "search narrows the chooser");
+  assert.equal(await page.eval("window.__listRedraws"), 0, "opening and searching the list picker does not redraw the graph");
+  await press("Enter");
+  assert.deepEqual((await wsState("sel")).sort(), ["breadcrumbs", "export", "settings"], "choosing a list selects its members");
+  await page.eval("document.querySelector('[data-fkey=\"wb:Phase…\"]').click()");
+  await page.eval("[...document.querySelectorAll('#wsView .g-menu button')].find(x => x.textContent === 'Later').click()");
+  assert.ok(await until(() => page.eval("['export','breadcrumbs','settings'].every(id => FeatureMapPanel.pm.feat[id].phase === 'later')")), "phase applies to the whole selection");
+  await page.eval("document.querySelector('[data-fkey=\"wt:lists\"]').click()");
+  await page.eval("document.querySelector('#wsView .g-pop button[title=\"Delete the list\"]').click()");
+  assert.equal(await page.eval("Object.values(FeatureMapPanel.pm.list).some(l => l.deleted)"), false, "deletion takes confirmation");
+  await page.eval("document.querySelector('#wsView .g-pop button[data-confirm]').click()");
+  assert.ok(await until(() => page.eval("Object.values(FeatureMapPanel.pm.list).some(l => l.title === 'Ship first' && l.deleted)")), "the list is deleted");
+  await page.eval("document.querySelector('[data-fkey=\"wt:undo\"]').click()");
+  assert.ok(await until(() => page.eval("Object.values(FeatureMapPanel.pm.list).some(l => l.title === 'Ship first' && !l.deleted)")), "undo restores the manual list");
 });
 
 wsTest("layers: the same screen outlines its features without lines; lines between areas are off by default and say what they carry", async () => {
@@ -669,6 +725,9 @@ wsTest("layers: the same screen outlines its features without lines; lines betwe
   await clickNode("f:export");
   assert.ok(await until(() => states("f:breadcrumbs").then((x) => x.includes("mate"))), "Breadcrumbs is on Export's board");
   assert.equal((await page.eval("FeatureMapPanel.wsGraph().getEdgeData().length")), 0, "and no line is drawn for it");
+  await page.eval("document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()");
+  assert.ok(await until(() => page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'screen' && e.data.why[0].board)")), "dotted screen lines are optional and name their board");
+  await page.eval("document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()");
   await press("Escape"); await press("3");
   await new Promise((r) => setTimeout(r, 600));   // past the double-click window: the next click on Export is a new one
   // A link across areas, then the summary line between them, zoomed out.
@@ -683,6 +742,47 @@ wsTest("layers: the same screen outlines its features without lines; lines betwe
   assert.equal(ae, "1 need");
   await zoomOut();
   assert.ok(await until(() => page.eval("FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.id.startsWith('ae:')).every(e => FeatureMapPanel.wsGraph().getElementState(e.id).includes('lod'))")), "shown when zoomed out");
+  const points = await page.eval(`(() => {
+    const g = FeatureMapPanel.wsGraph(), edge = g.getEdgeData().find(e => e.data.kind === 'area' && e.data.layer === 'needs');
+    const shape = g.context.element.getElement(edge.id).getShape('key');
+    const at = (t) => { const p = shape.getPoint(t); return g.getClientByCanvas([p.x, p.y]); };
+    return [0.35, 0.5, 0.65].map(t => {
+      const [x,y] = at(t), [a,b] = at(t - 0.02), [c,d] = at(t + 0.02), length = Math.hypot(c-a,d-b);
+      return [x + 4*(d-b)/length, y - 4*(c-a)/length];
+    });
+  })()`);
+  let tooltip = "";
+  for (const [x, y] of points) {
+    await page.mouse("move", x, y);
+    tooltip = await text(".ov-tip:not([hidden])");
+    if (tooltip.includes("1 need")) break;
+  }
+  assert.match(tooltip, /1 need/, "the relationship can be inspected four pixels from the line");
+});
+
+wsTest("named flows isolate shared links and number steps without changing the other layers", async () => {
+  const cfg = LOAD(), file = path.join(cfg.__dir, cfg.plan, "flows.json"), before = fs.readFileSync(file, "utf8");
+  const flow = (id, ids) => ({ id, title: id, goal: "Try the route", persona: "Reader", steps: ids.map(id => ({ title: id, screen: "B1", features: [id] })) });
+  fs.writeFileSync(file, JSON.stringify([flow("first", ["export", "breadcrumbs", "settings"]), flow("second", ["export", "breadcrumbs", "share-link"])]));
+  try {
+    B.build(cfg);
+    await wsOpen("workspace", true);
+    await page.eval("(s => { s.value = 'first'; s.dispatchEvent(new Event('change')); })(document.querySelector('[data-fkey=wflow]'))");
+    assert.ok(await until(() => page.eval("(g => g.getNodeData('f:settings').data.flowSteps[0] === 3 && !g.getNodeData('f:share-link').data.lit)(FeatureMapPanel.wsGraph())")));
+    const sources = await page.eval("FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.layer === 'flow' && e.data.kind === 'rel').map(e => e.data.why.map(w => w.flow))");
+    assert.deepEqual(sources, [["first"], ["first"]]);
+    await zoomOut();
+    assert.ok(await page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.kind === 'area' && e.data.layer === 'flow')"), "a chosen flow connects its areas by default");
+    await connectDb();
+    await page.eval(PUSH("pmFeatures", { export: { links: [{ kind: "needs", to: "breadcrumbs" }] } }));
+    await press("7");
+    const areaLayers = await until(() => page.eval("((layers) => layers.includes('needs') && layers)(FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.kind === 'area' && [e.source, e.target].includes('a:Share') && [e.source, e.target].includes('a:Nav')).map(e => e.data.layer).sort())"));
+    assert.deepEqual(areaLayers, ["flow", "needs"], "two relationship layers get separate lines between the same areas");
+    await press("1");
+    assert.ok(await until(() => page.eval("FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit && !FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'flow')")), "turning off Flow clears the highlight and edges");
+    assert.ok(await page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'needs')"), "the Needs layer stays visible");
+    assert.equal(await page.eval("document.querySelector('[data-fkey=wflow]').value"), "first", "the chooser remembers the flow");
+  } finally { fs.writeFileSync(file, before); B.build(cfg); }
 });
 
 wsTest("the key, under the lists, explains every mark for the level on screen; a status in it filters; folded, it stays folded", async () => {
