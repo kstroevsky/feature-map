@@ -400,7 +400,8 @@ async function sync($: any, reason: string): Promise<string> {
         const r = await artifacts($).listFiles(cv.url!)
         if (r.deny || r.isError) throw new Error(`could not list ${cv.title || cv.id}: ${r.deny || r.text || 'no answer'}`)
         const l = listingFrom(r, (cv.artifact && cv.artifact.root) || '', RUNTIME_PATHS)
-        const said = r && r.result && r.result.file_list && r.result.file_list.url
+        const fileList = r.result?.file_list
+        const said = fileList && typeof fileList === 'object' && 'url' in fileList ? fileList.url : undefined
         if (said) aliases.set(String(said), cv.id)
         live[cv.id] = { version: l.version, files: l.files }
         via = l.via
