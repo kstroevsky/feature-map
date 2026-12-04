@@ -24,6 +24,7 @@ jobs:
       - run: pnpm build
       - run: pnpm check:template
       - run: pnpm check:budget
+      - run: pnpm check:reproducibility
       - run: git diff --exit-code -- tool/panel/panel.html
 
   tool-and-page:

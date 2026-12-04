@@ -4,11 +4,55 @@ import os from "node:os";
 import path from "node:path";
 import { createServer } from "vite";
 import { resolveConfig } from "./dev.mjs";
-import { developmentFixture } from "../packages/fixtures/development.mjs";
+import { developmentFixture, developmentScenarios } from "../packages/fixtures/development.mjs";
 import { previewFile } from "../apps/panel/dev/legacy-preview.mjs";
 import { build } from "../tool/lib/build.mjs";
 
 describe("development preview", () => {
+  it("provides distinct, valid fixture scales and stable localized feature IDs", () => {
+    const sizes = { sample: 3, empty: 0, early: 8, mature: 32, large: 240, localized: 3 };
+    expect(developmentScenarios).toEqual(Object.keys(sizes));
+    expect(() => developmentFixture("missing")).toThrow("Unknown development fixture");
+    for (const [scenario, size] of Object.entries(sizes)) {
+      const fixture = developmentFixture(scenario);
+      try {
+        const directory = path.dirname(fixture.configFile);
+        const config = JSON.parse(fs.readFileSync(fixture.configFile, "utf8"));
+        const features = JSON.parse(fs.readFileSync(path.join(directory, config.features.file), "utf8"));
+        expect(features).toHaveLength(size);
+        expect(new Set(features.map((feature) => feature.id || feature.name)).size).toBe(size);
+        expect(config.canvases).toHaveLength(scenario === "empty" ? 0 : 1);
+        if (scenario === "localized") {
+          const project = JSON.parse(fs.readFileSync(path.join(directory, config.project), "utf8"));
+          expect(project.phases.slice(0, 2).map((phase) => phase.t)).toEqual(["Готово", "Позже"]);
+          expect(features.every((feature) => feature.id)).toBe(true);
+        }
+      } finally { fixture.dispose(); }
+    }
+  });
+
+  it("changes the build fingerprint when a source feature changes", () => {
+    const fixture = developmentFixture();
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-change-test-"));
+    try {
+      const config = JSON.parse(fs.readFileSync(fixture.configFile, "utf8"));
+      config.__dir = path.dirname(fixture.configFile);
+      config.__file = fixture.configFile;
+      config.page = path.resolve("tool/panel/panel.html");
+      const first = build(config, { out: path.join(out, "first"), dry: true });
+      const featureFile = path.join(config.__dir, config.features.file);
+      const features = JSON.parse(fs.readFileSync(featureFile, "utf8"));
+      features[0].name = "Changed during development";
+      fs.writeFileSync(featureFile, JSON.stringify(features));
+      const second = build(config, { out: path.join(out, "second"), dry: true });
+      expect(second.buildId).not.toBe(first.buildId);
+      expect(fs.readFileSync(second.page)).not.toEqual(fs.readFileSync(first.page));
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true });
+      fixture.dispose();
+    }
+  });
+
   it("resolves project roots, feature-map folders and explicit configuration files", () => {
     const fixture = developmentFixture();
     try {

@@ -24,8 +24,13 @@ export function resolveConfig(input) {
 
 async function main() {
   const index = process.argv.indexOf("--project");
+  const fixtureIndex = process.argv.indexOf("--fixture");
   if (index >= 0 && !process.argv[index + 1]) throw new Error("--project requires a project root or config file");
-  const fixture = index < 0 ? developmentFixture() : null;
+  if (fixtureIndex >= 0 && (!process.argv[fixtureIndex + 1] || process.argv[fixtureIndex + 1].startsWith("--"))) {
+    throw new Error("--fixture requires a scenario name");
+  }
+  if (index >= 0 && fixtureIndex >= 0) throw new Error("--project and --fixture cannot be used together");
+  const fixture = index < 0 ? developmentFixture(fixtureIndex < 0 ? "sample" : process.argv[fixtureIndex + 1]) : null;
   // Vite restarts the server when its config changes. Keep the fixture alive
   // across those restarts and clean it up when this CLI process exits.
   if (fixture) process.once("exit", fixture.dispose);
