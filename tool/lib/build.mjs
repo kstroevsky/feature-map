@@ -40,6 +40,7 @@ export function status(cfg, live) {
   return deps(cfg).map(({ canvas: c, root, files }) => {
     const L = live && live[c.id];
     const before = (prev.canvases || []).find((x) => x.id === c.id) || null;
+    /** @type {{id: string, title: string, url: string, version: string | null, lastVersion: string | null, files: Record<string, string | null>, pull: string[], gone: string[], newBoards: string[], changedSinceLast?: string[], runtime?: {path: string, sha: string} | null, runtimeChanged?: boolean}} */
     const res = { id: c.id, title: c.title, url: c.url, version: L ? L.version : before ? before.version : null, lastVersion: before ? before.version : null, files: {}, pull: [], gone: [], newBoards: [] };
     for (const f of files) {
       res.files[f.rel] = f.sha;
@@ -53,7 +54,7 @@ export function status(cfg, live) {
     // The design's own runtime (the canvas ships it beside the boards): its hash is recorded; a change is said, never followed.
     const rt = L ? Object.entries(L.files).find(([p]) => RUNTIME_PATHS.includes(p)) : null;
     res.runtime = rt ? { path: rt[0], sha: String(rt[1]).toLowerCase() } : (before && before.runtime) || null;
-    res.runtimeChanged = !!(rt && before && before.runtime && !res.runtime.sha.startsWith(before.runtime.sha) && !before.runtime.sha.startsWith(res.runtime.sha));
+    res.runtimeChanged = !!(rt && before && before.runtime && res.runtime && !res.runtime.sha.startsWith(before.runtime.sha) && !before.runtime.sha.startsWith(res.runtime.sha));
     return res;
   });
 }
@@ -233,6 +234,8 @@ export function withKeys(src) {
 /**
  * Builds the map into the out folder. With `dry` (and an `out` of its own) it is a build for checking: the project's
  * dist, change log, offered fixes and FEATURES.md / DESIGNS.md are left as they are.
+ * @param {any} cfg
+ * @param {{out?: string | null, dry?: boolean}} [options]
  */
 export function build(cfg, { out: outDir = null, dry = false } = {}) {
   const res = check(cfg);
@@ -244,12 +247,14 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   const screens = [], seenCode = new Set();
   const healFile = rel(cfg, cfg.heal || "heal.json");
   if (dry) { /* a check leaves the offered fixes as they are */ } else if (heal.length) { fs.mkdirSync(path.dirname(healFile), { recursive: true }); fs.writeFileSync(healFile, JSON.stringify(heal, null, 1) + "\n"); } else if (fs.existsSync(healFile)) fs.unlinkSync(healFile);
+  /** @type {string | null} */
   let runtimeName = null;
   for (const c of res.canvases) {
     const ctx = { rules: loadRules(cfg) };
     const hdir = path.join(historyDir(cfg), c.id);
     const meta = fs.existsSync(path.join(hdir, ".meta.json")) ? JSON.parse(fs.readFileSync(path.join(hdir, ".meta.json"), "utf8")) : {};
     const payload = { id: c.id, boards: c.boards.filter((b) => !b.missing).map((b) => {
+      /** @type {{file: string, html: string | undefined, prev?: string, prevAt?: string}} */
       const entry = { file: b.file, html: collectBoard(c, b, { build: true, ctx }).html };
       const relFile = path.relative(c.dir, b.path).split(path.sep).join("/");
       const hf = path.join(hdir, relFile);

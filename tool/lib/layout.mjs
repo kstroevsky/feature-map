@@ -188,7 +188,7 @@ export function doctor(cfg) {
   if (cfg.plan) need("plan", "the plan folder"); else need("pmData", "the plan file");
   for (const c of cfg.canvases || []) if (!fs.existsSync(rel(cfg, c.dir))) out.push(`the copy of design "${c.id}" is missing: ${c.dir}`);
   let ids = new Set();
-  try { ids = new Set(loadFeatures(cfg).map((f) => f.id)); } catch (e) { out.push(e.message); }
+  try { ids = new Set(loadFeatures(cfg).map((f) => f.id)); } catch (e) { out.push(e instanceof Error ? e.message : String(e)); }
   const plan = loadPlan(cfg), screens = new Set(Object.keys(plan.screens || {}));
   const refs = (kind, list) => (list || []).forEach((x) => (x.features || []).forEach((id) => { if (!ids.has(id)) out.push(`${kind} "${x.id || x.title}" names an unknown feature: ${id}`); }));
   refs("suggestion", (plan.suggestions || []).filter((x) => x.kind !== "add")); refs("open question", plan.decisions); refs("conflict", plan.conflicts);
@@ -226,7 +226,11 @@ export function boardFor(cfg, file, canvasId) {
   return hits[0];
 }
 
-/** Every button, link, field and heading on each board, with a ready rule and what it is bound to now. */
+/**
+ * Every button, link, field and heading on each board, with a ready rule and what it is bound to now.
+ * @param {any} cfg
+ * @param {{ board?: string }} [options]
+ */
 export function inventory(cfg, { board: only } = {}) {
   const rules = loadRules(cfg) || [];
   const out = [];
@@ -282,7 +286,12 @@ export function bindRule(cfg, file, opts, tokens) {
   return { rule: same || all.rules[all.rules.length - 1], merged: !!same, unknown, label: labelOf(src, el) };
 }
 
-/** Removes a feature from the rules (of one board, or all), dropping rules left with nothing. */
+/**
+ * Removes a feature from the rules (of one board, or all), dropping rules left with nothing.
+ * @param {any} cfg
+ * @param {string} featureId
+ * @param {{ board?: string, variant?: string }} [options]
+ */
 export function unbindRule(cfg, featureId, { board, variant } = {}) {
   const drop = (t) => t.id === featureId && (!variant || t.variant === variant);
   const file_ = path.resolve(rel(cfg, cfg.rules || "bindings.json"));

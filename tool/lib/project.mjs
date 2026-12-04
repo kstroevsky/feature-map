@@ -89,7 +89,9 @@ export function loadCanvas(cfg, c) {
 export function scan(cfg) {
   const canvases = (cfg.canvases || []).map((c) => loadCanvas(cfg, c));
   const bindings = {};
-  const ctx = { rules: loadRules(cfg), report: [] };
+  /** @type {Array<{canvas: string, file: string, status: string, found: number, orphan?: boolean, feature: string, label?: string}>} */
+  const report = [];
+  const ctx = { rules: loadRules(cfg), report };
   for (const c of canvases) {
     for (const b of c.boards) {
       if (b.missing) continue;

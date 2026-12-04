@@ -45,7 +45,9 @@ export function importChecklist(cfg, file, { write = false, today = new Date().t
   const rows = fs.existsSync(featFile) ? JSON.parse(fs.readFileSync(featFile, "utf8")) : [];
   const idOf = (r) => slug(r.id || "") || slug(r.name || "");
   const byId = new Map(rows.map((r) => [idOf(r), r]));
-  const src = path.basename(file), seen = new Set(), changes = { added: [], updated: [], retired: [], back: [] };
+  /** @type {{ added: string[], updated: string[], retired: string[], back: string[] }} */
+  const changes = { added: [], updated: [], retired: [], back: [] };
+  const src = path.basename(file), seen = new Set();
   for (const it of items) {
     const id = slug(it.code);
     if (seen.has(id)) throw new Error(`${src}: the code ${it.code} appears twice`);

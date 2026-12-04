@@ -18,12 +18,16 @@ export function findChrome() {
 export function serve(dir) {
   const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".css": "text/css" };
   const server = http.createServer((req, res) => {
-    const p = path.join(dir, decodeURIComponent(new URL(req.url, "http://x").pathname));
+    const p = path.join(dir, decodeURIComponent(new URL(req.url || "/", "http://x").pathname));
     if (!p.startsWith(dir) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { "content-type": types[path.extname(p)] || "application/octet-stream" });
     fs.createReadStream(p).pipe(res);
   });
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() })));
+  return new Promise((resolve, reject) => server.listen(0, "127.0.0.1", () => {
+    const address = server.address();
+    if (!address || typeof address === "string") { reject(new Error("HTTP server has no TCP address")); return; }
+    resolve({ url: `http://127.0.0.1:${address.port}`, close: () => server.close() });
+  }));
 }
 
 export async function launch(chrome) {
@@ -55,6 +59,7 @@ export async function launch(chrome) {
     errors,
     send,
     async goto(url) {
+      /** @type {Promise<void>} */
       const loaded = new Promise((r) => { const f = (m) => { if (m.method === "Page.loadEventFired") { listeners.delete(f); r(); } }; listeners.add(f); });
       await send("Page.navigate", { url });
       await loaded;
@@ -90,6 +95,7 @@ export async function launch(chrome) {
       const last = points[points.length - 1];
       await this.mouse("up", last[0], last[1], mods);
     },
+    /** @param {string} key @param {{code?: string, mods?: string[], text?: string}} [options] */
     async key(key, { code = "", mods = [], text } = {}) {
       const modifiers = mods.reduce((m, k) => m | ({ alt: 1, ctrl: 2, meta: 4, shift: 8 }[k] || 0), 0);
       const t = text != null ? text : key.length === 1 ? key : "";

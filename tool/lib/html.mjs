@@ -44,7 +44,9 @@ export function parseAttrs(src) {
   return out;
 }
 
+/** @typedef {{tag: string, start: number, openEnd: number, closeStart?: number, end?: number, attrsSrc: string, children: HtmlNode[], parent: HtmlNode | null}} HtmlNode */
 export function parseHtml(src) {
+  /** @type {HtmlNode} */
   const root = { tag: "#root", start: 0, openEnd: 0, closeStart: src.length, end: src.length, children: [], parent: null, attrsSrc: "" };
   const stack = [root];
   const lower = src.toLowerCase();
@@ -56,14 +58,15 @@ export function parseHtml(src) {
       const name = m[1].toLowerCase();
       for (let i = stack.length - 1; i > 0; i--) {
         if (stack[i].tag !== name) continue;
-        while (stack.length > i + 1) { const inner = stack.pop(); inner.closeStart = inner.end = m.index; }
-        const el = stack.pop(); el.closeStart = m.index; el.end = TAG_RE.lastIndex;
+        while (stack.length > i + 1) { const inner = stack.pop(); if (inner) inner.closeStart = inner.end = m.index; }
+        const el = stack.pop(); if (el) { el.closeStart = m.index; el.end = TAG_RE.lastIndex; }
         break;
       }
       continue;
     }
     const name = m[2].toLowerCase();
     const parent = stack[stack.length - 1];
+    /** @type {HtmlNode} */
     const el = { tag: name, start: m.index, openEnd: TAG_RE.lastIndex, attrsSrc: m[3] || "", children: [], parent };
     parent.children.push(el);
     if (m[4] || VOID.has(name)) { el.closeStart = el.end = el.openEnd; continue; }
@@ -71,12 +74,12 @@ export function parseHtml(src) {
       const close = lower.indexOf("</" + name, el.openEnd);
       el.closeStart = close < 0 ? src.length : close;
       el.end = close < 0 ? src.length : src.indexOf(">", close) + 1;
-      TAG_RE.lastIndex = el.end;
+      TAG_RE.lastIndex = el.end ?? src.length;
       continue;
     }
     stack.push(el);
   }
-  while (stack.length > 1) { const el = stack.pop(); el.closeStart = el.end = src.length; }
+  while (stack.length > 1) { const el = stack.pop(); if (el) el.closeStart = el.end = src.length; }
   return root;
 }
 
@@ -188,9 +191,13 @@ export function localAssets(src, dir) {
 /**
  * Everything bound on one board, and (with build) the self-contained HTML the viewer renders:
  * data-fb-key on each binding, and for plain HTML boards the local CSS and JS inlined.
+ * @param {any} canvas
+ * @param {any} board
+ * @param {{ build?: boolean, ctx?: any, src?: string | null }} [options]
  */
 export function collectBoard(canvas, board, { build = false, ctx = null, src: override = null } = {}) {
   const src = override != null ? override : boundSource(canvas, board.path, ctx, board.image ? readBoard(canvas, board) : null);
+  /** @type {Array<{tokens: Array<{id: string, step?: number | null, variant?: string}>, label: string, note: string, do?: string, view?: string, tag: string, sig: string}>} */
   const records = boundElements(src).map((x) => ({ tokens: x.tokens, label: x.label, note: x.note, do: x.do, view: x.view, tag: x.tag, sig: elementPrint(src, x.el) }));
   const scripts = [];
   if (canvas.kind === "html") {

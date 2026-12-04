@@ -14,6 +14,8 @@ import { build } from "./build.mjs";
  * Renders every bound Claude Design board of the built map in a headless Chrome, with the map's runtime or a candidate,
  * and counts the bound elements that appear. A board whose elements do not appear means the boards' format or the runtime
  * changed. Needs Chrome (CHROME_PATH); without it, says so and checks nothing.
+ * @param {any} cfg
+ * @param {{ runtime?: string | null }} [options]
  */
 export async function renderCheck(cfg, { runtime = null } = {}) {
   const { findChrome, launch, serve } = await import("../cdp.mjs");
@@ -73,7 +75,7 @@ export function closest(k, keys) {
 export function validate(schema, v, where, out = []) {
   if (schema.anyOf) { if (!schema.anyOf.some((sub) => !validate(sub, v, where).length)) out.push(`${where}: does not match any allowed shape`); return out; }
   const t = Array.isArray(v) ? "array" : v === null ? "null" : typeof v;
-  const types = schema.type ? [].concat(schema.type) : null;
+  const types = schema.type ? (Array.isArray(schema.type) ? schema.type : [schema.type]) : null;
   if (types && !types.includes(t)) { out.push(`${where}: expected ${types.join(" or ")}, found ${t}`); return out; }
   if (schema.enum && !schema.enum.includes(v)) out.push(`${where}: ${JSON.stringify(v)} is not one of ${schema.enum.join(", ")}`);
   if (t === "string" && schema.minLength && v.length < schema.minLength) out.push(`${where}: empty`);
@@ -112,6 +114,6 @@ export function dataProblems(cfg) {
       if (phases.size && f.phase !== "-" && !phases.has(f.phase)) out.push(`feature "${f.name}": phase "${f.phase}" is not one of the phases in the settings`);
       if (f.status && !statuses.has(f.status)) out.push(`feature "${f.name}": status "${f.status}" is not one of the statuses in the settings`);
     }
-  } catch (e) { out.push(e.message); }
+  } catch (e) { out.push(e instanceof Error ? e.message : String(e)); }
   return out;
 }

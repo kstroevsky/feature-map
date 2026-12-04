@@ -156,6 +156,7 @@ export function readBoard(c, b) {
   const regions = (b.regions || []).map((r) => `<div data-region="${esc(r.id)}" aria-label="${esc(r.label || r.id)}" style="position:absolute;left:${+r.x}px;top:${+r.y}px;width:${+r.w}px;height:${+r.h}px"></div>`).join("\n");
   return `<!doctype html><html><head><title>${esc(b.title)}</title></head><body style="margin:0"><div style="position:relative;width:${b.w}px;height:${b.h}px"><img src="img/${esc(c.id)}/${esc(encodeURIComponent(b.file))}" alt="${esc(b.title)}" style="display:block;width:100%;height:100%">\n${regions}\n</div></body></html>`;
 }
+/** @param {any} canvas @param {string} absPath @param {any} ctx @param {string | null} [raw] */
 export function boundSource(canvas, absPath, ctx, raw = null) {
   const src = raw != null ? raw : fs.readFileSync(absPath, "utf8");
   if (!ctx || !ctx.rules || !ctx.rules.length) return src;

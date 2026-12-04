@@ -232,6 +232,7 @@ async function main() {
   if (cmd === "migrate") {
     const r = migrate(cfg, { write: !!opts.write });
     if (r.already) { console.log("already in the layout"); return; }
+    if (!r.planFiles || !r.config) throw new Error("migration returned no file plan");
     for (const m of r.moves) console.log(`  move  ${path.relative(process.cwd(), m.from)} → ${path.relative(process.cwd(), m.to)}`);
     for (const f of r.planFiles) console.log(`  plan  ${path.relative(process.cwd(), f)}`);
     for (const c of r.converts) console.log(`  as JSON  ${path.relative(process.cwd(), c.from)} → ${path.relative(process.cwd(), c.to)}`);
@@ -260,7 +261,12 @@ async function main() {
     if (opts.json) { console.log(JSON.stringify(inv, null, 1)); return; }
     for (const b of inv) {
       console.log(`${b.title}  (${b.canvas} · ${b.board})`);
-      for (const x of b.items) console.log(`  ${x.bound ? "[" + x.bound.join(" ") + "]" : "[ ]"} ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”  ${x.find.text != null ? "--text " + JSON.stringify(x.find.text) : x.find.attr ? "--attr " + JSON.stringify(x.find.attr) : ""}${x.find.of > 1 ? " --nth " + x.find.nth : ""}`);
+      for (const x of b.items) {
+        const foundText = "text" in x.find ? x.find.text : undefined;
+        const foundAttr = "attr" in x.find ? x.find.attr : undefined;
+        const locator = foundText != null ? "--text " + JSON.stringify(foundText) : foundAttr ? "--attr " + JSON.stringify(foundAttr) : "";
+        console.log(`  ${x.bound ? "[" + x.bound.join(" ") + "]" : "[ ]"} ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”  ${locator}${x.find.of > 1 ? " --nth " + x.find.nth : ""}`);
+      }
     }
     return;
   }
@@ -378,7 +384,10 @@ async function main() {
       if (p.kind === "broken") console.log(`  ✗ binding lost: ${p.id} on ${p.detail}`);
       else if (p.kind === "variant-gone") console.log(`  ◦ variant no longer on the design: ${p.id} on ${p.detail}`);
       else if (p.kind === "shifted") console.log(`  ! binding may point elsewhere: ${p.id} on ${p.detail}`);
-      else if (p.kind === "unknown") console.log(`  ✗ unknown feature "${p.id}" on ${p.where.join(", ")}${p.hint.length ? ` (did you mean ${p.hint.join(", ")}?)` : ""}`);
+      else if (p.kind === "unknown") {
+        const where = p.where || [], hint = p.hint || [];
+        console.log(`  ✗ unknown feature "${p.id}" on ${where.join(", ")}${hint.length ? ` (did you mean ${hint.join(", ")}?)` : ""}`);
+      }
       else console.log(`  ! ${p.id}: ${p.detail}`);
     }
     if (cmd === "build") {

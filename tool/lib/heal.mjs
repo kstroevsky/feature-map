@@ -18,6 +18,8 @@ export function familyOf(c, file) {
  * Variant groups marked in the rules (tokens with ~variant), with the choice recorded in bindings.json, and
  * proposals: features bound in more than one design family without marks. A proposal whose families bind
  * the same labels is probably one element reused on several screens (`reuse`), not a second way of drawing it.
+ * @param {any} cfg
+ * @param {ReturnType<typeof scan> | null} [scanned]
  */
 export function variantGroups(cfg, scanned = null) {
   const { canvases, bindings } = scanned || scan(cfg);
@@ -48,13 +50,18 @@ export function variantGroups(cfg, scanned = null) {
   return { groups, proposals };
 }
 
-/** Marks a feature's bindings on one design (a canvas, or one board) as a named variant. */
+/**
+ * Marks a feature's bindings on one design (a canvas, or one board) as a named variant.
+ * @param {any} cfg
+ * @param {string} featureId
+ * @param {{ canvas?: string | null, board?: string | null, variant?: string, title?: string }} [options]
+ */
 export function markVariant(cfg, featureId, { canvas = null, board = null, variant, title = "" } = {}) {
   if (!variant) throw new Error("name the variant (--as <name>)");
   if (!canvas && !board) throw new Error("say where the variant is drawn: --canvas <id> or --board <file>");
   const name = slug(variant), all = readBindings(cfg);
   // A plain HTML board also owns the bindings in the scripts it loads.
-  const files = new Set(board ? [board] : []);
+  const files = new Set(/** @type {string[]} */ (board ? [board] : []));
   if (board) for (const raw of cfg.canvases || []) {
     if (canvas && raw.id !== canvas) continue;
     const c = loadCanvas(cfg, raw), b = c.boards.find((x) => x.file === board);
@@ -123,6 +130,7 @@ export function ruleKey(r) { return (r.canvas + "~" + r.file + "~" + r.feature).
 /** For each broken element rule, the most similar element of the same kind that no working rule already uses. */
 /** When a fix for a lost binding is applied by the rule alone: same kind of element, near-identical words, no close second. */
 export const AUTO_FIX = { score: 0.95, margin: 0.1 };
+/** @param {any} cfg @param {Array<{id: string, variant: string}> | null} [gone] */
 export function healProposals(cfg, gone = null) {
   const rules = loadRules(cfg) || [], out = [];
   const goneKeys = new Set((gone || check(cfg).variantsGone).map((x) => x.id + "~" + x.variant));

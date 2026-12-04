@@ -19,7 +19,7 @@ export const TOOL_FILES = ["bind.mjs", "viewer.js", "viewer.css", "cdp.mjs", "RE
 function lstatIfPresent(file) {
   try { return fs.lstatSync(file); }
   catch (error) {
-    if (error.code === "ENOENT") return null;
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return null;
     throw error;
   }
 }
@@ -151,7 +151,11 @@ export function vendor(root, { force = false } = {}) {
   return { dir: toolHere, from, to: VERSION, copied: true };
 }
 
-/** Creates a feature map for a project: config, empty lists, settings, the sync marker; copies this tool in if needed. */
+/**
+ * Creates a feature map for a project: config, empty lists, settings, the sync marker; copies this tool in if needed.
+ * @param {string} folder
+ * @param {{ name?: string, map?: string, canvases?: Array<{ id: string, title?: string, kind?: string, url?: string }>, root?: string, phases?: string[], current?: string }} [options]
+ */
 export function init(folder, { name, map = "", canvases = [], root = process.cwd(), phases = [], current = "" } = {}) {
   if (!name) throw new Error("give --name");
   const dir = path.resolve(root, folder);
