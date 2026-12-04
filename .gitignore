@@ -6,3 +6,4 @@ apps/panel/dist-artifact/
 tool/test/.artifacts/
 tool/test/.cache/
 .codegraph
+.playwright-mcp/

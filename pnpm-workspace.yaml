@@ -6,3 +6,6 @@ minimumReleaseAge: 1440
 
 overrides:
   "@antv/g6": 5.1.1
+
+allowBuilds:
+  esbuild: true

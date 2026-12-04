@@ -1,0 +1,91 @@
+/** Pure feature metadata selectors shared by the legacy page and future views. */
+export interface FeatureRow {
+  id: string;
+  kind: string;
+  phase: string;
+  retired?: boolean;
+}
+
+export interface FeatureOverride {
+  phase?: string;
+  priority?: string;
+}
+
+export interface PriorityDefinition {
+  exclude?: boolean;
+}
+
+export function effectivePhase(
+  row: FeatureRow,
+  override: FeatureOverride,
+): string {
+  return row.kind === "feature" ? override.phase || row.phase : row.phase;
+}
+
+export function hasMoved(row: FeatureRow, override: FeatureOverride): boolean {
+  return (
+    row.kind === "feature" && !!override.phase && override.phase !== row.phase
+  );
+}
+
+export function priority(row: FeatureRow, override: FeatureOverride): string {
+  return row.kind === "feature" ? override.priority || "" : "";
+}
+
+export function isExcluded(
+  row: FeatureRow,
+  override: FeatureOverride,
+  priorities: Record<string, PriorityDefinition>,
+): boolean {
+  const definition = priorities[priority(row, override)];
+  return !!(definition && definition.exclude) || !!row.retired;
+}
+
+export interface Variant {
+  name: string;
+}
+
+export interface VariantChoice {
+  chosen: string;
+  rejected: string[];
+}
+
+export function variantState(choice: VariantChoice, name: string): string {
+  if (choice.chosen === name) return "chosen";
+  return choice.rejected.includes(name) ||
+    (choice.chosen && choice.chosen !== name)
+    ? "rejected"
+    : "";
+}
+
+export function openVariants<T extends Variant>(
+  variants: T[],
+  choice: VariantChoice,
+): T[] {
+  return variants.filter(
+    (variant) => variantState(choice, variant.name) !== "rejected",
+  );
+}
+
+export function needsVariant(
+  kind: string,
+  variants: Variant[],
+  choice: VariantChoice,
+): boolean {
+  return (
+    kind === "feature" &&
+    variants.length > 1 &&
+    !choice.chosen &&
+    openVariants(variants, choice).length > 1
+  );
+}
+
+export function playVariant(
+  variants: Variant[],
+  choice: VariantChoice,
+): string {
+  if (!variants.length) return "";
+  return (
+    choice.chosen || (openVariants(variants, choice)[0] || variants[0]!).name
+  );
+}

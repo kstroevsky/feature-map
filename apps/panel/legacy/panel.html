@@ -1205,6 +1205,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 <!-- @inline ../viewer.js -->
 <!-- @project -->
 <!-- @i18n -->
+<!-- @inline ./fm-core.js -->
 <script>
 (function () {
   "use strict";
@@ -1292,7 +1293,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   // Priorities in order (project.js `priorities`); one marked exclude (Won't, by default) leaves a feature out of readiness.
   var PRIO = (PROJECT.priorities || [{ k: "must", t: "Must" }, { k: "should", t: "Should" }, { k: "could", t: "Could" }, { k: "wont", t: "Won't", exclude: true }]).filter(function (p) { return p.k; }).concat([{ k: "", t: "Not set" }]);
   var PRI = {}; PRIO.forEach(function (p) { PRI[p.k] = p; });
-  function excluded(r) { var p = PRI[prio(r)]; return !!(p && p.exclude) || !!r.retired; }
+  function excluded(r) { return window.FMCore.isExcluded(r, pmF(r.id), PRI); }
   // Platforms a feature must work on (project.js platforms), and what the test runs found (log/checks.json).
   var PLATS = PROJECT.platforms || [], CHECKS = (hasFB && FBD.checks && FBD.checks.status) || {};
   var READY_TEXT = PROJECT.readyText || "ready to build";
@@ -1481,10 +1482,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var f = VAR[id] && VAR[id].chosen;
     return f ? { chosen: f.chosen || "", rejected: f.rejected || [], why: f.why || "", file: true } : { chosen: "", rejected: [], why: "" };
   }
-  function vState(id, name) { var c = choiceOf(id); return c.chosen === name ? "chosen" : (c.rejected.indexOf(name) >= 0 || (c.chosen && c.chosen !== name)) ? "rejected" : ""; }
-  function openVariants(id) { return variantsOf(id).filter(function (v) { return vState(id, v.name) !== "rejected"; }); }
-  function needsVariant(r) { return r.kind === "feature" && variantsOf(r.id).length > 1 && !choiceOf(r.id).chosen && openVariants(r.id).length > 1; }
-  function playVariant(id) { var vs = variantsOf(id); if (!vs.length) return ""; var c = choiceOf(id); return c.chosen || (openVariants(id)[0] || vs[0]).name; }
+  function vState(id, name) { return window.FMCore.variantState(choiceOf(id), name); }
+  function openVariants(id) { return window.FMCore.openVariants(variantsOf(id), choiceOf(id)); }
+  function needsVariant(r) { return window.FMCore.needsVariant(r.kind, variantsOf(r.id), choiceOf(r.id)); }
+  function playVariant(id) { return window.FMCore.playVariant(variantsOf(id), choiceOf(id)); }
   function vTitle(id, name) { var v = variantsOf(id).filter(function (x) { return x.name === name; })[0]; return v ? v.title : name; }
   registerFlows();
   (function () { var dh = location.hash.slice(1); if (dh.indexOf("design-flow-") === 0 && FLOWBY[dh.slice(7)]) FB.open(dh.slice(7)); })();
@@ -1492,9 +1493,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     phaseName: function (k) { return k === "-" ? "not phased" : PH[k] ? PH[k].t : k ? "Phase " + k : ""; },
     variantOf: function (id) { var c = choiceOf(id); return { chosen: c.chosen, rejected: c.rejected }; }
   });
-  function effPhase(r) { return r.kind === "feature" ? (pmF(r.id).phase || r.phase) : r.phase; }
-  function moved(r) { return r.kind === "feature" && !!pmF(r.id).phase && pmF(r.id).phase !== r.phase; }
-  function prio(r) { return r.kind === "feature" ? (pmF(r.id).priority || "") : ""; }
+  function effPhase(r) { return window.FMCore.effectivePhase(r, pmF(r.id)); }
+  function moved(r) { return window.FMCore.hasMoved(r, pmF(r.id)); }
+  function prio(r) { return window.FMCore.priority(r, pmF(r.id)); }
   function suggStatus(id) { return (PM.sugg[id] && PM.sugg[id].status) || ""; }
   function decState(id) { return (PM.dec[id] && PM.dec[id].status) || "open"; }
   function isOpenItem(x) { return decState(x.id) === "open"; }
@@ -1516,19 +1517,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (variantsOf(r.id).length > 1) out.push("variants");
     return out;
   }
-  function blockersOf(r) {
-    if (r.kind !== "feature" || excluded(r)) return null;
-    var b = [];
-    if (effPhase(r) === "-") b.push("unplaced");
-    if (!prio(r)) b.push("noprio");
-    if (r.status === "none" && !r.quality) b.push("undesigned");
-    if (needsVariant(r)) b.push("variant");
-    if (PLATS.length && !fullyChecked(r)) b.push("unverified");
-    if (openCount(r)) b.push("open");
-    if (pendingSugg(r)) b.push("untriaged");
-    return b;
-  }
-  function readyKeys(r) { var b = blockersOf(r); return b == null ? [] : b.length ? b : ["ready"]; }
+  function assessmentFacts(r) { return { excluded: excluded(r), phase: effPhase(r), openCount: openCount(r), needsVariant: needsVariant(r), pendingSuggestions: pendingSugg(r) }; }
+  function blockersOf(r) { return window.FMCore.blockersOf(r, Object.assign(assessmentFacts(r), { priority: prio(r), hasPlatforms: !!PLATS.length, fullyChecked: fullyChecked(r) })); }
+  function readyKeys(r) { return window.FMCore.readyKeys(blockersOf(r)); }
 
   // ---------- UI state ----------
   var saved = store(STORE_KEY) || {};
@@ -1676,21 +1667,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   Object.keys(st.f).forEach(function (k) { if (k === "cond" || k === "list") return; st.f[k] = st.f[k].filter(function (v) { return FAC[k] && FAC[k].vals.some(function (x) { return x.k === v; }); }); });
 
   function match(r, skip) {
-    if (r.kind === "add" && !st.sugg) return false;
-    for (var i = 0; i < FACETS.length; i++) {
-      var fc = FACETS[i];
-      if (fc.k === skip) continue;
-      var sel = st.f[fc.k];
-      if (sel.length && !fc.get(r).some(function (v) { return sel.indexOf(v) >= 0; })) return false;
-    }
-    if (st.source && r.boardIds.indexOf(st.source) < 0) return false;
-    if (st.only && st.only.ids.indexOf(r.id) < 0) return false;
-    if (st.q) {
-      var hay = (r.name + " " + r.desc + " " + r.area + " " + r.src + " " + r.pnote + " " + (pmF(r.id).note || "") + " " + r.id).toLowerCase();
-      var words = st.q.split(/\s+/).filter(Boolean);
-      for (var w = 0; w < words.length; w++) if (hay.indexOf(words[w]) < 0) return false;
-    }
-    return true;
+    return window.FMCore.matchesRow(r, FACETS, { includeSuggestions: st.sugg, selected: st.f,
+      source: st.source, onlyIds: st.only ? st.only.ids : null, query: st.q,
+      note: pmF(r.id).note || "" }, skip);
   }
 
   var PRANK = {}; PRIO.forEach(function (p, i) { PRANK[p.k] = p.k ? i : 99; });
@@ -1702,11 +1681,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     design: function (r) { return [r.steps ? 0 : r.bound ? 1 : 2, -r.steps, -r.bound, r.i]; },
     prio: function (r) { return [PRANK[prio(r)], r.i]; }
   };
-  function cmpKeys(a, b) { for (var i = 0; i < a.length; i++) { if (a[i] < b[i]) return -1; if (a[i] > b[i]) return 1; } return 0; }
   function sorted(list) {
     var key = st.sort ? SORTS[st.sort] : function (r) { return [r.i]; };
     var dir = st.sort ? st.dir : 1;
-    return list.slice().sort(function (a, b) { return cmpKeys(key(a), key(b)) * dir; });
+    return window.FMCore.sorted(list, key, dir);
   }
   var GROUPS = {
     area: { of: function (r) { return r.area; }, order: function () { return AREAS; }, name: function (k) { return k; }, sub: function () { return ""; } },
@@ -2061,20 +2039,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     return known[k] || (i === STATUS.length - 1 ? "hollow" : ["good", "accent", "gray"][Math.min(i, 2)]);
   }
   function readyBucket(r) {
-    var b = blockersOf(r);
-    if (b == null) return "out";
-    if (!b.length) return "ready";
-    if (b.indexOf("undesigned") >= 0) return "design";
-    if (b.indexOf("open") >= 0 || b.indexOf("variant") >= 0 || b.indexOf("untriaged") >= 0) return "call";
-    if (b.indexOf("unplaced") >= 0 || b.indexOf("noprio") >= 0) return "plan";
-    return "verify";
+    return window.FMCore.readyBucket(blockersOf(r));
   }
   function checkBucket(r) {
-    var cs = PLATS.map(function (p) { return checkOf(r.id, p.k); });
-    if (cs.some(function (c) { return c && c.v === "fails"; })) return "fails";
-    if (cs.some(function (c) { return c && c.v === "differs"; })) return "differs";
-    if (cs.every(function (c) { return c && c.v === "works"; })) return "works";
-    return cs.some(Boolean) ? "partly" : "unchecked";
+    return window.FMCore.checkBucket(PLATS.map(function (p) { return checkOf(r.id, p.k); }));
   }
   var OVC = {
     design: { t: "Design", of: function (r) { return r.quality && r.status === "none" ? "quality" : r.status; },
@@ -2341,14 +2309,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     { k: "out", t: "Left out", s: "Won't do, or no longer in the checklist" }
   ];
   var CONDK = {}; COND.forEach(function (c) { CONDK[c.k] = c; });
-  function condAuto(r) {
-    if (excluded(r)) return "out";
-    if (openCount(r) || needsVariant(r) || pendingSugg(r)) return "decision";
-    if (r.status === "none" && !r.quality) return "develop";
-    if (effPhase(r) === "-") return "experimental";
-    return "review";
-  }
-  function condOf(r) { var c = pmF(r.id).cond; return c && CONDK[c] ? c : condAuto(r); }
+  function condAuto(r) { return window.FMCore.automaticCondition(r, assessmentFacts(r)); }
+  function condOf(r) { return window.FMCore.conditionOf(r, assessmentFacts(r), pmF(r.id).cond, CONDK); }
   function doneDesign(r) { var c = condOf(r); return c === "approved" || c === "review"; }
   function canAct() {
     if (PM.canWrite) return true;
@@ -2357,9 +2319,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
 
   // Your queue: the exact order to work through, as a rank per feature (lower first). Moving one writes one record.
-  function rankOf(id) { var v = pmF(id).rank; return typeof v === "number" && isFinite(v) ? v : null; }
-  function queue() { return feats.filter(function (r) { return rankOf(r.id) != null; }).sort(function (a, b) { return rankOf(a.id) - rankOf(b.id) || a.i - b.i; }); }
-  function queuePos(id) { var q = queue(); for (var i = 0; i < q.length; i++) if (q[i].id === id) return i + 1; return 0; }
+  function rankOf(id) { return window.FMCore.rankOf(pmF(id)); }
+  function queue() { return window.FMCore.queue(feats, PM.feat); }
+  function queuePos(id) { return window.FMCore.queuePos(id, queue()); }
   function inOrder(ids) {
     var qp = {}, gp = {};
     queue().forEach(function (r, i) { qp[r.id] = i; });
@@ -5207,11 +5169,26 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
 
   // ---------- writes ----------
-  var chains = {}, MINE = {}, PMW = 0;
+  var chains = {}, pendingWrites = {}, MINE = {}, PMW = 0;
   // Every change also goes to pmLog with what it replaced, so a value someone overwrote is never lost.
   function logChange(kind, id, patch, prev, at) {
     var key = (at.replace(/\D/g, "") + "-" + String(PM.uid || "anon").replace(/[^A-Za-z0-9]/g, "").slice(0, 10) + "-" + kind + "-" + id).replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 180);
     try { Promise.resolve(PM.db.collection("pmLog").doc(key).set({ kind: kind, id: id, patch: patch, prev: prev || null, by: PM.uid || null, at: at })).catch(function () { /* the record itself is saved; the trail is best effort */ }); } catch (e) { /* idem */ }
+  }
+  // Retry the exact queued document. A later snapshot or edit must not change
+  // the payload of an earlier operation, nor create another change-log entry.
+  function sendWithRetry(doc, body, attempt) {
+    attempt = attempt || 0;
+    return Promise.resolve().then(function () {
+      if (!PM.canWrite) throw { code: "revoked" };
+      return doc.set(body);
+    }).catch(function (e) {
+      if (!PM.canWrite) throw { code: "revoked" };
+      if (!e || e.code !== "unavailable" || attempt >= 3 || !PM.canWrite) throw e;
+      return new Promise(function (resolve) {
+        setTimeout(resolve, 250 * Math.pow(2, attempt));
+      }).then(function () { return sendWithRetry(doc, body, attempt + 1); });
+    });
   }
   function write(kind, id, patch) {
     if (!PM.db || !PM.canWrite) return;
@@ -5225,14 +5202,21 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     setSync("saving");
     scheduleRender();
     var key = kind + "/" + id;
-    chains[key] = (chains[key] || Promise.resolve()).then(function () { return PM.db.collection(COL[kind]).doc(id).set(body); }).then(function () {
-      PM.pending--; if (!PM.pending) setSync("live", "Saved");
-    }, function (e) {
+    if (!pendingWrites[key]) pendingWrites[key] = [];
+    pendingWrites[key].push(body);
+    function finishWrite() {
+      pendingWrites[key].shift();
+      if (!pendingWrites[key].length) delete pendingWrites[key];
       PM.pending--;
+    }
+    chains[key] = (chains[key] || Promise.resolve()).then(function () { return sendWithRetry(PM.db.collection(COL[kind]).doc(id), body); }).then(function () {
+      finishWrite();
+      if (!PM.pending) setSync(PM.canWrite ? "live" : "readonly", PM.canWrite ? "Saved" : null);
+    }, function (e) {
+      finishWrite();
       var code = e && e.code;
-      if (code === "invalid_argument") { PM.canWrite = false; setSync("readonly"); scheduleRender(); }
+      if (code === "invalid_argument" || code === "revoked") { PM.canWrite = false; setSync("readonly"); scheduleRender(); }
       else if (code === "quota_exceeded") setSync("error", "Storage is full");
-      else if (code === "unavailable") { setTimeout(function () { write(kind, id, {}); }, 800 + Math.random() * 800); }
       else setSync("error", "Not saved");
     });
   }
@@ -5276,6 +5260,13 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         var m = {};
         snap.docs.forEach(function (d) { if (d.exists) m[d.id] = d.data(); });
         noticeOverwrites(k, m);
+        // A server snapshot can arrive while a local edit is still queued.
+        // Show the newest optimistic body until that document's queue settles.
+        Object.keys(pendingWrites).forEach(function (key) {
+          if (key.slice(0, k.length + 1) !== k + "/") return;
+          var bodies = pendingWrites[key];
+          m[key.slice(k.length + 1)] = bodies[bodies.length - 1];
+        });
         PM[k] = m;
         PM.ver++;
         if (k === "vari") registerFlows();

@@ -107,7 +107,9 @@ const FAKE_DB = (uid, can, refuse = "", docs = {}) => `(() => {
   const db = { collection(name) { return {
     onSnapshot(cb) { (window.__cbs[name] = window.__cbs[name] || []).push(cb); setTimeout(() => cb({ docs: [], metadata: { fromCache: false } }), 5); return () => {}; },
     doc(id) { return {
-      set(v) { window.__writes.push({ name, id, v }); return ${refuse ? `Promise.reject({ code: ${JSON.stringify(refuse)} })` : "Promise.resolve()"}; },
+      set(v) { window.__writes.push({ name, id, v });
+        if (${JSON.stringify(refuse)} === "unavailable_once" && name === "pmFeatures" && id === "export" && window.__writes.filter(w => w.name === name && w.id === id).length === 1) return Promise.reject({ code: "unavailable" });
+        return ${refuse && refuse !== "unavailable_once" ? `Promise.reject({ code: ${JSON.stringify(refuse)} })` : "Promise.resolve()"}; },
       get() { const d = (window.__docs[name] || {})[id]; return Promise.resolve({ exists: !!d, data: () => d }); }
     }; }
   }; } };
@@ -267,6 +269,64 @@ uiTest("a call is saved with who and when, and the change trail keeps what it re
   const log = await page.eval("window.__writes.find(x => x.name === 'pmLog')");
   assert.equal(log.v.kind, "feat"); assert.equal(log.v.id, "export"); assert.equal(log.v.prev, null); assert.ok(log.v.patch.priority);
   assert.match(await until(() => page.eval("/saved/i.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /saved/i);
+});
+
+uiTest("an unavailable write retries its original payload and logs one operation", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true, "unavailable_once"));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await pickPriority("Export");
+  const attempts = await until(() => page.eval(`(() => {
+    const writes = window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export");
+    return writes.length === 2 ? writes : null;
+  })()`), 5000);
+  assert.ok(attempts, "the transient failure was retried");
+  assert.deepEqual(attempts[1].v, attempts[0].v, "the retry reuses every field and the original timestamp");
+  const logs = await page.eval(`window.__writes.filter(w => w.name === "pmLog" && w.v.id === "export")`);
+  assert.equal(logs.length, 1, "one user action has one change-log record");
+  assert.equal(logs[0].v.patch.priority, attempts[0].v.priority);
+  assert.match(await until(() => page.eval("/Saved/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /Saved/);
+});
+
+uiTest("a pending local write survives a stale database snapshot", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true, "unavailable_once"));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await pickPriority("Export");
+  const first = await until(() => page.eval(`window.__writes.find(w => w.name === "pmFeatures" && w.id === "export")`));
+  assert.ok(first, "the first write reached the fake database");
+  await page.eval(PUSH("pmFeatures", { export: { priority: "could", by: "u9", at: "2026-12-04T00:00:00.000Z" } }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), first.v.priority,
+    "an incoming snapshot must not overwrite an in-flight edit");
+  assert.match(await until(() => page.eval("/Saved/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /Saved/);
+});
+
+uiTest("repeated unavailability stops retrying and resolves pending state", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true, "unavailable"));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await pickPriority("Export");
+  const result = await until(() => page.eval(`(() => {
+    const writes = window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export");
+    return writes.length === 4 && FeatureMapPanel.pm.pending === 0 &&
+      /Not saved/.test(document.getElementById("sync").textContent) ? writes : null;
+  })()`), 7000);
+  assert.ok(result, "four unsuccessful attempts resolve to an error");
+  assert.deepEqual(result.map((write) => write.v), Array(4).fill(result[0].v),
+    "all retries use the exact same document");
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  assert.equal(await page.eval(`window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export").length`), 4,
+    "a failed operation must not retry forever");
+});
+
+uiTest("a revoked write immediately becomes read-only", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true, "revoked"));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await pickPriority("Export");
+  assert.match(await until(() => page.eval("/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /View only/);
+  assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), false);
+  assert.equal(await page.eval(`window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export").length`), 1);
 });
 
 uiTest("when someone else changes what you just changed, the page says so", async () => {

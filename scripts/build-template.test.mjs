@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
+import { generateCore } from "./build-core.mjs";
 import { generateTemplate } from "./build-template.mjs";
 
 const source = path.resolve("apps/panel/legacy/panel.html");
@@ -11,6 +13,66 @@ describe("generated Artifact template", () => {
   it("reproduces the committed template byte for byte", () => {
     expect(generateTemplate({ check: true })).toEqual({ changed: false });
     expect(fs.readFileSync(source)).toEqual(fs.readFileSync(compiled));
+  });
+
+  it("embeds a generated classic script with the same core selectors", () => {
+    const root = fs.mkdtempSync(
+      path.join(os.tmpdir(), "feature-map-core-test-"),
+    );
+    try {
+      const output = path.join(root, "fm-core.js");
+      generateCore({ output });
+      const context = { window: {} };
+      vm.runInNewContext(fs.readFileSync(output, "utf8"), context);
+      const row = { id: "f1", kind: "feature", phase: "later" };
+      expect(context.window.FMCore.effectivePhase(row, { phase: "now" })).toBe(
+        "now",
+      );
+      expect(context.window.FMCore.hasMoved(row, { phase: "later" })).toBe(
+        false,
+      );
+      expect(context.window.FMCore.priority(row, { priority: "high" })).toBe(
+        "high",
+      );
+      expect(
+        context.window.FMCore.isExcluded(
+          row,
+          { priority: "wont" },
+          { wont: { exclude: true } },
+        ),
+      ).toBe(true);
+      expect(fs.readFileSync(source, "utf8")).toContain(
+        "<!-- @inline ./fm-core.js -->",
+      );
+      fs.appendFileSync(output, "// modified\n");
+      expect(() => generateCore({ check: true, output })).toThrow(
+        /generated core differs/,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("bundles imported modules with no runtime module loader", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-imports-"));
+    try {
+      const input = path.join(root, "index.ts");
+      const output = path.join(root, "fm-core.js");
+      fs.writeFileSync(
+        path.join(root, "helper.ts"),
+        "export const answer = () => 42;\n",
+      );
+      fs.writeFileSync(input, 'export { answer } from "./helper";\n');
+      generateCore({ input, output });
+      const script = fs.readFileSync(output, "utf8");
+      const context = { window: {} };
+      vm.runInNewContext(script, context);
+      expect(context.window.FMCore.answer()).toBe(42);
+      expect(script).not.toMatch(/\bimport\s*\(/);
+      expect(() => generateCore({ check: true, input, output })).not.toThrow();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("refuses missing markers without replacing an earlier valid page", () => {

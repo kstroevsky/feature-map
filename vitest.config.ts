@@ -5,7 +5,7 @@ export default defineConfig({
     include: [
       "scripts/**/*.test.mjs",
       "apps/**/*.test.{ts,tsx}",
-      "packages/**/*.test.{ts,tsx}",
+      "packages/**/*.{test,spec}.{ts,tsx}",
     ],
   },
 });

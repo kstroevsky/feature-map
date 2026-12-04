@@ -37,7 +37,7 @@ export function legacyPreview(configFile) {
     name: "feature-map-read-only-preview",
     configureServer(server) {
       const config = JSON.parse(fs.readFileSync(configFile, "utf8"));
-      const watched = [source, configDir];
+      const watched = [source, path.join(root, "packages/core/src"), configDir];
       for (const canvas of config.canvases || []) {
         if (canvas.dir) watched.push(path.resolve(configDir, canvas.dir));
       }

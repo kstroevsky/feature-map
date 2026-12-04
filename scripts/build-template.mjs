@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { generateCore } from "./build-core.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const source = path.join(root, "apps/panel/legacy/panel.html");
@@ -22,6 +23,7 @@ export function generateTemplate({
   input = source,
   output = destination,
 } = {}) {
+  generateCore({ check });
   const contents = fs.readFileSync(input, "utf8");
   for (const marker of MARKERS) {
     assert.equal(
