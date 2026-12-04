@@ -12,7 +12,10 @@ import { build } from "../tool/lib/build.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const configFile = process.argv[2] || process.env.FEATURE_MAP_CONFIG;
-if (!configFile) throw new Error("usage: node scripts/measure-build.mjs /path/to/feature-map/config.json");
+if (!configFile)
+  throw new Error(
+    "usage: node scripts/measure-build.mjs /path/to/feature-map/config.json",
+  );
 const absoluteConfig = path.resolve(configFile);
 const cfg = JSON.parse(fs.readFileSync(absoluteConfig, "utf8"));
 cfg.__file = absoluteConfig;
@@ -21,7 +24,8 @@ cfg.__dir = path.dirname(absoluteConfig);
 cfg.page = path.join(repo, "tool", "panel", "panel.html");
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-verify-"));
-const sha = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+const sha = (p) =>
+  crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
 try {
   const runs = [];
   for (const n of [1, 2]) {
@@ -33,16 +37,42 @@ try {
       timeMs: Math.round(performance.now() - start),
       pageBytes: fs.statSync(result.page).size,
       pageSha256: sha(result.page),
-      files: JSON.parse(fs.readFileSync(path.join(out, "build.json"), "utf8")).files,
-      page: result.page
+      files: JSON.parse(fs.readFileSync(path.join(out, "build.json"), "utf8"))
+        .files,
+      page: result.page,
     });
   }
-  assert.equal(runs[0].buildId, runs[1].buildId, "build IDs differ for the same project");
-  assert.equal(runs[0].pageSha256, runs[1].pageSha256, "generated HTML differs");
-  assert.deepEqual(runs[0].files, runs[1].files, "published asset hashes differ");
+  assert.equal(
+    runs[0].buildId,
+    runs[1].buildId,
+    "build IDs differ for the same project",
+  );
+  assert.equal(
+    runs[0].pageSha256,
+    runs[1].pageSha256,
+    "generated HTML differs",
+  );
+  assert.deepEqual(
+    runs[0].files,
+    runs[1].files,
+    "published asset hashes differ",
+  );
   const { buildId, pageBytes, pageSha256, timeMs } = runs[0];
-  console.log(JSON.stringify({ project: absoluteConfig, buildId, pageBytes, pageSha256,
-    timeMs, repeatTimeMs: runs[1].timeMs, deterministic: true }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        project: absoluteConfig,
+        buildId,
+        pageBytes,
+        pageSha256,
+        timeMs,
+        repeatTimeMs: runs[1].timeMs,
+        deterministic: true,
+      },
+      null,
+      2,
+    ),
+  );
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
 }

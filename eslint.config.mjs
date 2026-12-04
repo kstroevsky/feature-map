@@ -7,6 +7,6 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     files: ["apps/panel/**/*.{ts,tsx}", "packages/**/*.{ts,tsx}"],
-    rules: { "@typescript-eslint/consistent-type-imports": "error" }
-  }
+    rules: { "@typescript-eslint/consistent-type-imports": "error" },
+  },
 );

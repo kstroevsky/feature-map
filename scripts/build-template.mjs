@@ -14,29 +14,58 @@ export const MARKERS = [
   "<!-- @feature-bind-data -->",
   "<!-- @project -->",
   "<!-- @i18n -->",
-  "<!-- @project-reference -->"
+  "<!-- @project-reference -->",
 ];
 
-export function generateTemplate({ check = false, input = source, output = destination } = {}) {
+export function generateTemplate({
+  check = false,
+  input = source,
+  output = destination,
+} = {}) {
   const contents = fs.readFileSync(input, "utf8");
   for (const marker of MARKERS) {
-    assert.equal(contents.split(marker).length, 2, `template requires exactly one ${marker}`);
+    assert.equal(
+      contents.split(marker).length,
+      2,
+      `template requires exactly one ${marker}`,
+    );
   }
-  assert.match(contents, /window\.FeatureMapPanel\s*=/, "legacy test and integration API must be present");
-  assert.match(contents, /<!--\s*@inline\s+/, "legacy inline asset markers must be present");
+  assert.match(
+    contents,
+    /window\.FeatureMapPanel\s*=/,
+    "legacy test and integration API must be present",
+  );
+  assert.match(
+    contents,
+    /<!--\s*@inline\s+/,
+    "legacy inline asset markers must be present",
+  );
 
   if (check) {
-    assert.equal(fs.readFileSync(output, "utf8"), contents,
-      "generated panel differs from apps/panel/legacy/panel.html; run pnpm build");
+    assert.equal(
+      fs.readFileSync(output, "utf8"),
+      contents,
+      "generated panel differs from apps/panel/legacy/panel.html; run pnpm build",
+    );
     return { changed: false };
   }
   fs.mkdirSync(path.dirname(output), { recursive: true });
-  const changed = !fs.existsSync(output) || fs.readFileSync(output, "utf8") !== contents;
+  const changed =
+    !fs.existsSync(output) || fs.readFileSync(output, "utf8") !== contents;
   if (changed) fs.writeFileSync(output, contents);
   return { changed };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { changed } = generateTemplate({ check: process.argv.includes("--check") });
-  console.log(changed ? "Regenerated tool/panel/panel.html" : "Panel template matches its source");
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  const { changed } = generateTemplate({
+    check: process.argv.includes("--check"),
+  });
+  console.log(
+    changed
+      ? "Regenerated tool/panel/panel.html"
+      : "Panel template matches its source",
+  );
 }

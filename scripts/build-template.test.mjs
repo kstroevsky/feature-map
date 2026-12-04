@@ -14,7 +14,9 @@ describe("generated Artifact template", () => {
   });
 
   it("refuses missing markers without replacing an earlier valid page", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-template-test-"));
+    const root = fs.mkdtempSync(
+      path.join(os.tmpdir(), "feature-map-template-test-"),
+    );
     try {
       const input = path.join(root, "source.html");
       const output = path.join(root, "dist/index.html");
@@ -22,10 +24,19 @@ describe("generated Artifact template", () => {
       generateTemplate({ input, output });
       const original = fs.readFileSync(output, "utf8");
       fs.writeFileSync(input, original.replace("<!-- @project -->", ""));
-      expect(() => generateTemplate({ input, output })).toThrow(/requires exactly one/);
+      expect(() => generateTemplate({ input, output })).toThrow(
+        /requires exactly one/,
+      );
       expect(fs.readFileSync(output, "utf8")).toBe(original);
-      fs.writeFileSync(input, original + "\n<!-- extra marker of page change -->");
-      expect(() => generateTemplate({ input, output, check: true })).toThrow(/differs/);
-    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+      fs.writeFileSync(
+        input,
+        original + "\n<!-- extra marker of page change -->",
+      );
+      expect(() => generateTemplate({ input, output, check: true })).toThrow(
+        /differs/,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

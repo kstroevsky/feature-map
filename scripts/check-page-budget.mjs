@@ -19,20 +19,31 @@ export function checkPageBudget(configFile, out) {
   config.page = path.resolve("tool/panel/panel.html");
   const result = build(config, { out, dry: true });
   const contents = fs.readFileSync(result.page);
-  const size = { raw: contents.byteLength, gzip: gzipSync(contents).byteLength };
+  const size = {
+    raw: contents.byteLength,
+    gzip: gzipSync(contents).byteLength,
+  };
   for (const [kind, bytes] of Object.entries(size)) {
     if (bytes > PAGE_BUDGET[kind]) {
-      throw new Error(`shipped HTML ${kind} size ${bytes} exceeds budget ${PAGE_BUDGET[kind]}`);
+      throw new Error(
+        `shipped HTML ${kind} size ${bytes} exceeds budget ${PAGE_BUDGET[kind]}`,
+      );
     }
   }
   return size;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   const fixture = developmentFixture();
   const output = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-budget-"));
   try {
-    console.log("Shipped HTML budget", checkPageBudget(fixture.configFile, output));
+    console.log(
+      "Shipped HTML budget",
+      checkPageBudget(fixture.configFile, output),
+    );
   } finally {
     fs.rmSync(output, { recursive: true, force: true });
     fixture.dispose();

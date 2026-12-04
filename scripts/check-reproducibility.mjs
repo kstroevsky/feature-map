@@ -6,7 +6,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { developmentFixture, developmentScenarios } from "../packages/fixtures/development.mjs";
+import {
+  developmentFixture,
+  developmentScenarios,
+} from "../packages/fixtures/development.mjs";
 
 const script = fileURLToPath(new URL("./measure-build.mjs", import.meta.url));
 
@@ -37,13 +40,23 @@ for (const scenario of developmentScenarios) {
   try {
     const projectRoot = path.dirname(path.dirname(fixture.configFile));
     const before = treeDigest(projectRoot);
-    const output = execFileSync(process.execPath, [script, fixture.configFile], { encoding: "utf8" });
+    const output = execFileSync(
+      process.execPath,
+      [script, fixture.configFile],
+      { encoding: "utf8" },
+    );
     const result = JSON.parse(output);
     assert.equal(result.deterministic, true);
     assert.match(result.buildId, /^[a-f0-9]{16}$/);
     assert.match(result.pageSha256, /^[a-f0-9]{64}$/);
-    assert.equal(treeDigest(projectRoot), before, `${scenario} project mutated during dry builds`);
-    console.log(`${scenario}: ${result.buildId} (${result.pageBytes} bytes, deterministic)`);
+    assert.equal(
+      treeDigest(projectRoot),
+      before,
+      `${scenario} project mutated during dry builds`,
+    );
+    console.log(
+      `${scenario}: ${result.buildId} (${result.pageBytes} bytes, deterministic)`,
+    );
   } finally {
     fixture.dispose();
   }
