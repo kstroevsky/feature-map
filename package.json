@@ -10,6 +10,7 @@
     "check:template": "node scripts/build-template.mjs --check",
     "check:budget": "node scripts/check-page-budget.mjs",
     "typecheck": "tsc --project apps/panel/tsconfig.json --noEmit",
+    "check:legacy-types": "tsc --ignoreConfig --noEmit --allowJs --checkJs --strict --noImplicitAny false --module nodenext --moduleResolution nodenext --target es2022 --types node tool/bind.mjs tool/cdp.mjs tool/lib/*.mjs",
     "lint": "eslint apps/panel/src apps/panel/vite.config.ts",
     "test:unit": "vitest run",
     "test:cli": "node --test tool/test/bind.test.mjs",

@@ -17,6 +17,7 @@ jobs:
           run_install: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm check:legacy-types
       - run: pnpm lint
       - run: pnpm check:architecture
       - run: pnpm test:unit

@@ -18,7 +18,7 @@ describe("development preview", () => {
     } finally { fixture.dispose(); }
   });
 
-  it("builds a preview without altering the project documents", () => {
+  it("builds reproducible previews without altering the project documents", () => {
     const fixture = developmentFixture();
     const out = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-preview-test-"));
     try {
@@ -28,11 +28,16 @@ describe("development preview", () => {
       config.__file = fixture.configFile;
       config.page = path.resolve("tool/panel/panel.html");
       const before = fs.readFileSync(path.join(directory, "product/features.json"));
-      const result = build(config, { out, dry: true });
-      expect(result.buildId).toMatch(/^[a-f0-9]{16}$/);
+      const first = build(config, { out: path.join(out, "first"), dry: true });
+      const second = build(config, { out: path.join(out, "second"), dry: true });
+      expect(first.buildId).toMatch(/^[a-f0-9]{16}$/);
+      expect(second.buildId).toBe(first.buildId);
+      expect(fs.readFileSync(second.page)).toEqual(fs.readFileSync(first.page));
+      const filesOf = (folder) => JSON.parse(fs.readFileSync(path.join(folder, "build.json"), "utf8")).files;
+      expect(filesOf(path.join(out, "second"))).toEqual(filesOf(path.join(out, "first")));
       expect(fs.readFileSync(path.join(directory, "product/features.json"))).toEqual(before);
-      expect(fs.readFileSync(result.page, "utf8")).toContain("Sample product");
-      expect(fs.existsSync(path.join(out, "boards/sample.json"))).toBe(true);
+      expect(fs.readFileSync(first.page, "utf8")).toContain("Sample product");
+      expect(fs.existsSync(path.join(out, "first/boards/sample.json"))).toBe(true);
     } finally {
       fs.rmSync(out, { recursive: true, force: true });
       fixture.dispose();
