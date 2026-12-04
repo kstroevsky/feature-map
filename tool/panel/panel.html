@@ -139,6 +139,7 @@ kbd { font: 500 .7rem/1 var(--font-mono); padding: .16rem .36rem; border: 1px so
 .ws { position: relative; display: grid; gap: .65rem; }
 .ws-top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 .ws-top .g-layers { margin-left: auto; }
+.ws-flow { max-width: min(230px, 100%); }
 .ws-top .seg button { display: inline-flex; align-items: center; gap: .4rem; }
 .ws-top kbd, #ovCtl .btn kbd { padding: .05rem .28rem; }
 .ws-body { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: .75rem; height: calc(100vh - var(--top-h) - 178px); min-height: 480px; }
@@ -167,7 +168,7 @@ kbd { font: 500 .7rem/1 var(--font-mono); padding: .16rem .36rem; border: 1px so
 .ws-mini { position: absolute; right: 10px; bottom: 10px; z-index: 3; width: 150px; height: 96px; overflow: hidden; background: var(--s1); border: 1px solid var(--line); border-radius: 8px; transition: opacity .2s ease, visibility .2s; }
 .ws.is-macro .ws-mini { opacity: 0; visibility: hidden; }
 .ws-terr { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.ws-terr rect { fill: var(--s2); stroke: var(--line); stroke-width: 1; transition: fill-opacity .2s ease; }
+.ws-territory { fill: var(--s2); fill-opacity: .75; stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .ws-terr text { fill: var(--ink-3); font-family: var(--font-body); font-weight: 600; text-anchor: middle; }
 .ws-terr text tspan.c { font-family: var(--font-mono); font-weight: 400; }
 .ws-lasso { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
@@ -212,24 +213,24 @@ button.ws-key-row:focus-visible { outline: 2px solid var(--focus); outline-offse
 .ws-key-cell { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: .4rem; padding: .16rem .35rem; color: var(--ink-2); font-size: .74rem; min-width: 0; }
 .ws-key-cell span { line-height: 1.2; overflow-wrap: anywhere; }
 .ws-km { display: block; overflow: visible; }
-.ws-km .k-t, .ws-km .k-n, .ws-km .k-in, .ws-km .k-pt { font-family: var(--font-mono); font-weight: 600; }
-.ws-km .k-n { font-size: 8px; fill: var(--ink); }
+.ws-km .k-t, .ws-km .k-in, .ws-km .k-pt { font-family: var(--font-mono); font-weight: 600; }
 .ws-km .k-in { font-size: 8px; fill: var(--on-ink); }
 .ws-km .k-pt { font-size: 7.5px; fill: var(--on-ink); }
 .ws-km .k-trk { fill: var(--s1); stroke: var(--line-strong); stroke-width: 2.4; }
 .ws-km .k-arc { fill: none; stroke: var(--good); stroke-width: 2.4; stroke-linecap: round; }
+.ws-area-mix .k-trk { fill: var(--s1); stroke: var(--line-strong); stroke-width: 6; }
+.ws-area-mix .k-arc { fill: none; stroke: var(--good); stroke-width: 6; }
 .ws-km .k-p-dec { fill: var(--warn); }
 .ws-km .k-p-ref { fill: var(--s3); }
 .ws-km .k-p-ref + .k-pt { fill: var(--ink); }
 .ws-km .k-p-ink { fill: var(--ink); }
 .ws-km .k-p-new { fill: var(--ink-3); }
-.ws-km .k-terr { fill: var(--s2); stroke: var(--line-strong); stroke-width: 1; }
-.ws-km .k-dec { fill: var(--warn); }
-.ws-km .k-ok { fill: var(--s1); stroke: var(--good); stroke-width: 2; }
-.ws-km .k-okby { fill: var(--good); stroke: var(--good); stroke-width: 2; }
-.ws-km .k-ref { fill: var(--s1); stroke: var(--ink-3); stroke-width: 1.6; stroke-dasharray: 3 2; }
-.ws-km .k-exp { fill: var(--accent); }
-.ws-km .k-neu { fill: var(--s1); stroke: var(--ink-3); stroke-width: 1.6; }
+:is(.ws-km, .ws-area-mix) .k-dec { fill: var(--warn); }
+:is(.ws-km, .ws-area-mix) .k-ok { fill: var(--s1); stroke: var(--good); stroke-width: 2; }
+:is(.ws-km, .ws-area-mix) .k-okby { fill: var(--good); stroke: var(--good); stroke-width: 2; }
+:is(.ws-km, .ws-area-mix) .k-ref { fill: var(--s1); stroke: var(--ink-3); stroke-width: 1.6; stroke-dasharray: 3 2; }
+:is(.ws-km, .ws-area-mix) .k-exp { fill: var(--accent); }
+:is(.ws-km, .ws-area-mix) .k-neu { fill: var(--s1); stroke: var(--ink-3); stroke-width: 1.6; }
 .ws-sw { display: inline-block; width: .75rem; height: .75rem; border-radius: 50%; flex: none; box-sizing: border-box; }
 .ws-sw.s-approved { background: var(--s1); border: 2px solid var(--good); }
 .ws-sw.s-approved.by { background: var(--good); }
@@ -243,6 +244,7 @@ button.ws-key-row:focus-visible { outline: 2px solid var(--focus); outline-offse
 .ws-sw.s-out { background: var(--s3); border: 1px solid var(--line-strong); }
 .g-ln.l-related { border-top: 2.5px dashed var(--ink); }
 .ws .g-pop.at-left { top: 2.75rem; }
+.ws .g-pop.at-right { top: 0; }
 .ws .g-pop textarea { font: inherit; font-size: .86rem; width: 100%; box-sizing: border-box; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); resize: vertical; }
 .ws .g-pop input[type="number"] { font: inherit; width: 6rem; padding: .45rem .55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
 .ws .g-menu small { margin-left: auto; }
@@ -1833,6 +1835,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var agreed = fl.filter(function (x) { return flowState(x.id) === "agreed"; }).length;
     var flowsBtn = fl.length ? el("button", { type: "button", class: "rd-chip", onclick: function () { go("flows"); } }, [el("b", { text: agreed + " of " + fl.length }), (fl.length === 1 ? " flow" : " flows") + " agreed"]) : null;
     add(box, [phaseSeg, main, chips, flowsBtn]);
+    renderReadinessSignals();
+  }
+  function renderReadinessSignals() {
     var nc = needCall();
     var nb = document.getElementById("nb-decisions"); nb.textContent = nc.all ? String(nc.all) : ""; nb.hidden = !nc.all;
     renderNews();
@@ -2118,7 +2123,11 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       var nfw = Object.keys(st.f).reduce(function (n, k) { return n + st.f[k].length; }, 0) + (st.source ? 1 : 0) + (st.q ? 1 : 0) + (st.only ? 1 : 0);
       var u = WS.undo[WS.undo.length - 1], rd = WS.redo[WS.redo.length - 1];
       add(box, [
-        el("button", { type: "button", class: "btn", "aria-pressed": String(!!WSV.rail), "data-fkey": "wt:rail", onclick: function () { WSV.rail = !WSV.rail; wsSave(); renderWork(); } }, [icon("i-list"), "Lists"]),
+        el("button", { type: "button", class: "btn", "aria-expanded": String(WS.menu === "lists"), "data-fkey": "wt:lists", onclick: function () {
+          WS.menu = WS.menu === "lists" ? "" : "lists"; WS.listQuery = ""; renderWork();
+          var q = document.querySelector('[data-fkey="wl-query"]'); if (q) q.focus({ preventScroll: true });
+        } }, [icon("i-list"), "Lists"]),
+        el("button", { type: "button", class: "btn", "aria-pressed": String(!!WSV.rail), "data-fkey": "wt:rail", title: "Show or hide the list order", onclick: function () { WSV.rail = !WSV.rail; wsSave(); renderWork(); } }, ["Order"]),
         el("button", { type: "button", class: "btn", "data-pop": "1", "aria-expanded": String(WS.menu === "filters"), "data-fkey": "wt:filters", onclick: function () { WS.menu = WS.menu === "filters" ? "" : "filters"; renderWork(); } }, [icon("i-filter"), "Filters", nfw ? el("span", { class: "n mono", text: String(nfw) }) : null, el("kbd", { text: "." })]),
         el("button", { type: "button", class: "btn", disabled: !u, "data-fkey": "wt:undo", title: u ? "Undo: " + u.label + " (⌘Z)" : "Nothing to undo", onclick: wsUndo }, ["Undo", el("kbd", { text: "⌘Z" })]),
         el("button", { type: "button", class: "btn", disabled: !rd, "data-fkey": "wt:redo", title: rd ? "Redo: " + rd.label + " (⇧⌘Z)" : "Nothing to redo", onclick: wsRedo }, ["Redo"])
@@ -3150,8 +3159,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var WSV = Object.assign({ layout: "force", expanded: {}, layers: { flow: true, decision: false, screen: false, needs: true, related: true }, rail: true, apos: {}, mpos: {} }, store(WSK) || {});
   ["apos", "mpos"].forEach(function (k) { if (!WSV[k] || typeof WSV[k] !== "object") WSV[k] = {}; });
   if (!store(WSK) && window.innerWidth < 900) WSV.rail = false;
-  function wsSave() { store(WSK, { layout: WSV.layout, layers: WSV.layers, rail: WSV.rail, apos: WSV.apos, mpos: WSV.mpos, lines: WSV.lines, areaLinks: WSV.areaLinks, key: WSV.key }); }
-  var WS = { sel: [], peek: "", edge: null, focus: "", hover: "", list: "", menu: "", lib: "idle", graph: null, undo: [], redo: [], busy: null, again: false, sig: "", lasso: null };
+  function wsSave() { store(WSK, { layout: WSV.layout, layers: WSV.layers, rail: WSV.rail, apos: WSV.apos, mpos: WSV.mpos, lines: WSV.lines, areaLinks: WSV.areaLinks, key: WSV.key, flow: WSV.flow, screenLines: WSV.screenLines }); }
+  var WS = { sel: [], peek: "", edge: null, focus: "", hover: "", list: "", menu: "", lib: "idle", graph: null, undo: [], redo: [], busy: null, again: false, sig: "", lasso: null, overviewHits: [] };
 
   // ---- statuses: design and decision maturity ----
   var WSTAT = [
@@ -3262,6 +3271,11 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     wsDo((k ? WSTK[k].t : "Status from the map") + " · " + wsCount(ids.length), function () { ids.forEach(function (id) { setFeat(id, { cond: k ? WS_COND[k] : "" }); }); });
   }
   function wsSetPrio(ids, v) { wsDo((v ? PRI[v].t : "No priority") + " · " + wsCount(ids.length), function () { ids.forEach(function (id) { setFeat(id, { priority: v }); }); }); }
+  function wsSetPhase(ids, phase) {
+    wsDo(PH[phase].t + " · " + wsCount(ids.length), function () {
+      ids.forEach(function (id) { setFeat(id, { phase: phase === BYID[id].phase ? "" : phase }); });
+    });
+  }
   function wsAddTo(L, ids) {
     wsDo("Add " + wsCount(ids.length) + " to “" + L.t + "”", function () {
       if (L.kind === "queue") toQueueEnd(ids);
@@ -3304,21 +3318,21 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   // ---- relationships: typed layers ----
   // Feature-to-feature relationships are what matter: drawn for the feature in focus (pointed at, opened or
   // selected), each line labelled with what it is. Every line at once is an option, not the default. Between areas
-  // there is one optional summary line per pair, labelled with what it carries ("5 flow steps · 2 decisions").
+  // there are optional summaries per pair and layer, labelled with what they carry.
   var WREL = [
     { k: "flow", t: "Flow", s: "Consecutive steps of a user flow", key: "1" },
     { k: "decision", t: "Decision", s: "Touched by the same open question, conflict or suggestion", key: "2" },
-    { k: "screen", t: "Screen", s: "Bound on the same board: those features are outlined, without lines", key: "3" },
+    { k: "screen", t: "Screen", s: "Bound on the same board", key: "3" },
     { k: "needs", t: "Needs", s: "Your link: one needs the other", key: "4" },
     { k: "related", t: "Related", s: "Your link: related", key: "5" }
   ];
   if (WSV.lines == null) WSV.lines = false;
   if (WSV.areaLinks == null) WSV.areaLinks = false;
-  var ZMICRO = 0.62;   // closer than this, areas become the background of their features
+  var ZMICRO = 0.744;   // closer than this, areas become the background of their features
   function featOf(gid) { return gid && gid.slice(0, 2) === "f:" ? gid.slice(2) : ""; }
-  function wsRelsAll() {
+  function wsRelsAll(rows) {
     var L = gLayout(), shown = {}, out = [];
-    wsShown().forEach(function (r) { shown[r.id] = 1; });
+    (rows || wsShown()).forEach(function (r) { shown[r.id] = 1; });
     var add = function (layer, a, b, dir, why) {
       if (!shown[a] || !shown[b] || a === b) return;
       var s = a, t = b; if (!dir && s > t) { s = b; t = a; }
@@ -3338,24 +3352,76 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     ids.forEach(function (id) { delete m[id]; });
     return m;
   }
-  function wsDegree() {
+  function wsDegree(relationships) {
     var deg = {}, seen = {};
-    wsRelsAll().forEach(function (e) { var k = e.a + "|" + e.b; if (seen[k]) return; seen[k] = 1; deg[e.a] = (deg[e.a] || 0) + 1; deg[e.b] = (deg[e.b] || 0) + 1; });
+    relationships.forEach(function (e) { var k = e.a + "|" + e.b; if (seen[k]) return; seen[k] = 1; deg[e.a] = (deg[e.a] || 0) + 1; deg[e.b] = (deg[e.b] || 0) + 1; });
     return deg;
   }
+  function wsActiveFlow() { return WSV.layers.flow && FLOWBY[WSV.flow] || null; }
+  function wsVisibleRelationships(shown, relationships) {
+    var flow = wsActiveFlow(), links = [];
+    (relationships || wsRelsAll(shown)).forEach(function (e) {
+      if (!WSV.layers[e.layer]) return;
+      var why = flow && e.layer === "flow" ? e.why.filter(function (w) { return w.flow === flow.id; }) : e.why;
+      if (why.length) links.push(Object.assign({}, e, { why: why }));
+    });
+    if (WSV.layers.screen && WSV.screenLines) {
+      var layout = gLayout(), valid = new Set(shown.map(function (r) { return r.id; })), pairs = new Map();
+      layout.sgroups.forEach(function (board) {
+        var ids = board.ids.filter(function (id) { return valid.has(id); });
+        if (ids.length < 2) return;
+        mst(ids, layout.pos).forEach(function (pair) {
+          var ids = pair.sort(), key = ids.join("|");
+          if (!pairs.has(key)) pairs.set(key, { layer: "screen", a: ids[0], b: ids[1], dir: false, why: [] });
+          pairs.get(key).why.push({ board: board.t });
+        });
+      });
+      links.push.apply(links, Array.from(pairs.values()));
+    }
+    return links;
+  }
   function wsEdgeLabel(e) {
+    if (e.layer === "flow" && wsActiveFlow()) return uniq(e.why.map(function (w) { return w.s; })).join(" · ");
     if (e.layer === "flow") { var f = FLOWBY[e.why[0].flow]; return (f ? f.title : "Flow") + (e.why.length > 1 ? " +" + (e.why.length - 1) : ""); }
     if (e.layer === "decision") { var t = e.why[0].g.t; return (t.length > 34 ? t.slice(0, 33) + "…" : t) + (e.why.length > 1 ? " +" + (e.why.length - 1) : ""); }
+    if (e.layer === "screen") return e.why[0].board + (e.why.length > 1 ? " +" + (e.why.length - 1) : "");
     return T(e.layer === "needs" ? "needs" : "related");
+  }
+
+  function wsAreaEdges(links, flow) {
+    if (!WSV.areaLinks && !flow) return [];
+    var pairs = new Map(), names = { flow: ["flow link", "flow links"], decision: ["decision", "decisions"], screen: ["screen link", "screen links"], needs: ["need", "needs"], related: ["link", "links"] };
+    links.forEach(function (e) {
+      if (!WSV.areaLinks && e.layer !== "flow") return;
+      var a = BYID[e.a].area, b = BYID[e.b].area;
+      if (a === b) return;
+      var ends = [a, b].sort(), key = e.layer + "\n" + ends.join("\n");
+      if (!pairs.has(key)) pairs.set(key, { layer: e.layer, a: ends[0], b: ends[1], n: 0, balance: 0 });
+      var p = pairs.get(key);
+      p.n++;
+      if (e.dir) p.balance += a === p.a ? 1 : -1;
+    });
+    var values = Array.from(pairs.values()), max = values.reduce(function (m, p) { return Math.max(m, p.n); }, 1);
+    return values.map(function (p) {
+      var reverse = p.balance < 0;
+      var label = T(p.n + " " + names[p.layer][p.n === 1 ? 0 : 1]);
+      return { id: "ae:" + p.layer + ":" + p.a + ">" + p.b, source: "a:" + (reverse ? p.b : p.a), target: "a:" + (reverse ? p.a : p.b),
+        data: { kind: "area", layer: p.layer, n: p.n, w: p.n / max, dir: Math.abs(p.balance) === p.n, label: label } };
+    });
   }
 
   // The graph's data: every area is a territory holding its features, plus one glyph per area for the zoomed-out view.
   function wsBuild() {
-    var shown = wsShown(), deg = wsDegree();
+    var shown = wsShown(), relationships = wsRelsAll(shown), deg = wsDegree(relationships), flow = wsActiveFlow(), steps = new Map();
+    if (flow) flow.steps.forEach(function (step) { step.features.forEach(function (id) {
+      if (!steps.has(id)) steps.set(id, []);
+      steps.get(id).push(step.n);
+    }); });
     var listL = WS.list ? wsList(WS.list) : null, listPos = {};
     if (listL) listL.ids.forEach(function (id, i) { listPos[id] = i + 1; });
-    var on = filtersOn() || !!listL, litF = function (r) { return (!filtersOn() || match(r)) && (!listL || !!listPos[r.id]); };
-    var nodes = [], edges = [], combos = [], areas = [];
+    var filtered = filtersOn(), on = filtered || !!listL || !!flow;
+    var litF = function (r) { return (!filtered || match(r)) && (!listL || !!listPos[r.id]) && (!flow || steps.has(r.id)); };
+    var nodes = [], combos = [], areas = [];
     AREAS.filter(function (a) { return shown.some(function (r) { return r.area === a; }); }).forEach(function (a) {
       var rows = shown.filter(function (r) { return r.area === a; }), mix = {};
       rows.forEach(function (r) { var k = wsStatus(r); mix[k] = (mix[k] || 0) + 1; });
@@ -3364,43 +3430,67 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       nodes.push({ id: "a:" + a, data: { kind: "glyph", area: a, n: rows.length, mix: mix, ok: mix.approved || 0, lit: lit, on: on, size: 80, sel: WS.sel.filter(function (id) { return BYID[id].area === a; }).length } });
       rows.forEach(function (r) {
         var n = { id: "f:" + r.id, data: { kind: "feat", fid: r.id, st: wsStatus(r), by: wsSetBy(r), name: r.name, deg: deg[r.id] || 0, calls: openCount(r) + (needsVariant(r) ? 1 : 0) + pendingSugg(r),
-          q: !!r.quality, pos: listPos[r.id] || 0, lit: litF(r), nw: !!NEWS().ids[r.id] } };
+          q: !!r.quality, pos: listPos[r.id] || 0, lit: litF(r), nw: !!NEWS().ids[r.id], flowSteps: steps.get(r.id) || [] } };
         nodes.push(n); A.feats.push(n);
       });
       areas.push(A);
     });
-    wsRelsAll().forEach(function (e) {
-      if (!WSV.layers[e.layer]) return;
-      edges.push({ id: "e:" + e.layer + ":" + e.a + ">" + e.b, source: "f:" + e.a, target: "f:" + e.b, data: { kind: "rel", layer: e.layer, dir: e.dir, why: e.why, label: wsEdgeLabel(e) } });
-    });
-    // Optional summary lines between areas, each saying what it carries.
-    if (WSV.areaLinks) {
-      var pair = {};
-      edges.forEach(function (e) {
-        var A = BYID[featOf(e.source)].area, B = BYID[featOf(e.target)].area;
-        if (A === B) return;
-        var k = A < B ? A + "\n" + B : B + "\n" + A, p = pair[k] = pair[k] || { A: A < B ? A : B, B: A < B ? B : A, n: 0, by: {}, fwd: 0 };
-        p.n++; p.by[e.data.layer] = (p.by[e.data.layer] || 0) + 1;
-        if (e.data.layer === "flow") p.fwd += A === p.A ? 1 : -1;
-      });
-      var ps = Object.keys(pair).map(function (k) { return pair[k]; }).sort(function (x, y) { return y.n - x.n; });
-      var cut = ps.length > 10 ? Math.max(2, ps[9].n) : 1, maxN = ps.length ? ps[0].n : 1;
-      ps.filter(function (p) { return p.n >= cut; }).forEach(function (p) {
-        var parts = [], name = { flow: ["flow step", "flow steps"], decision: ["decision", "decisions"], needs: ["need", "needs"], related: ["link", "links"] };
-        ["flow", "decision", "needs", "related"].forEach(function (l) { var c = p.by[l]; if (c) parts.push(c + " " + name[l][c === 1 ? 0 : 1]); });
-        var fwd = p.fwd >= 0;
-        edges.push({ id: "ae:" + p.A + ">" + p.B, source: "a:" + (fwd ? p.A : p.B), target: "a:" + (fwd ? p.B : p.A), data: { kind: "area", n: p.n, w: p.n / maxN, by: p.by, dir: !!p.by.flow, label: parts.slice(0, 2).map(T).join(" · ") } });
-      });
-    }
+    var links = wsVisibleRelationships(shown, relationships);
+    var edges = links.map(function (e) {
+      return { id: "e:" + e.layer + ":" + e.a + ">" + e.b, source: "f:" + e.a, target: "f:" + e.b, data: { kind: "rel", layer: e.layer, dir: e.dir, why: e.why, label: wsEdgeLabel(e) } };
+    }).concat(wsAreaEdges(links, flow));
     return { nodes: nodes, edges: edges, combos: combos, areas: areas };
   }
 
   // ---- layout: territories, worked out here and drawn by G6 ----
-  // Force packs the territories by a small force simulation that starts where each was last, so nothing reshuffles;
+  // Force packs compact feature clusters by a small simulation that starts where each area was last;
   // Hierarchy gives each area a lane and ranks its features top-down by user-flow order and "needs" links.
   // A feature the PM drags keeps its place until Re-arrange. Positions are view state, never feature data.
-  var FW = 152, FH = 78;
-  function wsGrid(n) { var cols = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(n * FH / FW * 1.5)))); return { cols: cols, rows: Math.ceil(n / cols) }; }
+  var FW = 152, FH = 84, WS_LABEL_WIDTH = 84, WS_LABEL_LINES = 3;
+  function wsRingSizes(count) {
+    if (count <= 4) return [count];
+    if (count <= 9) return [1, count - 1];
+    // Outer rings have room for more features. Divide the items by circumference to avoid sparse outer rings.
+    var rings = 2;
+    while (3 * rings * (rings + 1) < count) rings++;
+    var total = function (r) { return Math.round(count * r * (r + 1) / (rings * (rings + 1))); };
+    return Array.from({ length: rings }, function (_, i) { return total(i + 1) - total(i); });
+  }
+  function wsCluster(nodes) {
+    var rings = wsRingSizes(nodes.length), points = [], lastRadius = 0;
+    // In these units, a feature and its wrapped label need one unit of clearance on either axis.
+    rings.forEach(function (count) {
+      if (count === 1) { points.push([0, 0]); return; }
+      var phase = count % 2 === 0 ? Math.PI / count : 0;
+      if (count === 4 && rings.length === 1) phase = Math.PI / 6;
+      var unit = Array.from({ length: count }, function (_, i) {
+        var angle = phase + 2 * Math.PI * i / count;
+        return [Math.sin(angle), -Math.cos(angle)];
+      });
+      var gap = Infinity;
+      unit.forEach(function (p, i) {
+        for (var j = 0; j < i; j++) gap = Math.min(gap, Math.max(Math.abs(p[0] - unit[j][0]), Math.abs(p[1] - unit[j][1])));
+      });
+      var radius = Math.max(lastRadius, 1 / gap), ring;
+      // Grow this ring evenly until its points also clear the ones already placed inside it.
+      do {
+        ring = unit.map(function (p) { return [p[0] * radius, p[1] * radius]; });
+        lastRadius = radius;
+        radius += 0.125;
+      } while (ring.some(function (p) { return points.some(function (q) { return Math.abs(p[0] - q[0]) < 0.999 && Math.abs(p[1] - q[1]) < 0.999; }); }));
+      points.push.apply(points, ring);
+    });
+    var left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    points = points.map(function (p) {
+      var x = Math.round(p[0] * (WS_LABEL_WIDTH + 12)), y = Math.round(p[1] * 78);
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = Math.max(bottom, y);
+      return [x, y];
+    });
+    var cx = (left + right) / 2, cy = (top + bottom) / 2 - 4;
+    return { w: Math.max(140, right - left + WS_LABEL_WIDTH + 44), h: bottom - top + 128,
+      points: points.map(function (p, i) { return [nodes[i].id, p[0] - cx, p[1] - cy]; }) };
+  }
   function wsRanks(ids) {
     var inS = {}, preds = {}, succ = {}, indeg = {}, rank = {};
     ids.forEach(function (id) { inS[id] = 1; preds[id] = []; succ[id] = []; indeg[id] = 0; rank[id] = 0; });
@@ -3418,7 +3508,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function wsPlace(D) {
     var lay = WSV.layout, man = WSV.mpos[lay] = WSV.mpos[lay] || {}, apos = WSV.apos[lay] = WSV.apos[lay] || {}, pos = {};
     var boxes = D.areas.map(function (A) { return { a: A.area, ids: A.feats }; });
-    if (lay === "hierarchy") {
+    var forceKey = lay !== "hierarchy" && JSON.stringify(boxes.map(function (b) { return [b.a, b.ids.map(function (n) { return n.id; })]; }));
+    var cached = forceKey && WS.forceLayout && WS.forceLayout.key === forceKey && WS.forceLayout;
+    if (cached) { boxes = cached.boxes; pos = Object.assign({}, cached.positions); }
+    else if (lay === "hierarchy") {
       var rk = wsRanks([].concat.apply([], boxes.map(function (b) { return b.ids.map(function (n) { return n.data.fid; }); })));
       var lanes = boxes.map(function (b) {
         var rows = {}; b.ids.forEach(function (n) { var k = rk[n.data.fid] || 0; (rows[k] = rows[k] || []).push(n); });
@@ -3437,7 +3530,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       var x = 0, rowY = 0, rowH = 0;
       lanes.forEach(function (l) { if (x > 0 && x + l.b.w > limit) { x = 0; rowY += rowH + 90; rowH = 0; } l.put(x, rowY); x += l.b.w + 60; rowH = Math.max(rowH, l.b.h); });
     } else {
-      boxes.forEach(function (b) { var g = wsGrid(b.ids.length); b.g = g; b.w = g.cols * FW + 40; b.h = g.rows * FH + 74; });
+      boxes.forEach(function (b) { var cluster = wsCluster(b.ids); b.points = cluster.points; b.w = cluster.w; b.h = cluster.h; });
       var W = {}, B = {}; boxes.forEach(function (b) { B[b.a] = b; });
       var addW = function (x1, y1) { if (x1 !== y1 && B[x1] && B[y1]) { var k = x1 < y1 ? x1 + "\n" + y1 : y1 + "\n" + x1; W[k] = (W[k] || 0) + 1; } };
       gLayout().flows.forEach(function (e) { addW(BYID[e.a].area, BYID[e.b].area); });
@@ -3457,8 +3550,12 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       }
       boxes.forEach(function (b) {
         apos[b.a] = [Math.round(b.x), Math.round(b.y)];
-        b.ids.forEach(function (n, k) { var cc = k % b.g.cols, rr = Math.floor(k / b.g.cols); pos[n.id] = [b.x - b.w / 2 + 20 + FW / 2 + cc * FW, b.y - b.h / 2 + 58 + FH / 2 + rr * FH]; });
+        b.points.forEach(function (p) { pos[p[0]] = [b.x + p[1], b.y + p[2]]; });
       });
+      // List and layer changes leave the feature membership unchanged, so reuse the same positions.
+      WS.forceLayout = { key: forceKey, positions: Object.assign({}, pos), boxes: boxes.map(function (b) {
+        return { a: b.a, x: b.x, y: b.y, w: b.w, h: b.h };
+      }) };
     }
     Object.keys(man).forEach(function (id) { if (pos[id]) pos[id] = man[id]; });
     // Each area's glyph sits at its territory's centre, as large as the territory allows.
@@ -3468,8 +3565,12 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       var p = pos[n.id]; if (p) n.style = Object.assign({}, n.style, { x: p[0], y: p[1] });
     });
     WS.pos = pos;
-    WS.boxes = boxes.map(function (b) { var A = D.areas.filter(function (x) { return x.area === b.a; })[0], ok = A ? A.rows.filter(function (r) { return wsStatus(r) === "approved"; }).length : 0; return { a: b.a, x1: b.x - b.w / 2, y1: b.y - b.h / 2, x2: b.x + b.w / 2, y2: b.y + b.h / 2, n: A ? A.rows.length : 0, ok: ok }; });
-    wsSave();
+    WS.boxes = boxes.map(function (b) {
+      var A = D.areas.find(function (x) { return x.area === b.a; });
+      return { a: b.a, x1: b.x - b.w / 2, y1: b.y - b.h / 2, x2: b.x + b.w / 2, y2: b.y + b.h / 2,
+        n: A.feats.length, ok: A.feats.filter(function (n) { return n.data.st === "approved"; }).length, features: A.feats };
+    });
+    if (!cached) wsSave();
   }
 
   // ---- how things look ----
@@ -3478,7 +3579,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   // connected a feature is. A square is a quality of the product rather than a screen. Areas, zoomed out, show their
   // progress (the green arc), their size, and how many features wait for a decision.
   function tok(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888"; }
-  function wsNodeType(d) { return d.data.kind === "glyph" ? "donut" : d.data.kind === "terr" || d.data.q ? "rect" : "circle"; }
+  function wsNodeType(d) { return d.data.kind === "terr" || d.data.q ? "rect" : "circle"; }
   function wsNodeStyle(d) {
     var k = d.data.kind, ink = tok("--ink"), s1 = tok("--s1");
     if (k === "terr") {
@@ -3488,10 +3589,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     }
     if (k === "glyph") {
       var dec = d.data.mix.decision || 0, ref = d.data.mix.refine || 0, sz = d.data.size;
-      return { zIndex: 5, visibility: WS.level === "micro" ? "hidden" : "visible", size: sz, innerR: "88%", donuts: [{ value: d.data.ok, color: tok("--good") }, { value: Math.max(0, d.data.n - d.data.ok), color: tok("--line-strong") }],
-        fill: s1, stroke: tok("--line"), lineWidth: 1, cursor: "pointer", opacity: d.data.on && !d.data.lit ? 0.35 : 1,
-        labelText: d.data.area, labelPlacement: "bottom", labelFontSize: Math.round(sz * 0.13 + 12), labelFontWeight: 600, labelFill: ink, labelOffsetY: 8,
-        iconText: d.data.n + "", iconFontSize: Math.round(sz * 0.26), iconFontWeight: 600, iconFill: ink,
+      return { zIndex: 5, visibility: WS.level === "micro" ? "hidden" : "visible", size: sz,
+        fill: "transparent", cursor: "pointer", opacity: d.data.on && !d.data.lit ? 0.35 : 1,
+        labelText: d.data.area + " · " + d.data.ok + "/" + d.data.n, labelPlacement: "bottom", labelFontSize: Math.round(sz * 0.13 + 12), labelFontWeight: 600, labelFill: ink, labelOffsetY: 8,
         badges: [].concat(dec ? [{ text: T(dec + " to decide"), placement: "top", fill: tok("--on-ink"), backgroundFill: tok("--warn"), fontSize: 24, fontWeight: 600, padding: [4, 12] }] : [],
           ref ? [{ text: T(ref + " to refine"), placement: "bottom", offsetY: -Math.round(sz * 0.2), fill: ink, backgroundFill: tok("--s3"), fontSize: 20, padding: [3, 10] }] : [],
           d.data.on ? [{ text: T(d.data.lit + " match"), placement: "right-top", fill: tok("--on-ink"), backgroundFill: d.data.lit ? tok("--accent") : tok("--ink-4"), fontSize: 22, padding: [3, 10] }] : [],
@@ -3502,115 +3602,186 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var stroke = st0 === "approved" ? tok("--good") : st0 === "refine" ? tok("--ink-3") : st0 === "out" ? tok("--line-strong") : s1;
     var o = { zIndex: 10, visibility: WS.level === "micro" ? "visible" : "hidden", size: d.data.q ? [sz2, sz2] : sz2, radius: 4, fill: fill, stroke: stroke, lineWidth: st0 === "approved" ? 2 : st0 === "refine" ? 1.6 : 1.5, lineDash: st0 === "refine" ? [3, 2] : 0,
       cursor: "pointer", opacity: d.data.lit ? 1 : 0.22,
-      labelText: d.data.name, labelFontSize: 11.5, labelFontWeight: 400, labelFill: tok("--ink-2"), labelPlacement: "bottom", labelMaxWidth: 136, labelWordWrap: true, labelMaxLines: 2, labelOffsetY: 2 };
+      labelText: d.data.name, labelFontSize: 11.5, labelFontWeight: 400, labelFill: tok("--ink-2"), labelPlacement: "bottom", labelMaxWidth: WS_LABEL_WIDTH, labelWordWrap: true, labelMaxLines: WS_LABEL_LINES, labelOffsetY: 2 };
     if (st0 === "decision" && d.data.calls > 1) { o.iconText = String(d.data.calls); o.iconFontSize = Math.max(9, sz2 * 0.5); o.iconFill = tok("--on-ink"); o.iconFontWeight = 600; }
     var b = [];
     if (d.data.pos) b.push({ text: "#" + d.data.pos, placement: "right-top", fill: tok("--on-ink"), backgroundFill: ink, fontSize: 9 });
-    if (d.data.nw) b.push({ text: "new", placement: "left-top", fill: tok("--on-ink"), backgroundFill: tok("--ink-3"), fontSize: 8.5 });
+    if (d.data.flowSteps.length) b.push({ text: d.data.flowSteps.slice(0, 3).join("/") + (d.data.flowSteps.length > 3 ? "+" : ""), placement: "left-top", fill: tok("--on-ink"), backgroundFill: tok("--accent-text"), fontSize: 9 });
+    if (d.data.nw) b.push({ text: "new", placement: d.data.flowSteps.length ? "bottom-left" : "left-top", fill: tok("--on-ink"), backgroundFill: tok("--ink-3"), fontSize: 8.5 });
     if (b.length) o.badges = b;
     return o;
   }
-  var CURVE = { flow: 26, decision: -18, needs: 12, related: -12 };
+  var CURVE = { flow: 26, decision: -18, screen: 5, needs: 12, related: -12 };
   function wsEdgeStyle(d) {
-    if (d.data.kind === "area") return { lineWidth: 1.5 + 6 * Math.sqrt(d.data.w), stroke: tok("--ink-3"), opacity: 0.5, endArrow: d.data.dir, endArrowSize: 9, curveOffset: 20,
-      labelText: d.data.label, labelFontSize: 12, labelFill: tok("--ink-2"), labelBackground: true, labelBackgroundFill: tok("--s1"), labelBackgroundRadius: 6, labelPadding: [2, 7], labelAutoRotate: false, visibility: "hidden" };
-    var l = d.data.layer;
-    var o = { lineWidth: l === "needs" || l === "related" ? 2.2 : 1.6, stroke: l === "flow" ? tok("--ink-2") : l === "decision" ? tok("--warn") : tok("--ink"), opacity: 0.85,
-      endArrow: !!d.data.dir, endArrowSize: 7, curveOffset: CURVE[l] || 16, cursor: "pointer", visibility: "hidden",
-      labelText: d.data.label, labelFontSize: 10.5, labelFill: tok("--ink-2"), labelBackground: true, labelBackgroundFill: tok("--s1"), labelBackgroundRadius: 4, labelPadding: [1, 5], labelAutoRotate: false, labelOpacity: 0 };
+    var l = d.data.layer, area = d.data.kind === "area";
+    var stroke = tok(({ flow: "--ink-2", decision: "--warn", screen: "--ink-4" })[l] || "--ink");
+    var o = { lineWidth: area ? 1 + 4 * Math.sqrt(d.data.w) : l === "needs" || l === "related" ? 2.2 : 1.6, stroke: stroke, opacity: area ? 0.65 : 0.85,
+      endArrow: !!d.data.dir, endArrowSize: area ? 9 : 7, curveOffset: area ? CURVE[l] * (d.source < d.target ? 1.6 : -1.6) : CURVE[l], cursor: "pointer", visibility: "hidden",
+      increasedLineWidthForHitTesting: area ? 28 : 12,
+      labelText: d.data.label, labelFontSize: 12, labelFill: tok("--ink-2"), labelBackground: true, labelBackgroundFill: tok("--s1"), labelBackgroundRadius: 4, labelPadding: [1, 5], labelAutoRotate: false, labelOpacity: 0 };
     if (l === "decision") o.lineDash = [5, 4];
+    if (l === "screen") o.lineDash = [2, 4];
     if (l === "related") o.lineDash = [8, 3];
     return o;
   }
-  var RM_WS = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function wsStage() { return document.getElementById("wsStage"); }
   function wsCreate(G) {
     var host = document.getElementById("wsCanvas"), r = host.getBoundingClientRect();
     var g = new G.Graph({
-      container: host, width: Math.max(320, r.width), height: Math.max(320, r.height), animation: RM_WS ? false : { duration: 220, easing: "ease-in-out" },
+      container: host, width: Math.max(320, r.width), height: Math.max(320, r.height), animation: false,
       data: { nodes: [], edges: [], combos: [] },
       node: { type: wsNodeType, style: wsNodeStyle,
-        animation: { update: [{ fields: ["x", "y", "fill", "stroke", "opacity", "lineWidth"], duration: 220 }] },
         state: {
           selected: { halo: true, haloStroke: tok("--ink"), haloLineWidth: 7, haloStrokeOpacity: 0.3, labelFontWeight: 500 },
           peek: { halo: true, haloStroke: tok("--accent"), haloLineWidth: 12, haloStrokeOpacity: 0.4, labelFontWeight: 600, labelFill: tok("--ink") },
           kfocus: { halo: true, haloStroke: tok("--accent"), haloLineWidth: 4, haloStrokeOpacity: 0.9 },
           near: { labelFill: tok("--ink") },
           mate: { halo: true, haloStroke: tok("--ink-4"), haloLineWidth: 5, haloStrokeOpacity: 0.35, haloLineDash: [2, 2] },
-          dim: { opacity: 0.42 }, ghost: { opacity: 0.1 } } },
+          dim: { opacity: 0.42 }, ghost: { opacity: 0.1 }, "hover-off": { cursor: "default" } } },
       edge: { type: "quadratic", style: wsEdgeStyle, state: {
-        shown: { visibility: "visible", labelOpacity: 1 }, faint: { visibility: "visible", opacity: 0.16, labelOpacity: 0 },
+        shown: { visibility: "visible", labelOpacity: 1 }, preview: { visibility: "visible", opacity: 0.6, labelOpacity: 1 }, trail: { visibility: "visible", opacity: 0.65 }, faint: { visibility: "visible", opacity: 0.16, labelOpacity: 0 },
         lod: { visibility: "visible" } } },
       behaviors: [{ type: "drag-canvas", key: "pan", enable: function (e) { return !(e && e.shiftKey) && !WS.lasso; } }, { type: "zoom-canvas", key: "zoom", sensitivity: 1.1 },
         { type: "drag-element", key: "move", enable: function (e) { return !(e && e.shiftKey) && WS.level === "micro" && !!(e && e.targetType === "node") && !!featOf(e.target && e.target.id); } },
         { type: "auto-adapt-label", key: "labels", padding: 2, throttle: 120 }],
       // Inside a frame pinned by CSS: G6 places a minimap once, from the canvas size at creation, so it stayed behind
       // when the stage widened (the lists hidden, the drawer closed). The renderer makes its own container relative.
-      plugins: [{ type: "minimap", key: "minimap", size: [150, 96], container: document.getElementById("wsMini"), maskStyle: { border: "1.5px solid " + tok("--accent"), background: "transparent", borderRadius: "3px" } }]
+      plugins: [{ type: "minimap", key: "minimap", size: [150, 96], container: document.getElementById("wsMini"),
+        filter: function (id, type) { return type === "node" && !!featOf(id); },
+        maskStyle: { border: "1.5px solid " + tok("--accent"), background: "transparent", borderRadius: "3px" } }]
     });
-    g.on("node:click", function (e) { wsClick(e.target.id, e); });
+    g.on("node:click", function (e) { wsClick(wsOverviewHit(e) || e.target.id, e); });
     g.on("node:dblclick", function (e) { var id = featOf(e.target.id); if (id) openDrawer(id, true); });
     // Zoomed out, the whole territory is the area: a click anywhere on it flies in (a large target). Territories take no
     // pointer events, so dragging on them pans and the features above them get every click.
     var terrAt = function (e) { if (!WS.boxes || !e.canvas) return ""; var x = e.canvas.x, y = e.canvas.y; var t = WS.boxes.filter(function (b) { return x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2; })[0]; return t ? t.a : ""; };
     g.on("canvas:click", function (e) {
+      var hit = wsOverviewHit(e); if (hit) { wsClick(hit, e); return; }
       var a = WS.level !== "micro" ? terrAt(e) : "";
       if (a && (e.shiftKey || e.metaKey || e.ctrlKey)) { wsSelect(wsShown().filter(function (r) { return r.area === a && (!filtersOn() || match(r)); }).map(function (r) { return r.id; }), true); return; }
       if (a) { hideTip(); wsFlyArea(a); return; }
       wsCanvasClick();
     });
     var lastTerr = "";
-    g.on("canvas:pointermove", function (e) { if (WS.level === "micro") { if (lastTerr) { lastTerr = ""; hideTip(); } return; } var a = terrAt(e); if (a === lastTerr) return; lastTerr = a; if (a) wsTipNode("a:" + a, e); else hideTip(); });
+    var overviewTip = function (e, area) {
+      var id = wsOverviewHit(e) || area;
+      if (id === lastTerr) return;
+      lastTerr = id; hideTip(); if (id) wsTipNode(id, e);
+    };
+    g.on("canvas:pointermove", function (e) {
+      if (WS.level === "macro") { var a = terrAt(e); overviewTip(e, a ? "a:" + a : ""); }
+      else if (lastTerr) { lastTerr = ""; hideTip(); }
+    });
     g.on("canvas:pointerleave", function () { lastTerr = ""; hideTip(); });
-    g.on("node:pointerenter", function (e) { wsHover(e.target.id); wsTipNode(e.target.id, e); });
-    g.on("node:pointerleave", function () { wsHover(""); hideTip(); });
-    g.on("edge:pointerenter", function (e) { var d = g.getEdgeData(e.target.id); if (d) tipAt(wsAt(e), wsEdgeTip(d)); });
-    g.on("edge:pointerleave", function () { hideTip(); });
-    g.on("edge:click", function (e) { var d = g.getEdgeData(e.target.id); if (d) { WS.edge = d; hideTip(); wsChrome(); } });
+    g.on("node:pointerenter", function (e) {
+      var id = e.target.id;
+      if (WS.level === "macro") { overviewTip(e, id); return; }
+      if (!wsCanHover(id)) { wsHover(""); hideTip(); return; }
+      wsHover(id); wsTipNode(id, e);
+    });
+    g.on("node:pointermove", function (e) { if (WS.level === "macro") overviewTip(e, e.target.id); });
+    g.on("node:pointerleave", function () { lastTerr = ""; wsHover(""); hideTip(); });
+    var edgeTip = function (e) {
+      var hit = wsOverviewHit(e);
+      if (hit) { overviewTip(e, ""); return; }
+      lastTerr = "";
+      var d = g.getEdgeData(e.target.id);
+      if (d) { clearTimeout(hoverT); tipAt(wsAt(e), wsEdgeTip(d)); }
+    };
+    g.on("edge:pointerenter", edgeTip);
+    g.on("edge:pointermove", function (e) { if (WS.level === "macro" && (lastTerr || wsOverviewHit(e))) edgeTip(e); });
+    g.on("edge:pointerleave", function () { lastTerr = ""; wsHover(""); hideTip(); });
+    g.on("edge:click", function (e) { var hit = wsOverviewHit(e); if (hit) { wsClick(hit, e); return; } var d = g.getEdgeData(e.target.id); if (d) { WS.edge = d; hideTip(); wsChrome(); } });
     g.on("canvas:pointerdown", function (e) { if (e.shiftKey) wsLassoStart(e); });
     g.on("node:dragend", function (e) { wsKeep([e.target.id]); });
     g.on(G.GraphEvent.AFTER_TRANSFORM, function () { wsTerr(); wsLevelCheck(); wsPlaceCards(); wsZoomLabel(); });
     return g;
   }
   function wsAt(e) { var c = e.client || {}, x = c.x != null ? c.x : (e.nativeEvent && e.nativeEvent.clientX) || 0, y = c.y != null ? c.y : (e.nativeEvent && e.nativeEvent.clientY) || 0; return { left: x - 1, top: y - 1, width: 2, height: 2, bottom: y + 1 }; }
+  function wsOverviewHit(e) {
+    if (WS.level !== "macro" || !WS.overviewHits.length) return "";
+    var at = wsAt(e), rect = wsStage().getBoundingClientRect(), x = at.left + 1 - rect.left, y = at.top + 1 - rect.top;
+    var hit = "", best = Infinity;
+    WS.overviewHits.forEach(function (dot) {
+      var distance = Math.hypot(x - dot.x, y - dot.y);
+      if (distance <= dot.r && distance < best) { best = distance; hit = dot.id; }
+    });
+    return hit;
+  }
   function wsKeep(ids) {
     var g = WS.graph, m = WSV.mpos[WSV.layout] = WSV.mpos[WSV.layout] || {};
-    ids.forEach(function (id) { if (!featOf(id)) return; try { var p = g.getElementPosition(id); m[id] = [Math.round(p[0]), Math.round(p[1])]; } catch (x) { /* gone */ } });
+    ids.forEach(function (id) { if (!featOf(id)) return; try { var p = g.getElementPosition(id); m[id] = [Math.round(p[0]), Math.round(p[1])]; WS.pos[id] = p; } catch (x) { /* gone */ } });
     wsSave();
+  }
+  // Only scene inputs belong here. Panels, hover and the All lines toggle update their own UI or element states.
+  function wsSceneKey() {
+    return JSON.stringify([PM.ver, PMW, PM.uid, SEEN.base, SEEN.entryBase, st.f, st.q, st.source, st.only && st.only.ids,
+      WSV.layout, WSV.layers, WSV.flow, WSV.screenLines, WSV.areaLinks, WS.list, WS.sel]);
   }
   // Brings the graph to the store's data; layout positions come from wsPlace.
   function wsSync() {
     if (WS.busy) { WS.again = true; return WS.busy; }
     var g = WS.graph; if (!g) return Promise.resolve();
+    var key = wsSceneKey();
+    if (WS.drawn && key === WS.sig) { wsStates(); return Promise.resolve(); }
     var D = wsBuild();
     wsPlace(D);
     g.setData({ nodes: D.nodes, edges: D.edges, combos: D.combos });
     var first = !WS.drawn;
     WS.busy = (first ? g.render() : g.draw()).then(function () {
-      WS.drawn = true;
-      if (!WS.fitted) { WS.fitted = true; return wsFit(true); }
+      WS.drawn = true; WS.sig = key;
+      if (!WS.fitted) { WS.fitted = true; return wsFit(); }
     }).then(function () { WS.busy = null; wsTerr(); wsLevelCheck(); wsStates(); wsPlaceCards(); wsZoomLabel(); if (WS.again) { WS.again = false; return wsSync(); } },
       function (err) { WS.busy = null; console.warn("workspace", err); });
     return WS.busy;
   }
-  function wsRelayout() { WSV.apos[WSV.layout] = {}; WSV.mpos[WSV.layout] = {}; WS.fitted = false; wsSave(); wsSync(); }
+  function wsRelayout() { WSV.apos[WSV.layout] = {}; WSV.mpos[WSV.layout] = {}; WS.fitted = false; WS.sig = ""; WS.forceLayout = null; wsSave(); wsSync(); }
+  // Draw the area summary below the canvas so its badges and labels remain on top.
+  function wsAreaMix(box, glyph, x, y, diameter) {
+    var group = sv("g", { class: "ws-area-mix", "data-area": box.a, transform: "translate(" + x + " " + y + ") scale(" + diameter / 100 + ")" });
+    var ring = sv("g", { opacity: glyph.on && !glyph.lit ? 0.35 : 1 }), radius = 47, circumference = 2 * Math.PI * radius;
+    ring.appendChild(sv("circle", { r: radius, class: "k-trk" }));
+    if (box.ok) ring.appendChild(sv("circle", { r: radius, class: "k-arc", transform: "rotate(-90)", "stroke-dasharray": (circumference * box.ok / box.n) + " " + circumference }));
+    group.appendChild(ring);
+    var classes = { decision: "k-dec", refine: "k-ref", experimental: "k-exp", out: "k-neu" };
+    var count = box.features.length, cols = Math.ceil(Math.sqrt(count)), rows = Math.ceil(count / cols);
+    var step = 86 / Math.max(4, Math.hypot(cols, rows)), scale = diameter / 100;
+    box.features.forEach(function (feature, i) {
+      var d = feature.data, row = Math.floor(i / cols), inRow = Math.min(cols, count - row * cols);
+      var cls = d.st === "approved" ? (d.by ? "k-okby" : "k-ok") : classes[d.st];
+      var cx = (i % cols - (inRow - 1) / 2) * step, cy = (row - (rows - 1) / 2) * step;
+      WS.overviewHits.push({ id: feature.id, x: x + cx * scale, y: y + cy * scale, r: Math.max(2.5, Math.min(7, step * scale * 0.48)) });
+      group.appendChild(sv("circle", { class: "ws-feature-mark " + cls, "data-feature-id": d.fid, cx: cx, cy: cy,
+        r: step * 0.34, opacity: d.lit ? 1 : 0.22 }));
+    });
+    return group;
+  }
   // Territories are a base layer under the graph, like a map's land under its data: an SVG kept in step with the
   // camera, so a territory can never be drawn over a feature (G6 reorders its own shapes on every update).
+  var WS_TERRITORY = "M .46 .04 C .65 .015 .85 .002 .93 .12 C 1 .22 .965 .42 .986 .58" +
+    " C 1 .77 .96 .916 .81 .958 C .63 1 .49 .948 .32 .972 C .145 .997 .034 .92 .027 .76" +
+    " C .018 .61 .058 .48 .031 .33 C .006 .197 .08 .053 .23 .032 C .315 .019 .4 .048 .46 .04 Z";
   function wsTerr() {
     var g = WS.graph, svg = document.getElementById("wsTerr"), stg = wsStage(); if (!g || !svg || !stg || !WS.boxes) return;
     var z; try { z = g.getZoom(); } catch (x) { return; }
     var r = stg.getBoundingClientRect(), micro = z >= ZMICRO;
+    WS.overviewHits = [];
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     WS.boxes.forEach(function (b) {
       var p = g.getClientByCanvas([b.x1, b.y1]), q = g.getClientByCanvas([b.x2, b.y2]);
       var x = p[0] - r.left, y = p[1] - r.top, w = q[0] - p[0], h = q[1] - p[1];
       if (x > r.width || y > r.height || x + w < 0 || y + h < 0) return;
-      svg.appendChild(sv("rect", { x: x.toFixed(1), y: y.toFixed(1), width: Math.max(0, w).toFixed(1), height: Math.max(0, h).toFixed(1), rx: (22 * z).toFixed(1), "fill-opacity": micro ? 0.75 : 0.4 }));
       if (micro) {
+        var mirror = AREAS.indexOf(b.a) % 2 !== 0;
+        svg.appendChild(sv("path", { class: "ws-territory", d: WS_TERRITORY,
+          transform: "translate(" + (mirror ? x + w : x) + " " + y + ") scale(" + (mirror ? -w : w) + " " + h + ")" }));
         var fs = Math.max(10, Math.min(24, 15 * z)), t = sv("text", { x: (x + w / 2).toFixed(1), y: (y + 34 * z).toFixed(1), "font-size": fs.toFixed(1) });
         var a1 = sv("tspan"), a2 = sv("tspan", { class: "c", dx: (fs * 0.6).toFixed(1) });
         a1.textContent = b.a; a2.textContent = b.ok + "/" + b.n;
         t.appendChild(a1); t.appendChild(a2); svg.appendChild(t);
+      } else {
+        var glyph = g.getNodeData("a:" + b.a), c = g.getClientByCanvas(WS.pos["a:" + b.a]);
+        svg.appendChild(wsAreaMix(b, glyph.data, c[0] - r.left, c[1] - r.top, glyph.data.size * z));
       }
     });
   }
@@ -3634,10 +3805,19 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var b = document.querySelectorAll("[data-fkey^='wlv:']"); b.forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.fkey === "wlv:" + lv)); });
     wsKeyRefresh();
   }
-  // Focus: a pointed-at feature fades the unrelated ones; an opened one all but hides them. Areas stay as they are.
+  // With a pinned focus, only its direct neighbors on active layers can preview more relationships.
+  function wsPinnedFeatures() { return WS.peek ? [WS.peek] : WS.sel; }
+  function wsCanHover(gid) {
+    var id = featOf(gid), pinned = wsPinnedFeatures();
+    if (!id || !pinned.length || pinned.includes(id)) return true;
+    if (WSV.layers.screen && wsScreenMates(pinned)[id]) return true;
+    return WS.graph.getEdgeData().some(function (edge) {
+      return (edge.source === gid && pinned.includes(featOf(edge.target))) || (edge.target === gid && pinned.includes(featOf(edge.source)));
+    });
+  }
   var hoverT = 0;
   function wsHover(id) {
-    if (WS.quiet && id) return;   // just flown in: the pointer has not moved, so it is pointing at nothing yet
+    if (id && WS.flight) return;
     clearTimeout(hoverT);
     hoverT = setTimeout(function () { if (WS.hover !== id) { WS.hover = id; wsStates(); } }, id ? 70 : 160);
   }
@@ -3647,17 +3827,21 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     nodesNow.forEach(function (n) { here[n.id] = 1; });
     if (WS.hover && !here[WS.hover]) WS.hover = "";
     var micro = WS.level === "micro";
-    var hov = featOf(WS.hover), F = WS.peek ? [WS.peek] : hov ? [hov] : WS.sel.slice(), strong = !!WS.peek && !hov;
-    if (WS.peek && hov && hov !== WS.peek) { F = [hov]; strong = false; }
-    var inF = {}; F.forEach(function (id) { inF[id] = 1; });
-    var near = {}, edges = g.getEdgeData(), map = {};
+    var hov = WS.hover && wsCanHover(WS.hover) ? featOf(WS.hover) : "";
+    var pinned = wsPinnedFeatures(), F = pinned.length ? pinned : hov ? [hov] : [];
+    var inF = new Set(F), preview = pinned.length && hov && !inF.has(hov) ? hov : "";
+    var near = new Set(), extra = new Set(), edges = g.getEdgeData(), map = {}, flow = wsActiveFlow();
     edges.forEach(function (e) {
       if (e.data.kind === "area") { map[e.id] = micro ? [] : ["lod"]; return; }
-      var a = featOf(e.source), b = featOf(e.target), hit = micro && (inF[a] || inF[b]);
-      if (hit) { near[a] = 1; near[b] = 1; }
-      map[e.id] = hit ? ["shown"] : micro && WSV.lines ? ["faint"] : [];
+      var a = featOf(e.source), b = featOf(e.target), hit = micro && (inF.has(a) || inF.has(b));
+      var peek = micro && preview && (a === preview || b === preview);
+      if (hit) { near.add(a); near.add(b); }
+      if (peek) { extra.add(a); extra.add(b); }
+      var trace = micro && ((flow && e.data.layer === "flow") || (!F.length && e.data.layer === "screen"));
+      map[e.id] = hit ? ["shown"] : peek ? ["preview"] : trace ? ["trail"] : micro && WSV.lines ? ["faint"] : [];
     });
     var mates = WSV.layers.screen && F.length ? wsScreenMates(F) : {};
+    var previewMates = WSV.layers.screen && preview ? wsScreenMates([preview]) : {};
     var sel = {}; WS.sel.forEach(function (id) { sel[id] = 1; });
     nodesNow.forEach(function (n) {
       var id = featOf(n.id), s = [];
@@ -3665,13 +3849,20 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       if (sel[id]) s.push("selected");
       if (WS.peek === id) s.push("peek");
       if (WS.focus === id) s.push("kfocus");
-      if (F.length && (near[id] || inF[id])) s.push("near");
-      if (mates[id]) s.push("mate");
-      if (F.length && !inF[id] && !near[id] && !mates[id]) s.push(strong ? "ghost" : "dim");
+      var inFocus = inF.has(id) || near.has(id) || mates[id];
+      if (near.has(id) || inF.has(id) || extra.has(id)) s.push("near");
+      if (mates[id] || previewMates[id]) s.push("mate");
+      if (F.length && !inFocus && !extra.has(id) && !previewMates[id]) s.push(WS.peek ? "ghost" : "dim");
+      if (pinned.length && !inFocus) s.push("hover-off");
       map[n.id] = s;
     });
 
-    try { g.setElementState(map, !RM_WS); } catch (x) { /* drawn next time */ }
+    var changed = {};
+    Object.keys(map).forEach(function (id) {
+      var before = g.getElementState(id) || [], next = map[id];
+      if (before.length !== next.length || next.some(function (s, i) { return s !== before[i]; })) changed[id] = next;
+    });
+    if (Object.keys(changed).length) g.setElementState(changed, false).catch(function () { /* drawn next time */ });
   }
 
   // ---- interactions ----
@@ -3701,21 +3892,21 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   // The open key covers the stage's left edge: fitting and flying aim at the space beside it.
   function wsKeyInset() { var k = document.querySelector("#wsStage .ws-key"); return k && WSV.key ? k.offsetLeft + k.offsetWidth + 12 : 0; }
   // Zoom and centre a box of the graph (canvas coordinates) in the space beside the key.
-  function wsAim(x1, y1, x2, y2, zmin, zmax, pad, anim) {
+  function wsAim(x1, y1, x2, y2, zmin, zmax, pad) {
     var g = WS.graph, stg = wsStage(); if (!g || !stg) return Promise.resolve();
     var L = wsKeyInset(), W = stg.clientWidth - L, H = stg.clientHeight;
     var z = Math.max(zmin, Math.min(zmax, Math.min((W - 2 * pad) / Math.max(1, x2 - x1), (H - 2 * pad) / Math.max(1, y2 - y1))));
     var cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
-    return Promise.resolve(g.zoomTo(z, anim, [L + W / 2, H / 2])).then(function () {
+    return Promise.resolve(g.zoomTo(z, false, [L + W / 2, H / 2])).then(function () {
       var r = document.getElementById("wsCanvas").getBoundingClientRect(), c = g.getClientByCanvas([cx, cy]);
-      return g.translateBy([r.left + L + W / 2 - c[0], r.top + H / 2 - c[1]], anim);
+      return g.translateBy([r.left + L + W / 2 - c[0], r.top + H / 2 - c[1]], false);
     });
   }
   function wsFlyBox(x1, y1, x2, y2) {
-    WS.quiet = true; WS.hover = "";
-    var wake = function () { WS.quiet = false; window.removeEventListener("pointermove", wake, true); };
-    setTimeout(function () { window.addEventListener("pointermove", wake, true); }, 450);
-    return wsAim(x1, y1, x2, y2, ZMICRO + 0.08, 1.25, 60, RM_WS ? false : { duration: 420, easing: "ease-in-out" });
+    clearTimeout(hoverT); WS.hover = "";
+    var flight = wsAim(x1, y1, x2, y2, ZMICRO + 0.08, 1.25, 60);
+    WS.flight = flight;
+    return flight.finally(function () { if (WS.flight === flight) { WS.flight = null; wsStates(); } });
   }
   function wsBoxOf(ids) {
     var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
@@ -3783,14 +3974,23 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var g = WS.graph, d = g.getNodeData(gid); if (!d) return;
     var out;
     if (d.data.kind === "glyph") out = [el("b", { text: d.data.area }), el("span", { class: "m", text: d.data.ok + " of " + d.data.n + " approved" })].concat(WSTAT.filter(function (x) { return d.data.mix[x.k]; }).map(function (x) { return el("span", { class: "k" }, [el("span", { class: "ws-sw s-" + x.k }), x.t, el("b", { text: " " + d.data.mix[x.k] })]); }), [el("span", { class: "m", text: "Click to zoom in · Shift-click to select its features" })]);
-    else { var r = BYID[d.data.fid]; if (!r || WS.peek === r.id) return; out = [el("b", { text: r.name }), el("span", { class: "m", text: r.area + " · " + (PH[effPhase(r)] ? PH[effPhase(r)].t : "") }), el("span", { class: "k" }, [el("span", { class: "ws-sw s-" + d.data.st + (d.data.by ? " by" : "") }), WSTK[d.data.st].t, d.data.by ? " (set by you)" : ""]), el("span", { class: "m", text: plural(d.data.deg, "connection") })]; }
+    else {
+      var r = BYID[d.data.fid]; if (!r || WS.peek === r.id) return;
+      out = [el("b", { text: r.name }), el("span", { class: "m", text: r.area + " · " + (PH[effPhase(r)] ? PH[effPhase(r)].t : "") }),
+        el("span", { class: "k" }, [el("span", { class: "ws-sw s-" + d.data.st + (d.data.by ? " by" : "") }), WSTK[d.data.st].t, d.data.by ? " (set by you)" : ""]),
+        d.data.flowSteps.length ? el("span", { class: "m", text: T("Flow steps") + " " + d.data.flowSteps.join(", ") }) : null,
+        el("span", { class: "m", text: plural(d.data.deg, "connection") })];
+    }
     tipAt(wsAt(e), out);
   }
   function wsEdgeTip(d) {
     var x = d.data, nm = function (id) { var n = WS.graph.getNodeData(id); return n ? (n.data.kind === "glyph" ? n.data.area : n.data.name) : id; };
-    if (x.kind === "area") return [el("b", { text: nm(d.source) + (x.dir ? " → " : " — ") + nm(d.target) }), el("span", { class: "m", text: x.label }), el("span", { class: "m", text: "Click to see each one" })];
+    var ends = el("b", { text: nm(d.source) + (x.dir ? " → " : " — ") + nm(d.target) });
+    var flow = wsActiveFlow();
+    if (x.kind === "area") return [ends, el("span", { class: "m", text: x.label + (flow && x.layer === "flow" ? " · " + flow.title : "") }), el("span", { class: "m", text: "Click to see each one" })];
     var rel = WREL.filter(function (r) { return r.k === x.layer; })[0];
-    return [el("b", { text: nm(d.source) + (x.dir ? " → " : " — ") + nm(d.target) }), el("span", { class: "m", text: rel.t + " · " + x.label }), el("span", { class: "m", text: "Click for details" })];
+    var why = x.why && x.why[0], reason = why && (why.flow && FLOWBY[why.flow] ? FLOWBY[why.flow].title + " · " + why.s : why.g ? why.g.t : why.board);
+    return [ends, el("span", { class: "m", text: rel.t + " · " + (reason || x.label) }), el("span", { class: "m", text: "Click for details" })];
   }
   // The card sits at the stage's right edge; when the feature would be under it, the graph slides left once.
   function wsPlaceCards() {
@@ -3801,7 +4001,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var r = stg.getBoundingClientRect(), edge = r.right - card.offsetWidth - 48;
     if (c[0] > edge && c[0] < r.right + 40) {
       WS.sliding = true;
-      Promise.resolve(g.translateBy([edge - c[0] - 40, 0], RM_WS ? false : { duration: 200 })).then(function () { WS.sliding = false; }, function () { WS.sliding = false; });
+      Promise.resolve(g.translateBy([edge - c[0] - 40, 0], false)).then(function () { WS.sliding = false; }, function () { WS.sliding = false; });
     }
   }
   function wsPeek(r) {
@@ -3849,7 +4049,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var x = d.data, rows = [];
     if (x.kind === "area") {
       var A = d.source.slice(2), B = d.target.slice(2);
-      wsRelsAll().forEach(function (e) { if (!WSV.layers[e.layer]) return; var a1 = BYID[e.a].area, b1 = BYID[e.b].area; if ((a1 === A && b1 === B) || (a1 === B && b1 === A)) rows.push(e); });
+      wsVisibleRelationships(wsShown()).forEach(function (e) { if (x.layer !== e.layer) return; var a1 = BYID[e.a].area, b1 = BYID[e.b].area; if ((a1 === A && b1 === B) || (a1 === B && b1 === A)) rows.push(e); });
       card.appendChild(el("div", { class: "g-pk-h" }, [el("div", null, [el("span", { class: "g-pk-crumb", text: x.label }), el("h3", { class: "g-pk-t", text: A + (x.dir ? " → " : " — ") + B })]), close]));
     } else {
       rows = [{ layer: x.layer, a: featOf(d.source), b: featOf(d.target), dir: x.dir, why: x.why }];
@@ -3858,8 +4058,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     }
     var ul = el("ul", { class: "g-conn" });
     rows.slice(0, 40).forEach(function (e) {
-      var why = e.why.map(function (w) { return w.flow && FLOWBY[w.flow] ? FLOWBY[w.flow].title + " · " + w.s : w.g ? w.g.t + " · " + groupState(w.g) : ""; }).filter(Boolean);
-      ul.appendChild(el("li", null, [el("span", { class: "g-ln l-" + ({ flow: "flows", decision: "decisions", needs: "links", related: "related" })[e.layer] }), el("span", null, [
+      var why = e.why.map(function (w) { return w.flow && FLOWBY[w.flow] ? FLOWBY[w.flow].title + " · " + w.s : w.g ? w.g.t + " · " + groupState(w.g) : w.board; }).filter(Boolean);
+      ul.appendChild(el("li", null, [el("span", { class: "g-ln l-" + ({ flow: "flows", decision: "decisions", screen: "screens", needs: "links", related: "related" })[e.layer] }), el("span", null, [
         el("button", { type: "button", class: "who-l", text: BYID[e.a].name, onclick: function () { wsGo(e.a); } }), e.dir ? " → " : " — ", el("button", { type: "button", class: "who-l", text: BYID[e.b].name, onclick: function () { wsGo(e.b); } })].concat(why.length ? [el("small", { text: why.slice(0, 3).join("; ") })] : [])),
         e.layer === "needs" || e.layer === "related" ? el("button", { type: "button", class: "ib", "aria-label": "Remove this link", title: "Remove this link", onclick: function () { wsDo("Remove a link", function () { unlinkRaw(e.a, e.b); }); } }, [icon("i-x")]) : el("span")]));
     });
@@ -3869,13 +4069,50 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function unlinkRaw(a, b) { [[a, b], [b, a]].forEach(function (p) { var ls = pmF(p[0]).links || []; if (ls.some(function (l) { return l.to === p[1]; })) setFeat(p[0], { links: ls.filter(function (l) { return l.to !== p[1]; }) }); }); }
 
   // ---- menus ----
+  function wsListsPop() {
+    var close = function () { WS.menu = ""; renderWork(); var button = document.querySelector('[data-fkey="wt:lists"]'); if (button) button.focus({ preventScroll: true }); };
+    var q = el("input", { type: "search", placeholder: "Find a list", "aria-label": "Find a list", "data-fkey": "wl-query", value: WS.listQuery || "" });
+    var body = el("div", { class: "g-pop-lists" }), lists = wsLists();
+    q.addEventListener("input", function () { WS.listQuery = q.value; });
+    q.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+      if (e.key === "Enter") { var button = body.querySelector('li:not([hidden]) button.pick:not([disabled])'); if (button) { e.preventDefault(); button.click(); } }
+    });
+    [["Your lists", ["mine", "queue"]], ["Smart lists", ["smart"]], ["User flows", ["flow"]]].forEach(function (section) {
+      var rows = lists.filter(function (L) { return section[1].includes(L.kind); });
+      if (!rows.length) return;
+      var ul = el("ul", { class: "g-lists" });
+      rows.forEach(function (L) {
+        var title = L.t, search = (T(title) + " " + title).toLowerCase();
+        var pick = el("button", { type: "button", class: "pick", "data-fkey": "wlp:" + L.id, disabled: !L.ids.length, title: "Select these features (Shift adds them to the selection)", onclick: function (e) {
+          WS.peek = ""; WS.list = L.id; wsSelect(L.ids, e.shiftKey);
+          var trigger = document.querySelector('[data-fkey="wt:lists"]'); if (trigger) trigger.focus({ preventScroll: true });
+        } }, [el("span", { text: title }), el("small", { text: String(L.ids.length) })]);
+        var remove = L.kind === "mine" && PM.canWrite ? el("button", { type: "button", class: "ib", "aria-label": T("Delete the list") + " “" + title + "”", title: "Delete the list", onclick: function (e) {
+          var button = e.currentTarget;
+          if (!button.dataset.confirm) {
+            button.dataset.confirm = "1"; button.title = T("Press again to delete"); button.setAttribute("aria-label", button.title + " “" + title + "”");
+            button.replaceChildren(icon("i-check")); return;
+          }
+          wsDo(T("Delete the list") + " “" + title + "”", function () { write("list", L.id, { deleted: true }); if (WS.list === L.id) WS.list = ""; });
+        } }, [icon("i-x")]) : null;
+        ul.appendChild(el("li", { "data-q": search }, [pick, remove]));
+      });
+      add(body, [el("h4", { class: "eyebrow", text: section[0] }), ul]);
+    });
+    filterRows(q, body); q.dispatchEvent(new Event("input"));
+    return el("div", { class: "g-pop at-right", role: "dialog", "aria-label": "Lists" }, [
+      el("div", { class: "g-pop-h" }, [el("h3", { text: "Lists" }), el("button", { type: "button", class: "ib", "aria-label": "Close (Esc)", onclick: close }, [icon("i-x")])]), q, body]);
+  }
   function wsMenu() {
     var tg = wsTargets(), m = WS.menu, n = tg.length;
     if (!m) return null;
     var pop = function (title, kids, wide) { return el("div", { class: "g-pop at-bar" + (wide ? " wide" : ""), role: "dialog", "aria-label": title }, [el("div", { class: "g-pop-h" }, [el("h3", { text: title }), el("button", { type: "button", class: "ib", "aria-label": "Close (Esc)", onclick: function () { WS.menu = ""; renderWork(); } }, [icon("i-x")])])].concat(kids)); };
     var items = function (list) { var ul = el("ul", { class: "g-menu" }); list.forEach(function (it, i) { if (it) ul.appendChild(el("li", null, [el("button", { type: "button", "data-fkey": "wm:" + i, disabled: !!it.disabled, onclick: function () { WS.menu = ""; it.fn(); } }, [it.sw ? el("span", { class: "ws-sw s-" + it.sw }) : null, it.t, it.n != null ? el("small", { class: "mono muted", text: String(it.n) }) : null, it.key ? el("kbd", { text: it.key }) : null])])); }); return ul; };
+    if (m === "lists") return wsListsPop();
     if (m === "status") return pop(T("Status of") + " " + wsCount(n), [items(WSTAT.filter(function (x) { return x.k !== "out"; }).map(function (x) { return { t: x.t, sw: x.k, key: x.k === "approved" ? "a" : "", fn: function () { wsSetStatus(tg, x.k); } }; }).concat([{ t: "As the map works it out", fn: function () { wsSetStatus(tg, ""); } }]))]);
     if (m === "prio") return pop(T("Priority of") + " " + wsCount(n), [items(PRIO.map(function (p, i) { return { t: p.k ? p.t : "No priority", key: "⇧" + (p.k ? i + 1 : 0), fn: function () { wsSetPrio(tg, p.k); } }; }))]);
+    if (m === "phase") return pop(T("Move to phase"), [items(PHASES.map(function (p) { return { t: p.t + (p.s ? " · " + p.s : ""), fn: function () { wsSetPhase(tg, p.k); } }; }))]);
     if (m === "add") {
       var own = wsLists().filter(function (l) { return l.kind === "mine" || l.kind === "queue"; });
       var name = el("input", { type: "text", placeholder: "New list from the " + plural(n, "selected feature"), "aria-label": "Name of the new list", "data-fkey": "wm-new" });
@@ -3918,7 +4155,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var menu = function (k) { return function () { WS.menu = WS.menu === k ? "" : k; renderWork(); }; };
     return el("div", { class: "g-bar ws-bar", role: "toolbar", "aria-label": "Actions for the selected features" }, [
       el("b", { text: ids.length + " selected" }),
-      b("Approve", "a", function () { wsSetStatus(ids, "approved"); }), b("Status…", "m", menu("status"), { pop: "status" }), b("Priority…", "⇧1–4", menu("prio"), { pop: "prio" }),
+      b("Approve", "a", function () { wsSetStatus(ids, "approved"); }), b("Status…", "m", menu("status"), { pop: "status" }), b("Priority…", "⇧1–4", menu("prio"), { pop: "prio" }), b("Phase…", "", menu("phase"), { pop: "phase" }),
       el("span", { class: "sep" }),
       b("Add to list…", "l", menu("add"), { pop: "add" }),
       L && (L.kind === "mine" || L.kind === "queue") ? b("Remove from “" + L.t + "”", "", function () { wsRemoveFrom(L, ids); }) : null,
@@ -3975,11 +4212,19 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     WREL.forEach(function (x) {
       lay.appendChild(el("button", { type: "button", class: "g-layer", "aria-pressed": String(!!WSV.layers[x.k]), "data-fkey": "wr:" + x.k, title: x.s, onclick: function () { wsLayer(x.k); } },
         [el("span", { class: "g-ln l-" + ({ flow: "flows", decision: "decisions", screen: "screens", needs: "links", related: "related" })[x.k] }), x.t, el("kbd", { text: x.key })]));
+      if (x.k === "flow" && FLOWS.length) {
+        var picker = el("select", { class: "ctl ws-flow", "aria-label": "User flow to show", "data-fkey": "wflow",
+          onchange: function (e) { WSV.flow = e.target.value; WSV.layers.flow = true; WS.edge = null; wsSave(); renderWork(); } },
+          [el("option", { value: "", text: "All flows" })].concat(FLOWS.map(function (fl) { return el("option", { value: fl.id, text: fl.title }); })));
+        picker.value = FLOWBY[WSV.flow] ? WSV.flow : "";
+        lay.appendChild(picker);
+      }
     });
-    var tog = function (k, label, key, title) { return el("label", { class: "switch", title: title }, [(function () { var c = el("input", { type: "checkbox", "data-fkey": "wsw:" + k }); c.checked = !!WSV[k]; c.addEventListener("change", function () { WSV[k] = c.checked; wsSave(); renderWork(); }); return c; })(), el("span", null, [label, el("kbd", { text: key })])]); };
+    var tog = function (k, label, key, title) { return el("label", { class: "switch", title: title }, [(function () { var c = el("input", { type: "checkbox", "data-fkey": "wsw:" + k }); c.checked = !!WSV[k]; c.addEventListener("change", function () { WSV[k] = c.checked; WS.edge = null; wsSave(); renderWork(); }); return c; })(), el("span", null, [label, key ? el("kbd", { text: key }) : null])]); };
     add(bar, [lv, seg, el("button", { type: "button", class: "btn", "data-fkey": "wre", title: "Lay everything out again", onclick: wsRelayout }, ["Re-arrange"]),
       tog("lines", "All lines", "6", "Draw every relationship faintly, not only those of the feature in focus"),
-      tog("areaLinks", "Between areas", "7", "Zoomed out: one line per pair of areas, saying what connects them"), lay]);
+      tog("areaLinks", "Between areas", "7", "Zoomed out: separate lines for each relationship layer"),
+      WSV.layers.screen ? tog("screenLines", "Screen lines", "", "Draw dotted lines between features on the same board") : null, lay]);
     return bar;
   }
   function wsSetLevel(lv) {
@@ -3987,7 +4232,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var a = (WS.peek && BYID[WS.peek].area) || WS.afocus || (wsShown()[0] || {}).area;
     if (a) wsFlyArea(a);
   }
-  function wsLayer(k) { WSV.layers[k] = !WSV.layers[k]; wsSave(); renderWork(); }
+  function wsLayer(k) { WSV.layers[k] = !WSV.layers[k]; WS.edge = null; wsSave(); renderWork(); }
   function wsSetLayout(k) { if (WSV.layout === k) return; WSV.layout = k; WS.fitted = false; wsSave(); renderWork(); }
   // The key: every mark drawn as the graph draws it, for areas (zoomed out) and features (zoomed in); the relationship
   // chips above the graph are the key to its lines. The section for the level on screen is open; a status in it is
@@ -4026,9 +4271,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var grid = function (cells) { return el("div", { class: "ws-key-grid" }, cells.map(function (c) { return el("div", { class: "ws-key-cell" }, [c[0], el("span", { text: c[1] })]); })); };
     // Areas: a glyph's parts.
     panel.appendChild(sec("areas", "Areas", "zoomed out", !micro, [
-      row(km([sv("circle", { cx: 14, cy: 10, r: 8.5, class: "k-trk" }), sv("path", { d: "M14 1.5 A8.5 8.5 0 0 1 22.1 12.6", class: "k-arc" }), kText(14, 10.5, "12", "k-n")]), "Features in the area", null, { sub: "the green arc: how many are approved" }),
-      grid([[km(kPill(1, 26, "3", "k-p-dec")), "To decide"], [km(kPill(1, 26, "1", "k-p-ref")), "To refine"]]),
-      row(km([sv("rect", { x: 1, y: 2, width: 26, height: 16, rx: 5, class: "k-terr" })]), "Its territory", null, { sub: "click it to zoom in" })
+      row(km([sv("circle", { cx: 14, cy: 10, r: 8.5, class: "k-trk" }), sv("path", { d: "M14 1.5 A8.5 8.5 0 0 1 22.1 12.6", class: "k-arc" }),
+        sv("circle", { cx: 11, cy: 10, r: 1.7, class: "k-ok" }), sv("circle", { cx: 17, cy: 10, r: 2, class: "k-dec" })]), "One dot per feature", null, { sub: "Green arc: features ready or approved" }),
+      grid([[km(kPill(1, 26, "3", "k-p-dec")), "To decide"], [km(kPill(1, 26, "1", "k-p-ref")), "To refine"]])
     ]));
     // Features: colour is the status (a filter on click); size, shape and badges add the rest.
     panel.appendChild(sec("feats", "Features", "zoomed in", micro, [
@@ -4094,16 +4339,15 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
   function wsWatchSize() {
     var stg = wsStage(); if (!stg || !window.ResizeObserver) return;
-    new ResizeObserver(function () { var g = WS.graph, c = document.getElementById("wsCanvas"); if (!g || !c) return; var r = c.getBoundingClientRect(); if (r.width > 50 && r.height > 50) { try { g.setSize(r.width, r.height); } catch (x) { /* later */ } wsPlaceCards(); } }).observe(stg);
+    new ResizeObserver(function () { var g = WS.graph, c = document.getElementById("wsCanvas"); if (!g || !c) return; var r = c.getBoundingClientRect(); if (r.width > 50 && r.height > 50) { try { g.setSize(r.width, r.height); } catch (x) { /* later */ } wsTerr(); wsPlaceCards(); } }).observe(stg);
   }
-  function wsZoom(f) { var g = WS.graph; if (g) g.zoomBy(f, RM_WS ? false : { duration: 180 }); }
+  function wsZoom(f) { var g = WS.graph; if (g) g.zoomBy(f, false); }
   // Fit the territories (the graph's own bounds leave them out: they are drawn under it), never closer than 120%.
-  function wsFit(instant) {
+  function wsFit() {
     var g = WS.graph, B = WS.boxes || []; if (!g) return Promise.resolve();
-    var anim = instant || RM_WS ? false : { duration: 380, easing: "ease-in-out" };
-    if (!B.length) return Promise.resolve(g.fitView(undefined, anim));
+    if (!B.length) return Promise.resolve(g.fitView(undefined, false));
     var mn = function (k) { return Math.min.apply(null, B.map(function (b) { return b[k]; })); }, mx = function (k) { return Math.max.apply(null, B.map(function (b) { return b[k]; })); };
-    return wsAim(mn("x1"), mn("y1"), mx("x2"), mx("y2"), 0.05, 1.2, 28, anim);
+    return wsAim(mn("x1"), mn("y1"), mx("x2"), mx("y2"), 0.05, 1.2, 28);
   }
   window.addEventListener("resize", function () { if (st.view === "features" && st.mode === "ws") wsPlaceCards(); });
   try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { if (WS.graph && st.mode === "ws") { WS.graph.draw(); } }); } catch (x) { /* older engines */ }
@@ -4165,7 +4409,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function renderWork() {
     var f = focusKey();
     var mode = st.view === "features" ? st.mode : "", map = mode === "map", graph = mode === "graph", wsm = mode === "ws";
-    renderKpis();
+    if (wsm) renderReadinessSignals(); else renderKpis();
     document.getElementById("fhead").hidden = st.view !== "features";
     document.querySelectorAll("#fhead [data-mode]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.mode === mode)); });
     document.getElementById("kpis").hidden = map || graph || wsm;

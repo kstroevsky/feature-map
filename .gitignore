@@ -4,3 +4,4 @@
 node_modules/
 tool/test/.artifacts/
 tool/test/.cache/
+.codegraph

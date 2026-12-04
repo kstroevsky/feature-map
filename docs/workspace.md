@@ -272,3 +272,16 @@ facet). It folds to a "Key" row, remembered per viewer.
 (drawn under the canvas), so the workspace fits and flies with its own aim: the territories' box, zoomed and centred in
 the stage (beside the key when it floats).
 
+
+## 9. Revision 3 (0.11.0)
+
+| Change | What it does |
+|---|---|
+| Areas zoomed out | Each area is an organic territory with a ring of progress and one dot per feature in its status mark; a dot can be pointed at and opened from the overview. |
+| Layout | Force packs each area's features in rings around its centre (labels wrap to three lines); the layout is cached while membership is the same, so lists and layers never move anything. |
+| Flows | A flow picker shows one user flow: its steps are numbered on the features, its links stay traced, other features fade. |
+| Screen | Optional dotted lines between features on the same board (a minimum spanning tree per board), beside the outline. |
+| Between areas | One summary line per pair and layer, coloured as the layer, with a wide hit area. |
+| Focus | With a feature opened or selected, only its direct neighbours preview further relationships on hover. |
+| Lists | "Lists" opens a searchable popover (select, add to the selection, delete your own lists with a second press); "Order" shows or hides the rail with the list order. Bulk "Move to phase". |
+| Motion | Camera and state changes are instant; only changed element states are written; the scene redraws only when its inputs change. |
