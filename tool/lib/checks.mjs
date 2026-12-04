@@ -23,10 +23,13 @@ export async function renderCheck(cfg, { runtime = null } = {}) {
   if (!chrome) return { chrome: false, boards: [] };
   // A check: built into a folder of its own, so the project's dist, change log and views stay as they are.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "feature-bind-render-"));
-  build(cfg, { out: dir, dry: true });
-  if (runtime) fs.copyFileSync(runtime, path.join(dir, "dc-runtime.js"));
-  const srv = await serve(dir), page = await launch(chrome);
+  let srv;
+  let page;
   try {
+    build(cfg, { out: dir, dry: true });
+    if (runtime) fs.copyFileSync(runtime, path.join(dir, "dc-runtime.js"));
+    srv = await serve(dir);
+    page = await launch(chrome);
     await page.goto(srv.url + "/index.html");
     const boards = await page.eval(`(async () => {
       const D = window.FEATURE_BIND, out = [], rt = D.runtime ? await (await fetch(D.runtime)).text() : "";
@@ -49,7 +52,14 @@ export async function renderCheck(cfg, { runtime = null } = {}) {
       return out;
     })()`);
     return { chrome: true, boards, errors: page.errors.slice() };
-  } finally { await page.close(); srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally {
+    try {
+      if (page) await page.close();
+    } finally {
+      if (srv) srv.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
 }
 /** A board renders when at least half of its bound elements appear (some sit in states a board does not open on). */
 export const RENDERS = (b) => b.rendered >= Math.ceil(b.expected / 2);
