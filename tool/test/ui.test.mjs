@@ -1403,6 +1403,43 @@ wsTest("lists: a new list from the selection, then an exact order: move to a pos
   assert.ok(await until(() => page.eval("Object.values(FeatureMapPanel.pm.list).some(l => l.title === 'Ship first' && !l.deleted)")), "undo restores the manual list");
 });
 
+wsTest("workspace list membership persists manual and queue changes with undo and redo", async () => {
+  await wsOpen("workspace", true);
+  await connectDb();
+  await clickNode("f:export", ["shift"]);
+  await clickNode("f:settings", ["shift"]);
+  await press("l");
+  assert.ok(await until(() => page.eval("!!document.querySelector('[data-fkey=\"wm-new\"]')")));
+  await page.eval("(i => { i.value = 'Team focus'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })(document.querySelector('[data-fkey=\"wm-new\"]'))");
+  const made = await until(() => page.eval("window.__writes.find(x => x.name === 'pmLists' && x.v.title === 'Team focus')"));
+  assert.deepEqual(made.v.ids, ["export", "settings"]);
+  await clickNode("f:breadcrumbs", ["shift"]);
+  const chooseList = async (label) => {
+    await press("l");
+    assert.ok(await until(() => page.eval(`!![...document.querySelectorAll('#wsView .g-menu button')].find(b => b.textContent.includes(${JSON.stringify(label)}))`)));
+    await page.eval(`([...document.querySelectorAll('#wsView .g-menu button')].find(b => b.textContent.includes(${JSON.stringify(label)}))).click()`);
+  };
+  const members = () => page.eval(`FeatureMapPanel.pm.list[${JSON.stringify(made.id)}]?.ids`);
+  await chooseList("Team focus");
+  assert.deepEqual(await until(() => members().then((ids) => ids.length === 3 && ids)), ["export", "settings", "breadcrumbs"]);
+  await press("z", { mods: ["meta"] });
+  assert.deepEqual(await until(() => members().then((ids) => ids.length === 2 && ids)), ["export", "settings"]);
+  await press("z", { mods: ["meta", "shift"] });
+  assert.deepEqual(await until(() => members().then((ids) => ids.length === 3 && ids)), ["export", "settings", "breadcrumbs"]);
+
+  await chooseList("Your queue");
+  assert.ok(await until(() => page.eval("['export','settings','breadcrumbs'].every(id => Number.isFinite(FeatureMapPanel.pm.feat[id]?.rank))")));
+  await press("z", { mods: ["meta"] });
+  assert.ok(await until(() => page.eval("['export','settings','breadcrumbs'].every(id => FeatureMapPanel.pm.feat[id]?.rank == null)")), "undo clears each new queue rank");
+  await press("z", { mods: ["meta", "shift"] });
+  assert.ok(await until(() => page.eval("['export','settings','breadcrumbs'].every(id => Number.isFinite(FeatureMapPanel.pm.feat[id]?.rank))")), "redo restores the queue members");
+
+  await page.eval("[...document.querySelectorAll('.ws-bar button')].find(b => b.textContent.includes('Remove from “Team focus”')).click()");
+  assert.deepEqual(await until(() => members().then((ids) => ids.length === 0 && ids)), []);
+  await press("z", { mods: ["meta"] });
+  assert.deepEqual(await until(() => members().then((ids) => ids.length === 3 && ids)), ["export", "settings", "breadcrumbs"]);
+});
+
 wsTest("layers: the same screen outlines its features without lines; lines between areas are off by default and say what they carry", async () => {
   await wsOpen("workspace", true);
   await connectDb();

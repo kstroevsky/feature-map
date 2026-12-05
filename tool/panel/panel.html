@@ -3149,16 +3149,19 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     wsFeatureCommand(PH[phase].t + " · " + wsCount(ids.length), { type: "feature.moveToPhase", featureIds: ids, phaseId: phase });
   }
   function wsAddTo(L, ids) {
-    wsDo("Add " + wsCount(ids.length) + " to “" + L.t + "”", function () {
-      if (L.kind === "queue") toQueueEnd(ids);
-      else if (L.kind === "mine") write("list", L.id, { ids: uniq(L.ids.concat(ids)) });
-    });
+    wsListMembership("Add " + wsCount(ids.length) + " to “" + L.t + "”", "list.addMembers", L, ids);
   }
   function wsRemoveFrom(L, ids) {
-    wsDo("Remove " + wsCount(ids.length) + " from “" + L.t + "”", function () {
-      if (L.kind === "queue") ids.forEach(function (id) { if (rankOf(id) != null) setFeat(id, { rank: null }); });
-      else if (L.kind === "mine") write("list", L.id, { ids: L.ids.filter(function (id) { return ids.indexOf(id) < 0; }) });
+    wsListMembership("Remove " + wsCount(ids.length) + " from “" + L.t + "”", "list.removeMembers", L, ids);
+  }
+  function wsListMembership(label, type, list, featureIds) {
+    var changes = window.FMCore.planWorkspaceListMembership({
+      type: type, list: { id: list.id, kind: list.kind, ids: list.ids }, featureIds: featureIds
+    }, {
+      queueIds: queue().map(function (r) { return r.id; }), navigationIds: st.nav,
+      featureRank: function (id) { return isFeat(id) ? rankOf(id) : undefined; }
     });
+    wsDo(label, function () { changes.forEach(function (change) { write(change.kind, change.id, change.patch); }); });
   }
   function wsMove(ids, pos) {
     var L = wsList(WS.list) || wsList("smart:queue");

@@ -51,6 +51,7 @@ var FeatureMapCoreExports = (() => {
     orderBy: () => orderBy,
     orderByPositions: () => orderByPositions,
     planWorkspaceFeatureCommand: () => planWorkspaceFeatureCommand,
+    planWorkspaceListMembership: () => planWorkspaceListMembership,
     playVariant: () => playVariant,
     priority: () => priority,
     projectWorkspaceLists: () => projectWorkspaceLists,
@@ -1064,6 +1065,52 @@ ${command.text}` : command.text
       changes.push({ kind: "feat", id, patch: patchFor(feature) });
     }
     return changes;
+  }
+
+  // packages/core/src/commands/workspace-list-membership.ts
+  function planWorkspaceListMembership(command, context) {
+    if (!command.list || !Array.isArray(command.list.ids)) {
+      throw new TypeError("Workspace list must include its current members");
+    }
+    if (!Array.isArray(command.featureIds)) {
+      throw new TypeError("Workspace feature IDs must be an array");
+    }
+    if (command.type !== "list.addMembers" && command.type !== "list.removeMembers") {
+      throw new Error("Unsupported workspace list command");
+    }
+    const selected = [...new Set(command.featureIds)];
+    const ranks = /* @__PURE__ */ new Map();
+    selected.forEach((id) => {
+      const rank = context.featureRank(id);
+      if (!id || rank === void 0) {
+        throw new Error(`Unknown workspace feature: ${id}`);
+      }
+      ranks.set(id, rank);
+    });
+    if (command.list.kind === "mine") {
+      const ids = command.type === "list.addMembers" ? [.../* @__PURE__ */ new Set([...command.list.ids, ...selected])] : command.list.ids.filter((id) => !ranks.has(id));
+      return [{ kind: "list", id: command.list.id, patch: { ids } }];
+    }
+    if (command.list.kind !== "queue") return [];
+    if (command.type === "list.removeMembers") {
+      return selected.filter((id) => ranks.get(id) !== null).map((id) => ({ kind: "feat", id, patch: { rank: null } }));
+    }
+    const pending = orderByPositions(
+      selected.filter((id) => ranks.get(id) === null),
+      [...context.queueIds],
+      [...context.navigationIds]
+    );
+    if (!pending.length) return [];
+    const lastId = context.queueIds[context.queueIds.length - 1];
+    const lastRank = lastId ? context.featureRank(lastId) : 0;
+    if (lastRank == null) {
+      throw new Error(`Missing rank for last queue feature: ${lastId}`);
+    }
+    return pending.map((id, index) => ({
+      kind: "feat",
+      id,
+      patch: { rank: lastRank + index + 1 }
+    }));
   }
 
   // packages/core/src/commands/workspace-replay-validation.ts
