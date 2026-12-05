@@ -2056,7 +2056,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       var u = WS.undo[WS.undo.length - 1], rd = WS.redo[WS.redo.length - 1];
       add(box, [
         el("button", { type: "button", class: "btn", "aria-expanded": String(WS.menu === "lists"), "data-fkey": "wt:lists", onclick: function () {
-          WS.menu = WS.menu === "lists" ? "" : "lists"; WS.listQuery = ""; renderWork();
+          WS.menu = WS.menu === "lists" ? "" : "lists"; WS.listQuery = ""; WS.confirmDeleteList = ""; renderWork();
           var q = document.querySelector('[data-fkey="wl-query"]'); if (q) q.focus({ preventScroll: true });
         } }, [icon("i-list"), "Lists"]),
         el("button", { type: "button", class: "btn", "aria-pressed": String(!!WSV.rail), "data-fkey": "wt:rail", title: "Show or hide the list order", onclick: function () { WSV.rail = !WSV.rail; wsSave(); renderWork(); } }, ["Order"]),
@@ -3006,7 +3006,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   ["apos", "mpos"].forEach(function (k) { if (!WSV[k] || typeof WSV[k] !== "object") WSV[k] = {}; });
   if (!store(WSK) && window.innerWidth < 900) WSV.rail = false;
   function wsSave() { store(WSK, { layout: WSV.layout, layers: WSV.layers, rail: WSV.rail, apos: WSV.apos, mpos: WSV.mpos, lines: WSV.lines, areaLinks: WSV.areaLinks, key: WSV.key, flow: WSV.flow, screenLines: WSV.screenLines }); }
-  var WS = { sel: [], peek: "", edge: null, focus: "", hover: "", list: "", menu: "", lib: "idle", graph: null, undo: [], redo: [], busy: null, again: false, sig: "", lasso: null, overviewHits: [] };
+  var WS = { sel: [], peek: "", edge: null, focus: "", hover: "", list: "", menu: "", confirmDeleteList: "", lib: "idle", graph: null, undo: [], redo: [], busy: null, again: false, sig: "", lasso: null, overviewHits: [] };
 
   // ---- statuses: design and decision maturity ----
   var WSTAT = [
@@ -3824,7 +3824,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 
   // ---- menus ----
   function wsListsPop() {
-    var close = function () { WS.menu = ""; renderWork(); var button = document.querySelector('[data-fkey="wt:lists"]'); if (button) button.focus({ preventScroll: true }); };
+    var close = function () { WS.menu = ""; WS.confirmDeleteList = ""; renderWork(); var button = document.querySelector('[data-fkey="wt:lists"]'); if (button) button.focus({ preventScroll: true }); };
     var q = el("input", { type: "search", placeholder: "Find a list", "aria-label": "Find a list", "data-fkey": "wl-query", value: WS.listQuery || "" });
     var body = el("div", { class: "g-pop-lists" }), lists = wsLists();
     q.addEventListener("input", function () { WS.listQuery = q.value; });
@@ -3842,14 +3842,17 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
           WS.peek = ""; WS.list = L.id; wsSelect(L.ids, e.shiftKey);
           var trigger = document.querySelector('[data-fkey="wt:lists"]'); if (trigger) trigger.focus({ preventScroll: true });
         } }, [el("span", { text: title }), el("small", { text: String(L.ids.length) })]);
-        var remove = L.kind === "mine" && PM.canWrite ? el("button", { type: "button", class: "ib", "aria-label": T("Delete the list") + " “" + title + "”", title: "Delete the list", onclick: function (e) {
+        var confirming = WS.confirmDeleteList === L.id;
+        var remove = L.kind === "mine" && PM.canWrite ? el("button", { type: "button", class: "ib", "data-confirm": confirming ? "1" : null, "aria-label": (confirming ? T("Press again to delete") : T("Delete the list")) + " “" + title + "”", title: confirming ? T("Press again to delete") : "Delete the list", onclick: function (e) {
           var button = e.currentTarget;
-          if (!button.dataset.confirm) {
+          if (WS.confirmDeleteList !== L.id) {
+            WS.confirmDeleteList = L.id;
             button.dataset.confirm = "1"; button.title = T("Press again to delete"); button.setAttribute("aria-label", button.title + " “" + title + "”");
             button.replaceChildren(icon("i-check")); return;
           }
+          WS.confirmDeleteList = "";
           wsDo(T("Delete the list") + " “" + title + "”", function () { write("list", L.id, { deleted: true }); if (WS.list === L.id) WS.list = ""; });
-        } }, [icon("i-x")]) : null;
+        } }, [icon(confirming ? "i-check" : "i-x")]) : null;
         ul.appendChild(el("li", { "data-q": search }, [pick, remove]));
       });
       add(body, [el("h4", { class: "eyebrow", text: section[0] }), ul]);

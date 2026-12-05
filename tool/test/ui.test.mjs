@@ -1299,6 +1299,8 @@ wsTest("lists: a new list from the selection, then an exact order: move to a pos
   await page.eval("document.querySelector('[data-fkey=\"wt:lists\"]').click()");
   await page.eval("document.querySelector('#wsView .g-pop button[title=\"Delete the list\"]').click()");
   assert.equal(await page.eval("Object.values(FeatureMapPanel.pm.list).some(l => l.deleted)"), false, "deletion takes confirmation");
+  await page.eval("document.querySelector('[data-fkey=\"wt:rail\"]').click()");
+  assert.ok(await until(() => page.eval("!!document.querySelector('#wsView .g-pop button[data-confirm]')")), "confirmation survives a workspace redraw");
   await page.eval("document.querySelector('#wsView .g-pop button[data-confirm]').click()");
   assert.ok(await until(() => page.eval("Object.values(FeatureMapPanel.pm.list).some(l => l.title === 'Ship first' && l.deleted)")), "the list is deleted");
   await page.eval("document.querySelector('[data-fkey=\"wt:undo\"]').click()");
