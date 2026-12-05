@@ -183,6 +183,56 @@ describe("development preview", () => {
     }
   });
 
+  it("serves both conflicting designs with their actual feature bindings", async () => {
+    const fixture = developmentFixture("conflicting-designs");
+    const original = process.env.FEATURE_MAP_DEV_CONFIG;
+    let server;
+    try {
+      process.env.FEATURE_MAP_DEV_CONFIG = fixture.configFile;
+      server = await createServer({
+        configFile: path.resolve("apps/panel/vite.config.ts"),
+        logLevel: "silent",
+        server: { host: "127.0.0.1", port: 0 },
+      });
+      await server.listen();
+      const base = `http://127.0.0.1:${server.httpServer.address().port}`;
+      const [pageResponse, boardsResponse] = await Promise.all([
+        fetch(`${base}/legacy/index.html`),
+        fetch(`${base}/legacy/boards/sample.json`),
+      ]);
+      expect(pageResponse.status).toBe(200);
+      expect(boardsResponse.status).toBe(200);
+      const page = await pageResponse.text();
+      const data = JSON.parse(
+        /<script>window\.FEATURE_BIND = (.*?);<\/script>/.exec(page)[1],
+      );
+      expect(data.bindings["report-export"].map(({ board }) => board)).toEqual([
+        "Summary.html",
+        "Archive.html",
+      ]);
+      const payload = await boardsResponse.json();
+      expect(payload.boards.map(({ file }) => file)).toEqual([
+        "Summary.html",
+        "Archive.html",
+      ]);
+      expect(
+        payload.boards.every(({ html }) =>
+          html.includes('data-feature="report-export"'),
+        ),
+      ).toBe(true);
+      expect(
+        payload.boards.every(({ html }) =>
+          html.includes('data-feature="breadcrumbs"'),
+        ),
+      ).toBe(true);
+    } finally {
+      if (server) await server.close();
+      if (original === undefined) delete process.env.FEATURE_MAP_DEV_CONFIG;
+      else process.env.FEATURE_MAP_DEV_CONFIG = original;
+      fixture.dispose();
+    }
+  }, 20000);
+
   it("isolates caches and project data for concurrent previews", async () => {
     const first = developmentFixture();
     const second = developmentFixture();
