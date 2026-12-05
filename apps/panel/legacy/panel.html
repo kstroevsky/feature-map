@@ -3173,15 +3173,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     return list;
   }
   function wsScreenMates(ids) {
-    var L = gLayout(), m = {};
-    L.sgroups.forEach(function (g) { if (ids.some(function (id) { return g.ids.indexOf(id) >= 0; })) g.ids.forEach(function (id) { m[id] = 1; }); });
-    ids.forEach(function (id) { delete m[id]; });
-    return m;
+    return window.FMCore.screenMates(gLayout().sgroups, ids);
   }
   function wsDegree(relationships) {
-    var deg = {}, seen = {};
-    relationships.forEach(function (e) { var k = e.a + "|" + e.b; if (seen[k]) return; seen[k] = 1; deg[e.a] = (deg[e.a] || 0) + 1; deg[e.b] = (deg[e.b] || 0) + 1; });
-    return deg;
+    return window.FMCore.relationshipDegree(relationships);
   }
   function wsActiveFlow() { return WSV.layers.flow && FLOWBY[WSV.flow] || null; }
   function wsVisibleRelationships(shown, relationships) {
@@ -3215,25 +3210,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
 
   function wsAreaEdges(links, flow) {
-    if (!WSV.areaLinks && !flow) return [];
-    var pairs = new Map(), names = { flow: ["flow link", "flow links"], decision: ["decision", "decisions"], screen: ["screen link", "screen links"], needs: ["need", "needs"], related: ["link", "links"] };
-    links.forEach(function (e) {
-      if (!WSV.areaLinks && e.layer !== "flow") return;
-      var a = BYID[e.a].area, b = BYID[e.b].area;
-      if (a === b) return;
-      var ends = [a, b].sort(), key = e.layer + "\n" + ends.join("\n");
-      if (!pairs.has(key)) pairs.set(key, { layer: e.layer, a: ends[0], b: ends[1], n: 0, balance: 0 });
-      var p = pairs.get(key);
-      p.n++;
-      if (e.dir) p.balance += a === p.a ? 1 : -1;
-    });
-    var values = Array.from(pairs.values()), max = values.reduce(function (m, p) { return Math.max(m, p.n); }, 1);
-    return values.map(function (p) {
-      var reverse = p.balance < 0;
-      var label = T(p.n + " " + names[p.layer][p.n === 1 ? 0 : 1]);
-      return { id: "ae:" + p.layer + ":" + p.a + ">" + p.b, source: "a:" + (reverse ? p.b : p.a), target: "a:" + (reverse ? p.a : p.b),
-        data: { kind: "area", layer: p.layer, n: p.n, w: p.n / max, dir: Math.abs(p.balance) === p.n, label: label } };
-    });
+    return window.FMCore.workspaceAreaEdges(links, function (id) { return BYID[id].area; }, !!WSV.areaLinks, !!flow, T);
   }
 
   // The graph's data: every area is a territory holding its features, plus one glyph per area for the zoomed-out view.
@@ -3273,63 +3250,13 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   // Hierarchy gives each area a lane and ranks its features top-down by user-flow order and "needs" links.
   // A feature the PM drags keeps its place until Re-arrange. Positions are view state, never feature data.
   var FW = 152, FH = 84, WS_LABEL_WIDTH = 84, WS_LABEL_LINES = 3;
-  function wsRingSizes(count) {
-    if (count <= 4) return [count];
-    if (count <= 9) return [1, count - 1];
-    // Outer rings have room for more features. Divide the items by circumference to avoid sparse outer rings.
-    var rings = 2;
-    while (3 * rings * (rings + 1) < count) rings++;
-    var total = function (r) { return Math.round(count * r * (r + 1) / (rings * (rings + 1))); };
-    return Array.from({ length: rings }, function (_, i) { return total(i + 1) - total(i); });
-  }
   function wsCluster(nodes) {
-    var rings = wsRingSizes(nodes.length), points = [], lastRadius = 0;
-    // In these units, a feature and its wrapped label need one unit of clearance on either axis.
-    rings.forEach(function (count) {
-      if (count === 1) { points.push([0, 0]); return; }
-      var phase = count % 2 === 0 ? Math.PI / count : 0;
-      if (count === 4 && rings.length === 1) phase = Math.PI / 6;
-      var unit = Array.from({ length: count }, function (_, i) {
-        var angle = phase + 2 * Math.PI * i / count;
-        return [Math.sin(angle), -Math.cos(angle)];
-      });
-      var gap = Infinity;
-      unit.forEach(function (p, i) {
-        for (var j = 0; j < i; j++) gap = Math.min(gap, Math.max(Math.abs(p[0] - unit[j][0]), Math.abs(p[1] - unit[j][1])));
-      });
-      var radius = Math.max(lastRadius, 1 / gap), ring;
-      // Grow this ring evenly until its points also clear the ones already placed inside it.
-      do {
-        ring = unit.map(function (p) { return [p[0] * radius, p[1] * radius]; });
-        lastRadius = radius;
-        radius += 0.125;
-      } while (ring.some(function (p) { return points.some(function (q) { return Math.abs(p[0] - q[0]) < 0.999 && Math.abs(p[1] - q[1]) < 0.999; }); }));
-      points.push.apply(points, ring);
-    });
-    var left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
-    points = points.map(function (p) {
-      var x = Math.round(p[0] * (WS_LABEL_WIDTH + 12)), y = Math.round(p[1] * 78);
-      left = Math.min(left, x); right = Math.max(right, x);
-      top = Math.min(top, y); bottom = Math.max(bottom, y);
-      return [x, y];
-    });
-    var cx = (left + right) / 2, cy = (top + bottom) / 2 - 4;
-    return { w: Math.max(140, right - left + WS_LABEL_WIDTH + 44), h: bottom - top + 128,
-      points: points.map(function (p, i) { return [nodes[i].id, p[0] - cx, p[1] - cy]; }) };
+    return window.FMCore.workspaceCluster(nodes, WS_LABEL_WIDTH);
   }
   function wsRanks(ids) {
-    var inS = {}, preds = {}, succ = {}, indeg = {}, rank = {};
-    ids.forEach(function (id) { inS[id] = 1; preds[id] = []; succ[id] = []; indeg[id] = 0; rank[id] = 0; });
-    var seen = {}, add = function (a, b) { var k = a + ">" + b; if (a === b || !inS[a] || !inS[b] || seen[k]) return; seen[k] = 1; succ[a].push(b); preds[b].push(a); indeg[b]++; };
-    gLayout().flows.forEach(function (e) { add(e.a, e.b); });
-    feats.forEach(function (r) { (pmF(r.id).links || []).forEach(function (l) { if (l.kind === "needs") add(l.to, r.id); }); });
-    var q = ids.filter(function (id) { return !indeg[id]; }), done = {};
-    while (q.length) { var id = q.shift(); done[id] = 1; succ[id].forEach(function (b) { rank[b] = Math.max(rank[b], rank[id] + 1); if (--indeg[b] === 0) q.push(b); }); }
-    ids.forEach(function (id) { if (!done[id]) rank[id] = preds[id].reduce(function (m, p) { return done[p] ? Math.max(m, rank[p] + 1) : m; }, 0); });
-    var used = uniq(ids.map(function (id) { return rank[id]; })).sort(function (a, b) { return a - b; }), at = {};
-    used.forEach(function (v, i) { at[v] = i; });
-    ids.forEach(function (id) { rank[id] = at[rank[id]]; });
-    return rank;
+    var edges = gLayout().flows.slice();
+    feats.forEach(function (r) { (pmF(r.id).links || []).forEach(function (l) { if (l.kind === "needs") edges.push({ a: l.to, b: r.id }); }); });
+    return window.FMCore.workspaceRanks(ids, edges);
   }
   function wsPlace(D) {
     var lay = WSV.layout, man = WSV.mpos[lay] = WSV.mpos[lay] || {}, apos = WSV.apos[lay] = WSV.apos[lay] || {}, pos = {};

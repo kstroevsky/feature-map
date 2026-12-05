@@ -17,6 +17,41 @@ export interface FeatureWithId {
   id: string;
 }
 
+/** Count unique directed pairs across visible relationship layers. */
+export function relationshipDegree(
+  relationships: ReadonlyArray<{ a: string; b: string }>,
+): Record<string, number> {
+  const degree: Record<string, number> = {};
+  const seen: Record<string, number> = {};
+  relationships.forEach((edge) => {
+    const key = edge.a + "|" + edge.b;
+    if (seen[key]) return;
+    seen[key] = 1;
+    degree[edge.a] = (degree[edge.a] || 0) + 1;
+    degree[edge.b] = (degree[edge.b] || 0) + 1;
+  });
+  return degree;
+}
+
+/** Show other features on screens containing any of the selected features. */
+export function screenMates(
+  groups: ReadonlyArray<{ ids: readonly string[] }>,
+  selected: readonly string[],
+): Record<string, number> {
+  const mates: Record<string, number> = {};
+  groups.forEach((group) => {
+    if (selected.some((id) => group.ids.includes(id))) {
+      group.ids.forEach((id) => {
+        mates[id] = 1;
+      });
+    }
+  });
+  selected.forEach((id) => {
+    delete mates[id];
+  });
+  return mates;
+}
+
 export type RelationshipEdge =
   | {
       a: string;

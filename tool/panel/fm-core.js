@@ -53,11 +53,16 @@ var FeatureMapCoreExports = (() => {
     rankOf: () => rankOf,
     readyBucket: () => readyBucket,
     readyKeys: () => readyKeys,
+    relationshipDegree: () => relationshipDegree,
     resolveFlowPhase: () => resolveFlowPhase,
     resolveFlows: () => resolveFlows,
     screenGroups: () => screenGroups,
+    screenMates: () => screenMates,
     sorted: () => sorted,
     variantState: () => variantState,
+    workspaceAreaEdges: () => workspaceAreaEdges,
+    workspaceCluster: () => workspaceCluster,
+    workspaceRanks: () => workspaceRanks,
     workspaceStatus: () => workspaceStatus
   });
 
@@ -260,6 +265,32 @@ var FeatureMapCoreExports = (() => {
   }
 
   // packages/core/src/graph/relationships.ts
+  function relationshipDegree(relationships) {
+    const degree = {};
+    const seen = {};
+    relationships.forEach((edge) => {
+      const key = edge.a + "|" + edge.b;
+      if (seen[key]) return;
+      seen[key] = 1;
+      degree[edge.a] = (degree[edge.a] || 0) + 1;
+      degree[edge.b] = (degree[edge.b] || 0) + 1;
+    });
+    return degree;
+  }
+  function screenMates(groups, selected) {
+    const mates = {};
+    groups.forEach((group) => {
+      if (selected.some((id) => group.ids.includes(id))) {
+        group.ids.forEach((id) => {
+          mates[id] = 1;
+        });
+      }
+    });
+    selected.forEach((id) => {
+      delete mates[id];
+    });
+    return mates;
+  }
   function flowEdges(flows, isFeature) {
     const out = [];
     const seen = {};
@@ -538,6 +569,193 @@ ${left}`;
       dEdges,
       sEdges
     };
+  }
+
+  // packages/core/src/graph/workspace/cluster.ts
+  function ringSizes(count) {
+    if (count <= 4) return [count];
+    if (count <= 9) return [1, count - 1];
+    let rings = 2;
+    while (3 * rings * (rings + 1) < count) rings++;
+    const total = (ring) => Math.round(count * ring * (ring + 1) / (rings * (rings + 1)));
+    return Array.from(
+      { length: rings },
+      (_, index) => total(index + 1) - total(index)
+    );
+  }
+  function workspaceCluster(nodes, labelWidth) {
+    const rings = ringSizes(nodes.length);
+    let points = [];
+    let lastRadius = 0;
+    rings.forEach((count) => {
+      if (count === 1) {
+        points.push([0, 0]);
+        return;
+      }
+      let phase = count % 2 === 0 ? Math.PI / count : 0;
+      if (count === 4 && rings.length === 1) phase = Math.PI / 6;
+      const unit = Array.from(
+        { length: count },
+        (_, index) => {
+          const angle = phase + 2 * Math.PI * index / count;
+          return [Math.sin(angle), -Math.cos(angle)];
+        }
+      );
+      let gap = Infinity;
+      unit.forEach((point, index) => {
+        for (let other = 0; other < index; other++) {
+          const prior = unit[other];
+          gap = Math.min(
+            gap,
+            Math.max(
+              Math.abs(point[0] - prior[0]),
+              Math.abs(point[1] - prior[1])
+            )
+          );
+        }
+      });
+      let radius = Math.max(lastRadius, 1 / gap);
+      let ring;
+      do {
+        ring = unit.map((point) => [point[0] * radius, point[1] * radius]);
+        lastRadius = radius;
+        radius += 0.125;
+      } while (ring.some(
+        (point) => points.some(
+          (other) => Math.abs(point[0] - other[0]) < 0.999 && Math.abs(point[1] - other[1]) < 0.999
+        )
+      ));
+      points.push(...ring);
+    });
+    let left = Infinity;
+    let right = -Infinity;
+    let top = Infinity;
+    let bottom = -Infinity;
+    points = points.map((point) => {
+      const x = Math.round(point[0] * (labelWidth + 12));
+      const y = Math.round(point[1] * 78);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+      return [x, y];
+    });
+    const centerX = (left + right) / 2;
+    const centerY = (top + bottom) / 2 - 4;
+    return {
+      w: Math.max(140, right - left + labelWidth + 44),
+      h: bottom - top + 128,
+      points: points.map((point, index) => [
+        nodes[index].id,
+        point[0] - centerX,
+        point[1] - centerY
+      ])
+    };
+  }
+
+  // packages/core/src/graph/workspace/ranks.ts
+  function workspaceRanks(ids, edges) {
+    const included = {};
+    const predecessors = {};
+    const successors = {};
+    const inDegree = {};
+    const ranks = {};
+    ids.forEach((id) => {
+      included[id] = 1;
+      predecessors[id] = [];
+      successors[id] = [];
+      inDegree[id] = 0;
+      ranks[id] = 0;
+    });
+    const seen = {};
+    edges.forEach(({ a, b }) => {
+      const key = a + ">" + b;
+      if (a === b || !included[a] || !included[b] || seen[key]) return;
+      seen[key] = 1;
+      successors[a].push(b);
+      predecessors[b].push(a);
+      inDegree[b]++;
+    });
+    const queue2 = ids.filter((id) => !inDegree[id]);
+    const done = {};
+    while (queue2.length) {
+      const id = queue2.shift();
+      done[id] = 1;
+      successors[id].forEach((next) => {
+        ranks[next] = Math.max(ranks[next], ranks[id] + 1);
+        if (--inDegree[next] === 0) queue2.push(next);
+      });
+    }
+    ids.forEach((id) => {
+      if (!done[id]) {
+        ranks[id] = predecessors[id].reduce(
+          (maximum, predecessor) => done[predecessor] ? Math.max(maximum, ranks[predecessor] + 1) : maximum,
+          0
+        );
+      }
+    });
+    const used = Array.from(new Set(ids.map((id) => ranks[id]))).sort(
+      (a, b) => a - b
+    );
+    const compact = new Map(used.map((rank, index) => [rank, index]));
+    ids.forEach((id) => {
+      ranks[id] = compact.get(ranks[id]);
+    });
+    return ranks;
+  }
+
+  // packages/core/src/graph/workspace/area-edges.ts
+  function workspaceAreaEdges(links, areaFor, showAll, hasActiveFlow, translate) {
+    if (!showAll && !hasActiveFlow) return [];
+    const names = {
+      flow: ["flow link", "flow links"],
+      decision: ["decision", "decisions"],
+      screen: ["screen link", "screen links"],
+      needs: ["need", "needs"],
+      related: ["link", "links"]
+    };
+    const pairs = /* @__PURE__ */ new Map();
+    links.forEach((edge) => {
+      if (!showAll && edge.layer !== "flow") return;
+      const a = areaFor(edge.a);
+      const b = areaFor(edge.b);
+      if (a === b) return;
+      const ends = [a, b].sort();
+      const key = edge.layer + "\n" + ends.join("\n");
+      if (!pairs.has(key)) {
+        pairs.set(key, {
+          layer: edge.layer,
+          a: ends[0],
+          b: ends[1],
+          n: 0,
+          balance: 0
+        });
+      }
+      const pair = pairs.get(key);
+      pair.n++;
+      if (edge.dir) pair.balance += a === pair.a ? 1 : -1;
+    });
+    const values = Array.from(pairs.values());
+    const max = values.reduce((maximum, pair) => Math.max(maximum, pair.n), 1);
+    return values.map((pair) => {
+      const reverse = pair.balance < 0;
+      const label = translate(
+        pair.n + " " + names[pair.layer][pair.n === 1 ? 0 : 1]
+      );
+      return {
+        id: "ae:" + pair.layer + ":" + pair.a + ">" + pair.b,
+        source: "a:" + (reverse ? pair.b : pair.a),
+        target: "a:" + (reverse ? pair.a : pair.b),
+        data: {
+          kind: "area",
+          layer: pair.layer,
+          n: pair.n,
+          w: pair.n / max,
+          dir: Math.abs(pair.balance) === pair.n,
+          label
+        }
+      };
+    });
   }
 
   // packages/core/src/news/news-since.ts

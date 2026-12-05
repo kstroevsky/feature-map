@@ -3,12 +3,37 @@ import {
   decisionGroups,
   flowEdges,
   linkEdges,
+  relationshipDegree,
+  screenMates,
   screenGroups,
 } from "./relationships";
 
 const feature = (id: string) => ["a", "b", "c"].includes(id);
 
 describe("core relationship layers", () => {
+  it("counts each directed pair once even when several layers display it", () => {
+    expect(
+      relationshipDegree([
+        { a: "a", b: "b" },
+        { a: "a", b: "b" },
+        { a: "b", b: "a" },
+        { a: "b", b: "c" },
+      ]),
+    ).toEqual({ a: 2, b: 3, c: 1 });
+    expect(relationshipDegree([])).toEqual({});
+  });
+
+  it("highlights screen neighbors without the selected features themselves", () => {
+    const groups = [
+      { ids: ["a", "b", "c"] },
+      { ids: ["c", "d"] },
+      { ids: ["e", "f"] },
+    ];
+    expect(screenMates(groups, ["a", "c"])).toEqual({ b: 1, d: 1 });
+    expect(screenMates(groups, ["absent"])).toEqual({});
+    expect(screenMates(groups, [])).toEqual({});
+  });
+
   it("links consecutive flow steps once per directed pair and per flow", () => {
     const flows = [
       {
