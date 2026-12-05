@@ -1,7 +1,9 @@
 import type { Register } from 'claude-code'
-import { listingFrom, savedFrom, docsFrom, FormatError, tierFor, buildParts, callsIn, settleStep, publishProblems, RUNTIME_PATHS } from './live'
+import { listingFrom, savedFrom, FormatError, tierFor, buildParts, callsIn, settleStep, publishProblems, RUNTIME_PATHS } from './live'
 import type { Tier, Settle } from './live'
-import { builtInArtifactPort } from './artifact-port'
+import { artifacts, context, hhmm, node, readCollection, outDir, featuresFile, MARKER } from './runtime/project'
+import type { Canvas, Marker, Live, Ctx } from './runtime/project'
+import { holdLock, dropLock, commitSync, historyText } from './runtime/git'
 
 // feature-map: keeps a project's feature map in step with its designs in Claude.
 //
@@ -15,12 +17,6 @@ import { builtInArtifactPort } from './artifact-port'
 // review and publish. Fixes a product manager accepted in the map are applied the same way.
 // The designs in Claude are only read, never written.
 
-type Canvas = { id: string; title?: string; url?: string; dir: string; artifact?: { root?: string } }
-type Marker = { config: string; map?: string; tool?: string; every?: number; commit?: boolean | string }
-type Live = Record<string, { version: string; files: Record<string, string> }>
-type Ctx = { root: string; mk: Marker; cfgPath: string; cfgDir: string; cfg: any; tool: string; pullDir: string; canvases: Canvas[] }
-
-const MARKER = '.feature-map.json'
 let timer: { cancel: () => void } | null = null
 let running = false
 let paused = false
@@ -37,33 +33,7 @@ const pending: Record<Tier, number> = { publisher: 0, fixer: 0, analyst: 0 }
 // The URLs each design answers to (its configured one, and the one the Artifact tool reports), by design id.
 const aliases = new Map<string, string>()
 const TIER_TEXT: Record<Tier, string> = { publisher: 'publish', fixer: 'repair bindings and publish', analyst: 'rebind and publish' }
-const artifacts = ($: any) => builtInArtifactPort((request) => $.tool.call(request))
 
-async function hhmm($: any): Promise<string> {
-  const d = new Date(await $.clock.now())
-  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
-}
-
-async function context($: any): Promise<Ctx | null> {
-  const root: string = await $.session.root()
-  if (!(await $.fs.exists(`${root}/${MARKER}`))) return null
-  const mk: Marker = JSON.parse(await $.fs.read(`${root}/${MARKER}`))
-  const cfgPath = `${root}/${mk.config}`
-  const cfgDir = cfgPath.replace(/\/[^/]+$/, '')
-  const cfg = JSON.parse(await $.fs.read(cfgPath))
-  return { root, mk, cfgPath, cfgDir, cfg, tool: `${root}/${mk.tool || 'tools/feature-bind/bind.mjs'}`, pullDir: `${cfgDir}/${cfg.cache || '.pull'}`, canvases: (cfg.canvases || []).filter((c: Canvas) => c.url) }
-}
-
-async function node($: any, c: Ctx, args: string[], timeoutMs = 120000) {
-  return $.process.run(['node', c.tool, ...args], { cwd: c.root, timeoutMs })
-}
-
-async function readCollection($: any, c: Ctx, collection: string): Promise<Record<string, any>> {
-  if (!c.mk.map) return {}
-  const r = await artifacts($).listCollection(c.mk.map, collection)
-  if (r.deny || r.isError) throw new Error(`could not read ${collection}: ${r.deny || r.text || ''}`)
-  return docsFrom(r)
-}
 
 function taskLines(head: string[], build: string): string[] {
   const p = buildParts(build)
@@ -115,7 +85,6 @@ async function handOff($: any, c: Ctx, head: string[], build: string, read: stri
   ask($, c, head, build, extra)
   return 'main'
 }
-const outDir = (c: Ctx) => `${c.cfgDir}/${c.cfg.out || 'dist'}`
 
 /** Starts one of the plugin's agents; false when none could start. */
 async function spawnAgent($: any, tier: Tier, prompt: string): Promise<boolean> {
@@ -264,60 +233,6 @@ async function importInto($: any, c: Ctx): Promise<string[] | null> {
 }
 const foldHead = (f: Folded) => ["The product manager's calls in the map were written into the project's files (review them with git diff):", ...f.lines.map(l => '- ' + l)]
 
-// ---------- one session at a time; every sync committed; the history readable ----------
-
-// Two Claude Code windows in one project would each pull, build and publish. The session holding the lock does it;
-// it refreshes the lock at every check, and a lock not refreshed for a quarter of an hour is taken over.
-const LOCK_STALE = 15 * 60000
-let lockId = ''
-async function holdLock($: any, c: Ctx): Promise<boolean> {
-  const f = `${c.pullDir}/sync.lock`, now = await $.clock.now()
-  if (!lockId) lockId = `${now}-${Math.random().toString(36).slice(2, 8)}`
-  try {
-    if (await $.fs.exists(f)) {
-      const l = JSON.parse(await $.fs.read(f))
-      if (l && l.id !== lockId && now - Number(l.at || 0) < LOCK_STALE) return false
-    }
-  } catch { /* an unreadable lock is taken over */ }
-  await $.fs.write(f, JSON.stringify({ id: lockId, at: now }) + '\n')
-  return true
-}
-async function dropLock($: any) {
-  try {
-    const c = await context($)
-    if (!c || !lockId) return
-    const f = `${c.pullDir}/sync.lock`
-    if ((await $.fs.exists(f)) && JSON.parse(await $.fs.read(f)).id === lockId) await $.fs.remove(f)
-  } catch { /* it goes stale by itself */ }
-}
-
-const FIXED_BRANCH_COMMIT = 'set -e; B="refs/heads/$1"; M="$2"; shift 2; IDX="$(git rev-parse --git-dir)/feature-map-index"; P="$(git rev-parse -q --verify "$B" || git rev-parse HEAD)"; rm -f "$IDX"; GIT_INDEX_FILE="$IDX" git read-tree "$P"; GIT_INDEX_FILE="$IDX" git add -A -- "$@"; T="$(GIT_INDEX_FILE="$IDX" git write-tree)"; rm -f "$IDX"; if [ "$T" = "$(git rev-parse "$P^{tree}")" ]; then echo unchanged; exit 0; fi; C="$(git commit-tree "$T" -p "$P" -m "$M")"; git update-ref "$B" "$C"; echo "$C"'
-const norm = (p: string) => { const out: string[] = []; for (const s of p.split('/')) { if (!s || s === '.') continue; if (s === '..') out.pop(); else out.push(s) } return out.join('/') }
-/**
- * Commits what a sync changed (the feature map's folder and the design copies) with what changed as the message,
- * so every design version and every call has a history. Only those paths: anything else staged stays staged.
- * Projects opt in with `"commit": true` in .feature-map.json.
- */
-async function commitSync($: any, c: Ctx, title: string, lines: string[]): Promise<string> {
-  if (!c.mk.commit) return ''
-  const cfgRel = norm(c.mk.config.replace(/\/?[^/]+$/, ''))
-  const paths = [...new Set([cfgRel, ...(c.cfg.canvases || []).map((cv: Canvas) => norm(`${cfgRel}/${cv.dir}`))])].filter(Boolean)
-  const git = (args: string[]) => $.process.run(['git', ...args], { cwd: c.root, timeoutMs: 30000 })
-  const message = [title, '', ...lines.map(l => '- ' + l)].join('\n').trim()
-  if (typeof c.mk.commit === 'string') {
-    // A fixed branch: committed through a temporary index, so the checked-out branch, the index and the working tree
-    // are never touched; the branch starts from HEAD the first time.
-    const r = await $.process.run(['sh', '-c', FIXED_BRANCH_COMMIT, 'sh', c.mk.commit, message, ...paths], { cwd: c.root, timeoutMs: 30000 })
-    if (r.exitCode !== 0) return ` Not committed: ${(r.stderr || r.stdout).trim().slice(0, 160)}`
-    return /unchanged/.test(r.stdout) ? '' : ` Committed to ${c.mk.commit}: ${title}.`
-  }
-  const st = await git(['status', '--porcelain', '--', ...paths])
-  if (st.exitCode !== 0) return ' Not committed: this project is not a git repository.'
-  if (!st.stdout.trim()) return ''
-  await git(['add', '-A', '--', ...paths])
-  const r = await git(['commit', '--only', '-m', message, '--', ...paths])
-  return r.exitCode === 0 ? ` Committed: ${title}.` : ` Not committed: ${(r.stderr || r.stdout).trim().slice(0, 160)}`
-}
 
 /** /designs doctor: one real round trip through every tool the plugin relies on, and the tool's own checks. */
 async function selfCheck($: any): Promise<string> {
@@ -365,19 +280,6 @@ async function reorganize($: any): Promise<string> {
   return [m.stdout.trim(), d ? d.stdout.trim() : '', b && b.exitCode === 0 ? 'Rebuilt.' : 'Rebuild failed: see `bind.mjs build`.', committed.trim()].filter(Boolean).join('\n')
 }
 
-/** /designs log: the feature map's history, from git when the project has it, else from the change log. */
-async function historyText($: any): Promise<string> {
-  const c = await context($)
-  if (!c) return `No ${MARKER} here.`
-  const cfgRel = norm(c.mk.config.replace(/\/?[^/]+$/, '')) || '.'
-  const r = await $.process.run(['git', 'log', '-n', '20', '--date=format:%d %b %H:%M', '--format=%h  %ad  %s', '--', cfgRel], { cwd: c.root, timeoutMs: 20000 })
-  if (r.exitCode === 0 && r.stdout.trim()) return 'The feature map in git, newest first:\n' + r.stdout.trim()
-  const f = `${c.cfgDir}/${c.cfg.changelog || 'changelog.json'}`
-  if (!(await $.fs.exists(f))) return 'No history yet.'
-  const entries: any[] = (JSON.parse(await $.fs.read(f)).entries || []).slice(-20).reverse()
-  const n = (e: any, k: string) => (e[k] || []).length
-  return 'The change log, newest first:\n' + entries.map(e => `${String(e.at).slice(0, 16).replace('T', ' ')}  ` + ['changed', 'bound', 'unbound', 'added', 'removed', 'moved', 'edited', 'boards'].filter(k => n(e, k)).map(k => `${n(e, k)} ${k}`).join(', ')).join('\n')
-}
 
 async function sync($: any, reason: string): Promise<string> {
   if (running) return 'A design check is already running.'
@@ -529,7 +431,6 @@ async function foldDecisions($: any): Promise<string> {
   const who = await handOff($, c, ['[feature-map] ' + head[0], ...head.slice(1), 'Accepted additions show as features only once the map is published again.'], b.stdout, [featuresFile(c)])
   return head.join('\n') + `\n${handedTo(who)} publishes the map so the added features show.`
 }
-const featuresFile = (c: Ctx) => `${c.cfgDir}/${(c.cfg.features && c.cfg.features.file) || 'features.json'}`
 
 const versionIn = (src: string) => (/export const VERSION = "([^"]+)"/.exec(src) || [])[1] || '0.0.0'
 const newer = (a: string, b: string) => {

@@ -2,6 +2,13 @@
 
 This is a checkpoint against [the approved plan](plan.md), not a Phase 1 exit or an authorization to begin Phase 2.
 
+## 2026-12-05 Claude hook runtime extraction
+
+- Moved project configuration, built-in Artifact access, collection reads, and CLI invocation into `hooks/runtime/project.ts`. Moved sync locking, scoped Git commits, and history lookup into `hooks/runtime/git.ts`. The registered hook entry stays at `hooks/register.ts` as declared in `hooks/hooks.json`, and its size dropped from 681 to 582 lines.
+- Claude's hook compiler requires the imported `artifacts($)` helper to use a function declaration so it can trace its tool access across the module boundary. The first extraction failed 25 hook tests before this was corrected. All 37 Claude hook tests then passed, including locking, scoped commits, fixed-branch commits, provider access, initialization, upgrade, and publishing checks.
+- Verification passed `claude plugin validate .`, 54 workspace unit tests, 48 CLI tests (one skipped), 59 legacy browser tests, three development browser checks, the CDP timeout regression, TypeScript, lint, formatting, dependency rules, legacy JavaScript type checks, production build, template consistency, HTML budget, and fixture reproducibility. Production HTML and the Claude hook manifest remain unchanged.
+- These tests exercise the local Claude testing runtime and preserve the original built-in Artifact driver. Real Claude-host compatibility remains subject to the scratch-Artifact experiments and Phase 0 review.
+
 ## 2026-12-05 fixture follow-up
 
 - The disposable development server now has thirteen reproducible scenarios. `missing-bindings` covers features without boards, `multi-platform` imports Android and iOS JUnit results through the production parser, and `conflicting-designs` binds the same feature to distinct implementations on two HTML boards while identifying reused navigation.
