@@ -38,6 +38,8 @@ jobs:
           node-version: 22
       - name: The binding tool
         run: node --test tool/test/bind.test.mjs
+      - name: Chrome DevTools startup failure cleanup
+        run: pnpm test:cdp
       - name: The map in a headless Chrome
         run: node --test --test-timeout=900000 tool/test/ui.test.mjs
         env:
