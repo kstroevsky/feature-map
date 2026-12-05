@@ -3027,6 +3027,20 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     get: function () { return wsSelection.getState().selectedIds; },
     set: function (ids) { wsSelection.getState().setSelectedIds(ids); }
   });
+  var historyStore = window.FMState.createWorkspaceHistory();
+  ["undo", "redo"].forEach(function (key) {
+    Object.defineProperty(WS, key, {
+      enumerable: true,
+      get: function () { return historyStore.getState()[key]; },
+      set: function (commands) {
+        var current = historyStore.getState();
+        historyStore.getState().replaceHistory({
+          undo: key === "undo" ? commands : current.undo,
+          redo: key === "redo" ? commands : current.redo
+        });
+      }
+    });
+  });
 
   // ---- statuses: design and decision maturity ----
   var WSTAT = [
@@ -3098,13 +3112,13 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     WSCMD = [];
     try { fn(); } finally {
       var rec = WSCMD; WSCMD = null;
-      var history = window.FMCore.appendWorkspaceCommand(WS, label, rec);
-      WS.undo = history.undo; WS.redo = history.redo;
+      var history = window.FMCore.appendWorkspaceCommand(historyStore.getState(), label, rec);
+      historyStore.getState().replaceHistory(history);
     }
     renderWork();
   }
   function wsHistory(direction) {
-    var step = window.FMCore.stepWorkspaceHistory(WS, direction);
+    var step = window.FMCore.stepWorkspaceHistory(historyStore.getState(), direction);
     if (!step || !canAct()) return;
     var conflict = window.FMCore.workspaceReplayConflict(step.command, direction, function (kind, id) { return PM[kind] && PM[kind][id]; });
     if (conflict) {
@@ -3112,8 +3126,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       toast("Can't " + direction + " “" + step.command.label + "”: “" + name + "” has changed since then.");
       return;
     }
-    WS.undo = step.history.undo;
-    WS.redo = step.history.redo;
+    historyStore.getState().replaceHistory(step.history);
     step.changes.forEach(function (x) { write(x.kind, x.id, x.patch); });
     toast((direction === "undo" ? "Undone: " : "Redone: ") + step.command.label);
     renderWork();
@@ -5411,6 +5424,6 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
 
   // A test hook for local checks: lets a script stand in for the artifact database.
-  window.FeatureMapPanel = { state: st, pm: PM, ws: WS, wsView: WSV, workspaceSelection: wsSelection, workspaceViewer: wsViewer, wsGraph: function () { return WS.graph; }, wsFly: function (a) { return wsFlyArea(a); }, exportBaseline: exportBaseline, connectWith: function (db, user) { injectedHost = window.FMHost.fromServices({ db: db, user: user }); return connect(); } };
+  window.FeatureMapPanel = { state: st, pm: PM, ws: WS, wsView: WSV, workspaceSelection: wsSelection, workspaceViewer: wsViewer, workspaceHistory: historyStore, wsGraph: function () { return WS.graph; }, wsFly: function (a) { return wsFlyArea(a); }, exportBaseline: exportBaseline, connectWith: function (db, user) { injectedHost = window.FMHost.fromServices({ db: db, user: user }); return connect(); } };
 })();
 </script>

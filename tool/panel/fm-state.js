@@ -24,6 +24,7 @@ var FeatureMapStateExports = (() => {
   // apps/panel/src/state/entry.ts
   var entry_exports = {};
   __export(entry_exports, {
+    createWorkspaceHistory: () => createWorkspaceHistory,
     createWorkspaceSelection: () => createWorkspaceSelection,
     createWorkspaceViewer: () => createWorkspaceViewer
   });
@@ -99,6 +100,25 @@ var FeatureMapStateExports = (() => {
           flow,
           layers: Object.freeze({ ...state.layers, flow: true })
         }));
+      }
+    }));
+  }
+
+  // apps/panel/src/state/workspace-history.ts
+  function createWorkspaceHistory() {
+    return createStore((set) => ({
+      undo: Object.freeze([]),
+      redo: Object.freeze([]),
+      replaceHistory(history) {
+        set((current) => {
+          if (current.undo === history.undo && current.redo === history.redo) {
+            return current;
+          }
+          return {
+            undo: Object.freeze([...history.undo]),
+            redo: Object.freeze([...history.redo])
+          };
+        });
       }
     }));
   }

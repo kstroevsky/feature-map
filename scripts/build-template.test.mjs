@@ -132,6 +132,11 @@ describe("generated Artifact template", () => {
       });
       viewer.getState().toggleLayer("flow");
       expect(viewer.getState().layers.flow).toBe(false);
+      const history = context.window.FMState.createWorkspaceHistory();
+      history
+        .getState()
+        .replaceHistory({ undo: [{ label: "Approve", rec: [] }], redo: [] });
+      expect(history.getState().undo).toHaveLength(1);
       expect(fs.readFileSync(source, "utf8")).toContain(
         "<!-- @inline ./fm-state.js -->",
       );

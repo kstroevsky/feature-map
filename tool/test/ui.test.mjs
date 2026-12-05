@@ -1247,6 +1247,7 @@ wsTest("focus: pointing fades what is unrelated, opening all but hides it; relat
 wsTest("several selected (Shift-click, lasso): a bulk status change, and undo and redo put it back and forth", async () => {
   await wsOpen("workspace", true);
   await connectDb();
+  await page.eval("(() => { window.__historyEvents = []; window.__unsubscribeHistory = FeatureMapPanel.workspaceHistory.subscribe(s => window.__historyEvents.push([s.undo.length, s.redo.length])); })()");
   await clickNode("f:export", ["shift"]); await clickNode("f:settings", ["shift"]);
   assert.deepEqual((await wsState("sel")).sort(), ["export", "settings"]);
   assert.match(await text(".ws-bar"), /2 selected/);
@@ -1257,10 +1258,17 @@ wsTest("several selected (Shift-click, lasso): a bulk status change, and undo an
   assert.ok(await until(() => page.eval("['export','settings'].every(id => (FeatureMapPanel.pm.feat[id] || {}).cond == null)")), "undo writes back what it replaced");
   await press("z", { mods: ["meta", "shift"] });
   assert.ok(await until(() => page.eval("['export','settings'].every(id => (FeatureMapPanel.pm.feat[id] || {}).cond === 'approved')")), "redo");
+  assert.deepEqual(await page.eval("window.__historyEvents"), [[1, 0], [0, 1], [1, 0]], "a command, undo and redo each publish one atomic history update");
+  assert.equal(await page.eval("FeatureMapPanel.workspaceHistory.getState().undo === FeatureMapPanel.ws.undo && FeatureMapPanel.workspaceHistory.getState().redo === FeatureMapPanel.ws.redo"), true, "legacy command stacks are owned by Zustand");
+  await page.eval("window.__unsubscribeHistory()");
   await press("Escape");
+  // The preceding node clicks focus the camera on individual features. Fit the full graph before
+  // testing a viewport-wide lasso so every expected feature is actually inside the polygon.
+  await page.eval("FeatureMapPanel.wsGraph().fitView(undefined, false)");
   const r = await page.eval("(b => [b.left, b.top, b.right, b.bottom])(document.getElementById('wsStage').getBoundingClientRect())");
   await page.drag([[r[0] + 6, r[1] + 6], [r[2] - 6, r[1] + 6], [r[2] - 6, r[3] - 6], [r[0] + 6, r[3] - 6], [r[0] + 8, r[1] + 8]], ["shift"]);
-  assert.equal((await until(() => wsState("sel").then((x) => x.length === 7 && x))).length, 7, "the lasso takes every feature inside it");
+  const lassoSelection = await until(() => wsState("sel").then((x) => x.length === 7 && x));
+  assert.equal(lassoSelection?.length, 7, `the lasso takes every feature inside it (actual selection: ${JSON.stringify(await wsState("sel"))})`);
 });
 
 wsTest("the automatic status label reads the saved condition without rewriting the record", async () => {
@@ -1300,9 +1308,12 @@ wsTest("undo keeps the command and avoids overwriting a newer remote decision", 
   assert.equal(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.cond")), "decision");
   const writes = await page.eval("window.__writes.filter(w => w.name === 'pmFeatures').length");
   const before = await wsState("undo");
+  await page.eval("(() => { window.__conflictHistoryUpdates = 0; window.__unsubscribeConflict = FeatureMapPanel.workspaceHistory.subscribe(() => window.__conflictHistoryUpdates++); })()");
   await press("z", { mods: ["meta"] });
   assert.equal(await page.eval("window.__writes.filter(w => w.name === 'pmFeatures').length"), writes, "conflict emits no stale write");
   assert.deepEqual(await wsState("undo"), before, "undo remains available for review");
+  assert.equal(await page.eval("window.__conflictHistoryUpdates"), 0, "conflicted undo leaves the canonical history untouched");
+  await page.eval("window.__unsubscribeConflict()");
   assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.cond"), "decision");
   assert.match(await until(() => page.eval("[...document.querySelectorAll('.toast')].map(e => e.textContent).find(t => /Can't undo/.test(t)) || ''")), /Export.*changed/);
 });
