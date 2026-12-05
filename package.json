@@ -14,14 +14,14 @@
     "check:reproducibility": "node scripts/check-reproducibility.mjs",
     "typecheck": "tsc --project apps/panel/tsconfig.json --noEmit && tsc --project packages/core/tsconfig.json --noEmit",
     "check:legacy-types": "tsc --ignoreConfig --noEmit --allowJs --checkJs --strict --noImplicitAny false --module nodenext --moduleResolution nodenext --target es2022 --types node tool/bind.mjs tool/cdp.mjs tool/lib/*.mjs",
-    "lint": "eslint apps/panel/src apps/panel/vite.config.ts packages/core/src",
-    "format": "prettier --write \"apps/panel/src/**/*.{ts,tsx,js,mjs,css}\" \"apps/panel/dev/**/*.{ts,tsx,js,mjs,mts}\" apps/panel/vite.config.ts \"scripts/**/*.{ts,tsx,js,mjs,cjs}\" \"packages/**/*.{ts,tsx,js,mjs,cjs,json}\" hooks/artifact-port.ts hooks/artifact-port.test.ts hooks/hooks.json \".claude-plugin/*.json\" .dependency-cruiser.cjs eslint.config.mjs vitest.config.ts package.json apps/panel/package.json \"tsconfig*.json\" pnpm-workspace.yaml",
-    "format:check": "prettier --check \"apps/panel/src/**/*.{ts,tsx,js,mjs,css}\" \"apps/panel/dev/**/*.{ts,tsx,js,mjs,mts}\" apps/panel/vite.config.ts \"scripts/**/*.{ts,tsx,js,mjs,cjs}\" \"packages/**/*.{ts,tsx,js,mjs,cjs,json}\" hooks/artifact-port.ts hooks/artifact-port.test.ts hooks/hooks.json \".claude-plugin/*.json\" .dependency-cruiser.cjs eslint.config.mjs vitest.config.ts package.json apps/panel/package.json \"tsconfig*.json\" pnpm-workspace.yaml",
+    "lint": "eslint apps/panel/src apps/panel/vite.config.ts packages/core/src hooks/runtime",
+    "format": "prettier --write \"apps/panel/src/**/*.{ts,tsx,js,mjs,css}\" \"apps/panel/dev/**/*.{ts,tsx,js,mjs,mts}\" apps/panel/vite.config.ts \"scripts/**/*.{ts,tsx,js,mjs,cjs}\" \"packages/**/*.{ts,tsx,js,mjs,cjs,json}\" \"hooks/runtime/*.ts\" hooks/artifact-port.ts hooks/artifact-port.test.ts hooks/hooks.json \".claude-plugin/*.json\" .dependency-cruiser.cjs eslint.config.mjs vitest.config.ts package.json apps/panel/package.json \"tsconfig*.json\" pnpm-workspace.yaml",
+    "format:check": "prettier --check \"apps/panel/src/**/*.{ts,tsx,js,mjs,css}\" \"apps/panel/dev/**/*.{ts,tsx,js,mjs,mts}\" apps/panel/vite.config.ts \"scripts/**/*.{ts,tsx,js,mjs,cjs}\" \"packages/**/*.{ts,tsx,js,mjs,cjs,json}\" \"hooks/runtime/*.ts\" hooks/artifact-port.ts hooks/artifact-port.test.ts hooks/hooks.json \".claude-plugin/*.json\" .dependency-cruiser.cjs eslint.config.mjs vitest.config.ts package.json apps/panel/package.json \"tsconfig*.json\" pnpm-workspace.yaml",
     "test:unit": "vitest run",
     "test:cli": "node --test tool/test/bind.test.mjs",
     "test:cdp": "node --test tool/test/cdp.test.mjs",
     "test:browser": "node --test --test-timeout=900000 tool/test/ui.test.mjs && node --test --test-timeout=90000 tool/test/dev-host.test.mjs && node --test --test-timeout=90000 tool/test/dev-preview.test.mjs",
-    "check:architecture": "depcruise --config .dependency-cruiser.cjs apps/panel/src packages"
+    "check:architecture": "depcruise --config .dependency-cruiser.cjs apps/panel/src packages hooks/register.ts hooks/runtime hooks/artifact-port.ts hooks/live.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

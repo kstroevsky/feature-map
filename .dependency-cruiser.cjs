@@ -3,7 +3,9 @@ module.exports = {
     {
       name: "no-circular-imports",
       severity: "error",
-      from: { path: "^(apps/panel/src/|packages/core/|packages/contracts/)" },
+      from: {
+        path: "^(apps/panel/src/|packages/core/|packages/contracts/|hooks/)",
+      },
       to: { circular: true },
     },
     {

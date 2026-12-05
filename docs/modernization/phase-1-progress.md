@@ -2,6 +2,12 @@
 
 This is a checkpoint against [the approved plan](plan.md), not a Phase 1 exit or an authorization to begin Phase 2.
 
+## 2026-12-05 hook runtime static guardrails
+
+- The seven extracted `hooks/runtime/*.ts` modules now participate in the normal Prettier and ESLint commands. The ESLint exception for the existing dynamically typed Claude host context and project metadata is limited to this directory. Other recommended TypeScript lint rules continue to apply there.
+- Dependency-cruiser now inspects the hook registration entry, extracted runtime, built-in Artifact port, and shared live helper. The circular-import rule covers these hook modules alongside the panel and core packages.
+- All 40 Claude hook tests and plugin validation passed. `pnpm lint`, `pnpm format:check`, `pnpm check:architecture`, and strict TypeScript checking using the locally generated Claude declarations passed. The generated declarations remain ignored and are not assumed to be available on a fresh CI runner.
+
 ## 2026-12-05 Claude hook runtime extraction
 
 - Moved project configuration, built-in Artifact access, collection reads, and CLI invocation into `hooks/runtime/project.ts`. Moved sync locking, scoped Git commits, and history lookup into `hooks/runtime/git.ts`. The registered hook entry stays at `hooks/register.ts` as declared in `hooks/hooks.json`, and its size dropped from 681 to 582 lines.
