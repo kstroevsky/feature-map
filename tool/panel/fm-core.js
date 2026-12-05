@@ -28,13 +28,24 @@ var FeatureMapCoreExports = (() => {
     blockersOf: () => blockersOf,
     checkBucket: () => checkBucket,
     compareKeys: () => compareKeys,
+    computeForceLayout: () => computeForceLayout,
     conditionOf: () => conditionOf,
+    decisionGroups: () => decisionGroups,
     effectivePhase: () => effectivePhase,
+    flowEdges: () => flowEdges,
+    flowsOf: () => flowsOf,
     hasMoved: () => hasMoved,
     isExcluded: () => isExcluded,
+    linkEdges: () => linkEdges,
     matchesRow: () => matchesRow,
+    membersByFeature: () => membersByFeature,
+    minimumSpanningTree: () => minimumSpanningTree,
+    moveToPosition: () => moveToPosition,
     needsVariant: () => needsVariant,
+    newsSince: () => newsSince,
     openVariants: () => openVariants,
+    orderBy: () => orderBy,
+    orderByPositions: () => orderByPositions,
     playVariant: () => playVariant,
     priority: () => priority,
     queue: () => queue,
@@ -42,11 +53,13 @@ var FeatureMapCoreExports = (() => {
     rankOf: () => rankOf,
     readyBucket: () => readyBucket,
     readyKeys: () => readyKeys,
+    resolveFlows: () => resolveFlows,
+    screenGroups: () => screenGroups,
     sorted: () => sorted,
     variantState: () => variantState
   });
 
-  // packages/core/src/feature-state.ts
+  // packages/core/src/features/feature-state.ts
   function effectivePhase(row, override) {
     return row.kind === "feature" ? override.phase || row.phase : row.phase;
   }
@@ -77,7 +90,7 @@ var FeatureMapCoreExports = (() => {
     return choice.chosen || (openVariants(variants, choice)[0] || variants[0]).name;
   }
 
-  // packages/core/src/feature-assessment.ts
+  // packages/core/src/features/feature-assessment.ts
   function automaticCondition(row, facts) {
     if (facts.excluded) return "out";
     if (facts.openCount || facts.needsVariant || facts.pendingSuggestions)
@@ -121,7 +134,7 @@ var FeatureMapCoreExports = (() => {
     return checks.some(Boolean) ? "partly" : "unchecked";
   }
 
-  // packages/core/src/feature-filter.ts
+  // packages/core/src/features/feature-filter.ts
   function matchesRow(row, facets, filters, skip) {
     var _a;
     if (row.kind === "add" && !filters.includeSuggestions) return false;
@@ -151,7 +164,7 @@ var FeatureMapCoreExports = (() => {
     return rows.slice().sort((a, b) => compareKeys(getKey(a), getKey(b)) * direction);
   }
 
-  // packages/core/src/feature-queue.ts
+  // packages/core/src/features/feature-queue.ts
   function rankOf(override) {
     const rank = override.rank;
     return typeof rank === "number" && Number.isFinite(rank) ? rank : null;
@@ -164,6 +177,469 @@ var FeatureMapCoreExports = (() => {
   function queuePos(id, rows) {
     const index = rows.findIndex((row) => row.id === id);
     return index < 0 ? 0 : index + 1;
+  }
+
+  // packages/core/src/lists/list-order.ts
+  function orderBy(members, order) {
+    const inList = {};
+    const seen = {};
+    const result = [];
+    members.forEach((id) => {
+      inList[id] = 1;
+    });
+    (order || []).forEach((id) => {
+      if (inList[id] && !seen[id]) {
+        seen[id] = 1;
+        result.push(id);
+      }
+    });
+    members.forEach((id) => {
+      if (!seen[id]) result.push(id);
+    });
+    return result;
+  }
+  function orderByPositions(ids, ordered, navigation) {
+    const positions = {};
+    const fallback = {};
+    ordered.forEach((id, index) => {
+      positions[id] = index;
+    });
+    navigation.forEach((id, index) => {
+      fallback[id] = index;
+    });
+    return ids.slice().sort((a, b) => {
+      const x = positions[a];
+      const y = positions[b];
+      if (x != null && y != null) return x - y;
+      if (x != null) return -1;
+      if (y != null) return 1;
+      return (fallback[a] || 0) - (fallback[b] || 0);
+    });
+  }
+  function membersByFeature(lists) {
+    const members = {};
+    lists.forEach((list) => {
+      list.ids.forEach((id) => {
+        (members[id] = members[id] || []).push(list.id);
+      });
+    });
+    return members;
+  }
+  function moveToPosition(list, ids, position, navigation) {
+    const take = list.kind === "mine" || list.kind === "queue";
+    const inList = {};
+    list.ids.forEach((id) => {
+      inList[id] = 1;
+    });
+    const moved = orderByPositions(
+      ids.filter((id) => take || inList[id]),
+      list.ids,
+      navigation
+    );
+    if (!moved.length) return { ids: list.ids.slice(), moved: 0 };
+    const rest = list.ids.filter((id) => !moved.includes(id));
+    const at = Math.max(0, Math.min(rest.length, position - 1));
+    return {
+      ids: rest.slice(0, at).concat(moved, rest.slice(at)),
+      moved: moved.length
+    };
+  }
+
+  // packages/core/src/graph/relationships.ts
+  function flowEdges(flows, isFeature) {
+    const out = [];
+    const seen = {};
+    flows.forEach((flow) => {
+      for (let index = 0; index + 1 < flow.steps.length; index++) {
+        const current = flow.steps[index];
+        const next = flow.steps[index + 1];
+        const a = current.features.filter(isFeature);
+        const b = next.features.filter(isFeature);
+        const label = "Step " + current.n + " → " + next.n;
+        a.forEach(
+          (from) => b.forEach((to) => {
+            const key = flow.id + "|" + from + "|" + to;
+            if (from === to || seen[key]) return;
+            seen[key] = 1;
+            out.push({
+              a: from,
+              b: to,
+              layer: "flows",
+              group: flow.id,
+              s: label,
+              dir: true
+            });
+          })
+        );
+      }
+    });
+    return out;
+  }
+  function linkEdges(features, overrides, isFeature) {
+    const out = [];
+    features.forEach((feature) => {
+      ((overrides[feature.id] || {}).links || []).forEach((link) => {
+        if (isFeature(link.to) && link.to !== feature.id) {
+          out.push({
+            a: feature.id,
+            b: link.to,
+            layer: "links",
+            kind: link.kind,
+            dir: link.kind === "needs"
+          });
+        }
+      });
+    });
+    return out;
+  }
+  function decisionGroups(decisions, conflicts, suggestions, isFeature) {
+    const out = [];
+    decisions.forEach(
+      (decision) => out.push({
+        id: decision.id,
+        kind: "q",
+        ids: decision.features,
+        t: decision.question
+      })
+    );
+    conflicts.forEach(
+      (conflict) => out.push({
+        id: conflict.id,
+        kind: "c",
+        ids: conflict.features,
+        t: conflict.title
+      })
+    );
+    suggestions.forEach((suggestion) => {
+      if (suggestion.kind === "improve")
+        out.push({
+          id: suggestion.id,
+          kind: "s",
+          ids: suggestion.features,
+          t: suggestion.title
+        });
+    });
+    return out.map((group) => {
+      const filtered = group.ids.filter(isFeature);
+      return {
+        ...group,
+        ids: filtered.filter((id, index) => filtered.indexOf(id) === index)
+      };
+    }).filter((group) => group.ids.length > 1);
+  }
+  function screenGroups(features, bindings, canvases) {
+    const by = {};
+    const order = [];
+    features.forEach((feature) => {
+      (bindings[feature.id] || []).forEach((binding) => {
+        const key = binding.canvas + "\n" + binding.board;
+        if (!by[key]) {
+          by[key] = {
+            id: key,
+            canvas: binding.canvas,
+            board: binding.board,
+            ids: []
+          };
+          order.push(key);
+        }
+        if (!by[key].ids.includes(feature.id)) by[key].ids.push(feature.id);
+      });
+    });
+    return order.map((key) => {
+      const group = by[key];
+      const canvas = canvases.find((entry) => entry.id === group.canvas);
+      const board = canvas && canvas.boards.find((entry) => entry.file === group.board);
+      return { ...group, t: board ? board.title : group.board };
+    }).filter((group) => group.ids.length > 1);
+  }
+
+  // packages/core/src/graph/minimum-spanning-tree.ts
+  function minimumSpanningTree(ids, positions) {
+    const inTree = [ids[0]];
+    const remaining = ids.slice(1);
+    const edges = [];
+    while (remaining.length) {
+      let best = null;
+      inTree.forEach((a) => {
+        remaining.forEach((b) => {
+          const distance = Math.hypot(
+            positions[a].x - positions[b].x,
+            positions[a].y - positions[b].y
+          );
+          if (!best || distance < best.distance) {
+            best = { a, b, distance };
+          }
+        });
+      });
+      const nearest = best;
+      edges.push([nearest.a, nearest.b]);
+      inTree.push(nearest.b);
+      remaining.splice(remaining.indexOf(nearest.b), 1);
+    }
+    return edges;
+  }
+
+  // packages/core/src/graph/force-layout.ts
+  function computeForceLayout(areaNames, features, flows, dgroups, sgroups) {
+    const spiral = 0.62 * 21;
+    const areas = areaNames.filter((name) => features.some((row) => row.area === name)).map((name, index) => {
+      const rows = features.filter((row) => row.area === name);
+      const r = Math.max(24, spiral * Math.sqrt(rows.length - 0.5) + 8 + 11);
+      return {
+        a: name,
+        i: index,
+        rows,
+        r,
+        cr: Math.max(r + 30, (name.length * 7.2 + 40) / 2 + 12),
+        x: 0,
+        y: 0
+      };
+    });
+    const AI = {};
+    areas.forEach((area) => {
+      AI[area.a] = area;
+    });
+    const byId = new Map(features.map((row) => [row.id, row]));
+    const weights = {};
+    const addWeight = (left, right, weight) => {
+      if (left === right) return;
+      const key = left < right ? `${left}
+${right}` : `${right}
+${left}`;
+      weights[key] = (weights[key] || 0) + weight;
+    };
+    flows.forEach((edge) => {
+      addWeight(byId.get(edge.a).area, byId.get(edge.b).area, 1);
+    });
+    [...dgroups, ...sgroups].forEach((group) => {
+      for (let i = 0; i < group.ids.length; i++) {
+        for (let j = i + 1; j < group.ids.length; j++) {
+          addWeight(
+            byId.get(group.ids[i]).area,
+            byId.get(group.ids[j]).area,
+            2 / group.ids.length
+          );
+        }
+      }
+    });
+    let maxWeight = 0;
+    Object.keys(weights).forEach((key) => {
+      maxWeight = Math.max(maxWeight, weights[key]);
+    });
+    const links = Object.keys(weights).map((key) => {
+      const [left, right] = key.split("\n");
+      return {
+        A: AI[left],
+        B: AI[right],
+        w: weights[key] / (maxWeight || 1)
+      };
+    }).filter((link) => link.A && link.B);
+    areas.forEach((area, index) => {
+      const angle = index * 2.399963;
+      const radius = 70 * Math.sqrt(index + 0.5);
+      area.x = Math.cos(angle) * radius * 1.6;
+      area.y = Math.sin(angle) * radius;
+    });
+    for (let iteration = 0; iteration < 500; iteration++) {
+      const alpha = 1 - iteration / 500;
+      areas.forEach((area) => {
+        area.x -= area.x * 0.012 * alpha;
+        area.y -= area.y * 0.03 * alpha;
+      });
+      links.forEach((link) => {
+        const dx = link.B.x - link.A.x;
+        const dy = link.B.y - link.A.y;
+        const distance = Math.hypot(dx, dy) || 1;
+        const gap = distance - (link.A.cr + link.B.cr + 18);
+        if (gap <= 0) return;
+        const movement = gap * 0.03 * link.w * alpha / distance;
+        link.A.x += dx * movement;
+        link.A.y += dy * movement;
+        link.B.x -= dx * movement;
+        link.B.y -= dy * movement;
+      });
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < areas.length; i++) {
+          for (let j = i + 1; j < areas.length; j++) {
+            const a = areas[i];
+            const b = areas[j];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const distance = Math.hypot(dx, dy) || 0.01;
+            const minDistance = a.cr + b.cr + 18;
+            if (distance < minDistance) {
+              const movement = (minDistance - distance) / distance / 2;
+              a.x -= dx * movement;
+              a.y -= dy * movement;
+              b.x += dx * movement;
+              b.y += dy * movement;
+            }
+          }
+        }
+      }
+    }
+    const pos = {};
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    areas.forEach((area) => {
+      area.rows.forEach((row, index) => {
+        const angle = index * 2.399963 + area.i;
+        const radius = spiral * Math.sqrt(index + 0.5);
+        pos[row.id] = {
+          x: area.x + Math.cos(angle) * radius,
+          y: area.y + Math.sin(angle) * radius
+        };
+      });
+      const half = Math.max(area.r + 6, (area.a.length * 7.2 + 40) / 2);
+      x1 = Math.min(x1, area.x - half);
+      x2 = Math.max(x2, area.x + half);
+      y1 = Math.min(y1, area.y - area.r - 10);
+      y2 = Math.max(y2, area.y + area.r + 30);
+    });
+    if (!areas.length) {
+      x1 = 0;
+      y1 = 0;
+      x2 = 100;
+      y2 = 100;
+    }
+    const dEdges = [];
+    const sEdges = [];
+    dgroups.forEach((group) => {
+      minimumSpanningTree(group.ids, pos).forEach(([a, b]) => {
+        dEdges.push({ a, b, layer: "decisions", group });
+      });
+    });
+    sgroups.forEach((group) => {
+      minimumSpanningTree(group.ids, pos).forEach(([a, b]) => {
+        sEdges.push({ a, b, layer: "screens", group });
+      });
+    });
+    return {
+      areas,
+      AI,
+      pos,
+      flows,
+      dgroups,
+      sgroups,
+      vb: [x1 - 24, y1 - 20, x2 - x1 + 48, y2 - y1 + 40],
+      dEdges,
+      sEdges
+    };
+  }
+
+  // packages/core/src/news/news-since.ts
+  function newsSince(changes, seen, isFeature, activity, uid, names, phaseTitle) {
+    const ids = {};
+    const boards = [];
+    const removed = [];
+    const calls = [];
+    function note(id, text, at) {
+      if (!isFeature(id)) return;
+      const item = ids[id] || (ids[id] = { at, what: [] });
+      if (!item.what.includes(text)) item.what.push(text);
+      if (at > item.at) item.at = at;
+    }
+    changes.forEach((entry) => {
+      if (!(entry.at > (seen.entryBase || ""))) return;
+      (entry.changed || []).forEach(
+        (id) => note(id, "changed on the design", entry.at)
+      );
+      (entry.bound || []).forEach(
+        (id) => note(id, "now shown on the design", entry.at)
+      );
+      (entry.unbound || []).forEach(
+        (id) => note(id, "no longer on the design", entry.at)
+      );
+      (entry.added || []).forEach(
+        (id) => note(id, "added to the list", entry.at)
+      );
+      (entry.moved || []).forEach(
+        (move) => note(move.id, "moved to " + phaseTitle(move.to), entry.at)
+      );
+      (entry.edited || []).forEach(
+        (id) => note(id, "edited in the list", entry.at)
+      );
+      (entry.removed || []).forEach((item) => {
+        if (!removed.includes(item.name)) removed.push(item.name);
+      });
+      (entry.boards || []).forEach((board) => {
+        if (!boards.some(
+          (other) => other.canvas === board.canvas && other.board === board.board
+        )) {
+          boards.push(board);
+        }
+      });
+    });
+    activity.forEach((item) => {
+      if (!(item.at > seen.base) || !item.by || item.by === uid) return;
+      calls.push(item);
+      if (item.fid) {
+        note(
+          item.fid,
+          (names[item.by] || "someone else") + ": " + item.s.charAt(0).toLowerCase() + item.s.slice(1),
+          item.at
+        );
+      }
+    });
+    const order = Object.keys(ids).sort(
+      (a, b) => ids[a].at < ids[b].at ? 1 : ids[a].at > ids[b].at ? -1 : 0
+    );
+    return {
+      ids,
+      order,
+      boards,
+      removed,
+      calls,
+      any: order.length + boards.length + removed.length + calls.length > 0
+    };
+  }
+
+  // packages/core/src/flows/flow-resolution.ts
+  function resolveFlows(flows, screens, featureExists, bindings, boardExists) {
+    return flows.map((flow) => {
+      const steps = flow.steps.map((step, index) => {
+        const screen = screens[step.screen];
+        const board = screen ? screen.board : "";
+        const refs = (step.play || []).map((reference) => {
+          const match = /^([a-z0-9-]+)(?::(\d+)|@(\d+))$/.exec(reference);
+          if (!match || !bindings) return null;
+          const records = (bindings[match[1]] || []).filter(
+            (record) => match[2] ? record.step === +match[2] : record.step == null && record.order === +match[3]
+          );
+          return records.length ? { id: match[1], recs: records } : null;
+        }).filter(
+          (reference) => reference !== null
+        );
+        return {
+          n: index + 1,
+          title: step.title,
+          does: step.does,
+          screen: step.screen,
+          screenName: screen ? screen.label : step.screen,
+          board,
+          features: step.features.filter(featureExists),
+          refs,
+          state: refs.length ? "play" : board && boardExists(board) ? "drawn" : "none",
+          gap: step.gap || ""
+        };
+      });
+      const allIds = steps.reduce(
+        (ids, step) => ids.concat(step.features),
+        []
+      );
+      return {
+        id: flow.id,
+        title: flow.title,
+        persona: flow.persona,
+        goal: flow.goal,
+        related: flow.related || [],
+        steps,
+        parts: steps.reduce((count, step) => count + step.refs.length, 0),
+        featureIds: allIds.filter((id, index) => allIds.indexOf(id) === index)
+      };
+    });
+  }
+  function flowsOf(flows, featureId) {
+    return flows.filter((flow) => flow.featureIds.includes(featureId));
   }
   return __toCommonJS(index_exports);
 })();

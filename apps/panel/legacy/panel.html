@@ -1429,26 +1429,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   // ---------- user flows ----------
   // A step plays when its references resolve to bound elements; otherwise it is drawn on a board this page
   // does not open yet, or not drawn at all.
-  var FLOWS = (P.flows || []).map(function (fl) {
-    var steps = fl.steps.map(function (s, si) {
-      var sc = SCREENS[s.screen];
-      var board = sc ? sc.board : "";
-      var refs = (s.play || []).map(function (ref) {
-        var m = /^([a-z0-9-]+)(?::(\d+)|@(\d+))$/.exec(ref);
-        if (!m || !hasFB) return null;
-        var recs = (FBD.bindings[m[1]] || []).filter(function (r) { return m[2] ? r.step === +m[2] : (r.step == null && r.order === +m[3]); });
-        return recs.length ? { id: m[1], recs: recs } : null;
-      }).filter(Boolean);
-      return { n: si + 1, title: s.title, does: s.does, screen: s.screen, screenName: sc ? sc.label : s.screen, board: board,
-        features: s.features.filter(function (id) { return BYID[id]; }), refs: refs,
-        state: refs.length ? "play" : board && BMAP[board] ? "drawn" : "none", gap: s.gap || "" };
-    });
-    return { id: fl.id, title: fl.title, persona: fl.persona, goal: fl.goal, related: fl.related || [], steps: steps,
-      parts: steps.reduce(function (a, s) { return a + s.refs.length; }, 0),
-      featureIds: uniq(steps.reduce(function (a, s) { return a.concat(s.features); }, [])) };
-  });
+  var FLOWS = window.FMCore.resolveFlows(P.flows || [], SCREENS, function (id) { return !!BYID[id]; },
+    hasFB ? FBD.bindings : null, function (board) { return !!BMAP[board]; });
   var FLOWBY = {}; FLOWS.forEach(function (fl) { FLOWBY[fl.id] = fl; });
-  function flowsOf(id) { return FLOWS.filter(function (fl) { return fl.featureIds.indexOf(id) >= 0; }); }
+  function flowsOf(id) { return window.FMCore.flowsOf(FLOWS, id); }
   // Each flow also plays as one walkthrough in the design view, stitched from the feature walkthroughs it reuses.
   // A feature drawn more than one way plays its chosen way (or the first not rejected) inside a flow.
   function registerFlows() {
@@ -1588,31 +1572,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function NEWS() {
     var key = SEEN.base + "|" + SEEN.entryBase + "|" + PM.ver + "|" + PM.uid;
     if (newsMemo.key === key) return newsMemo.val;
-    var ids = {}, boards = [], removed = [], calls = [];
-    var note = function (id, text, at) {
-      if (!BYID[id] || BYID[id].kind !== "feature") return;
-      var x = ids[id] || (ids[id] = { at: at, what: [] });
-      if (x.what.indexOf(text) < 0) x.what.push(text);
-      if (at > x.at) x.at = at;
-    };
-    NEWS_LOG.forEach(function (e) {
-      if (!(e.at > (SEEN.entryBase || ""))) return;
-      (e.changed || []).forEach(function (id) { note(id, "changed on the design", e.at); });
-      (e.bound || []).forEach(function (id) { note(id, "now shown on the design", e.at); });
-      (e.unbound || []).forEach(function (id) { note(id, "no longer on the design", e.at); });
-      (e.added || []).forEach(function (id) { note(id, "added to the list", e.at); });
-      (e.moved || []).forEach(function (m) { note(m.id, "moved to " + phaseTitle(m.to), e.at); });
-      (e.edited || []).forEach(function (id) { note(id, "edited in the list", e.at); });
-      (e.removed || []).forEach(function (x) { if (removed.indexOf(x.name) < 0) removed.push(x.name); });
-      (e.boards || []).forEach(function (b) { if (!boards.some(function (y) { return y.canvas === b.canvas && y.board === b.board; })) boards.push(b); });
-    });
-    if (PM.mode !== "local") activity().forEach(function (a) {
-      if (!(a.at > SEEN.base) || !a.by || a.by === PM.uid) return;
-      calls.push(a);
-      if (a.fid) note(a.fid, (PM.names[a.by] || "someone else") + ": " + a.s.charAt(0).toLowerCase() + a.s.slice(1), a.at);
-    });
-    var order = Object.keys(ids).sort(function (a, b) { return ids[a].at < ids[b].at ? 1 : ids[a].at > ids[b].at ? -1 : 0; });
-    newsMemo = { key: key, val: { ids: ids, order: order, boards: boards, removed: removed, calls: calls, any: order.length + boards.length + removed.length + calls.length > 0 } };
+    newsMemo = { key: key, val: window.FMCore.newsSince(NEWS_LOG, SEEN, function (id) { return !!BYID[id] && BYID[id].kind === "feature"; },
+      PM.mode === "local" ? [] : activity(), PM.uid, PM.names, phaseTitle) };
     return newsMemo.val;
   }
   function renderNews() {
@@ -1847,7 +1808,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     });
     Object.keys(PM.feat).forEach(function (id) {
       var d = PM.feat[id], r = BYID[id]; if (!d.at || !r) return;
-      var bits = []; if (d.priority) bits.push(PRI[d.priority].t); if (d.phase && d.phase !== r.phase) bits.push("moved to " + PH[d.phase].t); if (d.note) bits.push("note");
+      var bits = []; if (d.priority) bits.push(PRI[d.priority] ? PRI[d.priority].t : d.priority);
+      if (d.phase && d.phase !== r.phase) bits.push("moved to " + (PH[d.phase] ? PH[d.phase].t : d.phase));
+      if (d.note) bits.push("note");
       out.push({ at: d.at, by: d.by, fid: id, t: r.name, s: "Feature · " + (bits.join(" · ") || "cleared"), go: function () { openDrawer(id, true); } });
     });
     Object.keys(PM.sugg).forEach(function (id) {
@@ -2323,16 +2286,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function queue() { return window.FMCore.queue(feats, PM.feat); }
   function queuePos(id) { return window.FMCore.queuePos(id, queue()); }
   function inOrder(ids) {
-    var qp = {}, gp = {};
-    queue().forEach(function (r, i) { qp[r.id] = i; });
-    st.nav.forEach(function (id, i) { gp[id] = i; });
-    return ids.slice().sort(function (a, b) {
-      var x = qp[a], y = qp[b];
-      if (x != null && y != null) return x - y;
-      if (x != null) return -1;
-      if (y != null) return 1;
-      return (gp[a] || 0) - (gp[b] || 0);
-    });
+    return window.FMCore.orderByPositions(ids, queue().map(function (r) { return r.id; }), st.nav);
   }
   function toTop(ids) {
     if (!ids.length || !canAct()) return;
@@ -2430,25 +2384,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   ];
   function isFeat(id) { return !!BYID[id] && BYID[id].kind === "feature"; }
   function flowEdges() {
-    var out = [], seen = {};
-    FLOWS.forEach(function (fl) {
-      for (var i = 0; i + 1 < fl.steps.length; i++) {
-        var A = fl.steps[i].features.filter(isFeat), B = fl.steps[i + 1].features.filter(isFeat), s = "Step " + fl.steps[i].n + " → " + fl.steps[i + 1].n;
-        A.forEach(function (a) { B.forEach(function (b) {
-          var k = fl.id + "|" + a + "|" + b;
-          if (a === b || seen[k]) return; seen[k] = 1;
-          out.push({ a: a, b: b, layer: "flows", group: fl.id, s: s, dir: true });
-        }); });
-      }
-    });
-    return out;
+    return window.FMCore.flowEdges(FLOWS, isFeat);
   }
   function decisionGroups() {
-    var out = [];
-    DEC.forEach(function (d) { out.push({ id: d.id, kind: "q", ids: d.features, t: d.question }); });
-    CONF.forEach(function (c) { out.push({ id: c.id, kind: "c", ids: c.features, t: c.title }); });
-    SUG.forEach(function (x) { if (x.kind === "improve") out.push({ id: x.id, kind: "s", ids: x.features, t: x.title }); });
-    return out.map(function (g) { g.ids = uniq(g.ids.filter(isFeat)); return g; }).filter(function (g) { return g.ids.length > 1; });
+    return window.FMCore.decisionGroups(DEC, CONF, SUG, isFeat);
   }
   function groupState(g) {
     if (g.kind === "q") return decState(g.id) === "open" ? "Open question" : "Decided question";
@@ -2458,78 +2397,22 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function groupGo(g) { return g.kind === "s" ? function () { go("decisions"); } : function () { showDecision(g.id); }; }
   function screenGroups() {
     if (!hasFB) return [];
-    var by = {}, order = [];
-    feats.forEach(function (r) {
-      (FBD.bindings[r.id] || []).forEach(function (b) {
-        var k = b.canvas + "\n" + b.board;
-        if (!by[k]) { by[k] = { id: k, canvas: b.canvas, board: b.board, ids: [] }; order.push(k); }
-        if (by[k].ids.indexOf(r.id) < 0) by[k].ids.push(r.id);
-      });
-    });
-    return order.map(function (k) {
-      var g = by[k], c = FBD.canvases.filter(function (x) { return x.id === g.canvas; })[0], bd = c && c.boards.filter(function (x) { return x.file === g.board; })[0];
-      g.t = bd ? bd.title : g.board; return g;
-    }).filter(function (g) { return g.ids.length > 1; });
+    return window.FMCore.screenGroups(feats, FBD.bindings, FBD.canvases);
   }
   function linkEdges() {
-    var out = [];
-    feats.forEach(function (r) { (pmF(r.id).links || []).forEach(function (l) { if (isFeat(l.to) && l.to !== r.id) out.push({ a: r.id, b: l.to, layer: "links", kind: l.kind, dir: l.kind === "needs" }); }); });
-    return out;
+    return window.FMCore.linkEdges(feats, PM.feat, isFeat);
   }
   // The shortest tree through a group's dots: a group reads as connected without a line between every pair.
   function mst(ids, pos) {
-    var inT = [ids[0]], rest = ids.slice(1), out = [];
-    while (rest.length) {
-      var best = null;
-      inT.forEach(function (a) { rest.forEach(function (b) { var d = Math.hypot(pos[a].x - pos[b].x, pos[a].y - pos[b].y); if (!best || d < best.d) best = { a: a, b: b, d: d }; }); });
-      out.push([best.a, best.b]); inT.push(best.b); rest.splice(rest.indexOf(best.b), 1);
-    }
-    return out;
+    return window.FMCore.minimumSpanningTree(ids, pos);
   }
 
   // ---------- layout: computed once, so every dot keeps its place ----------
   // Areas are packed by a small deterministic force layout: pulled to the middle (wider than tall), pushed apart, and
   // drawn together by how much connects them. Inside an area the dots follow a sunflower spiral in the list's order.
-  var GL = null, DOT = 8, SPIRAL = 0.62 * 21;
+  var GL = null, DOT = 8;
   function gLayout() {
-    if (GL) return GL;
-    var areas = AREAS.filter(function (a) { return feats.some(function (r) { return r.area === a; }); }).map(function (a, i) {
-      var rows = feats.filter(function (r) { return r.area === a; });
-      var r = Math.max(24, SPIRAL * Math.sqrt(rows.length - 0.5) + DOT + 11);
-      return { a: a, i: i, rows: rows, r: r, cr: Math.max(r + 30, (String(a).length * 7.2 + 40) / 2 + 12), x: 0, y: 0 };
-    });
-    var AI = {}; areas.forEach(function (A) { AI[A.a] = A; });
-    var flows = flowEdges(), dgroups = decisionGroups(), sgroups = screenGroups();
-    var W = {}, addW = function (x, y, w) { if (x === y) return; var k = x < y ? x + "\n" + y : y + "\n" + x; W[k] = (W[k] || 0) + w; };
-    flows.forEach(function (e) { addW(BYID[e.a].area, BYID[e.b].area, 1); });
-    dgroups.concat(sgroups).forEach(function (g) { for (var i = 0; i < g.ids.length; i++) for (var j = i + 1; j < g.ids.length; j++) addW(BYID[g.ids[i]].area, BYID[g.ids[j]].area, 2 / g.ids.length); });
-    var maxW = 0; Object.keys(W).forEach(function (k) { maxW = Math.max(maxW, W[k]); });
-    var links = Object.keys(W).map(function (k) { var p = k.split("\n"); return { A: AI[p[0]], B: AI[p[1]], w: W[k] / (maxW || 1) }; }).filter(function (l) { return l.A && l.B; });
-    areas.forEach(function (A, i) { var ang = i * 2.399963, rad = 70 * Math.sqrt(i + 0.5); A.x = Math.cos(ang) * rad * 1.6; A.y = Math.sin(ang) * rad; });
-    for (var it = 0; it < 500; it++) {
-      var al = 1 - it / 500;
-      areas.forEach(function (A) { A.x -= A.x * 0.012 * al; A.y -= A.y * 0.03 * al; });
-      links.forEach(function (l) {
-        var dx = l.B.x - l.A.x, dy = l.B.y - l.A.y, d = Math.hypot(dx, dy) || 1, gap = d - (l.A.cr + l.B.cr + 18);
-        if (gap <= 0) return;
-        var m = gap * 0.03 * l.w * al / d;
-        l.A.x += dx * m; l.A.y += dy * m; l.B.x -= dx * m; l.B.y -= dy * m;
-      });
-      for (var pass = 0; pass < 2; pass++) for (var i = 0; i < areas.length; i++) for (var j = i + 1; j < areas.length; j++) {
-        var A = areas[i], B = areas[j], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 0.01, min = A.cr + B.cr + 18;
-        if (d < min) { var m = (min - d) / d / 2; A.x -= dx * m; A.y -= dy * m; B.x += dx * m; B.y += dy * m; }
-      }
-    }
-    var pos = {}, x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-    areas.forEach(function (A) {
-      A.rows.forEach(function (r, k) { var ang = k * 2.399963 + A.i, rad = SPIRAL * Math.sqrt(k + 0.5); pos[r.id] = { x: A.x + Math.cos(ang) * rad, y: A.y + Math.sin(ang) * rad }; });
-      var half = Math.max(A.r + 6, (String(A.a).length * 7.2 + 40) / 2);
-      x1 = Math.min(x1, A.x - half); x2 = Math.max(x2, A.x + half); y1 = Math.min(y1, A.y - A.r - 10); y2 = Math.max(y2, A.y + A.r + 30);
-    });
-    if (!areas.length) { x1 = 0; y1 = 0; x2 = 100; y2 = 100; }
-    GL = { areas: areas, AI: AI, pos: pos, flows: flows, dgroups: dgroups, sgroups: sgroups, vb: [x1 - 24, y1 - 20, x2 - x1 + 48, y2 - y1 + 40], dEdges: [], sEdges: [] };
-    dgroups.forEach(function (g) { mst(g.ids, pos).forEach(function (p) { GL.dEdges.push({ a: p[0], b: p[1], layer: "decisions", group: g }); }); });
-    sgroups.forEach(function (g) { mst(g.ids, pos).forEach(function (p) { GL.sEdges.push({ a: p[0], b: p[1], layer: "screens", group: g }); }); });
+    if (!GL) GL = window.FMCore.computeForceLayout(AREAS, feats, flowEdges(), decisionGroups(), screenGroups());
     return GL;
   }
   function activeEdges() {
@@ -3150,27 +3033,19 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function wsShown() { var f = st.f.cond || []; return feats.filter(function (r) { return wsStatus(r) !== "out" || f.indexOf("out") >= 0; }); }
 
   // ---- lists, each with its exact order ----
-  function orderBy(members, order) {
-    var inL = {}, seen = {}, out = [];
-    members.forEach(function (id) { inL[id] = 1; });
-    (order || []).forEach(function (id) { if (inL[id] && !seen[id]) { seen[id] = 1; out.push(id); } });
-    members.forEach(function (id) { if (!seen[id]) out.push(id); });
-    return out;
-  }
   var LMEMO = { k: "", v: null, m: null };
   function wsLists() {
     var key = PM.ver + "|" + PMW + "|" + (st.f.cond || []).join(",") + "|" + SEEN.entryBase;
     if (LMEMO.k === key) return LMEMO.v;
-    var v = wsListsRaw(), m = {};
-    v.forEach(function (L) { L.ids.forEach(function (id) { (m[id] = m[id] || []).push(L.id); }); });
-    LMEMO = { k: key, v: v, m: m };
+    var v = wsListsRaw();
+    LMEMO = { k: key, v: v, m: window.FMCore.membersByFeature(v) };
     return v;
   }
   function wsMember(id) { wsLists(); return LMEMO.m[id] || []; }
   function wsListsRaw() {
     var out = [];
     myLists().forEach(function (l) { out.push({ id: l.id, t: l.title, kind: "mine", ids: (l.ids || []).filter(isFeat) }); });
-    var smart = function (key, t, members) { var d = PM.list["smart:" + key] || {}; out.push({ id: "smart:" + key, t: t, kind: "smart", ids: orderBy(members, d.order) }); };
+    var smart = function (key, t, members) { var d = PM.list["smart:" + key] || {}; out.push({ id: "smart:" + key, t: t, kind: "smart", ids: window.FMCore.orderBy(members, d.order) }); };
     var by = function (f) { return wsShown().filter(f).map(function (r) { return r.id; }); };
     out.push({ id: "smart:queue", t: "Your queue", kind: "queue", ids: queue().map(function (r) { return r.id; }) });
     WSTAT.forEach(function (x) { if (x.k !== "out") smart(x.k, x.t, by(function (r) { return wsStatus(r) === x.k; })); });
@@ -3178,7 +3053,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     smart("new", "New since your last visit", by(function (r) { return !!NEWS().ids[r.id]; }));
     smart("notes", "With your notes", by(function (r) { return !!pmF(r.id).note; }));
     smart("unbound", "Not on the design", by(function (r) { return !r.bound && !r.quality; }));
-    FLOWS.forEach(function (fl) { var d = PM.list["smart:flow:" + fl.id] || {}; out.push({ id: "smart:flow:" + fl.id, t: fl.title, kind: "flow", ids: orderBy(fl.featureIds.filter(isFeat), d.order) }); });
+    FLOWS.forEach(function (fl) { var d = PM.list["smart:flow:" + fl.id] || {}; out.push({ id: "smart:flow:" + fl.id, t: fl.title, kind: "flow", ids: window.FMCore.orderBy(fl.featureIds.filter(isFeat), d.order) }); });
     return out;
   }
   function wsList(id) { return wsLists().filter(function (l) { return l.id === id; })[0] || null; }
@@ -3189,15 +3064,11 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
   // Moves `ids` (in their current order) to `pos` (1-based) in the list; members only, except the queue and own lists, which take them in.
   function moveTo(L, ids, pos) {
-    var take = L.kind === "mine" || L.kind === "queue", inL = {};
-    L.ids.forEach(function (id) { inL[id] = 1; });
-    var mv = inOrderIn(L, ids.filter(function (id) { return take || inL[id]; }));
-    if (!mv.length) { toast("Only features already in “" + L.t + "” can be ordered there."); return false; }
-    var rest = L.ids.filter(function (id) { return mv.indexOf(id) < 0; }), at = Math.max(0, Math.min(rest.length, pos - 1));
-    writeOrder(L, rest.slice(0, at).concat(mv, rest.slice(at)));
-    return mv.length;
+    var result = window.FMCore.moveToPosition(L, ids, pos, st.nav);
+    if (!result.moved) { toast("Only features already in “" + L.t + "” can be ordered there."); return false; }
+    writeOrder(L, result.ids);
+    return result.moved;
   }
-  function inOrderIn(L, ids) { var p = {}; L.ids.forEach(function (id, i) { p[id] = i; }); var g = {}; st.nav.forEach(function (id, i) { g[id] = i; }); return ids.slice().sort(function (a, b) { var x = p[a], y = p[b]; if (x != null && y != null) return x - y; if (x != null) return -1; if (y != null) return 1; return (g[a] || 0) - (g[b] || 0); }); }
 
   // ---- commands: every change of calls from the workspace can be undone ----
   var WSCMD = null;
