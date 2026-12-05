@@ -1292,6 +1292,7 @@ wsTest("lists: a new list from the selection, then an exact order: move to a pos
   assert.equal(await page.eval("window.__listRedraws"), 0, "opening and searching the list picker does not redraw the graph");
   await press("Enter");
   assert.deepEqual((await wsState("sel")).sort(), ["breadcrumbs", "export", "settings"], "choosing a list selects its members");
+  assert.ok(await until(() => page.eval("!!document.querySelector('[data-fkey=\"wb:Phase…\"]')")), "the bulk phase action renders for the selected list");
   await page.eval("document.querySelector('[data-fkey=\"wb:Phase…\"]').click()");
   await page.eval("[...document.querySelectorAll('#wsView .g-menu button')].find(x => x.textContent === 'Later').click()");
   assert.ok(await until(() => page.eval("['export','breadcrumbs','settings'].every(id => FeatureMapPanel.pm.feat[id].phase === 'later')")), "phase applies to the whole selection");
