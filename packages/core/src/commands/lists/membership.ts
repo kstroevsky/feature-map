@@ -1,5 +1,5 @@
-import { orderByPositions } from "../lists/list-order";
-import type { WorkspaceReplay } from "./workspace-history";
+import { orderByPositions } from "../../lists/list-order";
+import type { WorkspaceReplay } from "../workspace-history";
 
 export interface WorkspaceListMembershipCommand {
   type: "list.addMembers" | "list.removeMembers";

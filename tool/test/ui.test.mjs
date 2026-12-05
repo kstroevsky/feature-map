@@ -1469,6 +1469,25 @@ wsTest("workspace queue ordering persists rank changes and replays the original 
   assert.ok(await until(() => page.eval("window.__writes.filter(x => x.name === 'pmFeatures' && x.v.rank != null).length >= 6")), "the reordered ranks are persisted");
 });
 
+wsTest("workspace comment commands create distinct ideas and replay their fields", async () => {
+  await wsOpen("workspace", true);
+  await connectDb();
+  for (const id of ["export", "settings"]) await clickNode("f:" + id, ["shift"]);
+  await press("c");
+  assert.ok(await until(() => page.eval("!!document.querySelector('[data-fkey=\"wm-text\"]')")));
+  await page.eval("(t => { t.value = 'Needs another review'; })(document.querySelector('[data-fkey=\"wm-text\"]'))");
+  await page.eval("[...document.querySelectorAll('#wsView .g-new button')].find(b => b.textContent === 'Save').click()");
+  const ideas = () => page.eval("Object.entries(FeatureMapPanel.pm.idea).filter(([id, idea]) => idea.text === 'Needs another review').map(([id, idea]) => ({ id, f: idea.f, kind: idea.kind, done: idea.done, created: idea.created }))");
+  const created = await until(() => ideas().then((rows) => rows.length === 2 && rows));
+  assert.deepEqual(created.map((row) => row.f).sort(), ["export", "settings"]);
+  assert.equal(new Set(created.map((row) => row.id)).size, 2);
+  assert.ok(created.every((row) => row.kind && row.done === false && !Number.isNaN(Date.parse(row.created))));
+  await press("z", { mods: ["meta"] });
+  assert.deepEqual(await until(() => ideas().then((rows) => rows)), []);
+  await press("z", { mods: ["meta", "shift"] });
+  assert.deepEqual(await until(() => ideas().then((rows) => rows.length === 2 && rows)), created);
+});
+
 wsTest("layers: the same screen outlines its features without lines; lines between areas are off by default and say what they carry", async () => {
   await wsOpen("workspace", true);
   await connectDb();

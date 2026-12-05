@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planWorkspaceListMove } from "./workspace-list-order";
+import { planWorkspaceListMove } from "./move";
 
 const ranks: Record<string, number | null> = {
   a: 10,

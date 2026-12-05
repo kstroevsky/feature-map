@@ -1,5 +1,5 @@
-import { moveToPosition } from "../lists/list-order";
-import type { WorkspaceReplay } from "./workspace-history";
+import { moveToPosition } from "../../lists/list-order";
+import type { WorkspaceReplay } from "../workspace-history";
 
 export interface WorkspaceListMoveCommand {
   type: "list.moveMembers";

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   planWorkspaceListMembership,
   type WorkspaceListMembershipCommand,
-} from "./workspace-list-membership";
+} from "./membership";
 
 const ranks: Record<string, number | null> = {
   export: 2.5,

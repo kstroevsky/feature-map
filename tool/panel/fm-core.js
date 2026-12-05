@@ -50,7 +50,9 @@ var FeatureMapCoreExports = (() => {
     openVariants: () => openVariants,
     orderBy: () => orderBy,
     orderByPositions: () => orderByPositions,
+    planWorkspaceCommentCreate: () => planWorkspaceCommentCreate,
     planWorkspaceFeatureCommand: () => planWorkspaceFeatureCommand,
+    planWorkspaceListCreate: () => planWorkspaceListCreate,
     planWorkspaceListMembership: () => planWorkspaceListMembership,
     planWorkspaceListMove: () => planWorkspaceListMove,
     playVariant: () => playVariant,
@@ -1068,7 +1070,7 @@ ${command.text}` : command.text
     return changes;
   }
 
-  // packages/core/src/commands/workspace-list-membership.ts
+  // packages/core/src/commands/lists/membership.ts
   function planWorkspaceListMembership(command, context) {
     if (!command.list || !Array.isArray(command.list.ids)) {
       throw new TypeError("Workspace list must include its current members");
@@ -1114,7 +1116,7 @@ ${command.text}` : command.text
     }));
   }
 
-  // packages/core/src/commands/workspace-list-order.ts
+  // packages/core/src/commands/lists/move.ts
   function planWorkspaceListMove(command, context) {
     if (command.type !== "list.moveMembers") {
       throw new Error("Unsupported workspace list command");
@@ -1159,6 +1161,68 @@ ${command.text}` : command.text
       }
     });
     return { moved: result.moved, changes };
+  }
+
+  // packages/core/src/commands/lists/create.ts
+  function planWorkspaceListCreate(command) {
+    if (command.type !== "list.create") {
+      throw new Error("Unsupported workspace list command");
+    }
+    if (typeof command.id !== "string" || !command.id) {
+      throw new TypeError("Workspace list ID must be a nonempty string");
+    }
+    if (typeof command.title !== "string") {
+      throw new TypeError("Workspace list title must be a string");
+    }
+    if (!Array.isArray(command.featureIds)) {
+      throw new TypeError("Workspace feature IDs must be an array");
+    }
+    return [
+      {
+        kind: "list",
+        id: command.id,
+        patch: { title: command.title, ids: [...command.featureIds] }
+      }
+    ];
+  }
+
+  // packages/core/src/commands/comments/create.ts
+  function planWorkspaceCommentCreate(command, isFeature) {
+    if (command.type !== "comment.add") {
+      throw new Error("Unsupported workspace comment command");
+    }
+    if (typeof command.kind !== "string" || typeof command.text !== "string") {
+      throw new TypeError("Workspace comment kind and text must be strings");
+    }
+    if (!Array.isArray(command.entries)) {
+      throw new TypeError("Workspace comment entries must be an array");
+    }
+    const seen = /* @__PURE__ */ new Set();
+    return command.entries.map(({ id, featureId, createdAt }) => {
+      if (!id || typeof id !== "string" || seen.has(id)) {
+        throw new Error(`Invalid or duplicate workspace comment ID: ${id}`);
+      }
+      if (!featureId || !isFeature(featureId)) {
+        throw new Error(`Unknown workspace feature: ${featureId}`);
+      }
+      if (typeof createdAt !== "string" || !createdAt) {
+        throw new TypeError(
+          "Workspace comment timestamp must be a nonempty string"
+        );
+      }
+      seen.add(id);
+      return {
+        kind: "idea",
+        id,
+        patch: {
+          f: featureId,
+          kind: command.kind,
+          text: command.text.slice(0, 4e3),
+          done: false,
+          created: createdAt
+        }
+      };
+    });
   }
 
   // packages/core/src/commands/workspace-replay-validation.ts

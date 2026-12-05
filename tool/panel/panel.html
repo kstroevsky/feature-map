@@ -3176,14 +3176,19 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
   function wsNewList(title, ids) {
     var id = "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    wsDo("New list “" + title + "”", function () { write("list", id, { title: title, ids: ids.slice() }); });
+    var changes = window.FMCore.planWorkspaceListCreate({ type: "list.create", id: id, title: title, featureIds: ids });
+    wsDo("New list “" + title + "”", function () { changes.forEach(function (change) { write(change.kind, change.id, change.patch); }); });
     WS.list = id;
   }
   function wsNote(ids, text) {
     wsFeatureCommand("Note on " + wsCount(ids.length), { type: "feature.appendNote", featureIds: ids, text: text });
   }
   function wsComment(ids, kind, text) {
-    wsDo((IK[kind] || IK.idea).t + " on " + wsCount(ids.length), function () { ids.forEach(function (id) { write("idea", newId(), { f: id, kind: kind, text: text.slice(0, 4000), done: false, created: new Date().toISOString() }); }); });
+    wsDo((IK[kind] || IK.idea).t + " on " + wsCount(ids.length), function () {
+      var entries = ids.map(function (id) { return { id: newId(), featureId: id, createdAt: new Date().toISOString() }; });
+      var changes = window.FMCore.planWorkspaceCommentCreate({ type: "comment.add", kind: kind, text: text, entries: entries }, isFeat);
+      changes.forEach(function (change) { write(change.kind, change.id, change.patch); });
+    });
   }
   function wsLink(a, b, kind) {
     wsFeatureCommand((kind === "needs" ? "“" + BYID[a].name + "” needs “" + BYID[b].name + "”" : "Link “" + BYID[a].name + "” and “" + BYID[b].name + "”"),
