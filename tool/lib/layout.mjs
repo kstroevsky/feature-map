@@ -151,10 +151,33 @@ export function migrate(cfg, { write = false, root = path.resolve(cfg.__dir, "..
   if (cfg.plan && rel(cfg, cfg.plan) !== at(LAYOUT.plan)) plan(rel(cfg, cfg.plan), at(LAYOUT.plan));
   const cfgFile = cfg.__file, newCfg = at(LAYOUT.config);
   if (!write) return { moves, converts, planFiles, config: { from: cfgFile, to: newCfg } };
+  const marker = path.join(root, ".feature-map.json");
+  const hasMarker = fs.existsSync(marker);
+  const markerData = hasMarker ? JSON.parse(fs.readFileSync(marker, "utf8")) : null;
+  if (hasMarker && (!markerData || typeof markerData !== "object" || Array.isArray(markerData))) {
+    throw new Error("the project marker must be a JSON object: " + marker);
+  }
+  // Renames overwrite destination files on some platforms. Detect stale or
+  // partially migrated targets before moving any source data.
+  const destinations = [...moves.map((m) => m.to), ...converts.map((c) => c.to), ...planFiles, newCfg === cfgFile ? newCfg + ".next" : newCfg];
+  for (const destination of destinations) {
+    if (fs.existsSync(destination)) throw new Error("migration destination already exists: " + path.relative(cfg.__dir, destination));
+  }
   const before = contentOf(cfg), rows = namedRows(cfg), proj = loadProject(cfg);
   const done = [], written = [];
-  const undo = () => { for (const m of done.reverse()) { fs.mkdirSync(path.dirname(m.from), { recursive: true }); fs.renameSync(m.to, m.from); } for (const f of written) fs.rmSync(f, { force: true }); };
-  const put = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); written.push(f); };
+  const undo = () => {
+    for (const { file, previous } of written.reverse()) {
+      if (previous === null) fs.rmSync(file, { force: true });
+      else fs.writeFileSync(file, previous);
+    }
+    for (const m of done.reverse()) { fs.mkdirSync(path.dirname(m.from), { recursive: true }); fs.renameSync(m.to, m.from); }
+  };
+  const put = (file, text) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const previous = fs.existsSync(file) ? fs.readFileSync(file) : null;
+    written.push({ file, previous });
+    fs.writeFileSync(file, text);
+  };
   try {
     for (const m of moves) { fs.mkdirSync(path.dirname(m.to), { recursive: true }); fs.renameSync(m.from, m.to); done.push(m); }
     for (const c of converts) put(c.to, c.kind === "features" ? featureRowsJson(rows) : JSON.stringify(proj, null, 2) + "\n");
@@ -170,11 +193,9 @@ export function migrate(cfg, { write = false, root = path.resolve(cfg.__dir, "..
   if (pmFile && fs.existsSync(pmFile)) fs.rmSync(pmFile);
   if (newCfg === cfgFile) fs.renameSync(newCfg + ".next", newCfg); else if (fs.existsSync(cfgFile)) fs.rmSync(cfgFile);
   for (const d of ["design"]) { const p = at(d); try { if (fs.existsSync(p) && !fs.readdirSync(p).length) fs.rmdirSync(p); } catch { /* not empty */ } }
-  const marker = path.join(root, ".feature-map.json");
-  if (fs.existsSync(marker)) {
-    const mk = JSON.parse(fs.readFileSync(marker, "utf8"));
-    mk.config = path.relative(root, newCfg).split(path.sep).join("/");
-    fs.writeFileSync(marker, JSON.stringify(mk, null, 1) + "\n");
+  if (hasMarker) {
+    markerData.config = path.relative(root, newCfg).split(path.sep).join("/");
+    fs.writeFileSync(marker, JSON.stringify(markerData, null, 1) + "\n");
   }
   return { moves, converts, planFiles, config: { from: cfgFile, to: newCfg }, written: true };
 }

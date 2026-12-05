@@ -30,6 +30,8 @@ A C2/C11 CLI round-trip suite runs each version's `fold()` against independent c
 
 A separate C11 differential migration case starts both versions from the same layout-2 project with column-based features, JavaScript project settings, bindings and PM plan data. It compares dry-run moves, converted file bytes, layout-3 configuration (excluding each tool's installation-dependent `$schema` path), loaded features and plan, migration idempotence, and `doctor()` diagnostics for unknown features and stray files. This provides local migration and validation parity for the fixture. The remaining schema combinations and interrupted-migration recovery still need verification.
 
+A current-version migration safety suite also covers three failure paths discovered during this review. A destination already containing user data now stops migration before any moves, an existing README is restored byte-for-byte when post-move validation fails, and a malformed project-root `.feature-map.json` is rejected before deleting legacy inputs. These are intentional error-path corrections beyond historical 0.11.0 behavior. Recovery after process termination, permissions failures during final cleanup, and other interrupted migrations still require separate verification.
+
 ## Remaining Phase 0 gates
 
 The default golden fixture has no user-flow definitions and only one screen-relationship group. The additional flow case supplies three steps, but broader feature/data combinations and the C1–C12 contract matrix remain necessary. This compares derived behavior through the historical and current builders. Other CLI commands, build metadata, every runtime output and hosted semantics remain outside the scope of these snapshots.
