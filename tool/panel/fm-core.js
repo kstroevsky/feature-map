@@ -52,6 +52,7 @@ var FeatureMapCoreExports = (() => {
     orderByPositions: () => orderByPositions,
     playVariant: () => playVariant,
     priority: () => priority,
+    projectWorkspaceRelationships: () => projectWorkspaceRelationships,
     queue: () => queue,
     queuePos: () => queuePos,
     rankOf: () => rankOf,
@@ -65,6 +66,7 @@ var FeatureMapCoreExports = (() => {
     sorted: () => sorted,
     stepWorkspaceHistory: () => stepWorkspaceHistory,
     variantState: () => variantState,
+    visibleWorkspaceRelationships: () => visibleWorkspaceRelationships,
     workspaceAreaEdges: () => workspaceAreaEdges,
     workspaceCluster: () => workspaceCluster,
     workspaceFeatureBounds: () => workspaceFeatureBounds,
@@ -430,6 +432,89 @@ var FeatureMapCoreExports = (() => {
       remaining.splice(remaining.indexOf(nearest.b), 1);
     }
     return edges;
+  }
+
+  // packages/core/src/graph/relationships/workspace.ts
+  function projectWorkspaceRelationships(shown, flows, decisionGroups2, features, linksFor) {
+    const visible = {};
+    shown.forEach((row) => {
+      visible[row.id] = 1;
+    });
+    const raw = [];
+    const add = (layer, a, b, dir, reason) => {
+      if (!visible[a] || !visible[b] || a === b) return;
+      let source = a;
+      let target = b;
+      if (!dir && source > target) {
+        source = b;
+        target = a;
+      }
+      raw.push({ layer, a: source, b: target, dir, why: [reason] });
+    };
+    flows.forEach(
+      (edge) => add("flow", edge.a, edge.b, true, { flow: edge.group, s: edge.s })
+    );
+    decisionGroups2.forEach((group) => {
+      for (let i = 0; i < group.ids.length; i++) {
+        for (let j = i + 1; j < group.ids.length; j++) {
+          add("decision", group.ids[i], group.ids[j], false, { g: group });
+        }
+      }
+    });
+    features.forEach((feature) => {
+      linksFor(feature.id).forEach(
+        (link) => add(
+          link.kind === "needs" ? "needs" : "related",
+          feature.id,
+          link.to,
+          link.kind === "needs",
+          {}
+        )
+      );
+    });
+    const byKey = {};
+    const projected = [];
+    raw.forEach((edge) => {
+      const key = edge.layer + "|" + edge.a + "|" + edge.b;
+      if (!byKey[key]) {
+        byKey[key] = { ...edge, why: [] };
+        projected.push(byKey[key]);
+      }
+      byKey[key].why.push(...edge.why);
+    });
+    return projected;
+  }
+  function visibleWorkspaceRelationships(relationships, shown, layers, activeFlowId, screenLines, screenGroups2, positions) {
+    const links = [];
+    relationships.forEach((edge) => {
+      if (!layers[edge.layer]) return;
+      const why = activeFlowId && edge.layer === "flow" ? edge.why.filter((reason) => reason.flow === activeFlowId) : edge.why;
+      if (why.length) links.push({ ...edge, why });
+    });
+    if (layers.screen && screenLines) {
+      const valid = new Set(shown.map((row) => row.id));
+      const pairs = /* @__PURE__ */ new Map();
+      screenGroups2.forEach((board) => {
+        const ids = board.ids.filter((id) => valid.has(id));
+        if (ids.length < 2) return;
+        minimumSpanningTree(ids, positions).forEach((pair) => {
+          pair.sort();
+          const key = pair.join("|");
+          if (!pairs.has(key)) {
+            pairs.set(key, {
+              layer: "screen",
+              a: pair[0],
+              b: pair[1],
+              dir: false,
+              why: []
+            });
+          }
+          pairs.get(key).why.push({ board: board.t });
+        });
+      });
+      links.push(...pairs.values());
+    }
+    return links;
   }
 
   // packages/core/src/graph/force-layout.ts

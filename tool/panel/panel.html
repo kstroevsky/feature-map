@@ -3157,20 +3157,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var ZMICRO = 0.744;   // closer than this, areas become the background of their features
   function featOf(gid) { return gid && gid.slice(0, 2) === "f:" ? gid.slice(2) : ""; }
   function wsRelsAll(rows) {
-    var L = gLayout(), shown = {}, out = [];
-    (rows || wsShown()).forEach(function (r) { shown[r.id] = 1; });
-    var add = function (layer, a, b, dir, why) {
-      if (!shown[a] || !shown[b] || a === b) return;
-      var s = a, t = b; if (!dir && s > t) { s = b; t = a; }
-      out.push({ layer: layer, a: s, b: t, dir: dir, why: why });
-    };
-    L.flows.forEach(function (e) { add("flow", e.a, e.b, true, { flow: e.group, s: e.s }); });
-    L.dgroups.forEach(function (g) { for (var i = 0; i < g.ids.length; i++) for (var j = i + 1; j < g.ids.length; j++) add("decision", g.ids[i], g.ids[j], false, { g: g }); });
-    feats.forEach(function (r) { (pmF(r.id).links || []).forEach(function (l) { add(l.kind === "needs" ? "needs" : "related", r.id, l.to, l.kind === "needs", {}); }); });
-    // One line per pair and kind; what it stands for is kept for its label and card.
-    var by = {}, list = [];
-    out.forEach(function (x) { var k = x.layer + "|" + x.a + "|" + x.b; if (!by[k]) { by[k] = { layer: x.layer, a: x.a, b: x.b, dir: x.dir, why: [] }; list.push(by[k]); } by[k].why.push(x.why); });
-    return list;
+    var L = gLayout();
+    return window.FMCore.projectWorkspaceRelationships(rows || wsShown(), L.flows, L.dgroups, feats, function (id) { return pmF(id).links || []; });
   }
   function wsScreenMates(ids) {
     return window.FMCore.screenMates(gLayout().sgroups, ids);
@@ -3180,26 +3168,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
   function wsActiveFlow() { return WSV.layers.flow && FLOWBY[WSV.flow] || null; }
   function wsVisibleRelationships(shown, relationships) {
-    var flow = wsActiveFlow(), links = [];
-    (relationships || wsRelsAll(shown)).forEach(function (e) {
-      if (!WSV.layers[e.layer]) return;
-      var why = flow && e.layer === "flow" ? e.why.filter(function (w) { return w.flow === flow.id; }) : e.why;
-      if (why.length) links.push(Object.assign({}, e, { why: why }));
-    });
-    if (WSV.layers.screen && WSV.screenLines) {
-      var layout = gLayout(), valid = new Set(shown.map(function (r) { return r.id; })), pairs = new Map();
-      layout.sgroups.forEach(function (board) {
-        var ids = board.ids.filter(function (id) { return valid.has(id); });
-        if (ids.length < 2) return;
-        mst(ids, layout.pos).forEach(function (pair) {
-          var ids = pair.sort(), key = ids.join("|");
-          if (!pairs.has(key)) pairs.set(key, { layer: "screen", a: ids[0], b: ids[1], dir: false, why: [] });
-          pairs.get(key).why.push({ board: board.t });
-        });
-      });
-      links.push.apply(links, Array.from(pairs.values()));
-    }
-    return links;
+    var flow = wsActiveFlow(), all = relationships || wsRelsAll(shown);
+    var layout = WSV.layers.screen && WSV.screenLines ? gLayout() : null;
+    return window.FMCore.visibleWorkspaceRelationships(all, shown, WSV.layers, flow && flow.id, !!WSV.screenLines,
+      layout ? layout.sgroups : [], layout ? layout.pos : {});
   }
   function wsEdgeLabel(e) {
     if (e.layer === "flow" && wsActiveFlow()) return uniq(e.why.map(function (w) { return w.s; })).join(" · ");
