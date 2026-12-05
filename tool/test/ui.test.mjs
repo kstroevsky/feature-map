@@ -1259,6 +1259,50 @@ wsTest("several selected (Shift-click, lasso): a bulk status change, and undo an
   assert.equal((await until(() => wsState("sel").then((x) => x.length === 7 && x))).length, 7, "the lasso takes every feature inside it");
 });
 
+wsTest("the automatic status label reads the saved condition without rewriting the record", async () => {
+  await wsOpen("workspace", true);
+  await connectDb();
+  await page.eval(PUSH("pmFeatures", { export: { cond: "experimental", by: "u1", at: new Date().toISOString() } }));
+  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.cond")), "experimental");
+  await page.eval(`(() => {
+    const features = FeatureMapPanel.pm.feat;
+    const original = features.export;
+    let replacements = 0;
+    Object.defineProperty(features, "export", {
+      configurable: true,
+      get: () => original,
+      set: () => { replacements++; },
+    });
+    window.__statusReplacements = () => replacements;
+  })()`);
+  await clickNode("f:export");
+  assert.match(await text('.ws-peek select[data-fkey="wpk-st"] option'), /From the map/);
+  assert.equal(await page.eval("window.__statusReplacements()"), 0, "status projection never replaces PM records");
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.cond"), "experimental");
+});
+
+wsTest("undo keeps the command and avoids overwriting a newer remote decision", async () => {
+  await wsOpen("workspace", true);
+  await connectDb();
+  await clickNode("f:export", ["shift"]);
+  await press("a");
+  const saved = await until(() => page.eval(`(() => {
+    const write = window.__writes.find(w => w.name === 'pmFeatures' && w.id === 'export' && w.v.cond === 'approved');
+    return write && FeatureMapPanel.pm.pending === 0 ? write : null;
+  })()`));
+  assert.ok(saved, "approved decision is saved before another viewer edits it");
+  const remote = { cond: "decision", by: "u9", at: new Date(Date.parse(saved.v.at) + 60000).toISOString(), operationId: "remote-change" };
+  await page.eval(PUSH("pmFeatures", { export: remote }));
+  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.cond")), "decision");
+  const writes = await page.eval("window.__writes.filter(w => w.name === 'pmFeatures').length");
+  const before = await wsState("undo");
+  await press("z", { mods: ["meta"] });
+  assert.equal(await page.eval("window.__writes.filter(w => w.name === 'pmFeatures').length"), writes, "conflict emits no stale write");
+  assert.deepEqual(await wsState("undo"), before, "undo remains available for review");
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.cond"), "decision");
+  assert.match(await until(() => page.eval("[...document.querySelectorAll('.toast')].map(e => e.textContent).find(t => /Can't undo/.test(t)) || ''")), /Export.*changed/);
+});
+
 wsTest("lists: a new list from the selection, then an exact order: move to a position, one place down, undo", async () => {
   await wsOpen("workspace", true);
   await connectDb();

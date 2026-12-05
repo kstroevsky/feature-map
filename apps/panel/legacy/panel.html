@@ -3019,9 +3019,12 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var WSTK = {}; WSTAT.forEach(function (x) { WSTK[x.k] = x; });
   var WS_COND = { approved: "approved", decision: "decision", refine: "develop", experimental: "experimental" };
   function wsStatus(r) {
+    return wsStatusWithCondition(r, pmF(r.id).cond);
+  }
+  function wsStatusWithCondition(r, condition) {
     return window.FMCore.workspaceStatus(r, { excluded: excluded(r), openCount: openCount(r),
       needsVariant: needsVariant(r), pendingSuggestions: pendingSugg(r), drifted: !!DRIFT[r.id],
-      phase: effPhase(r) }, pmF(r.id).cond);
+      phase: effPhase(r) }, condition);
   }
   function wsSetBy(r) { return !!pmF(r.id).cond; }
   function wsShown() { var f = st.f.cond || []; return feats.filter(function (r) { return wsStatus(r) !== "out" || f.indexOf("out") >= 0; }); }
@@ -3080,18 +3083,23 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     }
     renderWork();
   }
-  function wsUndo() {
-    var step = window.FMCore.stepWorkspaceHistory(WS, "undo"); if (!step || !canAct()) return;
+  function wsHistory(direction) {
+    var step = window.FMCore.stepWorkspaceHistory(WS, direction);
+    if (!step || !canAct()) return;
+    var conflict = window.FMCore.workspaceReplayConflict(step.command, direction, function (kind, id) { return PM[kind] && PM[kind][id]; });
+    if (conflict) {
+      var name = BYID[conflict.id] ? BYID[conflict.id].name : conflict.id;
+      toast("Can't " + direction + " “" + step.command.label + "”: “" + name + "” has changed since then.");
+      return;
+    }
     WS.undo = step.history.undo;
-    step.changes.forEach(function (x) { write(x.kind, x.id, x.patch); });
-    WS.redo = step.history.redo; toast("Undone: " + step.command.label); renderWork();
-  }
-  function wsRedo() {
-    var step = window.FMCore.stepWorkspaceHistory(WS, "redo"); if (!step || !canAct()) return;
     WS.redo = step.history.redo;
     step.changes.forEach(function (x) { write(x.kind, x.id, x.patch); });
-    WS.undo = step.history.undo; toast("Redone: " + step.command.label); renderWork();
+    toast((direction === "undo" ? "Undone: " : "Redone: ") + step.command.label);
+    renderWork();
   }
+  function wsUndo() { wsHistory("undo"); }
+  function wsRedo() { wsHistory("redo"); }
   function wsCount(n) { return T(plural(n, "feature")); }
   function wsSetStatus(ids, k) {
     wsDo((k ? WSTK[k].t : "Status from the map") + " · " + wsCount(ids.length), function () { ids.forEach(function (id) { setFeat(id, { cond: k ? WS_COND[k] : "" }); }); });
@@ -3763,7 +3771,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       s !== "approved" || !wsSetBy(r) ? mini("Approve", "a", function () { wsSetStatus([r.id], "approved"); }, { fkey: "wpk-approve" }) : null]));
     return card;
   }
-  function wsStatusAuto(r) { var keep = PM.feat[r.id]; var c = keep && keep.cond; if (!c) return wsStatus(r); PM.feat[r.id] = Object.assign({}, keep, { cond: "" }); var s = wsStatus(r); PM.feat[r.id] = keep; return s; }
+  function wsStatusAuto(r) { return wsStatusWithCondition(r, ""); }
   function wsGo(id) { WS.peek = id; WS.focus = id; WS.edge = null; st.sel = id; renderWork(); wsFlyTo([id]); }
   function wsEdgeCard() {
     var d = WS.edge, card = el("section", { class: "g-peek ws-ecard", role: "dialog", "aria-label": "Relationship" });
