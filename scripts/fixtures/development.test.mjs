@@ -25,6 +25,9 @@ describe("disposable development fixtures", () => {
       "missing-bindings": 2,
       "multi-platform": 2,
       "conflicting-designs": 2,
+      offline: 2,
+      "read-only": 2,
+      "concurrent-modification": 2,
     };
     expect(developmentScenarios).toEqual(Object.keys(sizes));
     expect(() => developmentFixture("missing")).toThrow(
@@ -96,6 +99,13 @@ describe("disposable development fixtures", () => {
             { k: "skip", t: "Не требуется", exclude: true },
           ]);
           expect(features.every((feature) => feature.id)).toBe(true);
+        }
+        if (
+          ["offline", "read-only", "concurrent-modification"].includes(scenario)
+        ) {
+          expect(fixture.hostMode).toBe(scenario);
+        } else {
+          expect(fixture.hostMode).toBeNull();
         }
       } finally {
         fixture.dispose();

@@ -4,9 +4,10 @@ This is a checkpoint against [the approved plan](plan.md), not a Phase 1 exit or
 
 ## 2026-12-05 fixture follow-up
 
-- The disposable development server now has nine reproducible scenarios. `missing-bindings` covers features without boards, `multi-platform` imports Android and iOS JUnit results through the production parser, and `conflicting-designs` binds the same feature to distinct implementations on two HTML boards while identifying reused navigation.
+- The disposable development server now has twelve reproducible scenarios. `missing-bindings` covers features without boards, `multi-platform` imports Android and iOS JUnit results through the production parser, and `conflicting-designs` binds the same feature to distinct implementations on two HTML boards while identifying reused navigation.
 - The conflict fixture exercises the production scanner, variant proposals, explicit variant marking, and generated page metadata. The development-preview integration check also verifies both served boards contain their corresponding bindings.
-- The current local verification passed 49 workspace unit tests, 48 CLI tests with one skip, 59 legacy browser tests, TypeScript, lint, formatting, architecture, legacy type checks, the production build and HTML budget, and all nine deterministic fixture builds. These local checks leave the Claude-host experiments and Phase 0 review gates below open.
+- The `offline`, `read-only`, and `concurrent-modification` previews inject a development-only synthetic host through the panel's existing `connectWith` hook. The mock supplies collection snapshots, denied or accepted writes, user permission responses, and a console-accessible `__featureMapDevHost.push()` for simulating remote changes. Its behavior requires comparison with real Claude database 0.2.100 experiments before it can count as host compatibility evidence.
+- The current local verification passed 53 workspace unit tests, 48 CLI tests with one skip, 59 legacy browser tests, TypeScript, lint, formatting, architecture, legacy type checks, the production build and HTML budget, and all twelve deterministic fixture builds. These local checks leave the Claude-host experiments and Phase 0 review gates below open.
 
 ## Verified locally
 

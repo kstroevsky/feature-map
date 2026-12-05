@@ -141,6 +141,7 @@ export function developmentFixture(scenario = "sample") {
     );
     return {
       configFile,
+      hostMode: selected.hostMode ?? null,
       dispose: () => fs.rmSync(root, { recursive: true, force: true }),
     };
   } catch (error) {

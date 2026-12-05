@@ -26,7 +26,8 @@ export function previewFile(output, pathname) {
   }
 }
 
-export function legacyPreview(configFile) {
+export function legacyPreview(configFile, hostMode = null) {
+  const hostFile = path.join(root, "apps/panel/dev/mock-host.js");
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-preview-"));
   const output = path.join(temp, "map");
   const source = path.join(root, "apps/panel/legacy/panel.html");
@@ -37,7 +38,12 @@ export function legacyPreview(configFile) {
     name: "feature-map-read-only-preview",
     configureServer(server) {
       const config = JSON.parse(fs.readFileSync(configFile, "utf8"));
-      const watched = [source, path.join(root, "packages/core/src"), configDir];
+      const watched = [
+        source,
+        path.join(root, "packages/core/src"),
+        configDir,
+        ...(hostMode ? [hostFile] : []),
+      ];
       for (const canvas of config.canvases || []) {
         if (canvas.dir) watched.push(path.resolve(configDir, canvas.dir));
       }
@@ -90,11 +96,12 @@ export function legacyPreview(configFile) {
           );
           const contents = fs.readFileSync(filename);
           if (extension === ".html") {
+            const html = hostMode
+              ? contents.toString("utf8") +
+                `\n<script>window.__FEATURE_MAP_DEV_HOST_MODE__ = ${JSON.stringify(hostMode)};</script>\n<script>${fs.readFileSync(hostFile, "utf8").replace(/<\/script/gi, "<\\/script")}</script>`
+              : contents.toString("utf8");
             response.end(
-              await server.transformIndexHtml(
-                "/legacy/index.html",
-                contents.toString("utf8"),
-              ),
+              await server.transformIndexHtml("/legacy/index.html", html),
             );
           } else response.end(contents);
         } catch (error) {

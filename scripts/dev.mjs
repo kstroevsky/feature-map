@@ -52,12 +52,19 @@ async function main() {
     throw new Error(`Feature Map config not found: ${configFile}`);
 
   process.env.FEATURE_MAP_DEV_CONFIG = configFile;
+  if (fixture?.hostMode)
+    process.env.FEATURE_MAP_DEV_HOST_MODE = fixture.hostMode;
+  else delete process.env.FEATURE_MAP_DEV_HOST_MODE;
   const server = await createServer({
     configFile: path.join(root, "apps/panel/vite.config.ts"),
   });
   await server.listen();
   server.printUrls();
   console.log(`Read-only preview from ${configFile}`);
+  if (fixture?.hostMode)
+    console.log(
+      `Synthetic ${fixture.hostMode} host available through window.__featureMapDevHost in the legacy preview.`,
+    );
   console.log(
     "Open /legacy/index.html for the full map, / for the React development shell.",
   );

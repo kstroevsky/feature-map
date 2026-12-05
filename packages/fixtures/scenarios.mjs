@@ -151,4 +151,30 @@ export const scenarios = {
       },
     ],
   },
+  ...Object.fromEntries(
+    ["offline", "read-only", "concurrent-modification"].map((hostMode) => [
+      hostMode,
+      {
+        name: `Host simulation · ${hostMode}`,
+        phases: ["Ready", "Later"],
+        hostMode,
+        features: [
+          {
+            id: "profile-edit",
+            name: "Edit profile",
+            area: "Account",
+            phase: "ready",
+            status: "drawn",
+          },
+          {
+            id: "settings-review",
+            name: "Review settings",
+            area: "Account",
+            phase: "later",
+            status: "planned",
+          },
+        ],
+      },
+    ]),
+  ),
 };

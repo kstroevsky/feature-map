@@ -25,7 +25,12 @@ export default defineConfig(({ mode }) => ({
     react(),
     ...(mode === "artifact" || !process.env.FEATURE_MAP_DEV_CONFIG
       ? []
-      : [legacyPreview(process.env.FEATURE_MAP_DEV_CONFIG)]),
+      : [
+          legacyPreview(
+            process.env.FEATURE_MAP_DEV_CONFIG,
+            process.env.FEATURE_MAP_DEV_HOST_MODE,
+          ),
+        ]),
   ],
   ...(mode === "artifact"
     ? {
