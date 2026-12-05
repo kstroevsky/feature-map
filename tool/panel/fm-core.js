@@ -52,6 +52,7 @@ var FeatureMapCoreExports = (() => {
     orderByPositions: () => orderByPositions,
     planWorkspaceFeatureCommand: () => planWorkspaceFeatureCommand,
     planWorkspaceListMembership: () => planWorkspaceListMembership,
+    planWorkspaceListMove: () => planWorkspaceListMove,
     playVariant: () => playVariant,
     priority: () => priority,
     projectWorkspaceLists: () => projectWorkspaceLists,
@@ -1111,6 +1112,53 @@ ${command.text}` : command.text
       id,
       patch: { rank: lastRank + index + 1 }
     }));
+  }
+
+  // packages/core/src/commands/workspace-list-order.ts
+  function planWorkspaceListMove(command, context) {
+    if (command.type !== "list.moveMembers") {
+      throw new Error("Unsupported workspace list command");
+    }
+    if (!command.list || !Array.isArray(command.list.ids)) {
+      throw new TypeError("Workspace list must include its current members");
+    }
+    if (!Array.isArray(command.featureIds) || !Array.isArray(context.navigationIds)) {
+      throw new TypeError("Workspace feature and navigation IDs must be arrays");
+    }
+    if (!Number.isFinite(command.position)) {
+      throw new TypeError("Workspace list position must be finite");
+    }
+    const result = moveToPosition(
+      {
+        id: command.list.id,
+        kind: command.list.kind,
+        ids: [...command.list.ids]
+      },
+      [...command.featureIds],
+      command.position,
+      [...context.navigationIds]
+    );
+    if (!result.moved) return { moved: 0, changes: [] };
+    if (command.list.kind !== "queue") {
+      const key = command.list.kind === "mine" ? "ids" : "order";
+      return {
+        moved: result.moved,
+        changes: [
+          { kind: "list", id: command.list.id, patch: { [key]: result.ids } }
+        ]
+      };
+    }
+    const changes = [];
+    result.ids.forEach((id, index) => {
+      const currentRank = context.featureRank(id);
+      if (currentRank === void 0) {
+        throw new Error(`Unknown workspace feature: ${id}`);
+      }
+      if (currentRank !== index + 1) {
+        changes.push({ kind: "feat", id, patch: { rank: index + 1 } });
+      }
+    });
+    return { moved: result.moved, changes };
   }
 
   // packages/core/src/commands/workspace-replay-validation.ts

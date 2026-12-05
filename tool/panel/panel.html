@@ -3088,16 +3088,17 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     });
   }
   function wsList(id) { return wsLists().filter(function (l) { return l.id === id; })[0] || null; }
-  function writeOrder(L, ids) {
-    if (L.kind === "mine") { write("list", L.id, { ids: ids }); return; }
-    if (L.kind === "queue") { ids.forEach(function (id, i) { if (rankOf(id) !== i + 1) setFeat(id, { rank: i + 1 }); }); return; }
-    write("list", L.id, { order: ids });
-  }
   // Moves `ids` (in their current order) to `pos` (1-based) in the list; members only, except the queue and own lists, which take them in.
   function moveTo(L, ids, pos) {
-    var result = window.FMCore.moveToPosition(L, ids, pos, st.nav);
+    var result = window.FMCore.planWorkspaceListMove({
+      type: "list.moveMembers", list: { id: L.id, kind: L.kind, ids: L.ids },
+      featureIds: ids, position: pos
+    }, {
+      navigationIds: st.nav,
+      featureRank: function (id) { return isFeat(id) ? rankOf(id) : undefined; }
+    });
     if (!result.moved) { toast("Only features already in “" + L.t + "” can be ordered there."); return false; }
-    writeOrder(L, result.ids);
+    result.changes.forEach(function (change) { write(change.kind, change.id, change.patch); });
     return result.moved;
   }
 

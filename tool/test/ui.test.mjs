@@ -1440,6 +1440,35 @@ wsTest("workspace list membership persists manual and queue changes with undo an
   assert.deepEqual(await until(() => members().then((ids) => ids.length === 3 && ids)), ["export", "settings", "breadcrumbs"]);
 });
 
+wsTest("workspace queue ordering persists rank changes and replays the original order", async () => {
+  await wsOpen("workspace", true);
+  await connectDb();
+  for (const id of ["export", "breadcrumbs", "settings"]) await clickNode("f:" + id, ["shift"]);
+  await press("l");
+  assert.ok(await until(() => page.eval("!![...document.querySelectorAll('#wsView .g-menu button')].find(b => b.textContent.includes('Your queue'))")));
+  await page.eval("[...document.querySelectorAll('#wsView .g-menu button')].find(b => b.textContent.includes('Your queue')).click()");
+  assert.ok(await until(() => page.eval("['export','breadcrumbs','settings'].every(id => Number.isFinite(FeatureMapPanel.pm.feat[id]?.rank))")));
+  const rail = "[data-fkey=\"wl:smart:queue\"]";
+  if (!await page.eval(`!!document.querySelector(${JSON.stringify(rail)})`)) {
+    await page.eval("document.querySelector('[data-fkey=\"wt:rail\"]').click()");
+  }
+  await page.eval(`document.querySelector(${JSON.stringify(rail)}).click()`);
+  const order = () => page.eval("[...document.querySelectorAll('.ws-order li')].map(li => li.dataset.id)");
+  const initial = await until(() => order().then((ids) => ids.length === 3 && ids));
+  await press("Escape");
+  await clickNode("f:" + initial[2], ["shift"]);
+  assert.deepEqual(await wsState("sel"), [initial[2]]);
+  await press("t");
+  const expected = [initial[2], initial[0], initial[1]];
+  assert.deepEqual(await until(() => order().then((ids) => ids[0] === initial[2] && ids)), expected);
+  assert.deepEqual(await page.eval("[...document.querySelectorAll('.ws-order li')].map(li => FeatureMapPanel.pm.feat[li.dataset.id].rank)"), [1, 2, 3]);
+  await press("z", { mods: ["meta"] });
+  assert.deepEqual(await until(() => order().then((ids) => ids[0] === initial[0] && ids)), initial);
+  await press("z", { mods: ["meta", "shift"] });
+  assert.deepEqual(await until(() => order().then((ids) => ids[0] === initial[2] && ids)), expected);
+  assert.ok(await until(() => page.eval("window.__writes.filter(x => x.name === 'pmFeatures' && x.v.rank != null).length >= 6")), "the reordered ranks are persisted");
+});
+
 wsTest("layers: the same screen outlines its features without lines; lines between areas are off by default and say what they carry", async () => {
   await wsOpen("workspace", true);
   await connectDb();
