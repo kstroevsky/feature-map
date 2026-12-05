@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as B from "../bind.mjs";
 import { findChrome, launch, serve } from "../cdp.mjs";
+import { prepareOriginalPanel } from "./helpers/original-panel.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CHROME = findChrome();
@@ -193,6 +194,7 @@ async function g6Copy(dist) {
 before(async () => {
   if (skip) return;
   const dist = fixture();
+  prepareOriginalPanel(LOAD(), dist);
   G6_OK = await g6Copy(dist);
   srv = await serve(dist);
   page = await launch(CHROME);
@@ -209,6 +211,37 @@ uiTest("on its own, the page loads with the right counts", async () => {
   assert.equal(await text('[data-fkey="rc:undesigned"] b'), "0", "a quality is not counted as not designed");
 });
 
+// Reuse exactly the same PM and UI inputs in both historical and modern pages.
+const BASELINE_OVERRIDES = `(() => {
+    const { state, pm } = FeatureMapPanel;
+    pm.feat.export = { phase: "later", priority: "high", cond: "approved", rank: 1,
+      note: "Review this", links: [{ to: "settings", kind: "needs" }] };
+    pm.feat.settings = { rank: 2, priority: "medium" };
+    pm.list.review = { title: "Review", ids: ["settings", "export"] };
+    pm.list["smart:phase"] = { order: ["settings", "export"] };
+    pm.ver++;
+    state.q = "export";
+  })()`;
+
+const BASELINE_COMPLEX = `(() => {
+    const { state, pm, wsView } = FeatureMapPanel;
+    pm.feat.export = { phase: "later", priority: "must", cond: "approved", rank: 4,
+      links: [{ to: "settings", kind: "needs" }] };
+    pm.feat.settings = { priority: "should", confirmed: true, rank: 2,
+      links: [{ to: "share-link", kind: "related" }] };
+    pm.feat["share-link"] = { priority: "could", cond: "refine", rank: 1 };
+    pm.vari["share-link"] = { chosen: "copy", rejected: ["sheet"], why: "Better flow" };
+    pm.list.review = { title: "Review", ids: ["settings", "share-link", "export"] };
+    pm.list["smart:approved"] = { order: ["settings", "export"] };
+    pm.ver++;
+    state.f.area = ["Share"];
+    state.f.prio = ["must"];
+    state.q = "Export";
+    wsView.layout = "grid";
+    wsView.apos = { Share: { x: 42, y: 64 } };
+    wsView.mpos = { export: { x: 12, y: 20 } };
+  })()`;
+
 uiTest("legacy derived state matches committed migration golden files", async () => {
   await open();
   async function check(name) {
@@ -222,17 +255,69 @@ uiTest("legacy derived state matches committed migration golden files", async ()
     assert.deepEqual(snapshot, expected, `derived state changed for ${name}`);
   }
   await check("local");
-  await page.eval(`(() => {
-    const { state, pm } = FeatureMapPanel;
-    pm.feat.export = { phase: "later", priority: "high", cond: "approved", rank: 1,
-      note: "Review this", links: [{ to: "settings", kind: "needs" }] };
-    pm.feat.settings = { rank: 2, priority: "medium" };
-    pm.list.review = { title: "Review", ids: ["settings", "export"] };
-    pm.list["smart:phase"] = { order: ["settings", "export"] };
-    pm.ver++;
-    state.q = "export";
-  })()`);
+  await page.eval(BASELINE_OVERRIDES);
   await check("overrides");
+});
+
+uiTest("0.11.0 independently reproduces core migration goldens", async () => {
+  for (const [file, mutation] of [["local", null], ["overrides", BASELINE_OVERRIDES], ["complex", BASELINE_COMPLEX]]) {
+    await open();
+    if (mutation) await page.eval(mutation);
+    const modern = await page.eval("FeatureMapPanel.exportBaseline()");
+
+    await page.goto(`${srv.url}/original-v011.html?l=${++loads}#table`);
+    assert.ok(await until(() => page.eval("!!document.getElementById('count').textContent")));
+    if (mutation) await page.eval(mutation);
+    const original = await page.eval("FeatureMapPanel.exportBaseline()");
+    if (file !== "complex") {
+      const expected = JSON.parse(fs.readFileSync(path.join(here, "fixtures", `baseline-${file}.json`), "utf8"));
+      assert.deepEqual(original, expected, `0.11.0 diverges from committed ${file} golden`);
+    } else {
+      assert.ok(original.relations.links.length > 0, "complex case exercises relationship links");
+      assert.ok(original.lists.some((list) => list.id === "review"), "complex case exercises manual lists");
+      assert.equal(original.variants[0].choice.chosen, "copy", "complex case exercises variant selection");
+      assert.equal(original.workspace.layout, "grid", "complex case exercises workspace layout");
+    }
+    assert.deepEqual(modern, original, `shared-core calculation differs from 0.11.0 for ${file}`);
+  }
+});
+
+uiTest("0.11.0 and shared core resolve playable, drawn and missing flow steps identically", async () => {
+  const planDir = path.resolve(LOAD().__dir, LOAD().plan);
+  const files = ["flows.json", "screens.json"].map((name) => path.join(planDir, name));
+  const originals = files.map((name) => fs.readFileSync(name));
+  const flowDir = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-flow-parity-"));
+  let flowServer;
+  try {
+    fs.writeFileSync(files[0], JSON.stringify([{
+      id: "share-session", title: "Share a session", persona: "Editor", goal: "Export and share",
+      steps: [
+        { title: "Export", screen: "export", features: ["export", "breadcrumbs"], play: ["export:1", "breadcrumbs:1"] },
+        { title: "Share", screen: "export", features: ["share-link", "export"], play: ["share-link:1"] },
+        { title: "Unbuilt", screen: "missing", features: ["settings"], play: ["missing:1"] },
+      ],
+    }]));
+    fs.writeFileSync(files[1], JSON.stringify({ export: ["auto-app-board-html", "Export screen"] }));
+    B.build(LOAD(), { out: flowDir, dry: true });
+    prepareOriginalPanel(LOAD(), flowDir);
+    flowServer = await serve(flowDir);
+
+    const snapshot = async (name) => {
+      await page.goto(`${flowServer.url}/${name}#table`);
+      assert.ok(await until(() => page.eval("!!document.getElementById('count').textContent")));
+      return page.eval("FeatureMapPanel.exportBaseline()");
+    };
+    const modern = await snapshot("index.html");
+    const original = await snapshot("original-v011.html");
+    assert.equal(original.flows.length, 1, "the fixture exercises a real flow");
+    assert.deepEqual(original.flows[0].steps.map((step) => step.state), ["play", "drawn", "none"]);
+    assert.ok(original.relations.flows.length, "the fixture exercises flow relationships");
+    assert.deepEqual(modern, original, "flow resolution and downstream selectors changed from 0.11.0");
+  } finally {
+    flowServer?.close();
+    files.forEach((name, i) => fs.writeFileSync(name, originals[i]));
+    fs.rmSync(flowDir, { recursive: true, force: true });
+  }
 });
 
 uiTest("old browser storage keys restore filters and workspace positions", async () => {
