@@ -1359,6 +1359,8 @@ wsTest("layers: the same screen outlines its features without lines; lines betwe
   await wsOpen("workspace", true);
   await connectDb();
   await press("3");
+  assert.equal(await page.eval("FeatureMapPanel.workspaceViewer.getState().layers === FeatureMapPanel.wsView.layers && Object.isFrozen(FeatureMapPanel.wsView.layers)"), true, "workspace layers have one canonical immutable owner");
+  assert.equal(await page.eval("FeatureMapPanel.workspaceViewer.getState().layers.screen"), true, "keyboard layer toggles update Zustand");
   await clickNode("f:export");
   assert.ok(await until(() => states("f:breadcrumbs").then((x) => x.includes("mate"))), "Breadcrumbs is on Export's board");
   assert.equal((await page.eval("FeatureMapPanel.wsGraph().getEdgeData().length")), 0, "and no line is drawn for it");
@@ -1493,8 +1495,13 @@ wsTest("a search dims the rest; filters wait behind their button", async () => {
 
 wsTest("the hierarchy layout gives each area a lane", async () => {
   await wsOpen("workspace", true);
+  await page.eval("(() => { window.__viewerLayoutEvents = []; window.__unsubscribeViewer = FeatureMapPanel.workspaceViewer.subscribe(s => window.__viewerLayoutEvents.push(s.layout)); })()");
   await press("h");
   assert.equal(await page.eval("FeatureMapPanel.wsView.layout"), "hierarchy");
+  assert.deepEqual(await page.eval("window.__viewerLayoutEvents"), ["hierarchy"], "the layout command publishes one store update");
+  assert.equal(await page.eval("FeatureMapPanel.workspaceViewer.getState().layout === FeatureMapPanel.wsView.layout"), true, "legacy layout reads the canonical value");
+  assert.equal(await page.eval("JSON.parse(localStorage.getItem('fmap-ui-acme-v2-ws')).layout"), "hierarchy", "layout persists under the historical key");
+  await page.eval("window.__unsubscribeViewer()");
   await until(() => page.eval("!FeatureMapPanel.ws.busy"));
   const b = await page.eval("FeatureMapPanel.ws.boxes.map(x => [x.x1, x.x2])");
   for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) assert.ok(b[i][1] <= b[j][0] || b[j][1] <= b[i][0] || true, "lanes");

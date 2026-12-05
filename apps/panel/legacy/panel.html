@@ -3006,6 +3006,17 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var WSV = Object.assign({ layout: "force", expanded: {}, layers: { flow: true, decision: false, screen: false, needs: true, related: true }, rail: true, apos: {}, mpos: {} }, store(WSK) || {});
   ["apos", "mpos"].forEach(function (k) { if (!WSV[k] || typeof WSV[k] !== "object") WSV[k] = {}; });
   if (!store(WSK) && window.innerWidth < 900) WSV.rail = false;
+  var wsViewer = window.FMState.createWorkspaceViewer({ layout: WSV.layout, layers: WSV.layers, rail: WSV.rail, flow: WSV.flow });
+  // The legacy WSV object is a facade over the canonical viewer preferences.
+  // Mutable graph positions and live interactions retain their own lifecycle.
+  var viewerSetters = { layout: "setLayout", layers: "setLayers", rail: "setRail", flow: "setFlow" };
+  Object.keys(viewerSetters).forEach(function (key) {
+    Object.defineProperty(WSV, key, {
+      enumerable: true,
+      get: function () { return wsViewer.getState()[key]; },
+      set: function (value) { wsViewer.getState()[viewerSetters[key]](value); }
+    });
+  });
   function wsSave() { store(WSK, { layout: WSV.layout, layers: WSV.layers, rail: WSV.rail, apos: WSV.apos, mpos: WSV.mpos, lines: WSV.lines, areaLinks: WSV.areaLinks, key: WSV.key, flow: WSV.flow, screenLines: WSV.screenLines }); }
   var WS = { sel: [], peek: "", edge: null, focus: "", hover: "", list: "", menu: "", confirmDeleteList: "", lib: "idle", graph: null, undo: [], redo: [], busy: null, again: false, sig: "", lasso: null, overviewHits: [] };
   // Keep the historical WS.sel interface while Zustand owns selection.
@@ -3956,7 +3967,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         [el("span", { class: "g-ln l-" + ({ flow: "flows", decision: "decisions", screen: "screens", needs: "links", related: "related" })[x.k] }), x.t, el("kbd", { text: x.key })]));
       if (x.k === "flow" && FLOWS.length) {
         var picker = el("select", { class: "ctl ws-flow", "aria-label": "User flow to show", "data-fkey": "wflow",
-          onchange: function (e) { WSV.flow = e.target.value; WSV.layers.flow = true; WS.edge = null; wsSave(); renderWork(); } },
+          onchange: function (e) { wsViewer.getState().chooseFlow(e.target.value); WS.edge = null; wsSave(); renderWork(); } },
           [el("option", { value: "", text: "All flows" })].concat(FLOWS.map(function (fl) { return el("option", { value: fl.id, text: fl.title }); })));
         picker.value = FLOWBY[WSV.flow] ? WSV.flow : "";
         lay.appendChild(picker);
@@ -3974,7 +3985,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var a = (WS.peek && BYID[WS.peek].area) || WS.afocus || (wsShown()[0] || {}).area;
     if (a) wsFlyArea(a);
   }
-  function wsLayer(k) { WSV.layers[k] = !WSV.layers[k]; WS.edge = null; wsSave(); renderWork(); }
+  function wsLayer(k) { wsViewer.getState().toggleLayer(k); WS.edge = null; wsSave(); renderWork(); }
   function wsSetLayout(k) { if (WSV.layout === k) return; WSV.layout = k; WS.fitted = false; wsSave(); renderWork(); }
   // The key: every mark drawn as the graph draws it, for areas (zoomed out) and features (zoomed in); the relationship
   // chips above the graph are the key to its lines. The section for the level on screen is open; a status in it is
@@ -5400,6 +5411,6 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
 
   // A test hook for local checks: lets a script stand in for the artifact database.
-  window.FeatureMapPanel = { state: st, pm: PM, ws: WS, wsView: WSV, workspaceSelection: wsSelection, wsGraph: function () { return WS.graph; }, wsFly: function (a) { return wsFlyArea(a); }, exportBaseline: exportBaseline, connectWith: function (db, user) { injectedHost = window.FMHost.fromServices({ db: db, user: user }); return connect(); } };
+  window.FeatureMapPanel = { state: st, pm: PM, ws: WS, wsView: WSV, workspaceSelection: wsSelection, workspaceViewer: wsViewer, wsGraph: function () { return WS.graph; }, wsFly: function (a) { return wsFlyArea(a); }, exportBaseline: exportBaseline, connectWith: function (db, user) { injectedHost = window.FMHost.fromServices({ db: db, user: user }); return connect(); } };
 })();
 </script>

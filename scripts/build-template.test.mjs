@@ -124,6 +124,14 @@ describe("generated Artifact template", () => {
       expect([...first.getState().selectedIds]).toEqual(["export"]);
       expect([...second.getState().selectedIds]).toEqual([]);
       expect(Object.isFrozen(first.getState().selectedIds)).toBe(true);
+      const viewer = context.window.FMState.createWorkspaceViewer({
+        layout: "force",
+        layers: { flow: true },
+        rail: true,
+        flow: undefined,
+      });
+      viewer.getState().toggleLayer("flow");
+      expect(viewer.getState().layers.flow).toBe(false);
       expect(fs.readFileSync(source, "utf8")).toContain(
         "<!-- @inline ./fm-state.js -->",
       );

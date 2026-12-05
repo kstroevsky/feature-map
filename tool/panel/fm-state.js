@@ -1,4 +1,4 @@
-/* Generated from apps/panel/src/state/workspace-selection.ts. */
+/* Generated from apps/panel/src/state/entry.ts. */
 (function (global) {
   "use strict";
 "use strict";
@@ -21,10 +21,11 @@ var FeatureMapStateExports = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  // apps/panel/src/state/workspace-selection.ts
-  var workspace_selection_exports = {};
-  __export(workspace_selection_exports, {
-    createWorkspaceSelection: () => createWorkspaceSelection
+  // apps/panel/src/state/entry.ts
+  var entry_exports = {};
+  __export(entry_exports, {
+    createWorkspaceSelection: () => createWorkspaceSelection,
+    createWorkspaceViewer: () => createWorkspaceViewer
   });
 
   // node_modules/.pnpm/zustand@5.1.0_@types+react@19.3.3_react@19.3.1_use-sync-external-store@1.7.0_react@19.3.1_/node_modules/zustand/esm/vanilla.mjs
@@ -67,7 +68,41 @@ var FeatureMapStateExports = (() => {
       }
     }));
   }
-  return __toCommonJS(workspace_selection_exports);
+
+  // apps/panel/src/state/workspace-viewer.ts
+  function createWorkspaceViewer(initial) {
+    return createStore((set) => ({
+      ...initial,
+      layers: Object.freeze({ ...initial.layers }),
+      setLayout(layout) {
+        set({ layout });
+      },
+      setLayers(layers) {
+        set({ layers: Object.freeze({ ...layers }) });
+      },
+      toggleLayer(layer) {
+        set((state) => ({
+          layers: Object.freeze({
+            ...state.layers,
+            [layer]: !state.layers[layer]
+          })
+        }));
+      },
+      setRail(rail) {
+        set({ rail });
+      },
+      setFlow(flow) {
+        set({ flow });
+      },
+      chooseFlow(flow) {
+        set((state) => ({
+          flow,
+          layers: Object.freeze({ ...state.layers, flow: true })
+        }));
+      }
+    }));
+  }
+  return __toCommonJS(entry_exports);
 })();
   global.FMState = Object.freeze(FeatureMapStateExports);
 })(window);

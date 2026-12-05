@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const source = path.join(root, "apps/panel/src/state/workspace-selection.ts");
+const source = path.join(root, "apps/panel/src/state/entry.ts");
 const destination = path.join(root, "tool/panel/fm-state.js");
 
 export function generateState({ check = false, output = destination } = {}) {
@@ -24,7 +24,7 @@ export function generateState({ check = false, output = destination } = {}) {
     logLevel: "silent",
   });
   assert.equal(result.outputFiles.length, 1, "state must be self-contained");
-  const contents = `/* Generated from apps/panel/src/state/workspace-selection.ts. */\n(function (global) {\n  "use strict";\n${result.outputFiles[0].text}  global.FMState = Object.freeze(FeatureMapStateExports);\n})(window);\n`;
+  const contents = `/* Generated from apps/panel/src/state/entry.ts. */\n(function (global) {\n  "use strict";\n${result.outputFiles[0].text}  global.FMState = Object.freeze(FeatureMapStateExports);\n})(window);\n`;
   if (check) {
     assert.equal(
       fs.readFileSync(output, "utf8"),
