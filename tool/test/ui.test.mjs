@@ -194,7 +194,7 @@ async function g6Copy(dist) {
 before(async () => {
   if (skip) return;
   const dist = fixture();
-  prepareOriginalPanel(LOAD(), dist);
+  await prepareOriginalPanel(LOAD(), dist);
   G6_OK = await g6Copy(dist);
   srv = await serve(dist);
   page = await launch(CHROME);
@@ -265,7 +265,7 @@ uiTest("0.11.0 independently reproduces core migration goldens", async () => {
     if (mutation) await page.eval(mutation);
     const modern = await page.eval("FeatureMapPanel.exportBaseline()");
 
-    await page.goto(`${srv.url}/original-v011.html?l=${++loads}#table`);
+    await page.goto(`${srv.url}/original-v011/index.html?l=${++loads}#table`);
     assert.ok(await until(() => page.eval("!!document.getElementById('count').textContent")));
     if (mutation) await page.eval(mutation);
     const original = await page.eval("FeatureMapPanel.exportBaseline()");
@@ -299,7 +299,7 @@ uiTest("0.11.0 and shared core resolve playable, drawn and missing flow steps id
     }]));
     fs.writeFileSync(files[1], JSON.stringify({ export: ["auto-app-board-html", "Export screen"] }));
     B.build(LOAD(), { out: flowDir, dry: true });
-    prepareOriginalPanel(LOAD(), flowDir);
+    await prepareOriginalPanel(LOAD(), flowDir);
     flowServer = await serve(flowDir);
 
     const snapshot = async (name) => {
@@ -308,7 +308,7 @@ uiTest("0.11.0 and shared core resolve playable, drawn and missing flow steps id
       return page.eval("FeatureMapPanel.exportBaseline()");
     };
     const modern = await snapshot("index.html");
-    const original = await snapshot("original-v011.html");
+    const original = await snapshot("original-v011/index.html");
     assert.equal(original.flows.length, 1, "the fixture exercises a real flow");
     assert.deepEqual(original.flows[0].steps.map((step) => step.state), ["play", "drawn", "none"]);
     assert.ok(original.relations.flows.length, "the fixture exercises flow relationships");

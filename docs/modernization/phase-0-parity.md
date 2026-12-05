@@ -6,7 +6,7 @@
 - Original panel SHA-256: `e39a144779613b6ad5dd2af37690dd5eb68b8b1cb05abf8e848669621e142476`.
 - Modernized panel: `apps/panel/legacy/panel.html`, compiled with `window.FMCore` from `packages/core`.
 - Shared inputs: the disposable Acme fixture built by `tool/test/ui.test.mjs` using the current `feature-bind` builder. It contains seven features, two variants of one feature, design bindings, checks, an issue, and parity data.
-- Reference runner: `tool/test/helpers/original-panel.mjs`. It reads the **Git object** of the original panel, injects a test-only snapshot observer into the original IIFE, and renders it using the same fixture data. The original selectors and calculations remain unchanged. The source template is never replaced in the working tree or installed plugin.
+- Reference runner: `tool/test/helpers/original-panel.mjs`. It extracts the **original Git tree** for `tool/`, verifies the panel's SHA-256, injects a test-only snapshot observer into the original IIFE and builds the reference with the **original 0.11.0 CLI and viewer**. The original selectors and calculations remain unchanged. The source template is never replaced in the working tree or installed plugin.
 
 ## Reproduce
 
@@ -14,7 +14,7 @@
 pnpm test:browser
 ```
 
-The legacy browser suite loads both `index.html` (the current panel) and `original-v011.html` (the original panel) in Chrome. It compares all exported fields under identical in-browser mutations. The local and override cases additionally compare the original output against the existing committed JSON goldens, without regenerating them.
+The legacy browser suite loads both `index.html` (the current build) and `original-v011/index.html` (the complete 0.11.0 build, including its own board assets) in Chrome. The builders read the same disposable project inputs. It compares all exported fields under identical in-browser mutations. The local and override cases additionally compare the original output against the existing committed JSON goldens, without regenerating them.
 
 The test uses `git show`, so a CI checkout needs the history containing `5cf2831`. The browser job explicitly fetches full history. A missing reference fails the test instead of silently substituting the current panel.
 
@@ -26,6 +26,6 @@ The reference output matches `baseline-local.json` and `baseline-overrides.json`
 
 ## Remaining Phase 0 gates
 
-The default golden fixture has no user-flow definitions and only one screen-relationship group. The additional flow case supplies three steps, but broader feature/data combinations and the C1–C12 contract matrix remain necessary. The current CLI builder supplies both pages' input data, so this check establishes parity of the panel's derived calculations, not parity of every historical CLI build behavior.
+The default golden fixture has no user-flow definitions and only one screen-relationship group. The additional flow case supplies three steps, but broader feature/data combinations and the C1–C12 contract matrix remain necessary. This compares derived behavior through the historical and current builders. Other CLI commands, build metadata, every runtime output and hosted semantics remain outside the scope of these snapshots.
 
 Database snapshot ordering, permissions, pending writes, Artifact APIs, hosted runtime restrictions, inference, comments, publication and MCP tools require controlled experiments on disposable **hosted Claude Artifacts**. The runtime compatibility ADR retains those questions. Production Psyght and source design canvases have not been touched. Phase 0 review and the approval gate for the remaining Phase 2 extraction are still open.
