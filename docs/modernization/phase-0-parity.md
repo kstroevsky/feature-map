@@ -24,6 +24,8 @@ The `local` case covers phase, priority, automatic condition, readiness, smart l
 
 The reference output matches `baseline-local.json` and `baseline-overrides.json`. Those files now have **independent 0.11.0 evidence for the fixture and recorded fields**. They were not rewritten.
 
+A separate C5 browser-state case loads the same saved `fmap-ui-acme-v2` and `-ws` keys into both the historical and modernized pages, then compares restored filters, sorting, collapsed areas, workspace layout, positions and visible features. Its assertions include independently expected values for the historical page. This validates the tested fields and fixture, with other stored keys still requiring coverage.
+
 ## Remaining Phase 0 gates
 
 The default golden fixture has no user-flow definitions and only one screen-relationship group. The additional flow case supplies three steps, but broader feature/data combinations and the C1–C12 contract matrix remain necessary. This compares derived behavior through the historical and current builders. Other CLI commands, build metadata, every runtime output and hosted semantics remain outside the scope of these snapshots.

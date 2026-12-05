@@ -320,6 +320,50 @@ uiTest("0.11.0 and shared core resolve playable, drawn and missing flow steps id
   }
 });
 
+uiTest("0.11.0 and modernized panel restore the same saved browser state", async () => {
+  await open();
+  const key = "fmap-ui-acme-v2";
+  const saved = await page.eval(`({ main: localStorage.getItem(${JSON.stringify(key)}),
+    workspace: localStorage.getItem(${JSON.stringify(key + "-ws")}) })`);
+  const seed = `(() => {
+    localStorage.setItem(${JSON.stringify(key)}, JSON.stringify({
+      group: "phase", sort: "name", f: { area: ["Share"], prio: [] }, collapsed: { Nav: true }
+    }));
+    localStorage.setItem(${JSON.stringify(key + "-ws")}, JSON.stringify({
+      layout: "hierarchy", rail: false, apos: { Share: [150, 200] },
+      mpos: { export: [125, 180] }, screenLines: true
+    }));
+  })()`;
+  try {
+    const restored = async (filename) => {
+      await page.eval(seed);
+      await page.goto(`${srv.url}/${filename}?l=${++loads}#table`);
+      assert.ok(await until(() => page.eval("!!document.getElementById('count').textContent")));
+      return page.eval(`(() => {
+        const { state, wsView } = FeatureMapPanel;
+        return { group: state.group, sort: state.sort, areas: state.f.area,
+          collapsed: state.collapsed.Nav, layout: wsView.layout, rail: wsView.rail,
+          apos: wsView.apos.Share, mpos: wsView.mpos.export,
+          screenLines: wsView.screenLines, visible: FeatureMapPanel.exportBaseline().filtered };
+      })()`);
+    };
+    const modern = await restored("index.html");
+    const original = await restored("original-v011/index.html");
+    assert.deepEqual(original, { group: "phase", sort: "name", areas: ["Share"],
+      collapsed: true, layout: "hierarchy", rail: false, apos: [150, 200],
+      mpos: [125, 180], screenLines: true, visible: ["export", "share-link"] });
+    assert.deepEqual(modern, original, "saved 0.11.0 browser state changed during migration");
+  } finally {
+    await page.eval(`(() => {
+      for (const [k, value] of [[${JSON.stringify(key)}, ${JSON.stringify(saved.main)}],
+        [${JSON.stringify(key + "-ws")}, ${JSON.stringify(saved.workspace)}]]) {
+        if (value === null) localStorage.removeItem(k);
+        else localStorage.setItem(k, value);
+      }
+    })()`);
+  }
+});
+
 uiTest("old browser storage keys restore filters and workspace positions", async () => {
   await open();
   const key = "fmap-ui-acme-v2";
