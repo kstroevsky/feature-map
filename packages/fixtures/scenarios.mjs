@@ -151,6 +151,31 @@ export const scenarios = {
       },
     ],
   },
+  "broken-preview": {
+    name: "Design with missing runtime content",
+    phases: ["Ready", "Later"],
+    boards: [
+      { file: "Broken.html", title: "Runtime-cleared design", w: 800, h: 500 },
+    ],
+    clearBoardOnLoad: true,
+    rules: [
+      {
+        canvas: "sample",
+        file: "Broken.html",
+        find: { tag: "button", text: "Runtime-cleared design", nth: 1, of: 1 },
+        feature: "broken-screen",
+      },
+    ],
+    features: [
+      {
+        id: "broken-screen",
+        name: "Screen with failed preview",
+        area: "Navigation",
+        phase: "ready",
+        status: "drawn",
+      },
+    ],
+  },
   ...Object.fromEntries(
     ["offline", "read-only", "concurrent-modification"].map((hostMode) => [
       hostMode,

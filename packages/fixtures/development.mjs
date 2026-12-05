@@ -85,27 +85,37 @@ export function developmentFixture(scenario = "sample") {
           `<!doctype html><html><body>
         <header><h1>${selected.name}</h1></header>
         ${scenario === "conflicting-designs" ? '<nav aria-label="Breadcrumb">Workspace / Reports</nav>' : ""}
-        <main><button type="button">${label}</button></main>
+        <main><button type="button">${label}</button></main>${selected.clearBoardOnLoad ? '\n        <script>document.querySelector("main").replaceChildren()</script>' : ""}
       </body></html>`,
         );
       }
       const configuration = JSON.parse(fs.readFileSync(configFile, "utf8"));
       configuration.canvases[0].boards = boards;
-      if (scenario === "conflicting-designs") {
-        const rules = boards.flatMap((board) => [
-          {
-            canvas: "sample",
-            file: board.file,
-            find: { tag: "button", text: board.title, nth: 1, of: 1 },
-            feature: "report-export",
-          },
-          {
-            canvas: "sample",
-            file: board.file,
-            find: { tag: "nav", text: "Workspace / Reports", nth: 1, of: 1 },
-            feature: "breadcrumbs",
-          },
-        ]);
+      const rules = [
+        ...(scenario === "conflicting-designs"
+          ? boards.flatMap((board) => [
+              {
+                canvas: "sample",
+                file: board.file,
+                find: { tag: "button", text: board.title, nth: 1, of: 1 },
+                feature: "report-export",
+              },
+              {
+                canvas: "sample",
+                file: board.file,
+                find: {
+                  tag: "nav",
+                  text: "Workspace / Reports",
+                  nth: 1,
+                  of: 1,
+                },
+                feature: "breadcrumbs",
+              },
+            ])
+          : []),
+        ...(selected.rules || []),
+      ];
+      if (rules.length) {
         fs.writeFileSync(
           path.join(dir, configuration.rules),
           JSON.stringify({ rules }, null, 2),
