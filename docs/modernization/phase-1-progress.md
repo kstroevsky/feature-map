@@ -2,6 +2,11 @@
 
 This is a checkpoint against [the approved plan](plan.md), not a Phase 1 exit or an authorization to begin Phase 2.
 
+## 2026-12-05 browser CI coverage
+
+- The `tool-and-page` CI job now provisions pinned pnpm and workspace dependencies before running its tests. It uses `pnpm test:browser`, covering the existing legacy UI suite and development-host/browser-preview scenarios, and retains the CDP startup regression. Its timeout is 20 minutes to accommodate cold-run installation and browser startup.
+- The full repository-managed browser suite passed locally: 59 legacy UI tests, one development host test covering four modes, and two preview tests. Workflow YAML parsed successfully. Execution on a fresh GitHub Actions runner remains unverified until the workflow runs remotely.
+
 ## 2026-12-05 hook runtime static guardrails
 
 - The seven extracted `hooks/runtime/*.ts` modules now participate in the normal Prettier and ESLint commands. The ESLint exception for the existing dynamically typed Claude host context and project metadata is limited to this directory. Other recommended TypeScript lint rules continue to apply there.
