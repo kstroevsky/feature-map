@@ -3,6 +3,7 @@ export * from "./features/feature-assessment";
 export * from "./features/feature-filter";
 export * from "./features/feature-queue";
 export * from "./lists/list-order";
+export * from "./lists/workspace-lists";
 export * from "./graph/relationships";
 export * from "./graph/relationships/workspace";
 export * from "./graph/minimum-spanning-tree";

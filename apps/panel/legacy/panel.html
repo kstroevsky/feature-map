@@ -3037,18 +3037,18 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
   function wsMember(id) { wsLists(); return LMEMO.m[id] || []; }
   function wsListsRaw() {
-    var out = [];
-    myLists().forEach(function (l) { out.push({ id: l.id, t: l.title, kind: "mine", ids: (l.ids || []).filter(isFeat) }); });
-    var smart = function (key, t, members) { var d = PM.list["smart:" + key] || {}; out.push({ id: "smart:" + key, t: t, kind: "smart", ids: window.FMCore.orderBy(members, d.order) }); };
-    var by = function (f) { return wsShown().filter(f).map(function (r) { return r.id; }); };
-    out.push({ id: "smart:queue", t: "Your queue", kind: "queue", ids: queue().map(function (r) { return r.id; }) });
-    WSTAT.forEach(function (x) { if (x.k !== "out") smart(x.k, x.t, by(function (r) { return wsStatus(r) === x.k; })); });
-    if (PH[CURRENT]) smart("phase", PH[CURRENT].t + (PH[CURRENT].s ? " · " + PH[CURRENT].s : ""), by(function (r) { return effPhase(r) === CURRENT; }));
-    smart("new", "New since your last visit", by(function (r) { return !!NEWS().ids[r.id]; }));
-    smart("notes", "With your notes", by(function (r) { return !!pmF(r.id).note; }));
-    smart("unbound", "Not on the design", by(function (r) { return !r.bound && !r.quality; }));
-    FLOWS.forEach(function (fl) { var d = PM.list["smart:flow:" + fl.id] || {}; out.push({ id: "smart:flow:" + fl.id, t: fl.title, kind: "flow", ids: window.FMCore.orderBy(fl.featureIds.filter(isFeat), d.order) }); });
-    return out;
+    var phase = PH[CURRENT], news = NEWS().ids;
+    return window.FMCore.projectWorkspaceLists({
+      savedLists: myLists(),
+      queueIds: queue().map(function (r) { return r.id; }),
+      statusDefinitions: WSTAT,
+      currentPhase: phase ? { id: CURRENT, title: phase.t, subtitle: phase.s } : null,
+      features: wsShown().map(function (r) { return { id: r.id, status: wsStatus(r), phase: phase ? effPhase(r) : "",
+        isNew: !!news[r.id], hasNote: !!pmF(r.id).note, unbound: !r.bound && !r.quality }; }),
+      flows: FLOWS,
+      savedOrders: PM.list,
+      isFeature: isFeat
+    });
   }
   function wsList(id) { return wsLists().filter(function (l) { return l.id === id; })[0] || null; }
   function writeOrder(L, ids) {

@@ -52,6 +52,7 @@ var FeatureMapCoreExports = (() => {
     orderByPositions: () => orderByPositions,
     playVariant: () => playVariant,
     priority: () => priority,
+    projectWorkspaceLists: () => projectWorkspaceLists,
     projectWorkspaceRelationships: () => projectWorkspaceRelationships,
     queue: () => queue,
     queuePos: () => queuePos,
@@ -272,6 +273,77 @@ var FeatureMapCoreExports = (() => {
       ids: rest.slice(0, at).concat(moved, rest.slice(at)),
       moved: moved.length
     };
+  }
+
+  // packages/core/src/lists/workspace-lists.ts
+  function projectWorkspaceLists(sources) {
+    const out = [];
+    sources.savedLists.forEach((list) => {
+      out.push({
+        id: list.id,
+        t: list.title,
+        kind: "mine",
+        ids: (list.ids || []).filter(sources.isFeature)
+      });
+    });
+    const smart = (key, title, members) => {
+      const saved = sources.savedOrders["smart:" + key] || {};
+      out.push({
+        id: "smart:" + key,
+        t: title,
+        kind: "smart",
+        ids: orderBy(members, saved.order)
+      });
+    };
+    const matching = (matches) => sources.features.filter(matches).map((row) => row.id);
+    out.push({
+      id: "smart:queue",
+      t: "Your queue",
+      kind: "queue",
+      ids: sources.queueIds.slice()
+    });
+    sources.statusDefinitions.forEach((status) => {
+      if (status.k !== "out") {
+        smart(
+          status.k,
+          status.t,
+          matching((row) => row.status === status.k)
+        );
+      }
+    });
+    if (sources.currentPhase) {
+      const phase = sources.currentPhase;
+      smart(
+        "phase",
+        phase.title + (phase.subtitle ? " · " + phase.subtitle : ""),
+        matching((row) => row.phase === phase.id)
+      );
+    }
+    smart(
+      "new",
+      "New since your last visit",
+      matching((row) => row.isNew)
+    );
+    smart(
+      "notes",
+      "With your notes",
+      matching((row) => row.hasNote)
+    );
+    smart(
+      "unbound",
+      "Not on the design",
+      matching((row) => row.unbound)
+    );
+    sources.flows.forEach((flow) => {
+      const saved = sources.savedOrders["smart:flow:" + flow.id] || {};
+      out.push({
+        id: "smart:flow:" + flow.id,
+        t: flow.title,
+        kind: "flow",
+        ids: orderBy(flow.featureIds.filter(sources.isFeature), saved.order)
+      });
+    });
+    return out;
   }
 
   // packages/core/src/graph/relationships.ts
