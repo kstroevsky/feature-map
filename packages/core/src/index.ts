@@ -8,3 +8,4 @@ export * from "./graph/minimum-spanning-tree";
 export * from "./graph/force-layout";
 export * from "./news/news-since";
 export * from "./flows/flow-resolution";
+export * from "./flows/flow-phase";

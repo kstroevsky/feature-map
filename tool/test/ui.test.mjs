@@ -1219,8 +1219,15 @@ wsTest("layers: the same screen outlines its features without lines; lines betwe
 
 wsTest("named flows isolate shared links and number steps without changing the other layers", async () => {
   const cfg = LOAD(), file = path.join(cfg.__dir, cfg.plan, "flows.json"), before = fs.readFileSync(file, "utf8");
-  const flow = (id, ids) => ({ id, title: id, goal: "Try the route", persona: "Reader", steps: ids.map(id => ({ title: id, screen: "B1", features: [id] })) });
-  fs.writeFileSync(file, JSON.stringify([flow("first", ["export", "breadcrumbs", "settings"]), flow("second", ["export", "breadcrumbs", "share-link"])]));
+  const flow = (id, ids) => ({
+    id, title: id, goal: "Try the route", persona: "Reader",
+    steps: ids.map(id => ({ title: id, screen: "B1", features: [id] }))
+  });
+  fs.writeFileSync(file, JSON.stringify([
+    flow("first", ["export", "breadcrumbs", "settings"]),
+    flow("second", ["export", "breadcrumbs", "share-link"]),
+    flow("phase-check", ["export", "breadcrumbs", "settings", "share-link", "deep-setting"])
+  ]));
   try {
     B.build(cfg);
     await wsOpen("workspace", true);
@@ -1239,6 +1246,33 @@ wsTest("named flows isolate shared links and number steps without changing the o
     assert.ok(await until(() => page.eval("FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit && !FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'flow')")), "turning off Flow clears the highlight and edges");
     assert.ok(await page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'needs')"), "the Needs layer stays visible");
     assert.equal(await page.eval("document.querySelector('[data-fkey=wflow]').value"), "first", "the chooser remembers the flow");
+    await open("", "flows");
+    await page.eval(`(() => {
+      const pm = FeatureMapPanel.pm;
+      pm.feat.export = { phase: "later" };
+      pm.feat.settings = { phase: "later" };
+      pm.feat["share-link"] = { phase: "future" };
+      pm.feat["deep-setting"] = { phase: "-" };
+      document.querySelector('[data-fkey="fl:phase-check"]').click();
+    })()`);
+    assert.match(await text("#flowList"), /Later/);
+    const detail = await text("#flowDetail");
+    assert.match(detail, /Possible from Later/);
+    assert.match(detail, /because of Export, Settings/);
+    assert.match(detail, /Also needs 2 features with no phase yet: Share link, Deep setting/);
+    const futurePhaseTitle = await page.eval(`Array.from(document.querySelectorAll("#flowDetail .fchip"))
+      .find(chip => chip.textContent.includes("Share link"))?.title || ""`);
+    assert.match(futurePhaseTitle, /phase future/, "unknown phases use the phase-title fallback");
+    const unphasedTitle = await page.eval(`Array.from(document.querySelectorAll("#flowDetail .fchip"))
+      .find(chip => chip.textContent.includes("Deep setting"))?.title || ""`);
+    assert.match(unphasedTitle, /not phased/, "the unphased marker has a readable title");
+    await page.eval(`(() => {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+        writeText: text => { window.__flowMarkdown = text; return Promise.resolve(); }
+      } });
+      document.querySelector("#flowDetail .fl-actions .btn:not(.primary)").click();
+    })()`);
+    assert.match(await page.eval("window.__flowMarkdown || ''"), /possible from Later/);
   } finally { fs.writeFileSync(file, before); B.build(cfg); }
 });
 

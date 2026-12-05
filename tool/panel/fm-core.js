@@ -53,6 +53,7 @@ var FeatureMapCoreExports = (() => {
     rankOf: () => rankOf,
     readyBucket: () => readyBucket,
     readyKeys: () => readyKeys,
+    resolveFlowPhase: () => resolveFlowPhase,
     resolveFlows: () => resolveFlows,
     screenGroups: () => screenGroups,
     sorted: () => sorted,
@@ -640,6 +641,28 @@ ${left}`;
   }
   function flowsOf(flows, featureId) {
     return flows.filter((flow) => flow.featureIds.includes(featureId));
+  }
+
+  // packages/core/src/flows/flow-phase.ts
+  function resolveFlowPhase(featureIds, phases, phaseOrder, effectivePhaseOf) {
+    let max = -1;
+    let by = [];
+    const unphased = [];
+    featureIds.forEach((id) => {
+      const phase = effectivePhaseOf(id);
+      const order = phaseOrder[phase];
+      if (phase === "-" || order == null) {
+        unphased.push(id);
+        return;
+      }
+      if (order > max) {
+        max = order;
+        by = [id];
+      } else if (order === max) {
+        by.push(id);
+      }
+    });
+    return { phase: max >= 0 ? phases[max].k : "-", by, unphased };
   }
   return __toCommonJS(index_exports);
 })();

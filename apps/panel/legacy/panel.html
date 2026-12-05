@@ -4739,13 +4739,12 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function flowStateEl(id) { var s = flowState(id); return el("span", { class: "sts" + (s === "agreed" ? " done" : s === "proposed" ? " off" : ""), text: FLOW_ST.filter(function (x) { return x.k === s; })[0].t }); }
   // A flow is possible from the latest phase among its features, in the phases' own order.
   function flowPhase(fl) {
-    var max = -1, by = [], unphased = [];
-    fl.featureIds.forEach(function (id) {
-      var p = effPhase(BYID[id]);
-      if (p === "-" || PHORD[p] == null) { unphased.push(id); return; }
-      if (PHORD[p] > max) { max = PHORD[p]; by = [id]; } else if (PHORD[p] === max) by.push(id);
-    });
-    return { phase: max >= 0 ? PHASES[max].k : "-", by: by, unphased: unphased };
+    return window.FMCore.resolveFlowPhase(
+      fl.featureIds,
+      PHASES,
+      PHORD,
+      function (id) { return effPhase(BYID[id]); },
+    );
   }
   function stateCount(fl, k) { return fl.steps.filter(function (s) { return s.state === k; }).length; }
   function cbar(fl) {
@@ -4810,7 +4809,13 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     fl.steps.forEach(function (s) {
       var b = BMAP[s.board];
       var chips = el("div", { class: "fchips" });
-      s.features.forEach(function (id) { var r = BYID[id]; chips.appendChild(el("button", { type: "button", class: "fchip", title: STAT[r.status].t + " · " + (effPhase(r) === "-" ? "not phased" : PH[effPhase(r)].t), onclick: function () { openDrawer(id, true); } }, [el("span", { class: "st " + r.status }), r.name, el("i", { text: effPhase(r) === "-" ? "—" : "P" + effPhase(r) })])); });
+      s.features.forEach(function (id) {
+        var r = BYID[id], p = effPhase(r);
+        chips.appendChild(el("button", {
+          type: "button", class: "fchip", title: STAT[r.status].t + " · " + phaseTitle(p),
+          onclick: function () { openDrawer(id, true); }
+        }, [el("span", { class: "st " + r.status }), r.name, el("i", { text: p === "-" ? "—" : "P" + p })]));
+      });
       var stateEl = s.state === "play"
         ? el("span", { class: "dstate play" }, [icon("i-play"), STATE_TEXT.play + " · " + plural(s.refs.length, "part")])
         : el("span", { class: "dstate" }, [s.state === "drawn" && b ? "Drawn on " + b.title + ", not bound yet" : STATE_TEXT[s.state]]);

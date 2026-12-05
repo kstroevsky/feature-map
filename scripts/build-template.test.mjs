@@ -28,6 +28,14 @@ describe("generated Artifact template", () => {
       expect(context.window.FMCore.effectivePhase(row, { phase: "now" })).toBe(
         "now",
       );
+      expect(
+        context.window.FMCore.resolveFlowPhase(
+          ["a", "b"],
+          [{ k: "later" }, { k: "now" }, { k: "-" }],
+          { later: 0, now: 1, "-": 999 },
+          (id) => (id === "a" ? "later" : "now"),
+        ),
+      ).toEqual({ phase: "now", by: ["b"], unphased: [] });
       expect(context.window.FMCore.hasMoved(row, { phase: "later" })).toBe(
         false,
       );
