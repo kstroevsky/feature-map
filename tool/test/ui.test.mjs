@@ -1191,6 +1191,7 @@ wsTest("Features opens on the workspace; zoomed out it shows areas, a click on a
 
 wsTest("a plain click reads a feature and never selects; Shift, ⌘ or Ctrl with a click selects", async () => {
   await wsOpen("workspace", true);
+  await page.eval("(() => { window.__workspaceSelectionEvents = []; window.__unsubscribeWorkspaceSelection = FeatureMapPanel.workspaceSelection.subscribe(s => window.__workspaceSelectionEvents.push([...s.selectedIds])); })()");
   await clickNode("f:export");
   assert.equal(await until(() => page.eval("(c => c && c.querySelector('.g-pk-t').textContent)(document.querySelector('.ws-peek'))")), "Export");
   assert.deepEqual(await wsState("sel"), [], "no selection from a plain click");
@@ -1199,6 +1200,9 @@ wsTest("a plain click reads a feature and never selects; Shift, ⌘ or Ctrl with
   assert.deepEqual((await wsState("sel")).sort(), ["breadcrumbs", "settings"]);
   await clickNode("f:settings", ["ctrl"]);
   assert.deepEqual(await wsState("sel"), ["breadcrumbs"], "a modifier click again takes it out");
+  assert.deepEqual(await page.eval("window.__workspaceSelectionEvents"), [["settings"], ["settings", "breadcrumbs"], ["breadcrumbs"]], "Zustand observes the three user selections in order");
+  assert.equal(await page.eval("FeatureMapPanel.workspaceSelection.getState().selectedIds === FeatureMapPanel.ws.sel && Object.isFrozen(FeatureMapPanel.ws.sel)"), true, "legacy selection is exactly the canonical immutable store value");
+  await page.eval("window.__unsubscribeWorkspaceSelection()");
   await press("Enter");
   assert.equal(await until(() => page.eval("!document.getElementById('drawer').hidden && document.getElementById('wsView').classList.contains('docked')")), true, "Enter docks the details");
   await press("Escape");

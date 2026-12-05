@@ -1207,6 +1207,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 <!-- @i18n -->
 <!-- @inline ./fm-core.js -->
 <!-- @inline ./fm-host.js -->
+<!-- @inline ./fm-state.js -->
 <script>
 (function () {
   "use strict";
@@ -3007,6 +3008,14 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   if (!store(WSK) && window.innerWidth < 900) WSV.rail = false;
   function wsSave() { store(WSK, { layout: WSV.layout, layers: WSV.layers, rail: WSV.rail, apos: WSV.apos, mpos: WSV.mpos, lines: WSV.lines, areaLinks: WSV.areaLinks, key: WSV.key, flow: WSV.flow, screenLines: WSV.screenLines }); }
   var WS = { sel: [], peek: "", edge: null, focus: "", hover: "", list: "", menu: "", confirmDeleteList: "", lib: "idle", graph: null, undo: [], redo: [], busy: null, again: false, sig: "", lasso: null, overviewHits: [] };
+  // Keep the historical WS.sel interface while Zustand owns selection.
+  // The legacy event handlers remain responsible for their existing rerenders.
+  var wsSelection = window.FMState.createWorkspaceSelection();
+  Object.defineProperty(WS, "sel", {
+    enumerable: true,
+    get: function () { return wsSelection.getState().selectedIds; },
+    set: function (ids) { wsSelection.getState().setSelectedIds(ids); }
+  });
 
   // ---- statuses: design and decision maturity ----
   var WSTAT = [
@@ -3616,7 +3625,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       WS.hover = ""; wsFlyArea(a); return;
     }
     var id = featOf(gid); if (!id) return;
-    if (add) { var s = WS.sel.slice(), i = s.indexOf(id); if (i >= 0) s.splice(i, 1); else s.push(id); WS.sel = s; }
+    if (add) wsSelection.getState().toggleSelectedId(id);
     else { WS.peek = WS.peek === id ? "" : id; if (WS.peek && st.drawer) openDrawer(id, false); }
     WS.focus = id; st.sel = id; WS.edge = null; WS.menu = "";
     renderWork();
@@ -5391,6 +5400,6 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
 
   // A test hook for local checks: lets a script stand in for the artifact database.
-  window.FeatureMapPanel = { state: st, pm: PM, ws: WS, wsView: WSV, wsGraph: function () { return WS.graph; }, wsFly: function (a) { return wsFlyArea(a); }, exportBaseline: exportBaseline, connectWith: function (db, user) { injectedHost = window.FMHost.fromServices({ db: db, user: user }); return connect(); } };
+  window.FeatureMapPanel = { state: st, pm: PM, ws: WS, wsView: WSV, workspaceSelection: wsSelection, wsGraph: function () { return WS.graph; }, wsFly: function (a) { return wsFlyArea(a); }, exportBaseline: exportBaseline, connectWith: function (db, user) { injectedHost = window.FMHost.fromServices({ db: db, user: user }); return connect(); } };
 })();
 </script>

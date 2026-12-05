@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateCore } from "./build-core.mjs";
 import { generateHost } from "./build-host.mjs";
+import { generateState } from "./build-state.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const source = path.join(root, "apps/panel/legacy/panel.html");
@@ -26,6 +27,7 @@ export function generateTemplate({
 } = {}) {
   generateCore({ check });
   generateHost({ check });
+  generateState({ check });
   const contents = fs.readFileSync(input, "utf8");
   for (const marker of MARKERS) {
     assert.equal(

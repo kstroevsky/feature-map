@@ -5,6 +5,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { generateCore } from "./build-core.mjs";
 import { generateHost } from "./build-host.mjs";
+import { generateState } from "./build-state.mjs";
 import { generateTemplate } from "./build-template.mjs";
 
 const source = path.resolve("apps/panel/legacy/panel.html");
@@ -104,6 +105,32 @@ describe("generated Artifact template", () => {
       fs.appendFileSync(output, "// modified\n");
       expect(() => generateHost({ check: true, output })).toThrow(
         /generated host differs/,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("bundles a fresh vanilla Zustand selection store for each Artifact panel", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-state-"));
+    try {
+      const output = path.join(root, "fm-state.js");
+      generateState({ output });
+      const context = { window: {} };
+      vm.runInNewContext(fs.readFileSync(output, "utf8"), context);
+      const first = context.window.FMState.createWorkspaceSelection();
+      const second = context.window.FMState.createWorkspaceSelection();
+      first.getState().setSelectedIds(["export"]);
+      expect([...first.getState().selectedIds]).toEqual(["export"]);
+      expect([...second.getState().selectedIds]).toEqual([]);
+      expect(Object.isFrozen(first.getState().selectedIds)).toBe(true);
+      expect(fs.readFileSync(source, "utf8")).toContain(
+        "<!-- @inline ./fm-state.js -->",
+      );
+      expect(() => generateState({ check: true, output })).not.toThrow();
+      fs.appendFileSync(output, "// modified\n");
+      expect(() => generateState({ check: true, output })).toThrow(
+        /generated state differs/,
       );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
