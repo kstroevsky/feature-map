@@ -41,6 +41,10 @@ The database port forwards collection subscriptions and document operations whil
 
 The committed 0.11.0-derived browser tests exercise fake collection snapshots, write/error states, and UI functionality. They are **simulations**, not claims about the Claude host. Compatibility must be checked with a scratch Artifact created from a copy of Psyght's public build data. Do not edit the live Psyght Artifact or source designs.
 
+### 2026-12-05 local provider discovery
+
+The local Claude Code CLI is version 2.1.337 and reports an authenticated Claude.ai session. Its MCP registry reports `codegraph` as connected and has no `claude-artifacts` server configured. The connected Chrome bridge could not list tabs in this Codex turn and returned `Browser access requires the originating browser context`. CLI authentication does not establish access to a hosted Artifact page session. No scratch Artifact was created, and no hosted compatibility-matrix row is marked verified. The hosted experiments remain pending until the connected browser context can access an Artifact-capable Claude session.
+
 ## Exit conditions
 
 Record tested Claude contract version, date, user role, test inputs, observed outputs, and errors for each row above. Demonstrate data exchange with the 0.11.0 panel and `bind.mjs fold` before changing the production persistence mechanism. Phase 2 migration is gated on review of these findings, per the plan.
