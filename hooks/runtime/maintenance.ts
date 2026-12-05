@@ -1,0 +1,129 @@
+import { listingFrom, savedFrom } from "../live";
+import { artifacts, context, node, readCollection, MARKER } from "./project";
+import type { Ctx } from "./project";
+import { commitSync } from "./git";
+
+const versionIn = (src: string) =>
+  (/export const VERSION = "([^"]+)"/.exec(src) || [])[1] || "0.0.0";
+export const newer = (a: string, b: string) => {
+  const x = a.split(".").map((n) => parseInt(n, 10) || 0),
+    y = b.split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++)
+    if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+
+/** The project's copy of the tool and the plugin's: an update waits when the plugin's is newer. */
+export async function toolVersions(
+  $: any,
+  c: Ctx,
+): Promise<{ project: string; plugin: string }> {
+  const project = (await $.fs.exists(c.tool))
+    ? versionIn(await $.fs.read(c.tool))
+    : "";
+  const plugin = versionIn(await $.fs.read(`${$.plugin.root}/tool/bind.mjs`));
+  return { project, plugin };
+}
+
+/** /designs doctor: one real round trip through every tool the plugin relies on, and the tool's own checks. */
+export async function selfCheck($: any): Promise<string> {
+  const c = await context($);
+  if (!c) return `No ${MARKER} here.`;
+  const lines: string[] = [];
+  lines.push(`Artifact provider: ${artifacts($).driver}`);
+  const ok = (good: boolean, text: string) =>
+    lines.push(`${good ? "✓" : "✗"} ${text}`);
+  const v = await toolVersions($, c);
+  ok(
+    !newer(v.plugin, v.project),
+    `the project's tool is ${v.project}${newer(v.plugin, v.project) ? `; the plugin has ${v.plugin}: /designs upgrade` : ""}`,
+  );
+  const cv = c.canvases[0];
+  if (cv) {
+    try {
+      const r = await artifacts($).listFiles(cv.url!);
+      const l = listingFrom(r, (cv.artifact && cv.artifact.root) || "");
+      ok(
+        true,
+        `${cv.title || cv.id}: ${Object.keys(l.files).length} files listed (read from the tool's ${l.via === "record" ? "typed record" : "text, as a fallback"})`,
+      );
+      const [path, sha] =
+        Object.entries(l.files).sort((a, b) => a[0].localeCompare(b[0]))[0] ||
+        [];
+      if (path) {
+        const rr = await artifacts($).readFile(
+          cv.url!,
+          path,
+          `${c.pullDir}/doctor`,
+        );
+        const saved = savedFrom(rr, `${c.pullDir}/doctor/${path}`);
+        ok(
+          !!saved.sha &&
+            (saved.sha.startsWith(sha!) || sha!.startsWith(saved.sha)),
+          `reading ${path} gives the listed hash${saved.sha ? "" : " (no hash came back)"}`,
+        );
+      }
+    } catch (err: any) {
+      ok(false, `${cv.title || cv.id}: ${err && err.message}`);
+    }
+  }
+  if (c.mk.map) {
+    try {
+      const r = await artifacts($).listFiles(c.mk.map);
+      ok(
+        Object.keys(listingFrom(r, "").files).length > 0,
+        "the map lists its files",
+      );
+    } catch (err: any) {
+      ok(false, `the map: ${err && err.message}`);
+    }
+    try {
+      await readCollection($, c, "pmFeatures");
+      ok(true, "the map's database answers");
+    } catch (err: any) {
+      ok(false, `the map's database: ${err && err.message}`);
+    }
+  } else ok(false, "no map URL in .feature-map.json");
+  const d = await node($, c, ["doctor", c.cfgPath]);
+  ok(
+    d.exitCode === 0,
+    d.exitCode === 0
+      ? "the files and every reference check out"
+      : "the files have problems:\n" + d.stdout.trim(),
+  );
+  return lines.join("\n");
+}
+
+/** /designs reorganize: moves an older project into the folder layout (the tool checks nothing reads differently), then rebuilds. */
+export async function reorganize($: any): Promise<string> {
+  const c = await context($);
+  if (!c) return `No ${MARKER} here.`;
+  const m = await node($, c, ["migrate", c.cfgPath, "--write"]);
+  if (m.exitCode !== 0)
+    return "Not reorganized: " + (m.stderr || m.stdout).trim().slice(0, 400);
+  if (/already in the layout/.test(m.stdout))
+    return "The feature map is already in the folder layout.";
+  const c2 = await context($);
+  const d = c2 ? await node($, c2, ["doctor", c2.cfgPath]) : null;
+  const b = c2 ? await node($, c2, ["build", c2.cfgPath], 180000) : null;
+  const committed = c2
+    ? await commitSync(
+        $,
+        c2,
+        "feature-map: files moved into folders by who writes them",
+        [
+          "Nothing was changed, only moved: the tool read everything back and compared it.",
+        ],
+      )
+    : "";
+  return [
+    m.stdout.trim(),
+    d ? d.stdout.trim() : "",
+    b && b.exitCode === 0
+      ? "Rebuilt."
+      : "Rebuild failed: see `bind.mjs build`.",
+    committed.trim(),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
