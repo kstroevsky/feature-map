@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import {
+  planWorkspaceFeatureCommand,
+  type WorkspaceFeatureCommand,
+} from "./workspace-feature-commands";
+
+const features = {
+  export: { kind: "feature", phase: "MVP" },
+  settings: { kind: "feature", phase: "Later" },
+  area: { kind: "area" },
+};
+const lookup = (id: string) => features[id as keyof typeof features];
+
+describe("workspace feature commands", () => {
+  it("plans a bulk status change in selection order without duplicate writes", () => {
+    const featureIds = ["settings", "export", "settings"];
+    expect(
+      planWorkspaceFeatureCommand(
+        { type: "feature.setCondition", featureIds, condition: "approved" },
+        lookup,
+      ),
+    ).toEqual([
+      { kind: "feat", id: "settings", patch: { cond: "approved" } },
+      { kind: "feat", id: "export", patch: { cond: "approved" } },
+    ]);
+    expect(featureIds).toEqual(["settings", "export", "settings"]);
+  });
+
+  it("preserves clearing conditions and priorities", () => {
+    expect(
+      planWorkspaceFeatureCommand(
+        { type: "feature.setCondition", featureIds: ["export"], condition: "" },
+        lookup,
+      ),
+    ).toEqual([{ kind: "feat", id: "export", patch: { cond: "" } }]);
+    expect(
+      planWorkspaceFeatureCommand(
+        { type: "feature.setPriority", featureIds: ["export"], priority: "" },
+        lookup,
+      ),
+    ).toEqual([{ kind: "feat", id: "export", patch: { priority: "" } }]);
+  });
+
+  it("resets a feature to its original phase and overrides other phases", () => {
+    expect(
+      planWorkspaceFeatureCommand(
+        {
+          type: "feature.moveToPhase",
+          featureIds: ["export", "settings"],
+          phaseId: "MVP",
+        },
+        lookup,
+      ),
+    ).toEqual([
+      { kind: "feat", id: "export", patch: { phase: "" } },
+      { kind: "feat", id: "settings", patch: { phase: "MVP" } },
+    ]);
+  });
+
+  it("rejects unknown and non-feature targets", () => {
+    const command: WorkspaceFeatureCommand = {
+      type: "feature.setPriority",
+      featureIds: ["export", "missing"],
+      priority: "must",
+    };
+    expect(() => planWorkspaceFeatureCommand(command, lookup)).toThrow(
+      "Unknown workspace feature: missing",
+    );
+    expect(() =>
+      planWorkspaceFeatureCommand({ ...command, featureIds: ["area"] }, lookup),
+    ).toThrow("Unknown workspace feature: area");
+    expect(
+      planWorkspaceFeatureCommand({ ...command, featureIds: [] }, lookup),
+    ).toEqual([]);
+  });
+
+  it("rejects malformed command payloads before planning patches", () => {
+    const invalid = {
+      type: "feature.setCondition",
+      featureIds: ["export"],
+      condition: undefined,
+    } as unknown as WorkspaceFeatureCommand;
+    expect(() => planWorkspaceFeatureCommand(invalid, lookup)).toThrow(
+      "Workspace condition must be a string",
+    );
+    expect(() =>
+      planWorkspaceFeatureCommand(
+        {
+          type: "feature.unknown",
+          featureIds: [],
+        } as unknown as WorkspaceFeatureCommand,
+        lookup,
+      ),
+    ).toThrow("Unsupported workspace feature command");
+  });
+});

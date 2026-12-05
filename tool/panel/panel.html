@@ -3134,14 +3134,16 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function wsUndo() { wsHistory("undo"); }
   function wsRedo() { wsHistory("redo"); }
   function wsCount(n) { return T(plural(n, "feature")); }
-  function wsSetStatus(ids, k) {
-    wsDo((k ? WSTK[k].t : "Status from the map") + " · " + wsCount(ids.length), function () { ids.forEach(function (id) { setFeat(id, { cond: k ? WS_COND[k] : "" }); }); });
+  function wsFeatureCommand(label, command) {
+    var changes = window.FMCore.planWorkspaceFeatureCommand(command, function (id) { return BYID[id]; });
+    wsDo(label, function () { changes.forEach(function (x) { setFeat(x.id, x.patch); }); });
   }
-  function wsSetPrio(ids, v) { wsDo((v ? PRI[v].t : "No priority") + " · " + wsCount(ids.length), function () { ids.forEach(function (id) { setFeat(id, { priority: v }); }); }); }
+  function wsSetStatus(ids, k) {
+    wsFeatureCommand((k ? WSTK[k].t : "Status from the map") + " · " + wsCount(ids.length), { type: "feature.setCondition", featureIds: ids, condition: k ? WS_COND[k] : "" });
+  }
+  function wsSetPrio(ids, v) { wsFeatureCommand((v ? PRI[v].t : "No priority") + " · " + wsCount(ids.length), { type: "feature.setPriority", featureIds: ids, priority: v }); }
   function wsSetPhase(ids, phase) {
-    wsDo(PH[phase].t + " · " + wsCount(ids.length), function () {
-      ids.forEach(function (id) { setFeat(id, { phase: phase === BYID[id].phase ? "" : phase }); });
-    });
+    wsFeatureCommand(PH[phase].t + " · " + wsCount(ids.length), { type: "feature.moveToPhase", featureIds: ids, phaseId: phase });
   }
   function wsAddTo(L, ids) {
     wsDo("Add " + wsCount(ids.length) + " to “" + L.t + "”", function () {

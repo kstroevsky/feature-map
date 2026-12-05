@@ -13,6 +13,7 @@ export * from "./graph/workspace/ranks";
 export * from "./graph/workspace/area-edges";
 export * from "./graph/workspace/geometry";
 export * from "./commands/workspace-history";
+export * from "./commands/workspace-feature-commands";
 export * from "./commands/workspace-replay-validation";
 export * from "./news/news-since";
 export * from "./flows/flow-resolution";

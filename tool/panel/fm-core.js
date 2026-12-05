@@ -50,6 +50,7 @@ var FeatureMapCoreExports = (() => {
     openVariants: () => openVariants,
     orderBy: () => orderBy,
     orderByPositions: () => orderByPositions,
+    planWorkspaceFeatureCommand: () => planWorkspaceFeatureCommand,
     playVariant: () => playVariant,
     priority: () => priority,
     projectWorkspaceLists: () => projectWorkspaceLists,
@@ -1001,6 +1002,47 @@ ${left}`;
         redo: history.redo.slice(0, -1)
       }
     };
+  }
+
+  // packages/core/src/commands/workspace-feature-commands.ts
+  function planWorkspaceFeatureCommand(command, lookup) {
+    if (!Array.isArray(command.featureIds)) {
+      throw new TypeError("Workspace feature IDs must be an array");
+    }
+    let patchFor;
+    switch (command.type) {
+      case "feature.setCondition":
+        if (typeof command.condition !== "string") {
+          throw new TypeError("Workspace condition must be a string");
+        }
+        patchFor = () => ({ cond: command.condition });
+        break;
+      case "feature.setPriority":
+        if (typeof command.priority !== "string") {
+          throw new TypeError("Workspace priority must be a string");
+        }
+        patchFor = () => ({ priority: command.priority });
+        break;
+      case "feature.moveToPhase":
+        if (typeof command.phaseId !== "string") {
+          throw new TypeError("Workspace phase must be a string");
+        }
+        patchFor = (feature) => ({
+          phase: command.phaseId === feature.phase ? "" : command.phaseId
+        });
+        break;
+      default:
+        throw new Error("Unsupported workspace feature command");
+    }
+    const changes = [];
+    for (const id of new Set(command.featureIds)) {
+      const feature = lookup(id);
+      if (!id || (feature == null ? void 0 : feature.kind) !== "feature") {
+        throw new Error(`Unknown workspace feature: ${id}`);
+      }
+      changes.push({ kind: "feat", id, patch: patchFor(feature) });
+    }
+    return changes;
   }
 
   // packages/core/src/commands/workspace-replay-validation.ts
