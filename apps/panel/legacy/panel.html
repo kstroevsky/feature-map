@@ -3068,30 +3068,29 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var WSCMD = null;
   function wsRecord(kind, id, patch) {
     if (!WSCMD) return;
-    var prev = PM[kind][id] || {}, before = {};
-    Object.keys(patch).forEach(function (k) { before[k] = prev[k] === undefined ? null : prev[k]; });
-    WSCMD.push({ kind: kind, id: id, before: before, after: Object.assign({}, patch) });
+    WSCMD.push(window.FMCore.captureWorkspaceChange(kind, id, patch, PM[kind][id]));
   }
   function wsDo(label, fn) {
     if (!canAct()) return;
     WSCMD = [];
     try { fn(); } finally {
       var rec = WSCMD; WSCMD = null;
-      if (rec.length) { WS.undo.push({ label: label, rec: rec }); if (WS.undo.length > 200) WS.undo.shift(); WS.redo = []; }
+      var history = window.FMCore.appendWorkspaceCommand(WS, label, rec);
+      WS.undo = history.undo; WS.redo = history.redo;
     }
     renderWork();
   }
   function wsUndo() {
-    var c = WS.undo.pop(); if (!c) return;
-    if (!canAct()) { WS.undo.push(c); return; }
-    c.rec.slice().reverse().forEach(function (x) { write(x.kind, x.id, x.before); });
-    WS.redo.push(c); toast("Undone: " + c.label); renderWork();
+    var step = window.FMCore.stepWorkspaceHistory(WS, "undo"); if (!step || !canAct()) return;
+    WS.undo = step.history.undo;
+    step.changes.forEach(function (x) { write(x.kind, x.id, x.patch); });
+    WS.redo = step.history.redo; toast("Undone: " + step.command.label); renderWork();
   }
   function wsRedo() {
-    var c = WS.redo.pop(); if (!c) return;
-    if (!canAct()) { WS.redo.push(c); return; }
-    c.rec.forEach(function (x) { write(x.kind, x.id, x.after); });
-    WS.undo.push(c); toast("Redone: " + c.label); renderWork();
+    var step = window.FMCore.stepWorkspaceHistory(WS, "redo"); if (!step || !canAct()) return;
+    WS.redo = step.history.redo;
+    step.changes.forEach(function (x) { write(x.kind, x.id, x.patch); });
+    WS.undo = step.history.undo; toast("Redone: " + step.command.label); renderWork();
   }
   function wsCount(n) { return T(plural(n, "feature")); }
   function wsSetStatus(ids, k) {
@@ -3649,7 +3648,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function wsAim(x1, y1, x2, y2, zmin, zmax, pad) {
     var g = WS.graph, stg = wsStage(); if (!g || !stg) return Promise.resolve();
     var L = wsKeyInset(), W = stg.clientWidth - L, H = stg.clientHeight;
-    var z = Math.max(zmin, Math.min(zmax, Math.min((W - 2 * pad) / Math.max(1, x2 - x1), (H - 2 * pad) / Math.max(1, y2 - y1))));
+    var z = window.FMCore.workspaceZoomForBounds([x1, y1, x2, y2], W, H, zmin, zmax, pad);
     var cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
     return Promise.resolve(g.zoomTo(z, false, [L + W / 2, H / 2])).then(function () {
       var r = document.getElementById("wsCanvas").getBoundingClientRect(), c = g.getClientByCanvas([cx, cy]);
@@ -3663,9 +3662,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     return flight.finally(function () { if (WS.flight === flight) { WS.flight = null; wsStates(); } });
   }
   function wsBoxOf(ids) {
-    var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-    ids.forEach(function (id) { var p = WS.pos && WS.pos["f:" + id]; if (!p) return; x1 = Math.min(x1, p[0] - 60); y1 = Math.min(y1, p[1] - 30); x2 = Math.max(x2, p[0] + 60); y2 = Math.max(y2, p[1] + 40); });
-    return isFinite(x1) ? [x1, y1, x2, y2] : null;
+    return window.FMCore.workspaceFeatureBounds(ids, WS.pos);
   }
   function wsFlyArea(a) { var b = wsBoxOf(wsShown().filter(function (r) { return r.area === a; }).map(function (r) { return r.id; })); return b ? wsFlyBox(b[0] - 30, b[1] - 70, b[2] + 30, b[3] + 30) : Promise.resolve(); }
   function wsFlyTo(ids) { var b = wsBoxOf(ids); if (b) wsFlyBox(b[0], b[1], b[2], b[3]); }
@@ -3694,13 +3691,12 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       g.getNodeData().forEach(function (n) {
         var id = featOf(n.id); if (!id || (filtersOn() && !match(BYID[id]))) return;
         var c = g.getClientByCanvas(g.getElementPosition(n.id));
-        if (inPoly(c[0], c[1], pts)) hit.push(id);
+        if (window.FMCore.workspacePointInPolygon(c[0], c[1], pts)) hit.push(id);
       });
       wsSelect(hit, true);
     };
     window.addEventListener("pointermove", mv, true); window.addEventListener("pointerup", up, true);
   }
-  function inPoly(x, y, p) { var c = false; for (var i = 0, j = p.length - 1; i < p.length; j = i++) { if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; } return c; }
   // Arrows: zoomed in, the nearest feature that way; zoomed out, the nearest area.
   function wsArrow(key) {
     var g = WS.graph; if (!g) return;

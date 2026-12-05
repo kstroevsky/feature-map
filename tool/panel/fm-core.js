@@ -24,8 +24,10 @@ var FeatureMapCoreExports = (() => {
   // packages/core/src/index.ts
   var index_exports = {};
   __export(index_exports, {
+    appendWorkspaceCommand: () => appendWorkspaceCommand,
     automaticCondition: () => automaticCondition,
     blockersOf: () => blockersOf,
+    captureWorkspaceChange: () => captureWorkspaceChange,
     checkBucket: () => checkBucket,
     compareDocumentVersions: () => compareDocumentVersions,
     compareKeys: () => compareKeys,
@@ -60,11 +62,15 @@ var FeatureMapCoreExports = (() => {
     screenGroups: () => screenGroups,
     screenMates: () => screenMates,
     sorted: () => sorted,
+    stepWorkspaceHistory: () => stepWorkspaceHistory,
     variantState: () => variantState,
     workspaceAreaEdges: () => workspaceAreaEdges,
     workspaceCluster: () => workspaceCluster,
+    workspaceFeatureBounds: () => workspaceFeatureBounds,
+    workspacePointInPolygon: () => workspacePointInPolygon,
     workspaceRanks: () => workspaceRanks,
-    workspaceStatus: () => workspaceStatus
+    workspaceStatus: () => workspaceStatus,
+    workspaceZoomForBounds: () => workspaceZoomForBounds
   });
 
   // packages/core/src/features/feature-state.ts
@@ -757,6 +763,85 @@ ${left}`;
         }
       };
     });
+  }
+
+  // packages/core/src/graph/workspace/geometry.ts
+  function workspaceFeatureBounds(ids, positions) {
+    let x1 = Infinity;
+    let y1 = Infinity;
+    let x2 = -Infinity;
+    let y2 = -Infinity;
+    for (const id of ids) {
+      const point = positions == null ? void 0 : positions["f:" + id];
+      if (!point) continue;
+      x1 = Math.min(x1, point[0] - 60);
+      y1 = Math.min(y1, point[1] - 30);
+      x2 = Math.max(x2, point[0] + 60);
+      y2 = Math.max(y2, point[1] + 40);
+    }
+    return Number.isFinite(x1) ? [x1, y1, x2, y2] : null;
+  }
+  function workspaceZoomForBounds(bounds, usableWidth, height, minZoom, maxZoom, padding) {
+    const [x1, y1, x2, y2] = bounds;
+    return Math.max(
+      minZoom,
+      Math.min(
+        maxZoom,
+        Math.min(
+          (usableWidth - 2 * padding) / Math.max(1, x2 - x1),
+          (height - 2 * padding) / Math.max(1, y2 - y1)
+        )
+      )
+    );
+  }
+  function workspacePointInPolygon(x, y, polygon) {
+    let inside = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const current = polygon[i];
+      const previous = polygon[j];
+      if (current[1] > y !== previous[1] > y && x < (previous[0] - current[0]) * (y - current[1]) / (previous[1] - current[1]) + current[0]) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+
+  // packages/core/src/commands/workspace-history.ts
+  function captureWorkspaceChange(kind, id, patch, previous) {
+    const before = {};
+    for (const key of Object.keys(patch)) {
+      before[key] = (previous == null ? void 0 : previous[key]) === void 0 ? null : previous[key];
+    }
+    return { kind, id, before, after: { ...patch } };
+  }
+  function appendWorkspaceCommand(history, label, records) {
+    if (!records.length) return history;
+    return {
+      undo: [...history.undo, { label, rec: records.slice() }].slice(-200),
+      redo: []
+    };
+  }
+  function stepWorkspaceHistory(history, direction) {
+    const source = history[direction];
+    const command = source[source.length - 1];
+    if (!command) return null;
+    const replay = direction === "undo" ? [...command.rec].reverse() : command.rec;
+    const changes = replay.map(({ kind, id, before, after }) => ({
+      kind,
+      id,
+      patch: direction === "undo" ? before : after
+    }));
+    return {
+      command,
+      changes,
+      history: direction === "undo" ? {
+        undo: history.undo.slice(0, -1),
+        redo: [...history.redo, command]
+      } : {
+        undo: [...history.undo, command],
+        redo: history.redo.slice(0, -1)
+      }
+    };
   }
 
   // packages/core/src/news/news-since.ts
