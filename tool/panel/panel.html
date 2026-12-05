@@ -2361,20 +2361,19 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
   function setCond(ids, v) {
     if (!ids.length || !canAct()) return;
-    ids.forEach(function (id) { setFeat(id, { cond: v }); });
+    applyFeatureChanges({ type: "feature.setCondition", featureIds: ids, condition: v });
     toast(v ? T(plural(ids.length, "feature")) + ": " + T(CONDK[v].t) : T(plural(ids.length, "feature")) + ": " + T("condition from the map again"));
   }
-  function setPrio(ids, v) { if (!ids.length || !canAct()) return; ids.forEach(function (id) { setFeat(id, { priority: v }); }); toast(T(plural(ids.length, "feature")) + ": " + T(v ? PRI[v].t : "no priority")); }
-  function setPhase(ids, v) { if (!ids.length || !canAct()) return; ids.forEach(function (id) { setFeat(id, { phase: v === BYID[id].phase ? "" : v }); }); toast(plural(ids.length, "feature") + " → " + PH[v].t); }
+  function setPrio(ids, v) { if (!ids.length || !canAct()) return; applyFeatureChanges({ type: "feature.setPriority", featureIds: ids, priority: v }); toast(T(plural(ids.length, "feature")) + ": " + T(v ? PRI[v].t : "no priority")); }
+  function setPhase(ids, v) { if (!ids.length || !canAct()) return; applyFeatureChanges({ type: "feature.moveToPhase", featureIds: ids, phaseId: v }); toast(plural(ids.length, "feature") + " → " + PH[v].t); }
   function linkTo(a, b, kind) {
     if (!a || !b || a === b || !canAct()) return;
-    var links = (pmF(a).links || []).filter(function (l) { return l.to !== b; }).concat([{ to: b, kind: kind }]);
-    setFeat(a, { links: links });
+    applyFeatureChanges({ type: "relationship.set", featureIds: [a], targetId: b, relationshipKind: kind });
     toast("“" + BYID[a].name + "” " + (kind === "needs" ? "needs" : "is related to") + " “" + BYID[b].name + "”");
   }
   function unlink(a, b) {
     if (!canAct()) return;
-    [[a, b], [b, a]].forEach(function (p) { var ls = pmF(p[0]).links || []; if (ls.some(function (l) { return l.to === p[1]; })) setFeat(p[0], { links: ls.filter(function (l) { return l.to !== p[1]; }) }); });
+    unlinkPair(a, b);
   }
 
   // ---------- layers: what connects features ----------
@@ -3135,11 +3134,17 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function wsUndo() { wsHistory("undo"); }
   function wsRedo() { wsHistory("redo"); }
   function wsCount(n) { return T(plural(n, "feature")); }
-  function wsFeatureCommand(label, command) {
-    var changes = window.FMCore.planWorkspaceFeatureCommand(command, function (id) {
+  function planFeatureChanges(command) {
+    return window.FMCore.planWorkspaceFeatureCommand(command, function (id) {
       var r = BYID[id];
       return r ? { kind: r.kind, phase: r.phase, note: pmF(id).note, links: pmF(id).links } : undefined;
     });
+  }
+  function applyFeatureChanges(command) {
+    planFeatureChanges(command).forEach(function (change) { setFeat(change.id, change.patch); });
+  }
+  function wsFeatureCommand(label, command) {
+    var changes = planFeatureChanges(command);
     wsDo(label, function () { changes.forEach(function (x) { setFeat(x.id, x.patch); }); });
   }
   function wsSetStatus(ids, k) {
@@ -3837,12 +3842,14 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       var why = e.why.map(function (w) { return w.flow && FLOWBY[w.flow] ? FLOWBY[w.flow].title + " · " + w.s : w.g ? w.g.t + " · " + groupState(w.g) : w.board; }).filter(Boolean);
       ul.appendChild(el("li", null, [el("span", { class: "g-ln l-" + ({ flow: "flows", decision: "decisions", screen: "screens", needs: "links", related: "related" })[e.layer] }), el("span", null, [
         el("button", { type: "button", class: "who-l", text: BYID[e.a].name, onclick: function () { wsGo(e.a); } }), e.dir ? " → " : " — ", el("button", { type: "button", class: "who-l", text: BYID[e.b].name, onclick: function () { wsGo(e.b); } })].concat(why.length ? [el("small", { text: why.slice(0, 3).join("; ") })] : [])),
-        e.layer === "needs" || e.layer === "related" ? el("button", { type: "button", class: "ib", "aria-label": "Remove this link", title: "Remove this link", onclick: function () { wsDo("Remove a link", function () { unlinkRaw(e.a, e.b); }); } }, [icon("i-x")]) : el("span")]));
+        e.layer === "needs" || e.layer === "related" ? el("button", { type: "button", class: "ib", "aria-label": "Remove this link", title: "Remove this link", onclick: function () { wsDo("Remove a link", function () { unlinkPair(e.a, e.b); }); } }, [icon("i-x")]) : el("span")]));
     });
     card.appendChild(ul);
     return card;
   }
-  function unlinkRaw(a, b) { [[a, b], [b, a]].forEach(function (p) { var ls = pmF(p[0]).links || []; if (ls.some(function (l) { return l.to === p[1]; })) setFeat(p[0], { links: ls.filter(function (l) { return l.to !== p[1]; }) }); }); }
+  function unlinkPair(a, b) {
+    applyFeatureChanges({ type: "relationship.removePair", featureIds: [a, b] });
+  }
 
   // ---- menus ----
   function wsListsPop() {
@@ -4471,7 +4478,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       rels.forEach(function (x) {
         rl.appendChild(el("li", null, [el("span", { class: "g-ln l-" + x.layer }), el("span", null, [x.go ? el("button", { type: "button", class: "who-l", onclick: x.go }, [el("b", { text: x.t })]) : el("b", { text: x.t }),
           el("small", { text: x.s + (x.ids.length && x.layer !== "links" ? " · with " + x.ids.slice(0, 4).map(function (id) { return BYID[id].name; }).join(", ") + (x.ids.length > 4 ? " and " + (x.ids.length - 4) + " more" : "") : "") })]),
-          x.other ? el("button", { type: "button", class: "ib", "aria-label": "Remove this link", title: "Remove this link", onclick: function () { wsDo("Remove a link", function () { unlinkRaw(r.id, x.other); }); } }, [icon("i-x")]) : el("span")]));
+          x.other ? el("button", { type: "button", class: "ib", "aria-label": "Remove this link", title: "Remove this link", onclick: function () { wsDo("Remove a link", function () { unlinkPair(r.id, x.other); }); } }, [icon("i-x")]) : el("span")]));
       });
       drawer.appendChild(el("section", { class: "dr-sec" }, [el("h3", { class: "eyebrow" }, ["Relationships ", el("span", { class: "n", text: String(rels.length) })]), rl]));
     }

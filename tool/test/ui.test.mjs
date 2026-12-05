@@ -1292,7 +1292,7 @@ wsTest("workspace note commands append, persist and replay without duplicating t
   assert.ok(await until(() => page.eval("window.__writes.filter(x => x.name === 'pmFeatures' && x.v.note === 'First observation\\nFollow-up').length >= 2")), "the appended note was persisted and replayed");
 });
 
-wsTest("workspace relationship commands persist and replay a single directed link", async () => {
+wsTest("workspace relationship commands persist, replay and remove a directed link", async () => {
   await wsOpen("workspace", true);
   await connectDb();
   await clickNode("f:settings", ["shift"]);
@@ -1306,6 +1306,16 @@ wsTest("workspace relationship commands persist and replay a single directed lin
   assert.deepEqual(await until(() => links().then((items) => items.length === 0 && items)), [], "undo clears the directed link");
   await press("z", { mods: ["meta", "shift"] });
   assert.deepEqual(await until(() => links().then((items) => items.length === 1 && items)), [{ to: "deep-setting", kind: "needs" }], "redo restores the link");
+  await clickNode("f:settings");
+  assert.ok(await until(() => page.eval('!!document.querySelector(".ws-peek [data-fkey=\\"wpk-details\\"]")')));
+  await page.eval('document.querySelector(".ws-peek [data-fkey=\\"wpk-details\\"]").click()');
+  assert.ok(await until(() => page.eval('!document.getElementById("drawer").hidden && !!document.querySelector("#drawer .g-conn button[aria-label=\\"Remove this link\\"]")')));
+  await page.eval('document.querySelector("#drawer .g-conn button[aria-label=\\"Remove this link\\"]").click()');
+  assert.deepEqual(await until(() => links().then((items) => items.length === 0 && items)), [], "removing the relationship clears the directed link");
+  await press("z", { mods: ["meta"] });
+  assert.deepEqual(await until(() => links().then((items) => items.length === 1 && items)), [{ to: "deep-setting", kind: "needs" }], "undo restores the removed link");
+  await press("z", { mods: ["meta", "shift"] });
+  assert.deepEqual(await until(() => links().then((items) => items.length === 0 && items)), [], "redo removes the relationship again");
 });
 
 wsTest("the automatic status label reads the saved condition without rewriting the record", async () => {

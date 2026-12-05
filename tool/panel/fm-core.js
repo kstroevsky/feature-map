@@ -1014,6 +1014,42 @@ ${left}`;
     if (!Array.isArray(command.featureIds)) {
       throw new TypeError("Workspace feature IDs must be an array");
     }
+    if (command.type === "relationship.removePair") {
+      if (command.featureIds.length !== 2) {
+        throw new TypeError(
+          "Workspace relationship pair must contain two feature IDs"
+        );
+      }
+      const [firstId, secondId] = command.featureIds;
+      const first = lookup(firstId);
+      const second = lookup(secondId);
+      if (!firstId || (first == null ? void 0 : first.kind) !== "feature") {
+        throw new Error(`Unknown workspace feature: ${firstId}`);
+      }
+      if (!secondId || (second == null ? void 0 : second.kind) !== "feature") {
+        throw new Error(`Unknown workspace feature: ${secondId}`);
+      }
+      const changes2 = [];
+      const firstLinks = first.links || [];
+      if (firstLinks.some((link) => link.to === secondId)) {
+        changes2.push({
+          kind: "feat",
+          id: firstId,
+          patch: { links: firstLinks.filter((link) => link.to !== secondId) }
+        });
+      }
+      if (secondId !== firstId) {
+        const secondLinks = second.links || [];
+        if (secondLinks.some((link) => link.to === firstId)) {
+          changes2.push({
+            kind: "feat",
+            id: secondId,
+            patch: { links: secondLinks.filter((link) => link.to !== firstId) }
+          });
+        }
+      }
+      return changes2;
+    }
     let patchFor;
     switch (command.type) {
       case "feature.setCondition":
@@ -1048,6 +1084,11 @@ ${command.text}` : command.text
       case "relationship.set":
         if (typeof command.targetId !== "string" || ((_a = lookup(command.targetId)) == null ? void 0 : _a.kind) !== "feature") {
           throw new Error(`Unknown workspace feature: ${command.targetId}`);
+        }
+        if (command.featureIds.includes(command.targetId)) {
+          throw new Error(
+            "Workspace relationships cannot target the source feature"
+          );
         }
         if (typeof command.relationshipKind !== "string") {
           throw new TypeError("Workspace relationship kind must be a string");

@@ -115,6 +115,96 @@ describe("workspace feature commands", () => {
     expect(links).toHaveLength(3);
   });
 
+  it("rejects self-referential relationships", () => {
+    expect(() =>
+      planWorkspaceFeatureCommand(
+        {
+          type: "relationship.set",
+          featureIds: ["export"],
+          targetId: "export",
+          relationshipKind: "needs",
+        },
+        lookup,
+      ),
+    ).toThrow("Workspace relationships cannot target the source feature");
+  });
+
+  it("removes both directions of a relationship pair and preserves unrelated links", () => {
+    const records = {
+      export: {
+        kind: "feature",
+        links: [
+          { to: "settings", kind: "needs" },
+          { to: "other", kind: "related" },
+        ],
+      },
+      settings: {
+        kind: "feature",
+        links: [
+          { to: "export", kind: "related" },
+          { to: "deep-setting", kind: "needs" },
+        ],
+      },
+    };
+    const get = (id: string) => records[id as keyof typeof records];
+
+    expect(
+      planWorkspaceFeatureCommand(
+        { type: "relationship.removePair", featureIds: ["export", "settings"] },
+        get,
+      ),
+    ).toEqual([
+      {
+        kind: "feat",
+        id: "export",
+        patch: { links: [{ to: "other", kind: "related" }] },
+      },
+      {
+        kind: "feat",
+        id: "settings",
+        patch: { links: [{ to: "deep-setting", kind: "needs" }] },
+      },
+    ]);
+    expect(records.export.links).toHaveLength(2);
+    expect(records.settings.links).toHaveLength(2);
+  });
+
+  it("removes only existing directions and plans no writes for an absent pair", () => {
+    const records = {
+      export: { kind: "feature", links: [{ to: "settings", kind: "needs" }] },
+      settings: {
+        kind: "feature",
+        links: [] as { to: string; kind: string }[],
+      },
+    };
+    const get = (id: string) => records[id as keyof typeof records];
+    const command: WorkspaceFeatureCommand = {
+      type: "relationship.removePair",
+      featureIds: ["export", "settings"],
+    };
+
+    expect(planWorkspaceFeatureCommand(command, get)).toEqual([
+      { kind: "feat", id: "export", patch: { links: [] } },
+    ]);
+    records.export.links = [];
+    expect(planWorkspaceFeatureCommand(command, get)).toEqual([]);
+  });
+
+  it("validates both endpoints before planning relationship removal", () => {
+    expect(() =>
+      planWorkspaceFeatureCommand(
+        { type: "relationship.removePair", featureIds: ["missing", "export"] },
+        lookup,
+      ),
+    ).toThrow("Unknown workspace feature: missing");
+    expect(() =>
+      planWorkspaceFeatureCommand(
+        { type: "relationship.removePair", featureIds: ["export", "area"] },
+        lookup,
+      ),
+    ).toThrow("Unknown workspace feature: area");
+  });
+
   it("rejects unknown and non-feature targets", () => {
     const command: WorkspaceFeatureCommand = {
       type: "feature.setPriority",
@@ -182,5 +272,14 @@ describe("workspace feature commands", () => {
         lookup,
       ),
     ).toThrow("Workspace relationship kind must be a string");
+    expect(() =>
+      planWorkspaceFeatureCommand(
+        {
+          type: "relationship.removePair",
+          featureIds: ["export"],
+        } as unknown as WorkspaceFeatureCommand,
+        lookup,
+      ),
+    ).toThrow("Workspace relationship pair must contain two feature IDs");
   });
 });

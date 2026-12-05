@@ -26,6 +26,10 @@ export type WorkspaceFeatureCommand =
       featureIds: readonly string[];
       targetId: string;
       relationshipKind: string;
+    }
+  | {
+      type: "relationship.removePair";
+      featureIds: readonly [string, string];
     };
 
 export interface WorkspaceFeatureReference {
@@ -42,6 +46,44 @@ export function planWorkspaceFeatureCommand(
 ): WorkspaceReplay[] {
   if (!Array.isArray(command.featureIds)) {
     throw new TypeError("Workspace feature IDs must be an array");
+  }
+
+  if (command.type === "relationship.removePair") {
+    if (command.featureIds.length !== 2) {
+      throw new TypeError(
+        "Workspace relationship pair must contain two feature IDs",
+      );
+    }
+    const [firstId, secondId] = command.featureIds;
+    const first = lookup(firstId);
+    const second = lookup(secondId);
+    if (!firstId || first?.kind !== "feature") {
+      throw new Error(`Unknown workspace feature: ${firstId}`);
+    }
+    if (!secondId || second?.kind !== "feature") {
+      throw new Error(`Unknown workspace feature: ${secondId}`);
+    }
+
+    const changes: WorkspaceReplay[] = [];
+    const firstLinks = first.links || [];
+    if (firstLinks.some((link) => link.to === secondId)) {
+      changes.push({
+        kind: "feat",
+        id: firstId,
+        patch: { links: firstLinks.filter((link) => link.to !== secondId) },
+      });
+    }
+    if (secondId !== firstId) {
+      const secondLinks = second.links || [];
+      if (secondLinks.some((link) => link.to === firstId)) {
+        changes.push({
+          kind: "feat",
+          id: secondId,
+          patch: { links: secondLinks.filter((link) => link.to !== firstId) },
+        });
+      }
+    }
+    return changes;
   }
 
   let patchFor: (feature: WorkspaceFeatureReference) => Record<string, unknown>;
@@ -80,6 +122,11 @@ export function planWorkspaceFeatureCommand(
         lookup(command.targetId)?.kind !== "feature"
       ) {
         throw new Error(`Unknown workspace feature: ${command.targetId}`);
+      }
+      if (command.featureIds.includes(command.targetId)) {
+        throw new Error(
+          "Workspace relationships cannot target the source feature",
+        );
       }
       if (typeof command.relationshipKind !== "string") {
         throw new TypeError("Workspace relationship kind must be a string");
