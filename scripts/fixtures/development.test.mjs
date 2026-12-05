@@ -9,7 +9,9 @@ import {
 import { dataProblems } from "../../tool/lib/checks.mjs";
 import { build } from "../../tool/lib/build.mjs";
 import { checksPath, importRuns } from "../../tool/lib/imports.mjs";
-import { loadConfig } from "../../tool/lib/project.mjs";
+import { loadConfig, scan } from "../../tool/lib/project.mjs";
+import { markVariant, variantGroups } from "../../tool/lib/heal.mjs";
+import { readBindings } from "../../tool/lib/rules.mjs";
 
 describe("disposable development fixtures", () => {
   it("creates valid, distinct feature maps with the expected board sets", () => {
@@ -22,6 +24,7 @@ describe("disposable development fixtures", () => {
       localized: 3,
       "missing-bindings": 2,
       "multi-platform": 2,
+      "conflicting-designs": 2,
     };
     expect(developmentScenarios).toEqual(Object.keys(sizes));
     expect(() => developmentFixture("missing")).toThrow(
@@ -55,7 +58,8 @@ describe("disposable development fixtures", () => {
           expect(boards).toHaveLength(
             scenario === "missing-bindings"
               ? 0
-              : scenario === "multi-platform"
+              : scenario === "multi-platform" ||
+                  scenario === "conflicting-designs"
                 ? 2
                 : 1,
           );
@@ -97,6 +101,101 @@ describe("disposable development fixtures", () => {
         fixture.dispose();
       }
       expect(fs.existsSync(projectRoot), scenario).toBe(false);
+    }
+  });
+
+  it("detects conflicting designs and reused navigation through real bindings", () => {
+    const fixture = developmentFixture("conflicting-designs");
+    const output = fs.mkdtempSync(
+      path.join(os.tmpdir(), "feature-map-variants-build-"),
+    );
+    try {
+      const config = loadConfig(fixture.configFile);
+      const rules = readBindings(config).rules;
+      expect(rules).toHaveLength(4);
+      expect(rules.map((rule) => [rule.file, rule.feature])).toEqual([
+        ["Summary.html", "report-export"],
+        ["Summary.html", "breadcrumbs"],
+        ["Archive.html", "report-export"],
+        ["Archive.html", "breadcrumbs"],
+      ]);
+      const scanned = scan(config);
+      expect(scanned.drift.map((rule) => rule.status)).toEqual([
+        "ok",
+        "ok",
+        "ok",
+        "ok",
+      ]);
+      expect(
+        scanned.bindings["report-export"].map((binding) => binding.label),
+      ).toEqual(["Generate PDF summary", "Download CSV archive"]);
+      const proposals = variantGroups(config, scanned).proposals;
+      expect(
+        proposals.map(({ id, reuse, families }) => [
+          id,
+          reuse,
+          families.length,
+        ]),
+      ).toEqual([
+        ["breadcrumbs", true, 2],
+        ["report-export", false, 2],
+      ]);
+      config.page = path.resolve("tool/panel/panel.html");
+      let page = fs.readFileSync(
+        build(config, { out: output, dry: true }).page,
+        "utf8",
+      );
+      const embeddedData = (html) =>
+        JSON.parse(
+          /<script>window\.FEATURE_BIND = (.*?);<\/script>/.exec(html)[1],
+        );
+      expect(embeddedData(page).bindings["report-export"]).toHaveLength(2);
+      expect(embeddedData(page).bindings.breadcrumbs).toHaveLength(2);
+
+      expect(
+        markVariant(config, "report-export", {
+          board: "Summary.html",
+          variant: "pdf",
+          title: "PDF summary",
+        }).marked,
+      ).toBe(1);
+      expect(
+        markVariant(config, "report-export", {
+          board: "Archive.html",
+          variant: "csv",
+          title: "CSV archive",
+        }).marked,
+      ).toBe(1);
+      const marked = variantGroups(config);
+      expect(
+        marked.groups["report-export"].variants.map(({ name, title }) => [
+          name,
+          title,
+        ]),
+      ).toEqual([
+        ["pdf", "PDF summary"],
+        ["csv", "CSV archive"],
+      ]);
+      expect(marked.proposals).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: "breadcrumbs", reuse: true }),
+        ]),
+      );
+      page = fs.readFileSync(
+        build(config, { out: output, dry: true }).page,
+        "utf8",
+      );
+      expect(embeddedData(page).variants["report-export"]).toEqual(
+        marked.groups["report-export"],
+      );
+      expect(
+        embeddedData(page).bindings["report-export"].map(
+          ({ variant }) => variant,
+        ),
+      ).toEqual(["pdf", "csv"]);
+    } finally {
+      fs.rmSync(output, { recursive: true, force: true });
+      fixture.dispose();
     }
   });
 
