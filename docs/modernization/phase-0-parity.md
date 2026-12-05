@@ -36,6 +36,8 @@ A separate C3 test runs the historical and modern `vendor()` implementations int
 
 ## Remaining Phase 0 gates
 
+A disposable build was prepared from a local copy of Psyght's public build data using the current Feature Map template. It contains 97 feature records, eight flows, 21 screens, and 12 boards. The project URL was cleared and its storage key made unique. `doctor` and `check` passed, and `render-check` passed all seven generated board files. Build ID `b0da7efed715ee0c`. This establishes local packaging and board-render evidence only. No hosted Artifact was created or tested.
+
 The default golden fixture has no user-flow definitions and only one screen-relationship group. The additional flow case supplies three steps, but broader feature/data combinations and the C1–C12 contract matrix remain necessary. This compares derived behavior through the historical and current builders. Other CLI commands, build metadata, every runtime output and hosted semantics remain outside the scope of these snapshots.
 
 Database snapshot ordering, permissions, pending writes, Artifact APIs, hosted runtime restrictions, inference, comments, publication and MCP tools require controlled experiments on disposable **hosted Claude Artifacts**. The runtime compatibility ADR retains those questions. Production Psyght and source design canvases have not been touched. Phase 0 review and the approval gate for the remaining Phase 2 extraction are still open.

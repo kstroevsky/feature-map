@@ -43,7 +43,13 @@ The committed 0.11.0-derived browser tests exercise fake collection snapshots, w
 
 ### 2026-12-05 local provider discovery
 
-The local Claude Code CLI is version 2.1.337 and reports an authenticated Claude.ai session. Its MCP registry reports `codegraph` as connected and has no `claude-artifacts` server configured. The connected Chrome bridge could not list tabs in this Codex turn and returned `Browser access requires the originating browser context`. CLI authentication does not establish access to a hosted Artifact page session. No scratch Artifact was created, and no hosted compatibility-matrix row is marked verified. The hosted experiments remain pending until the connected browser context can access an Artifact-capable Claude session.
+The local Claude Code CLI is version 2.1.337 and reports an authenticated Claude.ai session. Its MCP registry reports `codegraph` as connected and has no `claude-artifacts` server configured. The Browser connector retry from Codex desktop returned `Browser access requires the originating browser context. Open ChatGPT in the browser with the connected extension and try again.` The existing Chrome profile showed the local `Acme Feature Map` preview and a `https://claude.ai/` tab whose title remained `Just a moment...` after 15 seconds. CLI authentication does not establish access to a hosted Artifact page session. No scratch Artifact was created, and no hosted compatibility-matrix row is marked verified.
+
+### 2026-12-05 disposable build preparation
+
+A disposable copy of Psyght's local public build data was built with the current `tool/bind.mjs` and `tool/panel/panel.html`. The copy contains 97 feature records, including one quality requirement, eight flows, 21 screens, and 12 boards. The build reports 87 of 96 product features bound, 67 walkthroughs, and 251 bindings. Its project URL is blank and its storage key is unique, so the generated page cannot target the live map URL or reuse its local UI state. The scratch build ID is `b0da7efed715ee0c`.
+
+The scratch project's `doctor` and `check` commands passed. `render-check` passed all seven generated board files. The page SHA-256 is `01209ee2a9b4ba40fd9fbd28dcdbac7104803b12fcff6b41296eddd7df6b1f58`. The asset SHA-256 values are `908a129c59b3f60a37c469aedef0f1dc51178bd77a76e21c7450bc8fa51ca93e` for `boards/application-iii.json`, `3df781c16af4ed224035dcc3247673f7b2988b5bde1b4c95a4a5966c3fd18ef4` for `boards/prototype.json`, and `c60c49083997f51a592df118c0068475337afd20b8cfd8e1cd9d5eb0c7e254f6` for `dc-runtime.js`. Both source repositories remained clean. This is local packaging evidence only. Hosted publication and every hosted compatibility check remain pending.
 
 ## Exit conditions
 
