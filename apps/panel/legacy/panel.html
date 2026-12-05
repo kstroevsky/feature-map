@@ -3018,16 +3018,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var WSTK = {}; WSTAT.forEach(function (x) { WSTK[x.k] = x; });
   var WS_COND = { approved: "approved", decision: "decision", refine: "develop", experimental: "experimental" };
   function wsStatus(r) {
-    var o = pmF(r.id).cond;
-    if (o === "approved" || o === "review") return "approved";
-    if (o === "decision") return "decision";
-    if (o === "develop") return "refine";
-    if (o === "experimental") return "experimental";
-    if (excluded(r)) return "out";
-    if (openCount(r) || needsVariant(r) || pendingSugg(r)) return "decision";
-    if ((r.status === "none" && !r.quality) || DRIFT[r.id]) return "refine";
-    if (effPhase(r) === "-") return "experimental";
-    return "approved";
+    return window.FMCore.workspaceStatus(r, { excluded: excluded(r), openCount: openCount(r),
+      needsVariant: needsVariant(r), pendingSuggestions: pendingSugg(r), drifted: !!DRIFT[r.id],
+      phase: effPhase(r) }, pmF(r.id).cond);
   }
   function wsSetBy(r) { return !!pmF(r.id).cond; }
   function wsShown() { var f = st.f.cond || []; return feats.filter(function (r) { return wsStatus(r) !== "out" || f.indexOf("out") >= 0; }); }

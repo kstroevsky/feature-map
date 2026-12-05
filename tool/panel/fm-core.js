@@ -57,7 +57,8 @@ var FeatureMapCoreExports = (() => {
     resolveFlows: () => resolveFlows,
     screenGroups: () => screenGroups,
     sorted: () => sorted,
-    variantState: () => variantState
+    variantState: () => variantState,
+    workspaceStatus: () => workspaceStatus
   });
 
   // packages/core/src/features/feature-state.ts
@@ -102,6 +103,18 @@ var FeatureMapCoreExports = (() => {
   }
   function conditionOf(row, facts, chosen, allowed) {
     return chosen && allowed[chosen] ? chosen : automaticCondition(row, facts);
+  }
+  function workspaceStatus(row, facts, override) {
+    if (override === "approved" || override === "review") return "approved";
+    if (override === "decision") return "decision";
+    if (override === "develop") return "refine";
+    if (override === "experimental") return "experimental";
+    if (facts.excluded) return "out";
+    if (facts.openCount || facts.needsVariant || facts.pendingSuggestions)
+      return "decision";
+    if (row.status === "none" && !row.quality || facts.drifted) return "refine";
+    if (facts.phase === "-") return "experimental";
+    return "approved";
   }
   function blockersOf(row, facts) {
     if (row.kind !== "feature" || facts.excluded) return null;

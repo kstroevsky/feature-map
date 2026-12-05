@@ -6,6 +6,7 @@ import {
   conditionOf,
   readyBucket,
   readyKeys,
+  workspaceStatus,
   type AssessmentFacts,
   type AssessableRow,
   type ReadinessFacts,
@@ -101,5 +102,41 @@ describe("core condition and readiness selectors", () => {
     expect(checkBucket([{ v: "works" }, { v: "works" }])).toBe("works");
     expect(checkBucket([{ v: "works" }, null])).toBe("partly");
     expect(checkBucket([null, undefined])).toBe("unchecked");
+  });
+
+  it("preserves workspace precedence, including explicit PM status and design drift", () => {
+    const facts = { ...ready, drifted: false };
+    expect(workspaceStatus(feature, facts, "")).toBe("approved");
+    expect(workspaceStatus(feature, { ...facts, phase: "-" }, "")).toBe(
+      "experimental",
+    );
+    expect(
+      workspaceStatus(feature, { ...facts, drifted: true, phase: "-" }, ""),
+    ).toBe("refine");
+    expect(workspaceStatus({ ...feature, status: "none" }, facts, "")).toBe(
+      "refine",
+    );
+    expect(workspaceStatus(feature, { ...facts, openCount: 1 }, "")).toBe(
+      "decision",
+    );
+    expect(workspaceStatus(feature, { ...facts, needsVariant: true }, "")).toBe(
+      "decision",
+    );
+    expect(
+      workspaceStatus(feature, { ...facts, pendingSuggestions: 1 }, ""),
+    ).toBe("decision");
+    expect(
+      workspaceStatus(feature, { ...facts, excluded: true, openCount: 1 }, ""),
+    ).toBe("out");
+    expect(
+      workspaceStatus(feature, { ...facts, excluded: true }, "review"),
+    ).toBe("approved");
+    expect(
+      workspaceStatus(feature, { ...facts, excluded: true }, "develop"),
+    ).toBe("refine");
+    expect(workspaceStatus(feature, facts, "experimental")).toBe(
+      "experimental",
+    );
+    expect(workspaceStatus(feature, facts, "invalid")).toBe("approved");
   });
 });

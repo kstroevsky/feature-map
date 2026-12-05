@@ -34,6 +34,24 @@ export function conditionOf(
   return chosen && allowed[chosen] ? chosen : automaticCondition(row, facts);
 }
 
+/** Status shown in the graph workspace, including the PM's explicit decision. */
+export function workspaceStatus(
+  row: AssessableRow,
+  facts: AssessmentFacts & { drifted: boolean },
+  override: string | undefined,
+): "approved" | "decision" | "refine" | "experimental" | "out" {
+  if (override === "approved" || override === "review") return "approved";
+  if (override === "decision") return "decision";
+  if (override === "develop") return "refine";
+  if (override === "experimental") return "experimental";
+  if (facts.excluded) return "out";
+  if (facts.openCount || facts.needsVariant || facts.pendingSuggestions)
+    return "decision";
+  if ((row.status === "none" && !row.quality) || facts.drifted) return "refine";
+  if (facts.phase === "-") return "experimental";
+  return "approved";
+}
+
 export interface ReadinessFacts extends AssessmentFacts {
   priority: string;
   hasPlatforms: boolean;
