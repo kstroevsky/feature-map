@@ -3135,7 +3135,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function wsRedo() { wsHistory("redo"); }
   function wsCount(n) { return T(plural(n, "feature")); }
   function wsFeatureCommand(label, command) {
-    var changes = window.FMCore.planWorkspaceFeatureCommand(command, function (id) { return BYID[id]; });
+    var changes = window.FMCore.planWorkspaceFeatureCommand(command, function (id) {
+      var r = BYID[id];
+      return r ? { kind: r.kind, phase: r.phase, note: pmF(id).note, links: pmF(id).links } : undefined;
+    });
     wsDo(label, function () { changes.forEach(function (x) { setFeat(x.id, x.patch); }); });
   }
   function wsSetStatus(ids, k) {
@@ -3173,15 +3176,14 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     WS.list = id;
   }
   function wsNote(ids, text) {
-    wsDo("Note on " + wsCount(ids.length), function () { ids.forEach(function (id) { var was = pmF(id).note || ""; setFeat(id, { note: was ? was + "\n" + text : text }); }); });
+    wsFeatureCommand("Note on " + wsCount(ids.length), { type: "feature.appendNote", featureIds: ids, text: text });
   }
   function wsComment(ids, kind, text) {
     wsDo((IK[kind] || IK.idea).t + " on " + wsCount(ids.length), function () { ids.forEach(function (id) { write("idea", newId(), { f: id, kind: kind, text: text.slice(0, 4000), done: false, created: new Date().toISOString() }); }); });
   }
   function wsLink(a, b, kind) {
-    wsDo((kind === "needs" ? "“" + BYID[a].name + "” needs “" + BYID[b].name + "”" : "Link “" + BYID[a].name + "” and “" + BYID[b].name + "”"), function () {
-      setFeat(a, { links: (pmF(a).links || []).filter(function (l) { return l.to !== b; }).concat([{ to: b, kind: kind }]) });
-    });
+    wsFeatureCommand((kind === "needs" ? "“" + BYID[a].name + "” needs “" + BYID[b].name + "”" : "Link “" + BYID[a].name + "” and “" + BYID[b].name + "”"),
+      { type: "relationship.set", featureIds: [a], targetId: b, relationshipKind: kind });
   }
 
   // ---- relationships: typed layers ----

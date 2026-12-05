@@ -1271,6 +1271,43 @@ wsTest("several selected (Shift-click, lasso): a bulk status change, and undo an
   assert.equal(lassoSelection?.length, 7, `the lasso takes every feature inside it (actual selection: ${JSON.stringify(await wsState("sel"))})`);
 });
 
+wsTest("workspace note commands append, persist and replay without duplicating text", async () => {
+  await wsOpen("workspace", true);
+  await connectDb();
+  await clickNode("f:export", ["shift"]);
+  const append = async (value) => {
+    await press("n");
+    assert.ok(await until(() => page.eval("!!document.querySelector('#wsView [data-fkey=\"wm-text\"]')")));
+    await page.eval(`(ta => { ta.value = ${JSON.stringify(value)}; })(document.querySelector('#wsView [data-fkey="wm-text"]'))`);
+    await page.eval("document.querySelector('#wsView .g-pop button.btn').click()");
+  };
+  await append("First observation");
+  assert.ok(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.note === 'First observation'")));
+  await append("Follow-up");
+  assert.ok(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.note === 'First observation\\nFollow-up'")));
+  await press("z", { mods: ["meta"] });
+  assert.ok(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.note === 'First observation'")), "undo reverts only the appended note");
+  await press("z", { mods: ["meta", "shift"] });
+  assert.ok(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.note === 'First observation\\nFollow-up'")), "redo restores the exact note");
+  assert.ok(await until(() => page.eval("window.__writes.filter(x => x.name === 'pmFeatures' && x.v.note === 'First observation\\nFollow-up').length >= 2")), "the appended note was persisted and replayed");
+});
+
+wsTest("workspace relationship commands persist and replay a single directed link", async () => {
+  await wsOpen("workspace", true);
+  await connectDb();
+  await clickNode("f:settings", ["shift"]);
+  await clickNode("f:deep-setting", ["shift"]);
+  await press("x");
+  assert.ok(await until(() => page.eval("!!document.querySelector('#wsView .g-menu button')")));
+  await page.eval("document.querySelector('#wsView .g-menu button').click()");
+  const links = () => page.eval("FeatureMapPanel.pm.feat.settings?.links || []");
+  assert.deepEqual(await until(() => links().then((items) => items.length === 1 && items)), [{ to: "deep-setting", kind: "needs" }]);
+  await press("z", { mods: ["meta"] });
+  assert.deepEqual(await until(() => links().then((items) => items.length === 0 && items)), [], "undo clears the directed link");
+  await press("z", { mods: ["meta", "shift"] });
+  assert.deepEqual(await until(() => links().then((items) => items.length === 1 && items)), [{ to: "deep-setting", kind: "needs" }], "redo restores the link");
+});
+
 wsTest("the automatic status label reads the saved condition without rewriting the record", async () => {
   await wsOpen("workspace", true);
   await connectDb();

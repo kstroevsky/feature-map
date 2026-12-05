@@ -15,11 +15,24 @@ export type WorkspaceFeatureCommand =
       type: "feature.moveToPhase";
       featureIds: readonly string[];
       phaseId: string;
+    }
+  | {
+      type: "feature.appendNote";
+      featureIds: readonly string[];
+      text: string;
+    }
+  | {
+      type: "relationship.set";
+      featureIds: readonly string[];
+      targetId: string;
+      relationshipKind: string;
     };
 
 export interface WorkspaceFeatureReference {
   kind: string;
   phase?: string;
+  note?: string;
+  links?: readonly { to: string; kind: string }[];
 }
 
 /** Prepare feature writes without reading mutable decision records or touching persistence. */
@@ -51,6 +64,30 @@ export function planWorkspaceFeatureCommand(
       }
       patchFor = (feature) => ({
         phase: command.phaseId === feature.phase ? "" : command.phaseId,
+      });
+      break;
+    case "feature.appendNote":
+      if (typeof command.text !== "string") {
+        throw new TypeError("Workspace note must be a string");
+      }
+      patchFor = (feature) => ({
+        note: feature.note ? `${feature.note}\n${command.text}` : command.text,
+      });
+      break;
+    case "relationship.set":
+      if (
+        typeof command.targetId !== "string" ||
+        lookup(command.targetId)?.kind !== "feature"
+      ) {
+        throw new Error(`Unknown workspace feature: ${command.targetId}`);
+      }
+      if (typeof command.relationshipKind !== "string") {
+        throw new TypeError("Workspace relationship kind must be a string");
+      }
+      patchFor = (feature) => ({
+        links: (feature.links || [])
+          .filter((link) => link.to !== command.targetId)
+          .concat([{ to: command.targetId, kind: command.relationshipKind }]),
       });
       break;
     default:

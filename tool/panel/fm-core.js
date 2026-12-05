@@ -1006,6 +1006,7 @@ ${left}`;
 
   // packages/core/src/commands/workspace-feature-commands.ts
   function planWorkspaceFeatureCommand(command, lookup) {
+    var _a;
     if (!Array.isArray(command.featureIds)) {
       throw new TypeError("Workspace feature IDs must be an array");
     }
@@ -1029,6 +1030,26 @@ ${left}`;
         }
         patchFor = (feature) => ({
           phase: command.phaseId === feature.phase ? "" : command.phaseId
+        });
+        break;
+      case "feature.appendNote":
+        if (typeof command.text !== "string") {
+          throw new TypeError("Workspace note must be a string");
+        }
+        patchFor = (feature) => ({
+          note: feature.note ? `${feature.note}
+${command.text}` : command.text
+        });
+        break;
+      case "relationship.set":
+        if (typeof command.targetId !== "string" || ((_a = lookup(command.targetId)) == null ? void 0 : _a.kind) !== "feature") {
+          throw new Error(`Unknown workspace feature: ${command.targetId}`);
+        }
+        if (typeof command.relationshipKind !== "string") {
+          throw new TypeError("Workspace relationship kind must be a string");
+        }
+        patchFor = (feature) => ({
+          links: (feature.links || []).filter((link) => link.to !== command.targetId).concat([{ to: command.targetId, kind: command.relationshipKind }])
         });
         break;
       default:

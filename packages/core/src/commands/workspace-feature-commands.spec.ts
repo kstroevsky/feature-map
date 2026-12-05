@@ -57,6 +57,64 @@ describe("workspace feature commands", () => {
     ]);
   });
 
+  it("appends notes from the current decision snapshot exactly once per selected feature", () => {
+    const records = {
+      export: { kind: "feature", note: "First observation" },
+      settings: { kind: "feature" },
+    };
+    const get = (id: string) => records[id as keyof typeof records];
+    const changes = planWorkspaceFeatureCommand(
+      {
+        type: "feature.appendNote",
+        featureIds: ["export", "settings", "export"],
+        text: "Follow-up",
+      },
+      get,
+    );
+    expect(changes).toEqual([
+      {
+        kind: "feat",
+        id: "export",
+        patch: { note: "First observation\nFollow-up" },
+      },
+      { kind: "feat", id: "settings", patch: { note: "Follow-up" } },
+    ]);
+    expect(records.export.note).toBe("First observation");
+  });
+
+  it("replaces a relationship to the same target while retaining unrelated links", () => {
+    const links = [
+      { to: "settings", kind: "related" },
+      { to: "other", kind: "needs" },
+      { to: "settings", kind: "needs" },
+    ];
+    const get = (id: string) =>
+      id === "export" ? { kind: "feature", links } : lookup(id);
+    expect(
+      planWorkspaceFeatureCommand(
+        {
+          type: "relationship.set",
+          featureIds: ["export"],
+          targetId: "settings",
+          relationshipKind: "needs",
+        },
+        get,
+      ),
+    ).toEqual([
+      {
+        kind: "feat",
+        id: "export",
+        patch: {
+          links: [
+            { to: "other", kind: "needs" },
+            { to: "settings", kind: "needs" },
+          ],
+        },
+      },
+    ]);
+    expect(links).toHaveLength(3);
+  });
+
   it("rejects unknown and non-feature targets", () => {
     const command: WorkspaceFeatureCommand = {
       type: "feature.setPriority",
@@ -92,5 +150,37 @@ describe("workspace feature commands", () => {
         lookup,
       ),
     ).toThrow("Unsupported workspace feature command");
+    expect(() =>
+      planWorkspaceFeatureCommand(
+        {
+          type: "feature.appendNote",
+          featureIds: ["export"],
+          text: null,
+        } as unknown as WorkspaceFeatureCommand,
+        lookup,
+      ),
+    ).toThrow("Workspace note must be a string");
+    expect(() =>
+      planWorkspaceFeatureCommand(
+        {
+          type: "relationship.set",
+          featureIds: ["export"],
+          targetId: "missing",
+          relationshipKind: "needs",
+        },
+        lookup,
+      ),
+    ).toThrow("Unknown workspace feature: missing");
+    expect(() =>
+      planWorkspaceFeatureCommand(
+        {
+          type: "relationship.set",
+          featureIds: ["export"],
+          targetId: "settings",
+          relationshipKind: undefined,
+        } as unknown as WorkspaceFeatureCommand,
+        lookup,
+      ),
+    ).toThrow("Workspace relationship kind must be a string");
   });
 });
