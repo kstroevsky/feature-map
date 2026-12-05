@@ -4869,9 +4869,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function addIdea(fid, kind, text) { if (text) write("idea", newId(), { f: fid, kind: kind, text: text.slice(0, 4000), done: false, created: new Date().toISOString() }); }
   function removeIdea(id) {
-    if (!PM.db || !PM.canWrite) return;
-    delete PM.idea[id]; scheduleRender();
-    PM.db.collection(COL.idea).doc(id).delete().catch(function () { setSync("error", "Not deleted"); });
+    write("idea", id, { deleted: true }, true);
   }
   function keptArea(key, placeholder, label, rows) {
     var t = TA["ws:" + key];
@@ -5040,55 +5038,158 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
 
   // ---------- writes ----------
-  var chains = {}, pendingWrites = {}, MINE = {}, PMW = 0;
-  // Every change also goes to pmLog with what it replaced, so a value someone overwrote is never lost.
-  function logChange(kind, id, patch, prev, at) {
-    var key = (at.replace(/\D/g, "") + "-" + String(PM.uid || "anon").replace(/[^A-Za-z0-9]/g, "").slice(0, 10) + "-" + kind + "-" + id).replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 180);
-    try { Promise.resolve(PM.db.collection("pmLog").doc(key).set({ kind: kind, id: id, patch: patch, prev: prev || null, by: PM.uid || null, at: at })).catch(function () { /* the record itself is saved; the trail is best effort */ }); } catch (e) { /* idem */ }
+  var chains = {}, pendingWrites = {}, localVersions = {}, serverDocs = {}, MINE = {}, writeFailures = {}, PMW = 0;
+  function newOperationSessionId() {
+    try {
+      if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+        var bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        return Array.from(bytes).map(function (byte) { return byte.toString(16).padStart(2, "0"); }).join("");
+      }
+    } catch (e) { /* use the local fallback below */ }
+    return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+  }
+  var PM_SESSION = newOperationSessionId();
+  function nextOperationId() {
+    PMW++;
+    return PM_SESSION + "-" + PMW.toString(36);
+  }
+  function operationSequence(operationId) {
+    var prefix = PM_SESSION + "-";
+    if (typeof operationId !== "string" || operationId.indexOf(prefix) !== 0) return 0;
+    var suffix = operationId.slice(prefix.length);
+    if (!/^[0-9a-z]+$/i.test(suffix)) return 0;
+    var sequence = parseInt(suffix, 36);
+    return Number.isSafeInteger(sequence) ? sequence : 0;
+  }
+  // Session counters order this page's writes. Client timestamps order different sessions,
+  // with operation IDs providing a stable tie-breaker when their clocks report the same time.
+  function compareVersions(a, b) {
+    if (!a) return b ? -1 : 0;
+    if (!b) return 1;
+    var aSequence = operationSequence(a.operationId), bSequence = operationSequence(b.operationId);
+    if (aSequence && bSequence && aSequence !== bSequence) return aSequence > bSequence ? 1 : -1;
+    var aTime = Date.parse(a.at), bTime = Date.parse(b.at);
+    var aHasTime = Number.isFinite(aTime), bHasTime = Number.isFinite(bTime);
+    if (aHasTime && bHasTime && aTime !== bTime) return aTime > bTime ? 1 : -1;
+    if (aHasTime !== bHasTime) return aHasTime ? 1 : -1;
+    var aOperationId = typeof a.operationId === "string" ? a.operationId : "";
+    var bOperationId = typeof b.operationId === "string" ? b.operationId : "";
+    if (aOperationId !== bOperationId) return aOperationId > bOperationId ? 1 : -1;
+    var aBy = a.by == null ? "" : String(a.by), bBy = b.by == null ? "" : String(b.by);
+    if (aBy !== bBy) return aBy > bBy ? 1 : -1;
+    return 0;
+  }
+  // The operation ID makes a retry and its audit record idempotent, even within one millisecond.
+  function logChange(kind, id, patch, prev, at, operationId) {
+    var key = "op-" + String(operationId).replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 180);
+    try { Promise.resolve(PM.db.collection("pmLog").doc(key).set({ operationId: operationId, kind: kind, id: id, patch: patch, prev: prev || null, by: PM.uid || null, at: at })).catch(function () { /* the record itself is saved; the trail is best effort */ }); } catch (e) { /* idem */ }
   }
   // Retry the exact queued document. A later snapshot or edit must not change
   // the payload of an earlier operation, nor create another change-log entry.
-  function sendWithRetry(doc, body, attempt) {
+  function sendWithRetry(operation, attempt) {
     attempt = attempt || 0;
     return Promise.resolve().then(function () {
       if (!PM.canWrite) throw { code: "revoked" };
-      return doc.set(body);
+      return operation();
     }).catch(function (e) {
       if (!PM.canWrite) throw { code: "revoked" };
       if (!e || e.code !== "unavailable" || attempt >= 3 || !PM.canWrite) throw e;
       return new Promise(function (resolve) {
         setTimeout(resolve, 250 * Math.pow(2, attempt));
-      }).then(function () { return sendWithRetry(doc, body, attempt + 1); });
+      }).then(function () { return sendWithRetry(operation, attempt + 1); });
     });
   }
-  function write(kind, id, patch) {
+  // When a queued write fails, rebuild later payloads from the last saved value.
+  // Otherwise a later successful whole-document set would also persist fields
+  // belonging exclusively to the rejected operation.
+  function rebasePendingWrites(kind, id) {
+    var key = kind + "/" + id;
+    var saved = localVersions[key]
+      ? (localVersions[key]._deleted ? null : localVersions[key])
+      : (serverDocs[kind] || {})[id] || null;
+    pendingWrites[key].forEach(function (entry) {
+      entry.prev = saved ? Object.assign({}, saved) : null;
+      entry.body = entry.remove ? { _deleted: true, by: entry.by, at: entry.at, operationId: entry.operationId }
+        : Object.assign({}, saved || {}, entry.patch, { by: entry.by, at: entry.at, operationId: entry.operationId });
+      saved = entry.remove ? null : entry.body;
+    });
+    if (saved) PM[kind][id] = saved; else delete PM[kind][id];
+    PM.ver++;
+    scheduleRender();
+  }
+  function write(kind, id, patch, remove) {
     if (!PM.db || !PM.canWrite) return;
-    wsRecord(kind, id, patch); PMW++;
-    var at = new Date().toISOString(), prev = PM[kind][id] ? Object.assign({}, PM[kind][id]) : null;
-    var body = Object.assign({}, PM[kind][id] || {}, patch, { by: PM.uid || null, at: at });
-    MINE[kind + "/" + id] = at;
-    logChange(kind, id, patch, prev, at);
-    PM[kind][id] = body;
+    if (remove && !PM[kind][id]) return;
+    if (!remove) wsRecord(kind, id, patch);
+    var at = new Date().toISOString(), operationId = nextOperationId(), prev = PM[kind][id] ? Object.assign({}, PM[kind][id]) : null;
+    var body = remove ? { _deleted: true, by: PM.uid || null, at: at, operationId: operationId }
+      : Object.assign({}, PM[kind][id] || {}, patch, { by: PM.uid || null, at: at, operationId: operationId });
+    var key = kind + "/" + id;
+    var newUserWrite = !pendingWrites[key];
+    var entry = { body: body, patch: Object.assign({}, patch), prev: prev, remove: !!remove,
+      by: PM.uid || null, at: at, operationId: operationId };
+    MINE[key] = { at: at, operationId: operationId, by: PM.uid || null };
+    if (remove) delete PM[kind][id]; else PM[kind][id] = body;
     PM.pending++;
     setSync("saving");
     scheduleRender();
-    var key = kind + "/" + id;
     if (!pendingWrites[key]) pendingWrites[key] = [];
-    pendingWrites[key].push(body);
+    pendingWrites[key].push(entry);
     function finishWrite() {
       pendingWrites[key].shift();
       if (!pendingWrites[key].length) delete pendingWrites[key];
       PM.pending--;
     }
-    chains[key] = (chains[key] || Promise.resolve()).then(function () { return sendWithRetry(PM.db.collection(COL[kind]).doc(id), body); }).then(function () {
+    var doc = PM.db.collection(COL[kind]).doc(id);
+    chains[key] = (chains[key] || Promise.resolve()).then(function () {
+      return sendWithRetry(function () { return remove ? doc.delete() : doc.set(entry.body); });
+    }).then(function () {
+      // Retain the latest successful local version until a newer server version supersedes it.
+      localVersions[key] = entry.body;
+      if (newUserWrite) delete writeFailures[key];
       finishWrite();
-      if (!PM.pending) setSync(PM.canWrite ? "live" : "readonly", PM.canWrite ? "Saved" : null);
+      logChange(kind, id, patch, entry.prev, at, operationId);
+      if (!PM.pending) updateWriteSync();
     }, function (e) {
       finishWrite();
+      if (pendingWrites[key]) {
+        rebasePendingWrites(kind, id);
+      } else {
+        // A rejected optimistic write must not appear to be a saved decision.
+        var saved = serverDocs[kind] && serverDocs[kind][id];
+        var alreadyDeleted = remove && PM.loaded[kind] && !saved && !localVersions[key];
+        if (alreadyDeleted) {
+          if (MINE[key] && MINE[key].operationId === operationId) delete MINE[key];
+          PM.ver++;
+          scheduleRender();
+          if (!PM.pending) updateWriteSync();
+          return;
+        }
+        if (localVersions[key] && localVersions[key]._deleted) delete PM[kind][id];
+        else if (localVersions[key]) PM[kind][id] = localVersions[key];
+        else if (saved) PM[kind][id] = saved;
+        else if (!PM.loaded[kind] && prev) PM[kind][id] = prev;
+        else delete PM[kind][id];
+        if (saved) {
+          var latest = {};
+          latest[id] = saved;
+          // A snapshot ignored during the pending write becomes actionable after rollback.
+          noticeOverwrites(kind, latest);
+        }
+        if (MINE[key] && MINE[key].operationId === operationId) {
+          if (localVersions[key]) MINE[key] = { at: localVersions[key].at, operationId: localVersions[key].operationId, by: localVersions[key].by };
+          else delete MINE[key];
+        }
+        PM.ver++;
+        scheduleRender();
+      }
       var code = e && e.code;
+      writeFailures[key] = { operationId: operationId, deleted: !!remove,
+        message: code === "quota_exceeded" ? "Storage is full" : remove ? "Not deleted" : "Not saved" };
       if (code === "invalid_argument" || code === "revoked") { PM.canWrite = false; setSync("readonly"); scheduleRender(); }
-      else if (code === "quota_exceeded") setSync("error", "Storage is full");
-      else setSync("error", "Not saved");
+      else if (PM.pending) setSync("saving");
+      else updateWriteSync();
     });
   }
   function setFeat(id, patch) { write("feat", id, patch); }
@@ -5104,6 +5205,13 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     n.dataset.s = s;
     n.title = SYNC_TITLE[s] || "";
     n.lastChild.textContent = text || SYNC_TEXT[s];
+  }
+  function updateWriteSync(savedText) {
+    if (!PM.canWrite) { setSync("readonly"); return; }
+    if (PM.pending) { setSync("saving"); return; }
+    var failures = Object.keys(writeFailures);
+    if (failures.length) { setSync("error", writeFailures[failures[failures.length - 1]].message); return; }
+    setSync("live", savedText || "Saved");
   }
 
   // ---------- connect to the artifact database ----------
@@ -5130,19 +5238,52 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       db.collection(COL[k]).onSnapshot(function (snap) {
         var m = {};
         snap.docs.forEach(function (d) { if (d.exists) m[d.id] = d.data(); });
-        noticeOverwrites(k, m);
+        var fromCache = !!(snap.metadata && snap.metadata.fromCache);
+        if (!fromCache) {
+          var previous = serverDocs[k] || {};
+          Object.keys(m).forEach(function (id) {
+            if (previous[id] && compareVersions(m[id], previous[id]) < 0) m[id] = previous[id];
+          });
+          Object.keys(previous).forEach(function (id) {
+            var key = k + "/" + id;
+            if (!m[id] && localVersions[key] && !localVersions[key]._deleted) delete localVersions[key];
+          });
+          noticeOverwrites(k, m, previous);
+          serverDocs[k] = Object.assign({}, m);
+          PM.loaded[k] = true;
+          Object.keys(writeFailures).forEach(function (key) {
+            if (key.slice(0, k.length + 1) !== k + "/") return;
+            var id = key.slice(k.length + 1), failed = writeFailures[key], remote = m[id];
+            if (remote && remote.operationId === failed.operationId || !remote && failed.deleted && previous[id]) delete writeFailures[key];
+          });
+        } else if (PM.loaded[k]) {
+          // A late cache event must not replace the last server-confirmed collection.
+          m = Object.assign({}, serverDocs[k] || {});
+        }
+        // Keep the last successful local version as a watermark. An acknowledgement
+        // confirms it, while a later version supersedes it. Delayed older snapshots
+        // must not roll the document back after the acknowledgement.
+        Object.keys(localVersions).forEach(function (key) {
+          if (key.slice(0, k.length + 1) !== k + "/") return;
+          var id = key.slice(k.length + 1), body = localVersions[key], remote = m[id];
+          var superseded = remote && compareVersions(remote, body) > 0;
+          if (!fromCache && superseded) {
+            delete localVersions[key];
+          } else if (body._deleted) delete m[id];
+          else m[id] = body;
+        });
         // A server snapshot can arrive while a local edit is still queued.
         // Show the newest optimistic body until that document's queue settles.
         Object.keys(pendingWrites).forEach(function (key) {
           if (key.slice(0, k.length + 1) !== k + "/") return;
           var bodies = pendingWrites[key];
-          m[key.slice(k.length + 1)] = bodies[bodies.length - 1];
+          var latest = bodies[bodies.length - 1].body, id = key.slice(k.length + 1);
+          if (latest._deleted) delete m[id]; else m[id] = latest;
         });
         PM[k] = m;
         PM.ver++;
         if (k === "vari") registerFlows();
-        if (!snap.metadata.fromCache) PM.loaded[k] = true;
-        if (Object.keys(PM.loaded).length === KINDS.length) { clearTimeout(timer); if (!PM.pending) setSync(PM.canWrite ? "live" : "readonly"); }
+        if (Object.keys(PM.loaded).length === KINDS.length) { clearTimeout(timer); if (!PM.pending) updateWriteSync("Decisions saved"); }
         resolveNames();
         scheduleRender();
       }, function (e) {
@@ -5153,13 +5294,27 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     });
   }
   // Someone else changed a record this viewer changed in the last few minutes: say so, since the map now shows theirs.
-  function noticeOverwrites(k, m) {
+  function noticeOverwrites(k, m, previous) {
     Object.keys(m).forEach(function (id) {
-      var mine = MINE[k + "/" + id], d = m[id];
-      if (!mine || !d || !d.by || d.by === PM.uid || !(d.at > mine) || Date.now() - Date.parse(mine) > 5 * 60000) return;
-      delete MINE[k + "/" + id];
+      var key = k + "/" + id, mine = MINE[key], d = m[id];
+      if (!mine || !d || pendingWrites[key]) return;
+      if (Date.now() - Date.parse(mine.at) > 5 * 60000) { delete MINE[key]; return; }
+      var changed = compareVersions(d, mine) > 0;
+      if (!changed) return;
+      delete MINE[key];
+      if (d.by === PM.uid) return;
       var what = BYID[id] ? "“" + BYID[id].name + "”" : (k === "flow" && FLOWBY[id] ? "“" + FLOWBY[id].title + "”" : "a record you just changed");
-      toast((PM.names[d.by] || "Someone else") + " changed " + what + " after you. The map shows their version; yours is kept in the change trail.");
+      toast((PM.names[d.by] || "Someone else") + " changed " + what + " while your edit was recent. The saved version is now shown.");
+    });
+    Object.keys(previous || {}).forEach(function (id) {
+      if (m[id]) return;
+      var key = k + "/" + id, mine = MINE[key];
+      if (!mine || pendingWrites[key] || localVersions[key] && localVersions[key]._deleted) return;
+      var failed = writeFailures[key];
+      if (failed && failed.deleted && failed.operationId === mine.operationId) { delete MINE[key]; return; }
+      if (Date.now() - Date.parse(mine.at) > 5 * 60000) { delete MINE[key]; return; }
+      delete MINE[key];
+      toast((k === "idea" ? "A note" : "A record") + " you just changed was deleted. The saved version is now shown.");
     });
   }
   var asked = {};

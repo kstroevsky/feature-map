@@ -34,7 +34,8 @@
         "confirmedBy": { "type": ["string", "null"] },
         "confirmedAt": { "type": ["string", "null"] },
         "by": { "type": ["string", "null"] },
-        "at": { "type": "string" }
+        "at": { "type": "string" },
+        "operationId": { "type": "string" }
       },
       "additionalProperties": true
     },
@@ -43,7 +44,8 @@
       "properties": {
         "status": { "type": "string" },
         "by": { "type": ["string", "null"] },
-        "at": { "type": "string" }
+        "at": { "type": "string" },
+        "operationId": { "type": "string" }
       },
       "additionalProperties": true
     },
@@ -54,7 +56,8 @@
         "text": { "type": "string" },
         "note": { "type": "string" },
         "by": { "type": ["string", "null"] },
-        "at": { "type": "string" }
+        "at": { "type": "string" },
+        "operationId": { "type": "string" }
       },
       "additionalProperties": true
     },
@@ -63,7 +66,8 @@
       "properties": {
         "status": { "type": "string" },
         "by": { "type": ["string", "null"] },
-        "at": { "type": "string" }
+        "at": { "type": "string" },
+        "operationId": { "type": "string" }
       },
       "additionalProperties": true
     },
@@ -71,7 +75,8 @@
       "type": "object",
       "properties": {
         "by": { "type": ["string", "null"] },
-        "at": { "type": "string" }
+        "at": { "type": "string" },
+        "operationId": { "type": "string" }
       },
       "additionalProperties": true
     },
@@ -79,7 +84,8 @@
       "type": "object",
       "properties": {
         "by": { "type": ["string", "null"] },
-        "at": { "type": "string" }
+        "at": { "type": "string" },
+        "operationId": { "type": "string" }
       },
       "additionalProperties": true
     },
@@ -90,7 +96,8 @@
         "rejected": { "type": "array", "items": { "type": "string" } },
         "why": { "type": "string" },
         "by": { "type": ["string", "null"] },
-        "at": { "type": "string" }
+        "at": { "type": "string" },
+        "operationId": { "type": "string" }
       },
       "additionalProperties": true
     },
@@ -102,7 +109,8 @@
         "order": { "type": "array", "items": { "type": "string" } },
         "deleted": { "type": "boolean" },
         "by": { "type": ["string", "null"] },
-        "at": { "type": "string" }
+        "at": { "type": "string" },
+        "operationId": { "type": "string" }
       },
       "additionalProperties": true
     },
@@ -114,7 +122,8 @@
         "patch": { "type": "object" },
         "prev": { "type": ["object", "null"] },
         "by": { "type": ["string", "null"] },
-        "at": { "type": "string" }
+        "at": { "type": "string" },
+        "operationId": { "type": "string" }
       },
       "required": ["kind", "id", "patch", "at"],
       "additionalProperties": true

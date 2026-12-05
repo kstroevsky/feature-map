@@ -103,13 +103,46 @@ function fixture() {
  * person's change); writes are recorded, or refused with `refuse`; `docs` seeds documents `get` answers.
  */
 const FAKE_DB = (uid, can, refuse = "", docs = {}) => `(() => {
-  window.__writes = []; window.__cbs = {}; window.__docs = ${JSON.stringify(docs)};
+  window.__writes = []; window.__failedWrites = []; window.__deletes = []; window.__cbs = {}; window.__docs = ${JSON.stringify(docs)};
+  window.__holdWrites = false; window.__heldWrites = []; window.__failNextWriteCode = null; window.__failNextDeleteCode = null;
+  window.__releaseWrites = () => window.__heldWrites.splice(0).forEach(resolve => resolve());
+  window.__releaseNextWrite = (code) => { const release = window.__heldWrites.shift(); if (release) release(code); };
   const db = { collection(name) { return {
     onSnapshot(cb) { (window.__cbs[name] = window.__cbs[name] || []).push(cb); setTimeout(() => cb({ docs: [], metadata: { fromCache: false } }), 5); return () => {}; },
     doc(id) { return {
       set(v) { window.__writes.push({ name, id, v });
-        if (${JSON.stringify(refuse)} === "unavailable_once" && name === "pmFeatures" && id === "export" && window.__writes.filter(w => w.name === name && w.id === id).length === 1) return Promise.reject({ code: "unavailable" });
-        return ${refuse && refuse !== "unavailable_once" ? `Promise.reject({ code: ${JSON.stringify(refuse)} })` : "Promise.resolve()"}; },
+        const refusal = ${JSON.stringify(refuse)};
+        const error = refusal === "audit-unavailable" ? (name === "pmLog" ? "unavailable" : "") : refusal;
+        if (window.__failNextWriteCode) {
+          const code = window.__failNextWriteCode;
+          window.__failNextWriteCode = null;
+          window.__failedWrites.push({ name, id, v, code });
+          return Promise.reject({ code });
+        }
+        if (error === "unavailable_once" && name === "pmFeatures" && id === "export" && window.__writes.filter(w => w.name === name && w.id === id).length === 1) {
+          window.__failedWrites.push({ name, id, v, code: "unavailable" });
+          return Promise.reject({ code: "unavailable" });
+        }
+        if (window.__holdWrites && name !== "pmLog") return new Promise((resolve, reject) => window.__heldWrites.push(code => {
+          if (code) { window.__failedWrites.push({ name, id, v, code }); reject({ code }); }
+          else resolve();
+        }));
+        if (error && error !== "unavailable_once") {
+          window.__failedWrites.push({ name, id, v, code: error });
+          return Promise.reject({ code: error });
+        }
+        return Promise.resolve(); },
+      delete() {
+        window.__deletes.push({ name, id });
+        const refusal = ${JSON.stringify(refuse)} === "audit-unavailable" ? "" : ${JSON.stringify(refuse)};
+        const error = window.__failNextDeleteCode || refusal;
+        window.__failNextDeleteCode = null;
+        if (error) {
+          window.__failedWrites.push({ name, id, code: error, deleted: true });
+          return Promise.reject({ code: error });
+        }
+        return Promise.resolve();
+      },
       get() { const d = (window.__docs[name] || {})[id]; return Promise.resolve({ exists: !!d, data: () => d }); }
     }; }
   }; } };
@@ -117,7 +150,7 @@ const FAKE_DB = (uid, can, refuse = "", docs = {}) => `(() => {
   return window.FeatureMapPanel.connectWith(db, user);
 })()`;
 /** Plays a snapshot of one collection into the page, as if someone else had changed it. */
-const PUSH = (name, docs) => `window.__cbs[${JSON.stringify(name)}].forEach(cb => cb({ docs: Object.entries(${JSON.stringify(docs)}).map(([id, d]) => ({ id, exists: true, data: () => d })), metadata: { fromCache: false } }))`;
+const PUSH = (name, docs, fromCache = false) => `window.__cbs[${JSON.stringify(name)}].forEach(cb => cb({ docs: Object.entries(${JSON.stringify(docs)}).map(([id, d]) => ({ id, exists: true, data: () => d })), metadata: { fromCache: ${JSON.stringify(fromCache)} } }))`;
 
 async function until(fn, ms = 8000) { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) return v; await new Promise((r) => setTimeout(r, 100)); } }
 // Most tests read the table; the overview (the Features view's default) has tests of its own. A query string per open
@@ -266,7 +299,7 @@ uiTest("a call is saved with who and when, and the change trail keeps what it re
   await pickPriority("Export");
   const w = await until(() => page.eval("window.__writes.find(x => x.name === 'pmFeatures' && x.id === 'export')"));
   assert.ok(w && w.v.priority && w.v.by === "u1" && !Number.isNaN(Date.parse(w.v.at)));
-  const log = await page.eval("window.__writes.find(x => x.name === 'pmLog')");
+  const log = await until(() => page.eval("window.__writes.find(x => x.name === 'pmLog')"));
   assert.equal(log.v.kind, "feat"); assert.equal(log.v.id, "export"); assert.equal(log.v.prev, null); assert.ok(log.v.patch.priority);
   assert.match(await until(() => page.eval("/saved/i.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /saved/i);
 });
@@ -282,10 +315,42 @@ uiTest("an unavailable write retries its original payload and logs one operation
   })()`), 5000);
   assert.ok(attempts, "the transient failure was retried");
   assert.deepEqual(attempts[1].v, attempts[0].v, "the retry reuses every field and the original timestamp");
+  assert.ok(attempts[0].v.operationId, "the write has a stable operation ID");
   const logs = await page.eval(`window.__writes.filter(w => w.name === "pmLog" && w.v.id === "export")`);
   assert.equal(logs.length, 1, "one user action has one change-log record");
+  assert.equal(logs[0].id, "op-" + attempts[0].v.operationId, "the audit document is keyed by operation ID");
+  assert.equal(logs[0].v.operationId, attempts[0].v.operationId, "the audit record identifies the original operation");
   assert.equal(logs[0].v.patch.priority, attempts[0].v.priority);
   assert.match(await until(() => page.eval("/Saved/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /Saved/);
+});
+
+uiTest("same-millisecond writes keep distinct operation and audit IDs", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  const selected = await page.eval(`(() => {
+    Date.prototype.toISOString = function () { return "2026-12-04T20:00:00.000Z"; };
+    const select = document.querySelector('select[aria-label="Priority for Export"]');
+    const values = Array.from(select.options).map(option => option.value).filter(Boolean);
+    values.slice(0, 2).forEach(value => {
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    return values.slice(0, 2);
+  })()`);
+  assert.equal(selected.length, 2, "the fixture exposes at least two priority choices");
+  const writes = await until(() => page.eval(`(() => {
+    const rows = window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export");
+    return rows.length === 2 ? rows : null;
+  })()`));
+  const logs = await until(() => page.eval(`(() => {
+    const rows = window.__writes.filter(write => write.name === "pmLog" && write.v.id === "export");
+    return rows.length === 2 ? rows : null;
+  })()`));
+  assert.equal(writes[0].v.at, writes[1].v.at, "both operations deliberately share one timestamp");
+  assert.notEqual(writes[0].v.operationId, writes[1].v.operationId);
+  assert.notEqual(logs[0].id, logs[1].id, "the second log record cannot overwrite the first");
+  assert.deepEqual(logs.map(log => log.v.operationId).sort(), writes.map(write => write.v.operationId).sort());
 });
 
 uiTest("a pending local write survives a stale database snapshot", async () => {
@@ -299,6 +364,286 @@ uiTest("a pending local write survives a stale database snapshot", async () => {
   assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), first.v.priority,
     "an incoming snapshot must not overwrite an in-flight edit");
   assert.match(await until(() => page.eval("/Saved/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /Saved/);
+});
+
+uiTest("a successful write survives stale snapshots until an acknowledged or newer version arrives", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await pickPriority("Export");
+  const saved = await until(() => page.eval("window.__writes.find(w => w.name === 'pmFeatures' && w.id === 'export')"));
+  assert.ok(saved);
+  await until(() => page.eval("/Saved/.test(document.getElementById('sync').textContent)"));
+  const cached = { ...saved.v, priority: "could", by: "u9", at: new Date(Date.parse(saved.v.at) + 5000).toISOString(), operationId: "cached-operation" };
+  await page.eval(PUSH("pmFeatures", { export: cached }, true));
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), saved.v.priority,
+    "a cache snapshot cannot supersede a confirmed local write");
+  await page.eval(PUSH("pmFeatures", { export: { priority: "stale", by: "u9", at: "2026-01-01T00:00:00Z" } }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), saved.v.priority);
+  await page.eval(PUSH("pmFeatures", { export: saved.v }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), saved.v.priority);
+  const later = { ...saved.v, priority: "should", by: "u9", at: new Date(Date.parse(saved.v.at) + 1000).toISOString() };
+  await page.eval(PUSH("pmFeatures", { export: later }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), "should");
+  await page.eval(PUSH("pmFeatures", { export: saved.v }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), "should",
+    "a delayed older server snapshot cannot roll back a newer remote version");
+});
+
+uiTest("same-millisecond snapshots cannot roll back a later local operation", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  const values = await page.eval(`(() => {
+    Date.prototype.toISOString = function () { return "2026-12-04T20:00:00.000Z"; };
+    return Array.from(document.querySelector('select[aria-label="Priority for Export"]').options).map(option => option.value).filter(Boolean).slice(0, 2);
+  })()`);
+  assert.equal(values.length, 2);
+  for (const value of values) {
+    await page.eval(`(() => {
+      const select = document.querySelector('select[aria-label="Priority for Export"]');
+      select.value = ${JSON.stringify(value)};
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+  }
+  const writes = await until(() => page.eval(`(() => {
+    const rows = window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export");
+    return rows.length === 2 && FeatureMapPanel.pm.pending === 0 ? rows : null;
+  })()`));
+  assert.equal(writes[0].v.at, writes[1].v.at);
+  assert.notEqual(writes[0].v.operationId, writes[1].v.operationId);
+  await page.eval(PUSH("pmFeatures", { export: writes[1].v }));
+  await page.eval(PUSH("pmFeatures", { export: writes[0].v }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), values[1],
+    "the earlier operation's delayed acknowledgement cannot replace the later local edit");
+});
+
+uiTest("multiple local edits to one document are serialized and audited separately", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  const values = await page.eval(`Array.from(document.querySelector('select[aria-label="Priority for Export"]').options).map(option => option.value).filter(Boolean).slice(0, 2)`);
+  assert.equal(values.length, 2);
+  await page.eval("window.__holdWrites = true");
+  for (const value of values) {
+    await page.eval(`(() => {
+      const select = document.querySelector('select[aria-label="Priority for Export"]');
+      select.value = ${JSON.stringify(value)};
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+  }
+  const first = await until(() => page.eval(`(() => {
+    const rows = window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export");
+    return rows.length === 1 && window.__heldWrites.length === 1 ? rows[0] : null;
+  })()`));
+  assert.equal(await page.eval("FeatureMapPanel.pm.pending"), 2);
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), values[1]);
+  await page.eval("window.__releaseNextWrite()");
+  const writes = await until(() => page.eval(`(() => {
+    const rows = window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export");
+    return rows.length === 2 && window.__heldWrites.length === 1 ? rows : null;
+  })()`));
+  assert.equal(writes[0].v.operationId, first.v.operationId);
+  assert.equal(writes[0].v.priority, values[0]);
+  assert.equal(writes[1].v.priority, values[1]);
+  assert.notEqual(writes[0].v.operationId, writes[1].v.operationId);
+  await page.eval("window.__releaseNextWrite()");
+  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.pending === 0")), true);
+  const logs = await until(() => page.eval(`(() => {
+    const rows = window.__writes.filter(write => write.name === "pmLog" && write.v.id === "export");
+    return rows.length === 2 ? rows : null;
+  })()`));
+  assert.deepEqual(logs.map(log => log.v.operationId), writes.map(write => write.v.operationId));
+  assert.equal(logs[1].v.prev.priority, values[0]);
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), values[1]);
+  assert.match(await syncText(), /saved/i);
+});
+
+uiTest("a queued write excludes fields from a failed predecessor", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await page.eval("window.__holdWrites = true");
+  await pickPriority("Export");
+  assert.ok(await until(() => page.eval("window.__heldWrites.length === 1")));
+
+  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
+  assert.ok(await until(() => page.eval("!!document.getElementById('dr-phase')")));
+  const phase = await page.eval(`(() => {
+    const select = document.getElementById('dr-phase');
+    const choice = [...select.options].find(option => option.value !== select.value && option.value);
+    select.value = choice.value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return choice.value;
+  })()`);
+  assert.equal(await page.eval("FeatureMapPanel.pm.pending"), 2);
+
+  await page.eval("window.__releaseNextWrite('quota_exceeded')");
+  const writes = await until(() => page.eval(`(() => {
+    const rows = window.__writes.filter(write => write.name === 'pmFeatures' && write.id === 'export');
+    return rows.length === 2 && window.__heldWrites.length === 1 ? rows : null;
+  })()`));
+  assert.ok(writes[0].v.priority, "the rejected operation contained the priority edit");
+  assert.equal(writes[1].v.priority, undefined, "the succeeding operation must exclude the rejected priority edit");
+  assert.equal(writes[1].v.phase, phase);
+  assert.notEqual(writes[0].v.operationId, writes[1].v.operationId);
+
+  await page.eval("window.__releaseNextWrite()");
+  assert.ok(await until(() => page.eval("FeatureMapPanel.pm.pending === 0")));
+  const logs = await until(() => page.eval(`(() => {
+    const entries = window.__writes.filter(write => write.name === 'pmLog' && write.v.id === 'export');
+    return entries.length === 1 ? entries : null;
+  })()`));
+  assert.equal(logs[0].v.operationId, writes[1].v.operationId);
+  assert.equal(logs[0].v.prev, null, "the audit reflects the last persisted document");
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.phase"), phase);
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), undefined);
+  assert.match(await syncText(), /Storage is full/, "the rejected first edit remains visible as an error");
+});
+
+uiTest("an audit-log failure does not invalidate a successful PM write", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true, "audit-unavailable"));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await pickPriority("Export");
+  const saved = await until(() => page.eval(`FeatureMapPanel.pm.pending === 0 && /Saved/.test(document.getElementById("sync").textContent)`));
+  assert.equal(saved, true);
+  assert.ok(await page.eval("window.__writes.some(write => write.name === 'pmFeatures' && write.id === 'export')"));
+  assert.ok(await page.eval("window.__failedWrites.some(write => write.name === 'pmLog' && write.code === 'unavailable')"));
+  assert.match(await syncText(), /saved/i);
+  assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), true);
+});
+
+uiTest("a successful write to another document does not hide an unsaved failure", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]') && !!document.querySelector('select[aria-label="Priority for Breadcrumbs"]')`));
+  const firstValue = await page.eval(`Array.from(document.querySelector('select[aria-label="Priority for Export"]').options).map(option => option.value).find(Boolean)`);
+  const secondValue = await page.eval(`Array.from(document.querySelector('select[aria-label="Priority for Breadcrumbs"]').options).map(option => option.value).find(Boolean)`);
+  await page.eval("window.__failNextWriteCode = 'quota_exceeded'");
+  await page.eval(`(() => {
+    const select = document.querySelector('select[aria-label="Priority for Export"]');
+    select.value = ${JSON.stringify(firstValue)};
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await page.eval(`(() => {
+    const select = document.querySelector('select[aria-label="Priority for Breadcrumbs"]');
+    select.value = ${JSON.stringify(secondValue)};
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.pending === 0 && /Storage is full/.test(document.getElementById('sync').textContent)")), true);
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export"), undefined);
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.breadcrumbs.priority"), secondValue);
+  assert.equal(await page.eval("FeatureMapPanel.pm.pending"), 0);
+});
+
+uiTest("same-timestamp writes from different sessions have a stable operation-ID order", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await pickPriority("Export");
+  const local = await until(() => page.eval(`(() => {
+    const write = window.__writes.find(entry => entry.name === "pmFeatures" && entry.id === "export");
+    return write && FeatureMapPanel.pm.pending === 0 ? write : null;
+  })()`));
+  const older = { priority: "could", by: "u9", at: local.v.at,
+    operationId: "00000000000000000000000000000000-remote" };
+  await page.eval(PUSH("pmFeatures", { export: older }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), local.v.priority,
+    "a lexically older operation from another session cannot replace the local version");
+  const newer = { priority: "could", by: "u9", at: local.v.at, operationId: "zzzz-remote" };
+  await page.eval(PUSH("pmFeatures", { export: newer }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), "could",
+    "a lexically newer operation deterministically supersedes the local version at an equal timestamp");
+});
+
+uiTest("idea deletions roll back on failure and remain ordered against stale snapshots", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval("Object.keys(FeatureMapPanel.pm.loaded).length === 8"));
+  const note = { f: "export", kind: "idea", text: "Keep the export flow simple", by: "u1", at: new Date().toISOString() };
+  await page.eval(PUSH("pmIdeas", { note1: note }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.idea.note1.text"), note.text, "the note snapshot is loaded");
+  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
+  await page.eval(`document.querySelector('.dr-tabs [data-fkey="dt:work"]').click()`);
+  assert.equal(await until(() => page.eval(`document.querySelector('.dr-tabs [data-fkey="dt:work"]')?.getAttribute('aria-selected') === 'true'`)), true,
+    "the feature drawer switches to Workspace");
+  assert.equal(await until(() => page.eval(`!!document.querySelector('.ideas .idea .linkbtn.danger')`)), true,
+    "the loaded idea exposes its delete control in Workspace");
+  await page.eval("window.__failNextDeleteCode = 'quota_exceeded'");
+  await page.eval("document.querySelector('.ideas .idea .linkbtn.danger').click()");
+  await page.eval("document.querySelector('.ideas .idea .linkbtn.danger').click()");
+  assert.equal(await until(() => page.eval(`FeatureMapPanel.pm.pending === 0 &&
+    /Storage is full/.test(document.getElementById("sync").textContent)`)), true);
+  assert.equal(await page.eval("FeatureMapPanel.pm.idea.note1.text"), note.text,
+    "a rejected delete restores the last server-confirmed note");
+  assert.equal(await page.eval("window.__deletes.length"), 1);
+
+  await page.eval("document.querySelector('.ideas .idea .linkbtn.danger').click()");
+  await page.eval("document.querySelector('.ideas .idea .linkbtn.danger').click()");
+  assert.equal(await until(() => page.eval(`FeatureMapPanel.pm.pending === 0 &&
+    /Saved/.test(document.getElementById("sync").textContent)`)), true);
+  assert.equal(await page.eval("FeatureMapPanel.pm.idea.note1"), undefined);
+  assert.equal(await page.eval("window.__deletes.length"), 2);
+  const deletionLog = await until(() => page.eval(`window.__writes.find(entry =>
+    entry.name === "pmLog" && entry.v.id === "note1" && entry.v.patch.deleted)`));
+  assert.equal(deletionLog.v.prev.text, note.text);
+
+  await page.eval(PUSH("pmIdeas", { note1: Object.assign({}, note, {
+    at: new Date(Date.now() - 60000).toISOString(), operationId: "older-session-write"
+  }) }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.idea.note1"), undefined,
+    "a delayed older snapshot cannot resurrect a successfully deleted note");
+  await page.eval(PUSH("pmIdeas", { note1: Object.assign({}, note, {
+    text: "Restored by a newer session", by: "u9", at: new Date(Date.now() + 60000).toISOString(), operationId: "newer-session-write"
+  }) }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.idea.note1.text"), "Restored by a newer session",
+    "a genuinely newer remote version supersedes the local deletion watermark");
+});
+
+uiTest("a remote snapshot received during a pending write does not report a conflict", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await page.eval("window.__holdWrites = true");
+  await pickPriority("Export");
+  const local = await until(() => page.eval("window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')"));
+  const remote = { priority: "could", by: "u9", at: new Date(Date.parse(local.v.at) + 1000).toISOString(), operationId: "remote-operation" };
+  await page.eval(PUSH("pmFeatures", { export: remote }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), local.v.priority,
+    "the optimistic document remains visible while its write is pending");
+  assert.equal(await page.eval("[...document.querySelectorAll('.toast')].some(node => /changed/.test(node.textContent))"), false,
+    "a remote snapshot cannot report an overwrite while the local write is still pending");
+  await page.eval("(() => { window.__holdWrites = false; window.__releaseWrites(); })()");
+  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.pending === 0")), true);
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), local.v.priority);
+});
+
+uiTest("a remote change received during a failed write is reported after rollback", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true, "unavailable"));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await pickPriority("Export");
+  const local = await until(() => page.eval("window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')"));
+  const remote = { priority: "could", by: "u9", at: new Date(Date.parse(local.v.at) + 60000).toISOString(), operationId: "remote-operation" };
+  await page.eval(PUSH("pmFeatures", { export: remote }));
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), local.v.priority);
+  assert.equal(await page.eval("[...document.querySelectorAll('.toast')].some(node => /changed/.test(node.textContent))"), false);
+  assert.equal(await until(() => page.eval(`FeatureMapPanel.pm.pending === 0 && /Not saved/.test(document.getElementById("sync").textContent)`), 7000), true);
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), "could");
+  assert.match(await until(() => page.eval("[...document.querySelectorAll('.toast')].map(node => node.textContent).find(text => /changed/.test(text)) || ''")), /changed/);
+});
+
+uiTest("exhausted retries roll back the unsaved value and leave no misleading log entry", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true, "unavailable"));
+  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await pickPriority("Export");
+  const failed = await until(() => page.eval(`FeatureMapPanel.pm.pending === 0 &&
+    /Not saved/.test(document.getElementById("sync").textContent)`), 7000);
+  assert.equal(failed, true);
+  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export"), undefined);
+  assert.equal(await page.eval("window.__writes.filter(w => w.name === 'pmLog').length"), 0);
 });
 
 uiTest("repeated unavailability stops retrying and resolves pending state", async () => {
@@ -336,7 +681,7 @@ uiTest("when someone else changes what you just changed, the page says so", asyn
   await pickPriority("Export");
   await until(() => page.eval("window.__writes.some(x => x.name === 'pmFeatures')"));
   await page.eval(PUSH("pmFeatures", { export: { priority: "could", by: "u9", at: new Date(Date.now() + 60000).toISOString() } }));
-  assert.match(await until(() => page.eval("[...document.querySelectorAll('.toast, [role=status]')].map(e => e.textContent).find(t => /after you/.test(t)) || ''")), /“Export” after you/);
+  assert.match(await until(() => page.eval("[...document.querySelectorAll('.toast, [role=status]')].map(e => e.textContent).find(t => /while your edit was recent/.test(t)) || ''")), /“Export” while your edit was recent/);
 });
 
 uiTest("a feature reads as Claude's draft until someone confirms it", async () => {
