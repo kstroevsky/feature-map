@@ -12,3 +12,4 @@ export * from "./graph/workspace/area-edges";
 export * from "./news/news-since";
 export * from "./flows/flow-resolution";
 export * from "./flows/flow-phase";
+export * from "./persistence/version-order";

@@ -4980,31 +4980,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     PMW++;
     return PM_SESSION + "-" + PMW.toString(36);
   }
-  function operationSequence(operationId) {
-    var prefix = PM_SESSION + "-";
-    if (typeof operationId !== "string" || operationId.indexOf(prefix) !== 0) return 0;
-    var suffix = operationId.slice(prefix.length);
-    if (!/^[0-9a-z]+$/i.test(suffix)) return 0;
-    var sequence = parseInt(suffix, 36);
-    return Number.isSafeInteger(sequence) ? sequence : 0;
-  }
   // Session counters order this page's writes. Client timestamps order different sessions,
   // with operation IDs providing a stable tie-breaker when their clocks report the same time.
   function compareVersions(a, b) {
-    if (!a) return b ? -1 : 0;
-    if (!b) return 1;
-    var aSequence = operationSequence(a.operationId), bSequence = operationSequence(b.operationId);
-    if (aSequence && bSequence && aSequence !== bSequence) return aSequence > bSequence ? 1 : -1;
-    var aTime = Date.parse(a.at), bTime = Date.parse(b.at);
-    var aHasTime = Number.isFinite(aTime), bHasTime = Number.isFinite(bTime);
-    if (aHasTime && bHasTime && aTime !== bTime) return aTime > bTime ? 1 : -1;
-    if (aHasTime !== bHasTime) return aHasTime ? 1 : -1;
-    var aOperationId = typeof a.operationId === "string" ? a.operationId : "";
-    var bOperationId = typeof b.operationId === "string" ? b.operationId : "";
-    if (aOperationId !== bOperationId) return aOperationId > bOperationId ? 1 : -1;
-    var aBy = a.by == null ? "" : String(a.by), bBy = b.by == null ? "" : String(b.by);
-    if (aBy !== bBy) return aBy > bBy ? 1 : -1;
-    return 0;
+    return window.FMCore.compareDocumentVersions(a, b, PM_SESSION);
   }
   // The operation ID makes a retry and its audit record idempotent, even within one millisecond.
   function logChange(kind, id, patch, prev, at, operationId) {
