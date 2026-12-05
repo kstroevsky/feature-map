@@ -11,6 +11,10 @@ export const pending: Record<Tier, number> = {
   fixer: 0,
   analyst: 0,
 };
+export function handedTo(who: Tier | "main"): string {
+  return who === "main" ? "Claude" : `the ${who} agent`;
+}
+
 const TIER_TEXT: Record<Tier, string> = {
   publisher: "publish",
   fixer: "repair bindings and publish",
