@@ -28,6 +28,8 @@ A separate C5 browser-state case loads the same saved `fmap-ui-acme-v2` and `-ws
 
 A C2/C11 CLI round-trip suite runs each version's `fold()` against independent copies of the same JSON feature list, proposal, variant bindings and PM documents. It compares dry-run changes, committed file bytes, the PM snapshot and replay idempotence. A separate case exercises the legacy column-based JavaScript feature format, including a phase change and byte-identical reversal. This verifies local document serialization compatibility for the tested fields. Actual hosted database reads and writes remain unverified.
 
+A separate C11 differential migration case starts both versions from the same layout-2 project with column-based features, JavaScript project settings, bindings and PM plan data. It compares dry-run moves, converted file bytes, layout-3 configuration (excluding each tool's installation-dependent `$schema` path), loaded features and plan, migration idempotence, and `doctor()` diagnostics for unknown features and stray files. This provides local migration and validation parity for the fixture. The remaining schema combinations and interrupted-migration recovery still need verification.
+
 ## Remaining Phase 0 gates
 
 The default golden fixture has no user-flow definitions and only one screen-relationship group. The additional flow case supplies three steps, but broader feature/data combinations and the C1–C12 contract matrix remain necessary. This compares derived behavior through the historical and current builders. Other CLI commands, build metadata, every runtime output and hosted semantics remain outside the scope of these snapshots.

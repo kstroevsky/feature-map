@@ -105,3 +105,75 @@ test("0.11.0 and current fold preserve the legacy column-based feature format", 
     assert.deepEqual(current, original, "modernized fold changed legacy feature-list formatting");
   });
 });
+
+test("0.11.0 and current migrate legacy projects into the same layout", async () => {
+  await withOriginalTool(({ temp, tool }) => {
+    function migrateProject(bind, dir) {
+      fs.mkdirSync(dir);
+      const file = (name) => path.join(dir, name);
+      const columns = {
+        area: 0, name: 1, desc: 2, phase: 3, inferred: 4, proto: 5, pnote: 6, src: 7,
+      };
+      const source = 'window.FEATURES = [["Share","Export","Download","mvp",0,"drawn","",""], ["Core","Settings","Configure","later",0,"none","",""]];\n';
+      fs.writeFileSync(file("features.js"), source);
+      fs.writeFileSync(file("project.js"), 'window.PROJECT = { name: "Acme", phases: [{ k: "mvp", t: "MVP" }, { k: "later", t: "Later" }] };\n');
+      fs.writeFileSync(file("bindings.json"), JSON.stringify({ rules: [], variants: {} }));
+      fs.writeFileSync(file("pm-data.js"), 'window.PM_DATA = { suggestions: [{ id: "s1", kind: "add", title: "Sharing", area: "Share" }], flows: [] };\n');
+      const raw = {
+        layout: 2,
+        features: { file: "features.js", global: "FEATURES", columns },
+        project: "project.js",
+        rules: "bindings.json",
+        pmData: "pm-data.js",
+        canvases: [],
+      };
+      fs.writeFileSync(file("config.json"), JSON.stringify(raw));
+      const cfg = { ...raw, __dir: dir, __file: file("config.json") };
+      const dry = bind.migrate(cfg, { root: dir });
+      assert.equal(fs.readFileSync(file("features.js"), "utf8"), source, "dry migration preserves the feature source");
+      assert.ok(dry.moves.some((m) => m.to.endsWith("bindings/bindings.json")), "dry migration describes binding moves");
+      assert.deepEqual(dry.converts.map((c) => c.kind), ["features", "project"]);
+      const written = bind.migrate(cfg, { write: true, root: dir });
+      assert.equal(written.written, true);
+      const afterConfig = JSON.parse(fs.readFileSync(file("config.json"), "utf8"));
+      const next = { ...afterConfig, __dir: dir, __file: file("config.json") };
+      assert.equal(next.layout, 3);
+      assert.equal(bind.migrate(next, { write: true, root: dir }).already, true, "migration is idempotent");
+      assert.equal(fs.existsSync(file("features.js")), false, "the converted source is removed after verification");
+      assert.equal(fs.existsSync(file("pm-data.js")), false, "the old PM data is replaced by plan files");
+      delete afterConfig.$schema;
+      const expectedFiles = [
+        "product/features.json", "product/project.json", "bindings/bindings.json",
+        "plan/suggestions.json", "plan/flows.json", "README.md",
+      ];
+      const files = Object.fromEntries(expectedFiles.map((name) => [name, fs.readFileSync(file(name), "utf8")]));
+      const plan = bind.loadPlan(next);
+      const problems = bind.doctor(next);
+      fs.writeFileSync(file("plan/flows.json"), JSON.stringify([{ id: "bad-flow", steps: [{ features: ["missing-feature"], play: ["ghost:1"] }] }]));
+      fs.writeFileSync(file("notes.txt"), "Stray legacy notes");
+      return {
+        dry: {
+          moves: dry.moves.map((m) => [path.relative(dir, m.from), path.relative(dir, m.to)]),
+          converts: dry.converts.map((c) => [path.relative(dir, c.from), path.relative(dir, c.to)]),
+          planFiles: dry.planFiles.map((name) => path.relative(dir, name)),
+        },
+        config: afterConfig,
+        files,
+        features: bind.loadFeatures(next).map((feature) => feature.id),
+        plan,
+        problems,
+        diagnostics: bind.doctor(next),
+      };
+    }
+
+    const original = migrateProject(tool, path.join(temp, "migration-original"));
+    const current = migrateProject(modern, path.join(temp, "migration-current"));
+    assert.deepEqual(original.features, ["export", "settings"]);
+    assert.equal(JSON.parse(original.files["plan/suggestions.json"])[0].id, "s1");
+    assert.deepEqual(original.problems, [], "historical migration keeps the project valid");
+    assert.ok(original.diagnostics.some((issue) => /unknown feature: missing-feature/.test(issue)));
+    assert.ok(original.diagnostics.some((issue) => /unknown feature: ghost:1/.test(issue)));
+    assert.ok(original.diagnostics.some((issue) => /outside the layout: notes.txt/.test(issue)));
+    assert.deepEqual(current, original, "modernized migration changed the project layout or data");
+  });
+});
