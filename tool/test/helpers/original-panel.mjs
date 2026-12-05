@@ -45,7 +45,7 @@ const observer = `
   }
 `;
 
-export async function prepareOriginalPanel(cfg, dist) {
+export async function withOriginalTool(run) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-v011-"));
   try {
     const archive = spawnSync("git", ["archive", revision, "tool"], {
@@ -65,6 +65,15 @@ export async function prepareOriginalPanel(cfg, dist) {
       referenceSha256,
       "the original 0.11.0 panel no longer matches the recorded reference",
     );
+    const tool = await import(pathToFileURL(path.join(temp, "tool/bind.mjs")).href);
+    return await run({ temp, panel, original, tool });
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+export async function prepareOriginalPanel(cfg, dist) {
+  return withOriginalTool(({ temp, panel, original, tool }) => {
     const marker = "window.FeatureMapPanel = {";
     assert.equal(
       original.split(marker).length,
@@ -77,14 +86,11 @@ export async function prepareOriginalPanel(cfg, dist) {
     );
 
     // Both the builder and inlined viewer come from the historical checkout.
-    const oldTool = await import(pathToFileURL(path.join(temp, "tool/bind.mjs")).href);
     const originalCfg = { ...cfg, page: path.relative(cfg.__dir, panel) };
     const originalDist = path.join(temp, "dist");
-    oldTool.build(originalCfg, { out: originalDist, dry: true });
+    tool.build(originalCfg, { out: originalDist, dry: true });
     fs.cpSync(originalDist, path.join(dist, "original-v011"), {
       recursive: true,
     });
-  } finally {
-    fs.rmSync(temp, { recursive: true, force: true });
-  }
+  });
 }
