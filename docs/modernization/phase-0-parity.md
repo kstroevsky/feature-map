@@ -32,6 +32,8 @@ A separate C11 differential migration case starts both versions from the same la
 
 A current-version migration safety suite also covers three failure paths discovered during this review. A destination already containing user data now stops migration before any moves, an existing README is restored byte-for-byte when post-move validation fails, and a malformed project-root `.feature-map.json` is rejected before deleting legacy inputs. These are intentional error-path corrections beyond historical 0.11.0 behavior. Recovery after process termination, permissions failures during final cleanup, and other interrupted migrations still require separate verification.
 
+A separate C3 test runs the historical and modern `vendor()` implementations into isolated consumer projects. Each copied CLI executes `version`, `help`, `init`, `build`, and `doctor` in a new Node process from its consumer root. Both produce the expected initial phases, empty feature list and standalone HTML, while the modern manifest's every shipped hash is checked against its file. This verifies the tested project-copy paths without workspace dependencies. Claude plugin installation and live-host execution remain separate gates.
+
 ## Remaining Phase 0 gates
 
 The default golden fixture has no user-flow definitions and only one screen-relationship group. The additional flow case supplies three steps, but broader feature/data combinations and the C1–C12 contract matrix remain necessary. This compares derived behavior through the historical and current builders. Other CLI commands, build metadata, every runtime output and hosted semantics remain outside the scope of these snapshots.

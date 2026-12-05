@@ -20,6 +20,8 @@ The legacy panel reads `pmFeatures`, `pmSuggestions`, `pmDecisions`, `pmFlows`, 
 
 `setup.mjs` ships `TOOL_FILES` and `TOOL_DIRS` (`lib`, `panel`, `runtime`, `schemas`) into a consumer project's `tools/feature-bind`. No frontend package manager is required in that project. `bind.mjs VERSION` and `.claude-plugin/plugin.json` agree. Upgrades now keep a hash manifest, refuse locally changed managed files (or files added inside managed directories), and accept explicit `--force` to replace them. Legacy installs without a manifest can be adopted if byte-identical; other legacy copies require explicit force. Unmanaged top-level files survive. Tests exercise refused and forced upgrades.
 
+The C3 historical vendor regression additionally executes both independently installed 0.11.0 and modernized CLIs from disposable consumer roots, covering initialization, builds, validation and the copied manifest. These local runs do not establish Claude plugin installation behavior.
+
 ## C4 — Existing routes
 
 Keep `#workspace`, `#graph`, `#overview`, `#table`, `#features`, `#roadmap`, `#flows`, `#decisions`, `#boards`, `#reference`, aliases `#product` and `#about`, and deep links `#f-<id>`, `#flow-<id>`, and `#design-<id>`. The panel's `route`, `MODEH`, and viewer own the behavior. Existing UI tests exercise navigation and deep links.
