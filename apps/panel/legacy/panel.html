@@ -4675,13 +4675,14 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function names(ids, n) { var a = ids.slice(0, n).map(function (id) { return BYID[id].name; }); return a.join(", ") + (ids.length > n ? " and " + (ids.length - n) + " more" : ""); }
   function flowMarkdown(fl) {
     var ph = flowPhase(fl), note = (PM.flow[fl.id] || {}).note;
-    var out = ["## " + fl.title, "", fl.persona + " · " + (ph.phase === "-" ? "not phased" : "possible from " + PH[ph.phase].t) + " · " + FLOW_ST.filter(function (x) { return x.k === flowState(fl.id); })[0].t, "", fl.goal, ""];
-    fl.steps.forEach(function (s) {
-      out.push(s.n + ". **" + s.title + "** (" + s.screen + " · " + s.screenName + "). " + s.does + " Features: " + s.features.map(function (id) { return BYID[id].name; }).join(", ") + ". Design: " + STATE_TEXT[s.state].toLowerCase() + (s.gap ? " (" + s.gap + ")" : "") + ".");
+    return window.FMCore.formatFlowMarkdown(fl, {
+      phaseLabel: ph.phase === "-" ? "not phased" : "possible from " + PH[ph.phase].t,
+      reviewLabel: FLOW_ST.filter(function (x) { return x.k === flowState(fl.id); })[0].t,
+      note: note,
+      featureName: function (id) { return BYID[id].name; },
+      stateNames: STATE_TEXT,
+      pageUrl: SELF_URL
     });
-    if (note) out.push("", "Note: " + note.replace(/\s+/g, " "));
-    out.push("", SELF_URL + "#" + fl.id);
-    return out.join("\n");
   }
   function renderFlows() {
     var f = focusKey();

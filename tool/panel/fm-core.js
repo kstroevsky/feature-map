@@ -37,6 +37,7 @@ var FeatureMapCoreExports = (() => {
     effectivePhase: () => effectivePhase,
     flowEdges: () => flowEdges,
     flowsOf: () => flowsOf,
+    formatFlowMarkdown: () => formatFlowMarkdown,
     hasMoved: () => hasMoved,
     isExcluded: () => isExcluded,
     linkEdges: () => linkEdges,
@@ -980,6 +981,27 @@ ${left}`;
       }
     });
     return { phase: max >= 0 ? phases[max].k : "-", by, unphased };
+  }
+
+  // packages/core/src/flows/flow-markdown.ts
+  function formatFlowMarkdown(flow, options) {
+    const output = [
+      "## " + flow.title,
+      "",
+      flow.persona + " · " + options.phaseLabel + " · " + options.reviewLabel,
+      "",
+      flow.goal,
+      ""
+    ];
+    for (const step of flow.steps) {
+      output.push(
+        step.n + ". **" + step.title + "** (" + step.screen + " · " + step.screenName + "). " + step.does + " Features: " + step.features.map(options.featureName).join(", ") + ". Design: " + options.stateNames[step.state].toLowerCase() + (step.gap ? " (" + step.gap + ")" : "") + "."
+      );
+    }
+    if (options.note)
+      output.push("", "Note: " + options.note.replace(/\s+/g, " "));
+    output.push("", options.pageUrl + "#" + flow.id);
+    return output.join("\n");
   }
 
   // packages/core/src/persistence/version-order.ts

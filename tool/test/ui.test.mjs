@@ -1405,6 +1405,11 @@ wsTest("named flows isolate shared links and number steps without changing the o
       document.querySelector("#flowDetail .fl-actions .btn:not(.primary)").click();
     })()`);
     assert.match(await page.eval("window.__flowMarkdown || ''"), /possible from Later/);
+    const markdown = await page.eval("window.__flowMarkdown || ''");
+    assert.match(markdown, /^## phase-check\n\nReader · possible from Later · Proposed/);
+    assert.match(markdown, /1\. \*\*export\*\* \(B1 · /);
+    assert.match(markdown, /Features: Export\. Design:/);
+    assert.match(markdown, /#phase-check$/);
   } finally { fs.writeFileSync(file, before); B.build(cfg); }
 });
 

@@ -14,4 +14,5 @@ export * from "./commands/workspace-history";
 export * from "./news/news-since";
 export * from "./flows/flow-resolution";
 export * from "./flows/flow-phase";
+export * from "./flows/flow-markdown";
 export * from "./persistence/version-order";
