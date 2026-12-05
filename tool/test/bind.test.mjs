@@ -242,6 +242,7 @@ test("versions compare, and upgrade replaces only the tool's own files", () => {
   assert.deepEqual([r.from, r.to, r.copied], ["0.1.0", B.VERSION, true]);
   assert.equal(B.versionAt(tool), B.VERSION);
   assert.ok(fs.existsSync(path.join(tool, "panel", "panel.html")));
+  assert.ok(fs.existsSync(path.join(tool, "panel", "fm-host.js")), "the page host adapter travels with the tool");
   for (const m of fs.readdirSync(path.join(path.dirname(new URL(import.meta.url).pathname), "..", "lib"))) assert.ok(fs.existsSync(path.join(tool, "lib", m)), "lib/" + m);
   assert.ok(!fs.existsSync(path.join(tool, "panel", "stale.html")), "files the new version dropped are gone");
   assert.equal(fs.readFileSync(path.join(root, "feature-map", "features.json"), "utf8"), "[1]\n", "project data untouched");

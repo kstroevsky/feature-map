@@ -1,0 +1,164 @@
+import { describe, expect, it, vi } from "vitest";
+import { createDevelopmentHost, detectClaudeHost } from "./claude";
+import type { CollectionSnapshot, DatabasePort } from "./ports";
+
+describe("page host boundary", () => {
+  it("detects only a supported native entry point", async () => {
+    expect(detectClaudeHost({})).toBeNull();
+    expect(detectClaudeHost({ claude: {} })).toBeNull();
+    expect(await createDevelopmentHost({}).database()).toBeNull();
+    expect(await createDevelopmentHost({}).inference()).toBeNull();
+    expect(await createDevelopmentHost({}).comments()).toBeNull();
+  });
+
+  it("retains the native Claude receiver when requesting services", async () => {
+    const claude = {
+      async use(name: string) {
+        expect(this).toBe(claude);
+        return name === "db" ? { collection: () => ({}) } : null;
+      },
+    };
+    const host = detectClaudeHost({ claude })!;
+    expect(await host.database()).not.toBeNull();
+    expect(await host.identity()).toBeNull();
+  });
+
+  it("passes through collection writes, subscriptions, snapshots, and native errors", async () => {
+    const snapshot: CollectionSnapshot = {
+      docs: [{ id: "f1", exists: true, data: () => ({ priority: "must" }) }],
+      metadata: { fromCache: true },
+    };
+    const failure = { code: "unavailable" };
+    const set = vi.fn(async () => {});
+    const del = vi.fn(async () => {});
+    const get = vi.fn(async () => snapshot.docs[0]!);
+    const unsubscribe = vi.fn();
+    const collection = {
+      onSnapshot(
+        next: (snapshot: CollectionSnapshot) => void,
+        error?: (e: unknown) => void,
+      ) {
+        next(snapshot);
+        error?.(failure);
+        return unsubscribe;
+      },
+      doc(id: string) {
+        expect(id).toBe("f1");
+        return { get, set, delete: del };
+      },
+    };
+    const native: DatabasePort = {
+      collection(name) {
+        expect(this).toBe(native);
+        expect(name).toBe("pmFeatures");
+        return collection;
+      },
+    };
+    const host = createDevelopmentHost({ db: native });
+    const port = await host.database();
+    const next = vi.fn();
+    const error = vi.fn();
+    expect(port?.collection("pmFeatures").onSnapshot(next, error)).toBe(
+      unsubscribe,
+    );
+    expect(next).toHaveBeenCalledWith(snapshot);
+    expect(error).toHaveBeenCalledWith(failure);
+    const document = port?.collection("pmFeatures").doc("f1");
+    expect(await document?.get?.()).toEqual(snapshot.docs[0]);
+    const body = { priority: "should", operationId: "same-on-retry" };
+    await document?.set(body);
+    await document?.delete();
+    expect(set).toHaveBeenCalledExactlyOnceWith(body);
+    expect(del).toHaveBeenCalledOnce();
+  });
+
+  it("uses native service method receivers, including identity and comments", async () => {
+    const calls: string[] = [];
+    const user = {
+      id() {
+        expect(this).toBe(user);
+        return Promise.resolve("owner");
+      },
+      can(scope: string) {
+        expect(this).toBe(user);
+        return Promise.resolve(scope === "data.write");
+      },
+      profiles(ids: readonly string[]) {
+        expect(this).toBe(user);
+        return Promise.resolve({ [ids[0]!]: { name: "Owner" } });
+      },
+    };
+    const comments = {
+      anchorFor(element: Element) {
+        expect(this).toBe(comments);
+        return Promise.resolve(element);
+      },
+      sendToClaude(request: { anchor: unknown; text: string }) {
+        expect(this).toBe(comments);
+        return Promise.resolve(request);
+      },
+      canSendToClaude() {
+        expect(this).toBe(comments);
+        return Promise.resolve("available");
+      },
+    };
+    const sample = vi.fn(
+      async (
+        _messages: unknown,
+        options: { onText: (x: { text: string }) => void },
+      ) => {
+        options.onText({ text: "streamed" });
+        return { text: "completed" };
+      },
+    );
+    const native = {
+      async use(name: string) {
+        expect(this).toBe(native);
+        calls.push(name);
+        if (name === "user") return user;
+        if (name === "comments") return comments;
+        if (name === "sample") return sample;
+        return null;
+      },
+    };
+    const host = detectClaudeHost({ claude: native })!;
+    const identity = await host.identity();
+    expect(await identity?.id()).toBe("owner");
+    expect(await identity?.can("data.write")).toBe(true);
+    expect(await identity?.profiles?.(["owner"])).toEqual({
+      owner: { name: "Owner" },
+    });
+    const chat = await host.comments();
+    const element = {} as Element;
+    expect(await chat?.anchorFor(element)).toBe(element);
+    expect(await chat?.canSendToClaude()).toBe("available");
+    expect(
+      await chat?.sendToClaude({ anchor: element, text: "Do it" }),
+    ).toEqual({ anchor: element, text: "Do it" });
+    const onText = vi.fn();
+    expect(
+      await (
+        await host.inference()
+      )?.([{ role: "user", content: "Hi" }], { onText }),
+    ).toEqual({ text: "completed" });
+    expect(onText).toHaveBeenCalledWith({ text: "streamed" });
+    expect(calls).toEqual(["user", "comments", "sample"]);
+  });
+
+  it("retains provider errors and disables incomplete optional services", async () => {
+    const failure = { code: "revoked" };
+    const host = detectClaudeHost({
+      claude: {
+        async use(name) {
+          if (name === "db") throw failure;
+          if (name === "comments") return { anchorFor: () => {} };
+          return {};
+        },
+      },
+    })!;
+    await expect(host.database()).rejects.toBe(failure);
+    expect(await host.identity()).toBeNull();
+    expect(await host.inference()).toBeNull();
+    expect(await host.comments()).toBeNull();
+  });
+});

@@ -33,6 +33,12 @@ Keep the current page API, published file layout, G6 5.1.1, and agent workflows 
 
 ## Local evidence and limits
 
+### 2026-12-05 page host boundary
+
+The legacy panel now acquires the database, user, inference, and comment services through `apps/panel/src/platform/hosts/claude.ts`. Its classic-script bundle is generated as `tool/panel/fm-host.js` and inlined in built Artifacts. The same port is injected by development and browser tests through `FeatureMapPanel.connectWith()`, without assigning a synthetic `window.claude` global. The page no longer accesses `window.claude` directly.
+
+The database port forwards collection subscriptions and document operations while retaining native snapshot metadata and errors. The local adapter tests cover snapshots, method binding, writes, reads, native errors, optional services, inference streaming, and comments. The page still owns optimistic writes and conflict resolution. All hosted runtime semantics in the compatibility matrix remain unverified and must be checked with scratch Artifacts before normalizing persistence behavior or changing permission fallbacks.
+
 The committed 0.11.0-derived browser tests exercise fake collection snapshots, write/error states, and UI functionality. They are **simulations**, not claims about the Claude host. Compatibility must be checked with a scratch Artifact created from a copy of Psyght's public build data. Do not edit the live Psyght Artifact or source designs.
 
 ## Exit conditions

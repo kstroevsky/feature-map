@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { generateCore } from "./build-core.mjs";
+import { generateHost } from "./build-host.mjs";
 import { generateTemplate } from "./build-template.mjs";
 
 const source = path.resolve("apps/panel/legacy/panel.html");
@@ -78,6 +79,32 @@ describe("generated Artifact template", () => {
       expect(context.window.FMCore.answer()).toBe(42);
       expect(script).not.toMatch(/\bimport\s*\(/);
       expect(() => generateCore({ check: true, input, output })).not.toThrow();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("embeds a classic, isolated Claude host adapter", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-host-"));
+    try {
+      const output = path.join(root, "fm-host.js");
+      generateHost({ output });
+      const context = { window: {} };
+      vm.runInNewContext(fs.readFileSync(output, "utf8"), context);
+      expect(context.window.FMHost.detect()).toBeNull();
+      const injected = context.window.FMHost.fromServices({
+        db: { collection: () => ({}) },
+      });
+      expect((await injected.database()).collection).toBeTypeOf("function");
+      expect(context.window.claude).toBeUndefined();
+      expect(fs.readFileSync(source, "utf8")).toContain(
+        "<!-- @inline ./fm-host.js -->",
+      );
+      generateHost({ check: true, output });
+      fs.appendFileSync(output, "// modified\n");
+      expect(() => generateHost({ check: true, output })).toThrow(
+        /generated host differs/,
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

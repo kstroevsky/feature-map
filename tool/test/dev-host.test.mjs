@@ -25,6 +25,8 @@ function pageState(page) {
       hostMode: window.__featureMapDevHost?.mode ?? null,
       userId: panel?.pm?.uid ?? null,
       connected: Boolean(panel?.pm?.db),
+      hostAvailable: typeof window.FMHost?.detect === "function",
+      injectedWithoutGlobal: window.claude === undefined,
       canWrite: panel?.pm?.canWrite,
       loaded: Object.keys(panel?.pm?.loaded || {}).length,
       sync: document.getElementById("sync")?.dataset.s,
@@ -75,6 +77,8 @@ test(
           });
           assert.ok(state, `${mode} panel never reached ${expectedSync}`);
           assert.equal(state.hostMode, fixture.hostMode, mode);
+          assert.equal(state.hostAvailable, true, mode);
+          assert.equal(state.injectedWithoutGlobal, true, mode);
           assert.equal(state.connected, Boolean(fixture.hostMode), mode);
 
           if (mode === "sample") {

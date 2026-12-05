@@ -1206,6 +1206,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 <!-- @project -->
 <!-- @i18n -->
 <!-- @inline ./fm-core.js -->
+<!-- @inline ./fm-host.js -->
 <script>
 (function () {
   "use strict";
@@ -5140,14 +5141,15 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
 
   // ---------- connect to the artifact database ----------
+  var injectedHost = null;
   async function connect() {
-    var C = window.claude;
-    if (!C || typeof C.use !== "function") { setSync("local"); scheduleRender(); return; }
+    var host = injectedHost || window.FMHost.detect();
+    if (!host) { setSync("local"); scheduleRender(); return; }
     setSync("connecting");
     var db = null, user = null;
-    try { db = await C.use("db"); } catch (e) { db = null; }
+    try { db = await host.database(); } catch (e) { db = null; }
     if (!db) { setSync("local"); scheduleRender(); return; }
-    try { user = await C.use("user"); } catch (e) { user = null; }
+    try { user = await host.identity(); } catch (e) { user = null; }
     PM.db = db; PM.user = user;
     var can = null;
     if (user) {
@@ -5156,8 +5158,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     }
     PM.canWrite = can !== false;
     loadSeen();
-    C.use("sample").then(function (x) { PM.sample = x || null; scheduleRender(); }, function () {});
-    C.use("comments").then(function (x) { PM.comments = x || null; scheduleRender(); }, function () {});
+    host.inference().then(function (x) { PM.sample = x || null; scheduleRender(); }, function () {});
+    host.comments().then(function (x) { PM.comments = x || null; scheduleRender(); }, function () {});
     var timer = setTimeout(function () { if (Object.keys(PM.loaded).length < KINDS.length) setSync("stale"); }, 10000);
     KINDS.forEach(function (k) {
       db.collection(COL[k]).onSnapshot(function (snap) {
@@ -5430,6 +5432,6 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
 
   // A test hook for local checks: lets a script stand in for the artifact database.
-  window.FeatureMapPanel = { state: st, pm: PM, ws: WS, wsView: WSV, wsGraph: function () { return WS.graph; }, wsFly: function (a) { return wsFlyArea(a); }, exportBaseline: exportBaseline, connectWith: function (db, user) { window.claude = { use: function (n) { return Promise.resolve(n === "db" ? db : n === "user" ? user : null); } }; return connect(); } };
+  window.FeatureMapPanel = { state: st, pm: PM, ws: WS, wsView: WSV, wsGraph: function () { return WS.graph; }, wsFly: function (a) { return wsFlyArea(a); }, exportBaseline: exportBaseline, connectWith: function (db, user) { injectedHost = window.FMHost.fromServices({ db: db, user: user }); return connect(); } };
 })();
 </script>
