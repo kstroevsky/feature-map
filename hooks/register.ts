@@ -4,8 +4,8 @@ import type { Tier, Settle } from './live'
 import { artifacts, context, hhmm, node, featuresFile, MARKER } from './runtime/project'
 import type { Canvas, Marker, Live, Ctx } from './runtime/project'
 import { holdLock, dropLock, commitSync, historyText } from './runtime/git'
-import { newer, toolVersions, selfCheck, reorganize } from './runtime/maintenance'
-import { mine, pending, submit, ask, handOff, handedTo, spawnAgent } from './runtime/agents'
+import { newer, toolVersions, selfCheck, reorganize, upgradeTool } from './runtime/maintenance'
+import { mine, pending, submit, handOff, handedTo, spawnAgent } from './runtime/agents'
 import { applyAcceptedFixes, foldInto, foldHead, foldDecisions } from './runtime/decisions'
 import type { Folded } from './runtime/decisions'
 import { readBuilt, knownPublished, confirmPublish, ensurePublished } from './runtime/publishing'
@@ -172,25 +172,6 @@ async function sync($: any, reason: string): Promise<string> {
   } finally {
     running = false
   }
-}
-
-/** /designs upgrade: replaces the project's tools/feature-bind with the plugin's copy, then tests and rebuilds. */
-async function upgradeTool($: any): Promise<string> {
-  const c = await context($)
-  if (!c) return `No ${MARKER} here.`
-  const v = await toolVersions($, c)
-  if (!newer(v.plugin, v.project)) return `The project's tool is up to date (${v.project}).`
-  const u = await $.process.run(['node', `${$.plugin.root}/tool/bind.mjs`, 'upgrade', c.root], { cwd: c.root, timeoutMs: 60000 })
-  if (u.exitCode !== 0) return 'Upgrade failed: ' + (u.stderr || u.stdout).trim()
-  const t = await $.process.run(['env', `FEATURE_MAP_CONFIG=${c.cfgPath}`, 'node', '--test', `${$.plugin.root}/tool/test/bind.test.mjs`], { cwd: c.root, timeoutMs: 180000 })
-  const tests = (/# pass (\d+)[\s\S]*# fail (\d+)/.exec(t.stdout) || [])
-  const b = await node($, c, ['build', c.cfgPath], 180000)
-  $.ui.status(`designs: tool ${v.plugin}`)
-  const head = [`[feature-map] Upgraded the project's feature-map tool from ${v.project} to ${v.plugin}:`, u.stdout.trim(), `Tests: ${tests[1] || '?'} passed, ${tests[2] || '?'} failed.`]
-  // Failing (or unreadable) tests need the person; a clean upgrade only needs publishing.
-  if (tests[2] !== '0') { ask($, c, head, b.stdout, 'Show me the failures before publishing. '); return `Tool upgraded ${v.project} → ${v.plugin}; tests need a look.` }
-  const who = await handOff($, c, head, b.stdout, [])
-  return `Tool upgraded ${v.project} → ${v.plugin}; tests pass; ${handedTo(who)} publishes.`
 }
 
 /** /designs init <Name> id=<design url>[,kind=html] ... : a feature map for this project. */

@@ -40,6 +40,7 @@ type World = {
   importCfg: boolean                  // the config names a checklist and test runs
   importOut: string                   // what `import` prints
   issuesError: boolean                // gh issue listing fails, but other imports proceed
+  upgradeTestOut: string              // results from the project's post-upgrade tests
   runtimeChanged: boolean             // `status` says the design's runtime changed
   renderOk: boolean                   // `render-check` passes
 }
@@ -50,7 +51,7 @@ function world(on: any, init: Partial<World> = {}): World {
     [`${ROOT}/feature-map/feature-bind.config.json`]: JSON.stringify(init.importCfg ? { ...CFG, import: { checklist: '../list.md', runs: '../runs', issues: true } } : CFG),
     [`${ROOT}/tools/feature-bind/bind.mjs`]: 'export const VERSION = "9.9.9";'
   }
-  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', commit: false, gitStatus: '', gitLog: '', heal: 'no fix met the rule', importCfg: false, importOut: 'nothing changed', issuesError: false, runtimeChanged: false, renderOk: true, ...init }
+  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', commit: false, gitStatus: '', gitLog: '', heal: 'no fix met the rule', importCfg: false, importOut: 'nothing changed', issuesError: false, upgradeTestOut: '# pass 48\n# fail 0', runtimeChanged: false, renderOk: true, ...init }
   on('session.start', () => ({ cwd: ROOT }))
   on('session.root', () => ({ value: ROOT }))
   on('command.register', () => ({ value: {} }))
@@ -66,6 +67,8 @@ function world(on: any, init: Partial<World> = {}): World {
     if (argv[0] === 'sh') return ok('0123abc')
     if (argv[0] === 'git') return ok(argv[1] === 'status' ? w.gitStatus : argv[1] === 'log' ? w.gitLog : '')
     if (argv[0] === 'gh') return w.issuesError ? ok('gh unavailable', 1) : ok('[{"number":12,"title":"APP-01: cut off","state":"OPEN","url":"https://github.com/o/r/issues/12","labels":[]}]')
+    if (argv[0] === 'env' && argv.includes('--test')) return ok(w.upgradeTestOut)
+    if (cmd === 'upgrade') return ok('Project tool upgraded')
     if (cmd === 'heal' && argv.includes('--auto')) return ok(w.heal)
     if (cmd === 'import') return ok(w.importOut)
     if (cmd === 'doctor') return ok('the structure and every reference check out')
@@ -428,6 +431,30 @@ test('a failed GitHub issue listing still imports checklist data and explains th
   expect(w.files[`${ROOT}/feature-map/.pull/issues.json`]).toBeUndefined()
   expect(await designs($, 'status')).toContain('Issues not read: gh unavailable.')
   expect(w.spawns.length).toBe(1)
+})
+
+test('/designs upgrade runs tests and hands off publishing when they pass', async ($, on) => {
+  mock.clock(on)
+  const w = world(on)
+  w.files[`${ROOT}/tools/feature-bind/bind.mjs`] = 'export const VERSION = "0.10.0";'
+  await start($)
+  expect(await designs($, 'upgrade')).toContain('tests pass')
+  expect(w.procs.some(p => p[2] === 'upgrade')).toBe(true)
+  expect(w.procs.some(p => p[0] === 'env' && p.includes('--test'))).toBe(true)
+  expect(ran(w, 'build').length).toBe(1)
+  expect(w.spawns.at(-1)?.subagentType).toBe('feature-map:publisher')
+})
+
+test('/designs upgrade reports failing tests to the main Claude session', async ($, on) => {
+  const clock = mock.clock(on)
+  const w = world(on, { upgradeTestOut: '# pass 47\n# fail 1' })
+  w.files[`${ROOT}/tools/feature-bind/bind.mjs`] = 'export const VERSION = "0.10.0";'
+  await start($)
+  expect(await designs($, 'upgrade')).toContain('tests need a look')
+  await clock.advance(1)
+  expect(w.spawns).toEqual([])
+  expect(w.prompts.join('\n')).toContain('47 passed, 1 failed')
+  expect(w.prompts.join('\n')).toContain('Show me the failures before publishing.')
 })
 
 test('with commits to a fixed branch, the sync is committed there without touching the checked-out branch', async ($, on) => {

@@ -2,6 +2,7 @@ import { listingFrom, savedFrom } from "../live";
 import { artifacts, context, node, readCollection, MARKER } from "./project";
 import type { Ctx } from "./project";
 import { commitSync } from "./git";
+import { ask, handOff, handedTo } from "./agents";
 
 const versionIn = (src: string) =>
   (/export const VERSION = "([^"]+)"/.exec(src) || [])[1] || "0.0.0";
@@ -126,4 +127,44 @@ export async function reorganize($: any): Promise<string> {
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** /designs upgrade: replaces the project's tools/feature-bind with the plugin's copy, then tests and rebuilds. */
+export async function upgradeTool($: any): Promise<string> {
+  const c = await context($);
+  if (!c) return `No ${MARKER} here.`;
+  const v = await toolVersions($, c);
+  if (!newer(v.plugin, v.project))
+    return `The project's tool is up to date (${v.project}).`;
+  const u = await $.process.run(
+    ["node", `${$.plugin.root}/tool/bind.mjs`, "upgrade", c.root],
+    { cwd: c.root, timeoutMs: 60000 },
+  );
+  if (u.exitCode !== 0)
+    return "Upgrade failed: " + (u.stderr || u.stdout).trim();
+  const t = await $.process.run(
+    [
+      "env",
+      `FEATURE_MAP_CONFIG=${c.cfgPath}`,
+      "node",
+      "--test",
+      `${$.plugin.root}/tool/test/bind.test.mjs`,
+    ],
+    { cwd: c.root, timeoutMs: 180000 },
+  );
+  const tests = /# pass (\d+)[\s\S]*# fail (\d+)/.exec(t.stdout) || [];
+  const b = await node($, c, ["build", c.cfgPath], 180000);
+  $.ui.status(`designs: tool ${v.plugin}`);
+  const head = [
+    `[feature-map] Upgraded the project's feature-map tool from ${v.project} to ${v.plugin}:`,
+    u.stdout.trim(),
+    `Tests: ${tests[1] || "?"} passed, ${tests[2] || "?"} failed.`,
+  ];
+  // Failing (or unreadable) tests need the person; a clean upgrade only needs publishing.
+  if (tests[2] !== "0") {
+    ask($, c, head, b.stdout, "Show me the failures before publishing. ");
+    return `Tool upgraded ${v.project} → ${v.plugin}; tests need a look.`;
+  }
+  const who = await handOff($, c, head, b.stdout, []);
+  return `Tool upgraded ${v.project} → ${v.plugin}; tests pass; ${handedTo(who)} publishes.`;
 }
