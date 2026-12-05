@@ -39,6 +39,7 @@ type World = {
   heal: string                        // what `heal --auto` prints
   importCfg: boolean                  // the config names a checklist and test runs
   importOut: string                   // what `import` prints
+  issuesError: boolean                // gh issue listing fails, but other imports proceed
   runtimeChanged: boolean             // `status` says the design's runtime changed
   renderOk: boolean                   // `render-check` passes
 }
@@ -49,7 +50,7 @@ function world(on: any, init: Partial<World> = {}): World {
     [`${ROOT}/feature-map/feature-bind.config.json`]: JSON.stringify(init.importCfg ? { ...CFG, import: { checklist: '../list.md', runs: '../runs', issues: true } } : CFG),
     [`${ROOT}/tools/feature-bind/bind.mjs`]: 'export const VERSION = "9.9.9";'
   }
-  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', commit: false, gitStatus: '', gitLog: '', heal: 'no fix met the rule', importCfg: false, importOut: 'nothing changed', runtimeChanged: false, renderOk: true, ...init }
+  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', commit: false, gitStatus: '', gitLog: '', heal: 'no fix met the rule', importCfg: false, importOut: 'nothing changed', issuesError: false, runtimeChanged: false, renderOk: true, ...init }
   on('session.start', () => ({ cwd: ROOT }))
   on('session.root', () => ({ value: ROOT }))
   on('command.register', () => ({ value: {} }))
@@ -64,7 +65,7 @@ function world(on: any, init: Partial<World> = {}): World {
     const ok = (stdout: string, exitCode = 0) => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     if (argv[0] === 'sh') return ok('0123abc')
     if (argv[0] === 'git') return ok(argv[1] === 'status' ? w.gitStatus : argv[1] === 'log' ? w.gitLog : '')
-    if (argv[0] === 'gh') return ok('[{"number":12,"title":"APP-01: cut off","state":"OPEN","url":"https://github.com/o/r/issues/12","labels":[]}]')
+    if (argv[0] === 'gh') return w.issuesError ? ok('gh unavailable', 1) : ok('[{"number":12,"title":"APP-01: cut off","state":"OPEN","url":"https://github.com/o/r/issues/12","labels":[]}]')
     if (cmd === 'heal' && argv.includes('--auto')) return ok(w.heal)
     if (cmd === 'import') return ok(w.importOut)
     if (cmd === 'doctor') return ok('the structure and every reference check out')
@@ -415,6 +416,18 @@ test('a project that asks for issues gets them from gh and imported with the res
   const imp = ran(w, 'import')[0]!
   expect(imp).toContain('--issues')
   expect(w.files[`${ROOT}/feature-map/.pull/issues.json`]).toContain('APP-01')
+})
+
+test('a failed GitHub issue listing still imports checklist data and explains the omission', async ($, on) => {
+  const clock = mock.clock(on)
+  const w = world(on, { importCfg: true, issuesError: true, importOut: "  updated: app-02\nthe feature map's data changed: rebuild" })
+  await start($)
+  await clock.advance(20_000)
+  expect(ran(w, 'import').length).toBe(1)
+  expect(ran(w, 'import')[0]).not.toContain('--issues')
+  expect(w.files[`${ROOT}/feature-map/.pull/issues.json`]).toBeUndefined()
+  expect(await designs($, 'status')).toContain('Issues not read: gh unavailable.')
+  expect(w.spawns.length).toBe(1)
 })
 
 test('with commits to a fixed branch, the sync is committed there without touching the checked-out branch', async ($, on) => {
