@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-06",
+  "commit": "d49eb9d",
+  "candidateBuildId": "b63dc645792481cd",
+  "packaging": {"templateCheck": "passed", "rawBytes": 546412, "gzipBytes": 141556},
+  "sharedScratch": {
+    "requestedContract": "0.2.103",
+    "baseVersion": "1796558797-980d",
+    "outcome": "Claude web automatic review refused the update because other people may be able to open the artifact and Auto mode had not taken that into account.",
+    "actionAfterRefusal": "No resend.",
+    "servedBuildIdAfterRefusal": "77615d649bad26e8",
+    "retest": "Blocked before deploying the committed fixes. Both owner and Editor tabs still showed Phase 1."
+  },
+  "ownerOnlyMod": {
+    "entryPoint": "/designs",
+    "baseVersionRead": "1796550707-2c54",
+    "mcpConfig": "empty strict MCP config",
+    "result": "Detected the stale build and dispatched the repository publisher agent. The initial Artifact publish required reading the latest version. After a fresh read the resumed publisher reported a tool permission denial. No force or further publish was used.",
+    "publishAndVerify": "Blocked before the new build was published."
+  }
+}
