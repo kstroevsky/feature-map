@@ -9,7 +9,7 @@
       "README.md",
       "react-probe.json",
       "c1-build.json",
-      "../phase-0-baseline-20261206/hosted-comparison.json"
+      "../../phase-0-baseline-20261206/hosted-comparison.json"
     ]
   },
   {
@@ -79,7 +79,7 @@
       "README.md",
       "final-runtime.json",
       "two-account-roles.json",
-      "../phase-0-baseline-20261206/hosted-comparison.json"
+      "../../phase-0-baseline-20261206/hosted-comparison.json"
     ]
   },
   {
