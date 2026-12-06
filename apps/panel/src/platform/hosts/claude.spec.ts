@@ -34,6 +34,10 @@ describe("page host boundary", () => {
     const get = vi.fn(async () => snapshot.docs[0]!);
     const unsubscribe = vi.fn();
     const collection = {
+      async get() {
+        expect(this).toBe(collection);
+        return snapshot;
+      },
       onSnapshot(
         next: (snapshot: CollectionSnapshot) => void,
         error?: (e: unknown) => void,
@@ -63,6 +67,7 @@ describe("page host boundary", () => {
     );
     expect(next).toHaveBeenCalledWith(snapshot);
     expect(error).toHaveBeenCalledWith(failure);
+    expect(await port?.collection("pmFeatures").get?.()).toBe(snapshot);
     const document = port?.collection("pmFeatures").doc("f1");
     expect(await document?.get?.()).toEqual(snapshot.docs[0]);
     const body = { priority: "should", operationId: "same-on-retry" };

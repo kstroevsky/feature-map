@@ -111,6 +111,7 @@ const FAKE_DB = (uid, can, refuse = "", docs = {}, permissionError = false, role
   window.__releaseWrites = () => window.__heldWrites.splice(0).forEach(release => release());
   window.__releaseNextWrite = (code) => { const release = window.__heldWrites.shift(); if (release) release(code); };
   const db = { collection(name) { return {
+    async get() { return { docs: Object.entries(window.__docs[name] || {}).map(([id, d]) => ({ id, exists: true, data: () => d })), metadata: { fromCache: false, hasPendingWrites: false } }; },
     onSnapshot(cb) { (window.__cbs[name] = window.__cbs[name] || []).push(cb); setTimeout(() => cb({ docs: Object.entries(window.__docs[name] || {}).map(([id, d]) => ({ id, exists: true, data: () => d })), metadata: { fromCache: false, hasPendingWrites: false } }), 5); return () => {}; },
     doc(id) { return {
       set(v) { window.__writes.push({ name, id, v });
@@ -1101,9 +1102,9 @@ uiTest("without edit access nothing can be changed; a refused save turns the pag
 });
 
 uiTest("only owners and editors get write controls before their first edit", async () => {
-  for (const role of ["owner", "editor"]) {
+  for (const [role, grant] of [["owner", true], ["editor", true], ["editor", null]]) {
     await open();
-    await page.eval(FAKE_DB("u-" + role, true, "", {}, false, role));
+    await page.eval(FAKE_DB("u-" + role, grant, "", {}, false, role));
     assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), true, `${role} can write`);
     await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
     await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
@@ -1112,9 +1113,9 @@ uiTest("only owners and editors get write controls before their first edit", asy
       `${role} receives an enabled phase control`);
   }
 
-  for (const role of ["commenter", "viewer"]) {
+  for (const [role, grant] of [["commenter", true], ["viewer", true], ["commenter", null], ["viewer", null], ["editor", false]]) {
     await open();
-    await page.eval(FAKE_DB("u-" + role, true, "", {}, false, role));
+    await page.eval(FAKE_DB("u-" + role, grant, "", {}, false, role));
     assert.match(await until(() => page.eval("/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /View only/);
     assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), false, `${role} stays read-only`);
     await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
@@ -1129,6 +1130,15 @@ uiTest("only owners and editors get write controls before their first edit", asy
   assert.match(await until(() => page.eval("/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /View only/);
   assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), false,
     "missing role methods fail closed even when the generic write capability is true");
+});
+
+uiTest("an invited editor sees remote changes without a subscription event", async () => {
+  await open();
+  await page.eval(FAKE_DB("u-guest-editor", null));
+  assert.equal(await until(syncText), "Decisions saved");
+  await page.eval(`window.__docs.pmFeatures = { export: { priority: "must", by: "u-owner", at: "2026-12-06T10:00:00Z" } }`);
+  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.priority === 'must'")), true);
+  assert.equal(await page.eval("window.__writes.filter(write => write.name === 'pmFeatures').length"), 0);
 });
 
 uiTest("a failed permission lookup keeps the panel read-only", async () => {

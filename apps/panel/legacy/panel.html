@@ -5251,20 +5251,24 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (!db) { setSync("local"); scheduleRender(); return; }
     try { user = await host.identity(); } catch (e) { user = null; }
     PM.db = db; PM.user = user;
-    var can = null, isOwner = false, canEdit = false;
+    var can = false, isOwner = false, canEdit = false;
     if (user) {
       try { PM.uid = await user.id(); } catch (e) { PM.uid = null; }
-      try { can = await user.can("data.write"); } catch (e) { can = null; }
+      try { can = await user.can("data.write"); } catch (e) { can = false; }
       try { isOwner = typeof user.isOwner === "function" && await user.isOwner() === true; } catch (e) { isOwner = false; }
       try { canEdit = typeof user.canEdit === "function" && await user.canEdit() === true; } catch (e) { canEdit = false; }
     }
-    PM.canWrite = can === true && (isOwner || canEdit);
+    // Invited roles can all receive null. Only an explicit Editor role grants
+    // controls in that case, and the host still authorizes each write.
+    PM.canWrite = can === true && (isOwner || canEdit) || can === null && canEdit;
     loadSeen();
     host.inference().then(function (x) { PM.sample = x || null; scheduleRender(); }, function () {});
     host.comments().then(function (x) { PM.comments = x || null; scheduleRender(); }, function () {});
     var timer = setTimeout(function () { if (Object.keys(PM.loaded).length < KINDS.length) setSync("stale"); }, 10000);
+    var guestReads = [];
     KINDS.forEach(function (k) {
-      db.collection(COL[k]).onSnapshot(function (snap) {
+      var collection = db.collection(COL[k]);
+      function applySnapshot(snap) {
         var m = {};
         snap.docs.forEach(function (d) { if (d.exists) m[d.id] = d.data(); });
         var fromCache = !!(snap.metadata && snap.metadata.fromCache);
@@ -5349,12 +5353,41 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         if (Object.keys(PM.loaded).length === KINDS.length) { clearTimeout(timer); if (!PM.pending) updateWriteSync("Decisions saved"); }
         resolveNames();
         scheduleRender();
-      }, function (e) {
+      }
+      function reportReadError(e) {
         clearTimeout(timer);
         if (e && e.code === "revoked") { PM.canWrite = false; setSync("readonly"); } else setSync("stale");
         scheduleRender();
-      });
+      }
+      // The invited Claude viewer receives an initial subscription snapshot but
+      // can miss subsequent updates. Use serial reads where the host supports them.
+      if (can === null && typeof collection.get === "function") {
+        guestReads.push(async function () {
+          if (PM.pending) return;
+          var operation = PMW;
+          try {
+            var snap = await collection.get();
+            if (PM.db === db && !PM.pending && PMW === operation &&
+                !(snap.metadata && (snap.metadata.fromCache || snap.metadata.hasPendingWrites))) {
+              applySnapshot(snap);
+            }
+          } catch (e) {
+            if (PM.db === db) reportReadError(e);
+          }
+        });
+      } else {
+        collection.onSnapshot(applySnapshot, reportReadError);
+      }
     });
+    if (guestReads.length) {
+      void (async function refreshGuestCollections() {
+        for (var read of guestReads) {
+          if (PM.db !== db) return;
+          await read();
+        }
+        if (PM.db === db) setTimeout(refreshGuestCollections, 5000);
+      })();
+    }
   }
   // Someone else changed a record this viewer changed in the last few minutes: say so, since the map now shows theirs.
   function noticeOverwrites(k, m, previous) {

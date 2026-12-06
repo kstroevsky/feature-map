@@ -18,7 +18,7 @@ function databasePort(native: DatabasePort): DatabasePort {
   return {
     collection(name) {
       const collection = native.collection(name);
-      return {
+      const port: CollectionPort = {
         onSnapshot: (next, error) => collection.onSnapshot(next, error),
         doc(id) {
           const document = collection.doc(id);
@@ -29,7 +29,11 @@ function databasePort(native: DatabasePort): DatabasePort {
           if (document.get) port.get = () => document.get!();
           return port;
         },
-      } satisfies CollectionPort;
+      };
+      if (typeof collection.get === "function") {
+        port.get = () => collection.get!();
+      }
+      return port;
     },
   };
 }

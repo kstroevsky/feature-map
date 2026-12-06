@@ -18,6 +18,7 @@ export interface DocumentPort {
 
 export interface CollectionPort {
   doc(id: string): DocumentPort;
+  get?(): Promise<CollectionSnapshot>;
   onSnapshot(
     onNext: (snapshot: CollectionSnapshot) => void,
     onError?: (error: unknown) => void,
