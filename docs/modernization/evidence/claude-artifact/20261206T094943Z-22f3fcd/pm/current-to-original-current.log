@@ -1,0 +1,9 @@
+Dry run
+  phase  upload-a-recording: 1 → 3
+1 change(s) (dry run: add --write)
+Write
+  phase  upload-a-recording: 1 → 3
+1 change(s) written to ../../../../../tmp/feature-map-claude-run.dsCmXU/fold.wj10FL/current/feature-map/product/features.json
+snapshot of the map's calls written to ../../../../../tmp/feature-map-claude-run.dsCmXU/fold.wj10FL/current/feature-map/decisions/snapshot.json
+Replay with write enabled
+nothing to fold

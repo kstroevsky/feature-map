@@ -1,0 +1,46 @@
+{
+  "pmFeatures": {
+    "upload-a-recording": {
+      "at": "2026-12-06T09:56:32.772Z",
+      "by": "owner-A",
+      "operationId": "5bd740b11dd694976fdc4dfaec1d4de5-1",
+      "phase": "3",
+      "_version": 2,
+      "_updatedAt": "2026-12-06T09:56:33.027638Z"
+    }
+  },
+  "pmLog": {
+    "20261206095509737-owner-A-feat-upload-a-recording": {
+      "at": "2026-12-06T09:55:09.737Z",
+      "by": "owner-A",
+      "id": "upload-a-recording",
+      "kind": "feat",
+      "patch": {
+        "phase": "2"
+      },
+      "prev": null
+    },
+    "op-5bd740b11dd694976fdc4dfaec1d4de5-1": {
+      "at": "2026-12-06T09:56:32.772Z",
+      "by": "owner-A",
+      "id": "upload-a-recording",
+      "kind": "feat",
+      "operationId": "5bd740b11dd694976fdc4dfaec1d4de5-1",
+      "patch": {
+        "phase": "3"
+      },
+      "prev": {
+        "at": "2026-12-06T09:55:09.737Z",
+        "by": "owner-A",
+        "phase": "2"
+      }
+    }
+  },
+  "pmVariants": {},
+  "pmSuggestions": {},
+  "pmLists": {},
+  "pmIdeas": {},
+  "pmHeal": {},
+  "pmFlows": {},
+  "pmDecisions": {}
+}

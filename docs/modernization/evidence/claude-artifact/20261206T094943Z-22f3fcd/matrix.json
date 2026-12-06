@@ -1,0 +1,172 @@
+[
+  {
+    "id": "H01",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "Full panels and hosted React 18.3.1 probes worked on both contracts. Each React probe rendered 97 rows, loaded the pinned dependencies and recorded its first render. C1 CLI-generated build f9ea0946ca8c89cd also loaded 97 records in hosted React on 0.2.103; embedded ID and provider companion hashes matched.",
+    "remaining": "Matched hosted performance comparison",
+    "evidence": [
+      "README.md",
+      "react-probe.json",
+      "c1-build.json"
+    ]
+  },
+  {
+    "id": "H02",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "Set/get/delete, omitted field removal on set, nested object merge, literal dotted key, absent-document invalid_argument and no write. Repeated successfully under both contracts. On 0.2.100 two overlapping updates to one field both resolved and the second submitted value won in this run; both disjoint changes persisted. Original 0.11.0 Viewer and Commenter phase writes were denied. In one two-account write overlap both tabs read Phase 3 after reload. Current 0.2.100 also denied Viewer and Commenter phase writes and rolled back the attempted value.",
+    "remaining": "Raw denial error and role differences under 0.2.103.",
+    "evidence": [
+      "README.md",
+      "db-events.json",
+      "react-probe.json",
+      "final-runtime.json",
+      "two-account-roles.json"
+    ]
+  },
+  {
+    "id": "H03",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "Document pending/cache metadata before acknowledgment on 0.2.103 and same-owner two-tab application sync on 0.2.100. A native collection listener on 0.2.100 delivered ten events including pending/cache metadata during the overlapping writes. Same-owner two-tab application sync was previously verified. Original 0.11.0 editor-to-owner write propagated live. Owner reset and conflict winner became visible to the editor after reload. Both original and current panels showed different live values across accounts in one conflicting write trial apiece. Both agreed after reload, but a different winner persisted in the two runs.",
+    "remaining": "Live convergence defect, 0.2.103 cross-account behavior and offline recovery.",
+    "evidence": [
+      "README.md",
+      "db-events.json",
+      "final-runtime.json",
+      "two-account-roles.json"
+    ]
+  },
+  {
+    "id": "H04",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "Owner can(data.write) true and one native write succeeded. On 0.2.100, me() and profiles([self]) returned shape-only identity evidence after enabling the profile scope. The invited account exercised Editor, Commenter, and Viewer on 0.11.0. Editor saved. Restricted roles were denied by the host but initially had enabled phase controls and stale optimistic values until reload. The modernized 0.2.100 panel initially enabled restricted-role controls, then rolled back denied writes and switched to View only. The original panel retained its optimistic value until reload.",
+    "remaining": "Fail-closed initial UI behavior and 0.2.103 non-owner roles.",
+    "evidence": [
+      "README.md",
+      "db-events.json",
+      "final-runtime.json",
+      "two-account-roles.json"
+    ]
+  },
+  {
+    "id": "H05",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "Native functional response PHASE0_SAMPLE_OK after per-Artifact consent on 0.2.100. sample and sample.json present on 0.2.103. On 0.2.100, native onText delivered one chunk and final text, schema JSON passed, tool callback returned 42, quick tier applied, and immediate/first-callback aborts returned cancelled.",
+    "remaining": "Multi-delta stream, 0.2.103 invocation and explicit consent denial",
+    "evidence": [
+      "README.md",
+      "final-runtime.json"
+    ]
+  },
+  {
+    "id": "H06",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "Native composer attached to the Feature table heading on 0.2.100, and the private @Claude thread returned PHASE0_COMMENT_OK. On 0.2.100, anchorFor returned path/x/y, openComposer returned opened:true, and the separate private host thread received PHASE0_COMMENT_OK. The invited Commenter opened the native composer.",
+    "remaining": "Direct sendToClaude and routing to a Claude Code project.",
+    "evidence": [
+      "README.md",
+      "final-runtime.json",
+      "two-account-roles.json"
+    ]
+  },
+  {
+    "id": "H07",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "canSendToClaude returned available during render and on click under both contracts.",
+    "remaining": "Other roles and capability declarations",
+    "evidence": [
+      "README.md",
+      "react-probe.json"
+    ]
+  },
+  {
+    "id": "H08",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "Adjacent fetch, dynamic import and adjacent module Worker worked on both contracts. The 0.2.103 single-page probe also passed both blob-URL workers. 0.2.100 classic and module blob workers returned 42. The adjacent module tests previously passed on both contracts.",
+    "remaining": "Broader package layouts",
+    "evidence": [
+      "README.md",
+      "react-probe.json",
+      "final-runtime.json"
+    ]
+  },
+  {
+    "id": "H09",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "Owned same-origin test frame saw the capability function. The opaque-origin frame raised SecurityError on both contracts.",
+    "remaining": "Isolation design and regression coverage for all product board paths",
+    "evidence": [
+      "README.md",
+      "react-probe.json"
+    ]
+  },
+  {
+    "id": "H10",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "1, 16, and 64 KiB set/get worked and collections returned to zero on both contracts. Provider docs summarized capacity as 256 KiB/document, 32 levels deep, 25,000 documents/Artifact, 64 subscriptions/view. The largest exercised size is 64 KiB on both contracts.",
+    "remaining": "Observed ceilings and numeric rate limits",
+    "evidence": [
+      "README.md",
+      "react-probe.json",
+      "final-runtime.json"
+    ]
+  },
+  {
+    "id": "H11",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "Claude web publish, list/read and scratch DB operations. Exported hosted PM documents and exercised both local fold implementations. Interactive Claude Code 2.1.337 directly listed scratch files with Artifact and one PM record with ArtifactData with MCP disabled. /designs doctor in the working plugin listed scratch files and read pmFeatures through built-in tools with an empty strict MCP config.",
+    "remaining": "Actual repository mod publishing and verification workflow.",
+    "evidence": [
+      "README.md",
+      "two-account-roles.json"
+    ]
+  },
+  {
+    "id": "H12",
+    "scope": "observed subtest only",
+    "status": "blocked",
+    "observed": "No claude-artifacts server in current Claude Code registry. The repository mod has a working native route with MCP disabled.",
+    "remaining": "Separate claude-artifacts MCP server and mod reachability through that provider.",
+    "evidence": [
+      "README.md",
+      "two-account-roles.json"
+    ]
+  },
+  {
+    "id": "H13",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "Same Artifact and DB, original Phase 2 read by current; current Phase 3 read by original. Both local fold implementations wrote identical results and replayed idempotently.",
+    "remaining": "Variants, suggestions, lists, relationship records and React/full 0.2.103 direction matrix",
+    "evidence": [
+      "README.md",
+      "pm/original-to-current.json",
+      "pm/current-to-original.json",
+      "pm/original-to-current-original.log",
+      "pm/original-to-current-current.log",
+      "pm/current-to-original-original.log",
+      "pm/current-to-original-current.log"
+    ]
+  },
+  {
+    "id": "H14",
+    "scope": "observed subtest only",
+    "status": "pass",
+    "observed": "Served build markers and companion hashes matched. Synthetic record survived edit, and a real PM record survived two same-Artifact publish_files replacements. The shared scratch Artifact accepted a replacement by the fixed current build and retained the invited account and Phase 1. Provider reported an initial sharing-related refusal and a successful identical resend.",
+    "remaining": "Mod-owned publication verification and broader PM mutations.",
+    "evidence": [
+      "README.md",
+      "two-account-roles.json"
+    ]
+  }
+]

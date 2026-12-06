@@ -618,7 +618,7 @@ The UI should distinguish between:
 
 For example, if the user can inspect features but cannot write decisions, the application should remain functional in read-only mode.
 
-Do not interpret a failed permission lookup as permission to write. Today an unknown answer allows an attempt (`PM.canWrite = can !== false`, line 5269) and the database rules decide: a refused write (`invalid_argument`, `revoked`) turns the map view-only. Keep that, because the rules are the authority, and add two things: a write is never shown as saved before the host confirms it, and a refused write keeps its operation so it can be retried or exported.
+Enable editing only when `user.can("data.write")` returns `true` and either `user.isOwner()` or `user.canEdit()` returns `true`. Missing methods, `null`, `false`, and rejected lookups keep the panel read-only. This role check controls the initial affordances. The database rules remain authoritative and can still reject a write, in which case the panel rolls back its optimistic value and switches to view-only mode.
 
 ## 7.3. Native Claude functionality to preserve
 
@@ -628,7 +628,7 @@ Do not interpret a failed permission lookup as permission to write. Today an unk
 | User profiles | `user.profiles(ids)` (needs the `profile` scope) |
 | Shared PM database | `db` (C2) |
 | Real-time updates | `db` `onSnapshot` |
-| Permission checking | `user.can("data.write")` plus the database rules |
+| Permission checking | `user.can("data.write")`, `user.isOwner()`, `user.canEdit()`, and the database rules |
 | Claude reasoning | `sample`, with page tools from the query registry (8.3) |
 | Streaming responses | `sample` `onText` |
 | Anchored comments | `comments.anchorFor` and `openComposer`; the shell shows threads |
@@ -972,7 +972,7 @@ This should be improved through:
 
 The adapter must expose the actual guarantees of its underlying backend.
 
-Do not promise transactional writes or compare-and-swap behavior unless the host supports them. The host documents `get`, `set`, `update`, `delete`, queries and `onSnapshot`, and no transactions: detect conflicts from `by` and `at` after the fact, as today.
+Do not promise transactional writes or compare-and-swap behavior unless the host supports them. The host documents `get`, `set`, `update`, `delete`, queries and `onSnapshot`, and no transactions. Detect conflicting edits after the fact from operation IDs and actor metadata, and use committed snapshot order to converge across sessions because `at` is client-generated.
 
 ## 10.3. Audit history
 

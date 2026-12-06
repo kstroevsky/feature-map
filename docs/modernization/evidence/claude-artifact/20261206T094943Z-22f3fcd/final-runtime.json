@@ -1,0 +1,115 @@
+{
+  "date": "2026-12-06",
+  "contract": "0.2.100",
+  "ownerOnly": true,
+  "database": {
+    "sameFieldUpdates": [
+      {
+        "a": 1
+      },
+      {
+        "a": 2
+      }
+    ],
+    "sameFieldBothFulfilled": true,
+    "sameFieldReadback": {
+      "a": 2,
+      "b": 0,
+      "c": {
+        "x": 0
+      }
+    },
+    "disjointBothFulfilled": true,
+    "finalReadback": {
+      "a": 2,
+      "b": 11,
+      "c": {
+        "x": 22
+      }
+    },
+    "collectionSnapshotEvents": 10,
+    "snapshotMetadataObserved": [
+      "hasPendingWrites",
+      "fromCache"
+    ],
+    "cleanupVerified": true,
+    "clockUTC": "11:26:58.779\u201311:27:02.201",
+    "scope": "one owner session, concurrent native update calls on one document"
+  },
+  "inference": {
+    "limits": {
+      "maxPromptBytes": 262144,
+      "maxTools": 16,
+      "modelTiers": [
+        "default",
+        "complex",
+        "quick",
+        "inherit"
+      ]
+    },
+    "stream": {
+      "callbackCount": 1,
+      "deltaLengths": [
+        48
+      ],
+      "firstAndFinalMs": 12649,
+      "callbackTextMatchedFinal": true,
+      "text": "one two three four five six seven eight nine ten"
+    },
+    "json": {
+      "n": 7,
+      "tags": [
+        "a",
+        "b"
+      ]
+    },
+    "pageTool": {
+      "calls": 1,
+      "result": "42"
+    },
+    "modelTierApplied": "quick",
+    "immediateAndFirstCallbackAbort": {
+      "code": "cancelled",
+      "message": "the call was cancelled"
+    },
+    "malformedInputsError": "invalid_request"
+  },
+  "comments": {
+    "anchorKeys": [
+      "path",
+      "x",
+      "y"
+    ],
+    "openComposer": {
+      "opened": true
+    }
+  },
+  "profileShape": [
+    "avatarUrl",
+    "color",
+    "email",
+    "guest",
+    "id",
+    "isMe",
+    "name",
+    "roles"
+  ],
+  "blobWorkerReplies": [
+    {
+      "kind": "classic-blob",
+      "n": 42
+    },
+    {
+      "kind": "module-blob",
+      "n": 42
+    }
+  ],
+  "providerReportedLimits": {
+    "docBytes": 262144,
+    "docDepth": 32,
+    "artifactDocuments": 25000,
+    "viewSubscriptions": 64,
+    "numericRateLimit": null,
+    "provenance": "Claude web agent summary of provider capability docs; limits were not approached"
+  }
+}

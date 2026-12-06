@@ -41,3 +41,12 @@ A disposable build was prepared from a local copy of Psyght's public build data 
 The default golden fixture has no user-flow definitions and only one screen-relationship group. The additional flow case supplies three steps, but broader feature/data combinations and the C1–C12 contract matrix remain necessary. This compares derived behavior through the historical and current builders. Other CLI commands, build metadata, every runtime output and hosted semantics remain outside the scope of these snapshots.
 
 Database snapshot ordering, permissions, pending writes, Artifact APIs, hosted runtime restrictions, inference, comments, publication and MCP tools require controlled experiments on disposable **hosted Claude Artifacts**. The runtime compatibility ADR retains those questions. Production Psyght and source design canvases have not been touched. Phase 0 review and the approval gate for the remaining Phase 2 extraction are still open.
+
+
+## 2026-12-06 hosted parity checkpoint
+
+The original 0.11.0 and current panels both read a phase change written by the other on the same 0.2.100 scratch database across two file replacements. The exported Phase 2 and Phase 3 records each produced equivalent feature, bindings and PM snapshot bytes with both local CLI versions, and both replays were idempotent. See [the hosted test evidence](evidence/claude-artifact/20261206T094943Z-22f3fcd/README.md) for the scope of the comparison and remaining gates.
+
+### Desktop captures and derived state
+
+A repository-runner capture of the 97-record disposable fixture produced 36 desktop screenshots across nine routes, two variants and both themes, plus a matched original/current default table export. It exposed a current Roadmap crash from a stale comparator reference. The focused original-versus-current card-order test passed after the repair, and corrected local captures contain 97 cards in each theme. See the [run evidence](evidence/claude-artifact/20261206T094943Z-22f3fcd/README.md) for the visual files and scope. Live Psyght captures, broader fixtures and independent review remain open.

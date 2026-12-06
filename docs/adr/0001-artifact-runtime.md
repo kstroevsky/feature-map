@@ -1,6 +1,6 @@
 # ADR 0001 — Claude Artifact runtime verification
 
-- Status — **Pending hosted compatibility verification**
+- Status — **Hosted verification in progress. Phase 0 review pending.**
 - Date — 2026-12-04
 - Plan — `docs/modernization/plan.md` §7.4 and C1–C12
 
@@ -12,24 +12,36 @@ The existing page uses `window.claude.use()` for shared database, identity, infe
 
 Keep the current page API, published file layout, G6 5.1.1, and agent workflows during the migration. Isolate future implementations behind capability-detected ports after a scratch-host test establishes their real behavior. Preserve the legacy 0.11.0 panel as a compatibility reference.
 
-## Compatibility matrix (awaiting scratch Artifacts)
+## 2026-12-06 hosted scratch run
+
+The signed-in Chrome extension reached Claude. The current build ran under contract 0.2.103 and the original 0.11.0 build ran under explicitly requested contract 0.2.100. The browser independently verified the served build ID and opened the same board walkthrough on both builds. A separate 0.2.103 synthetic probe exercised native database writes, snapshots, workers and local storage. Claude web exercised exact companion-file publication and readback and verified that a scratch database record survived a version edit. See the [run report and coverage](../modernization/evidence/claude-artifact/20261206T094943Z-22f3fcd/README.md).
+
+The run does not close the Phase 0 review gate. Each matrix row retains the parts still missing.
+
+## 2026-12-06 local code follow-up
+
+The panel now enables writes only when `user.can("data.write")` is true and `user.isOwner()` or `user.canEdit()` confirms an editable role. Missing role methods and failed lookups remain read-only. Automated UI coverage checks Owner and Editor controls are enabled and Commenter, Viewer, and missing-role cases are disabled before an edit.
+
+The snapshot handler now preserves locally queued documents when collection-level `hasPendingWrites` is true and still applies unrelated document changes from the same collection snapshot. After an affected write queue settles, `doc.get()` reconciles the current saved document. A two-browser-context regression test verifies both editors converge on the same committed value. This is fake-host coverage. The updated panel still needs a live cross-account retest on contract 0.2.103.
+
+## Compatibility matrix
 
 | Check | Contract/runtime | Current result | Fallback if unsupported |
 |---|---|---|---|
-| Inline module scripts, imports, fonts, G6 SRI | Claude contract 0.2.100 and current | Unverified | Inline classic scripts and CSS |
-| Database get/set/update merge semantics | Both contracts, two viewers | Unverified | Existing `set` plus conflict detection |
-| Snapshot pending writes and cache metadata | Both contracts, two viewers | Unverified | Keep pending projection separate |
-| User ID, write rights, profiles | Owner, editor, commenter, viewer | Unverified | Read-only panel and explicit denied-state UX |
-| `sample` streaming, JSON, tools, abort | Both contracts | Unverified | Existing inference calls and graceful disable |
-| `comments` anchor, composer, handoff | Both contracts | Unverified | Preserve current comment entry points |
-| `canSendToClaude` outside user gesture | Both contracts | Unverified | User-initiated send action |
-| Adjacent JS chunks, dynamic import, workers | Both contracts | Unverified | Self-contained inline bundle |
-| `srcdoc` access to parent host | Both contracts | Unverified | Origin isolation or message-only preview |
-| Document/collection size, quota, rate limits | Both contracts | Unverified | Smaller additive documents, queue and backoff |
-| Built-in Artifact and ArtifactData operations | Agent environment with built-in tools | Unverified | Legacy workflows where available |
-| `claude-artifacts` MCP and `$.tool.call()` | Agent environment with MCP | Unverified | Delegate to agent with tool access |
-| Old/new panel PM data round trip and fold | Scratch Artifact, 0.11.0 + new page | Unverified | Only additive fields until a migration is approved |
-| Publication preserves database and file hashes | Scratch Artifact | Unverified | Restore previous publish and verify hashes |
+| Inline module scripts, imports, fonts, G6 SRI | Claude contract 0.2.100 and current | React, hosted panel/board smoke, fonts, and pinned G6 observed. CLI-generated C1 bundle rendered 97 features on 0.2.103. Matched performance comparison pending. | Inline classic scripts and CSS |
+| Database get/set/update merge semantics | Both contracts, two viewers | Both contracts verified set replacement, nested object merge, and a literal dotted key. The 0.2.100 same-session race resolved to the second submitted value and preserved disjoint changes. | Existing `set` plus conflict detection |
+| Snapshot pending writes and cache metadata | Both contracts, two viewers | Native snapshot metadata and cross-account editor-to-owner sync observed. The hosted 0.2.100 race diverged live until reload. Local code now reconciles affected documents after their write queues settle, with a two-browser-context regression test. | Keep pending projection separate and read back affected documents |
+| User ID, write rights, profiles | Owner, editor, commenter, viewer | 0.2.100 owner and editor writes succeeded and Commenter and Viewer writes were denied. The local panel now gates initial controls on `can("data.write")` plus owner/editor checks, with UI coverage for all four roles and missing role methods. | Read-only panel and explicit denied-state UX |
+| `sample` streaming, JSON, tools, abort | Both contracts | 0.2.100 verified consent, one onText delta and final response, JSON schema, a page tool, quick tier and cancellation. Multi-chunk delivery, 0.2.103 calls and consent denial are open. | Existing inference calls and graceful disable |
+| `comments` anchor, composer, handoff | Both contracts | 0.2.100 anchorFor/openComposer succeeded, and the private host thread received a Claude reply. Direct sendToClaude and Claude Code routing are open. | Preserve current comment entry points |
+| `canSendToClaude` outside user gesture | Both contracts | Returned available during render and on a click in both owner probes. | User-initiated send action |
+| Adjacent JS chunks, dynamic import, workers | Both contracts | Adjacent module and worker, classic blob worker and module blob worker passed on both contracts. | Self-contained inline bundle |
+| `srcdoc` access to parent host | Both contracts | Owned same-origin frame saw the capability function. An opaque-origin sandbox blocked property access. | Origin isolation or message-only preview |
+| Document/collection size, quota, rate limits | Both contracts | Up to 64 KiB round-tripped. Provider docs report 256 KiB/document and 25,000 documents/Artifact. Quota and rate ceilings were not exercised. | Smaller additive documents, queue and backoff |
+| Built-in Artifact and ArtifactData operations | Agent environment with built-in tools | Claude web publish and read tested. Interactive Claude Code and repository /designs doctor read scratch files and PM data without MCP. Mod publication remains open. | Legacy workflows where available |
+| `claude-artifacts` MCP and `$.tool.call()` | Agent environment with MCP | Blocked on local provider availability. Claude web tool access exercised separately. | Delegate to agent with tool access |
+| Old/new panel PM data round trip and fold | Scratch Artifact, 0.11.0 + new page | Two-way hosted phase round trip and both local fold implementations verified. Other mutations and React open. | Only additive fields until a migration is approved |
+| Publication preserves database and file hashes | Scratch Artifact | 0.2.103 scratch record survived edit. Current page build ID and all companion hashes matched. One real PM phase survived both panel swaps. Broader PM and cross-session cases open. | Restore previous publish and verify hashes |
 
 ## Local evidence and limits
 
