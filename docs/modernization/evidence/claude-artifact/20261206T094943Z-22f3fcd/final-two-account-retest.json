@@ -1,0 +1,23 @@
+{
+  "contract": "0.2.103",
+  "approvedSharedBuildId": "ae8c47e193d096e7",
+  "sharedProviderVersion": "1796578193-9525",
+  "servedBuildIdConfirmedInBothTabs": true,
+  "editorWrite": {
+    "phase": "2",
+    "editorStatus": "Saved",
+    "ownerObservedPhase": "2",
+    "ownerObservedWithoutReloadMs": 553
+  },
+  "concurrentTrials": [
+    {"submissionOrder": ["Editor", "Owner"], "editorSubmitted": "4", "ownerSubmitted": "3", "browserActionWindowMs": 88, "bothSettledOn": "3", "observedConvergenceMs": 3761, "reloaded": false},
+    {"submissionOrder": ["Owner", "Editor"], "editorSubmitted": "4", "ownerSubmitted": "2", "browserActionWindowMs": 94, "immediateEditor": "4", "immediateOwner": "2", "bothSettledOn": "2", "observedConvergenceMs": 4310, "reloaded": false}
+  ],
+  "roles": {
+    "commenter": {"phaseControlDisabled": true, "commentButton": true, "status": "View only"},
+    "viewer": {"phaseControlDisabled": true, "commentButton": false, "status": "View only"},
+    "editorAfterRoleRestore": {"phaseControlDisabled": false, "status": "Decisions saved"}
+  },
+  "cleanup": {"roleRestored": "Editor", "phaseRestoredInBothTabs": "1", "phaseResetObservedWithoutReload": true},
+  "nativeModPublish": {"target": "separate owner-only scratch", "buildId": "b63dc645792481cd", "providerVersion": "1796577218-2a2d", "publisherReadTargetInOwnSession": true, "forceUsed": false, "modReadbackVerifiedAt": "2026-12-06T17:13:41.826Z"}
+}

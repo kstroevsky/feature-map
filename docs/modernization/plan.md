@@ -618,7 +618,7 @@ The UI should distinguish between:
 
 For example, if the user can inspect features but cannot write decisions, the application should remain functional in read-only mode.
 
-Enable editing only when `user.can("data.write")` returns `true` and either `user.isOwner()` or `user.canEdit()` returns `true`. Missing methods, `null`, `false`, and rejected lookups keep the panel read-only. This role check controls the initial affordances. The database rules remain authoritative and can still reject a write, in which case the panel rolls back its optimistic value and switches to view-only mode.
+Use the successful `user.can("data.write")` and role results together. A `true` write capability requires an explicit Owner or Editor role. A `null` result also allows controls when `user.canEdit()` explicitly confirms edit access. On the hosted guest path Claude returned `null` for Viewer, Commenter, and Editor, with `canEdit()` true only for Editor. A `false` capability or a failed lookup keeps the panel read-only. The database rules still authorize writes. For host sessions returning `null`, use serial collection reads if supported to compensate for guest subscriptions that miss updates.
 
 ## 7.3. Native Claude functionality to preserve
 

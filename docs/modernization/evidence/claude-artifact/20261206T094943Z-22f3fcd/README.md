@@ -73,3 +73,19 @@ The current panel still enabled the restricted accounts' phase control initially
 ## Retest of the committed fixes
 
 The [committed-build retest](committed-build-retest.json) used code commit `d49eb9d` and scratch build `b63dc645792481cd`. The shared 0.2.103 update stopped at Claude web's automatic review because the second account could open the Artifact. The browser still read the previous build. The native `/designs` command on a separate owner-only scratch target detected the stale build and dispatched the real publisher. The initial publish called for a fresh read. The resumed attempt was denied tool permission before the new build reached the target. Neither path establishes a successful hosted retest of the fixes or a completed mod publish-and-verify.
+
+## User-approved hosted retest of the committed fixes
+
+The approved Manual-mode publication installed `b63dc645792481cd` on the shared scratch Artifact, version `1796574242-64d2`, contract `0.2.103`. Both browser sessions served that ID. Viewer and Commenter were view-only from the start, but the invited Editor was also view-only despite the owner’s sharing dialog showing Editor. The owner saved Phase 3. The invited tab retained Phase 1 during the live wait, then showed Phase 3 after reload. A two-writer test was unavailable because the invited Editor could not write. The feature was restored to Phase 1 and the invite to Editor.
+
+The native mod’s `/designs` command dispatched its publisher on the separate owner-only scratch target. The parent Claude Code session read live version `1796550707-2c54` before running the mod. Claude refused the approved publish because the publisher subagent itself had not viewed the latest revision. The publisher issued `NEEDS DECISION`; the mod did not record a successful publish. See [the approved retest record](approved-hosted-retest.json).
+
+## Invited Editor diagnostics and publisher fix
+
+In the approved diagnostic build `354a7b85388ff5f2` on contract 0.2.103, Owner returned `data.write=true`, `isOwner=true`, and `canEdit=true`. Editor, Commenter and Viewer each returned `data.write=null` and `isOwner=false`. Only Editor returned `canEdit=true`. The Owner saved Phase 2, the invited Editor's collection listener received no corresponding update during the observation, and a direct document read returned Phase 2. The owner reset the fixture to Phase 1. Local targeted tests confirmed role gating and polling. The user approved shared scratch build `ae8c47e193d096e7`; results follow below.
+
+The native publisher now reads the target page itself before attempting publication. In the owner-only scratch run, `/designs` dispatched the publisher with the candidate build `b63dc645792481cd`. The publisher read and published in its own session without force, producing version `1796577218-2a2d`. The mod displayed `published, checked` and wrote a receipt for build `b63dc645792481cd` at `2026-12-06T17:13:41.826Z`. This verifies the actual native mod publish and validation path independently of the shared Editor candidate.
+
+## Final hosted two-account confirmation
+
+Both accounts served build `ae8c47e193d096e7` on contract 0.2.103 at provider version `1796578193-9525`. The invited Editor saved Phase 2 and the owner saw it in about 0.6 seconds without reload. In two competing writes to the same phase field, reversing submission order, both tabs displayed the same saved phase in about 3.8 and 4.3 seconds without reload. Neither timing nor win order is guaranteed by these trials. Viewer and Commenter saw disabled phase controls and **View only** as soon as the panel settled. Editor access and roadmap Phase 1 were restored. See [the final retest](final-two-account-retest.json).

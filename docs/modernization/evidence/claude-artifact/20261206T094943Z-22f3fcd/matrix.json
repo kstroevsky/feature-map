@@ -29,28 +29,32 @@
     "id": "H03",
     "scope": "observed subtest only",
     "status": "pass",
-    "observed": "Document pending/cache metadata before acknowledgment on 0.2.103 and same-owner two-tab application sync on 0.2.100. A native collection listener on 0.2.100 delivered ten events including pending/cache metadata during the overlapping writes. Same-owner two-tab application sync was previously verified. Original 0.11.0 editor-to-owner write propagated live. Owner reset and conflict winner became visible to the editor after reload. Both original and current panels showed different live values across accounts in one conflicting write trial apiece. Both agreed after reload, but a different winner persisted in the two runs. Hosted retest of the committed fixes was blocked before publication by Claude web automatic review on the shared scratch Artifact.",
-    "remaining": "Live convergence defect, 0.2.103 cross-account behavior and offline recovery.",
+    "observed": "Document pending/cache metadata before acknowledgment on 0.2.103 and same-owner two-tab application sync on 0.2.100. A native collection listener on 0.2.100 delivered ten events including pending/cache metadata during the overlapping writes. Same-owner two-tab application sync was previously verified. Original 0.11.0 editor-to-owner write propagated live. Owner reset and conflict winner became visible to the editor after reload. Both original and current panels showed different live values across accounts in one conflicting write trial apiece. Both agreed after reload, but a different winner persisted in the two runs. Hosted retest of the committed fixes was blocked before publication by Claude web automatic review on the shared scratch Artifact. On approved b63dc645792481cd (0.2.103), the owner saved Phase 3. The invited tab remained on Phase 1 during the live wait and read Phase 3 after reload. Concurrent writes could not be retested because the Editor was read-only. Fixed hosted build: two same-field cross-account write trials converged in 3.8 and 4.3 seconds without reloading. The final owner reset also propagated live.",
+    "remaining": "Offline recovery and additional role/contract permutations.",
     "evidence": [
       "README.md",
       "db-events.json",
       "final-runtime.json",
       "two-account-roles.json",
-      "committed-build-retest.json"
+      "committed-build-retest.json",
+      "approved-hosted-retest.json",
+      "final-two-account-retest.json"
     ]
   },
   {
     "id": "H04",
     "scope": "observed subtest only",
     "status": "pass",
-    "observed": "Owner can(data.write) true and one native write succeeded. On 0.2.100, me() and profiles([self]) returned shape-only identity evidence after enabling the profile scope. The invited account exercised Editor, Commenter, and Viewer on 0.11.0. Editor saved. Restricted roles were denied by the host but initially had enabled phase controls and stale optimistic values until reload. The modernized 0.2.100 panel initially enabled restricted-role controls, then rolled back denied writes and switched to View only. The original panel retained its optimistic value until reload. Hosted retest of the committed fixes was blocked before publication by Claude web automatic review on the shared scratch Artifact.",
-    "remaining": "Fail-closed initial UI behavior and 0.2.103 non-owner roles.",
+    "observed": "Owner can(data.write) true and one native write succeeded. On 0.2.100, me() and profiles([self]) returned shape-only identity evidence after enabling the profile scope. The invited account exercised Editor, Commenter, and Viewer on 0.11.0. Editor saved. Restricted roles were denied by the host but initially had enabled phase controls and stale optimistic values until reload. The modernized 0.2.100 panel initially enabled restricted-role controls, then rolled back denied writes and switched to View only. The original panel retained its optimistic value until reload. Hosted retest of the committed fixes was blocked before publication by Claude web automatic review on the shared scratch Artifact. On approved b63dc645792481cd, the 0.2.103 owner could edit and Commenter and Viewer controls started disabled. The invited Editor also stayed read-only despite the configured role. On the fixed 0.2.103 build the invited Editor saved a phase change; Commenter and Viewer controls started disabled. The original invited role was restored.",
+    "remaining": "Additional invitation and runtime variants beyond the tested pair.",
     "evidence": [
       "README.md",
       "db-events.json",
       "final-runtime.json",
       "two-account-roles.json",
-      "committed-build-retest.json"
+      "committed-build-retest.json",
+      "approved-hosted-retest.json",
+      "final-two-account-retest.json"
     ]
   },
   {
@@ -126,12 +130,14 @@
     "id": "H11",
     "scope": "observed subtest only",
     "status": "pass",
-    "observed": "Claude web publish, list/read and scratch DB operations. Exported hosted PM documents and exercised both local fold implementations. Interactive Claude Code 2.1.337 directly listed scratch files with Artifact and one PM record with ArtifactData with MCP disabled. /designs doctor in the working plugin listed scratch files and read pmFeatures through built-in tools with an empty strict MCP config. The native repository publisher agent was dispatched on an owner-only scratch target, but publication did not complete because of a tool permission denial.",
-    "remaining": "Actual repository mod publishing and verification workflow.",
+    "observed": "Claude web publish, list/read and scratch DB operations. Exported hosted PM documents and exercised both local fold implementations. Interactive Claude Code 2.1.337 directly listed scratch files with Artifact and one PM record with ArtifactData with MCP disabled. /designs doctor in the working plugin listed scratch files and read pmFeatures through built-in tools with an empty strict MCP config. The native repository publisher agent was dispatched on an owner-only scratch target, but publication did not complete because of a tool permission denial. The native mod dispatched the real publisher and the publish request was approved. Claude rejected the publish because the publisher subagent had not viewed the latest version, even though its parent session read it. After the publisher read the target in its own session, the native mod published and verified the owner-only scratch, recording the build and file integrity receipt.",
+    "remaining": "Alternative MCP driver still tracked separately.",
     "evidence": [
       "README.md",
       "two-account-roles.json",
-      "committed-build-retest.json"
+      "committed-build-retest.json",
+      "approved-hosted-retest.json",
+      "final-two-account-retest.json"
     ]
   },
   {
@@ -165,12 +171,14 @@
     "id": "H14",
     "scope": "observed subtest only",
     "status": "pass",
-    "observed": "Served build markers and companion hashes matched. Synthetic record survived edit, and a real PM record survived two same-Artifact publish_files replacements. The shared scratch Artifact accepted a replacement by the fixed current build and retained the invited account and Phase 1. Provider reported an initial sharing-related refusal and a successful identical resend. The native repository publisher agent was dispatched on an owner-only scratch target, but publication did not complete because of a tool permission denial.",
-    "remaining": "Mod-owned publication verification and broader PM mutations.",
+    "observed": "Served build markers and companion hashes matched. Synthetic record survived edit, and a real PM record survived two same-Artifact publish_files replacements. The shared scratch Artifact accepted a replacement by the fixed current build and retained the invited account and Phase 1. Provider reported an initial sharing-related refusal and a successful identical resend. The native repository publisher agent was dispatched on an owner-only scratch target, but publication did not complete because of a tool permission denial. User-approved Manual web publish installed the exact committed build on the shared scratch Artifact under 0.2.103. Both tabs served b63dc645792481cd, with companion hashes matched and the invited access retained. The shared user-approved fixed build was served to both accounts and persisted the scratch test decisions; the separate mod publish also verified successfully.",
+    "remaining": "Broader PM record mutations and additional publication permutations.",
     "evidence": [
       "README.md",
       "two-account-roles.json",
-      "committed-build-retest.json"
+      "committed-build-retest.json",
+      "approved-hosted-retest.json",
+      "final-two-account-retest.json"
     ]
   }
 ]
