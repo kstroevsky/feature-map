@@ -50,3 +50,7 @@ The original 0.11.0 and current panels both read a phase change written by the o
 ### Desktop captures and derived state
 
 A repository-runner capture of the 97-record disposable fixture produced 36 desktop screenshots across nine routes, two variants and both themes, plus a matched original/current default table export. It exposed a current Roadmap crash from a stale comparator reference. The focused original-versus-current card-order test passed after the repair, and corrected local captures contain 97 cards in each theme. See the [run evidence](evidence/claude-artifact/20261206T094943Z-22f3fcd/README.md) for the visual files and scope. Live Psyght captures, broader fixtures and independent review remain open.
+
+## Phase 0 review packet
+
+The [baseline and review packet](evidence/phase-0-baseline-20261206/README.md) records the historical tag, 13 additional synthetic goldens, the exported published Psyght snapshot, local and hosted timings, and root plugin validation. The open review items include the measured Psyght layer-switch difference, the unavailable alternate Artifact MCP route, and human sign-off before Phase 2.

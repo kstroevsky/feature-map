@@ -48,7 +48,7 @@ The page calls `FeatureBind.init`, `open`, `sequence`, `register`, `preview`, an
 
 ## C10 — Agent-side Artifact operations
 
-The plugin and publishing agents retrieve design sources, list/read database collections, publish files, and verify build IDs and file hashes (`build.json`). Preserve two publisher attempts and human escalation. The hosted Claude web publishing and database tools passed the scratch Artifact checks recorded in ADR 0001. The repository mod and `claude-artifacts` MCP route still need verification. Page-side `window.claude.use()` and agent-side APIs are separate boundaries.
+The plugin and publishing agents retrieve design sources, list/read database collections, publish files, and verify build IDs and file hashes (`build.json`). Preserve two publisher attempts and human escalation. The hosted Claude web publishing and database tools passed the scratch Artifact checks recorded in ADR 0001. The repository mod also published and verified an owner-only scratch Artifact through the native provider. The separate `claude-artifacts` MCP route still needs verification. Page-side `window.claude.use()` and agent-side APIs are separate boundaries.
 
 ## C11 — Project data layouts and schemas
 

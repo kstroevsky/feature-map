@@ -3,12 +3,13 @@
     "id": "H01",
     "scope": "observed subtest only",
     "status": "pass",
-    "observed": "Full panels and hosted React 18.3.1 probes worked on both contracts. Each React probe rendered 97 rows, loaded the pinned dependencies and recorded its first render. C1 CLI-generated build f9ea0946ca8c89cd also loaded 97 records in hosted React on 0.2.103; embedded ID and provider companion hashes matched.",
-    "remaining": "Matched hosted performance comparison",
+    "observed": "Full panels and hosted React 18.3.1 probes worked on both contracts. Each React probe rendered 97 rows, loaded the pinned dependencies and recorded its first render. C1 CLI-generated build f9ea0946ca8c89cd also loaded 97 records in hosted React on 0.2.103; embedded ID and provider companion hashes matched. The exact CLI-built template rendered 97 rows on both contracts. The matched hosted 0.2.103 navigation-to-visible medians were 1,027 ms for 0.11.0 and 884 ms for C1.",
+    "remaining": "Stable release-level performance acceptance; hosted timings include browser-driver overhead.",
     "evidence": [
       "README.md",
       "react-probe.json",
-      "c1-build.json"
+      "c1-build.json",
+      "../phase-0-baseline-20261206/hosted-comparison.json"
     ]
   },
   {
@@ -72,12 +73,13 @@
     "id": "H06",
     "scope": "observed subtest only",
     "status": "pass",
-    "observed": "Native composer attached to the Feature table heading on 0.2.100, and the private @Claude thread returned PHASE0_COMMENT_OK. On 0.2.100, anchorFor returned path/x/y, openComposer returned opened:true, and the separate private host thread received PHASE0_COMMENT_OK. The invited Commenter opened the native composer.",
-    "remaining": "Direct sendToClaude and routing to a Claude Code project.",
+    "observed": "Native composer attached to the Feature table heading on 0.2.100, and the private @Claude thread returned PHASE0_COMMENT_OK. On 0.2.100, anchorFor returned path/x/y, openComposer returned opened:true, and the separate private host thread received PHASE0_COMMENT_OK. The invited Commenter opened the native composer. The standard panel\u2019s own Send to Claude path returned Sent and persisted the synthetic request under Ideas and notes on the owner-only 0.2.103 scratch Artifact. Native Claude Code Artifact comments read back the anchored scratch request and matching Claude reply.",
+    "remaining": "Independent evidence identifying the specific session awakened by the handoff.",
     "evidence": [
       "README.md",
       "final-runtime.json",
-      "two-account-roles.json"
+      "two-account-roles.json",
+      "../phase-0-baseline-20261206/hosted-comparison.json"
     ]
   },
   {
@@ -155,8 +157,8 @@
     "id": "H13",
     "scope": "observed subtest only",
     "status": "pass",
-    "observed": "Same Artifact and DB, original Phase 2 read by current; current Phase 3 read by original. Both local fold implementations wrote identical results and replayed idempotently.",
-    "remaining": "Variants, suggestions, lists, relationship records and React/full 0.2.103 direction matrix",
+    "observed": "Same Artifact and DB, original Phase 2 read by current; current Phase 3 read by original. Both local fold implementations wrote identical results and replayed idempotently. The independent local historic/current CLI differential also covered a suggested addition and a variant choice.",
+    "remaining": "React prototype write path and a broader hosted PM mutation matrix.",
     "evidence": [
       "README.md",
       "pm/original-to-current.json",

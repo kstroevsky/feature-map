@@ -1,0 +1,370 @@
+{
+  "viewport": [
+    1440,
+    900
+  ],
+  "browser": "Chrome/158.0.8127.108",
+  "mode": "performance",
+  "result": [
+    {
+      "fixture": "psyght",
+      "features": 97,
+      "subjects": {
+        "0.11.0": {
+          "bytes": 637228,
+          "gzipBytes": 161459,
+          "samples": [
+            {
+              "initialized": true,
+              "fcp": 204,
+              "domContentLoadedMs": 284.7999999523163,
+              "openInspectorMs": 32.2,
+              "inspectorOpened": true,
+              "filterMs": 31.2,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": null,
+              "domContentLoadedMs": 38.200000047683716,
+              "openInspectorMs": 36.8,
+              "inspectorOpened": true,
+              "filterMs": 17.3,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 92,
+              "domContentLoadedMs": 40.799999952316284,
+              "openInspectorMs": 24.6,
+              "inspectorOpened": true,
+              "filterMs": 31.6,
+              "errors": []
+            }
+          ]
+        },
+        "current": {
+          "bytes": 681710,
+          "gzipBytes": 173363,
+          "samples": [
+            {
+              "initialized": true,
+              "fcp": 84,
+              "domContentLoadedMs": 70.40000009536743,
+              "openInspectorMs": 31.8,
+              "inspectorOpened": true,
+              "filterMs": 32.2,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": null,
+              "domContentLoadedMs": 44,
+              "openInspectorMs": 29.7,
+              "inspectorOpened": true,
+              "filterMs": 32.5,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": null,
+              "domContentLoadedMs": 36.799999952316284,
+              "openInspectorMs": 31.4,
+              "inspectorOpened": true,
+              "filterMs": 31.6,
+              "errors": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fixture": "synthetic-100",
+      "features": 100,
+      "subjects": {
+        "0.11.0": {
+          "bytes": 524645,
+          "gzipBytes": 132321,
+          "samples": [
+            {
+              "initialized": true,
+              "fcp": null,
+              "domContentLoadedMs": 24.300000190734863,
+              "openInspectorMs": 32.7,
+              "inspectorOpened": true,
+              "filterMs": 32.1,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": null,
+              "domContentLoadedMs": 26.40000009536743,
+              "openInspectorMs": 31.3,
+              "inspectorOpened": true,
+              "filterMs": 33.2,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": null,
+              "domContentLoadedMs": 26.700000047683716,
+              "openInspectorMs": 31.9,
+              "inspectorOpened": true,
+              "filterMs": 32.5,
+              "errors": []
+            }
+          ]
+        },
+        "current": {
+          "bytes": 569122,
+          "gzipBytes": 144262,
+          "samples": [
+            {
+              "initialized": true,
+              "fcp": null,
+              "domContentLoadedMs": 32.5,
+              "openInspectorMs": 25.5,
+              "inspectorOpened": true,
+              "filterMs": 33.1,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 88,
+              "domContentLoadedMs": 29.40000009536743,
+              "openInspectorMs": 30.5,
+              "inspectorOpened": true,
+              "filterMs": 33.2,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 68,
+              "domContentLoadedMs": 48.90000009536743,
+              "openInspectorMs": 29,
+              "inspectorOpened": true,
+              "filterMs": 32.4,
+              "errors": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fixture": "synthetic-500",
+      "features": 500,
+      "subjects": {
+        "0.11.0": {
+          "bytes": 615305,
+          "gzipBytes": 141604,
+          "samples": [
+            {
+              "initialized": true,
+              "fcp": null,
+              "domContentLoadedMs": 35.799999952316284,
+              "openInspectorMs": 32.6,
+              "inspectorOpened": true,
+              "filterMs": 32.3,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 120,
+              "domContentLoadedMs": 97.79999995231628,
+              "openInspectorMs": 31.9,
+              "inspectorOpened": true,
+              "filterMs": 32.3,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 136,
+              "domContentLoadedMs": 39.200000047683716,
+              "openInspectorMs": 30.7,
+              "inspectorOpened": true,
+              "filterMs": 32.9,
+              "errors": []
+            }
+          ]
+        },
+        "current": {
+          "bytes": 659782,
+          "gzipBytes": 153191,
+          "samples": [
+            {
+              "initialized": true,
+              "fcp": null,
+              "domContentLoadedMs": 47.39999985694885,
+              "openInspectorMs": 31.1,
+              "inspectorOpened": true,
+              "filterMs": 32.5,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": null,
+              "domContentLoadedMs": 40.700000047683716,
+              "openInspectorMs": 30.1,
+              "inspectorOpened": true,
+              "filterMs": 31.7,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 152,
+              "domContentLoadedMs": 42.5,
+              "openInspectorMs": 32.2,
+              "inspectorOpened": true,
+              "filterMs": 32.4,
+              "errors": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fixture": "synthetic-2000",
+      "features": 2000,
+      "subjects": {
+        "0.11.0": {
+          "bytes": 958893,
+          "gzipBytes": 169483,
+          "samples": [
+            {
+              "initialized": true,
+              "fcp": 300,
+              "domContentLoadedMs": 282.60000014305115,
+              "openInspectorMs": 28.2,
+              "inspectorOpened": true,
+              "filterMs": 30.7,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 420,
+              "domContentLoadedMs": 71,
+              "openInspectorMs": 32,
+              "inspectorOpened": true,
+              "filterMs": 31.5,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": null,
+              "domContentLoadedMs": 70.5,
+              "openInspectorMs": 29.5,
+              "inspectorOpened": true,
+              "filterMs": 32.3,
+              "errors": []
+            }
+          ]
+        },
+        "current": {
+          "bytes": 1003370,
+          "gzipBytes": 181204,
+          "samples": [
+            {
+              "initialized": true,
+              "fcp": 256,
+              "domContentLoadedMs": 247.20000004768372,
+              "openInspectorMs": 31.6,
+              "inspectorOpened": true,
+              "filterMs": 31.8,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 296,
+              "domContentLoadedMs": 269.5,
+              "openInspectorMs": 31,
+              "inspectorOpened": true,
+              "filterMs": 32.3,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 72,
+              "domContentLoadedMs": 406.7999999523163,
+              "openInspectorMs": 25.6,
+              "inspectorOpened": true,
+              "filterMs": 32,
+              "errors": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fixture": "synthetic-10000",
+      "features": 10000,
+      "subjects": {
+        "0.11.0": {
+          "bytes": 2802397,
+          "gzipBytes": 306451,
+          "samples": [
+            {
+              "initialized": true,
+              "fcp": 48,
+              "domContentLoadedMs": 1212,
+              "openInspectorMs": 49.1,
+              "inspectorOpened": true,
+              "filterMs": 113.2,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 68,
+              "domContentLoadedMs": 1261.5,
+              "openInspectorMs": 50.7,
+              "inspectorOpened": true,
+              "filterMs": 113.2,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 64,
+              "domContentLoadedMs": 1083.5,
+              "openInspectorMs": 47.9,
+              "inspectorOpened": true,
+              "filterMs": 113.8,
+              "errors": []
+            }
+          ]
+        },
+        "current": {
+          "bytes": 2846874,
+          "gzipBytes": 318064,
+          "samples": [
+            {
+              "initialized": true,
+              "fcp": 36,
+              "domContentLoadedMs": 1191.6999998092651,
+              "openInspectorMs": 50.3,
+              "inspectorOpened": true,
+              "filterMs": 128.8,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 48,
+              "domContentLoadedMs": 1192.3999998569489,
+              "openInspectorMs": 48.1,
+              "inspectorOpened": true,
+              "filterMs": 113.8,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "fcp": 52,
+              "domContentLoadedMs": 1093.4000000953674,
+              "openInspectorMs": 65.6,
+              "inspectorOpened": true,
+              "filterMs": 155.8,
+              "errors": []
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

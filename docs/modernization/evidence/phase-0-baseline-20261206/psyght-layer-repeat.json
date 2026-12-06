@@ -1,0 +1,76 @@
+{
+  "viewport": [
+    1440,
+    900
+  ],
+  "browser": "Chrome/158.0.8127.108",
+  "mode": "graph",
+  "result": [
+    {
+      "fixture": "psyght",
+      "features": 97,
+      "subjects": {
+        "0.11.0": {
+          "bytes": 637228,
+          "gzipBytes": 161459,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 32.4,
+              "frameCount": 50,
+              "elapsedMs": 816.5999999999999,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 82.8,
+              "frameCount": 48,
+              "elapsedMs": 783.3000000000001,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 30.6,
+              "frameCount": 50,
+              "elapsedMs": 816.6,
+              "panFramesPerSecond": 60,
+              "errors": []
+            }
+          ]
+        },
+        "current": {
+          "bytes": 681710,
+          "gzipBytes": 173363,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 95.4,
+              "frameCount": 48,
+              "elapsedMs": 783.3,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 29.2,
+              "frameCount": 48,
+              "elapsedMs": 783.4,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 95.9,
+              "frameCount": 49,
+              "elapsedMs": 799.8999999999999,
+              "panFramesPerSecond": 60,
+              "errors": []
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
