@@ -39,6 +39,12 @@ function identityPort(native: IdentityPort): IdentityPort {
     id: () => native.id(),
     can: (permission) => native.can(permission),
   };
+  if (typeof native.isOwner === "function") {
+    port.isOwner = () => native.isOwner!();
+  }
+  if (typeof native.canEdit === "function") {
+    port.canEdit = () => native.canEdit!();
+  }
   if (native.profiles) port.profiles = (ids) => native.profiles!(ids);
   return port;
 }

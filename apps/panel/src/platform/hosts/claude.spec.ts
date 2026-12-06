@@ -26,7 +26,7 @@ describe("page host boundary", () => {
   it("passes through collection writes, subscriptions, snapshots, and native errors", async () => {
     const snapshot: CollectionSnapshot = {
       docs: [{ id: "f1", exists: true, data: () => ({ priority: "must" }) }],
-      metadata: { fromCache: true },
+      metadata: { fromCache: true, hasPendingWrites: true },
     };
     const failure = { code: "unavailable" };
     const set = vi.fn(async () => {});
@@ -83,6 +83,14 @@ describe("page host boundary", () => {
         expect(this).toBe(user);
         return Promise.resolve(scope === "data.write");
       },
+      isOwner() {
+        expect(this).toBe(user);
+        return true;
+      },
+      canEdit() {
+        expect(this).toBe(user);
+        return Promise.resolve(true);
+      },
       profiles(ids: readonly string[]) {
         expect(this).toBe(user);
         return Promise.resolve({ [ids[0]!]: { name: "Owner" } });
@@ -125,6 +133,8 @@ describe("page host boundary", () => {
     const identity = await host.identity();
     expect(await identity?.id()).toBe("owner");
     expect(await identity?.can("data.write")).toBe(true);
+    expect(await identity?.isOwner?.()).toBe(true);
+    expect(await identity?.canEdit?.()).toBe(true);
     expect(await identity?.profiles?.(["owner"])).toEqual({
       owner: { name: "Owner" },
     });

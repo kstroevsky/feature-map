@@ -73,6 +73,8 @@
   const user = {
     id: async () => "dev-user",
     can: async () => mode !== "read-only",
+    isOwner: async () => false,
+    canEdit: async () => mode !== "read-only",
     profiles: async () => ({
       "dev-user": { name: "Developer" },
       teammate: { name: "Teammate" },

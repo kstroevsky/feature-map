@@ -7,7 +7,7 @@ export interface SnapshotDocument {
 
 export interface CollectionSnapshot {
   docs: readonly SnapshotDocument[];
-  metadata?: { fromCache?: boolean };
+  metadata?: { fromCache?: boolean; hasPendingWrites?: boolean };
 }
 
 export interface DocumentPort {
@@ -30,7 +30,9 @@ export interface DatabasePort {
 
 export interface IdentityPort {
   id(): Promise<string | null>;
-  can(permission: string): Promise<boolean>;
+  can(permission: string): Promise<boolean | null>;
+  isOwner?(): boolean | Promise<boolean>;
+  canEdit?(): boolean | Promise<boolean>;
   profiles?(ids: readonly string[]): Promise<Record<string, { name?: string }>>;
 }
 

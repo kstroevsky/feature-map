@@ -1950,7 +1950,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function renderRoad() {
     var box = document.getElementById("rm");
     box.textContent = "";
-    var list = sorted(visible()).sort(function (a, b) { return cmpKeys([PRANK[prio(a)], AREAS.indexOf(a.area), a.i], [PRANK[prio(b)], AREAS.indexOf(b.area), b.i]); });
+    var list = window.FMCore.sorted(sorted(visible()), function (r) {
+      return [PRANK[prio(r)], AREAS.indexOf(r.area), r.i];
+    }, 1);
     var nav = [];
     PHASES.forEach(function (p) {
       var rows = list.filter(function (r) { return effPhase(r) === p.k; });
@@ -4997,7 +4999,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   }
 
   // ---------- writes ----------
-  var chains = {}, pendingWrites = {}, localVersions = {}, serverDocs = {}, MINE = {}, writeFailures = {}, PMW = 0;
+  var chains = {}, pendingWrites = {}, localVersions = {}, serverDocs = {}, serverDocVersions = {}, pendingSnapshotRefreshes = {}, refreshInFlight = {}, refreshRequested = {}, MINE = {}, writeFailures = {}, PMW = 0;
   function newOperationSessionId() {
     try {
       if (window.crypto && typeof window.crypto.getRandomValues === "function") {
@@ -5013,10 +5015,20 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     PMW++;
     return PM_SESSION + "-" + PMW.toString(36);
   }
-  // Session counters order this page's writes. Client timestamps order different sessions,
-  // with operation IDs providing a stable tie-breaker when their clocks report the same time.
+  // Session counters order this page's writes. Cross-session order comes from committed snapshots,
+  // because client timestamps cannot establish a shared clock.
   function compareVersions(a, b) {
     return window.FMCore.compareDocumentVersions(a, b, PM_SESSION);
+  }
+  function sameSessionVersion(a, b) {
+    var prefix = PM_SESSION + "-";
+    return !!(a && b && typeof a.operationId === "string" && a.operationId.indexOf(prefix) === 0 &&
+      typeof b.operationId === "string" && b.operationId.indexOf(prefix) === 0);
+  }
+  function sameServerDocument(a, b) {
+    if (a === b) return true;
+    if (!a || !b) return !a && !b;
+    return JSON.stringify(a) === JSON.stringify(b);
   }
   // The operation ID makes a retry and its audit record idempotent, even within one millisecond.
   function logChange(kind, id, patch, prev, at, operationId) {
@@ -5047,6 +5059,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       ? (localVersions[key]._deleted ? null : localVersions[key])
       : (serverDocs[kind] || {})[id] || null;
     pendingWrites[key].forEach(function (entry) {
+      entry.serverDocVersion = serverDocVersions[key] || 0;
       entry.prev = saved ? Object.assign({}, saved) : null;
       entry.body = entry.remove ? { _deleted: true, by: entry.by, at: entry.at, operationId: entry.operationId }
         : Object.assign({}, saved || {}, entry.patch, { by: entry.by, at: entry.at, operationId: entry.operationId });
@@ -5055,6 +5068,46 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (saved) PM[kind][id] = saved; else delete PM[kind][id];
     PM.ver++;
     scheduleRender();
+  }
+  function refreshQueuedWriteBase(kind, id, doc, attempt) {
+    var key = kind + "/" + id;
+    attempt = attempt || 0;
+    if (!pendingSnapshotRefreshes[key]) return Promise.resolve(true);
+    if (!doc || typeof doc.get !== "function") return Promise.resolve(false);
+    if (refreshInFlight[key]) {
+      return refreshInFlight[key].then(function () {
+        return refreshQueuedWriteBase(kind, id, doc, attempt);
+      });
+    }
+
+    delete pendingSnapshotRefreshes[key];
+    var version = serverDocVersions[key] || 0;
+    return Promise.resolve().then(function () { return doc.get(); }).then(function (snapshot) {
+      if ((serverDocVersions[key] || 0) !== version || pendingSnapshotRefreshes[key]) {
+        pendingSnapshotRefreshes[key] = true;
+        if (attempt < 2) return refreshQueuedWriteBase(kind, id, doc, attempt + 1);
+        return false;
+      }
+      var previous = serverDocs[kind] || {};
+      var saved = snapshot && snapshot.exists ? snapshot.data() : null;
+      var next = Object.assign({}, previous);
+      if (saved) next[id] = saved; else delete next[id];
+      if (!sameServerDocument(previous[id], saved)) serverDocVersions[key] = version + 1;
+      serverDocs[kind] = next;
+      delete localVersions[key];
+      delete pendingSnapshotRefreshes[key];
+      return true;
+    }).catch(function (e) {
+      pendingSnapshotRefreshes[key] = true;
+      if (e && e.code === "unavailable" && attempt < 3) {
+        return new Promise(function (resolve) {
+          setTimeout(resolve, 250 * Math.pow(2, attempt));
+        }).then(function () {
+          return refreshQueuedWriteBase(kind, id, doc, attempt + 1);
+        });
+      }
+      return false;
+    });
   }
   function write(kind, id, patch, remove) {
     if (!PM.db || !PM.canWrite) return;
@@ -5066,7 +5119,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var key = kind + "/" + id;
     var newUserWrite = !pendingWrites[key];
     var entry = { body: body, patch: Object.assign({}, patch), prev: prev, remove: !!remove,
-      by: PM.uid || null, at: at, operationId: operationId };
+      by: PM.uid || null, at: at, operationId: operationId, serverDocVersion: serverDocVersions[key] || 0 };
     MINE[key] = { at: at, operationId: operationId, by: PM.uid || null };
     if (remove) delete PM[kind][id]; else PM[kind][id] = body;
     PM.pending++;
@@ -5081,53 +5134,88 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     }
     var doc = PM.db.collection(COL[kind]).doc(id);
     chains[key] = (chains[key] || Promise.resolve()).then(function () {
-      return sendWithRetry(function () { return remove ? doc.delete() : doc.set(entry.body); });
-    }).then(function () {
+      if (!pendingWrites[key] || pendingWrites[key][0] !== entry) return false;
+      return sendWithRetry(function () { return remove ? doc.delete() : doc.set(entry.body); }).then(function () { return true; });
+    }).then(function (sent) {
+      if (!sent) return;
       // Retain the latest successful local version until a newer server version supersedes it.
-      localVersions[key] = entry.body;
+      var serverChanged = (serverDocVersions[key] || 0) !== entry.serverDocVersion;
+      if (serverChanged) pendingSnapshotRefreshes[key] = true;
+      if (!serverChanged && !pendingSnapshotRefreshes[key]) localVersions[key] = entry.body;
+      else delete localVersions[key];
       if (newUserWrite) delete writeFailures[key];
       finishWrite();
       logChange(kind, id, patch, entry.prev, at, operationId);
-      if (!PM.pending) updateWriteSync();
+      if (!pendingWrites[key] && pendingSnapshotRefreshes[key]) {
+        refreshSavedDocument(kind, id, doc).then(function (ok) {
+          if (!ok && !PM.pending) setSync(PM.canWrite ? "stale" : "readonly");
+        });
+      } else if (!PM.pending) updateWriteSync();
     }, function (e) {
+      if ((serverDocVersions[key] || 0) !== entry.serverDocVersion) pendingSnapshotRefreshes[key] = true;
       finishWrite();
-      if (pendingWrites[key]) {
-        rebasePendingWrites(kind, id);
-      } else {
-        // A rejected optimistic write must not appear to be a saved decision.
-        var saved = serverDocs[kind] && serverDocs[kind][id];
-        var alreadyDeleted = remove && PM.loaded[kind] && !saved && !localVersions[key];
-        if (alreadyDeleted) {
-          if (MINE[key] && MINE[key].operationId === operationId) delete MINE[key];
+      function settleFailure() {
+        if (pendingWrites[key]) {
+          rebasePendingWrites(kind, id);
+        } else {
+          // A rejected optimistic write must not appear to be a saved decision.
+          var saved = serverDocs[kind] && serverDocs[kind][id];
+          var alreadyDeleted = remove && PM.loaded[kind] && !saved && !localVersions[key];
+          if (alreadyDeleted) {
+            if (MINE[key] && MINE[key].operationId === operationId && !pendingSnapshotRefreshes[key]) delete MINE[key];
+            PM.ver++;
+            scheduleRender();
+            if (pendingSnapshotRefreshes[key]) {
+              refreshSavedDocument(kind, id, doc).then(function (ok) {
+                if (!ok && !PM.pending) setSync(PM.canWrite ? "stale" : "readonly");
+              });
+            } else if (!PM.pending) updateWriteSync();
+            return;
+          }
+          if (localVersions[key] && localVersions[key]._deleted) delete PM[kind][id];
+          else if (localVersions[key]) PM[kind][id] = localVersions[key];
+          else if (saved) PM[kind][id] = saved;
+          else if (!PM.loaded[kind] && prev) PM[kind][id] = prev;
+          else delete PM[kind][id];
+          if (saved && !pendingSnapshotRefreshes[key]) {
+            var latest = {};
+            latest[id] = saved;
+            // A snapshot ignored during the pending write becomes actionable after rollback.
+            noticeOverwrites(kind, latest);
+          }
+          if (MINE[key] && MINE[key].operationId === operationId) {
+            if (localVersions[key]) MINE[key] = { at: localVersions[key].at, operationId: localVersions[key].operationId, by: localVersions[key].by };
+            else if (!pendingSnapshotRefreshes[key]) delete MINE[key];
+          }
           PM.ver++;
           scheduleRender();
-          if (!PM.pending) updateWriteSync();
-          return;
         }
-        if (localVersions[key] && localVersions[key]._deleted) delete PM[kind][id];
-        else if (localVersions[key]) PM[kind][id] = localVersions[key];
-        else if (saved) PM[kind][id] = saved;
-        else if (!PM.loaded[kind] && prev) PM[kind][id] = prev;
-        else delete PM[kind][id];
-        if (saved) {
-          var latest = {};
-          latest[id] = saved;
-          // A snapshot ignored during the pending write becomes actionable after rollback.
-          noticeOverwrites(kind, latest);
-        }
-        if (MINE[key] && MINE[key].operationId === operationId) {
-          if (localVersions[key]) MINE[key] = { at: localVersions[key].at, operationId: localVersions[key].operationId, by: localVersions[key].by };
-          else delete MINE[key];
-        }
-        PM.ver++;
-        scheduleRender();
+        var code = e && e.code;
+        writeFailures[key] = { operationId: operationId, deleted: !!remove,
+          message: code === "quota_exceeded" ? "Storage is full" : remove ? "Not deleted" : "Not saved" };
+        if (code === "invalid_argument" || code === "revoked") { PM.canWrite = false; setSync("readonly"); scheduleRender(); }
+        else if (PM.pending) setSync("saving");
+        if (!pendingWrites[key] && pendingSnapshotRefreshes[key]) {
+          refreshSavedDocument(kind, id, doc).then(function (ok) {
+            if (!ok && !PM.pending) setSync(PM.canWrite ? "stale" : "readonly");
+          });
+        } else if (!PM.pending) updateWriteSync();
       }
-      var code = e && e.code;
-      writeFailures[key] = { operationId: operationId, deleted: !!remove,
-        message: code === "quota_exceeded" ? "Storage is full" : remove ? "Not deleted" : "Not saved" };
-      if (code === "invalid_argument" || code === "revoked") { PM.canWrite = false; setSync("readonly"); scheduleRender(); }
-      else if (PM.pending) setSync("saving");
-      else updateWriteSync();
+      if (pendingWrites[key] && pendingSnapshotRefreshes[key]) {
+        return refreshQueuedWriteBase(kind, id, doc).then(function (refreshed) {
+          if (!refreshed && pendingWrites[key]) {
+            var queued = pendingWrites[key];
+            delete pendingWrites[key];
+            PM.pending -= queued.length;
+            if (MINE[key] && queued.some(function (item) { return item.operationId === MINE[key].operationId; })) {
+              if (localVersions[key]) MINE[key] = { at: localVersions[key].at, operationId: localVersions[key].operationId, by: localVersions[key].by };
+              else delete MINE[key];
+            }
+          }
+          settleFailure();
+        });
+      }
+      settleFailure();
     });
   }
   function setFeat(id, patch) { write("feat", id, patch); }
@@ -5163,12 +5251,14 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (!db) { setSync("local"); scheduleRender(); return; }
     try { user = await host.identity(); } catch (e) { user = null; }
     PM.db = db; PM.user = user;
-    var can = null;
+    var can = null, isOwner = false, canEdit = false;
     if (user) {
       try { PM.uid = await user.id(); } catch (e) { PM.uid = null; }
       try { can = await user.can("data.write"); } catch (e) { can = null; }
+      try { isOwner = typeof user.isOwner === "function" && await user.isOwner() === true; } catch (e) { isOwner = false; }
+      try { canEdit = typeof user.canEdit === "function" && await user.canEdit() === true; } catch (e) { canEdit = false; }
     }
-    PM.canWrite = can !== false;
+    PM.canWrite = can === true && (isOwner || canEdit);
     loadSeen();
     host.inference().then(function (x) { PM.sample = x || null; scheduleRender(); }, function () {});
     host.comments().then(function (x) { PM.comments = x || null; scheduleRender(); }, function () {});
@@ -5178,10 +5268,43 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         var m = {};
         snap.docs.forEach(function (d) { if (d.exists) m[d.id] = d.data(); });
         var fromCache = !!(snap.metadata && snap.metadata.fromCache);
+        var hasPendingWrites = !!(snap.metadata && snap.metadata.hasPendingWrites);
+        // Collection metadata is shared by every document in the snapshot. Preserve only
+        // documents with a local queue, while still accepting unrelated committed changes.
+        if (!fromCache && hasPendingWrites) {
+          var hasTrackedPendingWrite = Object.keys(pendingWrites).some(function (key) {
+            return key.slice(0, k.length + 1) === k + "/";
+          });
+          if (!hasTrackedPendingWrite) return;
+          var confirmed = serverDocs[k] || {};
+          Object.keys(pendingWrites).forEach(function (key) {
+            if (key.slice(0, k.length + 1) !== k + "/") return;
+            var id = key.slice(k.length + 1);
+            pendingSnapshotRefreshes[key] = true;
+            if (refreshInFlight[key]) refreshRequested[key] = true;
+            if (confirmed[id]) m[id] = confirmed[id]; else delete m[id];
+          });
+        }
         if (!fromCache) {
           var previous = serverDocs[k] || {};
+          // Subscription order is authoritative across sessions. Only same-session operation IDs
+          // can identify an older acknowledgement without relying on another client's clock.
           Object.keys(m).forEach(function (id) {
-            if (previous[id] && compareVersions(m[id], previous[id]) < 0) m[id] = previous[id];
+            if (previous[id] && sameSessionVersion(m[id], previous[id]) && compareVersions(m[id], previous[id]) < 0) m[id] = previous[id];
+          });
+          var ids = Object.create(null);
+          Object.keys(previous).forEach(function (id) { ids[id] = true; });
+          Object.keys(m).forEach(function (id) { ids[id] = true; });
+          Object.keys(ids).forEach(function (id) {
+            var key = k + "/" + id;
+            var changed = !sameServerDocument(previous[id], m[id]);
+            if (changed) serverDocVersions[key] = (serverDocVersions[key] || 0) + 1;
+            if (!hasPendingWrites && !pendingWrites[key]) {
+              delete pendingSnapshotRefreshes[key];
+              delete refreshRequested[key];
+            } else if (pendingWrites[key] && changed) {
+              pendingSnapshotRefreshes[key] = true;
+            }
           });
           Object.keys(previous).forEach(function (id) {
             var key = k + "/" + id;
@@ -5205,7 +5328,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         Object.keys(localVersions).forEach(function (key) {
           if (key.slice(0, k.length + 1) !== k + "/") return;
           var id = key.slice(k.length + 1), body = localVersions[key], remote = m[id];
-          var superseded = remote && compareVersions(remote, body) > 0;
+          var superseded = !remote || remote.operationId === body.operationId ||
+            !sameSessionVersion(remote, body) || compareVersions(remote, body) > 0;
           if (!fromCache && superseded) {
             delete localVersions[key];
           } else if (body._deleted) delete m[id];
@@ -5238,7 +5362,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       var key = k + "/" + id, mine = MINE[key], d = m[id];
       if (!mine || !d || pendingWrites[key]) return;
       if (Date.now() - Date.parse(mine.at) > 5 * 60000) { delete MINE[key]; return; }
-      var changed = compareVersions(d, mine) > 0;
+      var changed = d.operationId !== mine.operationId;
       if (!changed) return;
       delete MINE[key];
       if (d.by === PM.uid) return;
@@ -5255,6 +5379,73 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       delete MINE[key];
       toast((k === "idea" ? "A note" : "A record") + " you just changed was deleted. The saved version is now shown.");
     });
+  }
+  function refreshSavedDocument(kind, id, doc) {
+    var key = kind + "/" + id;
+    if (!pendingSnapshotRefreshes[key] || pendingWrites[key]) return Promise.resolve(true);
+    if (refreshInFlight[key]) {
+      refreshRequested[key] = true;
+      return refreshInFlight[key];
+    }
+    if (!doc || typeof doc.get !== "function") return Promise.resolve(false);
+
+    delete pendingSnapshotRefreshes[key];
+    PM.pending++;
+    setSync("saving");
+    var version = serverDocVersions[key] || 0;
+    var succeeded = false;
+    var request = Promise.resolve().then(function () { return doc.get(); }).then(function (snapshot) {
+      if (pendingWrites[key]) {
+        pendingSnapshotRefreshes[key] = true;
+        return true;
+      }
+      if (pendingSnapshotRefreshes[key]) {
+        refreshRequested[key] = true;
+        return true;
+      }
+      if ((serverDocVersions[key] || 0) !== version) {
+        pendingSnapshotRefreshes[key] = true;
+        refreshRequested[key] = true;
+        return true;
+      }
+      var previous = serverDocs[kind] || {};
+      var saved = snapshot && snapshot.exists ? snapshot.data() : null;
+      var next = Object.assign({}, previous);
+      if (saved) next[id] = saved; else delete next[id];
+      if (!sameServerDocument(previous[id], saved)) serverDocVersions[key] = version + 1;
+      serverDocs[kind] = next;
+      delete localVersions[key];
+      noticeOverwrites(kind, next, previous);
+      if (saved) PM[kind][id] = saved; else delete PM[kind][id];
+      PM.ver++;
+      scheduleRender();
+      return true;
+    }).catch(function () {
+      pendingSnapshotRefreshes[key] = true;
+      return false;
+    });
+    var wrapped;
+    wrapped = request.then(function (ok) {
+      if (refreshRequested[key] && !pendingWrites[key] && pendingSnapshotRefreshes[key]) {
+        delete refreshRequested[key];
+        delete refreshInFlight[key];
+        return refreshSavedDocument(kind, id, doc).then(function (next) { return ok && next; });
+      }
+      return ok;
+    }).then(function (ok) {
+      succeeded = ok;
+      return ok;
+    }).finally(function () {
+      if (refreshInFlight[key] === wrapped) delete refreshInFlight[key];
+      PM.pending--;
+      if (!PM.pending) {
+        if (!PM.canWrite) setSync("readonly");
+        else if (succeeded) updateWriteSync();
+        else setSync("stale");
+      }
+    });
+    refreshInFlight[key] = wrapped;
+    return wrapped;
   }
   var asked = {};
   function resolveNames() {
