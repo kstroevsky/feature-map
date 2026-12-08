@@ -1,0 +1,360 @@
+{
+  "recordedOn": "2026-12-07",
+  "browser": "Chrome/158.0.8127.108",
+  "viewport": [
+    1440,
+    900
+  ],
+  "currentPanel": {
+    "path": "/Users/kstroevsky/Desktop/dev/feature-map/tool/panel/panel.html",
+    "sha256": "21eb9a47d29501ef779eb4bb689cee064ab6b892359f7991ef2e388c7a0909ab"
+  },
+  "fixture": {
+    "features": 500,
+    "featureNodes": 500,
+    "graphNodes": 508,
+    "flows": 20,
+    "featuresPerFlow": 25,
+    "flowEdges": 480,
+    "decisions": 50,
+    "featuresPerDecision": 10,
+    "decisionEdges": 2250,
+    "edgesWithDecisionEnabled": 2730
+  },
+  "sourceRawOutput": "/tmp/feature-map-phase0-profile-decision-500-corrected-20261207/graph.json",
+  "measuredSamplesPerSubject": 5,
+  "warmupRunsDiscarded": 1,
+  "subjects": {
+    "0.11.0": {
+      "decisionEnableMs": [
+        847.2,
+        857.2,
+        871,
+        858.3,
+        859.1
+      ],
+      "decisionDisableMs": [
+        294.3,
+        316,
+        305,
+        294.7,
+        293.8
+      ],
+      "initializedSamples": 5,
+      "browserErrors": 0,
+      "instrumentationErrors": 0,
+      "decisionEnableStats": {
+        "n": 5,
+        "medianMs": 858.3,
+        "rangeMs": [
+          847.2,
+          871
+        ]
+      },
+      "decisionDisableStats": {
+        "n": 5,
+        "medianMs": 294.7,
+        "rangeMs": [
+          293.8,
+          316
+        ]
+      }
+    },
+    "current": {
+      "decisionEnableMs": [
+        852.5,
+        926.4,
+        833.9,
+        847.7,
+        844.2
+      ],
+      "decisionDisableMs": [
+        293.2,
+        296.3,
+        298.7,
+        298.2,
+        293.7
+      ],
+      "initializedSamples": 5,
+      "browserErrors": 0,
+      "instrumentationErrors": 0,
+      "decisionEnableStats": {
+        "n": 5,
+        "medianMs": 847.7,
+        "rangeMs": [
+          833.9,
+          926.4
+        ]
+      },
+      "decisionDisableStats": {
+        "n": 5,
+        "medianMs": 296.3,
+        "rangeMs": [
+          293.2,
+          298.7
+        ]
+      },
+      "stagesMs": {
+        "enable": {
+          "wsRelsAll": [
+            0.9,
+            0.9,
+            0.9,
+            1,
+            1
+          ],
+          "wsDegree": [
+            0.4,
+            0.4,
+            0.5,
+            0.4,
+            0.4
+          ],
+          "wsVisibleRelationships": [
+            0,
+            0.2,
+            0.1,
+            0.1,
+            0.1
+          ],
+          "wsBuild": [
+            2,
+            2.1,
+            2.3,
+            2.3,
+            2
+          ],
+          "wsPlace": [
+            0.2,
+            0.3,
+            0.4,
+            0.3,
+            0.4
+          ],
+          "g6.setData": [
+            10.2,
+            8.3,
+            9,
+            8.8,
+            10.8
+          ],
+          "g6.draw": [
+            775.4,
+            851.7,
+            761.9,
+            775.6,
+            768.4
+          ],
+          "wsSync": [
+            790.3,
+            865.3,
+            776.2,
+            789.4,
+            784.1
+          ]
+        },
+        "disable": {
+          "wsRelsAll": [
+            0.7,
+            0.8,
+            0.8,
+            0.7,
+            0.8
+          ],
+          "wsDegree": [
+            0.4,
+            0.4,
+            0.4,
+            0.4,
+            0.4
+          ],
+          "wsVisibleRelationships": [
+            0.1,
+            0,
+            0.1,
+            0,
+            0.2
+          ],
+          "wsBuild": [
+            1.6,
+            1.7,
+            1.7,
+            1.6,
+            1.7
+          ],
+          "wsPlace": [
+            0.2,
+            0.2,
+            0.3,
+            0.3,
+            0.2
+          ],
+          "g6.setData": [
+            82.5,
+            82.3,
+            83.2,
+            82.3,
+            81.6
+          ],
+          "g6.draw": [
+            190.4,
+            193.7,
+            194.7,
+            196.4,
+            192.6
+          ],
+          "wsSync": [
+            276.4,
+            279.7,
+            281.9,
+            282.4,
+            278.1
+          ]
+        }
+      },
+      "stageStatsMs": {
+        "enable": {
+          "wsRelsAll": {
+            "n": 5,
+            "medianMs": 0.9,
+            "rangeMs": [
+              0.9,
+              1
+            ]
+          },
+          "wsDegree": {
+            "n": 5,
+            "medianMs": 0.4,
+            "rangeMs": [
+              0.4,
+              0.5
+            ]
+          },
+          "wsVisibleRelationships": {
+            "n": 5,
+            "medianMs": 0.1,
+            "rangeMs": [
+              0,
+              0.2
+            ]
+          },
+          "wsBuild": {
+            "n": 5,
+            "medianMs": 2.1,
+            "rangeMs": [
+              2,
+              2.3
+            ]
+          },
+          "wsPlace": {
+            "n": 5,
+            "medianMs": 0.3,
+            "rangeMs": [
+              0.2,
+              0.4
+            ]
+          },
+          "g6.setData": {
+            "n": 5,
+            "medianMs": 9,
+            "rangeMs": [
+              8.3,
+              10.8
+            ]
+          },
+          "g6.draw": {
+            "n": 5,
+            "medianMs": 775.4,
+            "rangeMs": [
+              761.9,
+              851.7
+            ]
+          },
+          "wsSync": {
+            "n": 5,
+            "medianMs": 789.4,
+            "rangeMs": [
+              776.2,
+              865.3
+            ]
+          }
+        },
+        "disable": {
+          "wsRelsAll": {
+            "n": 5,
+            "medianMs": 0.8,
+            "rangeMs": [
+              0.7,
+              0.8
+            ]
+          },
+          "wsDegree": {
+            "n": 5,
+            "medianMs": 0.4,
+            "rangeMs": [
+              0.4,
+              0.4
+            ]
+          },
+          "wsVisibleRelationships": {
+            "n": 5,
+            "medianMs": 0.1,
+            "rangeMs": [
+              0,
+              0.2
+            ]
+          },
+          "wsBuild": {
+            "n": 5,
+            "medianMs": 1.7,
+            "rangeMs": [
+              1.6,
+              1.7
+            ]
+          },
+          "wsPlace": {
+            "n": 5,
+            "medianMs": 0.2,
+            "rangeMs": [
+              0.2,
+              0.3
+            ]
+          },
+          "g6.setData": {
+            "n": 5,
+            "medianMs": 82.3,
+            "rangeMs": [
+              81.6,
+              83.2
+            ]
+          },
+          "g6.draw": {
+            "n": 5,
+            "medianMs": 193.7,
+            "rangeMs": [
+              190.4,
+              196.4
+            ]
+          },
+          "wsSync": {
+            "n": 5,
+            "medianMs": 279.7,
+            "rangeMs": [
+              276.4,
+              282.4
+            ]
+          }
+        }
+      }
+    }
+  },
+  "methodology": {
+    "scope": "Decision-layer enable and disable timings plus current-panel function-stage profiling.",
+    "stateValidation": "All five measured samples per subject completed ten layer transitions, two each for flow, decision, screen, needs and related. Only the requested layer changed in each transition. Every Decision enable changed 480 edges to 2730, and every Decision disable changed 2730 edges to 480.",
+    "storageIsolation": "localStorage was cleared before each subject reload. Enable or disable direction was derived from the observed layer state.",
+    "errorValidation": "All samples initialized. No browser errors or instrumentation errors were recorded.",
+    "instrumentation": "Function-stage timings are available only for the current panel. The historical 0.11.0 page was not instrumented.",
+    "excludedMeasurements": "Other layer transitions were validated but their stage timings are excluded from this Decision-focused profile.",
+    "timingInterpretation": "wsSync, wsLayer, renderWork and renderWsView are inclusive nested timings. Do not add parent and child durations."
+  }
+}
