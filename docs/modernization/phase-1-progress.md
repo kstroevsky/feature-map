@@ -74,3 +74,8 @@ Phase 2 extraction must wait for the Phase 0 compatibility findings and review s
 ## 2026-12-06 hosted compatibility checkpoint
 
 The disposable current and 0.11.0 builds have served-page and walkthrough evidence on contracts 0.2.103 and 0.2.100 respectively. The [runtime ADR](../adr/0001-artifact-runtime.md) records hosted React and module behavior, owner permissions, two-tab synchronization, two-way phase compatibility, publishing, inference, and the native comments workflow. The remaining matrix coverage, golden and screenshot baselines, and independent review keep Phase 0 open.
+
+## 2026-12-08 expanded dependency-cycle enforcement
+
+- The architecture scan now enforces acyclic imports across the panel, shared packages, hooks, scripts, and tool modules outside the legacy CLI library. A full source-graph analysis found one existing nine-module strongly connected component in `tool/lib`. The other 147 scanned modules have no circular dependency paths.
+- `pnpm check:architecture` passes across 156 modules and 438 dependencies. The `agents/` directory currently contains Markdown agent instructions, so it contributes no JavaScript or TypeScript dependency edges.
