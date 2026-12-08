@@ -6,7 +6,6 @@ import path from "node:path";
 import vm from "node:vm";
 import crypto from "node:crypto";
 import {
-  collectBoard,
   decode,
   localAssets,
   parseAttrs,
@@ -15,6 +14,7 @@ import {
   textOf,
   tokenString,
 } from "./html.mjs";
+import { collectBoard } from "./board.mjs";
 import { elementsFrom, loadRules, ruleTokens } from "./rules.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */

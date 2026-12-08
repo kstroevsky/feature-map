@@ -4,7 +4,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { boundElements, collectBoard, localAssets, setAttr } from "./html.mjs";
+import { localAssets } from "./html.mjs";
+import { collectBoard } from "./board.mjs";
+import { shortHash } from "./fingerprint.mjs";
+export { shortHash, elementPrint } from "./fingerprint.mjs";
+export { withKeys } from "./html.mjs";
 import { boundSource, loadRules } from "./rules.mjs";
 import {
   check,
@@ -163,19 +167,6 @@ export function readSync(cfg) {
 export const NEWS_KEEP = 100;
 /** @param {number} n @param {string} word @returns {string} */
 export const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
-/** @param {string | Buffer} s @returns {string} */
-export const shortHash = (s) =>
-  crypto.createHash("sha1").update(s).digest("hex").slice(0, 12);
-/** One bound element as it looks on the design: its own markup without the binding attributes, so binding it differently is not a design change. */
-/** @param {string} src @param {HtmlNode} el @returns {string} */
-export function elementPrint(src, el) {
-  return shortHash(
-    src
-      .slice(el.start, el.end)
-      .replace(/\s(?:data-feature(?:-[a-z]+)?|data-fb-key)="[^"]*"/g, "")
-      .replace(/\s+/g, " "),
-  );
-}
 /** Per feature, one hash of how its elements look on every design, variants included. */
 /** @param {BindingIndex} bindings @returns {Record<string, string>} */
 export function designPrints(bindings) {
@@ -506,22 +497,6 @@ export function summaryOf(res, entry) {
       );
   }
   return out.length ? out : ["No change to any feature."];
-}
-
-/** Copy of a board with data-fb-key="<n>" on every bound element (n = its order in scan()), so the viewer can find it at runtime. */
-/** @param {string} src @returns {string} */
-export function withKeys(src) {
-  const list = boundElements(src).map((b, order) => ({ el: b.el, order }));
-  let out = src;
-  for (const { el, order } of list.reverse()) {
-    const tag = setAttr(
-      out.slice(el.start, el.openEnd),
-      "data-fb-key",
-      String(order),
-    );
-    out = out.slice(0, el.start) + tag + out.slice(el.openEnd);
-  }
-  return out;
 }
 
 /**

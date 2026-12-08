@@ -9,7 +9,6 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   boundElements,
-  collectBoard,
   labelOf,
   parseAttrs,
   parseHtml,
@@ -22,6 +21,7 @@ import {
   tokenString,
   untagSource,
 } from "./lib/html.mjs";
+import { collectBoard } from "./lib/board.mjs";
 import {
   applyHtmlRules,
   applyJsRules,
