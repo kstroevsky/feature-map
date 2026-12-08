@@ -451,7 +451,12 @@
   "More links": "Больше связей",
   "A quality": "Качество",
   "List place": "Место в списке",
-  "Since last visit": "С прошлого визита"
+  "Since last visit": "С прошлого визита",
+  "In the project": "В проекте",
+  "Boards named": "Названные макеты",
+  "Code and tests": "Код и тесты",
+  "Code": "Код",
+  "Where it is described": "Где описано"
  },
  "phrases": {
   "Moved by you from ": "Перенесено вами из ",
@@ -766,6 +771,10 @@
   [
    "^filled: by you \\((\\d+)\\)$",
    "заполнены: вами ($1)"
+  ],
+  [
+   "^Show all (\\d+) places$",
+   "Показать все $1 {plural $1|место|места|мест}"
   ]
  ]
 }

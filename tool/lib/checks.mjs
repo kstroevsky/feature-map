@@ -7,7 +7,7 @@ import { build } from "./build.mjs";
 
 // ---------- does every Claude Design board still render? ----------
 
-/** @typedef {{ canvas: string, board: string, expected: number, rendered: number }} RenderBoard */
+/** @typedef {{ canvas: string, board: string, expected: number, rendered: number, live?: number, liveFound?: number, liveMissing?: string[], missing?: string[] }} RenderBoard */
 
 /**
  * Renders every bound Claude Design board of the built map in a headless Chrome, with the map's runtime or a candidate,
@@ -30,28 +30,51 @@ export async function renderCheck(cfg, { runtime = null } = {}) {
     srv = await serve(dir);
     page = await launch(chrome);
     await page.goto(srv.url + "/index.html");
-    const boards = /** @type {RenderBoard[]} */ (
+    // One evaluation per board: a canvas of many boards would outlast a single call's time limit.
+    const list = /** @type {Array<[number, number]>} */ (
       await page.eval(`(async () => {
-      const D = window.FEATURE_BIND, out = [], rt = D.runtime ? await (await fetch(D.runtime)).text() : "";
-      for (const c of D.canvases.filter((x) => x.kind === "dc")) {
+      const D = window.FEATURE_BIND, out = [];
+      window.__rc = { rt: D.runtime ? await (await fetch(D.runtime)).text() : "", pays: [] };
+      for (let ci = 0; ci < D.canvases.length; ci++) {
+        const c = D.canvases[ci];
+        if (c.kind !== "dc") { window.__rc.pays.push(null); continue; }
         const pay = await (await fetch(c.src)).json();
-        for (const b of pay.boards) {
-          const expected = (b.html.match(/data-fb-key=/g) || []).length;
-          if (!expected) continue;
-          const def = c.boards.find((x) => x.file === b.file) || { w: 1440, h: 900 };
-          const f = document.createElement("iframe");
-          f.style.cssText = "position:fixed;left:-30000px;top:0;border:0;width:" + def.w + "px;height:" + def.h + "px";
-          document.body.appendChild(f);
-          await new Promise((r) => { f.onload = r; f.srcdoc = FeatureBind.withRuntime(b.html, rt, c.runtimeRef); });
-          let rendered = 0;
-          for (let k = 0; k < 40; k++) { rendered = f.contentDocument.querySelectorAll("[data-fb-key]").length; if (rendered >= expected) break; await new Promise((r) => setTimeout(r, 100)); }
-          out.push({ canvas: c.id, board: b.file, expected, rendered });
-          f.remove();
-        }
+        window.__rc.pays.push(pay);
+        pay.boards.forEach((b, bi) => {
+          if ((b.html.match(/data-fb-key=/g) || []).length || /var L=\\[/.test(b.html)) out.push([ci, bi]);
+        });
       }
       return out;
     })()`)
     );
+    /** @type {RenderBoard[]} */
+    const boards = [];
+    for (const [ci, bi] of list)
+      boards.push(
+        /** @type {RenderBoard} */ (
+          await page.eval(`(async () => {
+      const D = window.FEATURE_BIND, c = D.canvases[${ci}], b = window.__rc.pays[${ci}].boards[${bi}];
+      const expected = (b.html.match(/data-fb-key=/g) || []).length;
+      // Text rules: the keys and words the board's tagging script looks for.
+      const lm = /var L=(\\[.*?\\]);var norm=/.exec(b.html);
+      const live = lm ? JSON.parse(lm[1]) : [];
+      const def = c.boards.find((x) => x.file === b.file) || { w: 1440, h: 900 };
+      const f = document.createElement("iframe");
+      f.style.cssText = "position:fixed;left:-30000px;top:0;border:0;width:" + def.w + "px;height:" + def.h + "px";
+      document.body.appendChild(f);
+      await new Promise((r) => { f.onload = r; f.srcdoc = FeatureBind.withRuntime(b.html, window.__rc.rt, c.runtimeRef); });
+      let rendered = 0;
+      for (let k = 0; k < 40; k++) { rendered = f.contentDocument.querySelectorAll("[data-fb-key]").length; if (rendered >= expected + live.length) break; await new Promise((r) => setTimeout(r, 100)); }
+      const has = (k) => !!f.contentDocument.querySelector('[data-fb-key="' + k + '"]');
+      const liveMissing = live.filter((x) => !has(x[0])).map((x) => x[1]);
+      // Every key the board should show and does not, written in the file or looked for by a text rule.
+      const keys = [...new Set([...(b.html.match(/data-fb-key="\\d+"/g) || []).map((x) => x.slice(13, -1)), ...live.map((x) => x[0])])];
+      const missing = keys.filter((k) => !has(k));
+      f.remove();
+      return { canvas: c.id, board: b.file, expected, rendered, live: live.length, liveFound: live.length - liveMissing.length, liveMissing, missing };
+    })()`)
+        ),
+      );
     return { chrome: true, boards, errors: page.errors.slice() };
   } finally {
     try {

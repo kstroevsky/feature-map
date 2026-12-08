@@ -58,7 +58,22 @@ export interface StoredScriptBindingRule extends ScriptBindingRule {
   file: string;
 }
 
-export type BindingRule = StoredHtmlBindingRule | StoredScriptBindingRule;
+/** A rule that finds its element by the text it shows once the board has rendered: for controls a script draws. */
+export interface LiveBindingRule {
+  canvas: string;
+  file: string;
+  live: { text: string; tag?: string };
+  feature: string;
+  label?: string;
+  note?: string;
+  do?: string;
+  view?: string;
+}
+
+export type BindingRule =
+  | StoredHtmlBindingRule
+  | StoredScriptBindingRule
+  | LiveBindingRule;
 export type ExtractedBindingRule = HtmlBindingRule | ScriptBindingRule;
 
 export interface RuleApplyReport<
@@ -246,6 +261,7 @@ export interface WorkspaceConfig extends FeatureWorkspaceConfig {
     tests?: Array<{ path: string; platform: string }>;
     issues?: boolean;
     parity?: string;
+    evidence?: false | { root?: string };
   };
 }
 

@@ -29,6 +29,7 @@ import {
   extractHtmlRules,
   extractJsRules,
   loadRules,
+  readBindings,
   locatorFor,
   readBoard,
   stripHtml,
@@ -60,7 +61,15 @@ import {
   shortName,
 } from "./lib/imports.mjs";
 import {
+  EVIDENCE_NOTE,
+  applyEvidence,
+  dropEvidenceRules,
+  evidencePath,
+  gatherEvidence,
+} from "./lib/evidence.mjs";
+import {
   LAYOUT,
+  bindLiveRule,
   bindRule,
   doctor,
   featureRowsJson,
@@ -113,6 +122,8 @@ export {
   applyHtmlRules,
   applyJsRules,
   applyRenames,
+  applyEvidence,
+  bindLiveRule,
   bindRule,
   boardRenames,
   boundElements,
@@ -131,6 +142,7 @@ export {
   extractJsRules,
   featureRowsJson,
   fold,
+  gatherEvidence,
   healProposals,
   impactOf,
   importChecklist,
@@ -159,6 +171,7 @@ export {
   parseTokens,
   pruneVariants,
   pull,
+  readBindings,
   readBoard,
   recordNews,
   renderCheck,
@@ -224,6 +237,7 @@ function parseArgs(argv) {
           "write",
           "auto",
           "all",
+          "bind",
           "prune",
         ].includes(k)
       ) {
@@ -274,6 +288,14 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 Every button, link, field and heading, with a ready rule.
   node bind.mjs bind <config> <board file> (--text ... | --attr ...) [--nth N] [--label ...] [--variant <name>] [--view <id>] <feature[:step]>...
                                                 Adds a rule for one element, checked against the design as it is.
+  node bind.mjs bind <config> <board file> --shows "<words>" [--tag <tag>] [--label ...] <feature[:step]>...
+                                                Adds a text rule: the element the board renders with these words
+                                                (tabs, switches and lists a script draws have no element in the file).
+  node bind.mjs evidence <config> [--bind [--all]] [--json]
+                                                What the project's docs and code say about each feature (by its code):
+                                                where it is described, which boards and labels they name, the code that
+                                                mentions it. --bind turns the proposals that name their board into
+                                                rules marked "evidence:", replacing earlier ones; --all adds the rest.
   node bind.mjs variants <config> [--json]      Features drawn more than one way, and proposals for features bound
                                                 on several designs without a variant mark.
   node bind.mjs variants <config> --mark <feature> (--canvas <id> | --board <file>) --as <name> [--title "..."]
@@ -426,7 +448,7 @@ async function main() {
     }
     for (const b of r.boards)
       console.log(
-        `  ${RENDERS(b) ? "✓" : "✗"} ${b.canvas} · ${b.board}: ${b.rendered} of ${b.expected} bound elements appear`,
+        `  ${RENDERS(b) ? "✓" : "✗"} ${b.canvas} · ${b.board}: ${b.rendered} of ${b.expected} bound elements appear${b.live ? ` · text rules: ${b.liveFound} of ${b.live} shown on opening${b.liveMissing && b.liveMissing.length ? " (not yet: " + b.liveMissing.join(", ") + ")" : ""}` : ""}`,
       );
     const bad = r.boards.filter((b) => !RENDERS(b));
     console.log(
@@ -702,6 +724,104 @@ async function main() {
         );
       }
     }
+    return;
+  }
+  if (cmd === "bind" && opts.shows) {
+    const [file, ...tokens] = pos.slice(1);
+    if (!file || !tokens.length || typeof opts.shows !== "string")
+      throw new Error(
+        'usage: bind <config> <board file> --shows "<words>" [--tag <tag>] <feature[:step]>...',
+      );
+    const r = bindLiveRule(cfg, file, opts.shows, tokens, {
+      canvas: selectedCanvas,
+      tag: typeof opts.tag === "string" ? opts.tag : undefined,
+      label: opts.label,
+      note: opts.note,
+      do: opts.do,
+      view: opts.view,
+    });
+    console.log(
+      `${r.merged ? "added to" : "bound"} the element showing "${r.rule.live.text}" ← ${r.rule.feature}   (${r.found} place${r.found === 1 ? "" : "s"} in the file)${r.unknown.length ? "   (not in the feature list: " + r.unknown.join(", ") + ")" : ""}`,
+    );
+    return;
+  }
+  if (cmd === "evidence") {
+    const r = gatherEvidence(cfg);
+    if (!r.root) {
+      console.log(
+        "evidence: no project root (no .feature-map.json above the config); set import.evidence.root in the config",
+      );
+      return;
+    }
+    fs.mkdirSync(path.dirname(evidencePath(cfg)), { recursive: true });
+    fs.writeFileSync(evidencePath(cfg), JSON.stringify(r, null, 1) + "\n");
+    if (opts.json) {
+      console.log(JSON.stringify(r, null, 1));
+      return;
+    }
+    const e = Object.values(r.byFeature);
+    const high = r.proposals.filter((x) => x.confidence === "high");
+    console.log(
+      `read ${r.scanned.docs.length} documents that use feature codes and ${r.scanned.code} source files`,
+    );
+    console.log(
+      `${e.filter((x) => x.docs.length).length} features described · ${e.filter((x) => x.boards.length).length} with boards named · ${e.filter((x) => x.code.length).length} mentioned in code`,
+    );
+    console.log(
+      `${r.proposals.length} proposed bindings for ${new Set(r.proposals.map((x) => x.feature)).size} features (${high.length} name their board)`,
+    );
+    for (const x of r.proposals)
+      console.log(
+        `  ${x.confidence === "high" ? "●" : "○"} ${x.feature}${x.step ? ":" + x.step : ""} on ${x.file}: ${x.find ? "<" + x.find.tag + ">" : "shows"} “${x.label}”   (${x.from})`,
+      );
+    if (r.unknownCodes.length)
+      console.log(
+        `codes the docs use that the feature list lacks: ${r.unknownCodes.map((x) => x.code + " (" + x.refs[0].path + ":" + x.refs[0].line + ")").join(", ")}`,
+      );
+    if (opts.bind) {
+      const a = applyEvidence(cfg, r.proposals, { medium: !!opts.all });
+      console.log(
+        `bound ${a.features.length} features with ${a.added} evidence rules${a.removed ? ` (replacing ${a.removed})` : ""}; rules without an "evidence:" note are left as they are`,
+      );
+      // Checked on the rendered boards: a rule whose element does not appear when its board opens shows nothing, unless
+      // it is a later step of a walkthrough whose first step appears (clicking it may reveal the rest).
+      const rc = await renderCheck(cfg);
+      if (!rc.chrome)
+        console.log(
+          "no Chrome found (set CHROME_PATH): the new rules were not checked on the rendered boards",
+        );
+      else {
+        const gone = new Set(
+          rc.boards.flatMap((b) =>
+            (b.missing || []).map((k) => b.canvas + "|" + b.board + "|" + k),
+          ),
+        );
+        const sc = scan(cfg);
+        /** @type {Set<string>} */
+        const drop = new Set();
+        for (const list of Object.values(sc.bindings))
+          for (const x of list) {
+            if (!String(x.note || "").startsWith(EVIDENCE_NOTE)) continue;
+            const at = x.canvas + "|" + x.board + "|";
+            if (!gone.has(at + x.order)) continue;
+            if (x.step != null && x.step > 1) {
+              const first = list.find(
+                (y) =>
+                  y.canvas === x.canvas && y.board === x.board && y.step === 1,
+              );
+              if (first && !gone.has(at + first.order)) continue;
+            }
+            drop.add(at + x.note);
+          }
+        const n = dropEvidenceRules(cfg, drop);
+        console.log(
+          n
+            ? `checked on the rendered boards: removed ${n} rules whose element does not appear (it sits behind a menu or state the docs do not name)`
+            : "checked on the rendered boards: every rule finds its element",
+        );
+      }
+    }
+    console.log(`wrote ${path.relative(process.cwd(), evidencePath(cfg))}`);
     return;
   }
   if (cmd === "bind") {
@@ -1017,6 +1137,15 @@ async function main() {
         for (const [k, t] of descriptions)
           if (ids(k).length) console.log(`  · ${t}: ${ids(k).join(", ")}`);
       }
+      const ev = built.evidence;
+      if (ev && ev.proposed.length)
+        console.log(
+          `the project's docs place ${ev.proposed.length} unbound features on named boards (${ev.proposed.slice(0, 8).join(", ")}${ev.proposed.length > 8 ? ", …" : ""}): see them with \`bind.mjs evidence <config>\`, apply with --bind`,
+        );
+      if (ev && ev.unknownCodes.length)
+        console.log(
+          `the docs use codes the feature list lacks: ${ev.unknownCodes.join(", ")}`,
+        );
       console.log("summary:");
       for (const l of built.summary) console.log("  » " + l);
       console.log(`build id: ${built.buildId}`);

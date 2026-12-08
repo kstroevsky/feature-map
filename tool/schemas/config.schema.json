@@ -240,6 +240,25 @@
     },
     "parity": {
      "type": "string"
+    },
+    "evidence": {
+     "anyOf": [
+      {
+       "type": "boolean",
+       "enum": [
+        false
+       ]
+      },
+      {
+       "type": "object",
+       "properties": {
+        "root": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false
+      }
+     ]
     }
    },
    "additionalProperties": false

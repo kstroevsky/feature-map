@@ -673,6 +673,13 @@ textarea:disabled { opacity: .7; }
 .stepn { display: grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 50%; background: var(--accent); color: #fff; font: 500 .72rem/1 var(--font-mono); }
 .stepn.plain { background: var(--s2); color: var(--ink-3); border: 1px solid var(--line); }
 .elist small { display: block; color: var(--ink-3); font-size: .78rem; }
+.evlist li { overflow-wrap: anywhere; }
+.evrow { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: 0; font-size: .82rem; }
+.evrow .l { color: var(--ink-3); margin-right: .2rem; }
+.evrow .tag { border-style: solid; border-color: var(--line); color: var(--ink-2); }
+.evrow .tag.mono { font-size: .74rem; }
+a.tag { text-decoration: none; }
+.evrow .evtest { border-style: dashed; }
 .srcl { list-style: none; margin: 0; padding: 0; display: grid; }
 .srcl li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: center; padding: .5rem 0; border-top: 1px solid var(--line); font-size: .84rem; }
 .srcl li:first-child { border-top: 0; }
@@ -4332,6 +4339,45 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         x.url ? el("a", { href: x.url, target: "_blank", rel: "noopener", text: t }) : t]);
     }));
   }
+  // What the project's own documents and code say about a feature, found by its code at each build (bind.mjs evidence).
+  var EVID = (hasFB && FBD.evidence) || {};
+  function evBoardName(cid, file) {
+    var c = hasFB ? FBD.canvases.filter(function (x) { return x.id === cid; })[0] : null;
+    var b = c && c.boards.filter(function (x) { return x.file === file; })[0];
+    return b ? b.title.split(" (")[0] : file.replace(/(\.dc)?\.html?$/i, "");
+  }
+  function evidenceSection(r) {
+    var e = EVID[r.id];
+    if (!e || !(e.d.length || e.c.length || e.b.length || e.r.length)) return null;
+    var sec = el("section", { class: "dr-sec", "aria-labelledby": "dr-evid" }, [el("h3", { class: "eyebrow", id: "dr-evid", text: "In the project" })]);
+    var all = !!st.allEls["ev:" + r.id], LIM = 3;
+    if (e.d.length) {
+      var ul = el("ul", { class: "elist evlist", "aria-label": "Where it is described" });
+      e.d.slice(0, all ? e.d.length : LIM).forEach(function (x) {
+        ul.appendChild(el("li", null, [el("span", { class: "stepn plain", text: "§" }), el("span", { "data-i18n-skip": "" }, [x[2], el("small", { class: "mono", text: x[0] + ":" + x[1] })])]));
+      });
+      sec.appendChild(ul);
+      if (e.d.length > LIM) sec.appendChild(el("button", { type: "button", class: "linkbtn", "data-fkey": "dr-ev", text: all ? "Show fewer" : "Show all " + e.d.length + " places", onclick: function () { st.allEls["ev:" + r.id] = !all; renderDrawer(); } }));
+    }
+    if (e.b.length) {
+      var bl = el("p", { class: "evrow" }, [el("span", { class: "l", text: "Boards named" })]);
+      e.b.forEach(function (x) { bl.appendChild(el("span", { class: "tag", "data-i18n-skip": "", text: evBoardName(x[0], x[1]) })); });
+      sec.appendChild(bl);
+    }
+    if (e.c.length) {
+      var tests = e.c.filter(function (x) { return x[2]; }).length;
+      var cl = el("p", { class: "evrow" }, [el("span", { class: "l", text: tests ? "Code and tests" : "Code" })]);
+      e.c.forEach(function (x) { cl.appendChild(el("span", { class: "tag mono" + (x[2] ? " evtest" : ""), "data-i18n-skip": "", title: x[0] + ":" + x[1] + (x[2] ? " (test)" : ""), text: x[0].split("/").pop() })); });
+      sec.appendChild(cl);
+    }
+    var rel = e.r.filter(function (id) { return BYID[id]; });
+    if (rel.length) {
+      var rl = el("p", { class: "evrow" }, [el("span", { class: "l", text: "Related" })]);
+      rel.forEach(function (id) { rl.appendChild(el("a", { class: "tag", "data-i18n-skip": "", href: "#f-" + id, text: BYID[id].name })); });
+      sec.appendChild(rl);
+    }
+    return sec;
+  }
   function provenance(r) {
     var rec = pmF(r.id), from = "Status from " + (r.statusFrom || "the feature list") + ".";
     if (rec.confirmed) return el("p", { class: "who prov" }, [from + " Confirmed" + (rec.confirmedBy && PM.names[rec.confirmedBy] ? " by " + PM.names[rec.confirmedBy] : "") + (rec.confirmedAt ? " · " + fmtDate(rec.confirmedAt) : "") + ". ",
@@ -4459,6 +4505,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         el("span", { class: "l", text: "Note" }), noteArea("feat:" + r.id, pmF(r.id).note, "Scope, open questions, links to issues", "Your note on " + r.name, function (v) { setFeat(r.id, { note: v }); })
       ]), readyList(r), whoLine(rec), roNote()]);
     drawer.appendChild(plan);
+    var evs = evidenceSection(r);
+    if (evs) drawer.appendChild(evs);
 
     // On the design.
     var dsec = el("section", { class: "dr-sec", "aria-labelledby": "dr-design" }, [el("h3", { class: "eyebrow", id: "dr-design", text: "On the design" })]);

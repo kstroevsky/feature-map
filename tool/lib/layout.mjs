@@ -8,7 +8,9 @@ import crypto from "node:crypto";
 import {
   findTarget,
   labelOf,
+  liveNorm,
   parseTokens,
+  shownTexts,
   sameSlot,
   slug,
   tokenString,
@@ -17,6 +19,7 @@ import {
   elementsFrom,
   findMatches,
   isHtmlBindingRule,
+  isLiveBindingRule,
   loadRules,
   locatorFor,
   readBindings,
@@ -721,6 +724,8 @@ export function bindRule(cfg, file, opts, tokens) {
     /** @param {BindingRule} r @returns {r is StoredHtmlBindingRule} */
     (r) =>
       isHtmlBindingRule(r) &&
+      // Evidence rules are rewritten by every `evidence --bind`: a person's binding is a rule of its own.
+      !String(r.note || "").startsWith("evidence: ") &&
       r.canvas === c.id &&
       r.file === b.file &&
       r.find &&
@@ -757,6 +762,64 @@ export function bindRule(cfg, file, opts, tokens) {
 }
 
 /**
+ * Adds a text rule: the feature is the rendered element that shows this text (for controls a script draws, which
+ * have no element of their own in the file). The text must appear in the board's file, in its markup or its script.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} file
+ * @param {string} text
+ * @param {string[]} tokens
+ * @param {{ canvas?: string, tag?: string, label?: string, note?: string, do?: string, view?: string }} [opts]
+ * @returns {{ rule: import("./types.js").LiveBindingRule, merged: boolean, unknown: string[], found: number }}
+ */
+export function bindLiveRule(cfg, file, text, tokens, opts = {}) {
+  const { canvas: c, board: b } = boardFor(cfg, file, opts.canvas);
+  const want = liveNorm(text);
+  if (!want) throw new Error("--live needs the words the element shows");
+  const found = shownTexts(readBoard(c, b)).has(want) ? 1 : 0;
+  if (!found)
+    throw new Error(
+      `${b.file} never shows "${text}" as a whole text (checked its markup and script strings)`,
+    );
+  const ids = loadFeatures(cfg).map((f) => f.id);
+  const unknown = parseTokens(tokens.join(" "))
+    .map((t) => t.id)
+    .filter((id) => !ids.includes(id));
+  const all = readBindings(cfg);
+  const same = all.rules.find(
+    (r) =>
+      isLiveBindingRule(r) &&
+      !String(r.note || "").startsWith("evidence: ") &&
+      r.canvas === c.id &&
+      r.file === b.file &&
+      liveNorm(r.live.text) === want &&
+      (r.live.tag || "") === (opts.tag || ""),
+  );
+  /** @type {import("./types.js").LiveBindingRule} */
+  let rule;
+  if (same && isLiveBindingRule(same)) {
+    let list = parseTokens(same.feature);
+    for (const t of parseTokens(tokens.join(" "))) {
+      list = list.filter((x) => !sameSlot(x, t));
+      list.push(t);
+    }
+    same.feature = list.map(tokenString).join(" ");
+    rule = same;
+  } else {
+    rule = {
+      canvas: c.id,
+      file: b.file,
+      live: opts.tag ? { text, tag: opts.tag } : { text },
+      feature: tokens.join(" "),
+    };
+    all.rules.push(rule);
+  }
+  for (const k of /** @type {const} */ (["label", "note", "do", "view"]))
+    if (opts[k]) rule[k] = opts[k];
+  writeBindings(cfg, all);
+  return { rule, merged: !!same, unknown, found };
+}
+
+/**
  * Removes a feature from the rules (of one board, or all), dropping rules left with nothing.
  * @param {WorkspaceConfig} cfg
  * @param {string} featureId
@@ -772,7 +835,7 @@ export function unbindRule(cfg, featureId, { board, variant } = {}) {
   let removed = 0;
   all.rules = (all.rules || []).filter((r) => {
     if (board && r.file !== board) return true;
-    if ("find" in r) {
+    if ("find" in r || "live" in r) {
       const before = parseTokens(r.feature),
         after = before.filter((t) => !drop(t));
       removed += before.length - after.length;

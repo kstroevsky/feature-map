@@ -21,6 +21,7 @@ import {
 import { checksPath, issuesPath, parityPath } from "./imports.mjs";
 import { loadPlan, loadProject, snapshotPath } from "./layout.mjs";
 import { healProposals, screensOf, variantGroups } from "./heal.mjs";
+import { evidencePath, gatherEvidence, pageEvidence } from "./evidence.mjs";
 
 /** @typedef {import("./types.js").BindingIndex} BindingIndex */
 /** @typedef {import("./types.js").BuildChange} BuildChange */
@@ -659,7 +660,34 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
       ? JSON.parse(fs.readFileSync(parityPath(cfg), "utf8")).byFeature
       : null,
     sync: readSync(cfg),
+    evidence: /** @type {ReturnType<typeof pageEvidence> | null} */ (null),
   };
+  // What the project's own docs and code say about each feature, read again at every build so the map follows them.
+  const evidence =
+    cfg.import && cfg.import.evidence === false ? null : gatherEvidence(cfg);
+  /** @type {{ features: number, proposed: string[], unknownCodes: string[] } | null} */
+  let evidenceNote = null;
+  if (evidence && evidence.root) {
+    data.evidence = pageEvidence(evidence);
+    if (!dry) {
+      fs.mkdirSync(path.dirname(evidencePath(cfg)), { recursive: true });
+      fs.writeFileSync(
+        evidencePath(cfg),
+        JSON.stringify(evidence, null, 1) + "\n",
+      );
+    }
+    evidenceNote = {
+      features: Object.keys(evidence.byFeature).length,
+      proposed: [
+        ...new Set(
+          evidence.proposals
+            .filter((x) => x.confidence === "high" && !res.bindings[x.feature])
+            .map((x) => x.feature),
+        ),
+      ].sort(),
+      unknownCodes: evidence.unknownCodes.map((x) => x.code),
+    };
+  }
   const page = rel(cfg, cfg.page);
   let html = fs.readFileSync(page, "utf8");
   // A shared panel template takes the project's name, logo and intro text, then its settings, rows and notes below.
@@ -784,6 +812,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     news: news.entry,
     buildId,
     summary,
+    evidence: evidenceNote,
     page: path.join(out, "index.html"),
   };
 }

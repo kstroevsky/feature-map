@@ -33,12 +33,16 @@ In a project that mirrors designs from Claude, the design files stay exactly as 
 
 To add a binding: `inventory` lists the elements with a ready locator and `bind` adds a checked rule. (Or `tag` it in the local copy as below, then `extract` turns the tag into a rule and restores the file.) Keeping the copies in step with Claude is described in [SYNC.md](SYNC.md).
 
+**Text rules.** A Claude Design board draws much of its interface from script (`sc-for`, `sc-if`, labels in arrays), so those controls have no element in the file for a rule to find; the inventory shows them as "…". A text rule binds them by the words they show: `{ "canvas", "file", "live": { "text": "Метроном" }, "feature": "ed-11:1" }`, added with `bind --shows "Метроном"`. The words must be a whole text of the board (a text node, an attribute value or a script string), compared without case and punctuation. The build adds a small script to the board that tags the rendered element showing those words, the deepest one, lifted to the control around it, and tags it again whenever the board re-renders, so a control that appears after a click (a tab, a menu) is found when it appears. `check` reports a text rule as lost when its words leave the board; `render-check` says which text rules are not shown when their board opens.
+
+**Evidence.** `evidence` reads the project's own Markdown and code (everything under the folder holding `.feature-map.json`, except hidden folders, dependencies, build output, the map and the design copies) for feature codes: the last code of a feature's `src` (`checklist.md ED-05`) or its id read as one (`ed-05`). Ranges count (`ED-01…04`, `ED-01..04`). For each feature it keeps the lines that describe it, the boards they name (by file name, a CamelCase name, or the start of the board's title), the code and tests that mention it, and the codes a line says it changes or replaces. Lines naming more than six codes are indexes and describe none of them. Labels a line quotes become proposed bindings when the board shows them: an element rule if the element is written in the file, a text rule otherwise, the line's labels in order as a walkthrough. `--bind` applies the proposals that name their board, renders the boards and drops rules whose element does not appear; its rules carry the note `evidence: <doc>:<line> «<label>»` and a rerun replaces them. Every build reads the evidence again into `log/evidence.json` and the page. `"import": { "evidence": false }` turns it off; `{ "root": "<folder>" }` reads another folder.
+
 ## A new project, step by step
 
 1. `node tools/feature-bind/bind.mjs init feature-map --name "Product" --canvas app=<design url> [--canvas proto=<url>,kind=html]` writes `feature-map/` (`config.json`, `product/features.json`, `product/project.json`, `product/reference.html`, `plan/*.json`, `bindings/bindings.json`) and `.feature-map.json`, and copies this tool in when run from elsewhere. With the feature-map plugin, `/designs init "Product" app=<url>` does this and pulls the designs.
 2. Pull the designs (`/designs`, or SYNC.md by hand). A plain-HTML design lists its boards in the config.
 3. Fill `product/features.json` (one object per line with named fields: `id?, area, name, desc, phase, status, note, src`, and `quality: true` for a feature with no screen, such as performance) and `product/project.json` (name, map url, summary, rules, phases). Every data file names its JSON Schema (`$schema`, in `schemas/`), so an editor checks it as you type.
-4. `bind.mjs inventory <config>` lists every button, link, field and heading with a ready locator; `bind.mjs bind <config> <board file> --text "<text>" <feature>:<step>` adds a checked rule.
+4. `bind.mjs evidence <config>` shows what the project's docs and code already say about each feature and the bindings their quoted labels propose; `--bind` applies them. Then `bind.mjs inventory <config>` lists every button, link, field and heading with a ready locator; `bind.mjs bind <config> <board file> --text "<text>" <feature>:<step>` adds a checked rule, `--shows "<words>"` a text rule for a control a script draws.
 5. `bind.mjs build <config>` and publish `dist/index.html` with the files it prints (capabilities: db, user with profile, sample, comments).
 
 The page is the shared template `panel/panel.html`; a project only supplies data. The tests live in the plugin, not in a project's copy: `FEATURE_MAP_CONFIG=feature-map/config.json node --test <plugin>/tool/test/bind.test.mjs` runs them with checks on the project.
@@ -62,6 +66,8 @@ node $B build $CFG                # writes feature-map/dist/ (page, boards, runt
 # Rules, without touching the design files:
 node $B inventory $CFG --board Export.dc.html          # elements with a ready locator
 node $B bind $CFG Export.dc.html --text "Cancel" export:3
+node $B bind $CFG Tempo.dc.html --shows "Метроном" ed-11:1   # a control the board's script draws
+node $B evidence $CFG [--bind [--all]] [--json]       # what the docs and code say about each feature; proposed bindings
 node $B unbind $CFG export --board Export.dc.html
 node $B heal $CFG [--accept <key,...> | --auto]       # fixes offered for lost bindings; --auto: only those that meet the rule
 node $B impact $CFG Export.dc.html draft.html          # which bindings a draft of a board would break

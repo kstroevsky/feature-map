@@ -6,7 +6,9 @@ import path from "node:path";
 import {
   bodyStart,
   decode,
+  liveNorm,
   localAssets,
+  shownTexts,
   parseAttrs,
   parseHtml,
   parseTokens,
@@ -305,9 +307,25 @@ export function boundSource(canvas, absPath, ctx, raw = null) {
   const src = raw != null ? raw : fs.readFileSync(absPath, "utf8");
   if (!ctx || !ctx.rules || !ctx.rules.length) return src;
   const file = path.relative(canvas.dir, absPath).split(path.sep).join("/");
-  const rules = ctx.rules.filter(
+  const all = ctx.rules.filter(
     (r) => r.canvas === canvas.id && r.file === file,
   );
+  // Text rules bind what the board renders; here they are only checked: their text must still be in the file.
+  if (ctx.report && !/\.js$/i.test(absPath)) {
+    const shown = shownTexts(src);
+    for (const r of all.filter(isLiveBindingRule)) {
+      const found = shown.has(liveNorm(r.live.text)) ? 1 : 0;
+      ctx.report.push({
+        canvas: canvas.id,
+        file,
+        status: found ? "ok" : "broken",
+        found,
+        feature: r.feature,
+        label: r.label || r.live.text,
+      });
+    }
+  }
+  const rules = all.filter((r) => !isLiveBindingRule(r));
   if (!rules.length) return src;
   const res = /\.js$/i.test(absPath)
     ? applyJsRules(src, /** @type {ScriptBindingRule[]} */ (rules))
@@ -366,13 +384,13 @@ export function writeBindings(cfg, all) {
 /** The feature tokens a rule binds: its `feature`, or the data-feature text inside a script rule's insert. */
 /** @param {BindingRule} r @returns {FeatureToken[]} */
 export function ruleTokens(r) {
-  if ("find" in r) return parseTokens(r.feature);
+  if ("find" in r || "live" in r) return parseTokens(r.feature);
   const m = /data-feature(['"]?\s*[=,]\s*['"])([^'"]*)/.exec(r.insert || "");
   return m ? parseTokens(m[2]) : [];
 }
 /** @param {BindingRule} r @param {FeatureToken[]} toks */
 export function setRuleTokens(r, toks) {
-  if ("find" in r) {
+  if ("find" in r || "live" in r) {
     r.feature = toks.map(tokenString).join(" ");
     return;
   }
@@ -397,6 +415,10 @@ export function loadRules(cfg) {
 /** @param {BindingRule} rule @returns {rule is StoredHtmlBindingRule} */
 export function isHtmlBindingRule(rule) {
   return "find" in rule;
+}
+/** @param {BindingRule} rule @returns {rule is import("./types.js").LiveBindingRule} */
+export function isLiveBindingRule(rule) {
+  return "live" in rule && !!rule.live && typeof rule.live.text === "string";
 }
 
 /** Turns the tags in a design's files into rules, and leaves the files exactly as the design had them. */

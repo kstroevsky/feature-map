@@ -508,3 +508,76 @@ export function untagSource(src, featureId) {
   }
   return { out, count: hits.length };
 }
+
+// ---------- text rules: elements a script renders, found by the words they show ----------
+
+/**
+ * Text as a text rule compares it: lower case, ё as е, punctuation and quotes as spaces, spaces collapsed. Kept free
+ * of outside names: the same function runs inside each board (see liveScript), so build and page never disagree.
+ * @param {unknown} s
+ * @returns {string}
+ */
+export function liveNorm(s) {
+  return String(s == null ? "" : s)
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/[«»“”„"'`.,:;!?()[\]{}…·•→←↑↓⋯|/\\]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * A script for a board's page that puts data-fb-key on the rendered element showing each rule's text, and again
+ * whenever the board re-renders, so the viewer finds it as it finds any bound element. The element is the deepest
+ * one whose label (aria-label, else its text) is the rule's text, lifted to the control around it when that control
+ * says little more. An element bound by the board's own rules is left alone.
+ * @param {Array<{ key: number, text: string, tag?: string }>} list
+ * @returns {string}
+ */
+export function liveScript(list) {
+  if (!list.length) return "";
+  const data = JSON.stringify(
+    list.map((x) => [String(x.key), liveNorm(x.text), x.tag || ""]),
+  ).replace(/</g, "\\u003c");
+  return (
+    "<script>(function(){var L=" +
+    data +
+    ";var norm=" +
+    liveNorm.toString() +
+    ";var CTRL='button,a[href],[role=button],[role=tab],[role=switch],[role=checkbox],[role=radio],[role=menuitem],[role=option],input,select,textarea,label,summary';" +
+    "function own(e){return norm(e.getAttribute('aria-label')||e.textContent||'');}" +
+    "function find(t,tag){var all=document.body?document.body.querySelectorAll(tag||'*'):[],out=[];" +
+    "for(var i=0;i<all.length;i++){var e=all[i];if(/^(SCRIPT|STYLE|TEMPLATE|HTML|BODY)$/.test(e.tagName))continue;if(own(e)!==t)continue;" +
+    "var deeper=false;for(var c=e.firstElementChild;c;c=c.nextElementSibling)if(own(c)===t){deeper=true;break;}if(deeper)continue;" +
+    "var up=e.closest&&e.closest(CTRL);if(up&&up!==e&&own(up).length<=t.length*2+40)e=up;if(out.indexOf(e)<0)out.push(e);}return out;}" +
+    "function run(){for(var i=0;i<L.length;i++){var k=L[i][0],hit=find(L[i][1],L[i][2]);" +
+    "for(var j=0;j<hit.length;j++){var cur=hit[j].getAttribute('data-fb-key');if(cur==null)hit[j].setAttribute('data-fb-key',k);}}}" +
+    "var p=false;function soon(){if(p)return;p=true;(window.requestAnimationFrame||setTimeout)(function(){p=false;run();});}" +
+    "function start(){run();try{new MutationObserver(soon).observe(document.body||document.documentElement,{subtree:true,childList:true,characterData:true});}catch(e){}}" +
+    "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();[300,1000,2500].forEach(function(ms){setTimeout(run,ms);});})();</script>"
+  );
+}
+
+/**
+ * Every whole text a board can show, normalized as liveNorm does: its text nodes, quoted attribute values and the
+ * strings of its script. A text rule's words must be one of them, not just a part of a longer sentence.
+ * @param {string} src
+ * @returns {Set<string>}
+ */
+export function shownTexts(src) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  /** @param {string} t */
+  const add = (t) => {
+    if (!t || /\{\{|\$\{/.test(t)) return;
+    const n = liveNorm(t);
+    if (n.length >= 2 && n.length <= 160) out.add(n);
+  };
+  let m;
+  const text = />([^<>]{1,240})</g;
+  while ((m = text.exec(src))) add(m[1].trim());
+  const str =
+    /'((?:[^'\\\n]|\\.){1,200})'|"((?:[^"\\\n]|\\.){1,200})"|`([^`\n]{1,200})`/g;
+  while ((m = str.exec(src))) add(m[1] || m[2] || m[3] || "");
+  return out;
+}
