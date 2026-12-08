@@ -3,14 +3,98 @@ import type { Tier } from "../live";
 import { outDir } from "./project";
 import type { Ctx } from "./project";
 
-// Agents this mod started, by id: their reports go to the status line and /designs status, not to the chat.
-export const mine = new Map<string, Tier>();
-// Started agents whose id did not come back: their reports are recognised by type instead.
-export const pending: Record<Tier, number> = {
-  publisher: 0,
-  fixer: 0,
-  analyst: 0,
-};
+export type SpawnResult =
+  | { status: "started" }
+  | { status: "denied"; reason: string }
+  | { status: "uncertain"; reason: string };
+
+type AgentRef = { tier: Tier; scope: string; context: Ctx };
+const mine = new Map<string, AgentRef>();
+const pending = new Map<string, number>();
+const uncertain = new Map<string, number>();
+const reported = new Set<string>();
+
+const scopeFor = (c: Ctx) => `${c.root}\0${c.mk.map || ""}`;
+const keyFor = (scope: string, tier: Tier) => `${scope}\0${tier}`;
+
+function increment(counts: Map<string, number>, key: string) {
+  counts.set(key, (counts.get(key) || 0) + 1);
+}
+
+function decrement(counts: Map<string, number>, key: string): boolean {
+  const count = counts.get(key) || 0;
+  if (!count) return false;
+  if (count === 1) counts.delete(key);
+  else counts.set(key, count - 1);
+  return true;
+}
+
+export function hasActiveAgents(c: Ctx, except?: Tier): boolean {
+  const scope = scopeFor(c);
+  return (
+    [...mine.values()].some(
+      (agent) => agent.scope === scope && agent.tier !== except,
+    ) ||
+    [...pending.entries()].some(
+      ([key, count]) =>
+        count > 0 &&
+        key.startsWith(`${scope}\0`) &&
+        !key.endsWith(`\0${except || ""}`),
+    ) ||
+    [...uncertain.entries()].some(
+      ([key, count]) =>
+        count > 0 &&
+        key.startsWith(`${scope}\0`) &&
+        !key.endsWith(`\0${except || ""}`),
+    )
+  );
+}
+
+export function hasActiveAgent(c: Ctx, tier: Tier): boolean {
+  const scope = scopeFor(c);
+  const key = keyFor(scope, tier);
+  return (
+    [...mine.values()].some(
+      (agent) => agent.scope === scope && agent.tier === tier,
+    ) || (pending.get(key) || 0) > 0
+  );
+}
+
+export function clearUncertainAgents(c: Ctx, tier: Tier) {
+  uncertain.delete(keyFor(scopeFor(c), tier));
+}
+
+export function takeAgentReport(e: any, c: Ctx | null): AgentRef | null {
+  const id = String(e.agentId || "");
+  if (id && reported.has(id)) return null;
+  const known = mine.get(id);
+  if (known) {
+    mine.delete(id);
+    rememberReport(id);
+    return known;
+  }
+
+  const tier = String(e.subagentType || "").replace(
+    /^feature-map:/,
+    "",
+  ) as Tier;
+  if (!(tier === "publisher" || tier === "fixer" || tier === "analyst") || !c)
+    return null;
+
+  const scope = scopeFor(c);
+  const key = keyFor(scope, tier);
+  if (decrement(pending, key) || decrement(uncertain, key)) {
+    if (id) rememberReport(id);
+    return { tier, scope, context: c };
+  }
+  return null;
+}
+
+function rememberReport(id: string) {
+  reported.add(id);
+  if (reported.size > 500) reported.delete(reported.values().next().value!);
+}
+
 export function handedTo(who: Tier | "main"): string {
   return who === "main" ? "Claude" : `the ${who} agent`;
 }
@@ -64,7 +148,7 @@ export function ask($: any, c: Ctx, head: string[], build: string, extra = "") {
     text: [
       ...taskLines(head, build),
       "",
-      `${extra}Read each changed file in full, publish ${dir}${c.cfg.out || "dist"}/index.html to ${c.mk.map || "the feature map"} with files ${buildParts(build).files} keeping its stored capabilities, then show me the summary above as it is. Never write to the designs. The mod checks the published map against build ${buildParts(build).id || "(no id)"} afterwards.`,
+      `${extra}Read each changed file in full. Before publishing, read the destination map's index.html in this session with Artifact(action: "read", url: "${c.mk.map || "the feature map"}", path: "index.html"). If that read is denied or fails, stop and report NEEDS DECISION. Publish ${dir}${c.cfg.out || "dist"}/index.html to ${c.mk.map || "the feature map"} with files ${buildParts(build).files}. If publishing is denied, fails, or conflicts, stop and report NEEDS DECISION. Do not pass capabilities or force so the destination keeps its stored capabilities. Never write to the designs. The mod checks the published map against build ${buildParts(build).id || "(no id)"} afterwards.`,
     ].join("\n"),
   });
 }
@@ -95,32 +179,67 @@ export async function handOff(
     `Map: ${c.mk.map || "(no map URL in .feature-map.json: do not publish, say so)"}`,
     `Files map: ${p.files}`,
     `Build: ${p.id || "(no id)"} (the mod checks the published map against it)`,
+    'Before publishing, read the destination map\'s index.html in this session with Artifact(action: "read", url: the map URL above, path: "index.html"). If that read is denied or fails, stop and report NEEDS DECISION.',
+    "If publishing is denied, fails, or conflicts, stop and report NEEDS DECISION. Do not pass capabilities or force so the destination keeps its stored capabilities.",
     ...(extra ? ["", extra] : []),
   ].join("\n");
-  if (await spawnAgent($, tier, prompt)) return tier;
-  ask($, c, head, build, extra);
+  const result = await spawnAgent($, c, tier, prompt);
+  if (result.status === "started") return tier;
+  if (result.status === "denied") {
+    ask($, c, head, build, extra);
+    return "main";
+  }
+  submit($, {
+    text: [
+      `[feature-map] The request to start the ${tier} agent had an uncertain outcome.`,
+      result.reason,
+      `A ${tier} agent may already be running. Check active agents and wait for its report. Do not start duplicate work until its state is known.`,
+      "",
+      "Original task:",
+      prompt,
+    ].join("\n"),
+  });
   return "main";
 }
 
-/** Starts one of the plugin's agents; false when none could start. */
+/** Starts one of the plugin's agents and preserves uncertain outcomes for report correlation. */
 export async function spawnAgent(
   $: any,
+  c: Ctx,
   tier: Tier,
   prompt: string,
-): Promise<boolean> {
+): Promise<SpawnResult> {
+  const scope = scopeFor(c);
+  const key = keyFor(scope, tier);
   try {
     const r = await $.agent.spawn({
       prompt,
       subagentType: `feature-map:${tier}`,
       description: `Feature map: ${TIER_TEXT[tier]}`,
     });
-    if (r && !r.deny) {
-      if (r.agentId) mine.set(r.agentId, tier);
-      else pending[tier]++;
-      return true;
+    if (r && r.deny) {
+      return { status: "denied", reason: String(r.deny) };
     }
-  } catch {
-    /* no agent could start */
+    if (r && typeof r === "object") {
+      if (r.agentId) {
+        mine.set(String(r.agentId), { tier, scope, context: c });
+        return { status: "started" };
+      }
+      if (r.status === "started") {
+        increment(pending, key);
+        return { status: "started" };
+      }
+    }
+    increment(uncertain, key);
+    return {
+      status: "uncertain",
+      reason: "The host returned no usable agent-spawn result.",
+    };
+  } catch (err: any) {
+    increment(uncertain, key);
+    return {
+      status: "uncertain",
+      reason: String(err && err.message ? err.message : err),
+    };
   }
-  return false;
 }

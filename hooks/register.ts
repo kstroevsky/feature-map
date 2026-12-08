@@ -17,7 +17,7 @@ import {
   featuresFile,
   MARKER,
 } from "./runtime/project";
-import type { Canvas, Marker, Live, Ctx } from "./runtime/project";
+import type { Canvas, Marker, Live } from "./runtime/project";
 import { holdLock, dropLock, commitSync, historyText } from "./runtime/git";
 import {
   newer,
@@ -26,14 +26,7 @@ import {
   reorganize,
   upgradeTool,
 } from "./runtime/maintenance";
-import {
-  mine,
-  pending,
-  submit,
-  handOff,
-  handedTo,
-  spawnAgent,
-} from "./runtime/agents";
+import { submit, handOff, handedTo, takeAgentReport } from "./runtime/agents";
 import {
   applyAcceptedFixes,
   foldInto,
@@ -46,6 +39,7 @@ import {
   knownPublished,
   confirmPublish,
   ensurePublished,
+  blockPublish,
 } from "./runtime/publishing";
 import { getIssuesNote, importInto } from "./runtime/imports";
 
@@ -298,7 +292,11 @@ async function sync($: any, reason: string): Promise<string> {
           : "";
       const unpublished =
         !fixed && !who
-          ? await ensurePublished($, c).catch(
+          ? await ensurePublished(
+              $,
+              c,
+              reason === "asked" || reason === "resumed",
+            ).catch(
               (err: any) => ` Could not check the map: ${err && err.message}.`,
             )
           : "";
@@ -526,24 +524,33 @@ export const register: Register = (on) => {
   // An agent this mod started reports here, not in the chat. The main session hears back only when the agent
   // handed a call to the person or did not finish.
   on("agent.report", async ($, e, next) => {
-    let tier = mine.get(e.agentId);
-    if (tier) mine.delete(e.agentId);
-    else {
-      const t = String(e.subagentType || "").replace(
-        /^feature-map:/,
-        "",
-      ) as Tier;
-      if (t in pending && pending[t] > 0) {
-        pending[t]--;
-        tier = t;
-      }
-    }
-    if (!tier) return next(e);
+    const current = await context($).catch(() => null);
+    const agent = takeAgentReport(e, current);
+    if (!agent) return next(e);
+    const c = agent.context;
+    const tier = agent.tier;
     const text = String(e.text || "").trim();
     const calls = callsIn(text);
     const time = await hhmm($);
     last = `${time} · the ${tier} agent ${e.status}: ${text.slice(0, 800) || "(no report)"}`;
     if (e.status !== "completed" || calls.length) {
+      if (tier === "publisher" && c) {
+        const b = await readBuilt($, c);
+        if (b) {
+          try {
+            await blockPublish(
+              $,
+              c,
+              b,
+              e.status !== "completed"
+                ? `The publisher agent ${e.status}: ${text || "no report"}`
+                : `The publisher agent requested a decision: ${calls.join("; ")}`,
+            );
+          } catch (err: any) {
+            last += ` Could not persist the publishing block: ${err && err.message}.`;
+          }
+        }
+      }
       $.ui.status(
         e.status !== "completed"
           ? `designs: ${tier} agent ${e.status} → Claude`
@@ -563,11 +570,15 @@ export const register: Register = (on) => {
       $.ui.status(`designs: ${tier} agent done, checking the map…`);
       $.clock.after(1, () => {
         void (async () => {
-          const c = await context($);
           if (c)
-            await confirmPublish($, c, (message) => {
-              last = message;
-            });
+            await confirmPublish(
+              $,
+              c,
+              (message) => {
+                last = message;
+              },
+              tier,
+            );
         })().catch((err: any) => {
           last += ` Could not check the map: ${err && err.message}.`;
           $.ui.status("designs: map not checked, see /designs status");
@@ -585,13 +596,34 @@ export const register: Register = (on) => {
     const r = await next(e);
     try {
       const a = e.input || e;
-      if (
-        (a.action || "publish") === "publish" &&
-        a.url &&
-        !r.isError &&
-        !r.deny
-      ) {
+      if ((a.action || "publish") === "publish" && a.url) {
         const c = await context($);
+        if (c && String(a.url) === c.mk.map) {
+          const b = await readBuilt($, c);
+          if (!r || r.isError || r.deny) {
+            if (b)
+              await blockPublish(
+                $,
+                c,
+                b,
+                `The main session's Artifact publish failed: ${r && (r.deny || r.text) ? r.deny || r.text : "no response"}`,
+              );
+            last =
+              "The main session's Artifact publish failed. Publishing is paused until the result is reviewed.";
+            $.ui.status("designs: publish failed, publishing paused");
+            return r;
+          }
+          $.clock.after(1500, () => {
+            void confirmPublish($, c, (message) => {
+              last = message;
+            }).catch((err: any) => {
+              last += ` Could not check the map: ${err && err.message}.`;
+              $.ui.status("designs: map not checked, see /designs status");
+            });
+          });
+          return r;
+        }
+        if (!r || r.isError || r.deny) return r;
         const url = String(a.url),
           hit =
             c &&
