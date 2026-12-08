@@ -1,6 +1,6 @@
 # Phase 0 review packet — 2026-12-06
 
-**Status: ready for independent review. Phase 2 approval remains open.**
+**Status: Phase 0 approved by kstroevsky on 2026-12-08. The Phase 2 gate is met.**
 
 The local annotated tag `phase-0-baseline-0.11.0` points to `5cf2831146a214cfe83ecf02fec9e2aa8ee795e4`. The current comparison uses the verified fixes at `4cb3f2a`. The core Claude findings are in [ADR 0001](../../../adr/0001-artifact-runtime.md) and [the hosted test matrix](../claude-artifact/20261206T094943Z-22f3fcd/matrix.json).
 
@@ -33,7 +33,7 @@ The Phase 0 exit rule in [the plan](../../plan.md) requires a passing 0.11.0 com
 | C11 — Project schema and migration | Historical/current `fold()`, `migrate()` and `doctor()` comparisons, plus current-version migration safety regressions. | Uncovered layout/schema permutations, process-termination recovery and cleanup failures require follow-up or explicit scope acceptance. |
 | C12 — G6 runtime | The panel pins G6 5.1.1 with SRI. Browser tests load an integrity-verified local copy, and hosted scratch observations exercised the runtime. | Independent review of the dependency pin and production-host loader assumptions. |
 
-**Phase 0 approval remains open.** The current evidence supports independent review, but it does not demonstrate exhaustive historical compatibility for all twelve contracts. Before approving Phase 2, the reviewer must record acceptance or a concrete follow-up for each outstanding row, inspect the screenshots in both themes, accept or reject the native Artifact provider fallback, and confirm the hosted limitations and performance budget below. These are review decisions, not automatically passing tests.
+The [first-release disposition](#first-release-disposition--2026-12-08) below records scope and follow-ups for these contracts. The independent reviewer still needs to accept the disposition against the visual, performance, and hosted evidence before closing Phase 0.
 
 ## Historical/current visual comparison — 2026-12-07
 
@@ -85,12 +85,23 @@ The sample ranges overlap across every old/current comparison, so the sweep show
 
 A corrected instrumented run of the 500-feature, 2,730-edge case retained five measured samples after one warm-up. It verified all ten layer transitions in every sample, including the expected 480-to-2,730 and 2,730-to-480 edge counts for Decision. No browser or instrumentation errors occurred. During Decision enable, median `wsRelsAll` was 0.9 ms, `wsBuild` 2.1 ms, `g6.setData` 9.0 ms and `g6.draw` 775.4 ms. During disable, `wsRelsAll` was 0.8 ms, `wsBuild` 1.7 ms, `g6.setData` 82.3 ms and `g6.draw` 193.7 ms. `wsSync` took 789.4 ms and 279.7 ms respectively, including nested render work. Relationship discovery and graph construction are small compared with G6's data update and drawing. The [stage profile](edge-rich/decision-500-stage-profile.json) contains the five samples. Stage instrumentation is available only for the current panel. The historical 0.11.0 page was not instrumented.
 
-## Review decisions still open
+## First-release disposition — 2026-12-08
 
-- **Performance acceptance.** The corrected 97-feature Psyght comparison and bounded edge-rich sweep show no convincing layer-switch regression against 0.11.0. The edge-rich tests cover up to 500 features and 2,730 total edges, plus a 100-feature fanout case with 5,046 total edges. The 100 ms target is exceeded from 300 decision edges onward in both versions, with current-only profiling identifying G6 drawing as the dominant cost. Review the baseline screenshots in both themes. The expanded original/current keyboard replay covers sample, localized, two-feature multi-platform and 32-feature mature fixtures. Native host interception and independent keyboard-accessibility review remain open.
-- **Alternate provider.** The test environment has no `claude-artifacts` MCP provider, so its independent list/read/publish/fold branch and `$.tool.call()` reachability remain unverified. The native Claude Code provider is the now-verified fallback. Decide whether this fallback is enough for the Phase 0 review or supply the alternate provider.
-- **Remaining hosted limits.** The phase round trip was verified on the original and modern full panels. Local differential fold also covers suggestions and variants. The identity of the specific Claude Code session awakened by the handoff, the React prototype’s PM write path, optional role/contract permutations, and quota ceilings are outside the evidence recorded here. Their fallbacks are in ADR 0001.
-- **Human review.** Sign off on screenshots, the remaining limitations, and the Phase 0 exit criteria before proceeding to Phase 2.
+**Provider decision (C10): defer the alternate `claude-artifacts` MCP driver from the first release.** Release scope is the native Claude Code `Artifact` and `ArtifactData` provider. Its real mod list, database read, publish, and build-ID and hash readback succeeded on scratch. The alternate server was unavailable, so its tool schemas, list/read/publish/fold behavior, and reachability through `$.tool.call()` remain unverified. Reopen this item when the server is available and test those operations in an isolated Claude session before advertising support. See [ADR 0001](../../../adr/0001-artifact-runtime.md).
+
+**Visual evidence.** The read-only live Psyght review on build `fe9a89629957f748` covered all nine desktop routes in dark mode at a 1512 × 812 content viewport. Table and Roadmap each showed 97 features, both graphs drew, and a live walkthrough opened and closed. Light-theme evidence is from the read-only export of the same published build. The original/current paired captures cover both themes, and hosted keyboard checks matched across both scratch builds for view navigation, search, help, row movement, feature details, the walkthrough, and Workspace layer keys. Existing dark graph label contrast and dynamic node positions remain visual follow-ups.
+
+**Performance evidence.** The corrected Psyght Flow medians were 32.3/31.9 ms to disable and 74.7/77.6 ms to enable (0.11.0/current), with overlapping ranges and 60 pan callbacks/s for both. The bounded edge-rich sweep also found no convincing migration regression. Both versions exceed the 100 ms Decision-enable target from 300 decision edges in the tested shapes. Keep that scalability limit visible and track G6 drawing separately.
+
+| Contracts | First-release scope and follow-up |
+| --- | --- |
+| C1–C2 | Keep the legacy panel entry, published file layout and additive PM document schema. Validate the candidate's real Psyght upgrade and PM preservation on scratch. Exercise React PM writes and broader hosted mutation and interrupted-write cases before relying on them. |
+| C3 | Use the independently tested standalone vendored CLI format. Measure and verify the installed and vendored contents of the exact release package during qualification. |
+| C4–C8 | Keep existing URLs, preference storage, test hooks, localization and keyboard behavior. Preserve the measured historical cases as regression gates and add focused checks when extracting those surfaces. Keep less-common deep links, additional preference keys and independent keyboard-accessibility review as follow-ups. |
+| C9 and C12 | Keep the existing design-viewer API and G6 5.1.1 integrity pin. Check unfamiliar board kinds and iframe policies before changing preview boundaries or the graph loader. |
+| C11 | Preserve existing consumer layouts and migration behavior. Exercise the exact candidate's upgrade and rollback on disposable Psyght. Track uncovered layout combinations and interrupted migration recovery separately. |
+
+**Human approval: kstroevsky, 2026-12-08.** Accepted the evidence, the native-only provider boundary and the follow-ups above, with no exceptions. Phase 0 is closed and the Phase 2 gate is met. The follow-ups stay open and are tracked in their own rows.
 
 ## Reproduce the baseline
 
