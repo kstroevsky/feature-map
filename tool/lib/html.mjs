@@ -1,9 +1,26 @@
+// @ts-check
 // feature-bind · Reading design files: ids, a forgiving HTML scanner, bindings inside scripts, tagging.
 
 import fs from "node:fs";
 import path from "node:path";
 import { boundSource, readBoard } from "./rules.mjs";
 import { elementPrint, shortHash, withKeys } from "./build.mjs";
+
+/** @typedef {import("./types.js").FeatureToken} FeatureToken */
+/** @typedef {import("./types.js").HtmlNode} HtmlNode */
+/** @typedef {import("./types.js").HtmlAttributes} HtmlAttributes */
+/** @typedef {import("./types.js").BoundElement} BoundElement */
+/** @typedef {import("./types.js").ScriptBinding} ScriptBinding */
+/** @typedef {import("./types.js").LocalAsset} LocalAsset */
+/** @typedef {import("./types.js").LoadedCanvas} LoadedCanvas */
+/** @typedef {import("./types.js").LoadedBoard} LoadedBoard */
+/** @typedef {import("./types.js").BindingContext} BindingContext */
+/** @typedef {import("./types.js").BoardRecord} BoardRecord */
+/** @typedef {import("./types.js").ScriptAsset} ScriptAsset */
+/** @typedef {import("./types.js").CollectBoardOptions} CollectBoardOptions */
+/** @typedef {import("./types.js").CollectBoardResult} CollectBoardResult */
+/** @typedef {import("./types.js").FindTargetOptions} FindTargetOptions */
+/** @typedef {import("./types.js").TagOptions} TagOptions */
 
 export const VOID = new Set([
   "area",
@@ -29,6 +46,7 @@ export const TAG_RE =
 // ---------- ids ----------
 
 /** Feature id from its name: parentheses dropped, lowercase, hyphens. "Mark a moment (⚑, M)" -> "mark-a-moment". */
+/** @param {unknown} name */
 export function slug(name) {
   return String(name)
     .replace(/\s*\([^)]*\)/g, "")
@@ -41,6 +59,7 @@ export function slug(name) {
  * "export:2 audit-log export:1~compact" -> [{ id: "export", step: 2 }, { id: "audit-log", step: null },
  * { id: "export", step: 1, variant: "compact" }]. A variant names one of several ways a feature is drawn.
  */
+/** @param {string | null | undefined} value @returns {FeatureToken[]} */
 export function parseTokens(value) {
   return String(value || "")
     .split(/\s+/)
@@ -48,11 +67,13 @@ export function parseTokens(value) {
     .map((t) => {
       const [head, variant] = t.split("~");
       const [id, step] = head.split(":");
+      /** @type {FeatureToken} */
       const o = { id, step: step && /^\d+$/.test(step) ? Number(step) : null };
       if (variant) o.variant = variant;
       return o;
     });
 }
+/** @param {FeatureToken} t */
 export function tokenString(t) {
   return (
     t.id +
@@ -60,12 +81,15 @@ export function tokenString(t) {
     (t.variant ? "~" + t.variant : "")
   );
 }
+/** @param {FeatureToken} a @param {FeatureToken} b */
 export const sameSlot = (a, b) =>
   a.id === b.id && (a.variant || "") === (b.variant || "");
 
 // ---------- a forgiving HTML scanner (enough for design files; not a full parser) ----------
 
+/** @param {string} src @returns {HtmlAttributes} */
 export function parseAttrs(src) {
+  /** @type {HtmlAttributes} */
   const out = {};
   if (!src) return out;
   ATTR_RE.lastIndex = 0;
@@ -75,7 +99,7 @@ export function parseAttrs(src) {
   return out;
 }
 
-/** @typedef {{tag: string, start: number, openEnd: number, closeStart?: number, end?: number, attrsSrc: string, children: HtmlNode[], parent: HtmlNode | null}} HtmlNode */
+/** @param {string} src @returns {HtmlNode} */
 export function parseHtml(src) {
   /** @type {HtmlNode} */
   const root = {
@@ -143,6 +167,7 @@ export function parseHtml(src) {
   return root;
 }
 
+/** @param {HtmlNode} node @param {(node: HtmlNode) => void} fn */
 export function walk(node, fn) {
   for (const c of node.children) {
     fn(c);
@@ -150,6 +175,7 @@ export function walk(node, fn) {
   }
 }
 
+/** @param {string} s */
 export function decode(s) {
   return s
     .replace(/&nbsp;/g, " ")
@@ -161,6 +187,7 @@ export function decode(s) {
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d));
 }
 
+/** @param {string} src @param {HtmlNode} el */
 export function textOf(src, el) {
   if (RAW.has(el.tag) && el.tag !== "textarea") return "";
   let inner = src.slice(el.openEnd, el.closeStart);
@@ -173,6 +200,7 @@ export function textOf(src, el) {
     .trim();
 }
 
+/** @param {string} src @param {HtmlNode} el */
 export function labelOf(src, el) {
   const a = parseAttrs(el.attrsSrc);
   const raw =
@@ -189,15 +217,19 @@ export function labelOf(src, el) {
   return t.length > 72 ? t.slice(0, 71).trimEnd() + "…" : t;
 }
 
+/** @param {HtmlNode} root @param {number} i @returns {HtmlNode} */
 export function innermostAt(root, i) {
   let node = root;
   for (;;) {
-    const next = node.children.find((c) => c.openEnd <= i && i < c.closeStart);
+    const next = node.children.find(
+      (c) => c.closeStart != null && c.openEnd <= i && i < c.closeStart,
+    );
     if (!next) return node;
     node = next;
   }
 }
 
+/** @param {string} src */
 export function bodyStart(src) {
   const i = src.search(/<x-dc[\s>]/i);
   if (i >= 0) return i;
@@ -206,8 +238,10 @@ export function bodyStart(src) {
 }
 
 /** Elements in a file that carry data-feature, in document order. */
+/** @param {string} src @returns {BoundElement[]} */
 export function boundElements(src) {
   const root = parseHtml(src);
+  /** @type {BoundElement[]} */
   const out = [];
   walk(root, (el) => {
     const a = parseAttrs(el.attrsSrc);
@@ -235,8 +269,11 @@ export const JS_SET_RE =
  * Bindings a script writes into the DOM: `data-feature="…"` inside a template string, or
  * `el.setAttribute('data-feature', '…')`. Put data-feature-label (and -do, -note) right after it.
  */
+/** @param {string} src @returns {ScriptBinding[]} */
 export function scriptBindings(src) {
+  /** @type {ScriptBinding[]} */
   const out = [];
+  /** @param {number} from @param {string} name */
   const near = (from, name) => {
     const tail = src.slice(from, from + 400);
     const stop = tail.search(
@@ -290,6 +327,7 @@ export function scriptBindings(src) {
 }
 
 /** Copy of a script with data-fb-key added next to each binding, numbered from `first`. */
+/** @param {string} src @param {ScriptBinding[]} list @param {number} first */
 export function scriptWithKeys(src, list, first) {
   let out = src;
   list
@@ -305,6 +343,7 @@ export function scriptWithKeys(src, list, first) {
   return out;
 }
 
+/** @param {string | undefined} u */
 export const isLocalRef = (u) =>
   !!u &&
   !/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(u) &&
@@ -312,7 +351,9 @@ export const isLocalRef = (u) =>
   !u.startsWith("#");
 
 /** Local stylesheets and scripts a plain HTML board loads, in document order. */
+/** @param {string} src @param {string} dir @returns {LocalAsset[]} */
 export function localAssets(src, dir) {
+  /** @type {LocalAsset[]} */
   const out = [];
   walk(parseHtml(src), (el) => {
     const a = parseAttrs(el.attrsSrc);
@@ -331,9 +372,10 @@ export function localAssets(src, dir) {
 /**
  * Everything bound on one board, and (with build) the self-contained HTML the viewer renders:
  * data-fb-key on each binding, and for plain HTML boards the local CSS and JS inlined.
- * @param {any} canvas
- * @param {any} board
- * @param {{ build?: boolean, ctx?: any, src?: string | null }} [options]
+ * @param {LoadedCanvas} canvas
+ * @param {LoadedBoard} board
+ * @param {CollectBoardOptions} [options]
+ * @returns {CollectBoardResult}
  */
 export function collectBoard(
   canvas,
@@ -350,6 +392,7 @@ export function collectBoard(
           board.image ? readBoard(canvas, board) : null,
         );
   /** @type {Array<{tokens: Array<{id: string, step?: number | null, variant?: string}>, label: string, note: string, do?: string, view?: string, tag: string, sig: string}>} */
+  /** @type {BoardRecord[]} */
   const records = boundElements(src).map((x) => ({
     tokens: x.tokens,
     label: x.label,
@@ -359,6 +402,7 @@ export function collectBoard(
     tag: x.tag,
     sig: elementPrint(src, x.el),
   }));
+  /** @type {ScriptAsset[]} */
   const scripts = [];
   if (canvas.kind === "html") {
     for (const asset of localAssets(src, path.dirname(board.path))) {
@@ -408,6 +452,7 @@ export function collectBoard(
 
 // ---------- tagging ----------
 
+/** @param {string} startTag @param {string} name @param {string | null} value */
 export function setAttr(startTag, name, value) {
   const esc = String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
   const re = new RegExp(
@@ -424,15 +469,19 @@ export function setAttr(startTag, name, value) {
   );
 }
 
+/** @param {string} src @param {FindTargetOptions} opts @returns {HtmlNode} */
 export function findTarget(src, opts) {
   const root = parseHtml(src);
   const from = bodyStart(src);
   const nth = Math.max(1, Number(opts.nth || 1));
+  /** @type {HtmlNode | null} */
   let el = null;
-  if (opts.attr) {
+  const attr = opts.attr;
+  if (attr) {
+    /** @type {HtmlNode[]} */
     const hits = [];
     walk(root, (e) => {
-      if (e.start >= from && src.slice(e.start, e.openEnd).includes(opts.attr))
+      if (e.start >= from && src.slice(e.start, e.openEnd).includes(attr))
         hits.push(e);
     });
     el = hits[nth - 1] || null;
@@ -473,6 +522,7 @@ export function findTarget(src, opts) {
   return el;
 }
 
+/** @param {string} src @param {TagOptions} opts @param {string[]} tokens */
 export function tagSource(src, opts, tokens) {
   const el = findTarget(src, opts);
   const a = parseAttrs(el.attrsSrc);
@@ -487,10 +537,16 @@ export function tagSource(src, opts, tokens) {
   if (opts.note) tag = setAttr(tag, "data-feature-note", opts.note);
   if (opts.do) tag = setAttr(tag, "data-feature-do", opts.do);
   const out = src.slice(0, el.start) + tag + src.slice(el.openEnd);
-  return { out, el, label: labelOf(out, parseFirstAt(out, el.start)) };
+  return {
+    out,
+    el,
+    label: labelOf(out, /** @type {HtmlNode} */ (parseFirstAt(out, el.start))),
+  };
 }
 
+/** @param {string} src @param {number} start @returns {HtmlNode | null} */
 export function parseFirstAt(src, start) {
+  /** @type {HtmlNode | null} */
   let found = null;
   walk(parseHtml(src), (e) => {
     if (!found && e.start === start) found = e;
@@ -498,6 +554,7 @@ export function parseFirstAt(src, start) {
   return found;
 }
 
+/** @param {string} src @param {string} featureId */
 export function untagSource(src, featureId) {
   const hits = boundElements(src).filter((b) =>
     b.tokens.some((t) => t.id === featureId),

@@ -1,3 +1,4 @@
+// @ts-check
 // feature-bind · Binding rules: kept beside the design files, applied to the design as it is now.
 
 import fs from "node:fs";
@@ -15,6 +16,21 @@ import {
   walk,
 } from "./html.mjs";
 import { loadCanvas, rel } from "./project.mjs";
+
+/** @typedef {import("./types.js").BindingRule} BindingRule */
+/** @typedef {import("./types.js").BindingContext} BindingContext */
+/** @typedef {import("./types.js").CanvasConfig} CanvasConfig */
+/** @typedef {import("./types.js").LoadedCanvas} LoadedCanvas */
+/** @typedef {import("./types.js").LoadedBoard} LoadedBoard */
+/** @typedef {import("./types.js").HtmlNode} HtmlNode */
+/** @typedef {import("./types.js").FeatureToken} FeatureToken */
+/** @typedef {import("./types.js").FindLocator} FindLocator */
+/** @typedef {import("./types.js").HtmlBindingRule} HtmlBindingRule */
+/** @typedef {import("./types.js").ScriptBindingRule} ScriptBindingRule */
+/** @typedef {import("./types.js").RuleApplyReport} RuleApplyReport */
+/** @typedef {import("./types.js").BindingFile} BindingFile */
+/** @typedef {import("./types.js").ExtractedFile} ExtractedFile */
+/** @typedef {import("./types.js").ExtractResult} ExtractResult */
 
 // ---------- binding rules: bindings kept beside the design files, not inside them ----------
 //
@@ -34,7 +50,9 @@ export const JS_BIND_RE =
   / ?data-feature(?:-[a-z]+)?="[^"]*"| ?[\w$.]+\.setAttribute\((['"])data-feature(?:-[a-z]+)?\1\s*,\s*(['"])[^'"]*\2\);?/g;
 
 /** A board without binding attributes: exactly what the design contains. */
+/** @param {string} src */
 export function stripHtml(src) {
+  /** @type {HtmlNode[]} */
   const els = [];
   walk(parseHtml(src), (e) => {
     if (/\sdata-feature/i.test(e.attrsSrc)) els.push(e);
@@ -47,18 +65,22 @@ export function stripHtml(src) {
   }
   return out;
 }
+/** @param {string} src */
 export function stripJs(src) {
   return src.replace(JS_BIND_RE, "");
 }
 
+/** @param {string} src @returns {HtmlNode[]} */
 export function elementsFrom(src) {
   const from = bodyStart(src),
+    /** @type {HtmlNode[]} */
     els = [];
   walk(parseHtml(src), (e) => {
     if (e.start >= from) els.push(e);
   });
   return els;
 }
+/** @param {string} src @param {HtmlNode[]} els @param {FindLocator} f */
 export function findMatches(src, els, f) {
   return els.filter(
     (x) =>
@@ -81,9 +103,11 @@ export const STRONG_ATTRS = [
  * its own short text, another attribute, the start of a long text, text and attribute together, an inline style
  * (it moves with layout), and last its position among elements of the same tag.
  */
+/** @param {string} src @param {HtmlNode[]} els @param {HtmlNode} e @returns {FindLocator} */
 export function locatorFor(src, els, e) {
   const text = textOf(src, e);
   const a = parseAttrs(e.attrsSrc);
+  /** @param {string} k */
   const attrOf = (k) => ({ attr: k + '="' + a[k] + '"' });
   const usable = Object.keys(a).filter(
     (k) =>
@@ -101,6 +125,7 @@ export function locatorFor(src, els, e) {
   const starts =
     text && text.length > 90 ? [{ textStarts: text.slice(0, 60) }] : [];
   const byText = exact[0] || starts[0];
+  /** @type {Array<Pick<FindLocator, "attr" | "text" | "textStarts">>} */
   const tries = [
     ...strong,
     ...exact,
@@ -109,13 +134,14 @@ export function locatorFor(src, els, e) {
     ...(byText ? weak.map((x) => ({ ...byText, ...x })) : []),
     ...style,
   ];
+  /** @type {FindLocator | null} */
   let best = null;
   for (const t of tries) {
-    const f = { tag: e.tag, ...t },
+    const f = /** @type {FindLocator} */ ({ tag: e.tag, ...t }),
       hits = findMatches(src, els, f),
       i = hits.indexOf(e);
     if (i < 0) continue;
-    if (!best || hits.length < best.of)
+    if (!best || hits.length < (best.of ?? Infinity))
       best = { ...f, nth: i + 1, of: hits.length };
     if (hits.length === 1) break;
   }
@@ -127,24 +153,28 @@ export function locatorFor(src, els, e) {
 }
 
 /** Rules for every bound element in a tagged board, and the board without its tags. */
+/** @param {string} tagged */
 export function extractHtmlRules(tagged) {
   const stripped = stripHtml(tagged);
-  const elsT = [],
-    elsS = [];
+  /** @type {HtmlNode[]} */
+  const elsT = [];
+  /** @type {HtmlNode[]} */
+  const elsS = [];
   walk(parseHtml(tagged), (e) => elsT.push(e));
   walk(parseHtml(stripped), (e) => elsS.push(e));
   if (elsT.length !== elsS.length)
     throw new Error("the element count changed when the tags were removed");
   const from = bodyStart(stripped),
     cand = elsS.filter((e) => e.start >= from),
+    /** @type {HtmlBindingRule[]} */
     rules = [];
   elsT.forEach((e, k) => {
     const a = parseAttrs(e.attrsSrc);
     if (!("data-feature" in a)) return;
-    const r = {
+    const r = /** @type {HtmlBindingRule} */ ({
       find: locatorFor(stripped, cand, elsS[k]),
       feature: a["data-feature"],
-    };
+    });
     if (a["data-feature-label"]) r.label = decode(a["data-feature-label"]);
     if (a["data-feature-note"]) r.note = decode(a["data-feature-note"]);
     if (a["data-feature-do"]) r.do = a["data-feature-do"];
@@ -153,6 +183,7 @@ export function extractHtmlRules(tagged) {
   return { stripped, rules };
 }
 
+/** @param {string} src @param {number} pos */
 export function anchorFor(src, pos) {
   for (let k = 16; k <= 480; k += 8) {
     const a = src.slice(Math.max(0, pos - k), pos);
@@ -161,8 +192,10 @@ export function anchorFor(src, pos) {
   return src.slice(Math.max(0, pos - 480), pos);
 }
 /** Rules for the bindings a script writes, and the script without them. */
+/** @param {string} tagged */
 export function extractJsRules(tagged) {
   const stripped = stripJs(tagged),
+    /** @type {Array<{ pos: number; text: string }>} */
     groups = [];
   let shift = 0,
     m;
@@ -184,9 +217,12 @@ export function extractJsRules(tagged) {
 }
 
 /** Applies a board's rules to the design as it is now. Returns the bound copy and a report per rule. */
+/** @param {string} src @param {HtmlBindingRule[]} rules */
 export function applyHtmlRules(src, rules) {
   const els = elementsFrom(src),
+    /** @type {RuleApplyReport[]} */
     report = [],
+    /** @type {Map<HtmlNode, {el: HtmlNode, tokens: string[], label?: string, note?: string, do?: string, view?: string}>} */
     sets = new Map();
   for (const r of rules) {
     const hits = findMatches(src, els, r.find),
@@ -203,7 +239,10 @@ export function applyHtmlRules(src, rules) {
     if (!el) continue;
     const cur = sets.get(el) || { el, tokens: [] };
     cur.tokens.push(r.feature);
-    for (const k of ["label", "note", "do", "view"]) if (r[k]) cur[k] = r[k];
+    if (r.label) cur.label = r.label;
+    if (r.note) cur.note = r.note;
+    if (r.do) cur.do = r.do;
+    if (r.view) cur.view = r.view;
     sets.set(el, cur);
   }
   let out = src;
@@ -218,9 +257,12 @@ export function applyHtmlRules(src, rules) {
   }
   return { out, report };
 }
+/** @param {string} src @param {ScriptBindingRule[]} rules */
 export function applyJsRules(src, rules) {
-  const report = [],
-    ins = [];
+  /** @type {RuleApplyReport[]} */
+  const report = [];
+  /** @type {Array<{pos: number, text: string}>} */
+  const ins = [];
   for (const r of rules) {
     const i = src.indexOf(r.after),
       j = i < 0 ? -1 : src.lastIndexOf(r.after);
@@ -239,8 +281,10 @@ export function applyJsRules(src, rules) {
 
 /** A design file as the viewer should see it: the file on disk with its rules applied. */
 /** A board's HTML as the tool reads it: the file itself, or for a screenshot the page made from its regions. */
+/** @param {LoadedCanvas} c @param {LoadedBoard} b */
 export function readBoard(c, b) {
   if (!b.image) return fs.readFileSync(b.path, "utf8");
+  /** @param {string | number} t */
   const esc = (t) =>
     String(t)
       .replace(/&/g, "&amp;")
@@ -254,7 +298,7 @@ export function readBoard(c, b) {
     .join("\n");
   return `<!doctype html><html><head><title>${esc(b.title)}</title></head><body style="margin:0"><div style="position:relative;width:${b.w}px;height:${b.h}px"><img src="img/${esc(c.id)}/${esc(encodeURIComponent(b.file))}" alt="${esc(b.title)}" style="display:block;width:100%;height:100%">\n${regions}\n</div></body></html>`;
 }
-/** @param {any} canvas @param {string} absPath @param {any} ctx @param {string | null} [raw] */
+/** @param {LoadedCanvas} canvas @param {string} absPath @param {BindingContext | null | undefined} ctx @param {string | null} [raw] */
 export function boundSource(canvas, absPath, ctx, raw = null) {
   const src = raw != null ? raw : fs.readFileSync(absPath, "utf8");
   if (!ctx || !ctx.rules || !ctx.rules.length) return src;
@@ -264,27 +308,28 @@ export function boundSource(canvas, absPath, ctx, raw = null) {
   );
   if (!rules.length) return src;
   const res = /\.js$/i.test(absPath)
-    ? applyJsRules(src, rules)
-    : applyHtmlRules(src, rules);
-  if (ctx.report)
+    ? applyJsRules(src, /** @type {ScriptBindingRule[]} */ (rules))
+    : applyHtmlRules(src, /** @type {HtmlBindingRule[]} */ (rules));
+  const report = ctx.report;
+  if (report)
     res.report.forEach((x) =>
-      ctx.report.push({
+      report.push({
         canvas: canvas.id,
         file,
         status: x.status,
         found: x.found,
         feature:
-          x.rule.feature ||
-          ((x.rule.insert || "").match(
+          ("feature" in x.rule && x.rule.feature) ||
+          (("insert" in x.rule ? x.rule.insert : "").match(
             /data-feature['"]?\s*[=,]\s*['"]([^'"]*)/,
           ) || [])[1] ||
           "",
         label:
-          x.rule.label ||
-          ((x.rule.insert || "").match(
+          ("label" in x.rule && x.rule.label) ||
+          (("insert" in x.rule ? x.rule.insert : "").match(
             /data-feature-label['"]?\s*[=,]\s*['"]([^'"]*)/,
           ) || [])[1] ||
-          (x.rule.find && (x.rule.find.text || x.rule.find.textStarts)) ||
+          ("find" in x.rule && (x.rule.find.text || x.rule.find.textStarts)) ||
           "",
       }),
     );
@@ -292,15 +337,19 @@ export function boundSource(canvas, absPath, ctx, raw = null) {
 }
 
 /** bindings.json as a whole: { rules, variants: { names: { <variant>: "<title>" }, chosen: { <feature>: { chosen, rejected, why, at } } } }. */
+/** @param {import("./types.js").WorkspaceConfig} cfg @returns {BindingFile} */
 export function readBindings(cfg) {
   const f = rel(cfg, cfg.rules || "bindings.json");
+  /** @type {Partial<BindingFile>} */
   const all = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {};
   all.rules = all.rules || [];
   all.variants = { names: {}, chosen: {}, ...(all.variants || {}) };
-  return all;
+  return /** @type {BindingFile} */ (all);
 }
+/** @param {import("./types.js").WorkspaceConfig} cfg @param {BindingFile} all */
 export function writeBindings(cfg, all) {
   const v = all.variants || {};
+  /** @type {Partial<BindingFile>} */
   const out = { ...all };
   if (!Object.keys(v.names || {}).length && !Object.keys(v.chosen || {}).length)
     delete out.variants;
@@ -313,13 +362,15 @@ export function writeBindings(cfg, all) {
   );
 }
 /** The feature tokens a rule binds: its `feature`, or the data-feature text inside a script rule's insert. */
+/** @param {BindingRule} r @returns {FeatureToken[]} */
 export function ruleTokens(r) {
-  if (r.find) return parseTokens(r.feature);
+  if ("find" in r) return parseTokens(r.feature);
   const m = /data-feature(['"]?\s*[=,]\s*['"])([^'"]*)/.exec(r.insert || "");
   return m ? parseTokens(m[2]) : [];
 }
+/** @param {BindingRule} r @param {FeatureToken[]} toks */
 export function setRuleTokens(r, toks) {
-  if (r.find) {
+  if ("find" in r) {
     r.feature = toks.map(tokenString).join(" ");
     return;
   }
@@ -331,20 +382,26 @@ export function setRuleTokens(r, toks) {
     );
 }
 
+/** @param {import("./types.js").WorkspaceConfig} cfg @returns {BindingRule[] | null} */
 export function loadRules(cfg) {
   if (!cfg.rules) return null;
   const f = rel(cfg, cfg.rules);
-  return fs.existsSync(f)
-    ? JSON.parse(fs.readFileSync(f, "utf8")).rules || []
-    : [];
+  if (!fs.existsSync(f)) return [];
+  /** @type {{rules?: BindingRule[]}} */
+  const data = JSON.parse(fs.readFileSync(f, "utf8"));
+  return data.rules || [];
 }
 
 /** Turns the tags in a design's files into rules, and leaves the files exactly as the design had them. */
+/** @param {import("./types.js").WorkspaceConfig} cfg @param {{write?: boolean}} [options] @returns {ExtractResult} */
 export function extract(cfg, { write = false } = {}) {
-  const out = [],
-    files = [];
+  /** @type {BindingRule[]} */
+  const out = [];
+  /** @type {ExtractedFile[]} */
+  const files = [];
   for (const c of (cfg.canvases || []).map((x) => loadCanvas(cfg, x))) {
     const seen = new Set();
+    /** @param {string} absPath */
     const take = (absPath) => {
       if (seen.has(absPath) || !fs.existsSync(absPath)) return;
       seen.add(absPath);
