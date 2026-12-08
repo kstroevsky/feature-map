@@ -32,7 +32,9 @@ import {
   rel,
 } from "./project.mjs";
 import { TOOL_DIR, checksPath } from "./paths.mjs";
-import { dataProblems } from "./checks.mjs";
+import { dataProblems } from "./validation.mjs";
+import { loadProject } from "./settings.mjs";
+export { loadProject } from "./settings.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./types.js").ProjectFileConfig} ProjectFileConfig */
@@ -109,16 +111,6 @@ export const LAYOUT_VERSION = 3;
 export function layoutPaths() {
   const { config, features, ...rest } = LAYOUT;
   return { features: { file: features }, ...rest };
-}
-/** The settings, from project.json or an older project.js (window.PROJECT = …). */
-/** @param {ProjectFileConfig} cfg @returns {ProjectSettings | null} */
-export function loadProject(cfg) {
-  if (!cfg.project) return null;
-  const f = rel(cfg, cfg.project);
-  if (!fs.existsSync(f)) return null;
-  return f.endsWith(".json")
-    ? /** @type {ProjectSettings} */ (JSON.parse(fs.readFileSync(f, "utf8")))
-    : /** @type {ProjectSettings} */ (readWindow(f, "PROJECT"));
 }
 /** A feature list as rows with named fields, one per line (the format imports and fold write too). */
 /** @param {FeatureSourceRow[]} rows @returns {string} */

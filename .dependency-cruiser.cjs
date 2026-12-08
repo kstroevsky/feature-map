@@ -4,7 +4,7 @@ module.exports = {
       name: "no-circular-imports",
       severity: "error",
       from: {
-        path: "^(apps/panel/|packages/|hooks/|scripts/|tool/(?!lib/))",
+        path: "^(apps/panel/|packages/|hooks/|scripts/|tool/)",
       },
       to: { circular: true },
     },
