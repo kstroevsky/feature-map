@@ -391,12 +391,18 @@ export type LiveState = Record<string, LiveCanvasState>;
 
 export interface SyncCanvasRecord {
   id: string;
+  title?: string;
+  url?: string;
   version?: string | null;
   files?: Record<string, string | null>;
   runtime?: { path: string; sha: string } | null;
+  changedInLastSync?: string[];
+  gone?: string[];
 }
 
 export interface SyncState {
+  syncedAt?: string;
+  checkedAt?: string;
   canvases?: SyncCanvasRecord[];
 }
 

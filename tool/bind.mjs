@@ -398,7 +398,7 @@ async function main() {
   }
   if (cmd === "runtime") {
     if (!opts.try) {
-      for (const c of (readSync(cfg) || { canvases: [] }).canvases)
+      for (const c of readSync(cfg)?.canvases || [])
         if (c.runtime)
           console.log(
             `${c.title || c.id}: the canvas ships ${c.runtime.path} (${c.runtime.sha.slice(0, 12)}); the map uses ${cfg.canvases?.find((x) => x.id === c.id)?.runtime || "no runtime"}`,
@@ -834,7 +834,8 @@ async function main() {
       s.pull.forEach((f) => console.log("  pull  " + f));
       s.newBoards.forEach((f) => console.log("  new   " + f));
       s.gone.forEach((f) => console.log("  gone  " + f));
-      if (s.runtimeChanged) console.log("  runtime changed  " + s.runtime.path);
+      if (s.runtimeChanged && s.runtime)
+        console.log("  runtime changed  " + s.runtime.path);
       if (!s.pull.length && !s.newBoards.length && !s.gone.length && live)
         console.log("  local copies match the design");
       pending += s.pull.length + s.newBoards.length;
@@ -858,8 +859,8 @@ async function main() {
           runtime: s.runtime || undefined,
           changedInLastSync: s.changedSinceLast.length
             ? s.changedSinceLast
-            : ((prev.canvases || []).find((x) => x.id === s.id) || {})
-                .changedInLastSync || [],
+            : prev.canvases?.find((x) => x.id === s.id)?.changedInLastSync ||
+              [],
           gone: s.gone,
         })),
       };
