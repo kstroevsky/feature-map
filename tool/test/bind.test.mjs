@@ -264,6 +264,14 @@ function project() {
   return { dir, load };
 }
 
+test("build requires an explicit page template", () => {
+  const { dir, load } = project();
+  const cfg = load();
+  delete cfg.page;
+  assert.throws(() => B.build(cfg), /missing 'page'/);
+  assert.equal(fs.existsSync(path.join(dir, "dist")), false);
+});
+
 test("build applies rules, writes the page data, and reports drift", () => {
   const { dir, load } = project();
   const r = B.build(load());
@@ -990,10 +998,12 @@ test("news: the change log records what changed for each feature between builds"
       { name: "Print", area: "Share", phase: "2" },
     ]),
   );
-  n = B.build(load()).news;
+  const editedBuild = B.build(load());
+  n = editedBuild.news;
   assert.deepEqual(n.moved, [{ id: "breadcrumbs", from: "1", to: "2" }]);
   assert.deepEqual(n.edited, ["export"]);
   assert.deepEqual(n.added, ["print"]);
+  assert.ok(editedBuild.summary.includes("Edited in the list: Export"));
   assert.match(
     B.newsLine(n),
     /1 added, 1 moved to another phase, 1 edited in the list/,

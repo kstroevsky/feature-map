@@ -1,3 +1,4 @@
+// @ts-check
 // feature-bind · Sync with the live designs, the map's news, the views for reading outside it, and the build.
 
 import fs from "node:fs";
@@ -17,6 +18,26 @@ import { checksPath, issuesPath, parityPath } from "./imports.mjs";
 import { loadPlan, loadProject, snapshotPath } from "./layout.mjs";
 import { healProposals, screensOf, variantGroups } from "./heal.mjs";
 
+/** @typedef {import("./types.js").BindingIndex} BindingIndex */
+/** @typedef {import("./types.js").BuildChange} BuildChange */
+/** @typedef {import("./types.js").BuildNews} BuildNews */
+/** @typedef {import("./types.js").BuildNewsChanges} BuildNewsChanges */
+/** @typedef {import("./types.js").BuildNewsLog} BuildNewsLog */
+/** @typedef {import("./types.js").BuildResult} BuildResult */
+/** @typedef {import("./types.js").CanvasDependency} CanvasDependency */
+/** @typedef {import("./types.js").CanvasSyncStatus} CanvasSyncStatus */
+/** @typedef {import("./types.js").CheckProblem} CheckProblem */
+/** @typedef {import("./types.js").CheckResult} CheckResult */
+/** @typedef {import("./types.js").FeatureBinding} FeatureBinding */
+/** @typedef {import("./types.js").FeatureRecord} FeatureRecord */
+/** @typedef {import("./types.js").HealProposal} HealProposal */
+/** @typedef {import("./types.js").HtmlNode} HtmlNode */
+/** @typedef {import("./types.js").LiveState} LiveState */
+/** @typedef {import("./types.js").SyncState} SyncState */
+/** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
+
+/** @typedef {{ phase?: string | number, confirmed?: boolean, priority?: string | number }} SnapshotFeature */
+
 // ---------- sync with the live designs ----------
 //
 // Claude lists each design's files in Claude (with their sha256) and writes them to a "live" file:
@@ -24,14 +45,17 @@ import { healProposals, screensOf, variantGroups } from "./heal.mjs";
 // status() compares that with the local copies: what to pull, which boards are new, what is gone.
 // With --record it writes sync.json, which the build puts on the page.
 
+/** @param {Buffer} buf @returns {string} */
 export const sha256 = (buf) =>
   crypto.createHash("sha256").update(buf).digest("hex");
 
 /** Every local file a design depends on: canvas.json, its boards, and the stylesheets and scripts plain boards load. */
+/** @param {WorkspaceConfig} cfg @returns {CanvasDependency[]} */
 export function deps(cfg) {
   return (cfg.canvases || []).map((raw) => {
-    const c = loadCanvas(cfg, raw),
-      files = new Set();
+    const c = loadCanvas(cfg, raw);
+    /** @type {Set<string>} */
+    const files = new Set();
     const cj = path.join(c.dir, raw.canvas || "canvas.json");
     if (fs.existsSync(cj) || c.kind === "dc") files.add(cj);
     for (const b of c.boards) {
@@ -56,16 +80,18 @@ export function deps(cfg) {
 }
 
 /** Where a Claude Design canvas keeps its runtime, newest first. */
+/** @type {string[]} */
 export const RUNTIME_PATHS = [
   "artifact-type/dc-runtime.js",
   "artifact-type/compat/support.js",
 ];
+/** @param {WorkspaceConfig} cfg @param {LiveState | null | undefined} live @returns {CanvasSyncStatus[]} */
 export function status(cfg, live) {
   const prev = readSync(cfg) || { canvases: [] };
   return deps(cfg).map(({ canvas: c, root, files }) => {
     const L = live && live[c.id];
     const before = (prev.canvases || []).find((x) => x.id === c.id) || null;
-    /** @type {{id: string, title: string, url: string, version: string | null, lastVersion: string | null, files: Record<string, string | null>, pull: string[], gone: string[], newBoards: string[], changedSinceLast?: string[], runtime?: {path: string, sha: string} | null, runtimeChanged?: boolean}} */
+    /** @type {CanvasSyncStatus} */
     const res = {
       id: c.id,
       title: c.title,
@@ -76,6 +102,9 @@ export function status(cfg, live) {
       pull: [],
       gone: [],
       newBoards: [],
+      changedSinceLast: [],
+      runtime: null,
+      runtimeChanged: false,
     };
     for (const f of files) {
       res.files[f.rel] = f.sha;
@@ -93,10 +122,10 @@ export function status(cfg, live) {
           !files.some((f) => root + f.rel === p)
         )
           res.newBoards.push(p);
-    res.changedSinceLast =
-      before && before.files
-        ? Object.keys(res.files).filter((k) => before.files[k] !== res.files[k])
-        : [];
+    const beforeFiles = before?.files;
+    res.changedSinceLast = beforeFiles
+      ? Object.keys(res.files).filter((k) => beforeFiles[k] !== res.files[k])
+      : [];
     // The design's own runtime (the canvas ships it beside the boards): its hash is recorded; a change is said, never followed.
     const rt = L
       ? Object.entries(L.files).find(([p]) => RUNTIME_PATHS.includes(p))
@@ -119,10 +148,11 @@ export function status(cfg, live) {
 // ---------- build ----------
 
 /** What the last sync with the live designs recorded (written by the sync procedure), if any. */
+/** @param {WorkspaceConfig} cfg @returns {SyncState | null} */
 export function readSync(cfg) {
   const f = rel(cfg, cfg.syncFile || "sync.json");
   try {
-    return JSON.parse(fs.readFileSync(f, "utf8"));
+    return /** @type {SyncState} */ (JSON.parse(fs.readFileSync(f, "utf8")));
   } catch {
     return null;
   }
@@ -131,10 +161,13 @@ export function readSync(cfg) {
 // ---------- the map's news: what changed for each feature since the previous build ----------
 
 export const NEWS_KEEP = 100;
+/** @param {number} n @param {string} word @returns {string} */
 export const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+/** @param {string | Buffer} s @returns {string} */
 export const shortHash = (s) =>
   crypto.createHash("sha1").update(s).digest("hex").slice(0, 12);
 /** One bound element as it looks on the design: its own markup without the binding attributes, so binding it differently is not a design change. */
+/** @param {string} src @param {HtmlNode} el @returns {string} */
 export function elementPrint(src, el) {
   return shortHash(
     src
@@ -144,7 +177,9 @@ export function elementPrint(src, el) {
   );
 }
 /** Per feature, one hash of how its elements look on every design, variants included. */
+/** @param {BindingIndex} bindings @returns {Record<string, string>} */
 export function designPrints(bindings) {
+  /** @type {Record<string, string>} */
   const out = {};
   for (const [id, list] of Object.entries(bindings))
     out[id] = shortHash(
@@ -160,6 +195,12 @@ export function designPrints(bindings) {
  * features whose elements changed on a design, features put on or taken off the design, features added,
  * removed, moved to another phase or edited in the list, and the boards whose files changed. A build that
  * changes nothing adds nothing; the first build only records where things stand. Returns the kept entries.
+ * @param {WorkspaceConfig} cfg
+ * @param {CheckResult} res
+ * @param {BuildChange[]} [boardChanges]
+ * @param {string} [now]
+ * @param {{ write?: boolean }} [options]
+ * @returns {{ entries: BuildNews[], entry: BuildNews | null }}
  */
 export function recordNews(
   cfg,
@@ -170,17 +211,21 @@ export function recordNews(
 ) {
   const file = rel(cfg, cfg.changelog || "changelog.json");
   let raw = "",
+    /** @type {BuildNewsLog | null} */
     log = null;
   try {
     raw = fs.readFileSync(file, "utf8");
-    log = JSON.parse(raw);
+    log = /** @type {BuildNewsLog} */ (JSON.parse(raw));
   } catch {
     log = null;
   }
-  const prints = designPrints(res.bindings),
-    rows = {},
-    boards = {},
-    titles = {};
+  const prints = designPrints(res.bindings);
+  /** @type {Record<string, [string, string, string]>} */
+  const rows = {};
+  /** @type {Record<string, string>} */
+  const boards = {};
+  /** @type {Record<string, string>} */
+  const titles = {};
   for (const f of res.features)
     rows[f.id] = [
       f.phase,
@@ -194,12 +239,15 @@ export function recordNews(
       titles[c.id + "/" + b.file] = b.title;
     }
   const entries = log && Array.isArray(log.entries) ? log.entries.slice() : [];
+  /** @type {BuildNews | null} */
   let entry = null;
   if (log && log.prints && log.rows) {
     const was = log.prints,
       had = log.rows,
-      hadBoards = log.boards || {},
-      known = (id) => !!rows[id];
+      hadBoards = log.boards || {};
+    /** @param {string} id @returns {boolean} */
+    const known = (id) => !!rows[id];
+    /** @type {BuildNewsChanges} */
     const e = {
       changed: Object.keys(prints).filter(
         (id) => known(id) && was[id] && was[id] !== prints[id],
@@ -225,6 +273,7 @@ export function recordNews(
           const ch = boardChanges.find(
             (x) => x.canvas === canvas && x.board === board,
           );
+          /** @type {NonNullable<BuildNews["boards"]>[number]} */
           const out = { canvas, board, title: titles[k] };
           if (!hadBoards[k]) out.new = true;
           else if (ch) {
@@ -234,7 +283,8 @@ export function recordNews(
           return out;
         }),
     };
-    for (const k of Object.keys(e)) if (!e[k].length) delete e[k];
+    for (const k of /** @type {(keyof BuildNewsChanges)[]} */ (Object.keys(e)))
+      if (!e[k]?.length) delete e[k];
     if (Object.keys(e).length) entry = { at: now, ...e };
   }
   if (entry) entries.push(entry);
@@ -248,19 +298,22 @@ export function recordNews(
   return { entries: kept, entry };
 }
 /** One line for the build's output: what this build recorded as news. */
+/** @param {BuildNews | null} entry @returns {string} */
 export function newsLine(entry) {
   if (!entry) return "";
-  const n = (k) => (entry[k] || []).length,
-    parts = [];
-  if (n("changed"))
-    parts.push(plural(n("changed"), "feature") + " changed on the design");
-  if (n("bound")) parts.push(n("bound") + " now on the design");
-  if (n("unbound")) parts.push(n("unbound") + " off the design");
-  if (n("added")) parts.push(n("added") + " added");
-  if (n("removed")) parts.push(n("removed") + " removed");
-  if (n("moved")) parts.push(n("moved") + " moved to another phase");
-  if (n("edited")) parts.push(n("edited") + " edited in the list");
-  if (n("boards")) parts.push(plural(n("boards"), "board") + " changed");
+  /** @param {unknown[] | undefined} items */
+  const n = (items) => items?.length || 0;
+  const parts = [];
+  if (n(entry.changed))
+    parts.push(plural(n(entry.changed), "feature") + " changed on the design");
+  if (n(entry.bound)) parts.push(n(entry.bound) + " now on the design");
+  if (n(entry.unbound)) parts.push(n(entry.unbound) + " off the design");
+  if (n(entry.added)) parts.push(n(entry.added) + " added");
+  if (n(entry.removed)) parts.push(n(entry.removed) + " removed");
+  if (n(entry.moved)) parts.push(n(entry.moved) + " moved to another phase");
+  if (n(entry.edited)) parts.push(n(entry.edited) + " edited in the list");
+  if (n(entry.boards))
+    parts.push(plural(n(entry.boards), "board") + " changed");
   return parts.join(", ");
 }
 
@@ -268,42 +321,56 @@ export const BUILD_ID_SLOT = "__feature_map_build_id__";
 
 // ---------- views for reading outside the map: FEATURES.md and DESIGNS.md, generated at each build ----------
 
+/** @param {unknown} t @returns {string} */
 export const mdCell = (t) =>
   String(t == null ? "" : t)
     .replace(/\|/g, "\\|")
     .replace(/\r?\n/g, " ");
 /** Writes FEATURES.md and DESIGNS.md beside the config: the same data as the map, as tables; never edited by hand. */
+/** @param {WorkspaceConfig} cfg @param {CheckResult} res @param {BuildNews[]} entries @returns {string[]} */
 export function writeViews(cfg, res, entries) {
   if (cfg.views === false) return [];
   const project = loadProject(cfg) || {},
     name = project.name || "Project",
     map = /^https:\/\//.test(project.url || "") ? project.url : "";
+  /** @type {{ pmFeatures?: Record<string, SnapshotFeature> }} */
   const snap = fs.existsSync(snapshotPath(cfg))
       ? JSON.parse(fs.readFileSync(snapshotPath(cfg), "utf8"))
       : {},
     pmF = snap.pmFeatures || {};
+  /** @type {Record<string, Record<string, { v: string }>>} */
   const checks = fs.existsSync(checksPath(cfg))
     ? JSON.parse(fs.readFileSync(checksPath(cfg), "utf8")).status || {}
     : {};
+  /** @type {Record<string, Array<{ state: string }>>} */
   const issues = fs.existsSync(issuesPath(cfg))
     ? JSON.parse(fs.readFileSync(issuesPath(cfg), "utf8")).byFeature || {}
     : {};
-  const plats = project.platforms || [],
-    phases = Object.fromEntries(
-      (project.phases || []).map((p) => [String(p.k), p.short || p.t]),
-    ),
-    statuses = Object.fromEntries(
-      (project.statuses || []).map((x) => [x.k, x.t]),
-    );
+  const plats = project.platforms || [];
+  /** @type {Record<string, string>} */
+  const checkMarks = { works: "✓", differs: "≈", fails: "✗" };
+  /** @type {Record<string, string | undefined>} */
+  const phases = Object.fromEntries(
+    (project.phases || []).map((p) => [String(p.k), p.short || p.t]),
+  );
+  /** @type {Record<string, string | undefined>} */
+  const statuses = Object.fromEntries(
+    (project.statuses || []).map((x) => [x.k, x.t]),
+  );
+  /** @param {string} title @returns {string} */
   const head = (title) =>
     `# ${name}: ${title}\n\nGenerated by the feature-map tool at each build from the files in this folder; do not edit it here${map ? ` (work in [the map](${map}))` : ""}.\n`;
+  /** @param {FeatureRecord} f @returns {string} */
   const link = (f) =>
     map ? `[${mdCell(f.name)}](${map}#f-${f.id})` : mdCell(f.name);
+  /** @type {Map<string, FeatureRecord[]>} */
   const byArea = new Map();
   for (const f of res.features) {
-    if (!byArea.has(f.area)) byArea.set(f.area, []);
-    byArea.get(f.area).push(f);
+    const group = byArea.get(f.area);
+    if (group) group.push(f);
+    else byArea.set(f.area, [f]);
   }
+  /** @param {string} id @returns {number} */
   const walk = (id) =>
     (res.bindings[id] || []).filter((b) => b.step != null).length;
   let F =
@@ -326,13 +393,14 @@ export function writeViews(cfg, res, entries) {
       const ck = plats
         .map((p) => {
           const c = (checks[f.id] || {})[p.k];
-          return `${p.t} ${c ? { works: "✓", differs: "≈", fails: "✗" }[c.v] : "—"}`;
+          return `${p.t} ${c ? checkMarks[c.v] : "—"}`;
         })
         .join(" ");
       F += `| ${link(f)}${f.retired ? " (no longer in the checklist)" : ""}${d.confirmed ? "" : " ·draft"} | ${mdCell(phases[d.phase || f.phase] || d.phase || f.phase)} | ${mdCell(statuses[f.status] || f.status)} | ${mdCell(d.priority || "")} | ${design} |${plats.length ? ` ${ck} |` : ""} ${open ? open + " open" : ""} |\n`;
     }
   }
   F += "\n·draft: drafted by Claude, not yet confirmed in the map.\n";
+  /** @type {Record<string, string>} */
   const lastChange = {};
   for (const e of entries || [])
     for (const b of e.boards || [])
@@ -351,6 +419,7 @@ export function writeViews(cfg, res, entries) {
       D += `| ${mdCell(b.title)} (\`${mdCell(b.file)}\`) | ${mdCell(on.join(", ")) || "none"} | ${lastChange[c.id + "/" + b.file] || ""} |\n`;
     }
   }
+  /** @type {string[]} */
   const out = [];
   for (const [file, text] of [
     ["FEATURES.md", F],
@@ -367,32 +436,39 @@ export function writeViews(cfg, res, entries) {
 /**
  * What a build changed, in feature names, written by code: the change log's entry for this build and the
  * binding problems now open. It is what the plugin shows and reports, so no model rewrites it.
+ * @param {CheckResult} res
+ * @param {BuildNews | null} entry
+ * @returns {string[]}
  */
 export function summaryOf(res, entry) {
+  /** @type {Record<string, string>} */
   const names = Object.fromEntries(res.features.map((f) => [f.id, f.name]));
+  /** @param {string | { id: string, name: string }} x @returns {string} */
   const name = (x) =>
     typeof x === "string" ? names[x] || x : x.name || names[x.id] || x.id;
+  /** @param {string} t @returns {string} */
   const ofToken = (t) => name(String(t).split(/\s+/)[0].split(/[:~]/)[0]);
+  /** @type {string[]} */
   const out = [];
   if (entry) {
-    const list = (k, label) => {
-      if ((entry[k] || []).length)
-        out.push(label + ": " + entry[k].map(name).join(", "));
+    /** @param {Array<string | { id: string, name: string }> | undefined} items @param {string} label */
+    const list = (items, label) => {
+      if (items?.length) out.push(label + ": " + items.map(name).join(", "));
     };
-    list("changed", "Changed on the design");
-    list("bound", "Now on the design");
-    list("unbound", "No longer on the design");
-    list("added", "Added to the list");
-    list("removed", "Removed from the list");
-    if ((entry.moved || []).length)
+    list(entry.changed, "Changed on the design");
+    list(entry.bound, "Now on the design");
+    list(entry.unbound, "No longer on the design");
+    list(entry.added, "Added to the list");
+    list(entry.removed, "Removed from the list");
+    if (entry.moved?.length)
       out.push(
         "Moved to another phase: " +
           entry.moved
             .map((m) => `${name(m.id)} (${m.from} → ${m.to})`)
             .join(", "),
       );
-    list("edited", "Edited in the list");
-    if ((entry.boards || []).length)
+    list(entry.edited, "Edited in the list");
+    if (entry.boards?.length)
       out.push(
         "Boards changed: " +
           entry.boards
@@ -408,6 +484,7 @@ export function summaryOf(res, entry) {
             .join(", "),
       );
   }
+  /** @type {Array<[CheckProblem["kind"], string]>} */
   const kinds = [
     ["broken", "Bindings lost"],
     ["shifted", "Bindings that may point elsewhere"],
@@ -432,6 +509,7 @@ export function summaryOf(res, entry) {
 }
 
 /** Copy of a board with data-fb-key="<n>" on every bound element (n = its order in scan()), so the viewer can find it at runtime. */
+/** @param {string} src @returns {string} */
 export function withKeys(src) {
   const list = boundElements(src).map((b, order) => ({ el: b.el, order }));
   let out = src;
@@ -449,20 +527,27 @@ export function withKeys(src) {
 /**
  * Builds the map into the out folder. With `dry` (and an `out` of its own) it is a build for checking: the project's
  * dist, change log, offered fixes and FEATURES.md / DESIGNS.md are left as they are.
- * @param {any} cfg
+ * @param {WorkspaceConfig} cfg
  * @param {{out?: string | null, dry?: boolean}} [options]
+ * @returns {BuildResult}
  */
 export function build(cfg, { out: outDir = null, dry = false } = {}) {
+  if (!cfg.page) throw new Error("Build configuration is missing 'page'");
   const res = check(cfg);
   const out = outDir || rel(cfg, cfg.out || "dist");
   fs.mkdirSync(path.join(out, "boards"), { recursive: true });
-  const files = {},
-    changes = [],
-    unbound = [];
+  /** @type {Record<string, string>} */
+  const files = {};
+  /** @type {BuildChange[]} */
+  const changes = [];
+  /** @type {BuildResult["unbound"]} */
+  const unbound = [];
   const heal = healProposals(cfg, res.variantsGone);
   const vg = variantGroups(cfg, res);
-  const screens = [],
-    seenCode = new Set();
+  /** @type {ReturnType<typeof screensOf>} */
+  const screens = [];
+  /** @type {Set<string>} */
+  const seenCode = new Set();
   const healFile = rel(cfg, cfg.heal || "heal.json");
   if (dry) {
     /* a check leaves the offered fixes as they are */
@@ -475,6 +560,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   for (const c of res.canvases) {
     const ctx = { rules: loadRules(cfg) };
     const hdir = path.join(historyDir(cfg), c.id);
+    /** @type {Record<string, { replacedAt?: string }>} */
     const meta = fs.existsSync(path.join(hdir, ".meta.json"))
       ? JSON.parse(fs.readFileSync(path.join(hdir, ".meta.json"), "utf8"))
       : {};
@@ -544,11 +630,13 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
       );
     }
   }
+  /** @type {Record<string, Pick<FeatureRecord, "name" | "area" | "phase">>} */
   const featureMeta = {};
   for (const f of res.features)
     featureMeta[f.id] = { name: f.name, area: f.area, phase: f.phase };
   const news = recordNews(cfg, res, changes, undefined, { write: !dry });
   // Element prints only serve the change log; the page does not need them.
+  /** @type {Record<string, Array<Omit<FeatureBinding, "sig">>>} */
   const pageBindings = {};
   for (const [id, list] of Object.entries(res.bindings))
     pageBindings[id] = list.map(({ sig, ...b }) => b);
@@ -601,6 +689,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   let html = fs.readFileSync(page, "utf8");
   // A shared panel template takes the project's name, logo and intro text, then its settings, rows and notes below.
   const project = loadProject(cfg) || {};
+  /** @param {unknown} t @returns {string} */
   const escHtml = (t) =>
     String(t)
       .replace(/&/g, "&amp;")
@@ -608,7 +697,9 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
       .replace(/>/g, "&gt;");
   // JSON embedded in HTML script elements must not contain a literal '<'. Escaping only
   // </script> also leaves HTML comment and parser-state injection paths open.
-  const json = (value) => JSON.stringify(value).replace(/</g, "\\u003c");
+  /** @param {unknown} value @returns {string} */
+  const json = (value) =>
+    /** @type {string} */ (JSON.stringify(value)).replace(/</g, "\\u003c");
   html = html
     .replace(/__PROJECT_NAME__/g, escHtml(project.name || "Project"))
     .replace(
@@ -633,6 +724,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     /<!--\s*@feature-bind-data\s*-->/,
     () => "<script>window.FEATURE_BIND = " + json(data) + ";</script>",
   );
+  /** @param {string} code @returns {string} */
   const script = (code) =>
     "<script>\n" + code.replace(/<\/script/gi, "<\\/script") + "\n</script>";
   const rows = res.features.map(({ i, ...row }) => row);
@@ -681,6 +773,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   );
   // The build's id: a hash of the page and every file published with it. Same inputs, same id; the plugin finds it in
   // the published page and compares the other files by hash, so a publish can be checked rather than trusted.
+  /** @type {Record<string, string>} */
   const fileHashes = {};
   for (const k of Object.keys(files).sort())
     fileHashes[k] = crypto
