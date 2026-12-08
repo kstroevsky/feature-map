@@ -1525,7 +1525,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   // Kept in this browser only. A visit ends after 30 minutes away from the page. Design and list changes come from the
   // build's change log and count from the newest entry this viewer's page already held, so a change built before the
   // last visit but published after it still shows. Calls other people recorded count from the last moment here.
-  var SEEN_KEY = STORE_KEY + "-seen", VISIT_GAP = 30 * 60000, SEEN_PREV_ACTIVE = 0;
+  var SEEN_KEY = STORE_KEY + "-seen", VISIT_GAP = 30 * 60000, SEEN_PREV_ACTIVE = 0, SEEN_MARK_REVISION = 0;
   var NEWS_LOG = (hasFB && FBD.news) || [];
   var NEWEST = NEWS_LOG.length ? NEWS_LOG[NEWS_LOG.length - 1].at : "";
   var SEEN = store(SEEN_KEY), SEEN_HAD_LOCAL = !!(SEEN && typeof SEEN.active === "number");
@@ -1548,9 +1548,11 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   function saveSeen() { var d = seenDoc(); if (!d) return; try { Promise.resolve(d.set({ base: SEEN.base, entryBase: SEEN.entryBase || "", shown: SEEN.shown || "", active: SEEN.active })).catch(function () {}); } catch (e) { /* optional */ } }
   async function loadSeen() {
     var d = seenDoc(); if (!d || typeof d.get !== "function") return;
+    // A delayed cross-device read must not undo an explicit local Mark as seen action.
+    var revision = SEEN_MARK_REVISION;
     var snap = null; try { snap = await d.get(); } catch (e) { return; }
     var r = snap && snap.exists ? snap.data() : null;
-    if (r && typeof r.active === "number" && (!SEEN_HAD_LOCAL || r.active > SEEN_PREV_ACTIVE)) {
+    if (revision === SEEN_MARK_REVISION && r && typeof r.active === "number" && (!SEEN_HAD_LOCAL || r.active > SEEN_PREV_ACTIVE)) {
       // Elsewhere was more recent: start from there, as visit() would have.
       var fresh = Date.now() - r.active > VISIT_GAP;
       SEEN.base = fresh ? new Date(r.active).toISOString() : r.base;
@@ -1564,7 +1566,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   setInterval(stillHere, 60000);
   document.addEventListener("visibilitychange", stillHere);
   function markSeen() {
+    SEEN_MARK_REVISION++;
     SEEN.base = new Date().toISOString(); SEEN.entryBase = NEWEST; SEEN.shown = NEWEST; SEEN.active = Date.now();
+    SEEN_HAD_LOCAL = true; SEEN_PREV_ACTIVE = SEEN.active;
     store(SEEN_KEY, SEEN); newsMemo.key = null; saveSeen();
     if (st.f.flags.indexOf("new") >= 0) { st.f.flags = st.f.flags.filter(function (x) { return x !== "new"; }); persist(); }
     scheduleRender();
