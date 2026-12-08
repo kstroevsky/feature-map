@@ -34,6 +34,10 @@ export const TOOL_FILES = [
   TOOL_DIRS = ["lib", "panel", "runtime", "schemas"],
   TOOL_GONE = ["test"];
 
+/**
+ * @param {string} file
+ * @returns {import("node:fs").Stats | null}
+ */
 function lstatIfPresent(file) {
   try {
     return fs.lstatSync(file);
@@ -50,6 +54,7 @@ function lstatIfPresent(file) {
 }
 
 /** The version of the tool copy in `dir`, read from its bind.mjs without running it ("" when there is none). */
+/** @param {string} dir */
 export function versionAt(dir) {
   const f = path.join(dir, "bind.mjs");
   const stat = lstatIfPresent(f);
@@ -66,11 +71,16 @@ export function versionAt(dir) {
   );
 }
 
+/** @param {string | number | null | undefined} v */
 export const vparts = (v) =>
   String(v || "0")
     .split(".")
     .map((n) => parseInt(n, 10) || 0);
 /** -1, 0 or 1 as version a is older than, the same as, or newer than b. */
+/**
+ * @param {string} a
+ * @param {string} b
+ */
 export function compareVersions(a, b) {
   const x = vparts(a),
     y = vparts(b);
@@ -80,12 +90,16 @@ export function compareVersions(a, b) {
 }
 
 const MANIFEST = ".feature-map-vendor.json";
+/** @param {string} file */
 const digest = (file) =>
   crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
 /** Hash each shipped file, including the contents of the copied tool directories. */
+/** @param {string} dir @returns {Record<string, string>} */
 function ownedFiles(dir) {
+  /** @type {string[]} */
   const files = [];
+  /** @param {string} rel */
   function walk(rel) {
     const full = path.join(dir, rel);
     const stat = lstatIfPresent(full);
@@ -108,6 +122,11 @@ function ownedFiles(dir) {
 }
 
 /** Report edits to a previous install before any files are replaced. */
+/**
+ * @param {string} dir
+ * @param {Record<string, string>} [installed]
+ * @returns {string[]}
+ */
 function localEdits(dir, installed = ownedFiles(dir)) {
   const file = path.join(dir, MANIFEST);
   const manifestStat = lstatIfPresent(file);
@@ -148,6 +167,10 @@ function localEdits(dir, installed = ownedFiles(dir)) {
 }
 
 /** Stage a replacement and protect local edits to a project's vendored tool. */
+/**
+ * @param {string} root
+ * @param {{ force?: boolean }} [options]
+ */
 export function vendor(root, { force = false } = {}) {
   const toolHere = path.join(root, "tools", "feature-bind");
   if (path.resolve(TOOL_DIR) === path.resolve(toolHere))
@@ -262,6 +285,7 @@ export function init(
     fs.existsSync(path.join(dir, "feature-bind.config.json"))
   )
     throw new Error(`${path.relative(root, dir)} already has a feature map`);
+  /** @param {string} n */
   const schemaRef = (n) =>
     path
       .relative(
@@ -276,6 +300,7 @@ export function init(
       .join("/");
   fs.mkdirSync(dir, { recursive: true });
   const toolHere = vendor(root).dir;
+  /** @param {string} f */
   const relTool = (f) =>
     path.relative(dir, path.join(toolHere, f)).split(path.sep).join("/");
   const cfg = {
@@ -295,6 +320,7 @@ export function init(
         : { runtime: relTool("runtime/dc-support.js") }),
     })),
   };
+  /** @param {string} f @param {string} body */
   const w = (f, body) => {
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
     fs.writeFileSync(path.join(dir, f), body);
