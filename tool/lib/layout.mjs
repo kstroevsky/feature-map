@@ -1,3 +1,4 @@
+// @ts-check
 // feature-bind · The project's files in folders by who writes them: migrate, doctor, binding, fold.
 
 import fs from "node:fs";
@@ -38,6 +39,39 @@ import { dataProblems } from "./checks.mjs";
 /** @typedef {import("./types.js").ProjectFileConfig} ProjectFileConfig */
 /** @typedef {import("./types.js").ProjectSettings} ProjectSettings */
 /** @typedef {import("./types.js").PlanData} PlanData */
+/** @typedef {import("./types.js").FeatureSourceRow} FeatureSourceRow */
+/** @typedef {import("./types.js").FeatureSourceRecord} FeatureSourceRecord */
+/** @typedef {import("./types.js").LoadedCanvas} LoadedCanvas */
+/** @typedef {import("./types.js").LoadedBoard} LoadedBoard */
+/** @typedef {import("./types.js").FindLocator} FindLocator */
+/** @typedef {import("./types.js").TagOptions} TagOptions */
+/** @typedef {import("./types.js").BindingRule} BindingRule */
+/** @typedef {import("./types.js").BindingFile} BindingFile */
+/** @typedef {import("./types.js").BindingVariantChoice} BindingVariantChoice */
+/** @typedef {import("./types.js").StoredHtmlBindingRule} StoredHtmlBindingRule */
+/** @typedef {import("./types.js").PlanSuggestion} PlanSuggestion */
+
+/** @typedef {"reference" | "rules" | "changelog" | "syncFile"} ContentPathKey */
+/** @typedef {"project" | "reference" | "rules" | "heal" | "changelog" | "syncFile" | "historyDir" | "cache"} MigrationPathKey */
+/** @typedef {Record<string, unknown> & { features: FeatureSourceRecord[], plan: PlanData, project: ProjectSettings | null, reference: string, rules: unknown, heal: unknown, snapshot: unknown, changelog: unknown, sync: unknown, history: Record<string, string> }} ProjectContent */
+/** @typedef {{ from: string, to: string }} MigrationMove */
+/** @typedef {{ from: string, to: string, kind: "features" | "project" }} MigrationConversion */
+/** @typedef {{ file: string, previous: Buffer | null }} WrittenFile */
+/** @typedef {{ moves: MigrationMove[], converts: MigrationConversion[], planFiles?: string[], config?: { from: string, to: string }, already?: boolean, written?: boolean }} MigrationResult */
+/** @typedef {{ canvas: LoadedCanvas, board: LoadedBoard }} BoardMatch */
+/** @typedef {{ canvas: string, board: string, title: string, items: Array<{ tag: string, kind: "heading" | "control", label: string, bound: string[] | null, find: FindLocator }> }} BoardInventory */
+/** @typedef {TagOptions & { canvas?: string, variant?: string, view?: string }} BindRuleOptions */
+/** @typedef {{ board?: string, variant?: string }} UnbindRuleOptions */
+/** @typedef {{ [key: string]: unknown, pmFeatures?: Record<string, { phase?: string | number }>, pmSuggestions?: Record<string, { status?: string }>, pmVariants?: Record<string, { chosen?: string, rejected?: string[], why?: string, at?: string }> }} FoldData */
+/**
+ * @typedef {
+ *   | { kind: "phase", id: string, from: unknown, to: unknown }
+ *   | { kind: "added", id: string, area?: string, phase?: string | number }
+ *   | { kind: "variant", id: string, chosen: string, rejected: string[] }
+ * } FoldChange
+ */
+/** @typedef {{ changes: FoldChange[], file: string, snapshot: boolean }} FoldResult */
+/** @typedef {{ rules: BindingRule[], [key: string]: unknown }} RuleFile */
 
 // ---------- the project's files, in folders by who writes them ----------
 
@@ -88,21 +122,30 @@ export function loadProject(cfg) {
     : /** @type {ProjectSettings} */ (readWindow(f, "PROJECT"));
 }
 /** A feature list as rows with named fields, one per line (the format imports and fold write too). */
+/** @param {FeatureSourceRow[]} rows @returns {string} */
 export function featureRowsJson(rows) {
   return "[\n" + rows.map((r) => " " + JSON.stringify(r)).join(",\n") + "\n]\n";
 }
 /** Any feature list (array rows by column, or objects) as objects with named fields; empty and false fields left out. */
+/** @param {WorkspaceConfig} cfg @returns {FeatureSourceRecord[]} */
 export function namedRows(cfg) {
   const file = rel(cfg, cfg.features.file);
-  if (file.endsWith(".json")) return JSON.parse(fs.readFileSync(file, "utf8"));
-  const ctx = { window: {} };
+  if (file.endsWith(".json"))
+    return /** @type {FeatureSourceRecord[]} */ (
+      JSON.parse(fs.readFileSync(file, "utf8"))
+    );
+  const ctx = { window: /** @type {Record<string, unknown>} */ ({}) };
   vm.runInNewContext(fs.readFileSync(file, "utf8"), ctx);
-  const rows = ctx.window[cfg.features.global || "FEATURES"],
+  const rows = /** @type {FeatureSourceRow[]} */ (
+      ctx.window[cfg.features.global || "FEATURES"]
+    ),
     col = cfg.features.columns || {};
   return rows.map((r) => {
     if (!Array.isArray(r)) return r;
-    const g = (k) => (col[k] != null ? r[col[k]] : undefined),
-      o = {};
+    /** @param {string} k */
+    const g = (k) => (col[k] != null ? r[col[k]] : undefined);
+    /** @type {FeatureSourceRecord} */
+    const o = {};
     if (g("id")) o.id = g("id");
     o.area = g("area") || "";
     o.name = g("name");
@@ -161,20 +204,24 @@ export function loadPlan(cfg) {
 }
 
 /** Everything a feature map holds, read through its config: what a migration must leave exactly as it was. */
+/** @param {WorkspaceConfig} cfg @returns {ProjectContent} */
 export function contentOf(cfg) {
   // Each file through the same default name the tool itself uses when the config does not name it.
+  /** @type {Record<ContentPathKey, string>} */
   const DEF = {
     reference: "",
     rules: "bindings.json",
     changelog: "changelog.json",
     syncFile: "sync.json",
   };
+  /** @param {ContentPathKey} k @param {string | null} d @returns {string | null} */
   const read = (k, d) => {
     const p = cfg[k] || DEF[k];
     return p && fs.existsSync(rel(cfg, p))
       ? fs.readFileSync(rel(cfg, p), "utf8")
       : d;
   };
+  /** @param {Exclude<ContentPathKey, "reference">} k @param {unknown} d */
   const json = (k, d) => {
     const t = read(k, null);
     return t == null ? d : JSON.parse(t);
@@ -183,7 +230,7 @@ export function contentOf(cfg) {
     features: loadFeatures(cfg).map(({ i, ...f }) => f),
     plan: loadPlan(cfg),
     project: loadProject(cfg),
-    reference: read("reference", ""),
+    reference: read("reference", "") || "",
     rules: json("rules", { rules: [] }),
     heal: fs.existsSync(rel(cfg, cfg.heal || "heal.json"))
       ? JSON.parse(fs.readFileSync(rel(cfg, cfg.heal || "heal.json"), "utf8"))
@@ -198,8 +245,10 @@ export function contentOf(cfg) {
       : {},
   };
 }
+/** @param {string} dir @returns {Record<string, string>} */
 export function listTree(dir) {
-  const out = {};
+  const out = /** @type {Record<string, string>} */ ({});
+  /** @param {string} d @param {string} pre */
   const walkDir = (d, pre) => {
     for (const n of fs.readdirSync(d).sort()) {
       const f = path.join(d, n);
@@ -214,24 +263,30 @@ export function listTree(dir) {
   walkDir(dir, "");
   return out;
 }
+/** @param {unknown} a @param {unknown} b @returns {boolean} */
 export const same = (a, b) =>
   JSON.stringify(sortDeep(a)) === JSON.stringify(sortDeep(b));
+/** @param {unknown} x @returns {unknown} */
 export function sortDeep(x) {
-  return Array.isArray(x)
-    ? x.map(sortDeep)
-    : x && typeof x === "object"
-      ? Object.fromEntries(
-          Object.keys(x)
-            .sort()
-            .map((k) => [k, sortDeep(x[k])]),
-        )
-      : x;
+  if (Array.isArray(x)) return x.map(sortDeep);
+  if (x !== null && typeof x === "object") {
+    const record = /** @type {Record<string, unknown>} */ (x);
+    return Object.fromEntries(
+      Object.keys(record)
+        .sort()
+        .map((k) => [k, sortDeep(record[k])]),
+    );
+  }
+  return x;
 }
 
 /**
  * Moves a project into the layout above. Dry run by default: lists every move. With write: moves the files, splits
  * pm-data.js into plan/<kind>.json, writes config.json (and points .feature-map.json at it), then reads everything
  * back through the new config and compares it with what was there; any difference undoes every move.
+ * @param {WorkspaceConfig} cfg
+ * @param {{ write?: boolean, root?: string }} [options]
+ * @returns {MigrationResult}
  */
 export function migrate(
   cfg,
@@ -239,7 +294,9 @@ export function migrate(
 ) {
   if ((cfg.layout || 1) >= LAYOUT_VERSION)
     return { moves: [], converts: [], already: true };
+  /** @param {MigrationPathKey} k @param {string} d */
   const from = (k, d) => (cfg[k] ? rel(cfg, cfg[k]) : rel(cfg, d));
+  /** @type {Record<string, unknown>} */
   const target = {
     $schema: path
       .relative(cfg.__dir, path.join(TOOL_DIR, "schemas", "config.schema.json"))
@@ -255,9 +312,13 @@ export function migrate(
   if (!fs.existsSync(from("project", "project.js"))) delete target.project;
   if (!fs.existsSync(from("reference", "reference.html")))
     delete target.reference;
+  /** @param {string} p */
   const at = (p) => path.join(cfg.__dir, p);
-  const moves = [],
-    converts = [];
+  /** @type {MigrationMove[]} */
+  const moves = [];
+  /** @type {MigrationConversion[]} */
+  const converts = [];
+  /** @param {string} src @param {string} dst */
   const plan = (src, dst) => {
     if (fs.existsSync(src) && path.resolve(src) !== path.resolve(dst))
       moves.push({ from: src, to: dst });
@@ -330,8 +391,11 @@ export function migrate(
   const before = contentOf(cfg),
     rows = namedRows(cfg),
     proj = loadProject(cfg);
-  const done = [],
-    written = [];
+  /** @type {MigrationMove[]} */
+  const done = [];
+  /** @type {WrittenFile[]} */
+  const written = [];
+  /** @returns {void} */
   const undo = () => {
     for (const { file, previous } of written.reverse()) {
       if (previous === null) fs.rmSync(file, { force: true });
@@ -342,6 +406,7 @@ export function migrate(
       fs.renameSync(m.to, m.from);
     }
   };
+  /** @param {string} file @param {string} text */
   const put = (file, text) => {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const previous = fs.existsSync(file) ? fs.readFileSync(file) : null;
@@ -362,7 +427,11 @@ export function migrate(
           : JSON.stringify(proj, null, 2) + "\n",
       );
     if (pmFile && fs.existsSync(pmFile))
-      for (const [k, v] of Object.entries(readWindow(pmFile, "PM_DATA") || {}))
+      for (const [k, v] of Object.entries(
+        /** @type {Record<string, unknown>} */ (
+          readWindow(pmFile, "PM_DATA") || {}
+        ),
+      ))
         put(
           at(path.join(LAYOUT.plan, k + ".json")),
           JSON.stringify(v, null, 1) + "\n",
@@ -378,7 +447,13 @@ export function migrate(
       )
     )
       put(at("README.md"), layoutReadme());
-    const after = contentOf({ ...target, __dir: cfg.__dir, __file: newCfg });
+    const after = contentOf(
+      /** @type {WorkspaceConfig} */ ({
+        ...target,
+        __dir: cfg.__dir,
+        __file: newCfg,
+      }),
+    );
     const diff = Object.keys(before).filter((k) => !same(before[k], after[k]));
     if (diff.length)
       throw new Error(
@@ -417,8 +492,11 @@ export function migrate(
 }
 
 /** Checks a feature map's structure and every reference between its files. Returns the problems found. */
+/** @param {WorkspaceConfig} cfg @returns {string[]} */
 export function doctor(cfg) {
+  /** @type {string[]} */
   const out = [];
+  /** @param {"project" | "reference" | "rules" | "plan" | "pmData"} k @param {string} label */
   const need = (k, label) => {
     if (cfg[k] && !fs.existsSync(rel(cfg, cfg[k])))
       out.push(`${label} is missing: ${cfg[k]}`);
@@ -441,6 +519,7 @@ export function doctor(cfg) {
   }
   const plan = loadPlan(cfg),
     screens = new Set(Object.keys(plan.screens || {}));
+  /** @param {string} kind @param {Array<{ id?: string, title?: string, features?: string[] }> | undefined} list */
   const refs = (kind, list) =>
     (list || []).forEach((x) =>
       (x.features || []).forEach((id) => {
@@ -515,22 +594,21 @@ export function doctor(cfg) {
       "FEATURES.md",
       "DESIGNS.md",
       ...[
-        "features",
-        "project",
-        "reference",
-        "plan",
-        "rules",
-        "heal",
-        "snapshot",
-        "changelog",
-        "syncFile",
-        "historyDir",
-        "cache",
-        "out",
-        "page",
+        cfg.features.file,
+        cfg.project,
+        cfg.reference,
+        cfg.plan,
+        cfg.rules,
+        cfg.heal,
+        cfg.snapshot,
+        cfg.changelog,
+        cfg.syncFile,
+        cfg.historyDir,
+        cfg.cache,
+        cfg.out,
+        cfg.page,
       ]
-        .map((k) => (k === "features" ? cfg.features.file : cfg[k]))
-        .filter(Boolean)
+        .filter((p) => typeof p === "string")
         .map((p) => p.split("/")[0]),
     ]);
     for (const c of cfg.canvases || [])
@@ -544,7 +622,9 @@ export function doctor(cfg) {
   return out;
 }
 
+/** @param {WorkspaceConfig} cfg @param {string} file @param {string} [canvasId] @returns {BoardMatch} */
 export function boardFor(cfg, file, canvasId) {
+  /** @type {BoardMatch[]} */
   const hits = [];
   for (const raw of cfg.canvases || []) {
     if (canvasId && raw.id !== canvasId) continue;
@@ -561,11 +641,13 @@ export function boardFor(cfg, file, canvasId) {
 
 /**
  * Every button, link, field and heading on each board, with a ready rule and what it is bound to now.
- * @param {any} cfg
+ * @param {WorkspaceConfig} cfg
  * @param {{ board?: string }} [options]
+ * @returns {BoardInventory[]}
  */
 export function inventory(cfg, { board: only } = {}) {
   const rules = (loadRules(cfg) || []).filter(isHtmlBindingRule);
+  /** @type {BoardInventory[]} */
   const out = [];
   for (const raw of cfg.canvases || []) {
     const c = loadCanvas(cfg, raw);
@@ -608,7 +690,14 @@ export function inventory(cfg, { board: only } = {}) {
   return out;
 }
 
-/** Adds a rule for one element of the design as it is now (by its text or a piece of its start tag), checked to be unique. */
+/**
+ * Adds a rule for one element of the design as it is now (by its text or a piece of its start tag), checked to be unique.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} file
+ * @param {BindRuleOptions} opts
+ * @param {string[]} tokens
+ * @returns {{ rule: StoredHtmlBindingRule, merged: boolean, unknown: string[], label: string }}
+ */
 export function bindRule(cfg, file, opts, tokens) {
   if (opts.variant)
     tokens = parseTokens(tokens.join(" ")).map((t) =>
@@ -631,36 +720,45 @@ export function bindRule(cfg, file, opts, tokens) {
     .map((t) => t.id)
     .filter((id) => !ids.includes(id));
   const file_ = path.resolve(rel(cfg, cfg.rules || "bindings.json"));
-  const all = fs.existsSync(file_)
-    ? JSON.parse(fs.readFileSync(file_, "utf8"))
-    : { rules: [] };
+  const all = /** @type {RuleFile} */ (
+    fs.existsSync(file_)
+      ? JSON.parse(fs.readFileSync(file_, "utf8"))
+      : { rules: [] }
+  );
   all.rules = all.rules || [];
   const same = all.rules.find(
+    /** @param {BindingRule} r @returns {r is StoredHtmlBindingRule} */
     (r) =>
+      isHtmlBindingRule(r) &&
       r.canvas === c.id &&
       r.file === b.file &&
       r.find &&
       findMatches(src, els, r.find)[(r.find.nth || 1) - 1] === el,
   );
+  /** @type {StoredHtmlBindingRule} */
+  let rule;
   if (same) {
+    rule = same;
     let list = parseTokens(same.feature);
     for (const t of parseTokens(tokens.join(" "))) {
       list = list.filter((x) => !sameSlot(x, t));
       list.push(t);
     }
     same.feature = list.map(tokenString).join(" ");
-    for (const k of ["label", "note", "do", "view"])
+    for (const k of /** @type {const} */ (["label", "note", "do", "view"]))
       if (opts[k]) same[k] = opts[k];
   } else {
+    /** @type {StoredHtmlBindingRule} */
     const r = { canvas: c.id, file: b.file, find, feature: tokens.join(" ") };
-    for (const k of ["label", "note", "do", "view"])
+    for (const k of /** @type {const} */ (["label", "note", "do", "view"]))
       if (opts[k]) r[k] = opts[k];
     all.rules.push(r);
+    rule = r;
   }
   fs.mkdirSync(path.dirname(file_), { recursive: true });
   fs.writeFileSync(file_, JSON.stringify(all, null, 1) + "\n");
   return {
-    rule: same || all.rules[all.rules.length - 1],
+    rule,
     merged: !!same,
     unknown,
     label: labelOf(src, el),
@@ -669,18 +767,21 @@ export function bindRule(cfg, file, opts, tokens) {
 
 /**
  * Removes a feature from the rules (of one board, or all), dropping rules left with nothing.
- * @param {any} cfg
+ * @param {WorkspaceConfig} cfg
  * @param {string} featureId
- * @param {{ board?: string, variant?: string }} [options]
+ * @param {UnbindRuleOptions} [options]
  */
 export function unbindRule(cfg, featureId, { board, variant } = {}) {
+  /** @param {import("./types.js").FeatureToken} t */
   const drop = (t) => t.id === featureId && (!variant || t.variant === variant);
   const file_ = path.resolve(rel(cfg, cfg.rules || "bindings.json"));
-  const all = JSON.parse(fs.readFileSync(file_, "utf8"));
+  const all = /** @type {RuleFile} */ (
+    JSON.parse(fs.readFileSync(file_, "utf8"))
+  );
   let removed = 0;
   all.rules = (all.rules || []).filter((r) => {
     if (board && r.file !== board) return true;
-    if (r.find) {
+    if ("find" in r) {
       const before = parseTokens(r.feature),
         after = before.filter((t) => !drop(t));
       removed += before.length - after.length;
@@ -708,44 +809,46 @@ export function unbindRule(cfg, featureId, { board, variant } = {}) {
  * pm: { pmFeatures: { <id>: { phase, priority, note } }, pmSuggestions: { <id>: { status } } }
  */
 /** JSON with every object's keys sorted, so the same data always gives the same bytes. */
+/** @param {unknown} v @returns {string} */
 export function stableJson(v) {
-  const sort = (x) =>
-    Array.isArray(x)
-      ? x.map(sort)
-      : x && typeof x === "object"
-        ? Object.fromEntries(
-            Object.keys(x)
-              .sort()
-              .map((k) => [k, sort(x[k])]),
-          )
-        : x;
-  return JSON.stringify(sort(v), null, 1) + "\n";
+  return JSON.stringify(sortDeep(v), null, 1) + "\n";
 }
 /** Where the snapshot of the product manager's calls is kept (committed with the project, so every call has a history). */
+/** @param {WorkspaceConfig} cfg @returns {string} */
 export function snapshotPath(cfg) {
   return rel(cfg, cfg.snapshot || "pm-snapshot.json");
 }
+/**
+ * @param {WorkspaceConfig} cfg
+ * @param {FoldData} pm
+ * @param {{ write?: boolean }} [options]
+ * @returns {FoldResult}
+ */
 export function fold(cfg, pm, { write = false } = {}) {
   const file = rel(cfg, cfg.features.file),
     isJson = file.endsWith(".json");
   const text = fs.readFileSync(file, "utf8");
-  let rows,
-    head = "",
+  /** @type {FeatureSourceRow[]} */
+  let rows;
+  let head = "",
     global = cfg.features.global || "FEATURES";
   if (isJson) rows = JSON.parse(text);
   else {
-    const ctx = { window: {} };
+    const ctx = { window: /** @type {Record<string, unknown>} */ ({}) };
     vm.runInNewContext(text, ctx);
-    rows = ctx.window[global];
+    rows = /** @type {FeatureSourceRow[]} */ (ctx.window[global]);
     head = text.slice(0, text.indexOf("window." + global));
   }
   const col = cfg.features.columns || {};
+  /** @param {FeatureSourceRow} r @param {string} k @returns {unknown} */
   const get = (r, k) => (Array.isArray(r) ? r[col[k]] : r[k]);
+  /** @param {FeatureSourceRow} r @param {string} k @param {unknown} v */
   const set = (r, k, v) => {
     if (Array.isArray(r)) {
       if (col[k] != null) r[col[k]] = v;
     } else r[k] = v;
   };
+  /** @type {FoldChange[]} */
   const changes = [];
   const feats = pm.pmFeatures || {};
   for (const r of rows) {
@@ -770,6 +873,7 @@ export function fold(cfg, pm, { write = false } = {}) {
       have.has(slug(sg.title))
     )
       continue;
+    /** @type {FeatureSourceRow} */
     let row;
     if (Array.isArray(rows[0]) || (!rows.length && !isJson)) {
       row = [];
@@ -847,6 +951,7 @@ export function fold(cfg, pm, { write = false } = {}) {
     let out;
     if (isJson) out = featureRowsJson(rows);
     else {
+      /** @type {string[]} */
       const lines = [];
       rows.forEach((r, i) => {
         if (i && get(r, "area") !== get(rows[i - 1], "area")) lines.push("");

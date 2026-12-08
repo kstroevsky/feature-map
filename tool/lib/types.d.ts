@@ -61,7 +61,9 @@ export interface StoredScriptBindingRule extends ScriptBindingRule {
 export type BindingRule = StoredHtmlBindingRule | StoredScriptBindingRule;
 export type ExtractedBindingRule = HtmlBindingRule | ScriptBindingRule;
 
-export interface RuleApplyReport<TRule extends ExtractedBindingRule = ExtractedBindingRule> {
+export interface RuleApplyReport<
+  TRule extends ExtractedBindingRule = ExtractedBindingRule,
+> {
   rule: TRule;
   status: RuleStatus;
   found: number;
@@ -219,6 +221,7 @@ export interface CanvasConfig {
 
 export interface WorkspaceConfig extends FeatureWorkspaceConfig {
   __file: string;
+  layout?: number;
   canvases?: CanvasConfig[];
   rules?: string;
   historyDir?: string;
