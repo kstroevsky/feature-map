@@ -97,6 +97,10 @@ export interface WorkspacePathConfig {
   __dir: string;
 }
 
+export interface ProjectFileConfig extends WorkspacePathConfig {
+  project?: string;
+}
+
 export interface FeatureWorkspaceConfig extends WorkspacePathConfig {
   features: FeatureSourceConfig;
 }
@@ -236,7 +240,7 @@ export interface WorkspaceConfig extends FeatureWorkspaceConfig {
   import?: {
     checklist?: string;
     runs?: string;
-    tests?: Array<{ path: string; platform?: string }>;
+    tests?: Array<{ path: string; platform: string }>;
     issues?: boolean;
     parity?: string;
   };
@@ -388,7 +392,12 @@ export interface BuildResult extends CheckResult {
   out: string;
   files: Record<string, string>;
   changes: BuildChange[];
-  unbound: Array<{ items: Array<{ tag: string; label: string }> }>;
+  unbound: Array<{
+    canvas: string;
+    board: string;
+    title: string;
+    items: Array<{ tag: string; label: string }>;
+  }>;
   heal: HealProposal[];
   variants: unknown;
   screens: unknown[];

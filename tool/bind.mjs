@@ -401,7 +401,7 @@ async function main() {
       for (const c of (readSync(cfg) || { canvases: [] }).canvases)
         if (c.runtime)
           console.log(
-            `${c.title || c.id}: the canvas ships ${c.runtime.path} (${c.runtime.sha.slice(0, 12)}); the map uses ${(cfg.canvases.find((x) => x.id === c.id) || {}).runtime || "no runtime"}`,
+            `${c.title || c.id}: the canvas ships ${c.runtime.path} (${c.runtime.sha.slice(0, 12)}); the map uses ${cfg.canvases?.find((x) => x.id === c.id)?.runtime || "no runtime"}`,
           );
       return;
     }
@@ -428,8 +428,8 @@ async function main() {
       return;
     }
     const canvasId =
-      opts.canvas ||
-      (cfg.canvases.find((c) => (c.kind || "dc") === "dc") || {}).id;
+      opts.canvas || cfg.canvases?.find((c) => (c.kind || "dc") === "dc")?.id;
+    if (!canvasId) throw new Error("no Claude Design canvas is configured");
     const dest = rel(
       cfg,
       path.join(cfg.runtimeDir || "runtime", canvasId + ".js"),
@@ -480,6 +480,7 @@ async function main() {
           issues: opts.issues || null,
         };
     if (pos[1] === "tests") {
+      if (!opts.platform) throw new Error("tests requires --platform <k>");
       what.tests = [
         {
           path: path.relative(cfg.__dir, path.resolve(pos[2])),
@@ -531,9 +532,10 @@ async function main() {
         `issues: ${r.matched} of ${r.total} name a feature · ${Object.keys(r.byFeature).length} features have issues${opts.write ? "" : " (dry run: add --write)"}`,
       );
     }
-    if (what.parity) {
+    const parityFile = what.parity;
+    if (parityFile) {
       const r = changedFile(parityPath(cfg), () =>
-        importParity(cfg, what.parity, { write: !!opts.write }),
+        importParity(cfg, parityFile, { write: !!opts.write }),
       );
       console.log(
         `parity: ${r.baseline} baseline entries · ${r.different} features intentionally different${opts.write ? "" : " (dry run: add --write)"}`,
@@ -648,7 +650,7 @@ async function main() {
               ? "--attr " + JSON.stringify(foundAttr)
               : "";
         console.log(
-          `  ${x.bound ? "[" + x.bound.join(" ") + "]" : "[ ]"} ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”  ${locator}${x.find.of > 1 ? " --nth " + x.find.nth : ""}`,
+          `  ${x.bound ? "[" + x.bound.join(" ") + "]" : "[ ]"} ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”  ${locator}${(x.find.of || 1) > 1 ? " --nth " + x.find.nth : ""}`,
         );
       }
     }
@@ -891,7 +893,8 @@ async function main() {
     return;
   }
   if (cmd === "check" || cmd === "build") {
-    const r = cmd === "build" ? build(cfg) : check(cfg);
+    const built = cmd === "build" ? build(cfg) : null;
+    const r = built || check(cfg);
     const walk = r.bound.filter((f) =>
       r.bindings[f.id].some((b) => b.step != null),
     ).length;
@@ -917,8 +920,8 @@ async function main() {
         );
       } else console.log(`  ! ${p.id}: ${p.detail}`);
     }
-    if (cmd === "build") {
-      for (const ch of r.changes) {
+    if (built) {
+      for (const ch of built.changes) {
         ch.added.forEach((x) =>
           console.log(
             `  + ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`,
@@ -934,19 +937,20 @@ async function main() {
         console.log(
           `  ↪ board renamed? ${x.from} → ${x.to}: ${x.found} of ${x.rules} rules find their element there${x.auto ? " · meets the rule" : ""}`,
         );
-      for (const x of r.heal)
+      for (const x of built.heal)
         console.log(
           `  ~ fix offered: ${x.feature} on ${x.file}: “${x.label}” → <${x.tag}> “${x.to}” (${x.score})${x.auto ? " · meets the rule" : ""}`,
         );
-      const nUnbound = r.unbound.reduce((n, b) => n + b.items.length, 0);
+      const nUnbound = built.unbound.reduce((n, b) => n + b.items.length, 0);
       if (nUnbound)
         console.log(
-          `${nUnbound} controls on ${r.unbound.filter((b) => b.items.length).length} boards are not bound to any feature (Boards view)`,
+          `${nUnbound} controls on ${built.unbound.filter((b) => b.items.length).length} boards are not bound to any feature (Boards view)`,
         );
-      if (r.news) {
-        console.log(`news recorded: ${newsLine(r.news)}`);
+      const news = built.news;
+      if (news) {
+        console.log(`news recorded: ${newsLine(news)}`);
         const ids = (k) =>
-          (r.news[k] || []).map((x) => (typeof x === "string" ? x : x.id));
+          (news[k] || []).map((x) => (typeof x === "string" ? x : x.id));
         for (const [k, t] of [
           ["changed", "changed on the design"],
           ["bound", "now on the design"],
@@ -959,10 +963,10 @@ async function main() {
           if (ids(k).length) console.log(`  · ${t}: ${ids(k).join(", ")}`);
       }
       console.log("summary:");
-      for (const l of r.summary) console.log("  » " + l);
-      console.log(`build id: ${r.buildId}`);
-      console.log(`wrote ${path.relative(process.cwd(), r.page)}`);
-      console.log("publish files: " + JSON.stringify(r.files));
+      for (const l of built.summary) console.log("  » " + l);
+      console.log(`build id: ${built.buildId}`);
+      console.log(`wrote ${path.relative(process.cwd(), built.page)}`);
+      console.log("publish files: " + JSON.stringify(built.files));
     }
     if (r.problems.some((p) => p.kind === "unknown" || p.kind === "broken"))
       process.exitCode = 1;
