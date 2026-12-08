@@ -26,8 +26,10 @@ import { loadCanvas, rel } from "./project.mjs";
 /** @typedef {import("./types.js").FeatureToken} FeatureToken */
 /** @typedef {import("./types.js").FindLocator} FindLocator */
 /** @typedef {import("./types.js").HtmlBindingRule} HtmlBindingRule */
+/** @typedef {import("./types.js").StoredHtmlBindingRule} StoredHtmlBindingRule */
 /** @typedef {import("./types.js").ScriptBindingRule} ScriptBindingRule */
 /** @typedef {import("./types.js").RuleApplyReport} RuleApplyReport */
+/** @typedef {import("./types.js").HtmlRuleApplyResult} HtmlRuleApplyResult */
 /** @typedef {import("./types.js").BindingFile} BindingFile */
 /** @typedef {import("./types.js").ExtractedFile} ExtractedFile */
 /** @typedef {import("./types.js").ExtractResult} ExtractResult */
@@ -217,10 +219,10 @@ export function extractJsRules(tagged) {
 }
 
 /** Applies a board's rules to the design as it is now. Returns the bound copy and a report per rule. */
-/** @param {string} src @param {HtmlBindingRule[]} rules */
+/** @param {string} src @param {HtmlBindingRule[]} rules @returns {HtmlRuleApplyResult} */
 export function applyHtmlRules(src, rules) {
   const els = elementsFrom(src),
-    /** @type {RuleApplyReport[]} */
+    /** @type {import("./types.js").RuleApplyReport<HtmlBindingRule>[]} */
     report = [],
     /** @type {Map<HtmlNode, {el: HtmlNode, tokens: string[], label?: string, note?: string, do?: string, view?: string}>} */
     sets = new Map();
@@ -390,6 +392,11 @@ export function loadRules(cfg) {
   /** @type {{rules?: BindingRule[]}} */
   const data = JSON.parse(fs.readFileSync(f, "utf8"));
   return data.rules || [];
+}
+
+/** @param {BindingRule} rule @returns {rule is StoredHtmlBindingRule} */
+export function isHtmlBindingRule(rule) {
+  return "find" in rule;
 }
 
 /** Turns the tags in a design's files into rules, and leaves the files exactly as the design had them. */

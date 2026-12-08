@@ -15,6 +15,7 @@ import {
 import {
   elementsFrom,
   findMatches,
+  isHtmlBindingRule,
   loadRules,
   locatorFor,
   readBindings,
@@ -32,6 +33,11 @@ import {
 import { TOOL_DIR } from "./setup.mjs";
 import { checksPath } from "./imports.mjs";
 import { dataProblems } from "./checks.mjs";
+
+/** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
+/** @typedef {import("./types.js").ProjectFileConfig} ProjectFileConfig */
+/** @typedef {import("./types.js").ProjectSettings} ProjectSettings */
+/** @typedef {import("./types.js").PlanData} PlanData */
 
 // ---------- the project's files, in folders by who writes them ----------
 
@@ -72,13 +78,14 @@ export function layoutPaths() {
   return { features: { file: features }, ...rest };
 }
 /** The settings, from project.json or an older project.js (window.PROJECT = …). */
+/** @param {ProjectFileConfig} cfg @returns {ProjectSettings | null} */
 export function loadProject(cfg) {
   if (!cfg.project) return null;
   const f = rel(cfg, cfg.project);
   if (!fs.existsSync(f)) return null;
   return f.endsWith(".json")
-    ? JSON.parse(fs.readFileSync(f, "utf8"))
-    : readWindow(f, "PROJECT");
+    ? /** @type {ProjectSettings} */ (JSON.parse(fs.readFileSync(f, "utf8")))
+    : /** @type {ProjectSettings} */ (readWindow(f, "PROJECT"));
 }
 /** A feature list as rows with named fields, one per line (the format imports and fold write too). */
 export function featureRowsJson(rows) {
@@ -131,10 +138,11 @@ The design copies are not here: they stay where the project keeps them (see the 
 `;
 }
 /** The plan (Claude's drafts): from plan/<kind>.json files, or from an older project's single pm-data.js. */
+/** @param {WorkspaceConfig} cfg @returns {PlanData} */
 export function loadPlan(cfg) {
   if (cfg.plan) {
     const dir = rel(cfg, cfg.plan),
-      out = {};
+      out = /** @type {PlanData} */ ({});
     if (fs.existsSync(dir))
       for (const f of fs
         .readdirSync(dir)
@@ -146,7 +154,9 @@ export function loadPlan(cfg) {
     return out;
   }
   return cfg.pmData && fs.existsSync(rel(cfg, cfg.pmData))
-    ? readWindow(rel(cfg, cfg.pmData), "PM_DATA") || {}
+    ? /** @type {PlanData} */ (
+        readWindow(rel(cfg, cfg.pmData), "PM_DATA") || {}
+      )
     : {};
 }
 
@@ -485,8 +495,9 @@ export function doctor(cfg) {
             c.id + "|" + b.file,
             new Set((b.views || []).map((v) => v.id)),
           );
-    for (const r of loadRules(cfg))
+    for (const r of loadRules(cfg) || [])
       if (
+        isHtmlBindingRule(r) &&
         r.view &&
         !(views.get(r.canvas + "|" + r.file) || new Set()).has(r.view)
       )
@@ -554,7 +565,7 @@ export function boardFor(cfg, file, canvasId) {
  * @param {{ board?: string }} [options]
  */
 export function inventory(cfg, { board: only } = {}) {
-  const rules = loadRules(cfg) || [];
+  const rules = (loadRules(cfg) || []).filter(isHtmlBindingRule);
   const out = [];
   for (const raw of cfg.canvases || []) {
     const c = loadCanvas(cfg, raw);
@@ -564,9 +575,7 @@ export function inventory(cfg, { board: only } = {}) {
       if (!fs.existsSync(b.path)) continue;
       const src = readBoard(c, b);
       const els = elementsFrom(src);
-      const own = rules.filter(
-        (r) => r.canvas === c.id && r.file === b.file && r.find,
-      );
+      const own = rules.filter((r) => r.canvas === c.id && r.file === b.file);
       const boundAt = new Map();
       for (const r of own) {
         const hit = findMatches(src, els, r.find)[(r.find.nth || 1) - 1];
@@ -606,14 +615,16 @@ export function bindRule(cfg, file, opts, tokens) {
       tokenString({ ...t, variant: slug(opts.variant) }),
     );
   const { canvas: c, board: b } = boardFor(cfg, file, opts.canvas);
-  if (opts.view && !(b.views || []).some((v) => v.id === opts.view))
+  const views = b.views || [];
+  if (opts.view && !views.some((v) => v.id === opts.view))
     throw new Error(
-      `${b.file} has no view "${opts.view}"${(b.views || []).length ? " (its views: " + b.views.map((v) => v.id).join(", ") + ")" : ": list its views in the config first"}`,
+      `${b.file} has no view "${opts.view}"${views.length ? " (its views: " + views.map((v) => v.id).join(", ") + ")" : ": list its views in the config first"}`,
     );
   const src = readBoard(c, b);
   const target = findTarget(src, opts);
   const els = elementsFrom(src);
   const el = els.find((e) => e.start === target.start);
+  if (!el) throw new Error(`could not find the selected element in ${b.file}`);
   const find = locatorFor(src, els, el);
   const ids = loadFeatures(cfg).map((f) => f.id);
   const unknown = parseTokens(tokens.join(" "))

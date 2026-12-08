@@ -15,6 +15,7 @@ import {
   applyHtmlRules,
   elementsFrom,
   findMatches,
+  isHtmlBindingRule,
   loadRules,
   locatorFor,
   readBindings,
@@ -32,6 +33,8 @@ import {
   scan,
 } from "./project.mjs";
 import { boardFor } from "./layout.mjs";
+
+/** @typedef {import("./types.js").StoredHtmlBindingRule} StoredHtmlBindingRule */
 
 // ---------- variants: several ways of drawing one feature ----------
 
@@ -59,7 +62,7 @@ export function variantGroups(cfg, scanned = null) {
     proposals = [];
   for (const [id, recs] of Object.entries(bindings)) {
     const names = [
-      ...new Set(recs.filter((r) => r.variant).map((r) => r.variant)),
+      ...new Set(recs.flatMap((r) => (r.variant ? [r.variant] : []))),
     ];
     if (names.length) {
       groups[id] = {
@@ -93,14 +96,17 @@ export function variantGroups(cfg, scanned = null) {
       fam.set(f.key, x);
     }
     if (fam.size < 2) continue;
-    const list = [...fam.values()].map((x) => ({
-      name: slug(x.title),
-      title: x.title,
-      canvas: x.canvas,
-      whole: canvasOf(x.canvas) && canvasOf(x.canvas).kind === "dc",
-      boards: [...x.boards],
-      labels: [...x.labels],
-    }));
+    const list = [...fam.values()].map((x) => {
+      const canvas = canvasOf(x.canvas);
+      return {
+        name: slug(x.title),
+        title: x.title,
+        canvas: x.canvas,
+        whole: canvas?.kind === "dc",
+        boards: [...x.boards],
+        labels: [...x.labels],
+      };
+    });
     // Reused rather than redrawn: every design binds an element that reads like one in each of the others.
     const alike = (x, y) =>
       x.labels.some((l) => y.labels.some((m) => similarity(l, m) >= 0.85));
@@ -251,11 +257,12 @@ export function ruleKey(r) {
 export const AUTO_FIX = { score: 0.95, margin: 0.1 };
 /** @param {any} cfg @param {Array<{id: string, variant: string}> | null} [gone] */
 export function healProposals(cfg, gone = null) {
-  const rules = loadRules(cfg) || [],
+  const rules = (loadRules(cfg) || []).filter(isHtmlBindingRule),
     out = [];
   const goneKeys = new Set(
     (gone || check(cfg).variantsGone).map((x) => x.id + "~" + x.variant),
   );
+  /** @param {StoredHtmlBindingRule} r */
   const isGone = (r) => {
     const t = parseTokens(r.feature);
     return (
@@ -270,9 +277,7 @@ export function healProposals(cfg, gone = null) {
       if (!fs.existsSync(b.path)) continue;
       const src = readBoard(c, b),
         els = elementsFrom(src);
-      const own = rules.filter(
-        (r) => r.canvas === c.id && r.file === b.file && r.find,
-      );
+      const own = rules.filter((r) => r.canvas === c.id && r.file === b.file);
       const hitOf = (r) => findMatches(src, els, r.find)[(r.find.nth || 1) - 1];
       const taken = new Set(own.map(hitOf).filter(Boolean));
       for (const r of own) {
@@ -330,7 +335,7 @@ export function healProposals(cfg, gone = null) {
  * rule alone when at least 80 % are found there and no other board does as well.
  */
 export function boardRenames(cfg) {
-  const rules = loadRules(cfg) || [],
+  const rules = (loadRules(cfg) || []).filter(isHtmlBindingRule),
     out = [];
   for (const raw of cfg.canvases || []) {
     const c = loadCanvas(cfg, raw),
@@ -339,13 +344,11 @@ export function boardRenames(cfg) {
     for (const from of [
       ...new Set(
         rules
-          .filter((r) => r.canvas === c.id && r.find && !files.has(r.file))
+          .filter((r) => r.canvas === c.id && !files.has(r.file))
           .map((r) => r.file),
       ),
     ]) {
-      const own = rules.filter(
-        (r) => r.canvas === c.id && r.file === from && r.find,
-      );
+      const own = rules.filter((r) => r.canvas === c.id && r.file === from);
       const scored = present
         .map((b) => {
           const src = readBoard(c, b),
@@ -388,9 +391,9 @@ export function applyRenames(cfg, list) {
 /** What a draft of a board would break: rules that find their element now but not in the draft, by feature and step. */
 export function impactOf(cfg, file, draftSrc) {
   const { canvas: c, board: b } = boardFor(cfg, file);
-  const rules = (loadRules(cfg) || []).filter(
-    (r) => r.canvas === c.id && r.file === b.file && r.find,
-  );
+  const rules = (loadRules(cfg) || [])
+    .filter(isHtmlBindingRule)
+    .filter((r) => r.canvas === c.id && r.file === b.file);
   const names = Object.fromEntries(
     loadFeatures(cfg).map((f) => [f.id, f.name]),
   );
