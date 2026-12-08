@@ -103,10 +103,10 @@ function fixture() {
  * The page's fake database. Collections answer snapshots (and keep the callback, so a test can play another
  * person's change); writes are recorded, or refused with `refuse`; `docs` seeds documents `get` answers.
  */
-const FAKE_DB = (uid, can, refuse = "", docs = {}, permissionError = false, role = "editor", includeRoleMethods = true) => `(() => {
+const FAKE_DB = (uid, can, refuse = "", docs = {}, permissionError = false, role = "editor", includeRoleMethods = true, holdGets = false) => `(() => {
   window.__writes = []; window.__failedWrites = []; window.__deletes = []; window.__cbs = {}; window.__docs = ${JSON.stringify(docs)};
   window.__holdWrites = false; window.__heldWrites = []; window.__failNextWriteCode = null; window.__failNextDeleteCode = null;
-  window.__failGetCount = 0; window.__failGetCode = "unavailable"; window.__holdGets = false; window.__heldGets = [];
+  window.__failGetCount = 0; window.__failGetCode = "unavailable"; window.__holdGets = ${JSON.stringify(holdGets)}; window.__heldGets = [];
   window.__releaseNextGet = (code) => { const release = window.__heldGets.shift(); if (release) release(code); };
   window.__releaseWrites = () => window.__heldWrites.splice(0).forEach(release => release());
   window.__releaseNextWrite = (code) => { const release = window.__heldWrites.shift(); if (release) release(code); };
@@ -1186,6 +1186,159 @@ uiTest("another device's last visit counts: the person's own record in the map's
   assert.equal(await until(() => page.eval("!document.getElementById('news').hidden")), true, "the visit elsewhere an hour ago is the baseline");
   assert.ok(await until(() => page.eval("window.__writes.some(x => x.name === 'data/users/u1' && x.id === 'seen')")), "the record is kept up to date");
 });
+
+uiTest(
+  "marking news as seen while the remote visit is loading keeps the newer local baseline",
+  async () => {
+    await open();
+    const key = await page.eval(
+      "Object.keys(localStorage).find(k => k.endsWith('-seen'))",
+    );
+    assert.ok(key, "the visit is remembered locally");
+    await page.eval(
+      `localStorage.setItem(${JSON.stringify(key)}, JSON.stringify({ base: '2000-01-01T00:00:00.000Z', entryBase: '', shown: '', active: Date.now() - 3600e3 }))`,
+    );
+    await open();
+    assert.equal(
+      await page.eval("document.getElementById('news').hidden"),
+      false,
+    );
+
+    await page.eval(
+      FAKE_DB(
+        "u1",
+        true,
+        "",
+        {
+          "data/users/u1": {
+            seen: {
+              base: "2000-01-01T00:00:00.000Z",
+              entryBase: "",
+              shown: "",
+              active: Date.now() - 40 * 60000,
+            },
+          },
+        },
+        false,
+        "editor",
+        true,
+        true,
+      ),
+    );
+    assert.equal(
+      await until(() => page.eval("window.__heldGets.length === 1")),
+      true,
+      "the remote last-visit read should remain pending",
+    );
+
+    await page.eval(
+      `document.querySelector('[data-fkey="news-seen"]').click()`,
+    );
+    assert.equal(
+      await until(() => page.eval("document.getElementById('news').hidden")),
+      true,
+      "marking the current changes as seen should hide the news",
+    );
+    const marked = await page.eval(
+      `JSON.parse(localStorage.getItem(${JSON.stringify(key)}))`,
+    );
+
+    await page.eval("window.__releaseNextGet()");
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "window.__writes.filter(x => x.name === 'data/users/u1' && x.id === 'seen').length >= 2",
+        ),
+      ),
+      true,
+      "the resolved remote read should persist the merged local state",
+    );
+    assert.equal(
+      await until(() => page.eval("document.getElementById('news').hidden")),
+      true,
+      "a late remote response must not restore changes the viewer has marked as seen",
+    );
+    const final = await page.eval(`({
+    seen: JSON.parse(localStorage.getItem(${JSON.stringify(key)})),
+    remote: window.__docs['data/users/u1'].seen
+  })`);
+    assert.equal(final.seen.base, marked.base);
+    assert.equal(final.seen.entryBase, marked.entryBase);
+    assert.equal(final.seen.shown, marked.shown);
+    assert.equal(final.remote.base, marked.base);
+    assert.equal(final.remote.entryBase, marked.entryBase);
+    assert.equal(final.remote.shown, marked.shown);
+  },
+);
+
+uiTest(
+  "marking news as seen before remote history loads keeps the newer local baseline",
+  async () => {
+    await open();
+    const key = await page.eval(
+      "Object.keys(localStorage).find(k => k.endsWith('-seen'))",
+    );
+    assert.ok(key, "the visit is remembered locally");
+    await page.eval(
+      `localStorage.setItem(${JSON.stringify(key)}, JSON.stringify({ base: '2000-01-01T00:00:00.000Z', entryBase: '', shown: '', active: Date.now() - 3600e3 }))`,
+    );
+    await open();
+    assert.equal(
+      await page.eval("document.getElementById('news').hidden"),
+      false,
+    );
+
+    await page.eval(
+      `document.querySelector('[data-fkey="news-seen"]').click()`,
+    );
+    assert.equal(
+      await until(() => page.eval("document.getElementById('news').hidden")),
+      true,
+      "marking the current changes as seen should hide the news",
+    );
+    const marked = await page.eval(
+      `JSON.parse(localStorage.getItem(${JSON.stringify(key)}))`,
+    );
+
+    await page.eval(
+      FAKE_DB("u1", true, "", {
+        "data/users/u1": {
+          seen: {
+            base: "2000-01-01T00:00:00.000Z",
+            entryBase: "",
+            shown: "",
+            active: Date.now() - 40 * 60000,
+          },
+        },
+      }),
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "window.__writes.some(x => x.name === 'data/users/u1' && x.id === 'seen')",
+        ),
+      ),
+      true,
+      "the connected page should persist the local seen baseline",
+    );
+    const final = await page.eval(`({
+    seen: JSON.parse(localStorage.getItem(${JSON.stringify(key)})),
+    remote: window.__docs['data/users/u1'].seen
+  })`);
+    assert.equal(final.seen.base, marked.base);
+    assert.equal(final.seen.entryBase, marked.entryBase);
+    assert.equal(final.seen.shown, marked.shown);
+    assert.equal(final.seen.active, marked.active);
+    assert.equal(final.remote.base, marked.base);
+    assert.equal(final.remote.entryBase, marked.entryBase);
+    assert.equal(final.remote.shown, marked.shown);
+    assert.equal(final.remote.active, marked.active);
+    assert.equal(
+      await page.eval("document.getElementById('news').hidden"),
+      true,
+    );
+  },
+);
 
 uiTest("at phone width the page never scrolls sideways, as a table or as the overview", async () => {
   await page.viewport(400, 820);
