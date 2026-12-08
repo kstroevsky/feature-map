@@ -46,6 +46,70 @@ const BOARD = `<!doctype html><html><head><title>t</title><style>.a{}</style></h
 <script>var x = "<button>not real</button>";</script>
 </body></html>`;
 
+test("CLI rejects missing values and repeated options", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const cli = path.join(here, "../bind.mjs");
+  const cases = [
+    { args: ["version", "--name"], error: /missing value for --name/ },
+    {
+      args: ["version", "--name", "--dry"],
+      error: /missing value for --name/,
+    },
+    {
+      args: ["version", "--name", "first", "--name", "second"],
+      error: /--name may only be specified once/,
+    },
+    {
+      args: ["version", "--dry", "--dry"],
+      error: /--dry may only be specified once/,
+    },
+    {
+      args: ["version", "--canvas", "first", "--canvas", "second"],
+      error: /--canvas may only be specified once/,
+    },
+  ];
+  for (const { args, error } of cases) {
+    const result = spawnSync(process.execPath, [cli, ...args], {
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, error);
+  }
+});
+
+test("CLI init accepts multiple canvas options", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const cli = path.join(here, "../bind.mjs");
+  const root = tmp();
+  const result = spawnSync(
+    process.execPath,
+    [
+      cli,
+      "init",
+      "feature-map",
+      "--name",
+      "Acme",
+      "--canvas",
+      "app=https://example.invalid/app",
+      "--canvas",
+      "proto=https://example.invalid/proto,kind=html",
+    ],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const config = JSON.parse(
+    fs.readFileSync(path.join(root, "feature-map", "config.json"), "utf8"),
+  );
+  assert.deepEqual(
+    config.canvases.map(({ id, url, kind }) => ({ id, url, kind })),
+    [
+      { id: "app", url: "https://example.invalid/app", kind: "dc" },
+      { id: "proto", url: "https://example.invalid/proto", kind: "html" },
+    ],
+  );
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
 test("slug drops the bracketed part and hyphenates", () => {
   assert.equal(B.slug("Mark a moment (⚑, M)"), "mark-a-moment");
   assert.equal(B.slug("Face ≠ words card"), "face-words-card");

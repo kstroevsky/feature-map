@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 // feature-bind: bind design elements to product features, check the bindings,
 // and build a feature-map page that shows each feature on the design itself.
 // Plain Node (18+), no dependencies. Run `node bind.mjs help` for usage.
@@ -189,9 +190,27 @@ export {
 
 // ---------- CLI ----------
 
+/** @typedef {import("./lib/types.js").BuildNews} BuildNews */
+/**
+ * @typedef {{
+ *   dry?: boolean, json?: boolean, record?: boolean, force?: boolean,
+ *   write?: boolean, auto?: boolean, all?: boolean, prune?: boolean,
+ *   accept?: string, as?: string, attr?: string, board?: string,
+ *   canvas?: string | string[], current?: string, from?: string,
+ *   issues?: string, live?: string, map?: string, mark?: string,
+ *   name?: string, path?: string, phases?: string, platform?: string,
+ *   pm?: string, runtime?: string, sha?: string, text?: string,
+ *   title?: string, try?: string, variant?: string, nth?: string,
+ *   up?: string, label?: string, note?: string, do?: string,
+ * }} CliOptions
+ */
+
+/** @param {string[]} argv @returns {{ opts: CliOptions, pos: string[] }} */
 function parseArgs(argv) {
-  const opts = {},
-    pos = [];
+  /** @type {Record<string, string | string[] | boolean | undefined>} */
+  const parsed = {};
+  /** @type {string[]} */
+  const pos = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith("--")) {
@@ -207,15 +226,29 @@ function parseArgs(argv) {
           "all",
           "prune",
         ].includes(k)
-      )
-        opts[k] = true;
-      else {
+      ) {
+        if (parsed[k] !== undefined)
+          throw new Error(`--${k} may only be specified once`);
+        parsed[k] = true;
+      } else {
         const v = argv[++i];
-        opts[k] = k in opts ? [].concat(opts[k], v) : v;
+        if (v === undefined || v.startsWith("--"))
+          throw new Error(`missing value for --${k}`);
+        const previous = parsed[k];
+        parsed[k] =
+          previous === undefined
+            ? v
+            : Array.isArray(previous)
+              ? [...previous, v]
+              : [String(previous), v];
       }
     } else pos.push(a);
   }
-  return { opts, pos };
+  for (const [key, value] of Object.entries(parsed)) {
+    if (key !== "canvas" && Array.isArray(value))
+      throw new Error(`--${key} may only be specified once`);
+  }
+  return { opts: /** @type {CliOptions} */ (parsed), pos };
 }
 
 const HELP = `feature-bind: bind design elements to features and build a feature map that shows them.
@@ -284,6 +317,11 @@ const HELP = `feature-bind: bind design elements to features and build a feature
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { opts, pos } = parseArgs(rest);
+  const selectedCanvas = Array.isArray(opts.canvas)
+    ? opts.canvas[0]
+    : opts.canvas;
+  if (cmd !== "init" && Array.isArray(opts.canvas))
+    throw new Error("--canvas may only be specified once for this command");
   if (!cmd || cmd === "help" || cmd === "--help") {
     process.stdout.write(HELP);
     return;
@@ -333,23 +371,26 @@ async function main() {
   }
   if (cmd === "init") {
     const folder = pos[0] || "feature-map";
-    const canvases = []
-      .concat(opts.canvas || [])
-      .filter(Boolean)
-      .map((v) => {
-        const [head, ...rest] = String(v).split(",");
-        const eq = head.indexOf("=");
-        const c = { id: head.slice(0, eq), url: head.slice(eq + 1) };
-        for (const kv of rest) {
-          const [k, val] = kv.split("=");
-          if (k) c[k] = val;
-        }
-        if (!c.id || !c.url)
-          throw new Error(
-            "--canvas takes id=<design url>[,kind=html][,title=...]",
-          );
-        return c;
-      });
+    const canvasSpecs = Array.isArray(opts.canvas)
+      ? opts.canvas
+      : opts.canvas
+        ? [opts.canvas]
+        : [];
+    const canvases = canvasSpecs.filter(Boolean).map((v) => {
+      const [head, ...rest] = String(v).split(",");
+      const eq = head.indexOf("=");
+      /** @type {{ id: string, url: string, [key: string]: string }} */
+      const c = { id: head.slice(0, eq), url: head.slice(eq + 1) };
+      for (const kv of rest) {
+        const [k, val] = kv.split("=");
+        if (k) c[k] = val;
+      }
+      if (!c.id || !c.url)
+        throw new Error(
+          "--canvas takes id=<design url>[,kind=html][,title=...]",
+        );
+      return c;
+    });
     const phases = opts.phases
       ? String(opts.phases)
           .split(",")
@@ -430,7 +471,8 @@ async function main() {
       return;
     }
     const canvasId =
-      opts.canvas || cfg.canvases?.find((c) => (c.kind || "dc") === "dc")?.id;
+      selectedCanvas ||
+      cfg.canvases?.find((c) => (c.kind || "dc") === "dc")?.id;
     if (!canvasId) throw new Error("no Claude Design canvas is configured");
     const dest = rel(
       cfg,
@@ -505,18 +547,21 @@ async function main() {
     if (what.checklist) {
       const r = importChecklist(cfg, what.checklist, { write: !!opts.write });
       const c = r.changes;
-      for (const [k, t] of [
+      /** @type {Array<[keyof typeof c, string]>} */
+      const categories = [
         ["added", "added"],
         ["updated", "updated"],
         ["retired", "no longer in the checklist"],
         ["back", "back in the checklist"],
-      ])
+      ];
+      for (const [k, t] of categories)
         if (c[k].length) console.log(`  ${t}: ${c[k].join(", ")}`);
       changed = changed || Object.values(c).some((x) => x.length);
       console.log(
         `checklist: ${r.count} items · ${c.added.length} added, ${c.updated.length} updated, ${c.retired.length} retired${opts.write ? "" : " (dry run: add --write)"}`,
       );
     }
+    /** @template T @param {string} f @param {() => T} fn @returns {T} */
     const changedFile = (f, fn) => {
       const b = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
       const r = fn();
@@ -524,9 +569,10 @@ async function main() {
         changed = true;
       return r;
     };
-    if (what.issues) {
+    const issuesFile = what.issues;
+    if (issuesFile) {
       const r = changedFile(issuesPath(cfg), () =>
-        importIssues(cfg, JSON.parse(fs.readFileSync(what.issues, "utf8")), {
+        importIssues(cfg, JSON.parse(fs.readFileSync(issuesFile, "utf8")), {
           write: !!opts.write,
         }),
       );
@@ -664,7 +710,7 @@ async function main() {
       throw new Error(
         "usage: bind <config> <board file> (--text ... | --attr ...) [--nth N] [--up N] [--label ...] [--do click|select|none] <feature[:step]>...",
       );
-    const r = bindRule(cfg, file, opts, tokens);
+    const r = bindRule(cfg, file, { ...opts, canvas: selectedCanvas }, tokens);
     console.log(
       `${r.merged ? "added to" : "bound"} <${r.rule.find.tag}> "${r.label}" ← ${r.rule.feature}${r.unknown.length ? "   (not in the feature list: " + r.unknown.join(", ") + ")" : ""}`,
     );
@@ -730,7 +776,7 @@ async function main() {
   if (cmd === "variants") {
     if (opts.mark) {
       const r = markVariant(cfg, opts.mark, {
-        canvas: opts.canvas,
+        canvas: selectedCanvas,
         board: opts.board,
         variant: opts.as,
         title: opts.title,
@@ -808,11 +854,11 @@ async function main() {
     return;
   }
   if (cmd === "pull") {
-    if (!opts.canvas || !opts.path || !opts.from)
+    if (!selectedCanvas || !opts.path || !opts.from)
       throw new Error(
         "usage: pull <config> --canvas <id> --path <published path> --from <downloaded file> [--sha <listed sha256>]",
       );
-    const r = pull(cfg, opts.canvas, opts.path, opts.from, opts.sha);
+    const r = pull(cfg, selectedCanvas, opts.path, opts.from, opts.sha);
     console.log(
       r.changed
         ? `pulled ${r.relPath}${r.kept ? " (previous copy kept for before/after)" : " (new file)"}`
@@ -954,9 +1000,12 @@ async function main() {
       const news = built.news;
       if (news) {
         console.log(`news recorded: ${newsLine(news)}`);
+        /** @typedef {"changed" | "bound" | "unbound" | "added" | "removed" | "moved" | "edited"} NewsKind */
+        /** @param {NewsKind} k @returns {string[]} */
         const ids = (k) =>
           (news[k] || []).map((x) => (typeof x === "string" ? x : x.id));
-        for (const [k, t] of [
+        /** @type {Array<[NewsKind, string]>} */
+        const descriptions = [
           ["changed", "changed on the design"],
           ["bound", "now on the design"],
           ["unbound", "no longer on the design"],
@@ -964,7 +1013,8 @@ async function main() {
           ["removed", "removed"],
           ["moved", "moved to another phase"],
           ["edited", "edited in the list"],
-        ])
+        ];
+        for (const [k, t] of descriptions)
           if (ids(k).length) console.log(`  · ${t}: ${ids(k).join(", ")}`);
       }
       console.log("summary:");
