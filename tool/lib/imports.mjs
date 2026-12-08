@@ -6,6 +6,29 @@ import { slug } from "./html.mjs";
 import { loadFeatures, rel } from "./project.mjs";
 import { loadProject, stableJson } from "./layout.mjs";
 
+/**
+ * @typedef {object} ImportConfig
+ * @property {string} __dir
+ * @property {{ file: string }} features
+ * @property {string} [project]
+ * @property {number} [layout]
+ * @property {string} [checks]
+ * @property {string} [issues]
+ * @property {string} [parity]
+ */
+/** @typedef {{ code: string, ticked: boolean, text: string, area: string, note: string }} ChecklistItem */
+/** @typedef {Record<string, unknown>} FeatureRowInput */
+/** @typedef {{ k: string, t: string, match?: string }} ProjectPlatform */
+/** @typedef {{ platforms?: ProjectPlatform[] }} ProjectSettings */
+/** @typedef {"works" | "fails" | "differs" | "unchecked"} CheckResult */
+/** @typedef {{ file: string, platform: string, device: string, build: string, date: string, tester: string, source?: string, results: Record<string, CheckResult>, notes: Record<string, string> }} TestRun */
+/** @typedef {Omit<TestRun, "results" | "notes"> & { checked: number }} TestRunSummary */
+/** @typedef {{ v: CheckResult, run: string, date?: string, build?: string, note?: string }} PlatformFeatureStatus */
+/** @typedef {{ path: string, platform: string }} JUnitTest */
+/** @typedef {{ number: number, title: string, state: string, url?: string, labels?: Array<string | { name?: string }> }} GitHubIssue */
+/** @typedef {{ number: number, title: string, state: string, url?: string }} IssueSummary */
+/** @typedef {{ state: "matches" | "different", ref?: string, note?: string }} ParityEntry */
+
 // ---------- a coded checklist as the feature list; test runs filled from it ----------
 
 export const CHECK_ITEM =
@@ -13,11 +36,16 @@ export const CHECK_ITEM =
 /**
  * A Markdown checklist: items `- [ ] \`CODE\` — text` under `##` headings (the area). Text after an item, up to the
  * next item or heading, is its note. `- Label: value` lines before the first item are the header (build, platform, …).
+ * @param {string} text
+ * @returns {{ items: ChecklistItem[], header: Record<string, string> }}
  */
 export function parseChecklist(text) {
-  const items = [],
-    header = {};
+  /** @type {ChecklistItem[]} */
+  const items = [];
+  /** @type {Record<string, string>} */
+  const header = {};
   let area = "",
+    /** @type {ChecklistItem | null} */
     cur = null;
   for (const line of text.split(/\r?\n/)) {
     const h = /^#{2,4}\s+(.+?)\s*$/.exec(line);
@@ -43,7 +71,11 @@ export function parseChecklist(text) {
   }
   return { items, header };
 }
-/** A short name from a checklist line: up to its first colon, at most 80 characters, cut at a word. */
+/**
+ * A short name from a checklist line: up to its first colon, at most 80 characters, cut at a word.
+ * @param {unknown} text
+ * @returns {string}
+ */
 export function shortName(text) {
   let t = String(text)
     .split(/:\s/)[0]
@@ -58,6 +90,10 @@ export function shortName(text) {
  * Brings a coded checklist into the feature list (a .json file of rows, one per line). Matched by code: changed text is
  * updated, new codes are added (phase and status left for people to set), and codes that left the checklist are marked
  * `retired` with the date, never deleted, so what was decided about them stays. Everything else in a row is kept.
+ * @param {ImportConfig} cfg
+ * @param {string} file
+ * @param {{ write?: boolean, today?: string }} [options]
+ * @returns {{ changes: { added: string[], updated: string[], retired: string[], back: string[] }, count: number }}
  */
 export function importChecklist(
   cfg,
@@ -72,9 +108,11 @@ export function importChecklist(
     throw new Error(
       "import writes rows with named fields: point features.file in the config at a .json file",
     );
+  /** @type {FeatureRowInput[]} */
   const rows = fs.existsSync(featFile)
     ? JSON.parse(fs.readFileSync(featFile, "utf8"))
     : [];
+  /** @param {FeatureRowInput} r */
   const idOf = (r) => slug(r.id || "") || slug(r.name || "");
   const byId = new Map(rows.map((r) => [idOf(r), r]));
   /** @type {{ added: string[], updated: string[], retired: string[], back: string[] }} */
@@ -86,6 +124,7 @@ export function importChecklist(
     if (seen.has(id))
       throw new Error(`${src}: the code ${it.code} appears twice`);
     seen.add(id);
+    /** @type {{ area: string, name: string, desc: string, src: string }} */
     const next = {
       area: it.area,
       name: shortName(it.text),
@@ -104,7 +143,9 @@ export function importChecklist(
       delete r.retired;
       changes.back.push(id);
     }
-    if (["area", "name", "desc", "src"].some((k) => r[k] !== next[k])) {
+    /** @type {Array<keyof typeof next>} */
+    const fields = ["area", "name", "desc", "src"];
+    if (fields.some((key) => r[key] !== next[key])) {
       Object.assign(r, next);
       changes.updated.push(id);
     }
@@ -127,6 +168,7 @@ export function importChecklist(
   }
   return { changes, count: items.length };
 }
+/** @param {unknown} s @returns {string} */
 export function isoDate(s) {
   const t = String(s || "");
   let m = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
@@ -134,7 +176,11 @@ export function isoDate(s) {
   m = /(\d{1,2})[./](\d{1,2})[./](\d{4})/.exec(t);
   return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "";
 }
-/** Where the per-platform results of the test runs are kept. */
+/**
+ * Where the per-platform results of the test runs are kept.
+ * @param {ImportConfig} cfg
+ * @returns {string}
+ */
 export function checksPath(cfg) {
   return rel(
     cfg,
@@ -152,13 +198,20 @@ export const CODE_RE = /\b([A-Z][A-Z0-9]*-\d+)\b/g;
  * An automated test report (JUnit XML: <testcase name classname> with <failure>, <error> or <skipped>) as a run: every
  * feature code in a test's name or class takes its result; a code with any failing test fails, else works. Skipped tests
  * check nothing. The date is the report's timestamp.
+ * @param {string} xml
+ * @param {string} file
+ * @param {string} platform
+ * @returns {TestRun}
  */
 export function junitRun(xml, file, platform) {
-  const results = {},
-    notes = {};
+  /** @type {Record<string, CheckResult>} */
+  const results = {};
+  /** @type {Record<string, string>} */
+  const notes = {};
   const date = isoDate(
     (/<testsuites?\b[^>]*\btimestamp="([^"]+)"/.exec(xml) || [])[1] || "",
   );
+  /** @param {string} tag @param {string} k @returns {string} */
   const attr = (tag, k) => {
     const m = new RegExp("\\b" + k + '="([^"]*)"').exec(tag);
     return m
@@ -201,12 +254,20 @@ export function junitRun(xml, file, platform) {
     notes,
   };
 }
+/**
+ * @param {ImportConfig} cfg
+ * @param {string | null | undefined} dir
+ * @param {{ write?: boolean, tests?: JUnitTest[] }} [options]
+ * @returns {{ runs: TestRunSummary[], status: Record<string, Record<string, PlatformFeatureStatus>>, unmapped: string[] }}
+ */
 export function importRuns(cfg, dir, { write = false, tests = [] } = {}) {
-  const plats = (loadProject(cfg) || {}).platforms || [];
+  const project = /** @type {ProjectSettings | null} */ (loadProject(cfg));
+  const plats = project?.platforms || [];
   if (!plats.length)
     throw new Error(
       'name the platforms in project.json first: platforms: [{ k: "ios", t: "iOS", match: "iphone|ipad|ios" }, …]',
     );
+  /** @type {TestRun[]} */
   const runs = [];
   for (const t of tests) {
     const f = rel(cfg, t.path);
@@ -219,24 +280,28 @@ export function importRuns(cfg, dir, { write = false, tests = [] } = {}) {
       junitRun(fs.readFileSync(f, "utf8"), path.basename(f), t.platform),
     );
   }
-  for (const f of dir && fs.existsSync(dir)
+  const runsDir = dir && fs.existsSync(dir) ? dir : "";
+  for (const f of runsDir
     ? fs
-        .readdirSync(dir)
+        .readdirSync(runsDir)
         .filter((x) => x.endsWith(".md"))
         .sort()
     : []) {
     const { items, header } = parseChecklist(
-      fs.readFileSync(path.join(dir, f), "utf8"),
+      fs.readFileSync(path.join(runsDir, f), "utf8"),
     );
     if (!items.some((i) => i.ticked || i.note)) continue;
+    /** @param {RegExp} re @returns {string} */
     const val = (re) =>
       (Object.entries(header).find(([k]) => re.test(k)) || [])[1] || "";
     const device = val(/platform|device|платформ|устройств/i);
     const p = plats.find((x) =>
       new RegExp(x.match || "\\b" + x.k + "\\b", "i").test(device + " " + f),
     );
-    const results = {},
-      notes = {};
+    /** @type {Record<string, CheckResult>} */
+    const results = {};
+    /** @type {Record<string, string>} */
+    const notes = {};
     for (const it of items) {
       const id = slug(it.code);
       results[id] = it.ticked
@@ -259,6 +324,7 @@ export function importRuns(cfg, dir, { write = false, tests = [] } = {}) {
       notes,
     });
   }
+  /** @type {Record<string, Record<string, PlatformFeatureStatus>>} */
   const status = {};
   for (const r of runs
     .slice()
@@ -294,13 +360,18 @@ export function importRuns(cfg, dir, { write = false, tests = [] } = {}) {
   };
 }
 
-/** Where the issues matched to features, and the parity with an original, are kept. */
+/**
+ * Where the issues matched to features, and the parity with an original, are kept.
+ * @param {ImportConfig} cfg
+ * @returns {string}
+ */
 export function issuesPath(cfg) {
   return rel(
     cfg,
     cfg.issues || ((cfg.layout || 1) >= 2 ? "log/issues.json" : "issues.json"),
   );
 }
+/** @param {ImportConfig} cfg @returns {string} */
 export function parityPath(cfg) {
   return rel(
     cfg,
@@ -310,10 +381,15 @@ export function parityPath(cfg) {
 /**
  * Issues (as `gh issue list --json number,title,labels,state,url` gives them) matched to features: by a code in the
  * title or a label (APP-01), or by a label `feature:<id>`. Open ones first, then by number.
+ * @param {ImportConfig} cfg
+ * @param {GitHubIssue[] | null | undefined} issues
+ * @param {{ write?: boolean }} [options]
+ * @returns {{ byFeature: Record<string, IssueSummary[]>, total: number, matched: number }}
  */
 export function importIssues(cfg, issues, { write = false } = {}) {
-  const ids = new Set(loadFeatures(cfg).map((f) => f.id)),
-    byFeature = {};
+  const ids = new Set(loadFeatures(cfg).map((f) => f.id));
+  /** @type {Record<string, IssueSummary[]>} */
+  const byFeature = {};
   let matched = 0;
   for (const it of issues || []) {
     const labels = (it.labels || []).map((l) =>
@@ -359,12 +435,18 @@ export function importIssues(cfg, issues, { write = false } = {}) {
  * Parity with an original, from a Markdown document of tables "| `CODE` | what the original does |": every such row is the
  * original's behaviour for that feature (it matches unless said otherwise); rows under a heading about intentional
  * changes or deltas mark the features they name (ranges like PR-09…PR-22 included) as intentionally different.
+ * @param {ImportConfig} cfg
+ * @param {string} file
+ * @param {{ write?: boolean }} [options]
+ * @returns {{ byFeature: Record<string, ParityEntry>, baseline: number, different: number }}
  */
 export function importParity(cfg, file, { write = false } = {}) {
-  const ids = new Set(loadFeatures(cfg).map((f) => f.id)),
-    byFeature = {};
+  const ids = new Set(loadFeatures(cfg).map((f) => f.id));
+  /** @type {Record<string, ParityEntry>} */
+  const byFeature = {};
   let deltas = false,
     baseline = 0;
+  /** @param {string} text @returns {Set<string>} */
   const expand = (text) => {
     const out = new Set();
     for (const m of text.matchAll(
@@ -387,22 +469,24 @@ export function importParity(cfg, file, { write = false } = {}) {
       text = row[2].replace(/`/g, "");
     if (!deltas) {
       if (ids.has(id)) {
+        const existing = byFeature[id];
         byFeature[id] = {
-          ...(byFeature[id] || {}),
-          state: (byFeature[id] || {}).state || "matches",
+          ...existing,
+          state: existing?.state || "matches",
           ref: text,
         };
         baseline++;
       }
       continue;
     }
-    for (const x of new Set([id, ...expand(text)]))
+    for (const x of new Set([id, ...expand(text)])) {
       if (ids.has(x))
         byFeature[x] = {
-          ...(byFeature[x] || {}),
+          ...byFeature[x],
           state: "different",
           note: `${row[1]}: ${text}`.slice(0, 240),
         };
+    }
   }
   const out = { byFeature };
   if (write) {
