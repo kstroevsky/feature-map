@@ -10,7 +10,7 @@ export default tseslint.config(
     rules: { "@typescript-eslint/consistent-type-imports": "error" },
   },
   {
-    files: ["hooks/runtime/**/*.ts"],
+    files: ["hooks/**/*.ts"],
     // The existing Claude host interface and project metadata are dynamic at this boundary.
     rules: { "@typescript-eslint/no-explicit-any": "off" },
   },
