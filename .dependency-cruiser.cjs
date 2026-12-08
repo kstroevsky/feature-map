@@ -15,18 +15,16 @@ module.exports = {
       to: { path: "^(apps/panel/dev/|packages/fixtures/|scripts/|tool/)" },
     },
     {
-      name: "core-does-not-depend-on-application-or-infrastructure",
+      name: "shared-packages-do-not-depend-on-app-or-host-infrastructure",
       severity: "error",
-      from: { path: "^packages/core/" },
+      from: { path: "^packages/(?!fixtures/)[^/]+/" },
       to: { path: "^(apps/|tool/|scripts/|hooks/|agents/|packages/fixtures/)" },
     },
     {
-      name: "contracts-do-not-depend-on-application-core-or-infrastructure",
+      name: "contracts-do-not-depend-on-core",
       severity: "error",
       from: { path: "^packages/contracts/" },
-      to: {
-        path: "^(apps/|tool/|scripts/|hooks/|agents/|packages/(core|fixtures)/)",
-      },
+      to: { path: "^packages/core/" },
     },
   ],
   options: {
