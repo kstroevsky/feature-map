@@ -667,6 +667,79 @@ uiTest(
 );
 
 uiTest(
+  "drafts without a features list open every view without errors",
+  async () => {
+    // The plan schemas make "features" optional; the panel must read a missing list as empty.
+    const planDir = path.resolve(LOAD().__dir, LOAD().plan);
+    const drafts = {
+      "suggestions.json": [
+        { id: "no-feat-sugg", kind: "improve", title: "Sharper export" },
+      ],
+      "decisions.json": [{ id: "no-feat-dec", question: "Which format?" }],
+      "conflicts.json": [{ id: "no-feat-conf", title: "Two share buttons" }],
+      "flows.json": [
+        {
+          id: "no-feat-flow",
+          title: "Export without features",
+          steps: [{ title: "Open the board", screen: "export" }],
+        },
+      ],
+      "screens.json": { export: ["auto-app-board-html", "Export screen"] },
+    };
+    const files = Object.keys(drafts).map((name) => path.join(planDir, name));
+    const originals = files.map((file) =>
+      fs.existsSync(file) ? fs.readFileSync(file) : null,
+    );
+    const outDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "feature-map-no-features-"),
+    );
+    let draftServer;
+    try {
+      Object.entries(drafts).forEach(([name, value]) =>
+        fs.writeFileSync(path.join(planDir, name), JSON.stringify(value)),
+      );
+      B.build(LOAD(), { out: outDir, dry: true });
+      draftServer = await serve(outDir);
+      const views = {
+        table: "v-work",
+        decisions: "v-decisions",
+        flows: "v-flows",
+        "f-export": "v-work",
+      };
+      for (const [hash, view] of Object.entries(views)) {
+        await page.goto(`${draftServer.url}/index.html?l=${++loads}#${hash}`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              `!!(document.getElementById(${JSON.stringify(view)}) || {}).hidden === false`,
+            ),
+          ),
+          `the page shows ${view} at #${hash}`,
+        );
+        assert.deepEqual(page.errors, [], `no errors at #${hash}`);
+      }
+      await page.goto(`${draftServer.url}/index.html?l=${++loads}#decisions`);
+      await until(() =>
+        page.eval("document.body.textContent.includes('Which format?')"),
+      );
+      const shown = await page.eval(`(() => {
+        const t = document.body.textContent;
+        return ["Which format?", "Two share buttons"].filter((s) => t.includes(s));
+      })()`);
+      assert.deepEqual(shown, ["Which format?", "Two share buttons"]);
+    } finally {
+      draftServer?.close();
+      files.forEach((file, i) =>
+        originals[i] === null
+          ? fs.rmSync(file, { force: true })
+          : fs.writeFileSync(file, originals[i]),
+      );
+      fs.rmSync(outDir, { recursive: true, force: true });
+    }
+  },
+);
+
+uiTest(
   "0.11.0 and modernized panel restore the same saved browser state",
   async () => {
     await open();

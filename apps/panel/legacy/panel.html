@@ -1322,7 +1322,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   ].concat(PLATS.length ? [{ k: "unverified", t: "Not working everywhere yet" }] : []);
 
   // ---------- data ----------
-  var SUG = P.suggestions || [], DEC = P.decisions || [], CONF = P.conflicts || [];
+  // Drafts may leave out "features" (the schemas allow it): readers get an empty list.
+  var SUG = window.FMCore.withFeatureLists(P.suggestions), DEC = window.FMCore.withFeatureLists(P.decisions), CONF = window.FMCore.withFeatureLists(P.conflicts);
   var BOARDS = (P.boards || []).slice(), BMAP = {}; BOARDS.forEach(function (b) { BMAP[b.id] = b; });
   // Every design the map mirrors is in the board catalogue: one pm-data.js does not describe gets an entry of its own.
   function catalogueFor(cid, file) {
@@ -1431,7 +1432,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   // ---------- user flows ----------
   // A step plays when its references resolve to bound elements; otherwise it is drawn on a board this page
   // does not open yet, or not drawn at all.
-  var FLOWS = window.FMCore.resolveFlows(P.flows || [], SCREENS, function (id) { return !!BYID[id]; },
+  var FLOWS = window.FMCore.resolveFlows(window.FMCore.withStepFeatureLists(P.flows), SCREENS, function (id) { return !!BYID[id]; },
     hasFB ? FBD.bindings : null, function (board) { return !!BMAP[board]; });
   var FLOWBY = {}; FLOWS.forEach(function (fl) { FLOWBY[fl.id] = fl; });
   function flowsOf(id) { return window.FMCore.flowsOf(FLOWS, id); }
