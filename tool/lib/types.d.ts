@@ -372,6 +372,49 @@ export interface BuildChange {
   removed: ElementChange[];
 }
 
+export interface CanvasDependency {
+  canvas: LoadedCanvas;
+  root: string;
+  files: Array<{
+    abs: string;
+    rel: string;
+    sha: string | null;
+  }>;
+}
+
+export interface LiveCanvasState {
+  version?: string;
+  files: Record<string, string>;
+}
+
+export type LiveState = Record<string, LiveCanvasState>;
+
+export interface SyncCanvasRecord {
+  id: string;
+  version?: string | null;
+  files?: Record<string, string | null>;
+  runtime?: { path: string; sha: string } | null;
+}
+
+export interface SyncState {
+  canvases?: SyncCanvasRecord[];
+}
+
+export interface CanvasSyncStatus {
+  id: string;
+  title: string;
+  url: string;
+  version: string | null | undefined;
+  lastVersion: string | null | undefined;
+  files: Record<string, string | null>;
+  pull: string[];
+  gone: string[];
+  newBoards: string[];
+  changedSinceLast: string[];
+  runtime: { path: string; sha: string } | null;
+  runtimeChanged: boolean;
+}
+
 export interface HealProposal {
   key: string;
   canvas: string;
@@ -388,7 +431,31 @@ export interface HealProposal {
 }
 
 export interface BuildNews {
-  [key: string]: Array<string | { id: string }> | undefined;
+  at: string;
+  changed?: string[];
+  bound?: string[];
+  unbound?: string[];
+  added?: string[];
+  removed?: Array<{ id: string; name: string }>;
+  moved?: Array<{ id: string; from: string; to: string }>;
+  edited?: string[];
+  boards?: Array<{
+    canvas: string;
+    board: string;
+    title: string;
+    new?: true;
+    added?: number;
+    removed?: number;
+  }>;
+}
+
+export type BuildNewsChanges = Omit<BuildNews, "at">;
+
+export interface BuildNewsLog {
+  prints?: Record<string, string>;
+  rows?: Record<string, [string, string, string]>;
+  boards?: Record<string, string>;
+  entries?: BuildNews[];
 }
 
 export interface BuildResult extends CheckResult {
