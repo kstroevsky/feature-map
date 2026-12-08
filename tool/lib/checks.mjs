@@ -10,6 +10,8 @@ import { build } from "./build.mjs";
 
 // ---------- does every Claude Design board still render? ----------
 
+/** @typedef {{ canvas: string, board: string, expected: number, rendered: number }} RenderBoard */
+
 /**
  * Renders every bound Claude Design board of the built map in a headless Chrome, with the map's runtime or a candidate,
  * and counts the bound elements that appear. A board whose elements do not appear means the boards' format or the runtime
@@ -31,7 +33,8 @@ export async function renderCheck(cfg, { runtime = null } = {}) {
     srv = await serve(dir);
     page = await launch(chrome);
     await page.goto(srv.url + "/index.html");
-    const boards = await page.eval(`(async () => {
+    const boards = /** @type {RenderBoard[]} */ (
+      await page.eval(`(async () => {
       const D = window.FEATURE_BIND, out = [], rt = D.runtime ? await (await fetch(D.runtime)).text() : "";
       for (const c of D.canvases.filter((x) => x.kind === "dc")) {
         const pay = await (await fetch(c.src)).json();
@@ -50,7 +53,8 @@ export async function renderCheck(cfg, { runtime = null } = {}) {
         }
       }
       return out;
-    })()`);
+    })()`)
+    );
     return { chrome: true, boards, errors: page.errors.slice() };
   } finally {
     try {

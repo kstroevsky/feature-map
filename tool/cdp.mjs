@@ -6,6 +6,37 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 
+/** @typedef {"alt" | "ctrl" | "meta" | "shift"} Modifier */
+/** @typedef {"down" | "up" | "move"} MouseAction */
+/** @typedef {{ id?: number, result?: unknown, error?: { message: string }, method?: string, params?: unknown }} CdpMessage */
+/** @typedef {{ resolve: (value: unknown) => void, reject: (error: Error) => void, timer: NodeJS.Timeout }} PendingRequest */
+/** @typedef {{ type: string, webSocketDebuggerUrl?: string }} DevToolsTarget */
+/** @typedef {{ exceptionDetails: { exception?: { description?: string }, text: string } }} RuntimeExceptionThrownParams */
+/** @typedef {{ type: string, args: Array<{ value?: unknown, description?: string }> }} RuntimeConsoleApiCalledParams */
+/** @typedef {{ result: { value?: unknown }, exceptionDetails?: { exception?: { description?: string }, text: string } }} RuntimeEvaluateResponse */
+/** @typedef {{ identifier: string }} AddScriptResponse */
+/** @typedef {{ data: string }} ScreenshotResponse */
+/** @typedef {import("node:child_process").ChildProcessByStdio<null, null, import("node:stream").Readable>} ChromeProcess */
+
+/**
+ * @typedef {object} CdpClient
+ * @property {string[]} errors
+ * @property {(method: string, params?: Record<string, unknown>) => Promise<unknown>} send
+ * @property {(url: string) => Promise<void>} goto
+ * @property {(expression: string) => Promise<unknown>} eval
+ * @property {(ms: number) => Promise<void>} clockOffset
+ * @property {(file: string) => Promise<string>} screenshot
+ * @property {(type: MouseAction, x: number, y: number, mods?: Modifier[]) => Promise<void>} mouse
+ * @property {(x: number, y: number, mods?: Modifier[], count?: number) => Promise<void>} click
+ * @property {(points: Array<[number, number]>, mods?: Modifier[]) => Promise<void>} drag
+ * @property {(key: string, options?: { code?: string, mods?: Modifier[], text?: string }) => Promise<void>} key
+ * @property {(width: number, height: number) => Promise<void>} viewport
+ * @property {() => Promise<void>} close
+ * @property {string} [_clockScript]
+ * @property {boolean} [_down]
+ * @property {number} [_clicks]
+ */
+
 /** A Chrome or Chromium on this machine: CHROME_PATH, else the usual places. */
 export function findChrome() {
   const cands = [
@@ -20,8 +51,13 @@ export function findChrome() {
   return cands.find((p) => p && fs.existsSync(p)) || null;
 }
 
-/** Serves a folder on 127.0.0.1 at a free port. */
+/**
+ * Serves a folder on 127.0.0.1 at a free port.
+ * @param {string} dir
+ * @returns {Promise<{ url: string, close: () => void }>}
+ */
 export function serve(dir) {
+  /** @type {Record<string, string>} */
   const types = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript",
@@ -67,6 +103,7 @@ const DEVTOOLS_TIMEOUT_MS = 5000;
 const COMMAND_TIMEOUT_MS = 15000;
 const PAGE_LOAD_TIMEOUT_MS = 30000;
 
+/** @param {ChromeProcess} proc @param {number} timeoutMs */
 function waitForExit(proc, timeoutMs) {
   if (!proc.pid || proc.exitCode !== null || proc.signalCode !== null)
     return Promise.resolve();
@@ -81,6 +118,7 @@ function waitForExit(proc, timeoutMs) {
   });
 }
 
+/** @param {ChromeProcess} proc */
 async function stopProcess(proc) {
   if (!proc.pid || proc.exitCode !== null || proc.signalCode !== null) return;
   if (proc.kill("SIGTERM")) await waitForExit(proc, 2000);
@@ -93,8 +131,10 @@ async function stopProcess(proc) {
   }
 }
 
+/** @param {WebSocket} sock */
 function waitForSocketOpen(sock) {
   return new Promise((resolve, reject) => {
+    /** @param {Error} [error] */
     const finish = (error) => {
       clearTimeout(timer);
       sock.removeEventListener("open", onOpen);
@@ -106,6 +146,7 @@ function waitForSocketOpen(sock) {
     const onOpen = () => finish();
     const onError = () =>
       finish(new Error("Chrome DevTools WebSocket connection failed"));
+    /** @param {CloseEvent} event */
     const onClose = (event) =>
       finish(
         new Error(
@@ -127,10 +168,12 @@ function waitForSocketOpen(sock) {
   });
 }
 
+/** @param {string} chrome @returns {Promise<CdpClient>} */
 export async function launch(chrome) {
   const profile = fs.mkdtempSync(
     path.join(os.tmpdir(), "feature-bind-chrome-"),
   );
+  /** @type {ChromeProcess} */
   const proc = spawn(
     chrome,
     [
@@ -146,6 +189,7 @@ export async function launch(chrome) {
     ],
     { stdio: ["ignore", "ignore", "pipe"] },
   );
+  /** @type {WebSocket | undefined} */
   let sock;
   let closed = false;
   const cleanup = async () => {
@@ -170,23 +214,28 @@ export async function launch(chrome) {
   };
 
   try {
-    const browserWs = await new Promise((resolve, reject) => {
+    /** @type {Promise<string>} */
+    const browserWsPromise = new Promise((resolve, reject) => {
       let output = "";
+      /** @param {Error | null} error @param {string} [url] */
       const finish = (error, url) => {
         clearTimeout(timer);
         proc.stderr.off("data", onData);
         proc.off("error", onError);
         proc.off("exit", onExit);
         if (error) reject(error);
-        else resolve(url);
+        else resolve(/** @type {string} */ (url));
       };
+      /** @param {Buffer | string} chunk */
       const onData = (chunk) => {
         output = (output + chunk.toString()).slice(-2000);
         const match = /DevTools listening on (ws:\/\/\S+)/.exec(output);
         if (match) finish(null, match[1]);
       };
+      /** @param {Error} error */
       const onError = (error) =>
         finish(new Error(`Could not start Chrome: ${error.message}`));
+      /** @param {number | null} code @param {NodeJS.Signals | null} signal */
       const onExit = (code, signal) =>
         finish(
           new Error(
@@ -206,8 +255,10 @@ export async function launch(chrome) {
       proc.once("error", onError);
       proc.once("exit", onExit);
     });
+    const browserWs = await browserWsPromise;
 
     const port = new URL(browserWs).port;
+    /** @type {DevToolsTarget[]} */
     let targets;
     try {
       const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
@@ -225,13 +276,21 @@ export async function launch(chrome) {
     );
     if (!target)
       throw new Error("Chrome DevTools did not expose a page target");
-    sock = new WebSocket(target.webSocketDebuggerUrl);
-    await waitForSocketOpen(sock);
+    const webSocketDebuggerUrl = /** @type {string} */ (
+      target.webSocketDebuggerUrl
+    );
+    const socket = new WebSocket(webSocketDebuggerUrl);
+    sock = socket;
+    await waitForSocketOpen(socket);
 
     let seq = 0;
+    /** @type {Map<number, PendingRequest>} */
     const waiting = new Map();
+    /** @type {Set<(message: CdpMessage) => void>} */
     const listeners = new Set();
+    /** @type {string[]} */
     const errors = [];
+    /** @param {Error} error */
     const failPending = (error) => {
       waiting.forEach((request) => {
         clearTimeout(request.timer);
@@ -240,48 +299,63 @@ export async function launch(chrome) {
       waiting.clear();
     };
 
-    sock.addEventListener("message", (event) => {
+    socket.addEventListener("message", (event) => {
+      /** @type {CdpMessage} */
       let message;
       try {
-        message = JSON.parse(event.data);
+        message = /** @type {CdpMessage} */ (JSON.parse(event.data));
       } catch {
         failPending(new Error("Chrome DevTools sent an invalid message"));
         return;
       }
-      if (message.id && waiting.has(message.id)) {
+      if (typeof message.id === "number" && waiting.has(message.id)) {
         const request = waiting.get(message.id);
-        waiting.delete(message.id);
-        clearTimeout(request.timer);
-        message.error
-          ? request.reject(new Error(message.error.message))
-          : request.resolve(message.result);
-        return;
+        if (request) {
+          waiting.delete(message.id);
+          clearTimeout(request.timer);
+          message.error
+            ? request.reject(new Error(message.error.message))
+            : request.resolve(message.result);
+          return;
+        }
       }
-      if (message.method === "Runtime.exceptionThrown")
-        errors.push(
-          message.params.exceptionDetails.exception?.description ||
-            message.params.exceptionDetails.text,
+      if (message.method === "Runtime.exceptionThrown") {
+        const params = /** @type {RuntimeExceptionThrownParams} */ (
+          message.params
         );
+        errors.push(
+          params.exceptionDetails.exception?.description ||
+            params.exceptionDetails.text,
+        );
+      }
       if (
         message.method === "Runtime.consoleAPICalled" &&
-        message.params.type === "error"
-      )
-        errors.push(
-          message.params.args
-            .map((arg) => arg.value ?? arg.description)
-            .join(" "),
+        /** @type {RuntimeConsoleApiCalledParams} */ (message.params).type ===
+          "error"
+      ) {
+        const params = /** @type {RuntimeConsoleApiCalledParams} */ (
+          message.params
         );
+        errors.push(
+          params.args.map((arg) => arg.value ?? arg.description).join(" "),
+        );
+      }
       for (const listener of listeners) listener(message);
     });
-    sock.addEventListener("error", () =>
+    socket.addEventListener("error", () =>
       failPending(new Error("Chrome DevTools WebSocket failed")),
     );
-    sock.addEventListener("close", (event) =>
+    socket.addEventListener("close", (event) =>
       failPending(
         new Error(`Chrome DevTools WebSocket closed (${event.code})`),
       ),
     );
 
+    /**
+     * @param {string} method
+     * @param {Record<string, unknown>} [params]
+     * @returns {Promise<unknown>}
+     */
     const send = (method, params = {}) =>
       new Promise((resolve, reject) => {
         const id = ++seq;
@@ -295,7 +369,7 @@ export async function launch(chrome) {
         }, COMMAND_TIMEOUT_MS);
         waiting.set(id, { resolve, reject, timer });
         try {
-          sock.send(JSON.stringify({ id, method, params }));
+          socket.send(JSON.stringify({ id, method, params }));
         } catch (error) {
           clearTimeout(timer);
           waiting.delete(id);
@@ -305,12 +379,14 @@ export async function launch(chrome) {
 
     await send("Page.enable");
     await send("Runtime.enable");
-    return {
+    /** @type {CdpClient} */
+    const client = {
       errors,
       send,
       async goto(url) {
         let removeLoadListener = () => {};
         const loaded = new Promise((resolve, reject) => {
+          /** @param {CdpMessage} message */
           const onLoad = (message) => {
             if (message.method !== "Page.loadEventFired") return;
             removeLoadListener();
@@ -340,11 +416,13 @@ export async function launch(chrome) {
       },
       /** Evaluates an expression (await allowed) in the page and returns its value. */
       async eval(expression) {
-        const result = await send("Runtime.evaluate", {
-          expression: `(async () => (${expression}))()`,
-          awaitPromise: true,
-          returnByValue: true,
-        });
+        const result = /** @type {RuntimeEvaluateResponse} */ (
+          await send("Runtime.evaluate", {
+            expression: `(async () => (${expression}))()`,
+            awaitPromise: true,
+            returnByValue: true,
+          })
+        );
         if (result.exceptionDetails)
           throw new Error(
             result.exceptionDetails.exception?.description ||
@@ -358,14 +436,18 @@ export async function launch(chrome) {
           await send("Page.removeScriptToEvaluateOnNewDocument", {
             identifier: this._clockScript,
           });
-        const result = await send("Page.addScriptToEvaluateOnNewDocument", {
-          source: `(() => { const off = ${Number(ms) || 0}; const D = Date; class FD extends D { constructor(...a) { super(...(a.length ? a : [D.now() + off])); } static now() { return D.now() + off; } } window.Date = FD; })();`,
-        });
+        const result = /** @type {AddScriptResponse} */ (
+          await send("Page.addScriptToEvaluateOnNewDocument", {
+            source: `(() => { const off = ${Number(ms) || 0}; const D = Date; class FD extends D { constructor(...a) { super(...(a.length ? a : [D.now() + off])); } static now() { return D.now() + off; } } window.Date = FD; })();`,
+          })
+        );
         this._clockScript = result.identifier;
       },
       /** A PNG of the page, for a failed test's evidence. */
       async screenshot(file) {
-        const result = await send("Page.captureScreenshot", { format: "png" });
+        const result = /** @type {ScreenshotResponse} */ (
+          await send("Page.captureScreenshot", { format: "png" })
+        );
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, Buffer.from(result.data, "base64"));
         return file;
@@ -377,11 +459,11 @@ export async function launch(chrome) {
             mask | ({ alt: 1, ctrl: 2, meta: 4, shift: 8 }[key] || 0),
           0,
         );
-        const eventType = {
+        const eventType = /** @type {Record<MouseAction, string>} */ ({
           down: "mousePressed",
           up: "mouseReleased",
           move: "mouseMoved",
-        }[type];
+        })[type];
         await send("Input.dispatchMouseEvent", {
           type: eventType,
           x,
@@ -432,7 +514,7 @@ export async function launch(chrome) {
           text: value,
           modifiers,
           windowsVirtualKeyCode:
-            {
+            /** @type {Record<string, number>} */ ({
               Enter: 13,
               Escape: 27,
               ArrowUp: 38,
@@ -440,7 +522,7 @@ export async function launch(chrome) {
               ArrowLeft: 37,
               ArrowRight: 39,
               " ": 32,
-            }[key] || (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0),
+            })[key] || (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0),
         });
         await send("Input.dispatchKeyEvent", {
           type: "keyUp",
@@ -459,6 +541,7 @@ export async function launch(chrome) {
       },
       close: cleanup,
     };
+    return client;
   } catch (error) {
     await cleanup();
     throw error;

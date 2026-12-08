@@ -412,15 +412,17 @@ async function main() {
       throw new Error(
         "no Chrome found (set CHROME_PATH): a runtime is never switched unchecked",
       );
-    const worse = cand.boards.filter((b) => {
-      const o = now.boards.find(
+    const worse = cand.boards.flatMap((b) => {
+      const current = now.boards.find(
         (x) => x.canvas === b.canvas && x.board === b.board,
       );
-      return o && b.rendered < o.rendered;
+      return current && b.rendered < current.rendered
+        ? [{ board: b, current }]
+        : [];
     });
-    for (const b of worse)
+    for (const { board: b, current } of worse)
       console.log(
-        `  ✗ ${b.canvas} · ${b.board}: ${b.rendered} bound elements appear with it, ${now.boards.find((x) => x.canvas === b.canvas && x.board === b.board).rendered} with the current one`,
+        `  ✗ ${b.canvas} · ${b.board}: ${b.rendered} bound elements appear with it, ${current.rendered} with the current one`,
       );
     if (worse.length) {
       console.log("not adopted: the boards render worse with it");
