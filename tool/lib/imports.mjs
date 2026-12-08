@@ -8,28 +8,50 @@ import { loadProject, stableJson } from "./layout.mjs";
 
 // ---------- a coded checklist as the feature list; test runs filled from it ----------
 
-export const CHECK_ITEM = /^\s*[-*]\s+\[([ xX])\]\s+`([A-Za-z][A-Za-z0-9]*-[0-9A-Za-z]+)`\s*[—–-]\s*(.+?)\s*$/;
+export const CHECK_ITEM =
+  /^\s*[-*]\s+\[([ xX])\]\s+`([A-Za-z][A-Za-z0-9]*-[0-9A-Za-z]+)`\s*[—–-]\s*(.+?)\s*$/;
 /**
  * A Markdown checklist: items `- [ ] \`CODE\` — text` under `##` headings (the area). Text after an item, up to the
  * next item or heading, is its note. `- Label: value` lines before the first item are the header (build, platform, …).
  */
 export function parseChecklist(text) {
-  const items = [], header = {};
-  let area = "", cur = null;
+  const items = [],
+    header = {};
+  let area = "",
+    cur = null;
   for (const line of text.split(/\r?\n/)) {
     const h = /^#{2,4}\s+(.+?)\s*$/.exec(line);
-    if (h) { area = h[1]; cur = null; continue; }
+    if (h) {
+      area = h[1];
+      cur = null;
+      continue;
+    }
     const m = CHECK_ITEM.exec(line);
-    if (m) { cur = { code: m[2], ticked: m[1] !== " ", text: m[3], area, note: "" }; items.push(cur); continue; }
-    if (!items.length) { const f = /^\s*[-*]\s+([^:\[\]]{2,40}):\s*(.*?)\s*$/.exec(line); if (f) header[f[1].trim()] = f[2].replace(/^_+$/, "").trim(); continue; }
-    if (cur && line.trim() && !/^\s*[-*]\s+\[/.test(line)) cur.note = (cur.note ? cur.note + " " : "") + line.trim().replace(/^[-*>]\s*/, "");
+    if (m) {
+      cur = { code: m[2], ticked: m[1] !== " ", text: m[3], area, note: "" };
+      items.push(cur);
+      continue;
+    }
+    if (!items.length) {
+      const f = /^\s*[-*]\s+([^:\[\]]{2,40}):\s*(.*?)\s*$/.exec(line);
+      if (f) header[f[1].trim()] = f[2].replace(/^_+$/, "").trim();
+      continue;
+    }
+    if (cur && line.trim() && !/^\s*[-*]\s+\[/.test(line))
+      cur.note =
+        (cur.note ? cur.note + " " : "") + line.trim().replace(/^[-*>]\s*/, "");
   }
   return { items, header };
 }
 /** A short name from a checklist line: up to its first colon, at most 80 characters, cut at a word. */
 export function shortName(text) {
-  let t = String(text).split(/:\s/)[0].replace(/[.;,]\s*$/, "");
-  if (t.length > 80) { t = t.slice(0, 80); t = t.slice(0, Math.max(40, t.lastIndexOf(" "))) + "…"; }
+  let t = String(text)
+    .split(/:\s/)[0]
+    .replace(/[.;,]\s*$/, "");
+  if (t.length > 80) {
+    t = t.slice(0, 80);
+    t = t.slice(0, Math.max(40, t.lastIndexOf(" "))) + "…";
+  }
   return t;
 }
 /**
@@ -37,29 +59,72 @@ export function shortName(text) {
  * updated, new codes are added (phase and status left for people to set), and codes that left the checklist are marked
  * `retired` with the date, never deleted, so what was decided about them stays. Everything else in a row is kept.
  */
-export function importChecklist(cfg, file, { write = false, today = new Date().toISOString().slice(0, 10) } = {}) {
+export function importChecklist(
+  cfg,
+  file,
+  { write = false, today = new Date().toISOString().slice(0, 10) } = {},
+) {
   const { items } = parseChecklist(fs.readFileSync(file, "utf8"));
-  if (!items.length) throw new Error(`${file}: no items of the form - [ ] \`CODE\` — text`);
+  if (!items.length)
+    throw new Error(`${file}: no items of the form - [ ] \`CODE\` — text`);
   const featFile = rel(cfg, cfg.features.file);
-  if (!featFile.endsWith(".json")) throw new Error("import writes rows with named fields: point features.file in the config at a .json file");
-  const rows = fs.existsSync(featFile) ? JSON.parse(fs.readFileSync(featFile, "utf8")) : [];
+  if (!featFile.endsWith(".json"))
+    throw new Error(
+      "import writes rows with named fields: point features.file in the config at a .json file",
+    );
+  const rows = fs.existsSync(featFile)
+    ? JSON.parse(fs.readFileSync(featFile, "utf8"))
+    : [];
   const idOf = (r) => slug(r.id || "") || slug(r.name || "");
   const byId = new Map(rows.map((r) => [idOf(r), r]));
   /** @type {{ added: string[], updated: string[], retired: string[], back: string[] }} */
   const changes = { added: [], updated: [], retired: [], back: [] };
-  const src = path.basename(file), seen = new Set();
+  const src = path.basename(file),
+    seen = new Set();
   for (const it of items) {
     const id = slug(it.code);
-    if (seen.has(id)) throw new Error(`${src}: the code ${it.code} appears twice`);
+    if (seen.has(id))
+      throw new Error(`${src}: the code ${it.code} appears twice`);
     seen.add(id);
-    const next = { area: it.area, name: shortName(it.text), desc: it.text, src: `${src} ${it.code}` };
+    const next = {
+      area: it.area,
+      name: shortName(it.text),
+      desc: it.text,
+      src: `${src} ${it.code}`,
+    };
     const r = byId.get(id);
-    if (!r) { const row = { id, ...next, phase: "-", status: "none" }; rows.push(row); byId.set(id, row); changes.added.push(id); continue; }
-    if (r.retired) { delete r.retired; changes.back.push(id); }
-    if (["area", "name", "desc", "src"].some((k) => r[k] !== next[k])) { Object.assign(r, next); changes.updated.push(id); }
+    if (!r) {
+      const row = { id, ...next, phase: "-", status: "none" };
+      rows.push(row);
+      byId.set(id, row);
+      changes.added.push(id);
+      continue;
+    }
+    if (r.retired) {
+      delete r.retired;
+      changes.back.push(id);
+    }
+    if (["area", "name", "desc", "src"].some((k) => r[k] !== next[k])) {
+      Object.assign(r, next);
+      changes.updated.push(id);
+    }
   }
-  for (const r of rows) if (String(r.src || "").startsWith(src + " ") && !seen.has(idOf(r)) && !r.retired) { r.retired = today; changes.retired.push(idOf(r)); }
-  if (write) { fs.mkdirSync(path.dirname(featFile), { recursive: true }); fs.writeFileSync(featFile, "[\n" + rows.map((r) => " " + JSON.stringify(r)).join(",\n") + "\n]\n"); }
+  for (const r of rows)
+    if (
+      String(r.src || "").startsWith(src + " ") &&
+      !seen.has(idOf(r)) &&
+      !r.retired
+    ) {
+      r.retired = today;
+      changes.retired.push(idOf(r));
+    }
+  if (write) {
+    fs.mkdirSync(path.dirname(featFile), { recursive: true });
+    fs.writeFileSync(
+      featFile,
+      "[\n" + rows.map((r) => " " + JSON.stringify(r)).join(",\n") + "\n]\n",
+    );
+  }
   return { changes, count: items.length };
 }
 export function isoDate(s) {
@@ -70,7 +135,12 @@ export function isoDate(s) {
   return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "";
 }
 /** Where the per-platform results of the test runs are kept. */
-export function checksPath(cfg) { return rel(cfg, cfg.checks || ((cfg.layout || 1) >= 2 ? "log/checks.json" : "checks.json")); }
+export function checksPath(cfg) {
+  return rel(
+    cfg,
+    cfg.checks || ((cfg.layout || 1) >= 2 ? "log/checks.json" : "checks.json"),
+  );
+}
 /**
  * Reads filled copies of the checklist (one .md file per test run) into a status per feature per platform.
  * A ticked item works; ticked with a note it differs; a note without a tick means it does not work; neither, not checked.
@@ -84,74 +154,205 @@ export const CODE_RE = /\b([A-Z][A-Z0-9]*-\d+)\b/g;
  * check nothing. The date is the report's timestamp.
  */
 export function junitRun(xml, file, platform) {
-  const results = {}, notes = {};
-  const date = isoDate((/<testsuites?\b[^>]*\btimestamp="([^"]+)"/.exec(xml) || [])[1] || "");
-  const attr = (tag, k) => { const m = new RegExp("\\b" + k + '="([^"]*)"').exec(tag); return m ? m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">") : ""; };
+  const results = {},
+    notes = {};
+  const date = isoDate(
+    (/<testsuites?\b[^>]*\btimestamp="([^"]+)"/.exec(xml) || [])[1] || "",
+  );
+  const attr = (tag, k) => {
+    const m = new RegExp("\\b" + k + '="([^"]*)"').exec(tag);
+    return m
+      ? m[1]
+          .replace(/&quot;/g, '"')
+          .replace(/&amp;/g, "&")
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">")
+      : "";
+  };
   const re = /<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g;
   let m;
   while ((m = re.exec(xml))) {
-    const head = m[1], body = m[3] || "", label = attr(head, "classname") + " " + attr(head, "name");
+    const head = m[1],
+      body = m[3] || "",
+      label = attr(head, "classname") + " " + attr(head, "name");
     if (/<skipped\b/.test(body)) continue;
     const failed = /<(failure|error)\b/.test(body);
     for (const code of new Set([...label.matchAll(CODE_RE)].map((x) => x[1]))) {
       const id = slug(code);
-      if (failed) { results[id] = "fails"; notes[id] = (notes[id] ? notes[id] + "; " : "") + attr(head, "name") + ": " + (attr(body, "message") || "failed").slice(0, 160); }
-      else if (results[id] !== "fails") results[id] = "works";
+      if (failed) {
+        results[id] = "fails";
+        notes[id] =
+          (notes[id] ? notes[id] + "; " : "") +
+          attr(head, "name") +
+          ": " +
+          (attr(body, "message") || "failed").slice(0, 160);
+      } else if (results[id] !== "fails") results[id] = "works";
     }
   }
-  return { file, platform, device: "", build: "", date, tester: "tests", source: "tests", results, notes };
+  return {
+    file,
+    platform,
+    device: "",
+    build: "",
+    date,
+    tester: "tests",
+    source: "tests",
+    results,
+    notes,
+  };
 }
 export function importRuns(cfg, dir, { write = false, tests = [] } = {}) {
   const plats = (loadProject(cfg) || {}).platforms || [];
-  if (!plats.length) throw new Error("name the platforms in project.json first: platforms: [{ k: \"ios\", t: \"iOS\", match: \"iphone|ipad|ios\" }, …]");
+  if (!plats.length)
+    throw new Error(
+      'name the platforms in project.json first: platforms: [{ k: "ios", t: "iOS", match: "iphone|ipad|ios" }, …]',
+    );
   const runs = [];
   for (const t of tests) {
     const f = rel(cfg, t.path);
     if (!fs.existsSync(f)) continue;
-    if (!plats.some((p) => p.k === t.platform)) throw new Error(`${t.path}: platform "${t.platform}" is not one of the platforms in the settings`);
-    runs.push(junitRun(fs.readFileSync(f, "utf8"), path.basename(f), t.platform));
+    if (!plats.some((p) => p.k === t.platform))
+      throw new Error(
+        `${t.path}: platform "${t.platform}" is not one of the platforms in the settings`,
+      );
+    runs.push(
+      junitRun(fs.readFileSync(f, "utf8"), path.basename(f), t.platform),
+    );
   }
-  for (const f of (dir && fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith(".md")).sort() : [])) {
-    const { items, header } = parseChecklist(fs.readFileSync(path.join(dir, f), "utf8"));
+  for (const f of dir && fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .filter((x) => x.endsWith(".md"))
+        .sort()
+    : []) {
+    const { items, header } = parseChecklist(
+      fs.readFileSync(path.join(dir, f), "utf8"),
+    );
     if (!items.some((i) => i.ticked || i.note)) continue;
-    const val = (re) => (Object.entries(header).find(([k]) => re.test(k)) || [])[1] || "";
+    const val = (re) =>
+      (Object.entries(header).find(([k]) => re.test(k)) || [])[1] || "";
     const device = val(/platform|device|платформ|устройств/i);
-    const p = plats.find((x) => new RegExp(x.match || "\\b" + x.k + "\\b", "i").test(device + " " + f));
-    const results = {}, notes = {};
-    for (const it of items) { const id = slug(it.code); results[id] = it.ticked ? (it.note ? "differs" : "works") : it.note ? "fails" : "unchecked"; if (it.note) notes[id] = it.note; }
-    runs.push({ file: f, platform: p ? p.k : "", device, build: val(/build|version|сборк|верси/i), date: isoDate(val(/date|дат/i)), tester: val(/tester|тестиров/i), results, notes });
+    const p = plats.find((x) =>
+      new RegExp(x.match || "\\b" + x.k + "\\b", "i").test(device + " " + f),
+    );
+    const results = {},
+      notes = {};
+    for (const it of items) {
+      const id = slug(it.code);
+      results[id] = it.ticked
+        ? it.note
+          ? "differs"
+          : "works"
+        : it.note
+          ? "fails"
+          : "unchecked";
+      if (it.note) notes[id] = it.note;
+    }
+    runs.push({
+      file: f,
+      platform: p ? p.k : "",
+      device,
+      build: val(/build|version|сборк|верси/i),
+      date: isoDate(val(/date|дат/i)),
+      tester: val(/tester|тестиров/i),
+      results,
+      notes,
+    });
   }
   const status = {};
-  for (const r of runs.slice().sort((a, b) => a.date.localeCompare(b.date) || a.file.localeCompare(b.file))) {
+  for (const r of runs
+    .slice()
+    .sort(
+      (a, b) => a.date.localeCompare(b.date) || a.file.localeCompare(b.file),
+    )) {
     if (!r.platform) continue;
-    for (const [id, v] of Object.entries(r.results)) if (v !== "unchecked") (status[id] ||= {})[r.platform] = { v, run: r.file, date: r.date || undefined, build: r.build || undefined, note: r.notes[id] };
+    for (const [id, v] of Object.entries(r.results))
+      if (v !== "unchecked")
+        (status[id] ||= {})[r.platform] = {
+          v,
+          run: r.file,
+          date: r.date || undefined,
+          build: r.build || undefined,
+          note: r.notes[id],
+        };
   }
-  const out = { runs: runs.map(({ results, notes, ...r }) => ({ ...r, checked: Object.values(results).filter((v) => v !== "unchecked").length })), status };
-  if (write) { const f = checksPath(cfg); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, stableJson(out)); }
-  return { ...out, unmapped: runs.filter((r) => !r.platform).map((r) => r.file) };
+  const out = {
+    runs: runs.map(({ results, notes, ...r }) => ({
+      ...r,
+      checked: Object.values(results).filter((v) => v !== "unchecked").length,
+    })),
+    status,
+  };
+  if (write) {
+    const f = checksPath(cfg);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, stableJson(out));
+  }
+  return {
+    ...out,
+    unmapped: runs.filter((r) => !r.platform).map((r) => r.file),
+  };
 }
 
 /** Where the issues matched to features, and the parity with an original, are kept. */
-export function issuesPath(cfg) { return rel(cfg, cfg.issues || ((cfg.layout || 1) >= 2 ? "log/issues.json" : "issues.json")); }
-export function parityPath(cfg) { return rel(cfg, cfg.parity || ((cfg.layout || 1) >= 2 ? "log/parity.json" : "parity.json")); }
+export function issuesPath(cfg) {
+  return rel(
+    cfg,
+    cfg.issues || ((cfg.layout || 1) >= 2 ? "log/issues.json" : "issues.json"),
+  );
+}
+export function parityPath(cfg) {
+  return rel(
+    cfg,
+    cfg.parity || ((cfg.layout || 1) >= 2 ? "log/parity.json" : "parity.json"),
+  );
+}
 /**
  * Issues (as `gh issue list --json number,title,labels,state,url` gives them) matched to features: by a code in the
  * title or a label (APP-01), or by a label `feature:<id>`. Open ones first, then by number.
  */
 export function importIssues(cfg, issues, { write = false } = {}) {
-  const ids = new Set(loadFeatures(cfg).map((f) => f.id)), byFeature = {};
+  const ids = new Set(loadFeatures(cfg).map((f) => f.id)),
+    byFeature = {};
   let matched = 0;
   for (const it of issues || []) {
-    const labels = (it.labels || []).map((l) => (typeof l === "string" ? l : l.name || ""));
-    const hit = new Set([...String(it.title || "").matchAll(CODE_RE), ...labels.join(" ").matchAll(CODE_RE)].map((m) => slug(m[1])).filter((id) => ids.has(id)));
-    for (const l of labels) { const m = /^feature:(.+)$/i.exec(l); if (m && ids.has(slug(m[1]))) hit.add(slug(m[1])); }
+    const labels = (it.labels || []).map((l) =>
+      typeof l === "string" ? l : l.name || "",
+    );
+    const hit = new Set(
+      [
+        ...String(it.title || "").matchAll(CODE_RE),
+        ...labels.join(" ").matchAll(CODE_RE),
+      ]
+        .map((m) => slug(m[1]))
+        .filter((id) => ids.has(id)),
+    );
+    for (const l of labels) {
+      const m = /^feature:(.+)$/i.exec(l);
+      if (m && ids.has(slug(m[1]))) hit.add(slug(m[1]));
+    }
     if (hit.size) matched++;
     const url = /^https:\/\//.test(it.url || "") ? it.url : undefined;
-    for (const id of hit) (byFeature[id] ||= []).push({ number: it.number, title: it.title, state: String(it.state || "").toLowerCase(), url });
+    for (const id of hit)
+      (byFeature[id] ||= []).push({
+        number: it.number,
+        title: it.title,
+        state: String(it.state || "").toLowerCase(),
+        url,
+      });
   }
-  for (const id of Object.keys(byFeature)) byFeature[id].sort((a, b) => (a.state === "open" ? 0 : 1) - (b.state === "open" ? 0 : 1) || a.number - b.number);
+  for (const id of Object.keys(byFeature))
+    byFeature[id].sort(
+      (a, b) =>
+        (a.state === "open" ? 0 : 1) - (b.state === "open" ? 0 : 1) ||
+        a.number - b.number,
+    );
   const out = { byFeature };
-  if (write) { const f = issuesPath(cfg); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, stableJson(out)); }
+  if (write) {
+    const f = issuesPath(cfg);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, stableJson(out));
+  }
   return { ...out, total: (issues || []).length, matched };
 }
 /**
@@ -160,24 +361,59 @@ export function importIssues(cfg, issues, { write = false } = {}) {
  * changes or deltas mark the features they name (ranges like PR-09…PR-22 included) as intentionally different.
  */
 export function importParity(cfg, file, { write = false } = {}) {
-  const ids = new Set(loadFeatures(cfg).map((f) => f.id)), byFeature = {};
-  let deltas = false, baseline = 0;
+  const ids = new Set(loadFeatures(cfg).map((f) => f.id)),
+    byFeature = {};
+  let deltas = false,
+    baseline = 0;
   const expand = (text) => {
     const out = new Set();
-    for (const m of text.matchAll(/\b([A-Z][A-Z0-9]*)-(\d+)\s*(?:…|\.\.\.|–|—)\s*\1-(\d+)\b/g)) for (let n = +m[2]; n <= +m[3]; n++) out.add(slug(`${m[1]}-${String(n).padStart(m[2].length, "0")}`));
+    for (const m of text.matchAll(
+      /\b([A-Z][A-Z0-9]*)-(\d+)\s*(?:…|\.\.\.|–|—)\s*\1-(\d+)\b/g,
+    ))
+      for (let n = +m[2]; n <= +m[3]; n++)
+        out.add(slug(`${m[1]}-${String(n).padStart(m[2].length, "0")}`));
     for (const m of text.matchAll(CODE_RE)) out.add(slug(m[1]));
     return out;
   };
   for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
     const h = /^#{1,4}\s+(.+)$/.exec(line);
-    if (h) { deltas = /intentional|delta|намерен|отлич|change/i.test(h[1]); continue; }
+    if (h) {
+      deltas = /intentional|delta|намерен|отлич|change/i.test(h[1]);
+      continue;
+    }
     const row = /^\|\s*`([A-Z][A-Z0-9]*-\d+)`\s*\|\s*(.+?)\s*\|\s*$/.exec(line);
     if (!row) continue;
-    const id = slug(row[1]), text = row[2].replace(/`/g, "");
-    if (!deltas) { if (ids.has(id)) { byFeature[id] = { ...(byFeature[id] || {}), state: (byFeature[id] || {}).state || "matches", ref: text }; baseline++; } continue; }
-    for (const x of new Set([id, ...expand(text)])) if (ids.has(x)) byFeature[x] = { ...(byFeature[x] || {}), state: "different", note: `${row[1]}: ${text}`.slice(0, 240) };
+    const id = slug(row[1]),
+      text = row[2].replace(/`/g, "");
+    if (!deltas) {
+      if (ids.has(id)) {
+        byFeature[id] = {
+          ...(byFeature[id] || {}),
+          state: (byFeature[id] || {}).state || "matches",
+          ref: text,
+        };
+        baseline++;
+      }
+      continue;
+    }
+    for (const x of new Set([id, ...expand(text)]))
+      if (ids.has(x))
+        byFeature[x] = {
+          ...(byFeature[x] || {}),
+          state: "different",
+          note: `${row[1]}: ${text}`.slice(0, 240),
+        };
   }
   const out = { byFeature };
-  if (write) { const f = parityPath(cfg); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, stableJson(out)); }
-  return { ...out, baseline, different: Object.values(byFeature).filter((x) => x.state === "different").length };
+  if (write) {
+    const f = parityPath(cfg);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, stableJson(out));
+  }
+  return {
+    ...out,
+    baseline,
+    different: Object.values(byFeature).filter((x) => x.state === "different")
+      .length,
+  };
 }

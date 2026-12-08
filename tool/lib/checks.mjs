@@ -68,62 +68,152 @@ export const RENDERS = (b) => b.rendered >= Math.ceil(b.expected / 2);
 
 /** Edits between two words (insert, delete, change, or swap two neighbours), for "did you mean". */
 export function editDistance(a, b) {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [
+    i,
+    ...Array(b.length).fill(0),
+  ]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
-    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-  }
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(
+        d[i - 1][j] + 1,
+        d[i][j - 1] + 1,
+        d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
   return d[a.length][b.length];
 }
 export function closest(k, keys) {
-  let best = null, dist = Infinity;
-  for (const x of keys) { const e = editDistance(k.toLowerCase(), x.toLowerCase()); if (e < dist) { dist = e; best = x; } }
+  let best = null,
+    dist = Infinity;
+  for (const x of keys) {
+    const e = editDistance(k.toLowerCase(), x.toLowerCase());
+    if (e < dist) {
+      dist = e;
+      best = x;
+    }
+  }
   return best && dist <= Math.max(1, Math.floor(k.length / 3)) ? best : null;
 }
 /** A small JSON Schema check (type, enum, required, properties, additionalProperties, items, anyOf, minLength). */
 export function validate(schema, v, where, out = []) {
-  if (schema.anyOf) { if (!schema.anyOf.some((sub) => !validate(sub, v, where).length)) out.push(`${where}: does not match any allowed shape`); return out; }
+  if (schema.anyOf) {
+    if (!schema.anyOf.some((sub) => !validate(sub, v, where).length))
+      out.push(`${where}: does not match any allowed shape`);
+    return out;
+  }
   const t = Array.isArray(v) ? "array" : v === null ? "null" : typeof v;
-  const types = schema.type ? (Array.isArray(schema.type) ? schema.type : [schema.type]) : null;
-  if (types && !types.includes(t)) { out.push(`${where}: expected ${types.join(" or ")}, found ${t}`); return out; }
-  if (schema.enum && !schema.enum.includes(v)) out.push(`${where}: ${JSON.stringify(v)} is not one of ${schema.enum.join(", ")}`);
-  if (t === "string" && schema.minLength && v.length < schema.minLength) out.push(`${where}: empty`);
+  const types = schema.type
+    ? Array.isArray(schema.type)
+      ? schema.type
+      : [schema.type]
+    : null;
+  if (types && !types.includes(t)) {
+    out.push(`${where}: expected ${types.join(" or ")}, found ${t}`);
+    return out;
+  }
+  if (schema.enum && !schema.enum.includes(v))
+    out.push(
+      `${where}: ${JSON.stringify(v)} is not one of ${schema.enum.join(", ")}`,
+    );
+  if (t === "string" && schema.minLength && v.length < schema.minLength)
+    out.push(`${where}: empty`);
   if (t === "object") {
-    for (const k of schema.required || []) if (!(k in v)) out.push(`${where}: missing "${k}"`);
+    for (const k of schema.required || [])
+      if (!(k in v)) out.push(`${where}: missing "${k}"`);
     const props = schema.properties || {};
     for (const [k, val] of Object.entries(v)) {
       if (props[k]) validate(props[k], val, `${where}.${k}`, out);
-      else if (schema.additionalProperties === false) { const near = closest(k, Object.keys(props)); out.push(`${where}: unknown field "${k}"${near ? ` (did you mean "${near}"?)` : ""}`); }
-      else if (schema.additionalProperties && typeof schema.additionalProperties === "object") validate(schema.additionalProperties, val, `${where}.${k}`, out);
+      else if (schema.additionalProperties === false) {
+        const near = closest(k, Object.keys(props));
+        out.push(
+          `${where}: unknown field "${k}"${near ? ` (did you mean "${near}"?)` : ""}`,
+        );
+      } else if (
+        schema.additionalProperties &&
+        typeof schema.additionalProperties === "object"
+      )
+        validate(schema.additionalProperties, val, `${where}.${k}`, out);
     }
   }
-  if (t === "array" && schema.items) v.forEach((x, i) => validate(schema.items, x, `${where}[${i}]`, out));
+  if (t === "array" && schema.items)
+    v.forEach((x, i) => validate(schema.items, x, `${where}[${i}]`, out));
   return out;
 }
-export const SCHEMA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../schemas");
-export function schemaOf(name) { const f = path.join(SCHEMA_DIR, name + ".schema.json"); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; }
+export const SCHEMA_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../schemas",
+);
+export function schemaOf(name) {
+  const f = path.join(SCHEMA_DIR, name + ".schema.json");
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null;
+}
 /** Problems in the data files: shapes and field names by schema, then phases and statuses by the settings. */
 export function dataProblems(cfg) {
-  const out = [], sch = (n) => schemaOf(n);
+  const out = [],
+    sch = (n) => schemaOf(n);
   const fFile = rel(cfg, cfg.features.file);
-  if (sch("config")) { const raw = cfg.__file && fs.existsSync(cfg.__file) ? JSON.parse(fs.readFileSync(cfg.__file, "utf8")) : null; if (raw) validate(sch("config"), raw, "config", out); }
+  if (sch("config")) {
+    const raw =
+      cfg.__file && fs.existsSync(cfg.__file)
+        ? JSON.parse(fs.readFileSync(cfg.__file, "utf8"))
+        : null;
+    if (raw) validate(sch("config"), raw, "config", out);
+  }
   if (fs.existsSync(fFile) && fFile.endsWith(".json") && sch("features")) {
-    const rows = JSON.parse(fs.readFileSync(fFile, "utf8")), item = sch("features").items;
-    rows.forEach((r, i) => validate(item, r, `feature "${(r && (r.name || r.id)) || "#" + (i + 1)}"`, out));
+    const rows = JSON.parse(fs.readFileSync(fFile, "utf8")),
+      item = sch("features").items;
+    rows.forEach((r, i) =>
+      validate(
+        item,
+        r,
+        `feature "${(r && (r.name || r.id)) || "#" + (i + 1)}"`,
+        out,
+      ),
+    );
   }
   const proj = loadProject(cfg);
   if (proj && sch("project")) validate(sch("project"), proj, "settings", out);
-  if (cfg.plan) for (const k of ["suggestions", "decisions", "conflicts", "flows", "boards"]) {
-    const f = path.join(rel(cfg, cfg.plan), k + ".json");
-    if (fs.existsSync(f) && sch(k)) validate(sch(k), JSON.parse(fs.readFileSync(f, "utf8")), k, out);
-  }
-  try {
-    const phases = new Set(((proj && proj.phases) || []).map((p) => String(p.k))), statuses = new Set(((proj && proj.statuses) || [{ k: "live" }, { k: "clickable" }, { k: "drawn" }, { k: "none" }]).map((x) => x.k));
-    for (const f of loadFeatures(cfg)) {
-      if (phases.size && f.phase !== "-" && !phases.has(f.phase)) out.push(`feature "${f.name}": phase "${f.phase}" is not one of the phases in the settings`);
-      if (f.status && !statuses.has(f.status)) out.push(`feature "${f.name}": status "${f.status}" is not one of the statuses in the settings`);
+  if (cfg.plan)
+    for (const k of [
+      "suggestions",
+      "decisions",
+      "conflicts",
+      "flows",
+      "boards",
+    ]) {
+      const f = path.join(rel(cfg, cfg.plan), k + ".json");
+      if (fs.existsSync(f) && sch(k))
+        validate(sch(k), JSON.parse(fs.readFileSync(f, "utf8")), k, out);
     }
-  } catch (e) { out.push(e instanceof Error ? e.message : String(e)); }
+  try {
+    const phases = new Set(
+        ((proj && proj.phases) || []).map((p) => String(p.k)),
+      ),
+      statuses = new Set(
+        (
+          (proj && proj.statuses) || [
+            { k: "live" },
+            { k: "clickable" },
+            { k: "drawn" },
+            { k: "none" },
+          ]
+        ).map((x) => x.k),
+      );
+    for (const f of loadFeatures(cfg)) {
+      if (phases.size && f.phase !== "-" && !phases.has(f.phase))
+        out.push(
+          `feature "${f.name}": phase "${f.phase}" is not one of the phases in the settings`,
+        );
+      if (f.status && !statuses.has(f.status))
+        out.push(
+          `feature "${f.name}": status "${f.status}" is not one of the statuses in the settings`,
+        );
+    }
+  } catch (e) {
+    out.push(e instanceof Error ? e.message : String(e));
+  }
   return out;
 }

@@ -5,21 +5,46 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { slug } from "./html.mjs";
-import { EMPTY_PLAN, LAYOUT, LAYOUT_VERSION, layoutPaths, layoutReadme } from "./layout.mjs";
+import {
+  EMPTY_PLAN,
+  LAYOUT,
+  LAYOUT_VERSION,
+  layoutPaths,
+  layoutReadme,
+} from "./layout.mjs";
 
 // ---------- deterministic project setup and binding ----------
 
-export const TOOL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const TOOL_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
 /** This tool's version, as bind.mjs states it (read, so the version lives in one place). */
 export const VERSION = versionAt(TOOL_DIR);
 // What a project's copy holds: the tool, the page template, the pinned design runtime, the schemas. The tests stay in
 // the plugin (they check a project through FEATURE_MAP_CONFIG), so a copy left by an older version loses them.
-export const TOOL_FILES = ["bind.mjs", "viewer.js", "viewer.css", "cdp.mjs", "README.md", "SYNC.md"], TOOL_DIRS = ["lib", "panel", "runtime", "schemas"], TOOL_GONE = ["test"];
+export const TOOL_FILES = [
+    "bind.mjs",
+    "viewer.js",
+    "viewer.css",
+    "cdp.mjs",
+    "README.md",
+    "SYNC.md",
+  ],
+  TOOL_DIRS = ["lib", "panel", "runtime", "schemas"],
+  TOOL_GONE = ["test"];
 
 function lstatIfPresent(file) {
-  try { return fs.lstatSync(file); }
-  catch (error) {
-    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return null;
+  try {
+    return fs.lstatSync(file);
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "ENOENT"
+    )
+      return null;
     throw error;
   }
 }
@@ -29,21 +54,34 @@ export function versionAt(dir) {
   const f = path.join(dir, "bind.mjs");
   const stat = lstatIfPresent(f);
   if (!stat) return "";
-  if (stat.isSymbolicLink()) throw new Error("symlink in managed tool files: bind.mjs; remove it before upgrading");
-  if (!stat.isFile()) throw new Error("tools/feature-bind/bind.mjs must be a regular file");
-  return (/export const VERSION = "([^"]+)"/.exec(fs.readFileSync(f, "utf8")) || [])[1] || "0.0.0";
+  if (stat.isSymbolicLink())
+    throw new Error(
+      "symlink in managed tool files: bind.mjs; remove it before upgrading",
+    );
+  if (!stat.isFile())
+    throw new Error("tools/feature-bind/bind.mjs must be a regular file");
+  return (
+    (/export const VERSION = "([^"]+)"/.exec(fs.readFileSync(f, "utf8")) ||
+      [])[1] || "0.0.0"
+  );
 }
 
-export const vparts = (v) => String(v || "0").split(".").map((n) => parseInt(n, 10) || 0);
+export const vparts = (v) =>
+  String(v || "0")
+    .split(".")
+    .map((n) => parseInt(n, 10) || 0);
 /** -1, 0 or 1 as version a is older than, the same as, or newer than b. */
 export function compareVersions(a, b) {
-  const x = vparts(a), y = vparts(b);
-  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0) ? -1 : 1;
+  const x = vparts(a),
+    y = vparts(b);
+  for (let i = 0; i < 3; i++)
+    if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0) ? -1 : 1;
   return 0;
 }
 
 const MANIFEST = ".feature-map-vendor.json";
-const digest = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+const digest = (file) =>
+  crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
 /** Hash each shipped file, including the contents of the copied tool directories. */
 function ownedFiles(dir) {
@@ -53,54 +91,87 @@ function ownedFiles(dir) {
     const stat = lstatIfPresent(full);
     if (!stat) return;
     if (stat.isSymbolicLink()) {
-      throw new Error(`symlink in managed tool files: ${rel}; remove it before upgrading`);
+      throw new Error(
+        `symlink in managed tool files: ${rel}; remove it before upgrading`,
+      );
     }
     if (stat.isDirectory()) {
-      for (const name of fs.readdirSync(full).sort()) walk(path.join(rel, name));
+      for (const name of fs.readdirSync(full).sort())
+        walk(path.join(rel, name));
     } else if (stat.isFile()) files.push(rel.split(path.sep).join("/"));
     else throw new Error(`unsupported file type in managed tool files: ${rel}`);
   }
   for (const name of [...TOOL_FILES, ...TOOL_DIRS]) walk(name);
-  return Object.fromEntries(files.map((file) => [file, digest(path.join(dir, file))]));
+  return Object.fromEntries(
+    files.map((file) => [file, digest(path.join(dir, file))]),
+  );
 }
 
 /** Report edits to a previous install before any files are replaced. */
 function localEdits(dir, installed = ownedFiles(dir)) {
   const file = path.join(dir, MANIFEST);
   const manifestStat = lstatIfPresent(file);
-  if (manifestStat?.isSymbolicLink()) throw new Error(`${MANIFEST} is a symlink; remove it before upgrading`);
+  if (manifestStat?.isSymbolicLink())
+    throw new Error(`${MANIFEST} is a symlink; remove it before upgrading`);
   if (!manifestStat) {
     // Legacy copies have no baseline hashes. An identical copy can be adopted safely.
     const source = ownedFiles(TOOL_DIR);
-    return Object.keys(installed).filter((name) => installed[name] !== source[name]);
+    return Object.keys(installed).filter(
+      (name) => installed[name] !== source[name],
+    );
   }
   let baseline;
-  try { baseline = JSON.parse(fs.readFileSync(file, "utf8")); } catch { throw new Error(`invalid ${MANIFEST}; use --force to replace this tool`); }
-  if (!baseline || typeof baseline !== "object" || Array.isArray(baseline) || baseline.format !== 1 ||
-    !baseline.files || typeof baseline.files !== "object" || Array.isArray(baseline.files) ||
-    Object.values(baseline.files).some((sha) => typeof sha !== "string" || !/^[a-f0-9]{64}$/.test(sha))) {
-    throw new Error(`unsupported ${MANIFEST}; use --force to replace this tool`);
+  try {
+    baseline = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    throw new Error(`invalid ${MANIFEST}; use --force to replace this tool`);
   }
-  return [...new Set([...Object.keys(installed), ...Object.keys(baseline.files)])]
-    .filter((name) => installed[name] !== baseline.files[name]);
+  if (
+    !baseline ||
+    typeof baseline !== "object" ||
+    Array.isArray(baseline) ||
+    baseline.format !== 1 ||
+    !baseline.files ||
+    typeof baseline.files !== "object" ||
+    Array.isArray(baseline.files) ||
+    Object.values(baseline.files).some(
+      (sha) => typeof sha !== "string" || !/^[a-f0-9]{64}$/.test(sha),
+    )
+  ) {
+    throw new Error(
+      `unsupported ${MANIFEST}; use --force to replace this tool`,
+    );
+  }
+  return [
+    ...new Set([...Object.keys(installed), ...Object.keys(baseline.files)]),
+  ].filter((name) => installed[name] !== baseline.files[name]);
 }
 
 /** Stage a replacement and protect local edits to a project's vendored tool. */
 export function vendor(root, { force = false } = {}) {
   const toolHere = path.join(root, "tools", "feature-bind");
-  if (path.resolve(TOOL_DIR) === path.resolve(toolHere)) return { dir: toolHere, from: VERSION, to: VERSION, copied: false };
+  if (path.resolve(TOOL_DIR) === path.resolve(toolHere))
+    return { dir: toolHere, from: VERSION, to: VERSION, copied: false };
   const toolStat = lstatIfPresent(toolHere);
   if (toolStat?.isSymbolicLink()) {
-    throw new Error("tools/feature-bind is a symlink; replace it with a directory before upgrading");
+    throw new Error(
+      "tools/feature-bind is a symlink; replace it with a directory before upgrading",
+    );
   }
-  if (toolStat && !toolStat.isDirectory()) throw new Error("tools/feature-bind must be a directory before upgrading");
-  const manifestStat = toolStat ? lstatIfPresent(path.join(toolHere, MANIFEST)) : null;
-  if (manifestStat?.isSymbolicLink()) throw new Error(`${MANIFEST} is a symlink; remove it before upgrading`);
+  if (toolStat && !toolStat.isDirectory())
+    throw new Error("tools/feature-bind must be a directory before upgrading");
+  const manifestStat = toolStat
+    ? lstatIfPresent(path.join(toolHere, MANIFEST))
+    : null;
+  if (manifestStat?.isSymbolicLink())
+    throw new Error(`${MANIFEST} is a symlink; remove it before upgrading`);
   const installed = toolStat ? ownedFiles(toolHere) : {};
   const from = toolStat ? versionAt(toolHere) : "";
   const edits = toolStat && !force ? localEdits(toolHere, installed) : [];
   if (edits.length) {
-    throw new Error(`local changes in tools/feature-bind: ${edits.slice(0, 8).join(", ")}${edits.length > 8 ? ` (+${edits.length - 8} more)` : ""}. Back them up or use --force to replace them`);
+    throw new Error(
+      `local changes in tools/feature-bind: ${edits.slice(0, 8).join(", ")}${edits.length > 8 ? ` (+${edits.length - 8} more)` : ""}. Back them up or use --force to replace them`,
+    );
   }
   const sourceFiles = ownedFiles(TOOL_DIR);
   const parent = path.dirname(toolHere);
@@ -118,36 +189,53 @@ export function vendor(root, { force = false } = {}) {
       fs.rmSync(destination, { recursive: true, force: true });
       const sourceStat = lstatIfPresent(source);
       if (sourceStat) {
-        if (sourceStat.isSymbolicLink() || !sourceStat.isFile()) throw new Error(`invalid managed tool source file: ${f}`);
+        if (sourceStat.isSymbolicLink() || !sourceStat.isFile())
+          throw new Error(`invalid managed tool source file: ${f}`);
         fs.copyFileSync(source, destination);
       }
     }
-    for (const sub of TOOL_GONE) fs.rmSync(path.join(staged, sub), { recursive: true, force: true });
+    for (const sub of TOOL_GONE)
+      fs.rmSync(path.join(staged, sub), { recursive: true, force: true });
     for (const sub of TOOL_DIRS) {
       const destination = path.join(staged, sub);
       const source = path.join(TOOL_DIR, sub);
       fs.rmSync(destination, { recursive: true, force: true });
       const sourceStat = lstatIfPresent(source);
       if (sourceStat) {
-        if (sourceStat.isSymbolicLink() || !sourceStat.isDirectory()) throw new Error(`invalid managed tool source directory: ${sub}`);
+        if (sourceStat.isSymbolicLink() || !sourceStat.isDirectory())
+          throw new Error(`invalid managed tool source directory: ${sub}`);
         fs.cpSync(source, destination, { recursive: true });
       }
     }
     fs.rmSync(path.join(staged, MANIFEST), { recursive: true, force: true });
-    fs.writeFileSync(path.join(staged, MANIFEST), JSON.stringify({ format: 1, version: VERSION, files: sourceFiles }, null, 2) + "\n");
+    fs.writeFileSync(
+      path.join(staged, MANIFEST),
+      JSON.stringify(
+        { format: 1, version: VERSION, files: sourceFiles },
+        null,
+        2,
+      ) + "\n",
+    );
     if (toolStat) fs.renameSync(toolHere, backup);
-    try { fs.renameSync(staged, toolHere); }
-    catch (error) {
+    try {
+      fs.renameSync(staged, toolHere);
+    } catch (error) {
       if (fs.existsSync(backup)) {
-        try { fs.renameSync(backup, toolHere); }
-        catch (restoreError) {
+        try {
+          fs.renameSync(backup, toolHere);
+        } catch (restoreError) {
           removeStage = false;
-          throw new AggregateError([error, restoreError], `upgrade failed; previous tool retained at ${backup}`);
+          throw new AggregateError(
+            [error, restoreError],
+            `upgrade failed; previous tool retained at ${backup}`,
+          );
         }
       }
       throw error;
     }
-  } finally { if (removeStage) fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally {
+    if (removeStage) fs.rmSync(tmp, { recursive: true, force: true });
+  }
   return { dir: toolHere, from, to: VERSION, copied: true };
 }
 
@@ -156,31 +244,107 @@ export function vendor(root, { force = false } = {}) {
  * @param {string} folder
  * @param {{ name?: string, map?: string, canvases?: Array<{ id: string, title?: string, kind?: string, url?: string }>, root?: string, phases?: string[], current?: string }} [options]
  */
-export function init(folder, { name, map = "", canvases = [], root = process.cwd(), phases = [], current = "" } = {}) {
+export function init(
+  folder,
+  {
+    name,
+    map = "",
+    canvases = [],
+    root = process.cwd(),
+    phases = [],
+    current = "",
+  } = {},
+) {
   if (!name) throw new Error("give --name");
   const dir = path.resolve(root, folder);
-  if (fs.existsSync(path.join(dir, LAYOUT.config)) || fs.existsSync(path.join(dir, "feature-bind.config.json"))) throw new Error(`${path.relative(root, dir)} already has a feature map`);
-  const schemaRef = (n) => path.relative(dir, path.join(path.resolve(root, "tools/feature-bind"), "schemas", n + ".schema.json")).split(path.sep).join("/");
+  if (
+    fs.existsSync(path.join(dir, LAYOUT.config)) ||
+    fs.existsSync(path.join(dir, "feature-bind.config.json"))
+  )
+    throw new Error(`${path.relative(root, dir)} already has a feature map`);
+  const schemaRef = (n) =>
+    path
+      .relative(
+        dir,
+        path.join(
+          path.resolve(root, "tools/feature-bind"),
+          "schemas",
+          n + ".schema.json",
+        ),
+      )
+      .split(path.sep)
+      .join("/");
   fs.mkdirSync(dir, { recursive: true });
   const toolHere = vendor(root).dir;
-  const relTool = (f) => path.relative(dir, path.join(toolHere, f)).split(path.sep).join("/");
+  const relTool = (f) =>
+    path.relative(dir, path.join(toolHere, f)).split(path.sep).join("/");
   const cfg = {
-    $schema: schemaRef("config"), layout: LAYOUT_VERSION, ...layoutPaths(), page: relTool("panel/panel.html"),
-    canvases: canvases.map((c) => ({ id: c.id, title: c.title || c.id, kind: c.kind || "dc", dir: "../design/" + c.id, url: c.url, artifact: { root: "project/" },
-      ...(c.kind === "html" ? { boards: [] } : { runtime: relTool("runtime/dc-support.js") }) }))
+    $schema: schemaRef("config"),
+    layout: LAYOUT_VERSION,
+    ...layoutPaths(),
+    page: relTool("panel/panel.html"),
+    canvases: canvases.map((c) => ({
+      id: c.id,
+      title: c.title || c.id,
+      kind: c.kind || "dc",
+      dir: "../design/" + c.id,
+      url: c.url,
+      artifact: { root: "project/" },
+      ...(c.kind === "html"
+        ? { boards: [] }
+        : { runtime: relTool("runtime/dc-support.js") }),
+    })),
   };
-  const w = (f, body) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), body); };
+  const w = (f, body) => {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), body);
+  };
   w(LAYOUT.config, JSON.stringify(cfg, null, 2) + "\n");
   w(cfg.features.file, "[]\n");
   w(cfg.rules, JSON.stringify({ rules: [] }, null, 1) + "\n");
-  const ph = phases.length ? phases.map((t) => ({ k: slug(t), t, s: "" })) : [1, 2, 3].map((n) => ({ k: String(n), t: "Phase " + n, s: "" }));
-  const cur = current ? (ph.find((p) => p.k === slug(current) || p.t === current) || {}).k : ph[0].k;
+  const ph = phases.length
+    ? phases.map((t) => ({ k: slug(t), t, s: "" }))
+    : [1, 2, 3].map((n) => ({ k: String(n), t: "Phase " + n, s: "" }));
+  const cur = current
+    ? (ph.find((p) => p.k === slug(current) || p.t === current) || {}).k
+    : ph[0].k;
   if (!cur) throw new Error(`--current "${current}" is not one of the phases`);
-  w(cfg.project, JSON.stringify({ $schema: path.posix.join("..", schemaRef("project")), name, logo: name.toUpperCase(), url: map, summary: "", rules: [], phases: ph.concat([{ k: "-", t: "Not phased", s: "No phase yet" }]), currentPhase: cur }, null, 2) + "\n");
-  for (const [k, v] of Object.entries(EMPTY_PLAN)) w(`${cfg.plan}/${k}.json`, JSON.stringify(v, null, 1) + "\n");
-  w(cfg.reference, '<section class="view" id="v-product" hidden aria-labelledby="prod-h">\n  <div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules, how this map was made, and its sources.</p></div>\n</section>\n');
+  w(
+    cfg.project,
+    JSON.stringify(
+      {
+        $schema: path.posix.join("..", schemaRef("project")),
+        name,
+        logo: name.toUpperCase(),
+        url: map,
+        summary: "",
+        rules: [],
+        phases: ph.concat([{ k: "-", t: "Not phased", s: "No phase yet" }]),
+        currentPhase: cur,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  for (const [k, v] of Object.entries(EMPTY_PLAN))
+    w(`${cfg.plan}/${k}.json`, JSON.stringify(v, null, 1) + "\n");
+  w(
+    cfg.reference,
+    '<section class="view" id="v-product" hidden aria-labelledby="prod-h">\n  <div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules, how this map was made, and its sources.</p></div>\n</section>\n',
+  );
   w("README.md", layoutReadme());
-  const marker = { config: path.relative(root, path.join(dir, LAYOUT.config)).split(path.sep).join("/"), map, tool: "tools/feature-bind/bind.mjs", every: 5 };
-  fs.writeFileSync(path.join(root, ".feature-map.json"), JSON.stringify(marker, null, 1) + "\n");
+  const marker = {
+    config: path
+      .relative(root, path.join(dir, LAYOUT.config))
+      .split(path.sep)
+      .join("/"),
+    map,
+    tool: "tools/feature-bind/bind.mjs",
+    every: 5,
+  };
+  fs.writeFileSync(
+    path.join(root, ".feature-map.json"),
+    JSON.stringify(marker, null, 1) + "\n",
+  );
   return { dir, cfg, marker };
 }

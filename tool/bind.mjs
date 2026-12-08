@@ -6,43 +6,213 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { boundElements, collectBoard, labelOf, parseAttrs, parseHtml, parseTokens, scriptBindings, scriptWithKeys, slug, tagSource, textOf, tokenString, untagSource } from "./lib/html.mjs";
-import { applyHtmlRules, applyJsRules, extract, extractHtmlRules, extractJsRules, loadRules, locatorFor, readBoard, stripHtml, stripJs } from "./lib/rules.mjs";
-import { check, elementChanges, inventoryOf, loadCanvas, loadConfig, loadFeatures, pull, rel, scan, unboundOf } from "./lib/project.mjs";
+import {
+  boundElements,
+  collectBoard,
+  labelOf,
+  parseAttrs,
+  parseHtml,
+  parseTokens,
+  scriptBindings,
+  scriptWithKeys,
+  slug,
+  tagSource,
+  textOf,
+  tokenString,
+  untagSource,
+} from "./lib/html.mjs";
+import {
+  applyHtmlRules,
+  applyJsRules,
+  extract,
+  extractHtmlRules,
+  extractJsRules,
+  loadRules,
+  locatorFor,
+  readBoard,
+  stripHtml,
+  stripJs,
+} from "./lib/rules.mjs";
+import {
+  check,
+  elementChanges,
+  inventoryOf,
+  loadCanvas,
+  loadConfig,
+  loadFeatures,
+  pull,
+  rel,
+  scan,
+  unboundOf,
+} from "./lib/project.mjs";
 import { compareVersions, init, vendor, versionAt } from "./lib/setup.mjs";
-import { checksPath, importChecklist, importIssues, importParity, importRuns, issuesPath, junitRun, parityPath, parseChecklist, shortName } from "./lib/imports.mjs";
-import { LAYOUT, bindRule, doctor, featureRowsJson, fold, inventory, layoutReadme, loadPlan, loadProject, migrate, snapshotPath, stableJson, unbindRule } from "./lib/layout.mjs";
-import { AUTO_FIX, applyHeal, applyRenames, boardRenames, healProposals, impactOf, markVariant, pruneVariants, ruleKey, variantGroups } from "./lib/heal.mjs";
+import {
+  checksPath,
+  importChecklist,
+  importIssues,
+  importParity,
+  importRuns,
+  issuesPath,
+  junitRun,
+  parityPath,
+  parseChecklist,
+  shortName,
+} from "./lib/imports.mjs";
+import {
+  LAYOUT,
+  bindRule,
+  doctor,
+  featureRowsJson,
+  fold,
+  inventory,
+  layoutReadme,
+  loadPlan,
+  loadProject,
+  migrate,
+  snapshotPath,
+  stableJson,
+  unbindRule,
+} from "./lib/layout.mjs";
+import {
+  AUTO_FIX,
+  applyHeal,
+  applyRenames,
+  boardRenames,
+  healProposals,
+  impactOf,
+  markVariant,
+  pruneVariants,
+  ruleKey,
+  variantGroups,
+} from "./lib/heal.mjs";
 import { RENDERS, dataProblems, renderCheck, validate } from "./lib/checks.mjs";
-import { RUNTIME_PATHS, build, deps, designPrints, newsLine, readSync, recordNews, status, summaryOf, withKeys, writeViews } from "./lib/build.mjs";
+import {
+  RUNTIME_PATHS,
+  build,
+  deps,
+  designPrints,
+  newsLine,
+  readSync,
+  recordNews,
+  status,
+  summaryOf,
+  withKeys,
+  writeViews,
+} from "./lib/build.mjs";
 
 /** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
 export const VERSION = "0.11.0";
 
 export {
-  AUTO_FIX, LAYOUT, RENDERS, RUNTIME_PATHS, applyHeal, applyHtmlRules, applyJsRules, applyRenames,
-  bindRule, boardRenames, boundElements, build, check, checksPath, collectBoard, compareVersions,
-  dataProblems, deps, designPrints, doctor, elementChanges, extract, extractHtmlRules, extractJsRules,
-  featureRowsJson, fold, healProposals, impactOf, importChecklist, importIssues, importParity, importRuns,
-  init, inventory, inventoryOf, issuesPath, junitRun, labelOf, layoutReadme, loadCanvas,
-  loadFeatures, loadPlan, loadProject, locatorFor, markVariant, migrate, newsLine, parityPath,
-  parseAttrs, parseChecklist, parseHtml, parseTokens, pruneVariants, pull, readBoard, recordNews,
-  renderCheck, ruleKey, scan, scriptBindings, scriptWithKeys, shortName, slug, snapshotPath,
-  stableJson, status, stripHtml, stripJs, summaryOf, tagSource, textOf, tokenString,
-  unbindRule, unboundOf, untagSource, validate, variantGroups, vendor, versionAt, withKeys,
+  AUTO_FIX,
+  LAYOUT,
+  RENDERS,
+  RUNTIME_PATHS,
+  applyHeal,
+  applyHtmlRules,
+  applyJsRules,
+  applyRenames,
+  bindRule,
+  boardRenames,
+  boundElements,
+  build,
+  check,
+  checksPath,
+  collectBoard,
+  compareVersions,
+  dataProblems,
+  deps,
+  designPrints,
+  doctor,
+  elementChanges,
+  extract,
+  extractHtmlRules,
+  extractJsRules,
+  featureRowsJson,
+  fold,
+  healProposals,
+  impactOf,
+  importChecklist,
+  importIssues,
+  importParity,
+  importRuns,
+  init,
+  inventory,
+  inventoryOf,
+  issuesPath,
+  junitRun,
+  labelOf,
+  layoutReadme,
+  loadCanvas,
+  loadFeatures,
+  loadPlan,
+  loadProject,
+  locatorFor,
+  markVariant,
+  migrate,
+  newsLine,
+  parityPath,
+  parseAttrs,
+  parseChecklist,
+  parseHtml,
+  parseTokens,
+  pruneVariants,
+  pull,
+  readBoard,
+  recordNews,
+  renderCheck,
+  ruleKey,
+  scan,
+  scriptBindings,
+  scriptWithKeys,
+  shortName,
+  slug,
+  snapshotPath,
+  stableJson,
+  status,
+  stripHtml,
+  stripJs,
+  summaryOf,
+  tagSource,
+  textOf,
+  tokenString,
+  unbindRule,
+  unboundOf,
+  untagSource,
+  validate,
+  variantGroups,
+  vendor,
+  versionAt,
+  withKeys,
   writeViews,
 };
 
 // ---------- CLI ----------
 
 function parseArgs(argv) {
-  const opts = {}, pos = [];
+  const opts = {},
+    pos = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith("--")) {
       const k = a.slice(2);
-      if (["dry", "json", "record", "force", "write", "auto", "all", "prune"].includes(k)) opts[k] = true;
-      else { const v = argv[++i]; opts[k] = k in opts ? [].concat(opts[k], v) : v; }
+      if (
+        [
+          "dry",
+          "json",
+          "record",
+          "force",
+          "write",
+          "auto",
+          "all",
+          "prune",
+        ].includes(k)
+      )
+        opts[k] = true;
+      else {
+        const v = argv[++i];
+        opts[k] = k in opts ? [].concat(opts[k], v) : v;
+      }
     } else pos.push(a);
   }
   return { opts, pos };
@@ -114,84 +284,185 @@ const HELP = `feature-bind: bind design elements to features and build a feature
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { opts, pos } = parseArgs(rest);
-  if (!cmd || cmd === "help" || cmd === "--help") { process.stdout.write(HELP); return; }
+  if (!cmd || cmd === "help" || cmd === "--help") {
+    process.stdout.write(HELP);
+    return;
+  }
   if (cmd === "tag") {
     const [file, ...tokens] = pos;
-    if (!file || !tokens.length) throw new Error("usage: tag <file> --attr|--text ... <feature[:step]>");
+    if (!file || !tokens.length)
+      throw new Error("usage: tag <file> --attr|--text ... <feature[:step]>");
     const src = fs.readFileSync(file, "utf8");
     const { out, el, label } = tagSource(src, opts, tokens);
     if (!opts.dry) fs.writeFileSync(file, out);
-    console.log(`${opts.dry ? "would tag" : "tagged"} ${path.basename(file)}  <${el.tag}> "${label}"  ← ${tokens.join(" ")}`);
+    console.log(
+      `${opts.dry ? "would tag" : "tagged"} ${path.basename(file)}  <${el.tag}> "${label}"  ← ${tokens.join(" ")}`,
+    );
     return;
   }
   if (cmd === "untag") {
     const [file, id] = pos;
     const { out, count } = untagSource(fs.readFileSync(file, "utf8"), id);
     if (!opts.dry) fs.writeFileSync(file, out);
-    console.log(`removed ${id} from ${count} element(s) in ${path.basename(file)}`);
+    console.log(
+      `removed ${id} from ${count} element(s) in ${path.basename(file)}`,
+    );
     return;
   }
-  if (cmd === "version") { console.log(VERSION); return; }
+  if (cmd === "version") {
+    console.log(VERSION);
+    return;
+  }
   if (cmd === "upgrade") {
     // Run from the newer copy (the plugin's): node <plugin>/tool/bind.mjs upgrade [project root]
     const root = path.resolve(pos[0] || ".");
     const here = versionAt(path.join(root, "tools", "feature-bind"));
-    if (!here) throw new Error(`no tools/feature-bind in ${root}: run init there first`);
-    if (compareVersions(here, VERSION) > 0 && !opts.force) throw new Error(`the project's tool (${here}) is newer than this one (${VERSION}); add --force to replace it anyway`);
+    if (!here)
+      throw new Error(`no tools/feature-bind in ${root}: run init there first`);
+    if (compareVersions(here, VERSION) > 0 && !opts.force)
+      throw new Error(
+        `the project's tool (${here}) is newer than this one (${VERSION}); add --force to replace it anyway`,
+      );
     const r = vendor(root, { force: !!opts.force });
-    console.log(r.copied ? `tools/feature-bind: ${r.from} → ${r.to}. Your feature map's data was not touched; rebuild to see the change.` : `tools/feature-bind is this copy (${VERSION}); nothing to do.`);
+    console.log(
+      r.copied
+        ? `tools/feature-bind: ${r.from} → ${r.to}. Your feature map's data was not touched; rebuild to see the change.`
+        : `tools/feature-bind is this copy (${VERSION}); nothing to do.`,
+    );
     return;
   }
   if (cmd === "init") {
     const folder = pos[0] || "feature-map";
-    const canvases = [].concat(opts.canvas || []).filter(Boolean).map((v) => {
-      const [head, ...rest] = String(v).split(",");
-      const eq = head.indexOf("=");
-      const c = { id: head.slice(0, eq), url: head.slice(eq + 1) };
-      for (const kv of rest) { const [k, val] = kv.split("="); if (k) c[k] = val; }
-      if (!c.id || !c.url) throw new Error("--canvas takes id=<design url>[,kind=html][,title=...]");
-      return c;
+    const canvases = []
+      .concat(opts.canvas || [])
+      .filter(Boolean)
+      .map((v) => {
+        const [head, ...rest] = String(v).split(",");
+        const eq = head.indexOf("=");
+        const c = { id: head.slice(0, eq), url: head.slice(eq + 1) };
+        for (const kv of rest) {
+          const [k, val] = kv.split("=");
+          if (k) c[k] = val;
+        }
+        if (!c.id || !c.url)
+          throw new Error(
+            "--canvas takes id=<design url>[,kind=html][,title=...]",
+          );
+        return c;
+      });
+    const phases = opts.phases
+      ? String(opts.phases)
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean)
+      : [];
+    const r = init(folder, {
+      name: opts.name,
+      map: opts.map || "",
+      canvases,
+      phases,
+      current: opts.current || "",
     });
-    const phases = opts.phases ? String(opts.phases).split(",").map((x) => x.trim()).filter(Boolean) : [];
-    const r = init(folder, { name: opts.name, map: opts.map || "", canvases, phases, current: opts.current || "" });
-    console.log(`created ${path.relative(process.cwd(), r.dir)}/: config.json, product/, plan/, bindings/, README.md; and .feature-map.json`);
-    console.log("next: /designs in Claude Code pulls the designs; add features to features.json; then bind (see README).");
+    console.log(
+      `created ${path.relative(process.cwd(), r.dir)}/: config.json, product/, plan/, bindings/, README.md; and .feature-map.json`,
+    );
+    console.log(
+      "next: /designs in Claude Code pulls the designs; add features to features.json; then bind (see README).",
+    );
     return;
   }
-  const cfg = loadConfig(pos[0] || (fs.existsSync("feature-map/config.json") ? "feature-map/config.json" : "feature-bind.config.json"));
+  const cfg = loadConfig(
+    pos[0] ||
+      (fs.existsSync("feature-map/config.json")
+        ? "feature-map/config.json"
+        : "feature-bind.config.json"),
+  );
   if (cmd === "render-check") {
     const r = await renderCheck(cfg, { runtime: opts.runtime || null });
-    if (!r.chrome) { console.log("no Chrome found (set CHROME_PATH): nothing checked"); return; }
-    for (const b of r.boards) console.log(`  ${RENDERS(b) ? "✓" : "✗"} ${b.canvas} · ${b.board}: ${b.rendered} of ${b.expected} bound elements appear`);
+    if (!r.chrome) {
+      console.log("no Chrome found (set CHROME_PATH): nothing checked");
+      return;
+    }
+    for (const b of r.boards)
+      console.log(
+        `  ${RENDERS(b) ? "✓" : "✗"} ${b.canvas} · ${b.board}: ${b.rendered} of ${b.expected} bound elements appear`,
+      );
     const bad = r.boards.filter((b) => !RENDERS(b));
-    console.log(bad.length ? `${bad.length} board(s) do not render their elements` : `every board renders (${r.boards.length} checked)`);
+    console.log(
+      bad.length
+        ? `${bad.length} board(s) do not render their elements`
+        : `every board renders (${r.boards.length} checked)`,
+    );
     if (bad.length) process.exitCode = 1;
     return;
   }
   if (cmd === "runtime") {
-    if (!opts.try) { for (const c of (readSync(cfg) || { canvases: [] }).canvases) if (c.runtime) console.log(`${c.title || c.id}: the canvas ships ${c.runtime.path} (${c.runtime.sha.slice(0, 12)}); the map uses ${(cfg.canvases.find((x) => x.id === c.id) || {}).runtime || "no runtime"}`); return; }
+    if (!opts.try) {
+      for (const c of (readSync(cfg) || { canvases: [] }).canvases)
+        if (c.runtime)
+          console.log(
+            `${c.title || c.id}: the canvas ships ${c.runtime.path} (${c.runtime.sha.slice(0, 12)}); the map uses ${(cfg.canvases.find((x) => x.id === c.id) || {}).runtime || "no runtime"}`,
+          );
+      return;
+    }
     // A candidate runtime is adopted only if every board renders at least as many bound elements as with the current one.
-    const now = await renderCheck(cfg), cand = await renderCheck(cfg, { runtime: opts.try });
-    if (!now.chrome) throw new Error("no Chrome found (set CHROME_PATH): a runtime is never switched unchecked");
-    const worse = cand.boards.filter((b) => { const o = now.boards.find((x) => x.canvas === b.canvas && x.board === b.board); return o && b.rendered < o.rendered; });
-    for (const b of worse) console.log(`  ✗ ${b.canvas} · ${b.board}: ${b.rendered} bound elements appear with it, ${now.boards.find((x) => x.canvas === b.canvas && x.board === b.board).rendered} with the current one`);
-    if (worse.length) { console.log("not adopted: the boards render worse with it"); process.exitCode = 1; return; }
-    const canvasId = opts.canvas || (cfg.canvases.find((c) => (c.kind || "dc") === "dc") || {}).id;
-    const dest = rel(cfg, path.join(cfg.runtimeDir || "runtime", canvasId + ".js"));
-    fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(opts.try, dest);
+    const now = await renderCheck(cfg),
+      cand = await renderCheck(cfg, { runtime: opts.try });
+    if (!now.chrome)
+      throw new Error(
+        "no Chrome found (set CHROME_PATH): a runtime is never switched unchecked",
+      );
+    const worse = cand.boards.filter((b) => {
+      const o = now.boards.find(
+        (x) => x.canvas === b.canvas && x.board === b.board,
+      );
+      return o && b.rendered < o.rendered;
+    });
+    for (const b of worse)
+      console.log(
+        `  ✗ ${b.canvas} · ${b.board}: ${b.rendered} bound elements appear with it, ${now.boards.find((x) => x.canvas === b.canvas && x.board === b.board).rendered} with the current one`,
+      );
+    if (worse.length) {
+      console.log("not adopted: the boards render worse with it");
+      process.exitCode = 1;
+      return;
+    }
+    const canvasId =
+      opts.canvas ||
+      (cfg.canvases.find((c) => (c.kind || "dc") === "dc") || {}).id;
+    const dest = rel(
+      cfg,
+      path.join(cfg.runtimeDir || "runtime", canvasId + ".js"),
+    );
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(opts.try, dest);
     const raw = JSON.parse(fs.readFileSync(cfg.__file, "utf8"));
-    for (const c of raw.canvases) if (c.id === canvasId) c.runtime = path.relative(cfg.__dir, dest).split(path.sep).join("/");
+    for (const c of raw.canvases)
+      if (c.id === canvasId)
+        c.runtime = path.relative(cfg.__dir, dest).split(path.sep).join("/");
     fs.writeFileSync(cfg.__file, JSON.stringify(raw, null, 2) + "\n");
-    console.log(`adopted: every board renders at least as well (${cand.boards.length} checked); ${canvasId} now uses ${path.relative(process.cwd(), dest)}`);
+    console.log(
+      `adopted: every board renders at least as well (${cand.boards.length} checked); ${canvasId} now uses ${path.relative(process.cwd(), dest)}`,
+    );
     return;
   }
   if (cmd === "impact") {
-    if (!pos[1] || !pos[2]) throw new Error("usage: impact <config> <board file> <draft of that board>");
+    if (!pos[1] || !pos[2])
+      throw new Error(
+        "usage: impact <config> <board file> <draft of that board>",
+      );
     const r = impactOf(cfg, pos[1], fs.readFileSync(pos[2], "utf8"));
-    for (const x of r.breaks) console.log(`  ✗ ${x.status === "broken" ? "breaks" : "may move"} ${x.features.join(", ")} (“${x.label}”)`);
+    for (const x of r.breaks)
+      console.log(
+        `  ✗ ${x.status === "broken" ? "breaks" : "may move"} ${x.features.join(", ")} (“${x.label}”)`,
+      );
     r.changes.added.forEach((x) => console.log(`  + ${x.tag} “${x.label}”`));
     r.changes.removed.forEach((x) => console.log(`  − ${x.tag} “${x.label}”`));
-    console.log(r.breaks.length ? `${r.breaks.length} binding(s) on ${r.board} would break: rebind after publishing, or keep their words` : `no binding on ${r.board} would break`);
+    console.log(
+      r.breaks.length
+        ? `${r.breaks.length} binding(s) on ${r.board} would break: rebind after publishing, or keep their words`
+        : `no binding on ${r.board} would break`,
+    );
     if (r.breaks.length) process.exitCode = 1;
     return;
   }
@@ -199,51 +470,137 @@ async function main() {
     // import <config> [checklist <file> | runs <dir> | tests <report> --platform <k> | issues <gh.json> | parity <file>];
     // with none, the sources named in the config's "import" (paths relative to the config).
     const I = cfg.import || {};
-    const what = pos[1] ? { [pos[1]]: pos[2] } : { checklist: I.checklist && rel(cfg, I.checklist), runs: I.runs && rel(cfg, I.runs), tests: I.tests, parity: I.parity && rel(cfg, I.parity), issues: opts.issues || null };
-    if (pos[1] === "tests") { what.tests = [{ path: path.relative(cfg.__dir, path.resolve(pos[2])), platform: opts.platform }]; what.runs = I.runs && rel(cfg, I.runs); }
-    if (!what.checklist && !what.runs && !what.tests && !what.parity && !what.issues) throw new Error('usage: import <config> checklist <file.md> | runs <folder> | tests <junit.xml> --platform <k> | issues <gh.json> | parity <file.md>, or set "import" in the config');
+    const what = pos[1]
+      ? { [pos[1]]: pos[2] }
+      : {
+          checklist: I.checklist && rel(cfg, I.checklist),
+          runs: I.runs && rel(cfg, I.runs),
+          tests: I.tests,
+          parity: I.parity && rel(cfg, I.parity),
+          issues: opts.issues || null,
+        };
+    if (pos[1] === "tests") {
+      what.tests = [
+        {
+          path: path.relative(cfg.__dir, path.resolve(pos[2])),
+          platform: opts.platform,
+        },
+      ];
+      what.runs = I.runs && rel(cfg, I.runs);
+    }
+    if (
+      !what.checklist &&
+      !what.runs &&
+      !what.tests &&
+      !what.parity &&
+      !what.issues
+    )
+      throw new Error(
+        'usage: import <config> checklist <file.md> | runs <folder> | tests <junit.xml> --platform <k> | issues <gh.json> | parity <file.md>, or set "import" in the config',
+      );
     let changed = false;
     if (what.checklist) {
       const r = importChecklist(cfg, what.checklist, { write: !!opts.write });
       const c = r.changes;
-      for (const [k, t] of [["added", "added"], ["updated", "updated"], ["retired", "no longer in the checklist"], ["back", "back in the checklist"]]) if (c[k].length) console.log(`  ${t}: ${c[k].join(", ")}`);
+      for (const [k, t] of [
+        ["added", "added"],
+        ["updated", "updated"],
+        ["retired", "no longer in the checklist"],
+        ["back", "back in the checklist"],
+      ])
+        if (c[k].length) console.log(`  ${t}: ${c[k].join(", ")}`);
       changed = changed || Object.values(c).some((x) => x.length);
-      console.log(`checklist: ${r.count} items · ${c.added.length} added, ${c.updated.length} updated, ${c.retired.length} retired${opts.write ? "" : " (dry run: add --write)"}`);
+      console.log(
+        `checklist: ${r.count} items · ${c.added.length} added, ${c.updated.length} updated, ${c.retired.length} retired${opts.write ? "" : " (dry run: add --write)"}`,
+      );
     }
-    const changedFile = (f, fn) => { const b = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : ""; const r = fn(); if (opts.write && fs.existsSync(f) && fs.readFileSync(f, "utf8") !== b) changed = true; return r; };
+    const changedFile = (f, fn) => {
+      const b = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
+      const r = fn();
+      if (opts.write && fs.existsSync(f) && fs.readFileSync(f, "utf8") !== b)
+        changed = true;
+      return r;
+    };
     if (what.issues) {
-      const r = changedFile(issuesPath(cfg), () => importIssues(cfg, JSON.parse(fs.readFileSync(what.issues, "utf8")), { write: !!opts.write }));
-      console.log(`issues: ${r.matched} of ${r.total} name a feature · ${Object.keys(r.byFeature).length} features have issues${opts.write ? "" : " (dry run: add --write)"}`);
+      const r = changedFile(issuesPath(cfg), () =>
+        importIssues(cfg, JSON.parse(fs.readFileSync(what.issues, "utf8")), {
+          write: !!opts.write,
+        }),
+      );
+      console.log(
+        `issues: ${r.matched} of ${r.total} name a feature · ${Object.keys(r.byFeature).length} features have issues${opts.write ? "" : " (dry run: add --write)"}`,
+      );
     }
     if (what.parity) {
-      const r = changedFile(parityPath(cfg), () => importParity(cfg, what.parity, { write: !!opts.write }));
-      console.log(`parity: ${r.baseline} baseline entries · ${r.different} features intentionally different${opts.write ? "" : " (dry run: add --write)"}`);
+      const r = changedFile(parityPath(cfg), () =>
+        importParity(cfg, what.parity, { write: !!opts.write }),
+      );
+      console.log(
+        `parity: ${r.baseline} baseline entries · ${r.different} features intentionally different${opts.write ? "" : " (dry run: add --write)"}`,
+      );
     }
-    if ((what.runs && fs.existsSync(what.runs)) || (what.tests && what.tests.length)) {
-      const before = fs.existsSync(checksPath(cfg)) ? fs.readFileSync(checksPath(cfg), "utf8") : "";
-      const r = importRuns(cfg, what.runs, { write: !!opts.write, tests: what.tests || [] });
-      for (const u of r.unmapped) console.log(`  ! ${u}: no platform in project.js matches its device line`);
-      if (opts.write && fs.readFileSync(checksPath(cfg), "utf8") !== before) changed = true;
-      console.log(`runs: ${r.runs.length} · ${Object.keys(r.status).length} features checked${opts.write ? "" : " (dry run: add --write)"}`);
+    if (
+      (what.runs && fs.existsSync(what.runs)) ||
+      (what.tests && what.tests.length)
+    ) {
+      const before = fs.existsSync(checksPath(cfg))
+        ? fs.readFileSync(checksPath(cfg), "utf8")
+        : "";
+      const r = importRuns(cfg, what.runs, {
+        write: !!opts.write,
+        tests: what.tests || [],
+      });
+      for (const u of r.unmapped)
+        console.log(
+          `  ! ${u}: no platform in project.js matches its device line`,
+        );
+      if (opts.write && fs.readFileSync(checksPath(cfg), "utf8") !== before)
+        changed = true;
+      console.log(
+        `runs: ${r.runs.length} · ${Object.keys(r.status).length} features checked${opts.write ? "" : " (dry run: add --write)"}`,
+      );
     }
-    console.log(changed ? "the feature map's data changed: rebuild" : "nothing changed");
+    console.log(
+      changed ? "the feature map's data changed: rebuild" : "nothing changed",
+    );
     return;
   }
   if (cmd === "migrate") {
     const r = migrate(cfg, { write: !!opts.write });
-    if (r.already) { console.log("already in the layout"); return; }
-    if (!r.planFiles || !r.config) throw new Error("migration returned no file plan");
-    for (const m of r.moves) console.log(`  move  ${path.relative(process.cwd(), m.from)} → ${path.relative(process.cwd(), m.to)}`);
-    for (const f of r.planFiles) console.log(`  plan  ${path.relative(process.cwd(), f)}`);
-    for (const c of r.converts) console.log(`  as JSON  ${path.relative(process.cwd(), c.from)} → ${path.relative(process.cwd(), c.to)}`);
-    console.log(`  config  ${path.relative(process.cwd(), r.config.from)} → ${path.relative(process.cwd(), r.config.to)}`);
-    console.log(r.written ? "moved; everything reads back the same (checked)" : "dry run: add --write");
+    if (r.already) {
+      console.log("already in the layout");
+      return;
+    }
+    if (!r.planFiles || !r.config)
+      throw new Error("migration returned no file plan");
+    for (const m of r.moves)
+      console.log(
+        `  move  ${path.relative(process.cwd(), m.from)} → ${path.relative(process.cwd(), m.to)}`,
+      );
+    for (const f of r.planFiles)
+      console.log(`  plan  ${path.relative(process.cwd(), f)}`);
+    for (const c of r.converts)
+      console.log(
+        `  as JSON  ${path.relative(process.cwd(), c.from)} → ${path.relative(process.cwd(), c.to)}`,
+      );
+    console.log(
+      `  config  ${path.relative(process.cwd(), r.config.from)} → ${path.relative(process.cwd(), r.config.to)}`,
+    );
+    console.log(
+      r.written
+        ? "moved; everything reads back the same (checked)"
+        : "dry run: add --write",
+    );
     return;
   }
   if (cmd === "doctor") {
     const ps = doctor(cfg);
     for (const p of ps) console.log("  ✗ " + p);
-    console.log(ps.length ? `${ps.length} problem(s)` : "the structure and every reference check out");
+    console.log(
+      ps.length
+        ? `${ps.length} problem(s)`
+        : "the structure and every reference check out",
+    );
     if (ps.length) process.exitCode = 1;
     return;
   }
@@ -251,158 +608,354 @@ async function main() {
     const { rules, files } = extract(cfg, { write: !opts.dry });
     const target = rel(cfg, cfg.rules || "bindings.json");
     const kept = loadRules(cfg) || [];
-    if (!opts.dry) fs.writeFileSync(target, JSON.stringify({ about: "feature-bind rules: each finds one element in the design as it is now and binds it to a feature. Made by bind.mjs extract; edit by hand or with bind.mjs.", rules: kept.concat(rules) }, null, 1) + "\n");
-    for (const f of files) console.log(`${opts.dry ? "would strip" : "stripped"} ${path.relative(process.cwd(), f.path)} · ${f.rules} rule(s)`);
-    console.log(`${rules.length} new rule(s) ${opts.dry ? "(dry run)" : "added to " + path.relative(process.cwd(), target) + " (" + (kept.length + rules.length) + " in all)"}`);
+    if (!opts.dry)
+      fs.writeFileSync(
+        target,
+        JSON.stringify(
+          {
+            about:
+              "feature-bind rules: each finds one element in the design as it is now and binds it to a feature. Made by bind.mjs extract; edit by hand or with bind.mjs.",
+            rules: kept.concat(rules),
+          },
+          null,
+          1,
+        ) + "\n",
+      );
+    for (const f of files)
+      console.log(
+        `${opts.dry ? "would strip" : "stripped"} ${path.relative(process.cwd(), f.path)} · ${f.rules} rule(s)`,
+      );
+    console.log(
+      `${rules.length} new rule(s) ${opts.dry ? "(dry run)" : "added to " + path.relative(process.cwd(), target) + " (" + (kept.length + rules.length) + " in all)"}`,
+    );
     return;
   }
   if (cmd === "inventory") {
     const inv = inventory(cfg, { board: opts.board });
-    if (opts.json) { console.log(JSON.stringify(inv, null, 1)); return; }
+    if (opts.json) {
+      console.log(JSON.stringify(inv, null, 1));
+      return;
+    }
     for (const b of inv) {
       console.log(`${b.title}  (${b.canvas} · ${b.board})`);
       for (const x of b.items) {
         const foundText = "text" in x.find ? x.find.text : undefined;
         const foundAttr = "attr" in x.find ? x.find.attr : undefined;
-        const locator = foundText != null ? "--text " + JSON.stringify(foundText) : foundAttr ? "--attr " + JSON.stringify(foundAttr) : "";
-        console.log(`  ${x.bound ? "[" + x.bound.join(" ") + "]" : "[ ]"} ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”  ${locator}${x.find.of > 1 ? " --nth " + x.find.nth : ""}`);
+        const locator =
+          foundText != null
+            ? "--text " + JSON.stringify(foundText)
+            : foundAttr
+              ? "--attr " + JSON.stringify(foundAttr)
+              : "";
+        console.log(
+          `  ${x.bound ? "[" + x.bound.join(" ") + "]" : "[ ]"} ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”  ${locator}${x.find.of > 1 ? " --nth " + x.find.nth : ""}`,
+        );
       }
     }
     return;
   }
   if (cmd === "bind") {
     const [file, ...tokens] = pos.slice(1);
-    if (!file || !tokens.length || (!opts.text && !opts.attr)) throw new Error("usage: bind <config> <board file> (--text ... | --attr ...) [--nth N] [--up N] [--label ...] [--do click|select|none] <feature[:step]>...");
+    if (!file || !tokens.length || (!opts.text && !opts.attr))
+      throw new Error(
+        "usage: bind <config> <board file> (--text ... | --attr ...) [--nth N] [--up N] [--label ...] [--do click|select|none] <feature[:step]>...",
+      );
     const r = bindRule(cfg, file, opts, tokens);
-    console.log(`${r.merged ? "added to" : "bound"} <${r.rule.find.tag}> "${r.label}" ← ${r.rule.feature}${r.unknown.length ? "   (not in the feature list: " + r.unknown.join(", ") + ")" : ""}`);
+    console.log(
+      `${r.merged ? "added to" : "bound"} <${r.rule.find.tag}> "${r.label}" ← ${r.rule.feature}${r.unknown.length ? "   (not in the feature list: " + r.unknown.join(", ") + ")" : ""}`,
+    );
     return;
   }
   if (cmd === "heal") {
     if (opts.auto) {
       // The rule alone: same kind of element, near-identical words, no close second (AUTO_FIX). Anything else waits for a person.
       const moved = boardRenames(cfg).filter((x) => x.auto);
-      for (const x of moved) { const n = applyRenames(cfg, [x]); console.log(`  moved by rule  ${n} rule(s) from ${x.from} to ${x.to} (${x.found} of ${x.rules} found there)`); }
-      const keys = healProposals(cfg).filter((x) => x.auto).map((x) => x.key);
+      for (const x of moved) {
+        const n = applyRenames(cfg, [x]);
+        console.log(
+          `  moved by rule  ${n} rule(s) from ${x.from} to ${x.to} (${x.found} of ${x.rules} found there)`,
+        );
+      }
+      const keys = healProposals(cfg)
+        .filter((x) => x.auto)
+        .map((x) => x.key);
       const r = keys.length ? applyHeal(cfg, keys) : { applied: [] };
-      for (const x of r.applied) console.log(`  fixed by rule  ${x.feature} on ${x.file}: now <${x.tag}> “${x.to}”`);
-      console.log(r.applied.length || moved.length ? `${r.applied.length} fix(es) applied by rule${moved.length ? `, ${moved.length} board rename(s) followed` : ""}` : "no fix met the rule");
+      for (const x of r.applied)
+        console.log(
+          `  fixed by rule  ${x.feature} on ${x.file}: now <${x.tag}> “${x.to}”`,
+        );
+      console.log(
+        r.applied.length || moved.length
+          ? `${r.applied.length} fix(es) applied by rule${moved.length ? `, ${moved.length} board rename(s) followed` : ""}`
+          : "no fix met the rule",
+      );
     } else if (opts.accept || opts.all) {
-      const keys = opts.all ? "all" : String(opts.accept).split(",").map((k) => k.trim()).filter(Boolean);
+      const keys = opts.all
+        ? "all"
+        : String(opts.accept)
+            .split(",")
+            .map((k) => k.trim())
+            .filter(Boolean);
       const r = applyHeal(cfg, keys);
-      for (const x of r.applied) console.log(`  fixed  ${x.feature} on ${x.file}: now <${x.tag}> “${x.to}”`);
-      console.log(r.applied.length ? `${r.applied.length} rule(s) updated in ${cfg.rules || "bindings.json"}` : "nothing to fix");
-    } else for (const x of healProposals(cfg)) console.log(`${x.key}\n  “${x.label}” → <${x.tag}> “${x.to}” (${x.score})`);
+      for (const x of r.applied)
+        console.log(
+          `  fixed  ${x.feature} on ${x.file}: now <${x.tag}> “${x.to}”`,
+        );
+      console.log(
+        r.applied.length
+          ? `${r.applied.length} rule(s) updated in ${cfg.rules || "bindings.json"}`
+          : "nothing to fix",
+      );
+    } else
+      for (const x of healProposals(cfg))
+        console.log(
+          `${x.key}\n  “${x.label}” → <${x.tag}> “${x.to}” (${x.score})`,
+        );
     return;
   }
   if (cmd === "unbind") {
-    const r = unbindRule(cfg, pos[1], { board: opts.board, variant: opts.variant });
-    console.log(`removed ${pos[1]}${opts.variant ? "~" + opts.variant : ""} from ${r.removed} binding(s)`);
+    const r = unbindRule(cfg, pos[1], {
+      board: opts.board,
+      variant: opts.variant,
+    });
+    console.log(
+      `removed ${pos[1]}${opts.variant ? "~" + opts.variant : ""} from ${r.removed} binding(s)`,
+    );
     return;
   }
   if (cmd === "variants") {
     if (opts.mark) {
-      const r = markVariant(cfg, opts.mark, { canvas: opts.canvas, board: opts.board, variant: opts.as, title: opts.title });
-      console.log(`marked ${r.marked} binding(s) of ${opts.mark} as variant "${r.name}"`);
+      const r = markVariant(cfg, opts.mark, {
+        canvas: opts.canvas,
+        board: opts.board,
+        variant: opts.as,
+        title: opts.title,
+      });
+      console.log(
+        `marked ${r.marked} binding(s) of ${opts.mark} as variant "${r.name}"`,
+      );
       return;
     }
     if (opts.prune) {
       const r = pruneVariants(cfg);
-      for (const x of r.removed) console.log(`  removed ${x.feature || "script rule"} on ${x.file}`);
-      console.log(r.removed.length ? `${r.removed.length} rule(s) of rejected variants removed` : "nothing to prune: no rejected variant has left the design");
+      for (const x of r.removed)
+        console.log(`  removed ${x.feature || "script rule"} on ${x.file}`);
+      console.log(
+        r.removed.length
+          ? `${r.removed.length} rule(s) of rejected variants removed`
+          : "nothing to prune: no rejected variant has left the design",
+      );
       return;
     }
     const v = variantGroups(cfg);
-    if (opts.json) { console.log(JSON.stringify(v, null, 1)); return; }
+    if (opts.json) {
+      console.log(JSON.stringify(v, null, 1));
+      return;
+    }
     for (const [id, g] of Object.entries(v.groups)) {
       const c = g.chosen && g.chosen.chosen;
-      console.log(`${id}: ${g.variants.map((x) => x.title + (x.name === c ? " (chosen)" : (g.chosen && (g.chosen.rejected || []).includes(x.name)) || (c && x.name !== c) ? " (rejected)" : "")).join(" · ")}${g.shared ? " · " + g.shared + " shared element(s)" : ""}`);
+      console.log(
+        `${id}: ${g.variants.map((x) => x.title + (x.name === c ? " (chosen)" : (g.chosen && (g.chosen.rejected || []).includes(x.name)) || (c && x.name !== c) ? " (rejected)" : "")).join(" · ")}${g.shared ? " · " + g.shared + " shared element(s)" : ""}`,
+      );
     }
-    if (v.proposals.length) console.log("\nBound in more than one design, not marked as variants:");
+    if (v.proposals.length)
+      console.log("\nBound in more than one design, not marked as variants:");
     for (const x of v.proposals) {
-      console.log(`  ${x.id}${x.reuse ? "   (same elements: probably reused, not a variant)" : ""}`);
-      for (const f of x.families) console.log(`    ${f.title}: ${f.labels.slice(0, 4).map((l) => "“" + l + "”").join(", ")}${f.labels.length > 4 ? " …" : ""}   → variants --mark ${x.id} ${f.whole ? "--canvas " + f.canvas : "--board " + JSON.stringify(f.boards[0])} --as ${f.name} --title ${JSON.stringify(f.title)}`);
+      console.log(
+        `  ${x.id}${x.reuse ? "   (same elements: probably reused, not a variant)" : ""}`,
+      );
+      for (const f of x.families)
+        console.log(
+          `    ${f.title}: ${f.labels
+            .slice(0, 4)
+            .map((l) => "“" + l + "”")
+            .join(
+              ", ",
+            )}${f.labels.length > 4 ? " …" : ""}   → variants --mark ${x.id} ${f.whole ? "--canvas " + f.canvas : "--board " + JSON.stringify(f.boards[0])} --as ${f.name} --title ${JSON.stringify(f.title)}`,
+        );
     }
     return;
   }
   if (cmd === "fold") {
-    if (!opts.pm) throw new Error("usage: fold <config> --pm <export.json> [--write]");
-    const r = fold(cfg, JSON.parse(fs.readFileSync(opts.pm, "utf8")), { write: !!opts.write });
-    for (const c of r.changes) console.log(c.kind === "phase" ? `  phase  ${c.id}: ${c.from} → ${c.to}` : c.kind === "variant" ? `  variant ${c.id}: ${c.chosen ? "chose " + c.chosen : "no choice"}${c.rejected.length ? ", rejected " + c.rejected.join(", ") : ""}` : `  add    ${c.id} (${c.area}, phase ${c.phase})`);
-    console.log(r.changes.length ? `${r.changes.length} change(s) ${opts.write ? "written to " + path.relative(process.cwd(), r.file) : "(dry run: add --write)"}` : "nothing to fold");
-    if (r.snapshot) console.log(`snapshot of the map's calls written to ${path.relative(process.cwd(), snapshotPath(cfg))}`);
+    if (!opts.pm)
+      throw new Error("usage: fold <config> --pm <export.json> [--write]");
+    const r = fold(cfg, JSON.parse(fs.readFileSync(opts.pm, "utf8")), {
+      write: !!opts.write,
+    });
+    for (const c of r.changes)
+      console.log(
+        c.kind === "phase"
+          ? `  phase  ${c.id}: ${c.from} → ${c.to}`
+          : c.kind === "variant"
+            ? `  variant ${c.id}: ${c.chosen ? "chose " + c.chosen : "no choice"}${c.rejected.length ? ", rejected " + c.rejected.join(", ") : ""}`
+            : `  add    ${c.id} (${c.area}, phase ${c.phase})`,
+      );
+    console.log(
+      r.changes.length
+        ? `${r.changes.length} change(s) ${opts.write ? "written to " + path.relative(process.cwd(), r.file) : "(dry run: add --write)"}`
+        : "nothing to fold",
+    );
+    if (r.snapshot)
+      console.log(
+        `snapshot of the map's calls written to ${path.relative(process.cwd(), snapshotPath(cfg))}`,
+      );
     return;
   }
   if (cmd === "pull") {
-    if (!opts.canvas || !opts.path || !opts.from) throw new Error("usage: pull <config> --canvas <id> --path <published path> --from <downloaded file> [--sha <listed sha256>]");
+    if (!opts.canvas || !opts.path || !opts.from)
+      throw new Error(
+        "usage: pull <config> --canvas <id> --path <published path> --from <downloaded file> [--sha <listed sha256>]",
+      );
     const r = pull(cfg, opts.canvas, opts.path, opts.from, opts.sha);
-    console.log(r.changed ? `pulled ${r.relPath}${r.kept ? " (previous copy kept for before/after)" : " (new file)"}` : `unchanged ${r.relPath}`);
+    console.log(
+      r.changed
+        ? `pulled ${r.relPath}${r.kept ? " (previous copy kept for before/after)" : " (new file)"}`
+        : `unchanged ${r.relPath}`,
+    );
     return;
   }
   if (cmd === "status") {
-    const live = opts.live ? JSON.parse(fs.readFileSync(opts.live, "utf8")) : null;
+    const live = opts.live
+      ? JSON.parse(fs.readFileSync(opts.live, "utf8"))
+      : null;
     const st = status(cfg, live);
     let pending = 0;
     for (const s of st) {
       const same = s.version && s.version === s.lastVersion;
-      console.log(`${s.title}: version ${s.version || "?"}${s.lastVersion ? (same ? " (unchanged since the last sync)" : " (last synced " + s.lastVersion + ")") : " (never synced)"}`);
+      console.log(
+        `${s.title}: version ${s.version || "?"}${s.lastVersion ? (same ? " (unchanged since the last sync)" : " (last synced " + s.lastVersion + ")") : " (never synced)"}`,
+      );
       s.pull.forEach((f) => console.log("  pull  " + f));
       s.newBoards.forEach((f) => console.log("  new   " + f));
       s.gone.forEach((f) => console.log("  gone  " + f));
       if (s.runtimeChanged) console.log("  runtime changed  " + s.runtime.path);
-      if (!s.pull.length && !s.newBoards.length && !s.gone.length && live) console.log("  local copies match the design");
+      if (!s.pull.length && !s.newBoards.length && !s.gone.length && live)
+        console.log("  local copies match the design");
       pending += s.pull.length + s.newBoards.length;
     }
     if (opts.record) {
-      if (pending && !opts.force) { console.log("not recorded: pull the files above first"); process.exitCode = 2; return; }
+      if (pending && !opts.force) {
+        console.log("not recorded: pull the files above first");
+        process.exitCode = 2;
+        return;
+      }
       const prev = readSync(cfg) || {};
-      const out = { syncedAt: new Date().toISOString(), checkedAt: new Date().toISOString(), canvases: st.map((s) => ({ id: s.id, title: s.title, url: s.url, version: s.version, files: s.files, runtime: s.runtime || undefined, changedInLastSync: s.changedSinceLast.length ? s.changedSinceLast : (((prev.canvases || []).find((x) => x.id === s.id) || {}).changedInLastSync || []), gone: s.gone })) };
-      if (!st.some((s) => s.changedSinceLast.length) && prev.syncedAt) out.syncedAt = prev.syncedAt;
-      fs.mkdirSync(path.dirname(rel(cfg, cfg.syncFile || "sync.json")), { recursive: true });
-      fs.writeFileSync(rel(cfg, cfg.syncFile || "sync.json"), JSON.stringify(out, null, 1) + "\n");
-      console.log("recorded " + path.relative(process.cwd(), rel(cfg, cfg.syncFile || "sync.json")));
+      const out = {
+        syncedAt: new Date().toISOString(),
+        checkedAt: new Date().toISOString(),
+        canvases: st.map((s) => ({
+          id: s.id,
+          title: s.title,
+          url: s.url,
+          version: s.version,
+          files: s.files,
+          runtime: s.runtime || undefined,
+          changedInLastSync: s.changedSinceLast.length
+            ? s.changedSinceLast
+            : ((prev.canvases || []).find((x) => x.id === s.id) || {})
+                .changedInLastSync || [],
+          gone: s.gone,
+        })),
+      };
+      if (!st.some((s) => s.changedSinceLast.length) && prev.syncedAt)
+        out.syncedAt = prev.syncedAt;
+      fs.mkdirSync(path.dirname(rel(cfg, cfg.syncFile || "sync.json")), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        rel(cfg, cfg.syncFile || "sync.json"),
+        JSON.stringify(out, null, 1) + "\n",
+      );
+      console.log(
+        "recorded " +
+          path.relative(process.cwd(), rel(cfg, cfg.syncFile || "sync.json")),
+      );
     }
     return;
   }
   if (cmd === "list") {
     const { bindings, features } = check(cfg);
-    if (opts.json) { console.log(JSON.stringify(bindings, null, 2)); return; }
+    if (opts.json) {
+      console.log(JSON.stringify(bindings, null, 2));
+      return;
+    }
     for (const f of features) {
       const b = bindings[f.id];
       if (!b) continue;
       console.log(`${f.id}  (${f.name})`);
-      for (const x of b) console.log(`   ${x.step != null ? String(x.step).padStart(2) : " ·"}  ${x.board.padEnd(34)} <${x.tag}> ${x.label}${x.variant ? "   ~" + x.variant : ""}`);
+      for (const x of b)
+        console.log(
+          `   ${x.step != null ? String(x.step).padStart(2) : " ·"}  ${x.board.padEnd(34)} <${x.tag}> ${x.label}${x.variant ? "   ~" + x.variant : ""}`,
+        );
     }
     return;
   }
   if (cmd === "check" || cmd === "build") {
     const r = cmd === "build" ? build(cfg) : check(cfg);
-    const walk = r.bound.filter((f) => r.bindings[f.id].some((b) => b.step != null)).length;
+    const walk = r.bound.filter((f) =>
+      r.bindings[f.id].some((b) => b.step != null),
+    ).length;
     const els = Object.values(r.bindings).reduce((n, l) => n + l.length, 0);
     const nq = r.features.filter((f) => f.quality && !r.bindings[f.id]).length;
-    console.log(`${r.bound.length} of ${r.features.length - nq} features bound${nq ? ` (${nq} more ${nq === 1 ? "is a quality" : "are qualities"} with no screen)` : ""} · ${walk} with a walkthrough · ${els} bindings on ${r.canvases.reduce((n, c) => n + c.boards.length, 0)} boards`);
+    console.log(
+      `${r.bound.length} of ${r.features.length - nq} features bound${nq ? ` (${nq} more ${nq === 1 ? "is a quality" : "are qualities"} with no screen)` : ""} · ${walk} with a walkthrough · ${els} bindings on ${r.canvases.reduce((n, c) => n + c.boards.length, 0)} boards`,
+    );
     for (const p of r.problems) {
-      if (p.kind === "broken") console.log(`  ✗ binding lost: ${p.id} on ${p.detail}`);
-      else if (p.kind === "variant-gone") console.log(`  ◦ variant no longer on the design: ${p.id} on ${p.detail}`);
-      else if (p.kind === "shifted") console.log(`  ! binding may point elsewhere: ${p.id} on ${p.detail}`);
+      if (p.kind === "broken")
+        console.log(`  ✗ binding lost: ${p.id} on ${p.detail}`);
+      else if (p.kind === "variant-gone")
+        console.log(
+          `  ◦ variant no longer on the design: ${p.id} on ${p.detail}`,
+        );
+      else if (p.kind === "shifted")
+        console.log(`  ! binding may point elsewhere: ${p.id} on ${p.detail}`);
       else if (p.kind === "unknown") {
-        const where = p.where || [], hint = p.hint || [];
-        console.log(`  ✗ unknown feature "${p.id}" on ${where.join(", ")}${hint.length ? ` (did you mean ${hint.join(", ")}?)` : ""}`);
-      }
-      else console.log(`  ! ${p.id}: ${p.detail}`);
+        const where = p.where || [],
+          hint = p.hint || [];
+        console.log(
+          `  ✗ unknown feature "${p.id}" on ${where.join(", ")}${hint.length ? ` (did you mean ${hint.join(", ")}?)` : ""}`,
+        );
+      } else console.log(`  ! ${p.id}: ${p.detail}`);
     }
     if (cmd === "build") {
       for (const ch of r.changes) {
-        ch.added.forEach((x) => console.log(`  + ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`));
-        ch.removed.forEach((x) => console.log(`  − ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`));
+        ch.added.forEach((x) =>
+          console.log(
+            `  + ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`,
+          ),
+        );
+        ch.removed.forEach((x) =>
+          console.log(
+            `  − ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`,
+          ),
+        );
       }
-      for (const x of boardRenames(cfg)) console.log(`  ↪ board renamed? ${x.from} → ${x.to}: ${x.found} of ${x.rules} rules find their element there${x.auto ? " · meets the rule" : ""}`);
-      for (const x of r.heal) console.log(`  ~ fix offered: ${x.feature} on ${x.file}: “${x.label}” → <${x.tag}> “${x.to}” (${x.score})${x.auto ? " · meets the rule" : ""}`);
+      for (const x of boardRenames(cfg))
+        console.log(
+          `  ↪ board renamed? ${x.from} → ${x.to}: ${x.found} of ${x.rules} rules find their element there${x.auto ? " · meets the rule" : ""}`,
+        );
+      for (const x of r.heal)
+        console.log(
+          `  ~ fix offered: ${x.feature} on ${x.file}: “${x.label}” → <${x.tag}> “${x.to}” (${x.score})${x.auto ? " · meets the rule" : ""}`,
+        );
       const nUnbound = r.unbound.reduce((n, b) => n + b.items.length, 0);
-      if (nUnbound) console.log(`${nUnbound} controls on ${r.unbound.filter((b) => b.items.length).length} boards are not bound to any feature (Boards view)`);
+      if (nUnbound)
+        console.log(
+          `${nUnbound} controls on ${r.unbound.filter((b) => b.items.length).length} boards are not bound to any feature (Boards view)`,
+        );
       if (r.news) {
         console.log(`news recorded: ${newsLine(r.news)}`);
-        const ids = (k) => (r.news[k] || []).map((x) => (typeof x === "string" ? x : x.id));
-        for (const [k, t] of [["changed", "changed on the design"], ["bound", "now on the design"], ["unbound", "no longer on the design"], ["added", "added"], ["removed", "removed"], ["moved", "moved to another phase"], ["edited", "edited in the list"]])
+        const ids = (k) =>
+          (r.news[k] || []).map((x) => (typeof x === "string" ? x : x.id));
+        for (const [k, t] of [
+          ["changed", "changed on the design"],
+          ["bound", "now on the design"],
+          ["unbound", "no longer on the design"],
+          ["added", "added"],
+          ["removed", "removed"],
+          ["moved", "moved to another phase"],
+          ["edited", "edited in the list"],
+        ])
           if (ids(k).length) console.log(`  · ${t}: ${ids(k).join(", ")}`);
       }
       console.log("summary:");
@@ -411,12 +964,19 @@ async function main() {
       console.log(`wrote ${path.relative(process.cwd(), r.page)}`);
       console.log("publish files: " + JSON.stringify(r.files));
     }
-    if (r.problems.some((p) => p.kind === "unknown" || p.kind === "broken")) process.exitCode = 1;
+    if (r.problems.some((p) => p.kind === "unknown" || p.kind === "broken"))
+      process.exitCode = 1;
     return;
   }
   throw new Error(`unknown command "${cmd}"\n\n${HELP}`);
 }
 
-if (import.meta.url === "file://" + process.argv[1] || process.argv[1]?.endsWith("bind.mjs")) {
-  main().catch((e) => { console.error("feature-bind: " + e.message); process.exit(1); });
+if (
+  import.meta.url === "file://" + process.argv[1] ||
+  process.argv[1]?.endsWith("bind.mjs")
+) {
+  main().catch((e) => {
+    console.error("feature-bind: " + e.message);
+    process.exit(1);
+  });
 }
