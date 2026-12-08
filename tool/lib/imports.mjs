@@ -5,6 +5,8 @@ import path from "node:path";
 import { slug } from "./html.mjs";
 import { loadFeatures, rel } from "./project.mjs";
 import { loadProject, stableJson } from "./layout.mjs";
+import { checksPath } from "./paths.mjs";
+export { checksPath } from "./paths.mjs";
 
 /** @typedef {import("./types.js").FeatureWorkspaceConfig & {project?: string, layout?: number, checks?: string, issues?: string, parity?: string}} ImportConfig */
 /** @typedef {{ code: string, ticked: boolean, text: string, area: string, note: string }} ChecklistItem */
@@ -166,17 +168,6 @@ export function isoDate(s) {
   if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
   m = /(\d{1,2})[./](\d{1,2})[./](\d{4})/.exec(t);
   return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "";
-}
-/**
- * Where the per-platform results of the test runs are kept.
- * @param {ImportConfig} cfg
- * @returns {string}
- */
-export function checksPath(cfg) {
-  return rel(
-    cfg,
-    cfg.checks || ((cfg.layout || 1) >= 2 ? "log/checks.json" : "checks.json"),
-  );
 }
 /**
  * Reads filled copies of the checklist (one .md file per test run) into a status per feature per platform.

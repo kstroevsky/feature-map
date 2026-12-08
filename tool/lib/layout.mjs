@@ -31,8 +31,7 @@ import {
   readWindow,
   rel,
 } from "./project.mjs";
-import { TOOL_DIR } from "./setup.mjs";
-import { checksPath } from "./imports.mjs";
+import { TOOL_DIR, checksPath } from "./paths.mjs";
 import { dataProblems } from "./checks.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */

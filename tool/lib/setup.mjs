@@ -3,8 +3,9 @@
 import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { slug } from "./html.mjs";
+import { TOOL_DIR } from "./paths.mjs";
+export { TOOL_DIR } from "./paths.mjs";
 import {
   EMPTY_PLAN,
   LAYOUT,
@@ -15,10 +16,6 @@ import {
 
 // ---------- deterministic project setup and binding ----------
 
-export const TOOL_DIR = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "..",
-);
 /** This tool's version, as bind.mjs states it (read, so the version lives in one place). */
 export const VERSION = versionAt(TOOL_DIR);
 // What a project's copy holds: the tool, the page template, the pinned design runtime, the schemas. The tests stay in
