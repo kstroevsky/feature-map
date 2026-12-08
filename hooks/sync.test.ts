@@ -1,471 +1,736 @@
-import { expect, test, mock } from 'claude-code/testing'
+import { expect, test, mock } from "claude-code/testing";
 
 // The mod's whole loop against a fake project: the test answers every call the mod makes beneath it
 // (files, the project's tool, the Artifact tools, agents, prompts), so each test reads as a scenario.
 
-const ROOT = '/proj'
-const MAP = 'https://claude.ai/artifact/MAP'
-const H = (c: string) => c.repeat(64)
-const CFG = { canvases: [{ id: 'app', title: 'App', url: 'https://claude.ai/artifact/APP', dir: '../design/app', artifact: { root: 'project/' } }], features: { file: 'features.json' } }
+const ROOT = "/proj";
+const MAP = "https://claude.ai/artifact/MAP";
+const H = (c: string) => c.repeat(64);
+const CFG = {
+  canvases: [
+    {
+      id: "app",
+      title: "App",
+      url: "https://claude.ai/artifact/APP",
+      dir: "../design/app",
+      artifact: { root: "project/" },
+    },
+  ],
+  features: { file: "features.json" },
+};
 
 const CLEAN = [
-  '12 of 14 features bound · 5 with a walkthrough · 30 bindings on 2 boards',
-  'news recorded: 1 feature changed on the design',
-  '  · changed on the design: export',
-  '  + B1.dc.html: button “Print”',
-  'wrote feature-map/dist/index.html',
-  'publish files: {"boards/app.json":"feature-map/dist/boards/app.json"}'
-].join('\n')
-const LOST_NO_FIX = CLEAN.replace('wrote ', '  ✗ binding lost: export:2 on B1.dc.html · Cancel\nwrote ')
-const LOST_WITH_FIX = LOST_NO_FIX.replace('wrote ', '  ~ fix offered: export:2 on B1.dc.html: “Cancel” → <button> “Close” (0.9)\nwrote ')
+  "12 of 14 features bound · 5 with a walkthrough · 30 bindings on 2 boards",
+  "news recorded: 1 feature changed on the design",
+  "  · changed on the design: export",
+  "  + B1.dc.html: button “Print”",
+  "wrote feature-map/dist/index.html",
+  'publish files: {"boards/app.json":"feature-map/dist/boards/app.json"}',
+].join("\n");
+const LOST_NO_FIX = CLEAN.replace(
+  "wrote ",
+  "  ✗ binding lost: export:2 on B1.dc.html · Cancel\nwrote ",
+);
+const LOST_WITH_FIX = LOST_NO_FIX.replace(
+  "wrote ",
+  "  ~ fix offered: export:2 on B1.dc.html: “Cancel” → <button> “Close” (0.9)\nwrote ",
+);
 
 type World = {
-  change: string            // '' = the designs match the local copies; otherwise the hash the listing gives B1
-  pulled: string            // the hash last pulled
-  build: string
-  fold: string
-  listing: 'record' | 'garbage'
-  spawn: 'ok' | 'deny'
-  procs: string[][]
-  spawns: any[]
-  prompts: string[]
-  status: string[]
-  files: Record<string, string>
-  mapFiles: Record<string, string>   // the live map's files and hashes
-  mapPage: string                     // the live map's page
-  commit: boolean | string            // .feature-map.json "commit"
-  gitStatus: string
-  gitLog: string
-  heal: string                        // what `heal --auto` prints
-  importCfg: boolean                  // the config names a checklist and test runs
-  importOut: string                   // what `import` prints
-  issuesError: boolean                // gh issue listing fails, but other imports proceed
-  upgradeTestOut: string              // results from the project's post-upgrade tests
-  runtimeChanged: boolean             // `status` says the design's runtime changed
-  renderOk: boolean                   // `render-check` passes
-}
+  change: string; // '' = the designs match the local copies; otherwise the hash the listing gives B1
+  pulled: string; // the hash last pulled
+  build: string;
+  fold: string;
+  listing: "record" | "garbage";
+  spawn: "ok" | "deny";
+  procs: string[][];
+  spawns: any[];
+  prompts: string[];
+  status: string[];
+  files: Record<string, string>;
+  mapFiles: Record<string, string>; // the live map's files and hashes
+  mapPage: string; // the live map's page
+  commit: boolean | string; // .feature-map.json "commit"
+  gitStatus: string;
+  gitLog: string;
+  heal: string; // what `heal --auto` prints
+  importCfg: boolean; // the config names a checklist and test runs
+  importOut: string; // what `import` prints
+  issuesError: boolean; // gh issue listing fails, but other imports proceed
+  upgradeTestOut: string; // results from the project's post-upgrade tests
+  runtimeChanged: boolean; // `status` says the design's runtime changed
+  renderOk: boolean; // `render-check` passes
+};
 
 function world(on: any, init: Partial<World> = {}): World {
   const files: Record<string, string> = {
-    [`${ROOT}/.feature-map.json`]: JSON.stringify({ config: 'feature-map/feature-bind.config.json', map: MAP, every: 5, commit: init.commit || false }),
-    [`${ROOT}/feature-map/feature-bind.config.json`]: JSON.stringify(init.importCfg ? { ...CFG, import: { checklist: '../list.md', runs: '../runs', issues: true } } : CFG),
-    [`${ROOT}/tools/feature-bind/bind.mjs`]: 'export const VERSION = "9.9.9";'
-  }
-  const w: World = { change: '', pulled: '', build: CLEAN, fold: 'nothing to fold', listing: 'record', spawn: 'ok', procs: [], spawns: [], prompts: [], status: [], files, mapFiles: {}, mapPage: '', commit: false, gitStatus: '', gitLog: '', heal: 'no fix met the rule', importCfg: false, importOut: 'nothing changed', issuesError: false, upgradeTestOut: '# pass 48\n# fail 0', runtimeChanged: false, renderOk: true, ...init }
-  on('session.start', () => ({ cwd: ROOT }))
-  on('session.root', () => ({ value: ROOT }))
-  on('command.register', () => ({ value: {} }))
-  on('fs.exists', (_: any, e: any) => ({ value: e.path in files || /bind\.mjs$/.test(e.path) }))
-  on('fs.read', (_: any, e: any) => ({ value: files[e.path] ?? 'export const VERSION = "9.9.9";' }))
-  on('fs.write', (_: any, e: any) => { files[e.path] = e.text; return { value: undefined } })
-  on('ui.status', (_: any, e: any) => { w.status.push(String(e.text ?? '')); return { value: undefined } })
-  on('process.run', (_: any, e: any) => {
-    const argv = [...e.argv] as string[]
-    w.procs.push(argv)
-    const cmd = argv[2]
-    const ok = (stdout: string, exitCode = 0) => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
-    if (argv[0] === 'sh') return ok('0123abc')
-    if (argv[0] === 'git') return ok(argv[1] === 'status' ? w.gitStatus : argv[1] === 'log' ? w.gitLog : '')
-    if (argv[0] === 'gh') return w.issuesError ? ok('gh unavailable', 1) : ok('[{"number":12,"title":"APP-01: cut off","state":"OPEN","url":"https://github.com/o/r/issues/12","labels":[]}]')
-    if (argv[0] === 'env' && argv.includes('--test')) return ok(w.upgradeTestOut)
-    if (cmd === 'upgrade') return ok('Project tool upgraded')
-    if (cmd === 'heal' && argv.includes('--auto')) return ok(w.heal)
-    if (cmd === 'import') return ok(w.importOut)
-    if (cmd === 'doctor') return ok('the structure and every reference check out')
-    if (cmd === 'render-check') return ok(w.renderOk ? 'every board renders (7 checked)' : '  ✗ app · B6.dc.html: 0 of 11 bound elements appear\n1 board(s) do not render their elements', w.renderOk ? 0 : 1)
-    if (cmd === 'status') {
-      if (argv.includes('--record')) return ok('recorded feature-map/sync.json')
-      return ok((w.change && w.change !== w.pulled ? 'App: version v2 (last synced v1)\n  pull  project/B1.dc.html\n' : 'App: version v1 (unchanged since the last sync)\n  local copies match the design\n') + (w.runtimeChanged ? '  runtime changed  artifact-type/dc-runtime.js\n' : ''))
+    [`${ROOT}/.feature-map.json`]: JSON.stringify({
+      config: "feature-map/feature-bind.config.json",
+      map: MAP,
+      every: 5,
+      commit: init.commit || false,
+    }),
+    [`${ROOT}/feature-map/feature-bind.config.json`]: JSON.stringify(
+      init.importCfg
+        ? {
+            ...CFG,
+            import: { checklist: "../list.md", runs: "../runs", issues: true },
+          }
+        : CFG,
+    ),
+    [`${ROOT}/tools/feature-bind/bind.mjs`]: 'export const VERSION = "9.9.9";',
+  };
+  const w: World = {
+    change: "",
+    pulled: "",
+    build: CLEAN,
+    fold: "nothing to fold",
+    listing: "record",
+    spawn: "ok",
+    procs: [],
+    spawns: [],
+    prompts: [],
+    status: [],
+    files,
+    mapFiles: {},
+    mapPage: "",
+    commit: false,
+    gitStatus: "",
+    gitLog: "",
+    heal: "no fix met the rule",
+    importCfg: false,
+    importOut: "nothing changed",
+    issuesError: false,
+    upgradeTestOut: "# pass 48\n# fail 0",
+    runtimeChanged: false,
+    renderOk: true,
+    ...init,
+  };
+  on("session.start", () => ({ cwd: ROOT }));
+  on("session.root", () => ({ value: ROOT }));
+  on("command.register", () => ({ value: {} }));
+  on("fs.exists", (_: any, e: any) => ({
+    value: e.path in files || /bind\.mjs$/.test(e.path),
+  }));
+  on("fs.read", (_: any, e: any) => ({
+    value: files[e.path] ?? 'export const VERSION = "9.9.9";',
+  }));
+  on("fs.write", (_: any, e: any) => {
+    files[e.path] = e.text;
+    return { value: undefined };
+  });
+  on("ui.status", (_: any, e: any) => {
+    w.status.push(String(e.text ?? ""));
+    return { value: undefined };
+  });
+  on("process.run", (_: any, e: any) => {
+    const argv = [...e.argv] as string[];
+    w.procs.push(argv);
+    const cmd = argv[2];
+    const ok = (stdout: string, exitCode = 0) => ({
+      value: {
+        exitCode,
+        stdout,
+        stderr: "",
+        isStdoutTruncated: false,
+        isStderrTruncated: false,
+      },
+    });
+    if (argv[0] === "sh") return ok("0123abc");
+    if (argv[0] === "git")
+      return ok(
+        argv[1] === "status" ? w.gitStatus : argv[1] === "log" ? w.gitLog : "",
+      );
+    if (argv[0] === "gh")
+      return w.issuesError
+        ? ok("gh unavailable", 1)
+        : ok(
+            '[{"number":12,"title":"APP-01: cut off","state":"OPEN","url":"https://github.com/o/r/issues/12","labels":[]}]',
+          );
+    if (argv[0] === "env" && argv.includes("--test"))
+      return ok(w.upgradeTestOut);
+    if (cmd === "upgrade") return ok("Project tool upgraded");
+    if (cmd === "heal" && argv.includes("--auto")) return ok(w.heal);
+    if (cmd === "import") return ok(w.importOut);
+    if (cmd === "doctor")
+      return ok("the structure and every reference check out");
+    if (cmd === "render-check")
+      return ok(
+        w.renderOk
+          ? "every board renders (7 checked)"
+          : "  ✗ app · B6.dc.html: 0 of 11 bound elements appear\n1 board(s) do not render their elements",
+        w.renderOk ? 0 : 1,
+      );
+    if (cmd === "status") {
+      if (argv.includes("--record"))
+        return ok("recorded feature-map/sync.json");
+      return ok(
+        (w.change && w.change !== w.pulled
+          ? "App: version v2 (last synced v1)\n  pull  project/B1.dc.html\n"
+          : "App: version v1 (unchanged since the last sync)\n  local copies match the design\n") +
+          (w.runtimeChanged
+            ? "  runtime changed  artifact-type/dc-runtime.js\n"
+            : ""),
+      );
     }
-    if (cmd === 'pull') { w.pulled = w.change; return ok('pulled B1.dc.html (previous copy kept for before/after)') }
-    if (cmd === 'build') return ok(w.build, /✗/.test(w.build) ? 1 : 0)
-    if (cmd === 'fold') return ok(w.fold)
-    return ok('')
-  })
-  on('tool.call', (_: any, e: any) => {
-    const a = e.input || e
-    if (e.tool === 'Artifact' && a.url === MAP && a.action === 'list') return { text: '', result: { file_list: { ver: 'm1', files: Object.entries(w.mapFiles).map(([path, sha256]) => ({ path, sha256 })) } } }
-    if (e.tool === 'Artifact' && a.url === MAP && a.action === 'read') { files[`${a.out_dir}/index.html`] = w.mapPage; return { text: '', result: { file_read: { saved_to: `${a.out_dir}/index.html`, sha256: H('9') } } } }
-    if (e.tool === 'Artifact' && a.action === 'list') {
-      if (w.listing === 'garbage') return { result: {}, text: 'Something new\n* B1.dc.html, 10 B' }
-      return { text: '', result: { file_list: { ver: w.change ? 'v2' : 'v1', files: [{ path: 'project/B1.dc.html', sha256: H(w.change || 'f') }] } } }
+    if (cmd === "pull") {
+      w.pulled = w.change;
+      return ok("pulled B1.dc.html (previous copy kept for before/after)");
     }
-    if (e.tool === 'Artifact' && a.action === 'read') return { text: '', result: { file_read: { saved_to: `${a.out_dir}/project/B1.dc.html`, sha256: H(w.change) } } }
-    if (e.tool === 'Artifact' && (a.action || 'publish') === 'publish') return { text: 'Published', result: {} }
-    if (e.tool === 'ArtifactData') return { text: '', result: { db_read: { op: 'list', collection: a.collection, docs: [] } } }
-    throw new Error('unexpected tool call ' + e.tool)
-  })
-  on('agent.spawn', (_: any, e: any) => {
-    w.spawns.push({ ...e, subagentType: e.subagentType ?? e.subagent_type })
-    return w.spawn === 'deny' ? { deny: 'agents are off' } : { model: 'sonnet', agentId: 'ag' + w.spawns.length }
-  })
-  on('prompt.submit', (_: any, e: any) => { w.prompts.push(e.text); return { text: e.text } })
-  on('agent.report', (_: any, e: any) => ({ text: e.text }))
-  return w
+    if (cmd === "build") return ok(w.build, /✗/.test(w.build) ? 1 : 0);
+    if (cmd === "fold") return ok(w.fold);
+    return ok("");
+  });
+  on("tool.call", (_: any, e: any) => {
+    const a = e.input || e;
+    if (e.tool === "Artifact" && a.url === MAP && a.action === "list")
+      return {
+        text: "",
+        result: {
+          file_list: {
+            ver: "m1",
+            files: Object.entries(w.mapFiles).map(([path, sha256]) => ({
+              path,
+              sha256,
+            })),
+          },
+        },
+      };
+    if (e.tool === "Artifact" && a.url === MAP && a.action === "read") {
+      files[`${a.out_dir}/index.html`] = w.mapPage;
+      return {
+        text: "",
+        result: {
+          file_read: { saved_to: `${a.out_dir}/index.html`, sha256: H("9") },
+        },
+      };
+    }
+    if (e.tool === "Artifact" && a.action === "list") {
+      if (w.listing === "garbage")
+        return { result: {}, text: "Something new\n* B1.dc.html, 10 B" };
+      return {
+        text: "",
+        result: {
+          file_list: {
+            ver: w.change ? "v2" : "v1",
+            files: [{ path: "project/B1.dc.html", sha256: H(w.change || "f") }],
+          },
+        },
+      };
+    }
+    if (e.tool === "Artifact" && a.action === "read")
+      return {
+        text: "",
+        result: {
+          file_read: {
+            saved_to: `${a.out_dir}/project/B1.dc.html`,
+            sha256: H(w.change),
+          },
+        },
+      };
+    if (e.tool === "Artifact" && (a.action || "publish") === "publish")
+      return { text: "Published", result: {} };
+    if (e.tool === "ArtifactData")
+      return {
+        text: "",
+        result: { db_read: { op: "list", collection: a.collection, docs: [] } },
+      };
+    throw new Error("unexpected tool call " + e.tool);
+  });
+  on("agent.spawn", (_: any, e: any) => {
+    w.spawns.push({ ...e, subagentType: e.subagentType ?? e.subagent_type });
+    return w.spawn === "deny"
+      ? { deny: "agents are off" }
+      : { model: "sonnet", agentId: "ag" + w.spawns.length };
+  });
+  on("prompt.submit", (_: any, e: any) => {
+    w.prompts.push(e.text);
+    return { text: e.text };
+  });
+  on("agent.report", (_: any, e: any) => ({ text: e.text }));
+  return w;
 }
 
-const start = ($: any) => $.session.start({ cwd: ROOT, surface: null, isInteractive: false })
-const designs = async ($: any, args = '') => String((await $.command.run({ command: 'designs', args })).text || '')
-const report = ($: any, agentId: string, text: string, status = 'completed') =>
-  $.agent.report({ agentId, subagentType: 'feature-map:publisher', provider: { plugin: 'feature-map', tier: 'user' }, status, text } as any)
-const ran = (w: World, cmd: string) => w.procs.filter(p => p[2] === cmd)
+const start = ($: any) =>
+  $.session.start({ cwd: ROOT, surface: null, isInteractive: false });
+const designs = async ($: any, args = "") =>
+  String((await $.command.run({ command: "designs", args })).text || "");
+const report = ($: any, agentId: string, text: string, status = "completed") =>
+  $.agent.report({
+    agentId,
+    subagentType: "feature-map:publisher",
+    provider: { plugin: "feature-map", tier: "user" },
+    status,
+    text,
+  } as any);
+const ran = (w: World, cmd: string) => w.procs.filter((p) => p[2] === cmd);
 
-test('no design change: nothing is pulled, built, handed off or asked', async ($, on) => {
-  mock.clock(on)
-  const w = world(on)
-  await start($)
-  expect(await designs($)).toContain('in step')
-  expect(ran(w, 'pull')).toEqual([])
-  expect(ran(w, 'build')).toEqual([])
-  expect(w.spawns).toEqual([])
-  expect(w.prompts).toEqual([])
-})
+test("no design change: nothing is pulled, built, handed off or asked", async ($, on) => {
+  mock.clock(on);
+  const w = world(on);
+  await start($);
+  expect(await designs($)).toContain("in step");
+  expect(ran(w, "pull")).toEqual([]);
+  expect(ran(w, "build")).toEqual([]);
+  expect(w.spawns).toEqual([]);
+  expect(w.prompts).toEqual([]);
+});
 
-test('a scheduled check waits while the designs are being edited, then pulls once and hands a clean rebuild to the publisher', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on)
-  await start($)
-  await clock.advance(20_000)                 // catch-up at session start: nothing changed yet
-  w.change = 'a'
-  await clock.advance(5 * 60_000 - 20_000)    // first scheduled check sees the edit: wait
-  expect(ran(w, 'pull')).toEqual([])
-  expect(w.status.at(-1)).toContain('waiting')
-  await clock.advance(5 * 60_000)             // the same files differ at the next check: go
-  expect(ran(w, 'pull').length).toBe(1)
-  expect(ran(w, 'pull')[0]).toContain('--sha')
-  expect(ran(w, 'pull')[0]).toContain(H('a'))
-  expect(w.spawns.length).toBe(1)
-  expect(w.spawns[0].subagentType).toBe('feature-map:publisher')
-  const task = String(w.spawns[0].prompt)
-  expect(task).toContain('Features affected')
-  expect(task).toContain('changed on the design: export')
-  expect(task).toContain(`${ROOT}/feature-map/../design/app/B1.dc.html`)
-  expect(task).toContain('"boards/app.json"')
-  expect(task).toContain(MAP)
-  expect(w.prompts).toEqual([])
-})
+test("a scheduled check waits while the designs are being edited, then pulls once and hands a clean rebuild to the publisher", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on);
+  await start($);
+  await clock.advance(20_000); // catch-up at session start: nothing changed yet
+  w.change = "a";
+  await clock.advance(5 * 60_000 - 20_000); // first scheduled check sees the edit: wait
+  expect(ran(w, "pull")).toEqual([]);
+  expect(w.status.at(-1)).toContain("waiting");
+  await clock.advance(5 * 60_000); // the same files differ at the next check: go
+  expect(ran(w, "pull").length).toBe(1);
+  expect(ran(w, "pull")[0]).toContain("--sha");
+  expect(ran(w, "pull")[0]).toContain(H("a"));
+  expect(w.spawns.length).toBe(1);
+  expect(w.spawns[0].subagentType).toBe("feature-map:publisher");
+  const task = String(w.spawns[0].prompt);
+  expect(task).toContain("Features affected");
+  expect(task).toContain("changed on the design: export");
+  expect(task).toContain(`${ROOT}/feature-map/../design/app/B1.dc.html`);
+  expect(task).toContain('"boards/app.json"');
+  expect(task).toContain(MAP);
+  expect(w.prompts).toEqual([]);
+});
 
-test('a design that keeps changing is synced after the half-hour cap', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on)
-  await start($)
-  await clock.advance(20_000)
-  for (let k = 0; k < 6; k++) { w.change = 'abcdef'[k]!; await clock.advance(5 * 60_000) }
-  expect(ran(w, 'pull').length).toBe(0)
-  w.change = '9'
-  await clock.advance(5 * 60_000)
-  expect(ran(w, 'pull').length).toBe(1)
-})
+test("a design that keeps changing is synced after the half-hour cap", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on);
+  await start($);
+  await clock.advance(20_000);
+  for (let k = 0; k < 6; k++) {
+    w.change = "abcdef"[k]!;
+    await clock.advance(5 * 60_000);
+  }
+  expect(ran(w, "pull").length).toBe(0);
+  w.change = "9";
+  await clock.advance(5 * 60_000);
+  expect(ran(w, "pull").length).toBe(1);
+});
 
-test('/designs syncs at once; a lost binding with no fix goes to the analyst, one with a fix to the fixer', async ($, on) => {
-  mock.clock(on)
-  const w = world(on, { change: 'a', build: LOST_NO_FIX })
-  await start($)
-  await designs($)
-  expect(w.spawns.at(-1).subagentType).toBe('feature-map:analyst')
-  w.change = 'b'; w.build = LOST_WITH_FIX
-  await designs($)
-  expect(w.spawns.at(-1).subagentType).toBe('feature-map:fixer')
-})
+test("/designs syncs at once; a lost binding with no fix goes to the analyst, one with a fix to the fixer", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { change: "a", build: LOST_NO_FIX });
+  await start($);
+  await designs($);
+  expect(w.spawns.at(-1).subagentType).toBe("feature-map:analyst");
+  w.change = "b";
+  w.build = LOST_WITH_FIX;
+  await designs($);
+  expect(w.spawns.at(-1).subagentType).toBe("feature-map:fixer");
+});
 
-test('an unreadable listing stops the check: nothing pulled, nothing handed off', async ($, on) => {
-  mock.clock(on)
-  const w = world(on, { change: 'a', listing: 'garbage' })
-  await start($)
-  expect(await designs($)).toContain('Design check stopped')
-  expect(ran(w, 'pull')).toEqual([])
-  expect(w.spawns).toEqual([])
-  expect(w.status.at(-1)).toContain('listing unreadable')
-})
+test("an unreadable listing stops the check: nothing pulled, nothing handed off", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { change: "a", listing: "garbage" });
+  await start($);
+  expect(await designs($)).toContain("Design check stopped");
+  expect(ran(w, "pull")).toEqual([]);
+  expect(w.spawns).toEqual([]);
+  expect(w.status.at(-1)).toContain("listing unreadable");
+});
 
 test("an agent's report stays out of the chat unless it hands a call back or did not finish", async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on, { change: 'a' })
-  await start($)
-  await designs($)
-  const quiet = await report($, 'ag1', 'Published version 19: Export changed.')
-  expect(quiet.consumed).toBeTruthy()
-  expect(w.prompts).toEqual([])
-  expect(await designs($, 'status')).toContain('Published version 19')
-  w.change = 'b'; await designs($)
-  await report($, 'ag2', 'Published.\nNEEDS DECISION: export:2 — the Cancel button is gone; Close or Dismiss?')
-  await clock.advance(5)
-  expect(w.prompts.length).toBe(1)
-  expect(w.prompts[0]).toContain('NEEDS DECISION')
-  w.change = 'c'; await designs($)
-  await report($, 'ag3', 'Stopped before publishing.', 'failed')
-  await clock.advance(5)
-  expect(w.prompts.length).toBe(2)
+  const clock = mock.clock(on);
+  const w = world(on, { change: "a" });
+  await start($);
+  await designs($);
+  const quiet = await report($, "ag1", "Published version 19: Export changed.");
+  expect(quiet.consumed).toBeTruthy();
+  expect(w.prompts).toEqual([]);
+  expect(await designs($, "status")).toContain("Published version 19");
+  w.change = "b";
+  await designs($);
+  await report(
+    $,
+    "ag2",
+    "Published.\nNEEDS DECISION: export:2 — the Cancel button is gone; Close or Dismiss?",
+  );
+  await clock.advance(5);
+  expect(w.prompts.length).toBe(1);
+  expect(w.prompts[0]).toContain("NEEDS DECISION");
+  w.change = "c";
+  await designs($);
+  await report($, "ag3", "Stopped before publishing.", "failed");
+  await clock.advance(5);
+  expect(w.prompts.length).toBe(2);
   // A report from an agent the mod did not start passes through untouched.
-  const other = await report($, 'someone-else', 'hello')
-  expect(other.consumed).toBeUndefined()
-})
+  const other = await report($, "someone-else", "hello");
+  expect(other.consumed).toBeUndefined();
+});
 
-test('when no agent can start, Claude in the main session publishes', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on, { change: 'a', spawn: 'deny' })
-  await start($)
-  await designs($)
-  await clock.advance(5)
-  expect(w.prompts.length).toBe(1)
-  expect(w.prompts[0]).toContain('publish')
-  expect(w.prompts[0]).toContain('changed on the design: export')
-})
+test("when no agent can start, Claude in the main session publishes", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { change: "a", spawn: "deny" });
+  await start($);
+  await designs($);
+  await clock.advance(5);
+  expect(w.prompts.length).toBe(1);
+  expect(w.prompts[0]).toContain("publish");
+  expect(w.prompts[0]).toContain("changed on the design: export");
+});
 
 test("the product manager's calls fold at session start: phase moves need no publish, an added feature does", async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on, { fold: '  phase  export: 1 → 2\n1 change(s) written to feature-map/features.json' })
-  await start($)
-  await clock.advance(20_000)
-  expect(ran(w, 'fold').length).toBe(1)
-  expect(w.spawns).toEqual([])
-  expect(w.status.at(-1)).toContain('1 call(s) folded')
-  w.fold = '  add    print (Share, phase 1)\n1 change(s) written to feature-map/features.json'
-  expect(await designs($, 'fold')).toContain('publishes the map')
-  expect(w.spawns.at(-1).subagentType).toBe('feature-map:publisher')
-  expect(String(w.spawns.at(-1).prompt)).toContain(`${ROOT}/feature-map/features.json`)
-})
+  const clock = mock.clock(on);
+  const w = world(on, {
+    fold: "  phase  export: 1 → 2\n1 change(s) written to feature-map/features.json",
+  });
+  await start($);
+  await clock.advance(20_000);
+  expect(ran(w, "fold").length).toBe(1);
+  expect(w.spawns).toEqual([]);
+  expect(w.status.at(-1)).toContain("1 call(s) folded");
+  w.fold =
+    "  add    print (Share, phase 1)\n1 change(s) written to feature-map/features.json";
+  expect(await designs($, "fold")).toContain("publishes the map");
+  expect(w.spawns.at(-1).subagentType).toBe("feature-map:publisher");
+  expect(String(w.spawns.at(-1).prompt)).toContain(
+    `${ROOT}/feature-map/features.json`,
+  );
+});
 
 // ---------- checking that a publish reached the map ----------
 
-const BUILT = { buildId: 'b1b1b1b1b1b1b1b1', files: { 'boards/app.json': H('1') }, summary: ['Changed on the design: Export'] }
-const LIVE_OK = { mapFiles: { 'boards/app.json': H('1'), 'index.html': H('9') }, mapPage: '<html>... "buildId":"b1b1b1b1b1b1b1b1" ...</html>' }
-const withBuild = (w: World) => { w.files[`${ROOT}/feature-map/dist/build.json`] = JSON.stringify(BUILT); return w }
+const BUILT = {
+  buildId: "b1b1b1b1b1b1b1b1",
+  files: { "boards/app.json": H("1") },
+  summary: ["Changed on the design: Export"],
+};
+const LIVE_OK = {
+  mapFiles: { "boards/app.json": H("1"), "index.html": H("9") },
+  mapPage: '<html>... "buildId":"b1b1b1b1b1b1b1b1" ...</html>',
+};
+const withBuild = (w: World) => {
+  w.files[`${ROOT}/feature-map/dist/build.json`] = JSON.stringify(BUILT);
+  return w;
+};
 
-test('a reported publish is checked against the build, and recorded when the map is that build', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = withBuild(world(on, { change: 'a', ...LIVE_OK }))
-  await start($)
-  await designs($)
-  await report($, 'ag1', 'Published version 20')
-  await clock.advance(5)
-  expect(w.status.at(-1)).toContain('published, checked')
-  expect(JSON.parse(w.files[`${ROOT}/feature-map/.pull/published.json`]!).buildId).toBe(BUILT.buildId)
-  expect(w.prompts).toEqual([])
-  const st = await designs($, 'status')
-  expect(st).toContain('Changed on the design: Export')       // the tool's summary, not the agent's words
-  expect(st).toContain('published and checked')
-})
+test("a reported publish is checked against the build, and recorded when the map is that build", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = withBuild(world(on, { change: "a", ...LIVE_OK }));
+  await start($);
+  await designs($);
+  await report($, "ag1", "Published version 20");
+  await clock.advance(5);
+  expect(w.status.at(-1)).toContain("published, checked");
+  expect(
+    JSON.parse(w.files[`${ROOT}/feature-map/.pull/published.json`]!).buildId,
+  ).toBe(BUILT.buildId);
+  expect(w.prompts).toEqual([]);
+  const st = await designs($, "status");
+  expect(st).toContain("Changed on the design: Export"); // the tool's summary, not the agent's words
+  expect(st).toContain("published and checked");
+});
 
-test('a publish that did not reach the map is tried once more, then the person is told what differs', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = withBuild(world(on, { change: 'a', mapFiles: { 'boards/app.json': H('2') }, mapPage: '<html>old</html>' }))
-  await start($)
-  await designs($)
-  expect(w.spawns.length).toBe(1)
-  await report($, 'ag1', 'Published version 20')
-  await clock.advance(5)
-  expect(w.spawns.length).toBe(2)                              // the publisher, once more
-  expect(String(w.spawns[1].prompt)).toContain('did not reach the map')
-  expect(w.prompts).toEqual([])
-  await report($, 'ag2', 'Published version 21')
-  await clock.advance(5)
-  expect(w.spawns.length).toBe(2)
-  expect(w.prompts.length).toBe(1)
-  expect(w.prompts[0]).toContain('could not be confirmed')
-  expect(w.prompts[0]).toContain('boards/app.json on the map is not this build')
-  expect(w.prompts[0]).toContain("the map's page is not build b1b1b1b1b1b1b1b1")
-})
+test("a publish that did not reach the map is tried once more, then the person is told what differs", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = withBuild(
+    world(on, {
+      change: "a",
+      mapFiles: { "boards/app.json": H("2") },
+      mapPage: "<html>old</html>",
+    }),
+  );
+  await start($);
+  await designs($);
+  expect(w.spawns.length).toBe(1);
+  await report($, "ag1", "Published version 20");
+  await clock.advance(5);
+  expect(w.spawns.length).toBe(2); // the publisher, once more
+  expect(String(w.spawns[1].prompt)).toContain("did not reach the map");
+  expect(w.prompts).toEqual([]);
+  await report($, "ag2", "Published version 21");
+  await clock.advance(5);
+  expect(w.spawns.length).toBe(2);
+  expect(w.prompts.length).toBe(1);
+  expect(w.prompts[0]).toContain("could not be confirmed");
+  expect(w.prompts[0]).toContain(
+    "boards/app.json on the map is not this build",
+  );
+  expect(w.prompts[0]).toContain(
+    "the map's page is not build b1b1b1b1b1b1b1b1",
+  );
+});
 
-test('a build that never reached the map is published at the next quiet check, and only until it is', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = withBuild(world(on, { mapFiles: { 'boards/app.json': H('2') }, mapPage: '<html>old</html>' }))
-  await start($)
-  await designs($)
-  expect(w.spawns.length).toBe(1)
-  expect(w.spawns[0].subagentType).toBe('feature-map:publisher')
-  expect(String(w.spawns[0].prompt)).toContain('is not on the map')
-  w.mapFiles = LIVE_OK.mapFiles; w.mapPage = LIVE_OK.mapPage
-  await report($, 'ag1', 'Published version 22')
-  await clock.advance(5)
-  await designs($)
-  expect(w.spawns.length).toBe(1)                              // published and recorded: nothing more to do
-  expect(await designs($, 'status')).toContain('published and checked')
-})
+test("a build that never reached the map is published at the next quiet check, and only until it is", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = withBuild(
+    world(on, {
+      mapFiles: { "boards/app.json": H("2") },
+      mapPage: "<html>old</html>",
+    }),
+  );
+  await start($);
+  await designs($);
+  expect(w.spawns.length).toBe(1);
+  expect(w.spawns[0].subagentType).toBe("feature-map:publisher");
+  expect(String(w.spawns[0].prompt)).toContain("is not on the map");
+  w.mapFiles = LIVE_OK.mapFiles;
+  w.mapPage = LIVE_OK.mapPage;
+  await report($, "ag1", "Published version 22");
+  await clock.advance(5);
+  await designs($);
+  expect(w.spawns.length).toBe(1); // published and recorded: nothing more to do
+  expect(await designs($, "status")).toContain("published and checked");
+});
 
 // ---------- one session at a time; commits; history ----------
 
-test('only one session syncs: a fresh lock held by another session is respected, a stale one is taken over', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on, { change: 'a' })
-  w.files[`${ROOT}/feature-map/.pull/sync.lock`] = JSON.stringify({ id: 'another-session', at: clock.now() })
-  await start($)
-  expect(await designs($)).toContain('Another Claude Code session')
-  expect(ran(w, 'status')).toEqual([])
-  await clock.advance(16 * 60_000)              // the other session stopped refreshing its lock
-  await designs($)
-  expect(ran(w, 'pull').length).toBe(1)
-})
+test("only one session syncs: a fresh lock held by another session is respected, a stale one is taken over", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { change: "a" });
+  w.files[`${ROOT}/feature-map/.pull/sync.lock`] = JSON.stringify({
+    id: "another-session",
+    at: clock.now(),
+  });
+  await start($);
+  expect(await designs($)).toContain("Another Claude Code session");
+  expect(ran(w, "status")).toEqual([]);
+  await clock.advance(16 * 60_000); // the other session stopped refreshing its lock
+  await designs($);
+  expect(ran(w, "pull").length).toBe(1);
+});
 
-test('with commits on, a sync is committed with what changed, and only the map\'s own paths', async ($, on) => {
-  mock.clock(on)
-  const w = world(on, { change: 'a', commit: true, gitStatus: ' M feature-map/bindings.json\n M design/app/B1.dc.html', build: CLEAN.replace('wrote ', 'summary:\n  » Changed on the design: Export\nbuild id: 0123456789abcdef\nwrote ') })
-  await start($)
-  await designs($)
-  const commit = w.procs.find(p => p[0] === 'git' && p[1] === 'commit')!
-  expect(commit).toContain('--only')
-  expect(commit.join(' ')).toContain('feature-map: the designs changed')
-  expect(commit.join(' ')).toContain('- Changed on the design: Export')
-  expect(commit.slice(commit.indexOf('--') + 1)).toEqual(['feature-map', 'design/app'])
-})
+test("with commits on, a sync is committed with what changed, and only the map's own paths", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, {
+    change: "a",
+    commit: true,
+    gitStatus: " M feature-map/bindings.json\n M design/app/B1.dc.html",
+    build: CLEAN.replace(
+      "wrote ",
+      "summary:\n  » Changed on the design: Export\nbuild id: 0123456789abcdef\nwrote ",
+    ),
+  });
+  await start($);
+  await designs($);
+  const commit = w.procs.find((p) => p[0] === "git" && p[1] === "commit")!;
+  expect(commit).toContain("--only");
+  expect(commit.join(" ")).toContain("feature-map: the designs changed");
+  expect(commit.join(" ")).toContain("- Changed on the design: Export");
+  expect(commit.slice(commit.indexOf("--") + 1)).toEqual([
+    "feature-map",
+    "design/app",
+  ]);
+});
 
-test('with commits off, nothing touches git', async ($, on) => {
-  mock.clock(on)
-  const w = world(on, { change: 'a' })
-  await start($)
-  await designs($)
-  expect(w.procs.filter(p => p[0] === 'git')).toEqual([])
-})
+test("with commits off, nothing touches git", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { change: "a" });
+  await start($);
+  await designs($);
+  expect(w.procs.filter((p) => p[0] === "git")).toEqual([]);
+});
 
-test('lost bindings that meet the rule are fixed before building, and the hand-off says so', async ($, on) => {
-  mock.clock(on)
-  const w = world(on, { change: 'a', heal: '  fixed by rule  export:2 on B1.dc.html: now <button> “Close”\n1 fix(es) applied by rule' })
-  await start($)
-  await designs($)
-  const order = w.procs.map(p => p[2] === 'heal' ? 'heal' : p[2] === 'build' ? 'build' : '').filter(Boolean)
-  expect(order).toEqual(['heal', 'build'])
-  expect(String(w.spawns[0].prompt)).toContain('Fixed by rule')
-  expect(await designs($, 'status')).toContain('1 lost binding(s) fixed by rule')
-})
+test("lost bindings that meet the rule are fixed before building, and the hand-off says so", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, {
+    change: "a",
+    heal: "  fixed by rule  export:2 on B1.dc.html: now <button> “Close”\n1 fix(es) applied by rule",
+  });
+  await start($);
+  await designs($);
+  const order = w.procs
+    .map((p) => (p[2] === "heal" ? "heal" : p[2] === "build" ? "build" : ""))
+    .filter(Boolean);
+  expect(order).toEqual(["heal", "build"]);
+  expect(String(w.spawns[0].prompt)).toContain("Fixed by rule");
+  expect(await designs($, "status")).toContain(
+    "1 lost binding(s) fixed by rule",
+  );
+});
 
-test('/designs log shows the map\'s history from git', async ($, on) => {
-  mock.clock(on)
-  world(on, { gitLog: 'abc1234  03 Dec 10:00  feature-map: the designs changed' })
-  await start($)
-  expect(await designs($, 'log')).toContain('feature-map: the designs changed')
-})
+test("/designs log shows the map's history from git", async ($, on) => {
+  mock.clock(on);
+  world(on, {
+    gitLog: "abc1234  03 Dec 10:00  feature-map: the designs changed",
+  });
+  await start($);
+  expect(await designs($, "log")).toContain("feature-map: the designs changed");
+});
 
-test('a project with a checklist and test runs has them re-imported at session start; a change is published', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on, { importCfg: true, importOut: '  updated: app-02\nchecklist: 275 items · 0 added, 1 updated, 0 retired\nruns: 3 · 120 features checked\nthe feature map\'s data changed: rebuild' })
-  await start($)
-  await clock.advance(20_000)
-  expect(ran(w, 'import').length).toBe(1)
-  expect(ran(w, 'build').length).toBe(1)
-  expect(w.spawns.length).toBe(1)
-  expect(String(w.spawns[0].prompt)).toContain('re-imported')
-  expect(String(w.spawns[0].prompt)).toContain('updated: app-02')
-})
+test("a project with a checklist and test runs has them re-imported at session start; a change is published", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, {
+    importCfg: true,
+    importOut:
+      "  updated: app-02\nchecklist: 275 items · 0 added, 1 updated, 0 retired\nruns: 3 · 120 features checked\nthe feature map's data changed: rebuild",
+  });
+  await start($);
+  await clock.advance(20_000);
+  expect(ran(w, "import").length).toBe(1);
+  expect(ran(w, "build").length).toBe(1);
+  expect(w.spawns.length).toBe(1);
+  expect(String(w.spawns[0].prompt)).toContain("re-imported");
+  expect(String(w.spawns[0].prompt)).toContain("updated: app-02");
+});
 
-test('without an import in the config, nothing is imported', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on)
-  await start($)
-  await clock.advance(20_000)
-  expect(ran(w, 'import')).toEqual([])
-})
+test("without an import in the config, nothing is imported", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on);
+  await start($);
+  await clock.advance(20_000);
+  expect(ran(w, "import")).toEqual([]);
+});
 
-test('an import that changes nothing builds and publishes nothing', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on, { importCfg: true })
-  await start($)
-  await clock.advance(20_000)
-  expect(ran(w, 'import').length).toBe(1)
-  expect(ran(w, 'build')).toEqual([])
-  expect(w.spawns).toEqual([])
-})
+test("an import that changes nothing builds and publishes nothing", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { importCfg: true });
+  await start($);
+  await clock.advance(20_000);
+  expect(ran(w, "import").length).toBe(1);
+  expect(ran(w, "build")).toEqual([]);
+  expect(w.spawns).toEqual([]);
+});
 
-test('publishing to a watched design starts a check right away', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on, { change: 'a' })
-  await start($)
-  await $.tool.call({ tool: 'Artifact', action: 'publish', url: CFG.canvases[0]!.url, file_path: '/x/B1.dc.html' } as any)
-  await clock.advance(2_000)
-  expect(ran(w, 'pull').length).toBe(1)                     // no settling wait: the edit is known to be done
-})
+test("publishing to a watched design starts a check right away", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { change: "a" });
+  await start($);
+  await $.tool.call({
+    tool: "Artifact",
+    action: "publish",
+    url: CFG.canvases[0]!.url,
+    file_path: "/x/B1.dc.html",
+  } as any);
+  await clock.advance(2_000);
+  expect(ran(w, "pull").length).toBe(1); // no settling wait: the edit is known to be done
+});
 
-test('publishing anything else starts nothing', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on, { change: 'a' })
-  await start($)
-  await $.tool.call({ tool: 'Artifact', action: 'publish', url: 'https://claude.ai/artifact/OTHER', file_path: '/x/a.html' } as any)
-  await clock.advance(2_000)
-  expect(ran(w, 'status')).toEqual([])
-})
+test("publishing anything else starts nothing", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { change: "a" });
+  await start($);
+  await $.tool.call({
+    tool: "Artifact",
+    action: "publish",
+    url: "https://claude.ai/artifact/OTHER",
+    file_path: "/x/a.html",
+  } as any);
+  await clock.advance(2_000);
+  expect(ran(w, "status")).toEqual([]);
+});
 
-test('/designs doctor runs one real round trip and the tool\'s checks', async ($, on) => {
-  mock.clock(on)
-  world(on, { change: 'a' })
-  await start($)
-  const t = await designs($, 'doctor')
-  expect(t).toContain('Artifact provider: built-in Artifact / ArtifactData')
-  expect(t).toContain('✓ App: 1 files listed (read from the tool\'s typed record)')
-  expect(t).toContain('✓ reading project/B1.dc.html gives the listed hash')
-  expect(t).toContain("✓ the map's database answers")
-  expect(t).toContain('✓ the files and every reference check out')
-})
+test("/designs doctor runs one real round trip and the tool's checks", async ($, on) => {
+  mock.clock(on);
+  world(on, { change: "a" });
+  await start($);
+  const t = await designs($, "doctor");
+  expect(t).toContain("Artifact provider: built-in Artifact / ArtifactData");
+  expect(t).toContain(
+    "✓ App: 1 files listed (read from the tool's typed record)",
+  );
+  expect(t).toContain("✓ reading project/B1.dc.html gives the listed hash");
+  expect(t).toContain("✓ the map's database answers");
+  expect(t).toContain("✓ the files and every reference check out");
+});
 
 test("a change to the design's runtime is checked by rendering every board; only a failure reaches Claude", async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on, { runtimeChanged: true })
-  await start($)
-  await designs($)
-  expect(ran(w, 'render-check').length).toBe(1)
-  expect(w.procs.some(p => p[2] === 'status' && p.includes('--record'))).toBe(true)
-  expect(await designs($, 'status')).toContain("every board still renders with the map's own runtime")
-  w.renderOk = false
-  await designs($)
-  await clock.advance(5)
-  expect(w.prompts.length).toBe(1)
-  expect(w.prompts[0]).toContain('no longer render')
-})
+  const clock = mock.clock(on);
+  const w = world(on, { runtimeChanged: true });
+  await start($);
+  await designs($);
+  expect(ran(w, "render-check").length).toBe(1);
+  expect(w.procs.some((p) => p[2] === "status" && p.includes("--record"))).toBe(
+    true,
+  );
+  expect(await designs($, "status")).toContain(
+    "every board still renders with the map's own runtime",
+  );
+  w.renderOk = false;
+  await designs($);
+  await clock.advance(5);
+  expect(w.prompts.length).toBe(1);
+  expect(w.prompts[0]).toContain("no longer render");
+});
 
-test('a project that asks for issues gets them from gh and imported with the rest', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on, { importCfg: true })
-  await start($)
-  await clock.advance(20_000)
-  expect(w.procs.some(p => p[0] === 'gh' && p[1] === 'issue')).toBe(true)
-  const imp = ran(w, 'import')[0]!
-  expect(imp).toContain('--issues')
-  expect(w.files[`${ROOT}/feature-map/.pull/issues.json`]).toContain('APP-01')
-})
+test("a project that asks for issues gets them from gh and imported with the rest", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { importCfg: true });
+  await start($);
+  await clock.advance(20_000);
+  expect(w.procs.some((p) => p[0] === "gh" && p[1] === "issue")).toBe(true);
+  const imp = ran(w, "import")[0]!;
+  expect(imp).toContain("--issues");
+  expect(w.files[`${ROOT}/feature-map/.pull/issues.json`]).toContain("APP-01");
+});
 
-test('a failed GitHub issue listing still imports checklist data and explains the omission', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on, { importCfg: true, issuesError: true, importOut: "  updated: app-02\nthe feature map's data changed: rebuild" })
-  await start($)
-  await clock.advance(20_000)
-  expect(ran(w, 'import').length).toBe(1)
-  expect(ran(w, 'import')[0]).not.toContain('--issues')
-  expect(w.files[`${ROOT}/feature-map/.pull/issues.json`]).toBeUndefined()
-  expect(await designs($, 'status')).toContain('Issues not read: gh unavailable.')
-  expect(w.spawns.length).toBe(1)
-})
+test("a failed GitHub issue listing still imports checklist data and explains the omission", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, {
+    importCfg: true,
+    issuesError: true,
+    importOut: "  updated: app-02\nthe feature map's data changed: rebuild",
+  });
+  await start($);
+  await clock.advance(20_000);
+  expect(ran(w, "import").length).toBe(1);
+  expect(ran(w, "import")[0]).not.toContain("--issues");
+  expect(w.files[`${ROOT}/feature-map/.pull/issues.json`]).toBeUndefined();
+  expect(await designs($, "status")).toContain(
+    "Issues not read: gh unavailable.",
+  );
+  expect(w.spawns.length).toBe(1);
+});
 
-test('/designs upgrade runs tests and hands off publishing when they pass', async ($, on) => {
-  mock.clock(on)
-  const w = world(on)
-  w.files[`${ROOT}/tools/feature-bind/bind.mjs`] = 'export const VERSION = "0.10.0";'
-  await start($)
-  expect(await designs($, 'upgrade')).toContain('tests pass')
-  expect(w.procs.some(p => p[2] === 'upgrade')).toBe(true)
-  expect(w.procs.some(p => p[0] === 'env' && p.includes('--test'))).toBe(true)
-  expect(ran(w, 'build').length).toBe(1)
-  expect(w.spawns.at(-1)?.subagentType).toBe('feature-map:publisher')
-})
+test("/designs upgrade runs tests and hands off publishing when they pass", async ($, on) => {
+  mock.clock(on);
+  const w = world(on);
+  w.files[`${ROOT}/tools/feature-bind/bind.mjs`] =
+    'export const VERSION = "0.10.0";';
+  await start($);
+  expect(await designs($, "upgrade")).toContain("tests pass");
+  expect(w.procs.some((p) => p[2] === "upgrade")).toBe(true);
+  expect(w.procs.some((p) => p[0] === "env" && p.includes("--test"))).toBe(
+    true,
+  );
+  expect(ran(w, "build").length).toBe(1);
+  expect(w.spawns.at(-1)?.subagentType).toBe("feature-map:publisher");
+});
 
-test('/designs upgrade reports failing tests to the main Claude session', async ($, on) => {
-  const clock = mock.clock(on)
-  const w = world(on, { upgradeTestOut: '# pass 47\n# fail 1' })
-  w.files[`${ROOT}/tools/feature-bind/bind.mjs`] = 'export const VERSION = "0.10.0";'
-  await start($)
-  expect(await designs($, 'upgrade')).toContain('tests need a look')
-  await clock.advance(1)
-  expect(w.spawns).toEqual([])
-  expect(w.prompts.join('\n')).toContain('47 passed, 1 failed')
-  expect(w.prompts.join('\n')).toContain('Show me the failures before publishing.')
-})
+test("/designs upgrade reports failing tests to the main Claude session", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { upgradeTestOut: "# pass 47\n# fail 1" });
+  w.files[`${ROOT}/tools/feature-bind/bind.mjs`] =
+    'export const VERSION = "0.10.0";';
+  await start($);
+  expect(await designs($, "upgrade")).toContain("tests need a look");
+  await clock.advance(1);
+  expect(w.spawns).toEqual([]);
+  expect(w.prompts.join("\n")).toContain("47 passed, 1 failed");
+  expect(w.prompts.join("\n")).toContain(
+    "Show me the failures before publishing.",
+  );
+});
 
-test('with commits to a fixed branch, the sync is committed there without touching the checked-out branch', async ($, on) => {
-  mock.clock(on)
-  const w = world(on, { change: 'a', commit: 'feature-map', build: CLEAN.replace('wrote ', 'summary:\n  » Changed on the design: Export\nbuild id: 0123456789abcdef\nwrote ') })
-  await start($)
-  await designs($)
-  const sh = w.procs.find(p => p[0] === 'sh')!
-  expect(sh[2]).toContain('commit-tree')
-  expect(sh[2]).toContain('GIT_INDEX_FILE')
-  expect(sh.slice(4)).toEqual(['feature-map', 'feature-map: the designs changed\n\n- Changed on the design: Export', 'feature-map', 'design/app'])
-  expect(w.procs.some(p => p[0] === 'git' && p[1] === 'commit')).toBe(false)
-  expect(await designs($, 'status')).toContain('Committed to feature-map')
-})
+test("with commits to a fixed branch, the sync is committed there without touching the checked-out branch", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, {
+    change: "a",
+    commit: "feature-map",
+    build: CLEAN.replace(
+      "wrote ",
+      "summary:\n  » Changed on the design: Export\nbuild id: 0123456789abcdef\nwrote ",
+    ),
+  });
+  await start($);
+  await designs($);
+  const sh = w.procs.find((p) => p[0] === "sh")!;
+  expect(sh[2]).toContain("commit-tree");
+  expect(sh[2]).toContain("GIT_INDEX_FILE");
+  expect(sh.slice(4)).toEqual([
+    "feature-map",
+    "feature-map: the designs changed\n\n- Changed on the design: Export",
+    "feature-map",
+    "design/app",
+  ]);
+  expect(w.procs.some((p) => p[0] === "git" && p[1] === "commit")).toBe(false);
+  expect(await designs($, "status")).toContain("Committed to feature-map");
+});
