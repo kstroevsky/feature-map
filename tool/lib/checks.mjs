@@ -62,11 +62,13 @@ export async function renderCheck(cfg, { runtime = null } = {}) {
   }
 }
 /** A board renders when at least half of its bound elements appear (some sit in states a board does not open on). */
+/** @param {{ rendered: number, expected: number }} b */
 export const RENDERS = (b) => b.rendered >= Math.ceil(b.expected / 2);
 
 // ---------- every data file against its schema (tool/schemas), and the values that depend on the settings ----------
 
 /** Edits between two words (insert, delete, change, or swap two neighbours), for "did you mean". */
+/** @param {string} a @param {string} b */
 export function editDistance(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [
     i,
@@ -85,6 +87,7 @@ export function editDistance(a, b) {
     }
   return d[a.length][b.length];
 }
+/** @param {string} k @param {string[]} keys */
 export function closest(k, keys) {
   let best = null,
     dist = Infinity;
@@ -97,7 +100,27 @@ export function closest(k, keys) {
   }
   return best && dist <= Math.max(1, Math.floor(k.length / 3)) ? best : null;
 }
+
+/**
+ * @typedef {object} JsonSchema
+ * @property {string | string[]} [type]
+ * @property {unknown[]} [enum]
+ * @property {number} [minLength]
+ * @property {string[]} [required]
+ * @property {Record<string, JsonSchema>} [properties]
+ * @property {boolean | JsonSchema} [additionalProperties]
+ * @property {JsonSchema} [items]
+ * @property {JsonSchema[]} [anyOf]
+ */
+
 /** A small JSON Schema check (type, enum, required, properties, additionalProperties, items, anyOf, minLength). */
+/**
+ * @param {JsonSchema} schema
+ * @param {unknown} v
+ * @param {string} where
+ * @param {string[]} [out]
+ * @returns {string[]}
+ */
 export function validate(schema, v, where, out = []) {
   if (schema.anyOf) {
     if (!schema.anyOf.some((sub) => !validate(sub, v, where).length))
@@ -118,13 +141,18 @@ export function validate(schema, v, where, out = []) {
     out.push(
       `${where}: ${JSON.stringify(v)} is not one of ${schema.enum.join(", ")}`,
     );
-  if (t === "string" && schema.minLength && v.length < schema.minLength)
+  if (
+    t === "string" &&
+    schema.minLength &&
+    /** @type {string} */ (v).length < schema.minLength
+  )
     out.push(`${where}: empty`);
   if (t === "object") {
+    const value = /** @type {Record<string, unknown>} */ (v);
     for (const k of schema.required || [])
-      if (!(k in v)) out.push(`${where}: missing "${k}"`);
+      if (!(k in value)) out.push(`${where}: missing "${k}"`);
     const props = schema.properties || {};
-    for (const [k, val] of Object.entries(v)) {
+    for (const [k, val] of Object.entries(value)) {
       if (props[k]) validate(props[k], val, `${where}.${k}`, out);
       else if (schema.additionalProperties === false) {
         const near = closest(k, Object.keys(props));
@@ -138,44 +166,68 @@ export function validate(schema, v, where, out = []) {
         validate(schema.additionalProperties, val, `${where}.${k}`, out);
     }
   }
-  if (t === "array" && schema.items)
-    v.forEach((x, i) => validate(schema.items, x, `${where}[${i}]`, out));
+  const itemSchema = schema.items;
+  if (t === "array" && itemSchema)
+    /** @type {unknown[]} */ (v).forEach((x, i) =>
+      validate(itemSchema, x, `${where}[${i}]`, out),
+    );
   return out;
 }
 export const SCHEMA_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../schemas",
 );
+/** @param {string} name @returns {JsonSchema | null} */
 export function schemaOf(name) {
   const f = path.join(SCHEMA_DIR, name + ".schema.json");
-  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null;
+  return fs.existsSync(f)
+    ? /** @type {JsonSchema} */ (JSON.parse(fs.readFileSync(f, "utf8")))
+    : null;
 }
+
+/**
+ * @typedef {object} DataConfig
+ * @property {string} __dir
+ * @property {string} [__file]
+ * @property {{ file: string }} features
+ * @property {string} [plan]
+ */
+
 /** Problems in the data files: shapes and field names by schema, then phases and statuses by the settings. */
+/** @param {DataConfig} cfg @returns {string[]} */
 export function dataProblems(cfg) {
-  const out = [],
-    sch = (n) => schemaOf(n);
+  /** @type {string[]} */
+  const out = [];
+  /** @param {string} n */
+  const sch = (n) => schemaOf(n);
   const fFile = rel(cfg, cfg.features.file);
-  if (sch("config")) {
+  const configSchema = sch("config");
+  if (configSchema) {
     const raw =
       cfg.__file && fs.existsSync(cfg.__file)
         ? JSON.parse(fs.readFileSync(cfg.__file, "utf8"))
         : null;
-    if (raw) validate(sch("config"), raw, "config", out);
+    if (raw) validate(configSchema, raw, "config", out);
   }
-  if (fs.existsSync(fFile) && fFile.endsWith(".json") && sch("features")) {
-    const rows = JSON.parse(fs.readFileSync(fFile, "utf8")),
-      item = sch("features").items;
-    rows.forEach((r, i) =>
-      validate(
-        item,
-        r,
-        `feature "${(r && (r.name || r.id)) || "#" + (i + 1)}"`,
-        out,
+  const featureSchema = sch("features");
+  if (fs.existsSync(fFile) && fFile.endsWith(".json") && featureSchema?.items) {
+    const rows = /** @type {unknown[]} */ (
+        JSON.parse(fs.readFileSync(fFile, "utf8"))
       ),
-    );
+      item = featureSchema.items;
+    rows.forEach((r, i) => {
+      const row =
+        r && typeof r === "object"
+          ? /** @type {Record<string, unknown>} */ (r)
+          : null;
+      const name = row?.name || row?.id || `#${i + 1}`;
+      validate(item, r, `feature "${name}"`, out);
+    });
   }
+  /** @type {{ phases?: Array<{ k: string }>, statuses?: Array<{ k: string }> } | null} */
   const proj = loadProject(cfg);
-  if (proj && sch("project")) validate(sch("project"), proj, "settings", out);
+  const projectSchema = sch("project");
+  if (proj && projectSchema) validate(projectSchema, proj, "settings", out);
   if (cfg.plan)
     for (const k of [
       "suggestions",
@@ -185,8 +237,9 @@ export function dataProblems(cfg) {
       "boards",
     ]) {
       const f = path.join(rel(cfg, cfg.plan), k + ".json");
-      if (fs.existsSync(f) && sch(k))
-        validate(sch(k), JSON.parse(fs.readFileSync(f, "utf8")), k, out);
+      const schema = sch(k);
+      if (fs.existsSync(f) && schema)
+        validate(schema, JSON.parse(fs.readFileSync(f, "utf8")), k, out);
     }
   try {
     const phases = new Set(
@@ -202,7 +255,9 @@ export function dataProblems(cfg) {
           ]
         ).map((x) => x.k),
       );
-    for (const f of loadFeatures(cfg)) {
+    for (const f of /** @type {Array<{ name: string, phase: string, status?: string }>} */ (
+      loadFeatures(cfg)
+    )) {
       if (phases.size && f.phase !== "-" && !phases.has(f.phase))
         out.push(
           `feature "${f.name}": phase "${f.phase}" is not one of the phases in the settings`,
