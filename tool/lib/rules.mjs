@@ -15,7 +15,7 @@ import {
   tokenString,
   walk,
 } from "./html.mjs";
-import { loadCanvas, rel } from "./project.mjs";
+import { loadCanvas, rel } from "./canvas.mjs";
 
 /** @typedef {import("./types.js").BindingRule} BindingRule */
 /** @typedef {import("./types.js").BindingContext} BindingContext */
