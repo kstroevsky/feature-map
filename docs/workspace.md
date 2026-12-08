@@ -94,15 +94,16 @@ asks for them.
 | Layer | Meaning | Direction | Edge |
 |---|---|---|---|
 | Flow | consecutive steps of a user flow | yes | solid, ink, arrow |
-| Decision | touched by the same question, conflict or suggestion | no | a hub (◆, filled while open) joined by dashed accent lines |
-| Screen | bound on the same board | no | a hub (▭, the board) joined by dotted grey lines |
+| Decision | touched by the same question, conflict or suggestion | no | undirected lines between every affected feature pair |
+| Screen | bound on the same board | no | outline by default; optional dotted minimum-spanning-tree path |
 | Needs | the PM's "A needs B" | yes | thick ink, arrow |
 | Related | the PM's "related" | no | thick ink, no arrow |
 
-Each layer switches on its own (keys `1`–`5` while the workspace has focus). A shared question or board is drawn as
-one hub joined to its features, not as a line between every pair, so a group of 30 stays one shape. Between
-collapsed areas, edges of a layer are aggregated into one, as thick as their count, labelled with it. Every edge and
-hub stays inspectable: pointing names it, clicking pins a card listing each connection, with links to its features.
+Each layer switches on its own (keys `1`–`5` while the workspace has focus). A shared question connects every pair of
+features it touches. The Screen layer outlines the other visible features on the same board. Its optional Screen lines
+control draws a minimum spanning tree over those visible features. Between collapsed areas, edges of a layer are
+aggregated into one, as thick as their count, labelled with it. Every edge stays inspectable: pointing names it,
+clicking pins a card listing each connection, with links to its features.
 
 ## 6. Interaction specification
 
@@ -254,7 +255,7 @@ What changed, and why:
 | A plain click selected | A plain click opens the feature's card only. Shift, ⌘ or Ctrl with a click toggles it in the selection; a Shift-drag lassoes. The selection bar appears only for a real selection. |
 | Opening an area showed a box of features | Semantic zoom. Zoomed out (below 62%), each area is a glyph on its territory; a click anywhere on the territory flies the camera into it (zoom and pan, 420 ms), and the areas become background territories with every feature on them. Zooming out by wheel, `0`, `e` or the Areas/Features switch goes back. Glyphs and features cross-fade at the threshold. |
 | Lines between areas were many and meaningless | Off by default ("Between areas", `7`). When on, only zoomed out: one line per pair of areas, labelled with what it carries ("5 flow steps · 2 decisions"), as thick as its count, with an arrow when flow steps run one way; the 10 strongest pairs at most. Clicking one lists every connection it stands for. |
-| Feature connections matter more | Drawn for the feature in focus (pointed at, opened or selected), each labelled: the flow's name, the decision's question, "needs", "related". "All lines" (`6`) draws every one faintly. A shared screen outlines the other features on the board instead of drawing lines (a board can hold 60). Decisions are drawn as lines between the features one question touches; hubs are gone. |
+| Feature connections matter more | Drawn for the feature in focus (pointed at, opened or selected), each labelled: the flow's name, the decision's question, "needs", "related". "All lines" (`6`) draws every one faintly. A shared screen outlines the other features on the board by default. "Screen lines" optionally adds a dotted minimum-spanning-tree path (a board can hold 60). Decisions are drawn as lines between the features one question touches; hubs are gone. |
 | Colour and shape were spent on counts | Colour goes to what needs attention (focal plus grey): needs decision is warm amber (with the number of open calls inside when more than one); approved stays quiet, a green ring, filled once you approve it; needs refinement is a dashed outline; experimental is the accent. Size is how connected a feature is (13–32 px). A square is a quality of the product, not a screen. Zoomed out, an area shows its feature count, its progress as one green arc, and "N to decide" in amber. |
 | Less mess | G6's auto-adapt-label hides overlapping labels, most-connected first; edge labels appear only on lines in focus; territories are a base layer: an SVG under the transparent G6 canvas, kept in step with the camera, like a map's land under its data. (As G6 combos, then as G6 nodes, they were drawn over some of their own features: G6 reassigns z-order on every update.) |
 
@@ -264,7 +265,8 @@ Skills applied this round: node-link-and-diagram-layout (clustered graph explore
 covers the graph and takes none of its width. It draws every mark as the graph draws it: for areas (feature count, the
 green arc of progress, "to decide" and "to refine" badges, the territory) and for features (each status with its count,
 open calls inside, size, the square of a quality, the list-position and "new" badges). The relationship chips above the
-graph are the key to its lines (the Screen chip is a ring: same-screen features are outlined, not joined). The section
+graph are the key to its lines (the Screen chip is a ring: same-screen features are outlined by default, with an optional
+dotted path). The section
 for the level on screen is open and the other folds to a header; a status row is also a filter (the Workspace status
 facet). It folds to a "Key" row, remembered per viewer.
 

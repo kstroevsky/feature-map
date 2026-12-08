@@ -2981,9 +2981,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 
   // ---------- workspace: relationships and decisions, on AntV G6 (docs/workspace.md) ----------
   // Areas open as clusters (a donut of their statuses); features appear inside an area when it is expanded, or when a
-  // list, search or selection points into it. Relationships are typed layers; shared decisions and shared screens are
-  // small hub nodes joined to their features. One store (WS for the session, WSV for this viewer's view) feeds the
-  // graph, the lists rail, the filters, the selection bar and the panels; changes of calls are commands with undo.
+  // list, search or selection points into it. Relationships are typed feature-to-feature layers; shared decisions
+  // connect every affected feature pair, while shared screens outline board mates and optionally draw sparse paths.
+  // One store (WS for the session, WSV for this viewer's view) feeds the graph, lists, filters and panels; changes are
+  // commands with undo.
   var G6_URL = "https://cdn.jsdelivr.net/npm/@antv/g6@5.1.1/dist/g6.min.js";
   // 5.1.1, reviewed before use; 5.2.1 and 5.3.1 are malicious (MAL-2026-3982). The hash makes the browser refuse any other file.
   var G6_SRI = "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm";
@@ -3410,20 +3411,23 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (l === "related") o.lineDash = [8, 3];
     return o;
   }
+  function wsNodeStateStyles() {
+    return {
+      selected: { halo: true, haloStroke: tok("--ink"), haloLineWidth: 7, haloStrokeOpacity: 0.3, labelFontWeight: 500 },
+      peek: { halo: true, haloStroke: tok("--accent"), haloLineWidth: 12, haloStrokeOpacity: 0.4, labelFontWeight: 600, labelFill: tok("--ink") },
+      kfocus: { halo: true, haloStroke: tok("--accent"), haloLineWidth: 4, haloStrokeOpacity: 0.9 },
+      near: { labelFill: tok("--ink") },
+      mate: { halo: true, haloStroke: tok("--ink-4"), haloLineWidth: 5, haloStrokeOpacity: 0.35, haloLineDash: [2, 2] },
+      dim: { opacity: 0.42 }, ghost: { opacity: 0.1 }, "hover-off": { cursor: "default" }
+    };
+  }
   function wsStage() { return document.getElementById("wsStage"); }
   function wsCreate(G) {
     var host = document.getElementById("wsCanvas"), r = host.getBoundingClientRect();
     var g = new G.Graph({
       container: host, width: Math.max(320, r.width), height: Math.max(320, r.height), animation: false,
       data: { nodes: [], edges: [], combos: [] },
-      node: { type: wsNodeType, style: wsNodeStyle,
-        state: {
-          selected: { halo: true, haloStroke: tok("--ink"), haloLineWidth: 7, haloStrokeOpacity: 0.3, labelFontWeight: 500 },
-          peek: { halo: true, haloStroke: tok("--accent"), haloLineWidth: 12, haloStrokeOpacity: 0.4, labelFontWeight: 600, labelFill: tok("--ink") },
-          kfocus: { halo: true, haloStroke: tok("--accent"), haloLineWidth: 4, haloStrokeOpacity: 0.9 },
-          near: { labelFill: tok("--ink") },
-          mate: { halo: true, haloStroke: tok("--ink-4"), haloLineWidth: 5, haloStrokeOpacity: 0.35, haloLineDash: [2, 2] },
-          dim: { opacity: 0.42 }, ghost: { opacity: 0.1 }, "hover-off": { cursor: "default" } } },
+      node: { type: wsNodeType, style: wsNodeStyle, state: wsNodeStateStyles() },
       edge: { type: "quadratic", style: wsEdgeStyle, state: {
         shown: { visibility: "visible", labelOpacity: 1 }, preview: { visibility: "visible", opacity: 0.6, labelOpacity: 1 }, trail: { visibility: "visible", opacity: 0.65 }, faint: { visibility: "visible", opacity: 0.16, labelOpacity: 0 },
         lod: { visibility: "visible" } } },
@@ -3504,21 +3508,69 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     return JSON.stringify([PM.ver, PMW, PM.uid, SEEN.base, SEEN.entryBase, st.f, st.q, st.source, st.only && st.only.ids,
       WSV.layout, WSV.layers, WSV.flow, WSV.screenLines, WSV.areaLinks, WS.list, WS.sel]);
   }
+  // G6 5.1.1 compares nested data values by reference. Reusing unchanged
+  // payloads avoids updates to every feature and its incident edges.
+  function wsStablePayloads(D, g) {
+    var beforeNodes = new Map(g.getNodeData().map(function (n) { return [n.id, n]; }));
+    var beforeEdges = new Map(g.getEdgeData().map(function (e) { return [e.id, e]; }));
+    var reuse = function (next, previous, key) {
+      if (previous && previous.data && JSON.stringify(next.data[key]) === JSON.stringify(previous.data[key])) {
+        next.data[key] = previous.data[key];
+      }
+    };
+    var preserveStyle = function (next, previous) {
+      if (!previous || !previous.style) return;
+      ["zIndex", "visibility"].forEach(function (key) {
+        if (previous.style[key] !== undefined && (!next.style || next.style[key] === undefined)) {
+          next.style = next.style || {};
+          next.style[key] = previous.style[key];
+        }
+      });
+    };
+    D.nodes.forEach(function (n) {
+      var previous = beforeNodes.get(n.id);
+      if (n.data.kind === "feat") reuse(n, previous, "flowSteps");
+      if (n.data.kind === "glyph") reuse(n, previous, "mix");
+      preserveStyle(n, previous);
+    });
+    D.edges.forEach(function (e) {
+      var previous = beforeEdges.get(e.id);
+      reuse(e, previous, "why");
+      preserveStyle(e, previous);
+    });
+  }
   // Brings the graph to the store's data; layout positions come from wsPlace.
   function wsSync() {
     if (WS.busy) { WS.again = true; return WS.busy; }
     var g = WS.graph; if (!g) return Promise.resolve();
     var key = wsSceneKey();
-    if (WS.drawn && key === WS.sig) { wsStates(); return Promise.resolve(); }
+    if (WS.drawn && key === WS.sig) { wsStates(); return wsRefreshTheme() || Promise.resolve(); }
     var D = wsBuild();
     wsPlace(D);
+    wsStablePayloads(D, g);
     g.setData({ nodes: D.nodes, edges: D.edges, combos: D.combos });
     var first = !WS.drawn;
     WS.busy = (first ? g.render() : g.draw()).then(function () {
       WS.drawn = true; WS.sig = key;
       if (!WS.fitted) { WS.fitted = true; return wsFit(); }
-    }).then(function () { WS.busy = null; wsTerr(); wsLevelCheck(); wsStates(); wsPlaceCards(); wsZoomLabel(); if (WS.again) { WS.again = false; return wsSync(); } },
+    }).then(function () { WS.busy = null; wsTerr(); wsLevelCheck(); wsStates(); wsPlaceCards(); wsZoomLabel(); if (WS.again) { WS.again = false; return wsSync(); } return wsRefreshTheme(); },
       function (err) { WS.busy = null; console.warn("workspace", err); });
+    return WS.busy;
+  }
+  function wsRefreshTheme() {
+    if (!WS.themeDirty || !WS.graph || st.view !== "features" || st.mode !== "ws") return;
+    // Both scene and theme draws drain pending theme changes when they finish.
+    if (WS.busy) return WS.busy;
+    WS.themeDirty = false;
+    var g = WS.graph;
+    // G6 5.1.1's setNode queues a refresh of the whole graph. A bare draw with no pending changes does nothing.
+    g.setNode(Object.assign({}, g.getOptions().node, { state: wsNodeStateStyles() }));
+    WS.busy = g.draw().then(function () {
+      WS.busy = null;
+      wsTerr(); wsLevelCheck(); wsStates(); wsPlaceCards();
+      if (WS.again) { WS.again = false; return wsSync(); }
+      if (WS.themeDirty) return wsRefreshTheme();
+    }, function (err) { WS.busy = null; WS.themeDirty = true; console.warn("workspace theme", err); });
     return WS.busy;
   }
   function wsRelayout() { WSV.apos[WSV.layout] = {}; WSV.mpos[WSV.layout] = {}; WS.fitted = false; WS.sig = ""; WS.forceLayout = null; wsSave(); wsSync(); }
@@ -4118,6 +4170,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       return;
     }
     sEl.hidden = true;
+    wsRefreshTheme();
     // A search that finds a handful of features flies to them.
     if (st.q !== WS.lastQ) { WS.lastQ = st.q; var hits = st.q ? wsShown().filter(function (r) { return match(r); }).map(function (r) { return r.id; }) : []; if (hits.length && hits.length <= 15) setTimeout(function () { wsFlyTo(hits); }, 60); }
     var ids = wsShown().map(function (r) { return r.id; });
@@ -4138,7 +4191,11 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     return wsAim(mn("x1"), mn("y1"), mx("x2"), mx("y2"), 0.05, 1.2, 28);
   }
   window.addEventListener("resize", function () { if (st.view === "features" && st.mode === "ws") wsPlaceCards(); });
-  try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { if (WS.graph && st.mode === "ws") { WS.graph.draw(); } }); } catch (x) { /* older engines */ }
+  try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () {
+    if (!WS.graph) return;
+    WS.themeDirty = true;
+    wsRefreshTheme();
+  }); } catch (x) { /* older engines */ }
 
   // ---- keys ----
   function wsKey(e) {

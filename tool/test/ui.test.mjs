@@ -1510,6 +1510,255 @@ wsTest("Features opens on the workspace; zoomed out it shows areas, a click on a
   assert.ok(await until(() => wsState("level").then((level) => level === "micro")), "76% switches to Features");
 });
 
+wsTest("workspace retains nodes across layer changes and updates visibility, selection and layout", async () => {
+  await wsOpen("workspace", true);
+  await zoomOut();
+  const startingPosition = await page.eval(`(() => {
+    const graph = FeatureMapPanel.wsGraph();
+    window.__retainedWorkspaceNode = graph.context.element.getElement('f:export');
+    return graph.getElementPosition('f:export');
+  })()`);
+  const isRetained = () => page.eval("FeatureMapPanel.wsGraph().context.element.getElement('f:export') === window.__retainedWorkspaceNode");
+  const isSettled = () => until(() => page.eval("!FeatureMapPanel.ws.busy && !FeatureMapPanel.ws.lod"));
+
+  await press("1");
+  await press("1");
+  assert.ok(await isRetained(), "a layer round trip keeps the rendered feature instance");
+  assert.deepEqual(await page.eval("FeatureMapPanel.wsGraph().getElementPosition('f:export')"), startingPosition,
+    "layer switches preserve manual and calculated placement");
+  assert.equal(await vis("f:export"), "hidden");
+  assert.equal(await vis("a:Share"), "visible");
+
+  await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+  assert.ok(await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")));
+  assert.ok(await isSettled());
+  assert.equal(await vis("f:export"), "visible");
+  assert.equal(await vis("a:Share"), "hidden");
+
+  await clickNode("f:export", ["shift"]);
+  assert.ok(await until(() => states("f:export").then((value) => value.includes("selected"))));
+  await press("1");
+  assert.ok(await isRetained());
+  assert.ok((await states("f:export")).includes("selected"), "selection survives a layer update");
+  assert.equal(await vis("f:export"), "visible", "existing features keep their zoom-level visibility");
+
+  await press("h");
+  assert.ok(await isSettled());
+  assert.ok(await isRetained(), "changing layout updates the existing feature instance");
+  assert.ok((await page.eval("FeatureMapPanel.wsGraph().getElementPosition('f:export')")).every(Number.isFinite));
+
+  await zoomOut();
+  assert.ok(await isSettled());
+  await press("1");
+  assert.equal(await vis("f:export"), "hidden", "zooming out after a layer redraw hides feature shapes");
+  assert.equal(await vis("a:Share"), "visible", "zooming out restores area glyphs");
+  assert.ok(await isRetained());
+});
+
+wsTest("workspace colors follow system theme changes without losing its graph", async () => {
+  const media = (value) => page.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value }],
+  });
+  const labels = () => page.eval(`(() => {
+    const graph = FeatureMapPanel.wsGraph();
+    const shape = (id) => {
+      const element = graph.context.element.getElement(id);
+      const label = element && element.getShape('label');
+      return label && { fill: label.attributes.fill, text: label.attributes.text };
+    };
+    const area = graph.getNodeData('a:Share');
+    const feature = graph.getNodeData('f:export');
+    const featureStates = graph.getElementState('f:export');
+    const edge = graph.getEdgeData().find((item) => item.data.kind === 'rel' && item.data.label);
+    const territory = document.querySelector('#wsTerr text');
+    return {
+      areaExpected: graph.getOptions().node.style(area).labelFill,
+      area: shape('a:Share'),
+      featureExpected: featureStates.includes('near')
+        ? graph.getOptions().node.state.near.labelFill
+        : graph.getOptions().node.style(feature).labelFill,
+      feature: shape('f:export'),
+      edgeExpected: edge && graph.getOptions().edge.style(edge).labelFill,
+      edge: edge && shape(edge.id),
+      territoryFill: territory && getComputedStyle(territory).fill,
+    };
+  })()`);
+  await media("light");
+  try {
+    await wsOpen("workspace", true);
+    assert.ok(await page.eval("!!FeatureMapPanel.wsGraph().context.element.getElement('a:Share').getShape('label')"),
+      "area labels are rendered by G6");
+    const areaLabel = () => page.eval(`(() => {
+      const graph = FeatureMapPanel.wsGraph();
+      const area = graph.getNodeData('a:Share');
+      return {
+        expected: graph.getOptions().node.style(area).labelFill,
+        rendered: graph.context.element.getElement('a:Share').getShape('label').attributes.fill,
+      };
+    })()`);
+    const areaLight = await areaLabel();
+    assert.equal(areaLight.rendered, areaLight.expected, "area label uses the light-theme color");
+    await page.screenshot("/tmp/feature-map-theme-area-light.png");
+    await media("dark");
+    assert.ok(await until(() => areaLabel().then((value) => value.expected !== areaLight.expected &&
+      value.rendered === value.expected)), "visible area label follows the dark theme");
+    await page.screenshot("/tmp/feature-map-theme-area-dark.png");
+    await media("light");
+    assert.ok(await until(() => areaLabel().then((value) => value.expected === areaLight.expected &&
+      value.rendered === value.expected)), "visible area label returns to the light theme");
+
+    await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+    assert.ok(await until(() => page.eval("FeatureMapPanel.ws.level === 'micro' && !!document.querySelector('#wsTerr text')")),
+      "feature and territory labels are visible at the detail zoom");
+    const baseFeatureLabel = await page.eval(`(() => {
+      const graph = FeatureMapPanel.wsGraph();
+      const node = graph.getNodeData('f:export');
+      return {
+        expected: graph.getOptions().node.style(node).labelFill,
+        rendered: graph.context.element.getElement('f:export').getShape('label').attributes.fill,
+      };
+    })()`);
+    assert.equal(baseFeatureLabel.rendered, baseFeatureLabel.expected, "unselected feature label uses the base node style");
+    await press("3");
+    await page.eval("document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()");
+    assert.ok(await until(() => page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.kind === 'rel' && e.data.label)")),
+      "the fixture renders a labelled relationship edge");
+    await clickNode("f:export", ["shift"]);
+    assert.ok(await until(() => page.eval(`(() => {
+      const graph = FeatureMapPanel.wsGraph();
+      const edge = graph.getEdgeData().find((item) => item.data.kind === 'rel' && item.data.label);
+      return edge && graph.getElementState(edge.id).includes('shown');
+    })()`)), "selecting a feature exposes its relationship label");
+
+    const before = await labels();
+    assert.equal(before.area.fill, before.areaExpected, "area label uses the light-theme color");
+    assert.equal(before.feature.fill, before.featureExpected, "feature label uses the light-theme color");
+    assert.equal(before.edge.fill, before.edgeExpected, "relationship label uses the light-theme color");
+    assert.ok(before.territoryFill, "territory label has a computed SVG fill");
+    await page.screenshot("/tmp/feature-map-theme-features-light.png");
+
+    await media("dark");
+    const dark = await until(() => labels().then((value) => value.area.fill === value.areaExpected &&
+      value.feature.fill === value.featureExpected && value.edge.fill === value.edgeExpected &&
+      value.territoryFill !== before.territoryFill && value.areaExpected !== before.areaExpected &&
+      value.featureExpected !== before.featureExpected && value.edgeExpected !== before.edgeExpected));
+    assert.ok(dark, "G6 node and edge labels plus SVG territory labels follow the dark theme");
+    await page.screenshot("/tmp/feature-map-theme-features-dark.png");
+
+    await media("light");
+    assert.ok(await until(() => labels().then((value) => value.area.fill === value.areaExpected &&
+      value.feature.fill === value.featureExpected && value.edge.fill === value.edgeExpected &&
+      value.territoryFill === before.territoryFill)),
+    "all rendered workspace labels return to the light theme");
+  } finally {
+    await page.send("Emulation.setEmulatedMedia", { features: [] });
+  }
+});
+
+wsTest("workspace applies deferred and overlapping system theme changes", async () => {
+  const media = (value) => page.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-color-scheme", value }],
+  });
+  const colors = () => page.eval(`(() => {
+    const graph = FeatureMapPanel.wsGraph();
+    const node = graph.getNodeData('f:export');
+    const label = graph.context.element.getElement('f:export').getShape('label');
+    return {
+      expected: graph.getOptions().node.style(node).fill,
+      rendered: graph.context.element.getElement('f:export').getShape('key').attributes.fill,
+      labelExpected: graph.getOptions().node.style(node).labelFill,
+      labelRendered: label.attributes.fill,
+    };
+  })()`);
+  await media("light");
+  try {
+    await wsOpen("workspace", true);
+    const initial = await colors();
+    assert.equal(initial.labelRendered, initial.labelExpected, "the initial feature label uses the light-theme color");
+    const camera = await page.eval(`(() => {
+      const graph = FeatureMapPanel.wsGraph();
+      window.__themeGraph = graph;
+      window.__themeNode = graph.context.element.getElement('f:export');
+      return { zoom: graph.getZoom(), position: graph.getElementPosition('f:export') };
+    })()`);
+
+    await page.eval("location.hash = '#roadmap'");
+    assert.ok(await until(() => page.eval("document.getElementById('wsView').hidden")));
+    await media("dark");
+    assert.ok(await until(() => page.eval("FeatureMapPanel.ws.themeDirty === true")));
+    assert.equal((await colors()).rendered, initial.rendered, "hidden Workspace defers its G6 redraw");
+
+    await page.eval("location.hash = '#workspace'");
+    assert.ok(await until(() => colors().then((c) => c.expected !== initial.expected && c.rendered === c.expected &&
+      c.labelExpected !== initial.labelExpected && c.labelRendered === c.labelExpected)),
+      "returning to Workspace applies the deferred theme");
+
+    // Keep a genuine scene redraw pending while a new system theme arrives.
+    await page.eval(`(() => {
+      const graph = FeatureMapPanel.wsGraph();
+      const draw = graph.draw;
+      graph.draw = function (...args) {
+        graph.draw = draw;
+        return draw.apply(graph, args).then(() => new Promise((resolve) => {
+          window.__releaseWorkspaceDraw = resolve;
+        }));
+      };
+    })()`);
+    await page.key("2");
+    assert.ok(await until(() => page.eval("!!FeatureMapPanel.ws.busy && typeof window.__releaseWorkspaceDraw === 'function'")),
+      "a relationship-layer redraw remains pending");
+    await media("light");
+    assert.ok(await until(() => page.eval("FeatureMapPanel.ws.themeDirty === true")), "theme change is queued behind the scene draw");
+    await page.eval("window.__releaseWorkspaceDraw()");
+    assert.ok(await until(() => colors().then((c) => c.rendered === initial.rendered && c.expected === c.rendered &&
+      c.labelRendered === initial.labelRendered && c.labelExpected === c.labelRendered)),
+      "queued theme refresh finishes after the scene draw");
+
+    await media("dark");
+    await media("light");
+    await media("dark");
+    assert.ok(await until(() => colors().then((c) => c.rendered === c.expected && c.expected !== initial.expected &&
+      c.labelRendered === c.labelExpected && c.labelExpected !== initial.labelExpected)),
+      "rapid changes settle on the most recent system theme");
+    assert.ok(await until(() => page.eval("!FeatureMapPanel.ws.busy && !FeatureMapPanel.ws.themeDirty")));
+    assert.deepEqual(await page.eval(`(() => {
+      const graph = FeatureMapPanel.wsGraph();
+      return { zoom: graph.getZoom(), position: graph.getElementPosition('f:export') };
+    })()`), camera, "theme changes preserve camera and node position");
+    assert.ok(await page.eval("FeatureMapPanel.wsGraph() === window.__themeGraph && FeatureMapPanel.wsGraph().context.element.getElement('f:export') === window.__themeNode"),
+      "theme changes preserve the graph and node instances");
+
+    await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+    assert.ok(await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")));
+    await clickNode("f:export", ["shift"]);
+    await clickNode("f:settings");
+    const selectedHalo = () => page.eval(`(() => {
+      const graph = FeatureMapPanel.wsGraph();
+      return {
+        expected: graph.getOptions().node.state.selected.haloStroke,
+        rendered: graph.context.element.getElement('f:export').getShape('halo').attributes.stroke,
+        labelExpected: graph.getElementState('f:export').includes('near')
+          ? graph.getOptions().node.state.near.labelFill
+          : graph.getOptions().node.style(graph.getNodeData('f:export')).labelFill,
+        labelRendered: graph.context.element.getElement('f:export').getShape('label').attributes.fill,
+        selected: graph.getElementState('f:export').includes('selected'),
+        focused: graph.getElementState('f:settings').includes('kfocus'),
+      };
+    })()`);
+    const darkHalo = await selectedHalo();
+    assert.equal(darkHalo.selected && darkHalo.focused, true, "selected and focused node states survive theme changes");
+    assert.equal(darkHalo.rendered, darkHalo.expected, "selected halo uses the current theme's color");
+    assert.equal(darkHalo.labelRendered, darkHalo.labelExpected, "selected feature label uses the current theme's color");
+    await media("light");
+    assert.ok(await until(() => selectedHalo().then((halo) => halo.rendered === halo.expected && halo.expected !== darkHalo.expected &&
+      halo.labelRendered === halo.labelExpected && halo.labelExpected !== darkHalo.labelExpected)),
+      "selected halo and feature label are repainted when the theme changes");
+  } finally {
+    await page.eval("window.__releaseWorkspaceDraw?.()");
+    await page.send("Emulation.setEmulatedMedia", { features: [] });
+  }
+});
+
 wsTest("a plain click reads a feature and never selects; Shift, ⌘ or Ctrl with a click selects", async () => {
   await wsOpen("workspace", true);
   await page.eval("(() => { window.__workspaceSelectionEvents = []; window.__unsubscribeWorkspaceSelection = FeatureMapPanel.workspaceSelection.subscribe(s => window.__workspaceSelectionEvents.push([...s.selectedIds])); })()");
@@ -1967,8 +2216,17 @@ wsTest("the hierarchy layout gives each area a lane", async () => {
   assert.equal(await page.eval("JSON.parse(localStorage.getItem('fmap-ui-acme-v2-ws')).layout"), "hierarchy", "layout persists under the historical key");
   await page.eval("window.__unsubscribeViewer()");
   await until(() => page.eval("!FeatureMapPanel.ws.busy"));
-  const b = await page.eval("FeatureMapPanel.ws.boxes.map(x => [x.x1, x.x2])");
-  for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) assert.ok(b[i][1] <= b[j][0] || b[j][1] <= b[i][0] || true, "lanes");
+  const boxes = await page.eval("FeatureMapPanel.ws.boxes.map(({ a, x1, y1, x2, y2 }) => ({ a, x1, y1, x2, y2 }))");
+  assert.ok(boxes.length >= 2, "hierarchy contains multiple area territories");
+  for (const box of boxes) {
+    assert.ok([box.x1, box.y1, box.x2, box.y2].every(Number.isFinite) && box.x1 < box.x2 && box.y1 < box.y2,
+      `territory ${box.a} has valid bounds: ${JSON.stringify(box)}`);
+  }
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j];
+    assert.ok(a.x2 <= b.x1 || b.x2 <= a.x1 || a.y2 <= b.y1 || b.y2 <= a.y1,
+      `hierarchy territories ${a.a} and ${b.a} do not overlap: ${JSON.stringify([a, b])}`);
+  }
   const xs = await page.eval("(g => ['export', 'breadcrumbs', 'settings'].map(id => g.getElementPosition('f:' + id)[0]))(FeatureMapPanel.wsGraph())");
   assert.ok(xs[0] !== xs[1] && xs[1] !== xs[2], "Share, Nav and Core in separate lanes: " + xs);
 });
