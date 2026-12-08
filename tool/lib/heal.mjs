@@ -1,3 +1,4 @@
+// @ts-check
 // feature-bind · Variants, self-healing of lost bindings, renamed boards, and the impact of a design change.
 
 import fs from "node:fs";
@@ -35,10 +36,31 @@ import {
 import { boardFor } from "./layout.mjs";
 
 /** @typedef {import("./types.js").StoredHtmlBindingRule} StoredHtmlBindingRule */
+/** @typedef {import("./types.js").BindingFile} BindingFile */
+/** @typedef {import("./types.js").BindingRule} BindingRule */
+/** @typedef {import("./types.js").BindingVariantChoice} BindingVariantChoice */
+/** @typedef {import("./types.js").ElementChange} ElementChange */
+/** @typedef {import("./types.js").FeatureToken} FeatureToken */
+/** @typedef {import("./types.js").HealProposal} HealProposal */
+/** @typedef {import("./types.js").HtmlNode} HtmlNode */
+/** @typedef {import("./types.js").LoadedBoard} LoadedBoard */
+/** @typedef {import("./types.js").LoadedCanvas} LoadedCanvas */
+/** @typedef {import("./types.js").RuleStatus} RuleStatus */
+/** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
+
+/** @typedef {{ key: string, title: string }} DesignFamily */
+/** @typedef {{ key: string, title: string, canvas: string, boards: Set<string>, labels: Set<string> }} VariantFamilyAccumulator */
+/** @typedef {{ name: string, title: string, canvas: string, whole: boolean, boards: string[], labels: string[] }} VariantFamily */
+/** @typedef {{ id: string, reuse: boolean, families: VariantFamily[] }} VariantProposal */
+/** @typedef {{ chosen: BindingVariantChoice | null, shared: number, variants: Array<{ name: string, title: string, boards: string[], count: number, steps: number }> }} MarkedVariantGroup */
+/** @typedef {{ code: string, label: string, canvas: string, board: string }} ScreenRecord */
+/** @typedef {{ canvas: string, from: string, to: string, rules: number, found: number, auto: boolean }} BoardRename */
+/** @typedef {{ status: RuleStatus, label: string, features: string[] }} ImpactBreak */
 
 // ---------- variants: several ways of drawing one feature ----------
 
 /** Where a binding sits, as a "design family": a Claude Design canvas as a whole, or one plain HTML board. */
+/** @param {LoadedCanvas | undefined} c @param {string} file @returns {DesignFamily} */
 export function familyOf(c, file) {
   if (!c || c.kind === "dc")
     return { key: c ? c.id : file, title: c ? c.title : file };
@@ -51,15 +73,19 @@ export function familyOf(c, file) {
  * Variant groups marked in the rules (tokens with ~variant), with the choice recorded in bindings.json, and
  * proposals: features bound in more than one design family without marks. A proposal whose families bind
  * the same labels is probably one element reused on several screens (`reuse`), not a second way of drawing it.
- * @param {any} cfg
+ * @param {WorkspaceConfig} cfg
  * @param {ReturnType<typeof scan> | null} [scanned]
+ * @returns {{ groups: Record<string, MarkedVariantGroup>, proposals: VariantProposal[] }}
  */
 export function variantGroups(cfg, scanned = null) {
   const { canvases, bindings } = scanned || scan(cfg);
   const store = readBindings(cfg).variants;
+  /** @param {string} id */
   const canvasOf = (id) => canvases.find((c) => c.id === id);
-  const groups = {},
-    proposals = [];
+  /** @type {Record<string, MarkedVariantGroup>} */
+  const groups = {};
+  /** @type {VariantProposal[]} */
+  const proposals = [];
   for (const [id, recs] of Object.entries(bindings)) {
     const names = [
       ...new Set(recs.flatMap((r) => (r.variant ? [r.variant] : []))),
@@ -82,6 +108,7 @@ export function variantGroups(cfg, scanned = null) {
       };
       continue;
     }
+    /** @type {Map<string, VariantFamilyAccumulator>} */
     const fam = new Map();
     for (const r of recs) {
       const f = familyOf(canvasOf(r.canvas), r.board);
@@ -108,6 +135,7 @@ export function variantGroups(cfg, scanned = null) {
       };
     });
     // Reused rather than redrawn: every design binds an element that reads like one in each of the others.
+    /** @param {VariantFamily} x @param {VariantFamily} y */
     const alike = (x, y) =>
       x.labels.some((l) => y.labels.some((m) => similarity(l, m) >= 0.85));
     proposals.push({
@@ -121,7 +149,7 @@ export function variantGroups(cfg, scanned = null) {
 
 /**
  * Marks a feature's bindings on one design (a canvas, or one board) as a named variant.
- * @param {any} cfg
+ * @param {WorkspaceConfig} cfg
  * @param {string} featureId
  * @param {{ canvas?: string | null, board?: string | null, variant?: string, title?: string }} [options]
  */
@@ -172,20 +200,23 @@ export function markVariant(
 }
 
 /** Removes the rules of rejected variants that are no longer on the design. */
+/** @param {WorkspaceConfig} cfg */
 export function pruneVariants(cfg) {
   const gone = new Set(
     check(cfg).variantsGone.map((x) => x.id + "~" + x.variant),
   );
   const all = readBindings(cfg),
     chosen = all.variants.chosen;
+  /** @param {FeatureToken} t */
   const rejected = (t) => {
     const c = chosen[t.id];
     return (
       !!c &&
       ((!!c.chosen && c.chosen !== t.variant) ||
-        (c.rejected || []).includes(t.variant))
+        (!!t.variant && (c.rejected || []).includes(t.variant)))
     );
   };
+  /** @type {BindingRule[]} */
   const removed = [];
   all.rules = all.rules.filter((r) => {
     const toks = ruleTokens(r);
@@ -202,8 +233,11 @@ export function pruneVariants(cfg) {
 }
 
 /** Screens a board names: its own title ("B4 · Summary") and every data-screen-label ("A1 Home") inside it. */
+/** @param {LoadedCanvas} c @param {LoadedBoard} b @param {string} src @returns {ScreenRecord[]} */
 export function screensOf(c, b, src) {
+  /** @type {ScreenRecord[]} */
   const out = [];
+  /** @param {string} v @param {boolean} fromTitle */
   const add = (v, fromTitle) => {
     const t = decode(String(v || "")).trim();
     const m = /^(\S{1,6})\s+(?:·\s+)?(.+)$/.exec(t);
@@ -220,7 +254,9 @@ export function screensOf(c, b, src) {
 
 // ---------- self-healing: when a rule breaks, propose the closest remaining element ----------
 
+/** @param {string} a @param {string} b @returns {number} */
 export function similarity(a, b) {
+  /** @param {string} x */
   const norm = (x) =>
     String(x || "")
       .toLowerCase()
@@ -231,7 +267,9 @@ export function similarity(a, b) {
     Bn = norm(b);
   if (!A || !Bn) return 0;
   if (A === Bn) return 1;
+  /** @param {string} t */
   const grams = (t) => {
+    /** @type {Map<string, number>} */
     const m = new Map();
     for (let i = 0; i < t.length - 1; i++) {
       const g = t.slice(i, i + 2);
@@ -246,6 +284,7 @@ export function similarity(a, b) {
   return (2 * inter) / Math.max(1, A.length - 1 + Bn.length - 1);
 }
 /** A stable name for a rule, usable as a database document id. */
+/** @param {StoredHtmlBindingRule} r @returns {string} */
 export function ruleKey(r) {
   return (r.canvas + "~" + r.file + "~" + r.feature)
     .replace(/[^A-Za-z0-9_\-.~:@+]/g, "-")
@@ -255,9 +294,14 @@ export function ruleKey(r) {
 /** For each broken element rule, the most similar element of the same kind that no working rule already uses. */
 /** When a fix for a lost binding is applied by the rule alone: same kind of element, near-identical words, no close second. */
 export const AUTO_FIX = { score: 0.95, margin: 0.1 };
-/** @param {any} cfg @param {Array<{id: string, variant: string}> | null} [gone] */
+/**
+ * @param {WorkspaceConfig} cfg
+ * @param {Array<{id: string, variant: string}> | null} [gone]
+ * @returns {HealProposal[]}
+ */
 export function healProposals(cfg, gone = null) {
   const rules = (loadRules(cfg) || []).filter(isHtmlBindingRule),
+    /** @type {HealProposal[]} */
     out = [];
   const goneKeys = new Set(
     (gone || check(cfg).variantsGone).map((x) => x.id + "~" + x.variant),
@@ -278,8 +322,11 @@ export function healProposals(cfg, gone = null) {
       const src = readBoard(c, b),
         els = elementsFrom(src);
       const own = rules.filter((r) => r.canvas === c.id && r.file === b.file);
+      /** @param {StoredHtmlBindingRule} r @returns {HtmlNode | undefined} */
       const hitOf = (r) => findMatches(src, els, r.find)[(r.find.nth || 1) - 1];
-      const taken = new Set(own.map(hitOf).filter(Boolean));
+      const taken = new Set(
+        /** @type {HtmlNode[]} */ (own.map(hitOf).filter(Boolean)),
+      );
       for (const r of own) {
         if (hitOf(r) || isGone(r)) continue;
         const attrName = r.find.attr ? r.find.attr.split("=")[0] : "";
@@ -287,8 +334,9 @@ export function healProposals(cfg, gone = null) {
           r.find.text ||
           r.find.textStarts ||
           (r.find.attr || "").replace(/^[^=]+="|"$/g, "");
-        let best = null,
-          second = 0;
+        /** @type {{ e: HtmlNode, score: number } | null} */
+        let best = null;
+        let second = 0;
         for (const e of els) {
           if (e.tag !== r.find.tag || taken.has(e)) continue;
           const a = parseAttrs(e.attrsSrc),
@@ -333,9 +381,12 @@ export function healProposals(cfg, gone = null) {
  * Boards that left the design while a board with their elements arrived: a rename. For each board some rules still
  * point at, the current board of the same canvas where most of those rules find their element. Safe to move by the
  * rule alone when at least 80 % are found there and no other board does as well.
+ * @param {WorkspaceConfig} cfg
+ * @returns {BoardRename[]}
  */
 export function boardRenames(cfg) {
   const rules = (loadRules(cfg) || []).filter(isHtmlBindingRule),
+    /** @type {BoardRename[]} */
     out = [];
   for (const raw of cfg.canvases || []) {
     const c = loadCanvas(cfg, raw),
@@ -375,6 +426,7 @@ export function boardRenames(cfg) {
   }
   return out;
 }
+/** @param {WorkspaceConfig} cfg @param {BoardRename[]} list @returns {number} */
 export function applyRenames(cfg, list) {
   const store = readBindings(cfg);
   let n = 0;
@@ -389,6 +441,7 @@ export function applyRenames(cfg, list) {
 }
 
 /** What a draft of a board would break: rules that find their element now but not in the draft, by feature and step. */
+/** @param {WorkspaceConfig} cfg @param {string} file @param {string} draftSrc */
 export function impactOf(cfg, file, draftSrc) {
   const { canvas: c, board: b } = boardFor(cfg, file);
   const rules = (loadRules(cfg) || [])
@@ -400,6 +453,7 @@ export function impactOf(cfg, file, draftSrc) {
   const curSrc = readBoard(c, b),
     now = applyHtmlRules(curSrc, rules).report,
     then = applyHtmlRules(draftSrc, rules).report;
+  /** @type {ImpactBreak[]} */
   const breaks = [];
   then.forEach((x, i) => {
     if (x.status === "ok" || now[i].status !== "ok") return;
@@ -417,21 +471,25 @@ export function impactOf(cfg, file, draftSrc) {
   return { board: b.file, breaks, changes: elementChanges(curSrc, draftSrc) };
 }
 
+/** @param {WorkspaceConfig} cfg @param {"all" | string[]} keys @returns {{ applied: HealProposal[] }} */
 export function applyHeal(cfg, keys) {
   const props = healProposals(cfg).filter(
     (x) => keys === "all" || keys.includes(x.key),
   );
   if (!props.length) return { applied: [] };
   const file_ = rel(cfg, cfg.rules || "bindings.json");
-  const all = JSON.parse(fs.readFileSync(file_, "utf8"));
+  const all = /** @type {BindingFile} */ (
+    JSON.parse(fs.readFileSync(file_, "utf8"))
+  );
   for (const x of props) {
     const r = all.rules.find(
       (y) =>
+        isHtmlBindingRule(y) &&
         y.find &&
         ruleKey(y) === x.key &&
         JSON.stringify(y.find) === JSON.stringify(x.old),
     );
-    if (r) r.find = x.find;
+    if (r && isHtmlBindingRule(r)) r.find = x.find;
   }
   fs.mkdirSync(path.dirname(file_), { recursive: true });
   fs.writeFileSync(file_, JSON.stringify(all, null, 1) + "\n");

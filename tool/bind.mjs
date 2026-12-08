@@ -740,8 +740,10 @@ async function main() {
     }
     if (opts.prune) {
       const r = pruneVariants(cfg);
-      for (const x of r.removed)
-        console.log(`  removed ${x.feature || "script rule"} on ${x.file}`);
+      for (const x of r.removed) {
+        const label = "feature" in x && x.feature ? x.feature : "script rule";
+        console.log(`  removed ${label} on ${x.file}`);
+      }
       console.log(
         r.removed.length
           ? `${r.removed.length} rule(s) of rejected variants removed`
