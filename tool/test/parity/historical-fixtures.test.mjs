@@ -627,7 +627,11 @@ async function replayDesignPreview(page, url) {
   })()`);
   assert.equal(state.open, true, "s opens the bound design preview");
   assert.equal(state.selected, bound);
-  assert.equal(state.viewer?.ready, true, "the design preview finishes loading its board");
+  assert.equal(
+    state.viewer?.ready,
+    true,
+    "the design preview finishes loading its board",
+  );
   await page.key("Escape");
   assert.equal(await page.eval("FeatureBind.isOpen()"), false);
   assert.deepEqual(page.errors, []);

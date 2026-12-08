@@ -65,7 +65,9 @@ export async function withOriginalTool(run) {
       referenceSha256,
       "the original 0.11.0 panel no longer matches the recorded reference",
     );
-    const tool = await import(pathToFileURL(path.join(temp, "tool/bind.mjs")).href);
+    const tool = await import(
+      pathToFileURL(path.join(temp, "tool/bind.mjs")).href
+    );
     return await run({ temp, panel, original, tool });
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
@@ -82,7 +84,10 @@ export async function prepareOriginalPanel(cfg, dist) {
     );
     fs.writeFileSync(
       panel,
-      original.replace(marker, `${observer}\n  ${marker} exportBaseline: exportBaseline,`),
+      original.replace(
+        marker,
+        `${observer}\n  ${marker} exportBaseline: exportBaseline,`,
+      ),
     );
 
     // Both the builder and inlined viewer come from the historical checkout.

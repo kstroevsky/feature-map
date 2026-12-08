@@ -40,13 +40,22 @@ const BOARD4 = `<!doctype html><html><head><title>b4</title><style>section{displ
 <section id="second"><button class="deep">Deep setting</button></section>
 <script>document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => { document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === b.dataset.tab)); }));</script>
 </body></html>`;
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
 
 let root, srv, page, LOAD, PROJ;
 
 function fixture() {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-bind-ui-"));
-  B.init("feature-map", { name: "Acme", canvases: [{ id: "app", url: "https://example.invalid/app" }], root, phases: ["MVP", "Later"], current: "MVP" });
+  B.init("feature-map", {
+    name: "Acme",
+    canvases: [{ id: "app", url: "https://example.invalid/app" }],
+    root,
+    phases: ["MVP", "Later"],
+    current: "MVP",
+  });
   fs.mkdirSync(path.join(root, "design"));
   fs.writeFileSync(path.join(root, "design", "Board.html"), BOARD);
   fs.writeFileSync(path.join(root, "design", "Board2.html"), BOARD2);
@@ -54,48 +63,177 @@ function fixture() {
   fs.writeFileSync(path.join(root, "design", "Board4.html"), BOARD4);
   fs.mkdirSync(path.join(root, "shots"));
   fs.writeFileSync(path.join(root, "shots", "home.png"), PNG);
-  fs.writeFileSync(path.join(root, "shots", "regions.json"), JSON.stringify({ "home.png": { title: "Home · iPhone", w: 390, h: 844, regions: [{ id: "save", label: "Save", x: 20, y: 700, w: 120, h: 44 }] } }));
-  const cfgFile = path.join(root, JSON.parse(fs.readFileSync(path.join(root, ".feature-map.json"), "utf8")).config);
+  fs.writeFileSync(
+    path.join(root, "shots", "regions.json"),
+    JSON.stringify({
+      "home.png": {
+        title: "Home · iPhone",
+        w: 390,
+        h: 844,
+        regions: [{ id: "save", label: "Save", x: 20, y: 700, w: 120, h: 44 }],
+      },
+    }),
+  );
+  const cfgFile = path.join(
+    root,
+    JSON.parse(fs.readFileSync(path.join(root, ".feature-map.json"), "utf8"))
+      .config,
+  );
   const cfg = JSON.parse(fs.readFileSync(cfgFile, "utf8"));
-  cfg.canvases = [{ id: "app", title: "App", kind: "html", dir: "../design", url: "https://example.invalid/app",
-    boards: [{ file: "Board.html", title: "B1 · Export", w: 900, h: 600 }, { file: "Board2.html", title: "B2 · Share", w: 900, h: 600 }, { file: "Board3.html", title: "B3 · Settings", w: 3200, h: 2400 },
-      { file: "Board4.html", title: "B4 · Tabs", w: 900, h: 600, views: [{ id: "second", title: "Second tab", click: '[data-tab="second"]' }] }] },
-    { id: "ios", title: "iOS screens", kind: "images", dir: "../shots" }];
+  cfg.canvases = [
+    {
+      id: "app",
+      title: "App",
+      kind: "html",
+      dir: "../design",
+      url: "https://example.invalid/app",
+      boards: [
+        { file: "Board.html", title: "B1 · Export", w: 900, h: 600 },
+        { file: "Board2.html", title: "B2 · Share", w: 900, h: 600 },
+        { file: "Board3.html", title: "B3 · Settings", w: 3200, h: 2400 },
+        {
+          file: "Board4.html",
+          title: "B4 · Tabs",
+          w: 900,
+          h: 600,
+          views: [
+            { id: "second", title: "Second tab", click: '[data-tab="second"]' },
+          ],
+        },
+      ],
+    },
+    { id: "ios", title: "iOS screens", kind: "images", dir: "../shots" },
+  ];
   fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 1));
-  fs.writeFileSync(path.join(path.dirname(cfgFile), cfg.features.file), JSON.stringify([
-    { name: "Export", area: "Share", phase: "mvp", status: "drawn", desc: "Export the session.", src: "B1" },
-    { name: "Breadcrumbs", area: "Nav", phase: "mvp", status: "drawn" },
-    { name: "Share link", area: "Share", phase: "mvp", status: "drawn" },
-    { name: "Settings", area: "Core", phase: "mvp", status: "drawn" },
-    { name: "Fast with long sessions", area: "Core", phase: "mvp", quality: true },
-    { name: "Deep setting", area: "Core", phase: "mvp", status: "drawn" },
-    { name: "Save on the phone", area: "Core", phase: "mvp", status: "drawn" }
-  ]));
-  const load = () => { const c = JSON.parse(fs.readFileSync(cfgFile, "utf8")); c.__dir = path.dirname(cfgFile); c.__file = cfgFile; return c; };
+  fs.writeFileSync(
+    path.join(path.dirname(cfgFile), cfg.features.file),
+    JSON.stringify([
+      {
+        name: "Export",
+        area: "Share",
+        phase: "mvp",
+        status: "drawn",
+        desc: "Export the session.",
+        src: "B1",
+      },
+      { name: "Breadcrumbs", area: "Nav", phase: "mvp", status: "drawn" },
+      { name: "Share link", area: "Share", phase: "mvp", status: "drawn" },
+      { name: "Settings", area: "Core", phase: "mvp", status: "drawn" },
+      {
+        name: "Fast with long sessions",
+        area: "Core",
+        phase: "mvp",
+        quality: true,
+      },
+      { name: "Deep setting", area: "Core", phase: "mvp", status: "drawn" },
+      {
+        name: "Save on the phone",
+        area: "Core",
+        phase: "mvp",
+        status: "drawn",
+      },
+    ]),
+  );
+  const load = () => {
+    const c = JSON.parse(fs.readFileSync(cfgFile, "utf8"));
+    c.__dir = path.dirname(cfgFile);
+    c.__file = cfgFile;
+    return c;
+  };
   const projFile = path.join(path.dirname(cfgFile), "product", "project.json");
-  LOAD = load; PROJ = projFile;
+  LOAD = load;
+  PROJ = projFile;
   B.bindRule(load(), "Board.html", { text: "Export now" }, ["export:1"]);
   B.bindRule(load(), "Board.html", { attr: 'id="st"' }, ["export:2"]);
-  B.bindRule(load(), "Board.html", { text: "Library / Session" }, ["breadcrumbs"]);
+  B.bindRule(load(), "Board.html", { text: "Library / Session" }, [
+    "breadcrumbs",
+  ]);
   B.bindRule(load(), "Board.html", { text: "Copy link" }, ["share-link"]);
   B.bindRule(load(), "Board2.html", { attr: 'class="share"' }, ["share-link"]);
   B.bindRule(load(), "Board3.html", { text: "Open settings" }, ["settings:1"]);
-  B.bindRule(load(), "Board3.html", { text: "Layout is kept per person" }, ["settings:2"]);
-  B.bindRule(load(), "Board4.html", { text: "Deep setting", view: "second" }, ["deep-setting"]);
-  B.bindRule(load(), "home.png", { attr: 'data-region="save"' }, ["save-on-the-phone"]);
-  B.markVariant(load(), "share-link", { board: "Board.html", variant: "copy", title: "Copy a link" });
-  B.markVariant(load(), "share-link", { board: "Board2.html", variant: "sheet", title: "Share sheet" });
+  B.bindRule(load(), "Board3.html", { text: "Layout is kept per person" }, [
+    "settings:2",
+  ]);
+  B.bindRule(load(), "Board4.html", { text: "Deep setting", view: "second" }, [
+    "deep-setting",
+  ]);
+  B.bindRule(load(), "home.png", { attr: 'data-region="save"' }, [
+    "save-on-the-phone",
+  ]);
+  B.markVariant(load(), "share-link", {
+    board: "Board.html",
+    variant: "copy",
+    title: "Copy a link",
+  });
+  B.markVariant(load(), "share-link", {
+    board: "Board2.html",
+    variant: "sheet",
+    title: "Share sheet",
+  });
   // Two platforms, and what a test run found: Export works on iOS; Breadcrumbs does not.
   const proj = JSON.parse(fs.readFileSync(projFile, "utf8"));
-  fs.writeFileSync(projFile, JSON.stringify({ ...proj, platforms: [{ k: "ios", t: "iOS" }, { k: "android", t: "Android" }], readyText: "verified everywhere" }));
+  fs.writeFileSync(
+    projFile,
+    JSON.stringify({
+      ...proj,
+      platforms: [
+        { k: "ios", t: "iOS" },
+        { k: "android", t: "Android" },
+      ],
+      readyText: "verified everywhere",
+    }),
+  );
   fs.mkdirSync(path.join(path.dirname(cfgFile), "log"), { recursive: true });
-  fs.writeFileSync(path.join(path.dirname(cfgFile), "log", "checks.json"), JSON.stringify({ runs: [], status: { export: { ios: { v: "works", build: "142", date: "2026-12-03" } }, breadcrumbs: { ios: { v: "fails", build: "142", note: "Back goes to Library" } } } }));
-  fs.writeFileSync(path.join(path.dirname(cfgFile), "log", "issues.json"), JSON.stringify({ byFeature: { export: [{ number: 12, title: "Export button misaligned", state: "open", url: "https://github.com/o/r/issues/12" }] } }));
-  fs.writeFileSync(path.join(path.dirname(cfgFile), "log", "parity.json"), JSON.stringify({ byFeature: { breadcrumbs: { state: "different", note: "PR-24: crumbs become tabs", ref: "Library / Session crumbs" } } }));
-  B.build(load());   // the change log's baseline
-  fs.writeFileSync(path.join(root, "design", "Board.html"), BOARD.replace('<button id="go"', '<button id="go" class="primary"'));
+  fs.writeFileSync(
+    path.join(path.dirname(cfgFile), "log", "checks.json"),
+    JSON.stringify({
+      runs: [],
+      status: {
+        export: { ios: { v: "works", build: "142", date: "2026-12-03" } },
+        breadcrumbs: {
+          ios: { v: "fails", build: "142", note: "Back goes to Library" },
+        },
+      },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(path.dirname(cfgFile), "log", "issues.json"),
+    JSON.stringify({
+      byFeature: {
+        export: [
+          {
+            number: 12,
+            title: "Export button misaligned",
+            state: "open",
+            url: "https://github.com/o/r/issues/12",
+          },
+        ],
+      },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(path.dirname(cfgFile), "log", "parity.json"),
+    JSON.stringify({
+      byFeature: {
+        breadcrumbs: {
+          state: "different",
+          note: "PR-24: crumbs become tabs",
+          ref: "Library / Session crumbs",
+        },
+      },
+    }),
+  );
+  B.build(load()); // the change log's baseline
+  fs.writeFileSync(
+    path.join(root, "design", "Board.html"),
+    BOARD.replace('<button id="go"', '<button id="go" class="primary"'),
+  );
   const r = B.build(load());
-  assert.deepEqual(r.news && r.news.changed, ["export"], "the second build records Export as changed");
+  assert.deepEqual(
+    r.news && r.news.changed,
+    ["export"],
+    "the second build records Export as changed",
+  );
   return path.join(root, "feature-map", "dist");
 }
 
@@ -103,7 +241,16 @@ function fixture() {
  * The page's fake database. Collections answer snapshots (and keep the callback, so a test can play another
  * person's change); writes are recorded, or refused with `refuse`; `docs` seeds documents `get` answers.
  */
-const FAKE_DB = (uid, can, refuse = "", docs = {}, permissionError = false, role = "editor", includeRoleMethods = true, holdGets = false) => `(() => {
+const FAKE_DB = (
+  uid,
+  can,
+  refuse = "",
+  docs = {},
+  permissionError = false,
+  role = "editor",
+  includeRoleMethods = true,
+  holdGets = false,
+) => `(() => {
   window.__writes = []; window.__failedWrites = []; window.__deletes = []; window.__cbs = {}; window.__docs = ${JSON.stringify(docs)};
   window.__holdWrites = false; window.__heldWrites = []; window.__failNextWriteCode = null; window.__failNextDeleteCode = null;
   window.__failGetCount = 0; window.__failGetCode = "unavailable"; window.__holdGets = ${JSON.stringify(holdGets)}; window.__heldGets = [];
@@ -174,28 +321,67 @@ const FAKE_DB = (uid, can, refuse = "", docs = {}, permissionError = false, role
   return window.FeatureMapPanel.connectWith(db, user);
 })()`;
 /** Plays a snapshot of one collection into the page, as if someone else had changed it. */
-const PUSH = (name, docs, fromCache = false, hasPendingWrites = false) => `(() => {
+const PUSH = (
+  name,
+  docs,
+  fromCache = false,
+  hasPendingWrites = false,
+) => `(() => {
   const data = ${JSON.stringify(docs)};
   if (!${JSON.stringify(fromCache)} && !${JSON.stringify(hasPendingWrites)}) window.__docs[${JSON.stringify(name)}] = data;
   window.__cbs[${JSON.stringify(name)}].forEach(cb => cb({ docs: Object.entries(data).map(([id, d]) => ({ id, exists: true, data: () => d })), metadata: { fromCache: ${JSON.stringify(fromCache)}, hasPendingWrites: ${JSON.stringify(hasPendingWrites)} } }));
 })()`;
 
-async function until(fn, ms = 8000) { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) return v; await new Promise((r) => setTimeout(r, 100)); } }
+async function until(fn, ms = 8000) {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() - t0 > ms) return v;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
 // Most tests read the table; the overview (the Features view's default) has tests of its own. A query string per open
 // makes every open a real page load, even when only the hash would differ.
 let loads = 0;
-async function open(query = "", hash = "table") { await page.goto(`${srv.url}/index.html${query || "?l=" + ++loads}#${hash}`); await until(() => page.eval("!!document.getElementById('count').textContent")); }
-const text = (sel) => page.eval(`(document.querySelector(${JSON.stringify(sel)}) || {}).textContent || ""`);
+async function open(query = "", hash = "table") {
+  await page.goto(`${srv.url}/index.html${query || "?l=" + ++loads}#${hash}`);
+  await until(() =>
+    page.eval("!!document.getElementById('count').textContent"),
+  );
+}
+const text = (sel) =>
+  page.eval(
+    `(document.querySelector(${JSON.stringify(sel)}) || {}).textContent || ""`,
+  );
 const syncText = () => page.eval("document.getElementById('sync').textContent");
-const pickPriority = (name) => page.eval(`(() => { const s = document.querySelector('select[aria-label="Priority for ${name}"]'); s.value = [...s.options].map(o => o.value).find(Boolean); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+const pickPriority = (name) =>
+  page.eval(
+    `(() => { const s = document.querySelector('select[aria-label="Priority for ${name}"]'); s.value = [...s.options].map(o => o.value).find(Boolean); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+  );
 
 /** A test with a fresh clock, no errors left over, and a screenshot when it fails. */
 function uiTest(name, body) {
   test(name, { skip, timeout: 60000 }, async () => {
     page.errors.length = 0;
     await page.clockOffset(0);
-    try { await body(); assert.deepEqual(page.errors, [], "no errors in the page"); }
-    catch (e) { try { await page.screenshot(path.join(here, ".artifacts", name.replace(/[^a-z0-9]+/gi, "-").slice(0, 80) + ".png")); } catch { /* best effort */ } throw e; }
+    try {
+      await body();
+      assert.deepEqual(page.errors, [], "no errors in the page");
+    } catch (e) {
+      try {
+        await page.screenshot(
+          path.join(
+            here,
+            ".artifacts",
+            name.replace(/[^a-z0-9]+/gi, "-").slice(0, 80) + ".png",
+          ),
+        );
+      } catch {
+        /* best effort */
+      }
+      throw e;
+    }
   });
 }
 
@@ -205,15 +391,31 @@ const G6_URL = "https://cdn.jsdelivr.net/npm/@antv/g6@5.1.1/dist/g6.min.js";
 let G6_OK = false;
 async function g6Copy(dist) {
   const cache = path.join(here, ".cache", "g6-5.1.1.min.js");
-  const page = fs.readFileSync(path.join(here, "..", "panel", "panel.html"), "utf8");
+  const page = fs.readFileSync(
+    path.join(here, "..", "panel", "panel.html"),
+    "utf8",
+  );
   const sri = (/var G6_SRI = "(sha384-[^"]+)"/.exec(page) || [])[1];
   if (!fs.existsSync(cache)) {
-    try { const r = await fetch(G6_URL); if (r.ok) { fs.mkdirSync(path.dirname(cache), { recursive: true }); fs.writeFileSync(cache, Buffer.from(await r.arrayBuffer())); } } catch { /* offline */ }
+    try {
+      const r = await fetch(G6_URL);
+      if (r.ok) {
+        fs.mkdirSync(path.dirname(cache), { recursive: true });
+        fs.writeFileSync(cache, Buffer.from(await r.arrayBuffer()));
+      }
+    } catch {
+      /* offline */
+    }
   }
   if (!fs.existsSync(cache)) return false;
   const crypto = await import("node:crypto");
-  const got = "sha384-" + crypto.createHash("sha384").update(fs.readFileSync(cache)).digest("base64");
-  if (got !== sri) { fs.rmSync(cache); throw new Error("the cached G6 does not match the pinned hash"); }
+  const got =
+    "sha384-" +
+    crypto.createHash("sha384").update(fs.readFileSync(cache)).digest("base64");
+  if (got !== sri) {
+    fs.rmSync(cache);
+    throw new Error("the cached G6 does not match the pinned hash");
+  }
   fs.copyFileSync(cache, path.join(dist, "g6.min.js"));
   return true;
 }
@@ -225,17 +427,30 @@ before(async () => {
   G6_OK = await g6Copy(dist);
   srv = await serve(dist);
   page = await launch(CHROME);
-  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await page.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
 });
-after(async () => { if (page) await page.close(); if (srv) srv.close(); if (root) fs.rmSync(root, { recursive: true, force: true }); });
+after(async () => {
+  if (page) await page.close();
+  if (srv) srv.close();
+  if (root) fs.rmSync(root, { recursive: true, force: true });
+});
 
 uiTest("on its own, the page loads with the right counts", async () => {
   await open();
   assert.equal(await text("#count"), "7 of 7 features");
   assert.match(await syncText(), /Not connected/);
-  const q = await page.eval(`document.querySelector('tr.fr[data-id="fast-with-long-sessions"]').innerText`);
-  assert.match(q, /Quality/); assert.match(q, /Not a screen/);
-  assert.equal(await text('[data-fkey="rc:undesigned"] b'), "0", "a quality is not counted as not designed");
+  const q = await page.eval(
+    `document.querySelector('tr.fr[data-id="fast-with-long-sessions"]').innerText`,
+  );
+  assert.match(q, /Quality/);
+  assert.match(q, /Not a screen/);
+  assert.equal(
+    await text('[data-fkey="rc:undesigned"] b'),
+    "0",
+    "a quality is not counted as not designed",
+  );
 });
 
 // Reuse exactly the same PM and UI inputs in both historical and modern pages.
@@ -269,99 +484,197 @@ const BASELINE_COMPLEX = `(() => {
     wsView.mpos = { export: { x: 12, y: 20 } };
   })()`;
 
-uiTest("legacy derived state matches committed migration golden files", async () => {
-  await open();
-  async function check(name) {
-    const snapshot = await page.eval("FeatureMapPanel.exportBaseline()");
-    const file = path.join(here, "fixtures", `baseline-${name}.json`);
-    if (process.env.FEATURE_MAP_UPDATE_GOLDENS === "1") {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, JSON.stringify(snapshot, null, 2) + "\n");
+uiTest(
+  "legacy derived state matches committed migration golden files",
+  async () => {
+    await open();
+    async function check(name) {
+      const snapshot = await page.eval("FeatureMapPanel.exportBaseline()");
+      const file = path.join(here, "fixtures", `baseline-${name}.json`);
+      if (process.env.FEATURE_MAP_UPDATE_GOLDENS === "1") {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, JSON.stringify(snapshot, null, 2) + "\n");
+      }
+      const expected = JSON.parse(fs.readFileSync(file, "utf8"));
+      assert.deepEqual(snapshot, expected, `derived state changed for ${name}`);
     }
-    const expected = JSON.parse(fs.readFileSync(file, "utf8"));
-    assert.deepEqual(snapshot, expected, `derived state changed for ${name}`);
-  }
-  await check("local");
-  await page.eval(BASELINE_OVERRIDES);
-  await check("overrides");
-});
+    await check("local");
+    await page.eval(BASELINE_OVERRIDES);
+    await check("overrides");
+  },
+);
 
 uiTest("direct Roadmap navigation preserves 0.11.0 card order", async () => {
-  const cards = () => page.eval("Array.from(document.querySelectorAll('#rm .rc[data-id]'), (card) => card.dataset.id)");
+  const cards = () =>
+    page.eval(
+      "Array.from(document.querySelectorAll('#rm .rc[data-id]'), (card) => card.dataset.id)",
+    );
   await page.goto(`${srv.url}/original-v011/index.html?l=${++loads}#roadmap`);
   const original = await cards();
-  assert.ok(original.length > 1, "the historical roadmap renders multiple cards");
+  assert.ok(
+    original.length > 1,
+    "the historical roadmap renders multiple cards",
+  );
   await page.goto(`${srv.url}/index.html?l=${++loads}#roadmap`);
   assert.deepEqual(await cards(), original);
 });
 
 uiTest("0.11.0 independently reproduces core migration goldens", async () => {
-  for (const [file, mutation] of [["local", null], ["overrides", BASELINE_OVERRIDES], ["complex", BASELINE_COMPLEX]]) {
+  for (const [file, mutation] of [
+    ["local", null],
+    ["overrides", BASELINE_OVERRIDES],
+    ["complex", BASELINE_COMPLEX],
+  ]) {
     await open();
     if (mutation) await page.eval(mutation);
     const modern = await page.eval("FeatureMapPanel.exportBaseline()");
 
     await page.goto(`${srv.url}/original-v011/index.html?l=${++loads}#table`);
-    assert.ok(await until(() => page.eval("!!document.getElementById('count').textContent")));
+    assert.ok(
+      await until(() =>
+        page.eval("!!document.getElementById('count').textContent"),
+      ),
+    );
     if (mutation) await page.eval(mutation);
     const original = await page.eval("FeatureMapPanel.exportBaseline()");
     if (file !== "complex") {
-      const expected = JSON.parse(fs.readFileSync(path.join(here, "fixtures", `baseline-${file}.json`), "utf8"));
-      assert.deepEqual(original, expected, `0.11.0 diverges from committed ${file} golden`);
+      const expected = JSON.parse(
+        fs.readFileSync(
+          path.join(here, "fixtures", `baseline-${file}.json`),
+          "utf8",
+        ),
+      );
+      assert.deepEqual(
+        original,
+        expected,
+        `0.11.0 diverges from committed ${file} golden`,
+      );
     } else {
-      assert.ok(original.relations.links.length > 0, "complex case exercises relationship links");
-      assert.ok(original.lists.some((list) => list.id === "review"), "complex case exercises manual lists");
-      assert.equal(original.variants[0].choice.chosen, "copy", "complex case exercises variant selection");
-      assert.equal(original.workspace.layout, "grid", "complex case exercises workspace layout");
+      assert.ok(
+        original.relations.links.length > 0,
+        "complex case exercises relationship links",
+      );
+      assert.ok(
+        original.lists.some((list) => list.id === "review"),
+        "complex case exercises manual lists",
+      );
+      assert.equal(
+        original.variants[0].choice.chosen,
+        "copy",
+        "complex case exercises variant selection",
+      );
+      assert.equal(
+        original.workspace.layout,
+        "grid",
+        "complex case exercises workspace layout",
+      );
     }
-    assert.deepEqual(modern, original, `shared-core calculation differs from 0.11.0 for ${file}`);
+    assert.deepEqual(
+      modern,
+      original,
+      `shared-core calculation differs from 0.11.0 for ${file}`,
+    );
   }
 });
 
-uiTest("0.11.0 and shared core resolve playable, drawn and missing flow steps identically", async () => {
-  const planDir = path.resolve(LOAD().__dir, LOAD().plan);
-  const files = ["flows.json", "screens.json"].map((name) => path.join(planDir, name));
-  const originals = files.map((name) => fs.readFileSync(name));
-  const flowDir = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-flow-parity-"));
-  let flowServer;
-  try {
-    fs.writeFileSync(files[0], JSON.stringify([{
-      id: "share-session", title: "Share a session", persona: "Editor", goal: "Export and share",
-      steps: [
-        { title: "Export", screen: "export", features: ["export", "breadcrumbs"], play: ["export:1", "breadcrumbs:1"] },
-        { title: "Share", screen: "export", features: ["share-link", "export"], play: ["share-link:1"] },
-        { title: "Unbuilt", screen: "missing", features: ["settings"], play: ["missing:1"] },
-      ],
-    }]));
-    fs.writeFileSync(files[1], JSON.stringify({ export: ["auto-app-board-html", "Export screen"] }));
-    B.build(LOAD(), { out: flowDir, dry: true });
-    await prepareOriginalPanel(LOAD(), flowDir);
-    flowServer = await serve(flowDir);
+uiTest(
+  "0.11.0 and shared core resolve playable, drawn and missing flow steps identically",
+  async () => {
+    const planDir = path.resolve(LOAD().__dir, LOAD().plan);
+    const files = ["flows.json", "screens.json"].map((name) =>
+      path.join(planDir, name),
+    );
+    const originals = files.map((name) => fs.readFileSync(name));
+    const flowDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "feature-map-flow-parity-"),
+    );
+    let flowServer;
+    try {
+      fs.writeFileSync(
+        files[0],
+        JSON.stringify([
+          {
+            id: "share-session",
+            title: "Share a session",
+            persona: "Editor",
+            goal: "Export and share",
+            steps: [
+              {
+                title: "Export",
+                screen: "export",
+                features: ["export", "breadcrumbs"],
+                play: ["export:1", "breadcrumbs:1"],
+              },
+              {
+                title: "Share",
+                screen: "export",
+                features: ["share-link", "export"],
+                play: ["share-link:1"],
+              },
+              {
+                title: "Unbuilt",
+                screen: "missing",
+                features: ["settings"],
+                play: ["missing:1"],
+              },
+            ],
+          },
+        ]),
+      );
+      fs.writeFileSync(
+        files[1],
+        JSON.stringify({ export: ["auto-app-board-html", "Export screen"] }),
+      );
+      B.build(LOAD(), { out: flowDir, dry: true });
+      await prepareOriginalPanel(LOAD(), flowDir);
+      flowServer = await serve(flowDir);
 
-    const snapshot = async (name) => {
-      await page.goto(`${flowServer.url}/${name}#table`);
-      assert.ok(await until(() => page.eval("!!document.getElementById('count').textContent")));
-      return page.eval("FeatureMapPanel.exportBaseline()");
-    };
-    const modern = await snapshot("index.html");
-    const original = await snapshot("original-v011/index.html");
-    assert.equal(original.flows.length, 1, "the fixture exercises a real flow");
-    assert.deepEqual(original.flows[0].steps.map((step) => step.state), ["play", "drawn", "none"]);
-    assert.ok(original.relations.flows.length, "the fixture exercises flow relationships");
-    assert.deepEqual(modern, original, "flow resolution and downstream selectors changed from 0.11.0");
-  } finally {
-    flowServer?.close();
-    files.forEach((name, i) => fs.writeFileSync(name, originals[i]));
-    fs.rmSync(flowDir, { recursive: true, force: true });
-  }
-});
+      const snapshot = async (name) => {
+        await page.goto(`${flowServer.url}/${name}#table`);
+        assert.ok(
+          await until(() =>
+            page.eval("!!document.getElementById('count').textContent"),
+          ),
+        );
+        return page.eval("FeatureMapPanel.exportBaseline()");
+      };
+      const modern = await snapshot("index.html");
+      const original = await snapshot("original-v011/index.html");
+      assert.equal(
+        original.flows.length,
+        1,
+        "the fixture exercises a real flow",
+      );
+      assert.deepEqual(
+        original.flows[0].steps.map((step) => step.state),
+        ["play", "drawn", "none"],
+      );
+      assert.ok(
+        original.relations.flows.length,
+        "the fixture exercises flow relationships",
+      );
+      assert.deepEqual(
+        modern,
+        original,
+        "flow resolution and downstream selectors changed from 0.11.0",
+      );
+    } finally {
+      flowServer?.close();
+      files.forEach((name, i) => fs.writeFileSync(name, originals[i]));
+      fs.rmSync(flowDir, { recursive: true, force: true });
+    }
+  },
+);
 
-uiTest("0.11.0 and modernized panel restore the same saved browser state", async () => {
-  await open();
-  const key = "fmap-ui-acme-v2";
-  const saved = await page.eval(`({ main: localStorage.getItem(${JSON.stringify(key)}),
+uiTest(
+  "0.11.0 and modernized panel restore the same saved browser state",
+  async () => {
+    await open();
+    const key = "fmap-ui-acme-v2";
+    const saved =
+      await page.eval(`({ main: localStorage.getItem(${JSON.stringify(key)}),
     workspace: localStorage.getItem(${JSON.stringify(key + "-ws")}) })`);
-  const seed = `(() => {
+    const seed = `(() => {
     localStorage.setItem(${JSON.stringify(key)}, JSON.stringify({
       group: "phase", sort: "name", f: { area: ["Share"], prio: [] }, collapsed: { Nav: true }
     }));
@@ -370,74 +683,122 @@ uiTest("0.11.0 and modernized panel restore the same saved browser state", async
       mpos: { export: [125, 180] }, screenLines: true
     }));
   })()`;
-  try {
-    const restored = async (filename) => {
-      await page.eval(seed);
-      await page.goto(`${srv.url}/${filename}?l=${++loads}#table`);
-      assert.ok(await until(() => page.eval("!!document.getElementById('count').textContent")));
-      return page.eval(`(() => {
+    try {
+      const restored = async (filename) => {
+        await page.eval(seed);
+        await page.goto(`${srv.url}/${filename}?l=${++loads}#table`);
+        assert.ok(
+          await until(() =>
+            page.eval("!!document.getElementById('count').textContent"),
+          ),
+        );
+        return page.eval(`(() => {
         const { state, wsView } = FeatureMapPanel;
         return { group: state.group, sort: state.sort, areas: state.f.area,
           collapsed: state.collapsed.Nav, layout: wsView.layout, rail: wsView.rail,
           apos: wsView.apos.Share, mpos: wsView.mpos.export,
           screenLines: wsView.screenLines, visible: FeatureMapPanel.exportBaseline().filtered };
       })()`);
-    };
-    const modern = await restored("index.html");
-    const original = await restored("original-v011/index.html");
-    assert.deepEqual(original, { group: "phase", sort: "name", areas: ["Share"],
-      collapsed: true, layout: "hierarchy", rail: false, apos: [150, 200],
-      mpos: [125, 180], screenLines: true, visible: ["export", "share-link"] });
-    assert.deepEqual(modern, original, "saved 0.11.0 browser state changed during migration");
-  } finally {
-    await page.eval(`(() => {
+      };
+      const modern = await restored("index.html");
+      const original = await restored("original-v011/index.html");
+      assert.deepEqual(original, {
+        group: "phase",
+        sort: "name",
+        areas: ["Share"],
+        collapsed: true,
+        layout: "hierarchy",
+        rail: false,
+        apos: [150, 200],
+        mpos: [125, 180],
+        screenLines: true,
+        visible: ["export", "share-link"],
+      });
+      assert.deepEqual(
+        modern,
+        original,
+        "saved 0.11.0 browser state changed during migration",
+      );
+    } finally {
+      await page.eval(`(() => {
       for (const [k, value] of [[${JSON.stringify(key)}, ${JSON.stringify(saved.main)}],
         [${JSON.stringify(key + "-ws")}, ${JSON.stringify(saved.workspace)}]]) {
         if (value === null) localStorage.removeItem(k);
         else localStorage.setItem(k, value);
       }
     })()`);
-  }
-});
+    }
+  },
+);
 
-uiTest("old browser storage keys restore filters and workspace positions", async () => {
-  await open();
-  const key = "fmap-ui-acme-v2";
-  try {
-    await page.eval(`(() => {
+uiTest(
+  "old browser storage keys restore filters and workspace positions",
+  async () => {
+    await open();
+    const key = "fmap-ui-acme-v2";
+    try {
+      await page.eval(`(() => {
       const key = ${JSON.stringify(key)};
       localStorage.setItem(key, JSON.stringify({ group: "phase", sort: "name",
         f: { area: ["Share"], prio: [] }, collapsed: { Nav: true } }));
       localStorage.setItem(key + "-ws", JSON.stringify({ layout: "hierarchy", rail: false,
         apos: { Share: [150, 200] }, mpos: { export: [125, 180] }, screenLines: true }));
     })()`);
-    await open();
-    const restored = await page.eval(`(() => {
+      await open();
+      const restored = await page.eval(`(() => {
       const { state, wsView } = FeatureMapPanel;
       return { group: state.group, sort: state.sort, areas: state.f.area,
         collapsed: state.collapsed.Nav, layout: wsView.layout, rail: wsView.rail,
         apos: wsView.apos.Share, mpos: wsView.mpos.export, screenLines: wsView.screenLines };
     })()`);
-    assert.deepEqual(restored, { group: "phase", sort: "name", areas: ["Share"], collapsed: true,
-      layout: "hierarchy", rail: false, apos: [150, 200], mpos: [125, 180], screenLines: true });
-  } finally {
-    await page.eval(`(() => { localStorage.removeItem(${JSON.stringify(key)});
+      assert.deepEqual(restored, {
+        group: "phase",
+        sort: "name",
+        areas: ["Share"],
+        collapsed: true,
+        layout: "hierarchy",
+        rail: false,
+        apos: [150, 200],
+        mpos: [125, 180],
+        screenLines: true,
+      });
+    } finally {
+      await page.eval(`(() => { localStorage.removeItem(${JSON.stringify(key)});
       localStorage.removeItem(${JSON.stringify(key + "-ws")}); })()`);
-  }
-});
+    }
+  },
+);
 
 uiTest("each status says where it comes from", async () => {
   await open();
-  assert.match(await page.eval(`document.querySelector('tr.fr[data-id="export"] .st').title`), /from a walkthrough on B1 · Export/);
-  assert.match(await page.eval(`document.querySelector('tr.fr[data-id="breadcrumbs"] .st').title`), /from the feature list, and the designs agree \(elements outlined on B1 · Export\)/);
+  assert.match(
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .st').title`,
+    ),
+    /from a walkthrough on B1 · Export/,
+  );
+  assert.match(
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="breadcrumbs"] .st').title`,
+    ),
+    /from the feature list, and the designs agree \(elements outlined on B1 · Export\)/,
+  );
 });
 
 uiTest("a walkthrough presses the design's own button", async () => {
   await open();
   await page.eval("FeatureBind.open('export')");
   await until(() => page.eval("(FeatureBind.state() || {}).ready"));
-  await page.eval("[...document.querySelectorAll('button')].find(b => /Play walkthrough/.test(b.textContent)).click()");
-  const done = await until(() => page.eval(`[...document.querySelectorAll('iframe')].map(f => f.contentDocument && f.contentDocument.getElementById('st')).filter(Boolean).some(e => e.textContent === 'Exported')`), 10000);
+  await page.eval(
+    "[...document.querySelectorAll('button')].find(b => /Play walkthrough/.test(b.textContent)).click()",
+  );
+  const done = await until(
+    () =>
+      page.eval(
+        `[...document.querySelectorAll('iframe')].map(f => f.contentDocument && f.contentDocument.getElementById('st')).filter(Boolean).some(e => e.textContent === 'Exported')`,
+      ),
+    10000,
+  );
   assert.equal(done, true);
 });
 
@@ -446,54 +807,129 @@ uiTest("on a big board, a walkthrough zooms to each step", async () => {
   await page.eval("FeatureBind.open('settings')");
   await until(() => page.eval("(FeatureBind.state() || {}).ready"));
   const whole = await page.eval("FeatureBind.state().scale");
-  await page.eval("[...document.querySelectorAll('button')].find(b => /Play walkthrough/.test(b.textContent)).click()");
-  const st = await until(() => page.eval("(s => s && s.zoomed && s.step === 0 && s)(FeatureBind.state())"));
-  assert.ok(st && st.scale > whole * 2, `zoomed from ${whole} to ${st && st.scale}`);
+  await page.eval(
+    "[...document.querySelectorAll('button')].find(b => /Play walkthrough/.test(b.textContent)).click()",
+  );
+  const st = await until(() =>
+    page.eval("(s => s && s.zoomed && s.step === 0 && s)(FeatureBind.state())"),
+  );
+  assert.ok(
+    st && st.scale > whole * 2,
+    `zoomed from ${whole} to ${st && st.scale}`,
+  );
 });
 
 uiTest("two ways of drawing a feature show side by side", async () => {
   await open();
   await page.eval("FeatureBind.open('share-link', { compare: true })");
-  assert.equal(await until(() => page.eval("document.querySelectorAll('.fb-pane').length === 2")), true);
+  assert.equal(
+    await until(() =>
+      page.eval("document.querySelectorAll('.fb-pane').length === 2"),
+    ),
+    true,
+  );
 });
 
-uiTest("a call is saved with who and when, and the change trail keeps what it replaced", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await pickPriority("Export");
-  const w = await until(() => page.eval("window.__writes.find(x => x.name === 'pmFeatures' && x.id === 'export')"));
-  assert.ok(w && w.v.priority && w.v.by === "u1" && !Number.isNaN(Date.parse(w.v.at)));
-  const log = await until(() => page.eval("window.__writes.find(x => x.name === 'pmLog')"));
-  assert.equal(log.v.kind, "feat"); assert.equal(log.v.id, "export"); assert.equal(log.v.prev, null); assert.ok(log.v.patch.priority);
-  assert.match(await until(() => page.eval("/saved/i.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /saved/i);
-});
+uiTest(
+  "a call is saved with who and when, and the change trail keeps what it replaced",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await pickPriority("Export");
+    const w = await until(() =>
+      page.eval(
+        "window.__writes.find(x => x.name === 'pmFeatures' && x.id === 'export')",
+      ),
+    );
+    assert.ok(
+      w && w.v.priority && w.v.by === "u1" && !Number.isNaN(Date.parse(w.v.at)),
+    );
+    const log = await until(() =>
+      page.eval("window.__writes.find(x => x.name === 'pmLog')"),
+    );
+    assert.equal(log.v.kind, "feat");
+    assert.equal(log.v.id, "export");
+    assert.equal(log.v.prev, null);
+    assert.ok(log.v.patch.priority);
+    assert.match(
+      await until(() =>
+        page.eval(
+          "/saved/i.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
+        ),
+      ),
+      /saved/i,
+    );
+  },
+);
 
-uiTest("an unavailable write retries its original payload and logs one operation", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true, "unavailable_once"));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await pickPriority("Export");
-  const attempts = await until(() => page.eval(`(() => {
+uiTest(
+  "an unavailable write retries its original payload and logs one operation",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true, "unavailable_once"));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await pickPriority("Export");
+    const attempts = await until(
+      () =>
+        page.eval(`(() => {
     const writes = window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export");
     return writes.length === 2 ? writes : null;
-  })()`), 5000);
-  assert.ok(attempts, "the transient failure was retried");
-  assert.deepEqual(attempts[1].v, attempts[0].v, "the retry reuses every field and the original timestamp");
-  assert.ok(attempts[0].v.operationId, "the write has a stable operation ID");
-  const logs = await page.eval(`window.__writes.filter(w => w.name === "pmLog" && w.v.id === "export")`);
-  assert.equal(logs.length, 1, "one user action has one change-log record");
-  assert.equal(logs[0].id, "op-" + attempts[0].v.operationId, "the audit document is keyed by operation ID");
-  assert.equal(logs[0].v.operationId, attempts[0].v.operationId, "the audit record identifies the original operation");
-  assert.equal(logs[0].v.patch.priority, attempts[0].v.priority);
-  assert.match(await until(() => page.eval("/Saved/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /Saved/);
-});
+  })()`),
+      5000,
+    );
+    assert.ok(attempts, "the transient failure was retried");
+    assert.deepEqual(
+      attempts[1].v,
+      attempts[0].v,
+      "the retry reuses every field and the original timestamp",
+    );
+    assert.ok(attempts[0].v.operationId, "the write has a stable operation ID");
+    const logs = await page.eval(
+      `window.__writes.filter(w => w.name === "pmLog" && w.v.id === "export")`,
+    );
+    assert.equal(logs.length, 1, "one user action has one change-log record");
+    assert.equal(
+      logs[0].id,
+      "op-" + attempts[0].v.operationId,
+      "the audit document is keyed by operation ID",
+    );
+    assert.equal(
+      logs[0].v.operationId,
+      attempts[0].v.operationId,
+      "the audit record identifies the original operation",
+    );
+    assert.equal(logs[0].v.patch.priority, attempts[0].v.priority);
+    assert.match(
+      await until(() =>
+        page.eval(
+          "/Saved/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
+        ),
+      ),
+      /Saved/,
+    );
+  },
+);
 
-uiTest("same-millisecond writes keep distinct operation and audit IDs", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  const selected = await page.eval(`(() => {
+uiTest(
+  "same-millisecond writes keep distinct operation and audit IDs",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    const selected = await page.eval(`(() => {
     Date.prototype.toISOString = function () { return "2026-12-04T20:00:00.000Z"; };
     const select = document.querySelector('select[aria-label="Priority for Export"]');
     const values = Array.from(select.options).map(option => option.value).filter(Boolean);
@@ -503,164 +939,322 @@ uiTest("same-millisecond writes keep distinct operation and audit IDs", async ()
     });
     return values.slice(0, 2);
   })()`);
-  assert.equal(selected.length, 2, "the fixture exposes at least two priority choices");
-  const writes = await until(() => page.eval(`(() => {
+    assert.equal(
+      selected.length,
+      2,
+      "the fixture exposes at least two priority choices",
+    );
+    const writes = await until(() =>
+      page.eval(`(() => {
     const rows = window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export");
     return rows.length === 2 ? rows : null;
-  })()`));
-  const logs = await until(() => page.eval(`(() => {
+  })()`),
+    );
+    const logs = await until(() =>
+      page.eval(`(() => {
     const rows = window.__writes.filter(write => write.name === "pmLog" && write.v.id === "export");
     return rows.length === 2 ? rows : null;
-  })()`));
-  assert.equal(writes[0].v.at, writes[1].v.at, "both operations deliberately share one timestamp");
-  assert.notEqual(writes[0].v.operationId, writes[1].v.operationId);
-  assert.notEqual(logs[0].id, logs[1].id, "the second log record cannot overwrite the first");
-  assert.deepEqual(logs.map(log => log.v.operationId).sort(), writes.map(write => write.v.operationId).sort());
-});
+  })()`),
+    );
+    assert.equal(
+      writes[0].v.at,
+      writes[1].v.at,
+      "both operations deliberately share one timestamp",
+    );
+    assert.notEqual(writes[0].v.operationId, writes[1].v.operationId);
+    assert.notEqual(
+      logs[0].id,
+      logs[1].id,
+      "the second log record cannot overwrite the first",
+    );
+    assert.deepEqual(
+      logs.map((log) => log.v.operationId).sort(),
+      writes.map((write) => write.v.operationId).sort(),
+    );
+  },
+);
 
 uiTest("a pending local write survives a stale database snapshot", async () => {
   await open();
   await page.eval(FAKE_DB("u1", true, "unavailable_once"));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await until(() =>
+    page.eval(
+      `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+    ),
+  );
   await pickPriority("Export");
-  const first = await until(() => page.eval(`window.__writes.find(w => w.name === "pmFeatures" && w.id === "export")`));
+  const first = await until(() =>
+    page.eval(
+      `window.__writes.find(w => w.name === "pmFeatures" && w.id === "export")`,
+    ),
+  );
   assert.ok(first, "the first write reached the fake database");
-  await page.eval(PUSH("pmFeatures", { export: { priority: "could", by: "u9", at: "2026-12-04T00:00:00.000Z" } }));
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), first.v.priority,
-    "an incoming snapshot must not overwrite an in-flight edit");
-  assert.match(await until(() => page.eval("/Saved/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /Saved/);
+  await page.eval(
+    PUSH("pmFeatures", {
+      export: { priority: "could", by: "u9", at: "2026-12-04T00:00:00.000Z" },
+    }),
+  );
+  assert.equal(
+    await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+    first.v.priority,
+    "an incoming snapshot must not overwrite an in-flight edit",
+  );
+  assert.match(
+    await until(() =>
+      page.eval(
+        "/Saved/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
+      ),
+    ),
+    /Saved/,
+  );
 });
 
-uiTest("a remote committed write during a local pending write is reconciled after acknowledgement", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await page.eval("window.__holdWrites = true");
-  await pickPriority("Export");
-  const local = await until(() => page.eval("window.__writes.find(w => w.name === 'pmFeatures' && w.id === 'export')"));
-  assert.ok(local);
+uiTest(
+  "a remote committed write during a local pending write is reconciled after acknowledgement",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await page.eval("window.__holdWrites = true");
+    await pickPriority("Export");
+    const local = await until(() =>
+      page.eval(
+        "window.__writes.find(w => w.name === 'pmFeatures' && w.id === 'export')",
+      ),
+    );
+    assert.ok(local);
 
-  const remote = { ...local.v, priority: "could", by: "u9",
-    at: new Date(Date.parse(local.v.at) - 5000).toISOString(), operationId: "00000000000000000000000000000000-remote" };
-  await page.eval(`window.__docs.pmFeatures = { export: ${JSON.stringify(remote)} }`);
-  await page.eval(PUSH("pmFeatures", { export: remote }, false, true));
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), local.v.priority,
-    "the optimistic local value remains visible while its write is pending");
+    const remote = {
+      ...local.v,
+      priority: "could",
+      by: "u9",
+      at: new Date(Date.parse(local.v.at) - 5000).toISOString(),
+      operationId: "00000000000000000000000000000000-remote",
+    };
+    await page.eval(
+      `window.__docs.pmFeatures = { export: ${JSON.stringify(remote)} }`,
+    );
+    await page.eval(PUSH("pmFeatures", { export: remote }, false, true));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      local.v.priority,
+      "the optimistic local value remains visible while its write is pending",
+    );
 
-  await page.eval(`(() => {
+    await page.eval(`(() => {
     window.__releaseWrites();
     window.__docs.pmFeatures.export = ${JSON.stringify(remote)};
   })()`);
-  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.priority === 'could'")), true,
-    "the document read after acknowledgement applies the latest committed remote value");
-  assert.match(await syncText(), /saved/i);
-});
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.priority === 'could'",
+        ),
+      ),
+      true,
+      "the document read after acknowledgement applies the latest committed remote value",
+    );
+    assert.match(await syncText(), /saved/i);
+  },
+);
 
-uiTest("a committed remote snapshot supersedes a local write despite client clock skew", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await pickPriority("Export");
-  const saved = await until(() => page.eval("window.__writes.find(w => w.name === 'pmFeatures' && w.id === 'export')"));
-  assert.ok(saved);
-  await until(() => page.eval("/Saved/.test(document.getElementById('sync').textContent)"));
-  const cached = { ...saved.v, priority: "could", by: "u9", at: new Date(Date.parse(saved.v.at) + 5000).toISOString(), operationId: "cached-operation" };
-  await page.eval(PUSH("pmFeatures", { export: cached }, true));
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), saved.v.priority,
-    "a cache snapshot cannot supersede a confirmed local write");
-  const remotePending = { ...saved.v, priority: "should", by: "u9",
-    at: new Date(Date.parse(saved.v.at) - 5000).toISOString(), operationId: "remote-session-1" };
-  await page.eval(PUSH("pmFeatures", { export: remotePending }, false, true));
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), saved.v.priority,
-    "a snapshot containing pending local database writes is not treated as server-confirmed");
-  await page.eval(PUSH("pmFeatures", { export: remotePending }));
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), "should",
-    "the committed server snapshot supersedes the local watermark even when its writer's clock is behind");
-  const later = { ...remotePending, priority: "must", at: new Date(Date.parse(remotePending.at) - 1000).toISOString(), operationId: "remote-session-2" };
-  await page.eval(PUSH("pmFeatures", { export: later }));
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), "must",
-    "the ordered server snapshot stream converges clients across sessions");
-});
+uiTest(
+  "a committed remote snapshot supersedes a local write despite client clock skew",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await pickPriority("Export");
+    const saved = await until(() =>
+      page.eval(
+        "window.__writes.find(w => w.name === 'pmFeatures' && w.id === 'export')",
+      ),
+    );
+    assert.ok(saved);
+    await until(() =>
+      page.eval("/Saved/.test(document.getElementById('sync').textContent)"),
+    );
+    const cached = {
+      ...saved.v,
+      priority: "could",
+      by: "u9",
+      at: new Date(Date.parse(saved.v.at) + 5000).toISOString(),
+      operationId: "cached-operation",
+    };
+    await page.eval(PUSH("pmFeatures", { export: cached }, true));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      saved.v.priority,
+      "a cache snapshot cannot supersede a confirmed local write",
+    );
+    const remotePending = {
+      ...saved.v,
+      priority: "should",
+      by: "u9",
+      at: new Date(Date.parse(saved.v.at) - 5000).toISOString(),
+      operationId: "remote-session-1",
+    };
+    await page.eval(PUSH("pmFeatures", { export: remotePending }, false, true));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      saved.v.priority,
+      "a snapshot containing pending local database writes is not treated as server-confirmed",
+    );
+    await page.eval(PUSH("pmFeatures", { export: remotePending }));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      "should",
+      "the committed server snapshot supersedes the local watermark even when its writer's clock is behind",
+    );
+    const later = {
+      ...remotePending,
+      priority: "must",
+      at: new Date(Date.parse(remotePending.at) - 1000).toISOString(),
+      operationId: "remote-session-2",
+    };
+    await page.eval(PUSH("pmFeatures", { export: later }));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      "must",
+      "the ordered server snapshot stream converges clients across sessions",
+    );
+  },
+);
 
-uiTest("same-millisecond snapshots cannot roll back a later local operation", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  const values = await page.eval(`(() => {
+uiTest(
+  "same-millisecond snapshots cannot roll back a later local operation",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    const values = await page.eval(`(() => {
     Date.prototype.toISOString = function () { return "2026-12-04T20:00:00.000Z"; };
     return Array.from(document.querySelector('select[aria-label="Priority for Export"]').options).map(option => option.value).filter(Boolean).slice(0, 2);
   })()`);
-  assert.equal(values.length, 2);
-  for (const value of values) {
-    await page.eval(`(() => {
+    assert.equal(values.length, 2);
+    for (const value of values) {
+      await page.eval(`(() => {
       const select = document.querySelector('select[aria-label="Priority for Export"]');
       select.value = ${JSON.stringify(value)};
       select.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
-  }
-  const writes = await until(() => page.eval(`(() => {
+    }
+    const writes = await until(() =>
+      page.eval(`(() => {
     const rows = window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export");
     return rows.length === 2 && FeatureMapPanel.pm.pending === 0 ? rows : null;
-  })()`));
-  assert.equal(writes[0].v.at, writes[1].v.at);
-  assert.notEqual(writes[0].v.operationId, writes[1].v.operationId);
-  await page.eval(PUSH("pmFeatures", { export: writes[1].v }));
-  await page.eval(PUSH("pmFeatures", { export: writes[0].v }));
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), values[1],
-    "the earlier operation's delayed acknowledgement cannot replace the later local edit");
-});
+  })()`),
+    );
+    assert.equal(writes[0].v.at, writes[1].v.at);
+    assert.notEqual(writes[0].v.operationId, writes[1].v.operationId);
+    await page.eval(PUSH("pmFeatures", { export: writes[1].v }));
+    await page.eval(PUSH("pmFeatures", { export: writes[0].v }));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      values[1],
+      "the earlier operation's delayed acknowledgement cannot replace the later local edit",
+    );
+  },
+);
 
-uiTest("multiple local edits to one document are serialized and audited separately", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  const values = await page.eval(`Array.from(document.querySelector('select[aria-label="Priority for Export"]').options).map(option => option.value).filter(Boolean).slice(0, 2)`);
-  assert.equal(values.length, 2);
-  await page.eval("window.__holdWrites = true");
-  for (const value of values) {
-    await page.eval(`(() => {
+uiTest(
+  "multiple local edits to one document are serialized and audited separately",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    const values = await page.eval(
+      `Array.from(document.querySelector('select[aria-label="Priority for Export"]').options).map(option => option.value).filter(Boolean).slice(0, 2)`,
+    );
+    assert.equal(values.length, 2);
+    await page.eval("window.__holdWrites = true");
+    for (const value of values) {
+      await page.eval(`(() => {
       const select = document.querySelector('select[aria-label="Priority for Export"]');
       select.value = ${JSON.stringify(value)};
       select.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
-  }
-  const first = await until(() => page.eval(`(() => {
+    }
+    const first = await until(() =>
+      page.eval(`(() => {
     const rows = window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export");
     return rows.length === 1 && window.__heldWrites.length === 1 ? rows[0] : null;
-  })()`));
-  assert.equal(await page.eval("FeatureMapPanel.pm.pending"), 2);
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), values[1]);
-  await page.eval("window.__releaseNextWrite()");
-  const writes = await until(() => page.eval(`(() => {
+  })()`),
+    );
+    assert.equal(await page.eval("FeatureMapPanel.pm.pending"), 2);
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      values[1],
+    );
+    await page.eval("window.__releaseNextWrite()");
+    const writes = await until(() =>
+      page.eval(`(() => {
     const rows = window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export");
     return rows.length === 2 && window.__heldWrites.length === 1 ? rows : null;
-  })()`));
-  assert.equal(writes[0].v.operationId, first.v.operationId);
-  assert.equal(writes[0].v.priority, values[0]);
-  assert.equal(writes[1].v.priority, values[1]);
-  assert.notEqual(writes[0].v.operationId, writes[1].v.operationId);
-  await page.eval("window.__releaseNextWrite()");
-  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.pending === 0")), true);
-  const logs = await until(() => page.eval(`(() => {
+  })()`),
+    );
+    assert.equal(writes[0].v.operationId, first.v.operationId);
+    assert.equal(writes[0].v.priority, values[0]);
+    assert.equal(writes[1].v.priority, values[1]);
+    assert.notEqual(writes[0].v.operationId, writes[1].v.operationId);
+    await page.eval("window.__releaseNextWrite()");
+    assert.equal(
+      await until(() => page.eval("FeatureMapPanel.pm.pending === 0")),
+      true,
+    );
+    const logs = await until(() =>
+      page.eval(`(() => {
     const rows = window.__writes.filter(write => write.name === "pmLog" && write.v.id === "export");
     return rows.length === 2 ? rows : null;
-  })()`));
-  assert.deepEqual(logs.map(log => log.v.operationId), writes.map(write => write.v.operationId));
-  assert.equal(logs[1].v.prev.priority, values[0]);
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), values[1]);
-  assert.match(await syncText(), /saved/i);
-});
+  })()`),
+    );
+    assert.deepEqual(
+      logs.map((log) => log.v.operationId),
+      writes.map((write) => write.v.operationId),
+    );
+    assert.equal(logs[1].v.prev.priority, values[0]);
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      values[1],
+    );
+    assert.match(await syncText(), /saved/i);
+  },
+);
 
 uiTest("a queued write excludes fields from a failed predecessor", async () => {
   await open();
   await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
+  await until(() =>
+    page.eval(
+      `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+    ),
+  );
   await page.eval("window.__holdWrites = true");
   await pickPriority("Export");
   assert.ok(await until(() => page.eval("window.__heldWrites.length === 1")));
 
-  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
-  assert.ok(await until(() => page.eval("!!document.getElementById('dr-phase')")));
+  await page.eval(
+    `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+  );
+  assert.ok(
+    await until(() => page.eval("!!document.getElementById('dr-phase')")),
+  );
   const phase = await page.eval(`(() => {
     const select = document.getElementById('dr-phase');
     const choice = [...select.options].find(option => option.value !== select.value && option.value);
@@ -671,374 +1265,847 @@ uiTest("a queued write excludes fields from a failed predecessor", async () => {
   assert.equal(await page.eval("FeatureMapPanel.pm.pending"), 2);
 
   await page.eval("window.__releaseNextWrite('quota_exceeded')");
-  const writes = await until(() => page.eval(`(() => {
+  const writes = await until(() =>
+    page.eval(`(() => {
     const rows = window.__writes.filter(write => write.name === 'pmFeatures' && write.id === 'export');
     return rows.length === 2 && window.__heldWrites.length === 1 ? rows : null;
-  })()`));
-  assert.ok(writes[0].v.priority, "the rejected operation contained the priority edit");
-  assert.equal(writes[1].v.priority, undefined, "the succeeding operation must exclude the rejected priority edit");
+  })()`),
+  );
+  assert.ok(
+    writes[0].v.priority,
+    "the rejected operation contained the priority edit",
+  );
+  assert.equal(
+    writes[1].v.priority,
+    undefined,
+    "the succeeding operation must exclude the rejected priority edit",
+  );
   assert.equal(writes[1].v.phase, phase);
   assert.notEqual(writes[0].v.operationId, writes[1].v.operationId);
 
   await page.eval("window.__releaseNextWrite()");
   assert.ok(await until(() => page.eval("FeatureMapPanel.pm.pending === 0")));
-  const logs = await until(() => page.eval(`(() => {
+  const logs = await until(() =>
+    page.eval(`(() => {
     const entries = window.__writes.filter(write => write.name === 'pmLog' && write.v.id === 'export');
     return entries.length === 1 ? entries : null;
-  })()`));
+  })()`),
+  );
   assert.equal(logs[0].v.operationId, writes[1].v.operationId);
-  assert.equal(logs[0].v.prev, null, "the audit reflects the last persisted document");
+  assert.equal(
+    logs[0].v.prev,
+    null,
+    "the audit reflects the last persisted document",
+  );
   assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.phase"), phase);
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), undefined);
-  assert.match(await syncText(), /Storage is full/, "the rejected first edit remains visible as an error");
+  assert.equal(
+    await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+    undefined,
+  );
+  assert.match(
+    await syncText(),
+    /Storage is full/,
+    "the rejected first edit remains visible as an error",
+  );
 });
 
-uiTest("a queued write rebases on the newest remote commit after its predecessor fails", async () => {
-  await open();
-  const initial = { priority: "could", by: "u0", at: "2026-12-06T10:00:00.000Z", operationId: "initial-export" };
-  await page.eval(FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await page.eval("window.__holdWrites = true");
-  await pickPriority("Export");
-  const first = await until(() => page.eval(`(() => {
+uiTest(
+  "a queued write rebases on the newest remote commit after its predecessor fails",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      by: "u0",
+      at: "2026-12-06T10:00:00.000Z",
+      operationId: "initial-export",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await page.eval("window.__holdWrites = true");
+    await pickPriority("Export");
+    const first = await until(() =>
+      page.eval(`(() => {
     const rows = window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export");
     return rows.length === 1 && window.__heldWrites.length === 1 ? rows[0] : null;
-  })()`));
+  })()`),
+    );
 
-  const remoteFirst = { ...initial, priority: "should", remoteMarker: "first", by: "u9",
-    at: "2026-12-06T10:00:01.000Z", operationId: "remote-export-1" };
-  await page.eval(`window.__docs.pmFeatures.export = ${JSON.stringify(remoteFirst)}`);
-  await page.eval(PUSH("pmFeatures", { export: remoteFirst }, false, true));
+    const remoteFirst = {
+      ...initial,
+      priority: "should",
+      remoteMarker: "first",
+      by: "u9",
+      at: "2026-12-06T10:00:01.000Z",
+      operationId: "remote-export-1",
+    };
+    await page.eval(
+      `window.__docs.pmFeatures.export = ${JSON.stringify(remoteFirst)}`,
+    );
+    await page.eval(PUSH("pmFeatures", { export: remoteFirst }, false, true));
 
-  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
-  await until(() => page.eval("!!document.getElementById('dr-phase')"));
-  const phase = await page.eval(`(() => {
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    await until(() => page.eval("!!document.getElementById('dr-phase')"));
+    const phase = await page.eval(`(() => {
     const select = document.getElementById('dr-phase');
     const choice = [...select.options].find(option => option.value !== select.value && option.value);
     select.value = choice.value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
     return choice.value;
   })()`);
-  assert.ok(phase);
-  assert.equal(await page.eval("FeatureMapPanel.pm.pending"), 2);
+    assert.ok(phase);
+    assert.equal(await page.eval("FeatureMapPanel.pm.pending"), 2);
 
-  await page.eval("(() => { window.__holdGets = true; window.__failGetCount = 1; })()");
-  await page.eval("window.__releaseNextWrite('quota_exceeded')");
-  assert.equal(await until(() => page.eval("window.__heldGets.length === 1")), true,
-    "the failed predecessor starts a canonical read after a transient read failure");
+    await page.eval(
+      "(() => { window.__holdGets = true; window.__failGetCount = 1; })()",
+    );
+    await page.eval("window.__releaseNextWrite('quota_exceeded')");
+    assert.equal(
+      await until(() => page.eval("window.__heldGets.length === 1")),
+      true,
+      "the failed predecessor starts a canonical read after a transient read failure",
+    );
 
-  const remoteLatest = { ...remoteFirst, priority: "wont", remoteMarker: "latest", by: "u9",
-    at: "2026-12-06T10:00:02.000Z", operationId: "remote-export-2" };
-  await page.eval(`window.__docs.pmFeatures.export = ${JSON.stringify(remoteLatest)}`);
-  await page.eval(PUSH("pmFeatures", { export: remoteLatest }));
-  await page.eval("(() => { window.__holdGets = false; window.__releaseNextGet(); })()");
+    const remoteLatest = {
+      ...remoteFirst,
+      priority: "wont",
+      remoteMarker: "latest",
+      by: "u9",
+      at: "2026-12-06T10:00:02.000Z",
+      operationId: "remote-export-2",
+    };
+    await page.eval(
+      `window.__docs.pmFeatures.export = ${JSON.stringify(remoteLatest)}`,
+    );
+    await page.eval(PUSH("pmFeatures", { export: remoteLatest }));
+    await page.eval(
+      "(() => { window.__holdGets = false; window.__releaseNextGet(); })()",
+    );
 
-  const writes = await until(() => page.eval(`(() => {
+    const writes = await until(() =>
+      page.eval(`(() => {
     const rows = window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export");
     return rows.length === 2 && window.__heldWrites.length === 1 ? rows : null;
-  })()`));
-  assert.notEqual(first.v.priority, remoteLatest.priority);
-  assert.equal(writes[1].v.priority, remoteLatest.priority);
-  assert.equal(writes[1].v.remoteMarker, "latest");
-  assert.equal(writes[1].v.phase, phase);
+  })()`),
+    );
+    assert.notEqual(first.v.priority, remoteLatest.priority);
+    assert.equal(writes[1].v.priority, remoteLatest.priority);
+    assert.equal(writes[1].v.remoteMarker, "latest");
+    assert.equal(writes[1].v.phase, phase);
 
-  await page.eval("window.__releaseNextWrite()");
-  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.pending === 0")), true);
-  const logs = await until(() => page.eval(`(() => {
+    await page.eval("window.__releaseNextWrite()");
+    assert.equal(
+      await until(() => page.eval("FeatureMapPanel.pm.pending === 0")),
+      true,
+    );
+    const logs = await until(() =>
+      page.eval(`(() => {
     const rows = window.__writes.filter(write => write.name === "pmLog" && write.v.id === "export");
     return rows.length === 1 ? rows : null;
-  })()`));
-  assert.deepEqual(logs[0].v.prev, remoteLatest,
-    "the audit records the actual persisted predecessor after the refresh race");
-  assert.deepEqual(logs[0].v.patch, { phase });
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), remoteLatest.priority);
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.remoteMarker"), "latest");
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.phase"), phase);
-});
+  })()`),
+    );
+    assert.deepEqual(
+      logs[0].v.prev,
+      remoteLatest,
+      "the audit records the actual persisted predecessor after the refresh race",
+    );
+    assert.deepEqual(logs[0].v.patch, { phase });
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      remoteLatest.priority,
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.remoteMarker"),
+      "latest",
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.phase"),
+      phase,
+    );
+  },
+);
 
-uiTest("a queued write is discarded when its canonical refresh keeps failing, then the saved value recovers", async () => {
-  await open();
-  const initial = { priority: "could", by: "u0", at: "2026-12-06T10:00:00.000Z", operationId: "initial-export" };
-  await page.eval(FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await page.eval("window.__holdWrites = true");
-  await pickPriority("Export");
-  assert.equal(await until(() => page.eval("window.__heldWrites.length === 1")), true);
+uiTest(
+  "a queued write is discarded when its canonical refresh keeps failing, then the saved value recovers",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      by: "u0",
+      at: "2026-12-06T10:00:00.000Z",
+      operationId: "initial-export",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await page.eval("window.__holdWrites = true");
+    await pickPriority("Export");
+    assert.equal(
+      await until(() => page.eval("window.__heldWrites.length === 1")),
+      true,
+    );
 
-  const remote = { ...initial, priority: "should", remoteMarker: "committed", by: "u9",
-    at: "2026-12-06T10:00:01.000Z", operationId: "remote-export" };
-  await page.eval(`window.__docs.pmFeatures.export = ${JSON.stringify(remote)}`);
-  await page.eval(PUSH("pmFeatures", { export: remote }, false, true));
-  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
-  await until(() => page.eval("!!document.getElementById('dr-phase')"));
-  const phase = await page.eval(`(() => {
+    const remote = {
+      ...initial,
+      priority: "should",
+      remoteMarker: "committed",
+      by: "u9",
+      at: "2026-12-06T10:00:01.000Z",
+      operationId: "remote-export",
+    };
+    await page.eval(
+      `window.__docs.pmFeatures.export = ${JSON.stringify(remote)}`,
+    );
+    await page.eval(PUSH("pmFeatures", { export: remote }, false, true));
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    await until(() => page.eval("!!document.getElementById('dr-phase')"));
+    const phase = await page.eval(`(() => {
     const select = document.getElementById('dr-phase');
     const choice = [...select.options].find(option => option.value !== select.value && option.value);
     select.value = choice.value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
     return choice.value;
   })()`);
-  assert.ok(phase);
+    assert.ok(phase);
 
-  await page.eval("(() => { window.__failGetCount = 4; window.__releaseNextWrite('quota_exceeded'); })()");
-  assert.equal(await until(() => page.eval(`FeatureMapPanel.pm.pending === 0 &&
-    FeatureMapPanel.pm.feat.export.remoteMarker === "committed"`), 10000), true,
-    "after bounded refresh failures, a later read restores the committed document");
-  assert.equal(await page.eval("window.__writes.filter(write => write.name === 'pmFeatures' && write.id === 'export').length"), 1,
-    "the queued edit is never sent with a stale document base");
-  assert.equal(await page.eval("window.__writes.filter(write => write.name === 'pmLog' && write.v.id === 'export').length"), 0);
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), remote.priority);
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.phase"), undefined);
-  assert.match(await syncText(), /Storage is full/);
-});
+    await page.eval(
+      "(() => { window.__failGetCount = 4; window.__releaseNextWrite('quota_exceeded'); })()",
+    );
+    assert.equal(
+      await until(
+        () =>
+          page.eval(`FeatureMapPanel.pm.pending === 0 &&
+    FeatureMapPanel.pm.feat.export.remoteMarker === "committed"`),
+        10000,
+      ),
+      true,
+      "after bounded refresh failures, a later read restores the committed document",
+    );
+    assert.equal(
+      await page.eval(
+        "window.__writes.filter(write => write.name === 'pmFeatures' && write.id === 'export').length",
+      ),
+      1,
+      "the queued edit is never sent with a stale document base",
+    );
+    assert.equal(
+      await page.eval(
+        "window.__writes.filter(write => write.name === 'pmLog' && write.v.id === 'export').length",
+      ),
+      0,
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      remote.priority,
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.phase"),
+      undefined,
+    );
+    assert.match(await syncText(), /Storage is full/);
+  },
+);
 
-uiTest("an audit-log failure does not invalidate a successful PM write", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true, "audit-unavailable"));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await pickPriority("Export");
-  const saved = await until(() => page.eval(`FeatureMapPanel.pm.pending === 0 && /Saved/.test(document.getElementById("sync").textContent)`));
-  assert.equal(saved, true);
-  assert.ok(await page.eval("window.__writes.some(write => write.name === 'pmFeatures' && write.id === 'export')"));
-  assert.ok(await page.eval("window.__failedWrites.some(write => write.name === 'pmLog' && write.code === 'unavailable')"));
-  assert.match(await syncText(), /saved/i);
-  assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), true);
-});
+uiTest(
+  "an audit-log failure does not invalidate a successful PM write",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true, "audit-unavailable"));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await pickPriority("Export");
+    const saved = await until(() =>
+      page.eval(
+        `FeatureMapPanel.pm.pending === 0 && /Saved/.test(document.getElementById("sync").textContent)`,
+      ),
+    );
+    assert.equal(saved, true);
+    assert.ok(
+      await page.eval(
+        "window.__writes.some(write => write.name === 'pmFeatures' && write.id === 'export')",
+      ),
+    );
+    assert.ok(
+      await page.eval(
+        "window.__failedWrites.some(write => write.name === 'pmLog' && write.code === 'unavailable')",
+      ),
+    );
+    assert.match(await syncText(), /saved/i);
+    assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), true);
+  },
+);
 
-uiTest("a successful write to another document does not hide an unsaved failure", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]') && !!document.querySelector('select[aria-label="Priority for Breadcrumbs"]')`));
-  const firstValue = await page.eval(`Array.from(document.querySelector('select[aria-label="Priority for Export"]').options).map(option => option.value).find(Boolean)`);
-  const secondValue = await page.eval(`Array.from(document.querySelector('select[aria-label="Priority for Breadcrumbs"]').options).map(option => option.value).find(Boolean)`);
-  await page.eval("window.__failNextWriteCode = 'quota_exceeded'");
-  await page.eval(`(() => {
+uiTest(
+  "a successful write to another document does not hide an unsaved failure",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]') && !!document.querySelector('select[aria-label="Priority for Breadcrumbs"]')`,
+      ),
+    );
+    const firstValue = await page.eval(
+      `Array.from(document.querySelector('select[aria-label="Priority for Export"]').options).map(option => option.value).find(Boolean)`,
+    );
+    const secondValue = await page.eval(
+      `Array.from(document.querySelector('select[aria-label="Priority for Breadcrumbs"]').options).map(option => option.value).find(Boolean)`,
+    );
+    await page.eval("window.__failNextWriteCode = 'quota_exceeded'");
+    await page.eval(`(() => {
     const select = document.querySelector('select[aria-label="Priority for Export"]');
     select.value = ${JSON.stringify(firstValue)};
     select.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
-  await page.eval(`(() => {
+    await page.eval(`(() => {
     const select = document.querySelector('select[aria-label="Priority for Breadcrumbs"]');
     select.value = ${JSON.stringify(secondValue)};
     select.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
-  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.pending === 0 && /Storage is full/.test(document.getElementById('sync').textContent)")), true);
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export"), undefined);
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.breadcrumbs.priority"), secondValue);
-  assert.equal(await page.eval("FeatureMapPanel.pm.pending"), 0);
-});
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.pm.pending === 0 && /Storage is full/.test(document.getElementById('sync').textContent)",
+        ),
+      ),
+      true,
+    );
+    assert.equal(await page.eval("FeatureMapPanel.pm.feat.export"), undefined);
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.breadcrumbs.priority"),
+      secondValue,
+    );
+    assert.equal(await page.eval("FeatureMapPanel.pm.pending"), 0);
+  },
+);
 
-uiTest("same-timestamp writes from different sessions follow committed snapshot order", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await pickPriority("Export");
-  const local = await until(() => page.eval(`(() => {
+uiTest(
+  "same-timestamp writes from different sessions follow committed snapshot order",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await pickPriority("Export");
+    const local = await until(() =>
+      page.eval(`(() => {
     const write = window.__writes.find(entry => entry.name === "pmFeatures" && entry.id === "export");
     return write && FeatureMapPanel.pm.pending === 0 ? write : null;
-  })()`));
-  const older = { priority: "could", by: "u9", at: local.v.at,
-    operationId: "00000000000000000000000000000000-remote" };
-  await page.eval(PUSH("pmFeatures", { export: older }));
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), "could",
-    "a later committed snapshot wins even when its operation ID sorts before the local ID");
-  const newer = { priority: "must", by: "u9", at: local.v.at, operationId: "zzzz-remote" };
-  await page.eval(PUSH("pmFeatures", { export: newer }));
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), "must",
-    "the next committed snapshot wins even when its operation ID sorts after the previous remote ID");
-});
+  })()`),
+    );
+    const older = {
+      priority: "could",
+      by: "u9",
+      at: local.v.at,
+      operationId: "00000000000000000000000000000000-remote",
+    };
+    await page.eval(PUSH("pmFeatures", { export: older }));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      "could",
+      "a later committed snapshot wins even when its operation ID sorts before the local ID",
+    );
+    const newer = {
+      priority: "must",
+      by: "u9",
+      at: local.v.at,
+      operationId: "zzzz-remote",
+    };
+    await page.eval(PUSH("pmFeatures", { export: newer }));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      "must",
+      "the next committed snapshot wins even when its operation ID sorts after the previous remote ID",
+    );
+  },
+);
 
-uiTest("idea deletions roll back on failure and ignore delayed same-session snapshots", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval("Object.keys(FeatureMapPanel.pm.loaded).length === 8"));
-  const note = { f: "export", kind: "idea", text: "Keep the export flow simple", by: "u1", at: new Date().toISOString() };
-  await page.eval(PUSH("pmIdeas", { note1: note }));
-  assert.equal(await page.eval("FeatureMapPanel.pm.idea.note1.text"), note.text, "the note snapshot is loaded");
-  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
-  await page.eval(`document.querySelector('.dr-tabs [data-fkey="dt:work"]').click()`);
-  assert.equal(await until(() => page.eval(`document.querySelector('.dr-tabs [data-fkey="dt:work"]')?.getAttribute('aria-selected') === 'true'`)), true,
-    "the feature drawer switches to Workspace");
-  assert.equal(await until(() => page.eval(`!!document.querySelector('.ideas .idea .linkbtn.danger')`)), true,
-    "the loaded idea exposes its delete control in Workspace");
-  await page.eval("document.querySelector('.ideas .idea .iact .linkbtn:not(.danger)').click()");
-  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.idea.note1.done === true")), true,
-    "an earlier local edit gives the delayed snapshot a same-session operation ID");
-  const earlierWrite = await page.eval("window.__writes.find(entry => entry.name === 'pmIdeas' && entry.id === 'note1')");
-  assert.ok(earlierWrite);
-  await page.eval("window.__failNextDeleteCode = 'quota_exceeded'");
-  await page.eval("document.querySelector('.ideas .idea .linkbtn.danger').click()");
-  await page.eval("document.querySelector('.ideas .idea .linkbtn.danger').click()");
-  assert.equal(await until(() => page.eval(`FeatureMapPanel.pm.pending === 0 &&
-    /Storage is full/.test(document.getElementById("sync").textContent)`)), true);
-  assert.equal(await page.eval("FeatureMapPanel.pm.idea.note1.text"), note.text,
-    "a rejected delete restores the last server-confirmed note");
-  assert.equal(await page.eval("window.__deletes.length"), 1);
-
-  await page.eval("document.querySelector('.ideas .idea .linkbtn.danger').click()");
-  await page.eval("document.querySelector('.ideas .idea .linkbtn.danger').click()");
-  assert.equal(await until(() => page.eval(`FeatureMapPanel.pm.pending === 0 &&
-    /Saved/.test(document.getElementById("sync").textContent)`)), true);
-  assert.equal(await page.eval("FeatureMapPanel.pm.idea.note1"), undefined);
-  assert.equal(await page.eval("window.__deletes.length"), 2);
-  const deletionLog = await until(() => page.eval(`window.__writes.find(entry =>
-    entry.name === "pmLog" && entry.v.id === "note1" && entry.v.patch.deleted)`));
-  assert.equal(deletionLog.v.prev.text, note.text);
-  assert.equal(earlierWrite.v.operationId.split("-")[0], deletionLog.v.operationId.split("-")[0],
-    "the delayed write and delete belong to the same writing session");
-  assert.ok(earlierWrite.v.operationId < deletionLog.v.operationId,
-    "the delayed write precedes the delete within that session");
-
-  await page.eval(PUSH("pmIdeas", { note1: earlierWrite.v }));
-  assert.equal(await page.eval("FeatureMapPanel.pm.idea.note1"), undefined,
-    "a delayed earlier operation from the same session cannot resurrect a deleted note");
-  await page.eval(PUSH("pmIdeas", { note1: Object.assign({}, note, {
-    text: "Restored by a newer session", by: "u9", at: new Date(Date.now() - 60000).toISOString(), operationId: "newer-session-write"
-  }) }));
-  assert.equal(await page.eval("FeatureMapPanel.pm.idea.note1.text"), "Restored by a newer session",
-    "a later committed remote snapshot supersedes the local deletion even when its client clock is behind");
-});
-
-uiTest("concurrent editors reconcile the same document and keep unrelated collection changes", async () => {
-  const secondPage = await launch(CHROME);
-  try {
+uiTest(
+  "idea deletions roll back on failure and ignore delayed same-session snapshots",
+  async () => {
     await open();
-    await secondPage.goto(`${srv.url}/index.html?multi=${++loads}#table`);
-    await until(() => secondPage.eval("!!document.getElementById('count').textContent"));
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval("Object.keys(FeatureMapPanel.pm.loaded).length === 8"),
+    );
+    const note = {
+      f: "export",
+      kind: "idea",
+      text: "Keep the export flow simple",
+      by: "u1",
+      at: new Date().toISOString(),
+    };
+    await page.eval(PUSH("pmIdeas", { note1: note }));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.idea.note1.text"),
+      note.text,
+      "the note snapshot is loaded",
+    );
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    await page.eval(
+      `document.querySelector('.dr-tabs [data-fkey="dt:work"]').click()`,
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `document.querySelector('.dr-tabs [data-fkey="dt:work"]')?.getAttribute('aria-selected') === 'true'`,
+        ),
+      ),
+      true,
+      "the feature drawer switches to Workspace",
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(`!!document.querySelector('.ideas .idea .linkbtn.danger')`),
+      ),
+      true,
+      "the loaded idea exposes its delete control in Workspace",
+    );
+    await page.eval(
+      "document.querySelector('.ideas .idea .iact .linkbtn:not(.danger)').click()",
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.idea.note1.done === true",
+        ),
+      ),
+      true,
+      "an earlier local edit gives the delayed snapshot a same-session operation ID",
+    );
+    const earlierWrite = await page.eval(
+      "window.__writes.find(entry => entry.name === 'pmIdeas' && entry.id === 'note1')",
+    );
+    assert.ok(earlierWrite);
+    await page.eval("window.__failNextDeleteCode = 'quota_exceeded'");
+    await page.eval(
+      "document.querySelector('.ideas .idea .linkbtn.danger').click()",
+    );
+    await page.eval(
+      "document.querySelector('.ideas .idea .linkbtn.danger').click()",
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(`FeatureMapPanel.pm.pending === 0 &&
+    /Storage is full/.test(document.getElementById("sync").textContent)`),
+      ),
+      true,
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.idea.note1.text"),
+      note.text,
+      "a rejected delete restores the last server-confirmed note",
+    );
+    assert.equal(await page.eval("window.__deletes.length"), 1);
 
-    const initial = { priority: "could", by: "u0", at: "2026-12-06T10:00:00.000Z", operationId: "initial-export" };
-    const initialSettings = { priority: "must", by: "u0", at: "2026-12-06T10:00:00.000Z", operationId: "initial-settings" };
-    const seed = { pmFeatures: { export: initial, settings: initialSettings } };
-    await page.eval(FAKE_DB("u1", true, "", seed));
-    await secondPage.eval(FAKE_DB("u2", true, "", seed));
-    await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-    await until(() => secondPage.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-    await page.eval("window.__holdWrites = true");
-    await secondPage.eval("window.__holdWrites = true");
+    await page.eval(
+      "document.querySelector('.ideas .idea .linkbtn.danger').click()",
+    );
+    await page.eval(
+      "document.querySelector('.ideas .idea .linkbtn.danger').click()",
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(`FeatureMapPanel.pm.pending === 0 &&
+    /Saved/.test(document.getElementById("sync").textContent)`),
+      ),
+      true,
+    );
+    assert.equal(await page.eval("FeatureMapPanel.pm.idea.note1"), undefined);
+    assert.equal(await page.eval("window.__deletes.length"), 2);
+    const deletionLog = await until(() =>
+      page.eval(`window.__writes.find(entry =>
+    entry.name === "pmLog" && entry.v.id === "note1" && entry.v.patch.deleted)`),
+    );
+    assert.equal(deletionLog.v.prev.text, note.text);
+    assert.equal(
+      earlierWrite.v.operationId.split("-")[0],
+      deletionLog.v.operationId.split("-")[0],
+      "the delayed write and delete belong to the same writing session",
+    );
+    assert.ok(
+      earlierWrite.v.operationId < deletionLog.v.operationId,
+      "the delayed write precedes the delete within that session",
+    );
 
-    const firstValue = await page.eval(`(() => {
+    await page.eval(PUSH("pmIdeas", { note1: earlierWrite.v }));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.idea.note1"),
+      undefined,
+      "a delayed earlier operation from the same session cannot resurrect a deleted note",
+    );
+    await page.eval(
+      PUSH("pmIdeas", {
+        note1: Object.assign({}, note, {
+          text: "Restored by a newer session",
+          by: "u9",
+          at: new Date(Date.now() - 60000).toISOString(),
+          operationId: "newer-session-write",
+        }),
+      }),
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.idea.note1.text"),
+      "Restored by a newer session",
+      "a later committed remote snapshot supersedes the local deletion even when its client clock is behind",
+    );
+  },
+);
+
+uiTest(
+  "concurrent editors reconcile the same document and keep unrelated collection changes",
+  async () => {
+    const secondPage = await launch(CHROME);
+    try {
+      await open();
+      await secondPage.goto(`${srv.url}/index.html?multi=${++loads}#table`);
+      await until(() =>
+        secondPage.eval("!!document.getElementById('count').textContent"),
+      );
+
+      const initial = {
+        priority: "could",
+        by: "u0",
+        at: "2026-12-06T10:00:00.000Z",
+        operationId: "initial-export",
+      };
+      const initialSettings = {
+        priority: "must",
+        by: "u0",
+        at: "2026-12-06T10:00:00.000Z",
+        operationId: "initial-settings",
+      };
+      const seed = {
+        pmFeatures: { export: initial, settings: initialSettings },
+      };
+      await page.eval(FAKE_DB("u1", true, "", seed));
+      await secondPage.eval(FAKE_DB("u2", true, "", seed));
+      await until(() =>
+        page.eval(
+          `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+        ),
+      );
+      await until(() =>
+        secondPage.eval(
+          `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+        ),
+      );
+      await page.eval("window.__holdWrites = true");
+      await secondPage.eval("window.__holdWrites = true");
+
+      const firstValue = await page.eval(`(() => {
       const select = document.querySelector('select[aria-label="Priority for Export"]');
       const value = [...select.options].map(option => option.value).find(value => value && value !== select.value);
       select.value = value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
       return value;
     })()`);
-    const secondValue = await secondPage.eval(`(() => {
+      const secondValue = await secondPage.eval(`(() => {
       const select = document.querySelector('select[aria-label="Priority for Export"]');
       const value = [...select.options].map(option => option.value).find(value => value && value !== select.value && value !== ${JSON.stringify(firstValue)});
       select.value = value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
       return value;
     })()`);
-    assert.ok(firstValue && secondValue && firstValue !== secondValue, "both editors submit different values");
+      assert.ok(
+        firstValue && secondValue && firstValue !== secondValue,
+        "both editors submit different values",
+      );
 
-    const localFirst = await until(() => page.eval("window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')"));
-    const localSecond = await until(() => secondPage.eval("window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')"));
-    const winner = localSecond.v;
-    const remoteSettings = { priority: "should", by: "u3", at: "2026-12-06T10:00:01.000Z", operationId: "remote-settings" };
+      const localFirst = await until(() =>
+        page.eval(
+          "window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')",
+        ),
+      );
+      const localSecond = await until(() =>
+        secondPage.eval(
+          "window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')",
+        ),
+      );
+      const winner = localSecond.v;
+      const remoteSettings = {
+        priority: "should",
+        by: "u3",
+        at: "2026-12-06T10:00:01.000Z",
+        operationId: "remote-settings",
+      };
 
-    for (const target of [page, secondPage]) {
-      await target.eval(`(() => {
+      for (const target of [page, secondPage]) {
+        await target.eval(`(() => {
         window.__docs.pmFeatures.export = ${JSON.stringify(winner)};
         window.__docs.pmFeatures.settings = ${JSON.stringify(remoteSettings)};
       })()`);
-      await target.eval(PUSH("pmFeatures", { export: winner, settings: remoteSettings }, false, true));
-    }
-    assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), localFirst.v.priority,
-      "the first editor keeps its own optimistic value while the write is pending");
-    assert.equal(await secondPage.eval("FeatureMapPanel.pm.feat.export.priority"), localSecond.v.priority,
-      "the second editor keeps its own optimistic value while the write is pending");
-    assert.equal(await page.eval("FeatureMapPanel.pm.feat.settings.priority"), "should",
-      "a collection-level pending flag does not hide a different document's committed change");
-    assert.equal(await secondPage.eval("FeatureMapPanel.pm.feat.settings.priority"), "should");
+        await target.eval(
+          PUSH(
+            "pmFeatures",
+            { export: winner, settings: remoteSettings },
+            false,
+            true,
+          ),
+        );
+      }
+      assert.equal(
+        await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+        localFirst.v.priority,
+        "the first editor keeps its own optimistic value while the write is pending",
+      );
+      assert.equal(
+        await secondPage.eval("FeatureMapPanel.pm.feat.export.priority"),
+        localSecond.v.priority,
+        "the second editor keeps its own optimistic value while the write is pending",
+      );
+      assert.equal(
+        await page.eval("FeatureMapPanel.pm.feat.settings.priority"),
+        "should",
+        "a collection-level pending flag does not hide a different document's committed change",
+      );
+      assert.equal(
+        await secondPage.eval("FeatureMapPanel.pm.feat.settings.priority"),
+        "should",
+      );
 
-    for (const target of [page, secondPage]) {
-      await target.eval(`(() => {
+      for (const target of [page, secondPage]) {
+        await target.eval(`(() => {
         window.__releaseWrites();
         window.__docs.pmFeatures.export = ${JSON.stringify(winner)};
       })()`);
+      }
+      const winnerOperation = JSON.stringify(winner.operationId);
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.operationId === ${winnerOperation}`,
+        ),
+      );
+      await until(() =>
+        secondPage.eval(
+          `FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.operationId === ${winnerOperation}`,
+        ),
+      );
+      assert.equal(
+        await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+        winner.priority,
+      );
+      assert.equal(
+        await secondPage.eval("FeatureMapPanel.pm.feat.export.priority"),
+        winner.priority,
+      );
+      assert.deepEqual(
+        secondPage.errors,
+        [],
+        "the second editor has no browser errors",
+      );
+    } finally {
+      await secondPage.close();
     }
-    const winnerOperation = JSON.stringify(winner.operationId);
-    await until(() => page.eval(`FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.operationId === ${winnerOperation}`));
-    await until(() => secondPage.eval(`FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.operationId === ${winnerOperation}`));
-    assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), winner.priority);
-    assert.equal(await secondPage.eval("FeatureMapPanel.pm.feat.export.priority"), winner.priority);
-    assert.deepEqual(secondPage.errors, [], "the second editor has no browser errors");
-  } finally {
-    await secondPage.close();
-  }
-});
+  },
+);
 
-uiTest("a remote snapshot received during a pending write does not report a conflict", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await page.eval("window.__holdWrites = true");
-  await pickPriority("Export");
-  const local = await until(() => page.eval("window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')"));
-  const remote = { priority: "could", by: "u9", at: new Date(Date.parse(local.v.at) + 1000).toISOString(), operationId: "remote-operation" };
-  await page.eval(PUSH("pmFeatures", { export: remote }, false, true));
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), local.v.priority,
-    "the optimistic document remains visible while its write is pending");
-  assert.equal(await page.eval("[...document.querySelectorAll('.toast')].some(node => /changed/.test(node.textContent))"), false,
-    "a remote snapshot cannot report an overwrite while the local write is still pending");
-  await page.eval("(() => { window.__holdWrites = false; window.__releaseWrites(); })()");
-  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.pending === 0")), true);
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), local.v.priority);
-});
+uiTest(
+  "a remote snapshot received during a pending write does not report a conflict",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await page.eval("window.__holdWrites = true");
+    await pickPriority("Export");
+    const local = await until(() =>
+      page.eval(
+        "window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')",
+      ),
+    );
+    const remote = {
+      priority: "could",
+      by: "u9",
+      at: new Date(Date.parse(local.v.at) + 1000).toISOString(),
+      operationId: "remote-operation",
+    };
+    await page.eval(PUSH("pmFeatures", { export: remote }, false, true));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      local.v.priority,
+      "the optimistic document remains visible while its write is pending",
+    );
+    assert.equal(
+      await page.eval(
+        "[...document.querySelectorAll('.toast')].some(node => /changed/.test(node.textContent))",
+      ),
+      false,
+      "a remote snapshot cannot report an overwrite while the local write is still pending",
+    );
+    await page.eval(
+      "(() => { window.__holdWrites = false; window.__releaseWrites(); })()",
+    );
+    assert.equal(
+      await until(() => page.eval("FeatureMapPanel.pm.pending === 0")),
+      true,
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      local.v.priority,
+    );
+  },
+);
 
-uiTest("a remote change received during a failed write is reported after rollback", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true, "unavailable"));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await pickPriority("Export");
-  const local = await until(() => page.eval("window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')"));
-  const remote = { priority: "could", by: "u9", at: new Date(Date.parse(local.v.at) + 60000).toISOString(), operationId: "remote-operation" };
-  await page.eval(`window.__docs.pmFeatures = { export: ${JSON.stringify(remote)} }`);
-  await page.eval(PUSH("pmFeatures", { export: remote }, false, true));
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), local.v.priority);
-  assert.equal(await page.eval("[...document.querySelectorAll('.toast')].some(node => /changed/.test(node.textContent))"), false);
-  assert.equal(await until(() => page.eval(`FeatureMapPanel.pm.pending === 0 && /Not saved/.test(document.getElementById("sync").textContent)`), 7000), true);
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.priority"), "could");
-  assert.match(await until(() => page.eval("[...document.querySelectorAll('.toast')].map(node => node.textContent).find(text => /changed/.test(text)) || ''")), /changed/);
-});
+uiTest(
+  "a remote change received during a failed write is reported after rollback",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true, "unavailable"));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await pickPriority("Export");
+    const local = await until(() =>
+      page.eval(
+        "window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')",
+      ),
+    );
+    const remote = {
+      priority: "could",
+      by: "u9",
+      at: new Date(Date.parse(local.v.at) + 60000).toISOString(),
+      operationId: "remote-operation",
+    };
+    await page.eval(
+      `window.__docs.pmFeatures = { export: ${JSON.stringify(remote)} }`,
+    );
+    await page.eval(PUSH("pmFeatures", { export: remote }, false, true));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      local.v.priority,
+    );
+    assert.equal(
+      await page.eval(
+        "[...document.querySelectorAll('.toast')].some(node => /changed/.test(node.textContent))",
+      ),
+      false,
+    );
+    assert.equal(
+      await until(
+        () =>
+          page.eval(
+            `FeatureMapPanel.pm.pending === 0 && /Not saved/.test(document.getElementById("sync").textContent)`,
+          ),
+        7000,
+      ),
+      true,
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      "could",
+    );
+    assert.match(
+      await until(() =>
+        page.eval(
+          "[...document.querySelectorAll('.toast')].map(node => node.textContent).find(text => /changed/.test(text)) || ''",
+        ),
+      ),
+      /changed/,
+    );
+  },
+);
 
-uiTest("exhausted retries roll back the unsaved value and leave no misleading log entry", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true, "unavailable"));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await pickPriority("Export");
-  const failed = await until(() => page.eval(`FeatureMapPanel.pm.pending === 0 &&
-    /Not saved/.test(document.getElementById("sync").textContent)`), 7000);
-  assert.equal(failed, true);
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export"), undefined);
-  assert.equal(await page.eval("window.__writes.filter(w => w.name === 'pmLog').length"), 0);
-});
+uiTest(
+  "exhausted retries roll back the unsaved value and leave no misleading log entry",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true, "unavailable"));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await pickPriority("Export");
+    const failed = await until(
+      () =>
+        page.eval(`FeatureMapPanel.pm.pending === 0 &&
+    /Not saved/.test(document.getElementById("sync").textContent)`),
+      7000,
+    );
+    assert.equal(failed, true);
+    assert.equal(await page.eval("FeatureMapPanel.pm.feat.export"), undefined);
+    assert.equal(
+      await page.eval("window.__writes.filter(w => w.name === 'pmLog').length"),
+      0,
+    );
+  },
+);
 
-uiTest("repeated unavailability stops retrying and resolves pending state", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true, "unavailable"));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await pickPriority("Export");
-  const result = await until(() => page.eval(`(() => {
+uiTest(
+  "repeated unavailability stops retrying and resolves pending state",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true, "unavailable"));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await pickPriority("Export");
+    const result = await until(
+      () =>
+        page.eval(`(() => {
     const writes = window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export");
     return writes.length === 4 && FeatureMapPanel.pm.pending === 0 &&
       /Not saved/.test(document.getElementById("sync").textContent) ? writes : null;
-  })()`), 7000);
-  assert.ok(result, "four unsuccessful attempts resolve to an error");
-  assert.deepEqual(result.map((write) => write.v), Array(4).fill(result[0].v),
-    "all retries use the exact same document");
-  await new Promise((resolve) => setTimeout(resolve, 350));
-  assert.equal(await page.eval(`window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export").length`), 4,
-    "a failed operation must not retry forever");
-});
+  })()`),
+      7000,
+    );
+    assert.ok(result, "four unsuccessful attempts resolve to an error");
+    assert.deepEqual(
+      result.map((write) => write.v),
+      Array(4).fill(result[0].v),
+      "all retries use the exact same document",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    assert.equal(
+      await page.eval(
+        `window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export").length`,
+      ),
+      4,
+      "a failed operation must not retry forever",
+    );
+  },
+);
 
 uiTest("a revoked write immediately becomes read-only", async () => {
   await open();
   await page.eval(FAKE_DB("u1", true, "revoked"));
-  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
+  await page.eval(
+    `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+  );
   await until(() => page.eval("!!document.getElementById('dr-phase')"));
-  const initialPhase = await page.eval("document.getElementById('dr-phase').value");
+  const initialPhase = await page.eval(
+    "document.getElementById('dr-phase').value",
+  );
   const nextPhase = await page.eval(`(() => {
     const select = document.getElementById('dr-phase');
     return [...select.options].find(option => option.value && option.value !== select.value).value;
@@ -1048,144 +2115,400 @@ uiTest("a revoked write immediately becomes read-only", async () => {
     select.value = ${JSON.stringify(nextPhase)};
     select.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
-  assert.match(await until(() => page.eval("/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /View only/);
+  assert.match(
+    await until(() =>
+      page.eval(
+        "/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
+      ),
+    ),
+    /View only/,
+  );
   assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), false);
-  assert.equal(await until(() => page.eval("document.getElementById('dr-phase').disabled")), true);
-  assert.equal(await page.eval("document.getElementById('dr-phase').value"), initialPhase,
-    "the rejected phase edit is rolled back in the open drawer");
+  assert.equal(
+    await until(() =>
+      page.eval("document.getElementById('dr-phase').disabled"),
+    ),
+    true,
+  );
+  assert.equal(
+    await page.eval("document.getElementById('dr-phase').value"),
+    initialPhase,
+    "the rejected phase edit is rolled back in the open drawer",
+  );
   assert.equal(await page.eval("FeatureMapPanel.pm.feat.export"), undefined);
-  assert.equal(await page.eval(`window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export").length`), 1);
+  assert.equal(
+    await page.eval(
+      `window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export").length`,
+    ),
+    1,
+  );
 });
 
-uiTest("when someone else changes what you just changed, the page says so", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await pickPriority("Export");
-  await until(() => page.eval("window.__writes.some(x => x.name === 'pmFeatures')"));
-  await page.eval(PUSH("pmFeatures", { export: { priority: "could", by: "u9", at: new Date(Date.now() - 60000).toISOString(), operationId: "remote-session-1" } }));
-  assert.match(await until(() => page.eval("[...document.querySelectorAll('.toast, [role=status]')].map(e => e.textContent).find(t => /while your edit was recent/.test(t)) || ''")), /“Export” while your edit was recent/);
-});
+uiTest(
+  "when someone else changes what you just changed, the page says so",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await pickPriority("Export");
+    await until(() =>
+      page.eval("window.__writes.some(x => x.name === 'pmFeatures')"),
+    );
+    await page.eval(
+      PUSH("pmFeatures", {
+        export: {
+          priority: "could",
+          by: "u9",
+          at: new Date(Date.now() - 60000).toISOString(),
+          operationId: "remote-session-1",
+        },
+      }),
+    );
+    assert.match(
+      await until(() =>
+        page.eval(
+          "[...document.querySelectorAll('.toast, [role=status]')].map(e => e.textContent).find(t => /while your edit was recent/.test(t)) || ''",
+        ),
+      ),
+      /“Export” while your edit was recent/,
+    );
+  },
+);
 
-uiTest("a feature reads as Claude's draft until someone confirms it", async () => {
-  await open();
-  await page.eval(FAKE_DB("u1", true));
-  await page.eval("FeatureMapPanel.state && 0");
-  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
-  assert.match(await until(() => page.eval("(document.querySelector('.prov') || {}).textContent || ''")), /Drafted by Claude from B1/);
-  await page.eval(`document.querySelector('[data-fkey="confirm:export"]').click()`);
-  const w = await until(() => page.eval("window.__writes.find(x => x.name === 'pmFeatures' && x.v.confirmed)"));
-  assert.equal(w.v.confirmedBy, "u1");
-  assert.match(await until(() => page.eval("(t => /Confirmed/.test(t) && t)((document.querySelector('.prov') || {}).textContent || '')")), /Confirmed/);
-});
+uiTest(
+  "a feature reads as Claude's draft until someone confirms it",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await page.eval("FeatureMapPanel.state && 0");
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    assert.match(
+      await until(() =>
+        page.eval("(document.querySelector('.prov') || {}).textContent || ''"),
+      ),
+      /Drafted by Claude from B1/,
+    );
+    await page.eval(
+      `document.querySelector('[data-fkey="confirm:export"]').click()`,
+    );
+    const w = await until(() =>
+      page.eval(
+        "window.__writes.find(x => x.name === 'pmFeatures' && x.v.confirmed)",
+      ),
+    );
+    assert.equal(w.v.confirmedBy, "u1");
+    assert.match(
+      await until(() =>
+        page.eval(
+          "(t => /Confirmed/.test(t) && t)((document.querySelector('.prov') || {}).textContent || '')",
+        ),
+      ),
+      /Confirmed/,
+    );
+  },
+);
 
-uiTest("without edit access nothing can be changed; a refused save turns the page view-only", async () => {
-  await open();
-  await page.eval(FAKE_DB("u2", false));
-  assert.match(await until(() => page.eval("/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /View only/);
-  assert.equal(await page.eval(`!!document.querySelector('select[aria-label^="Priority for"]')`), false);
-  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
-  await until(() => page.eval("!!document.getElementById('dr-phase')"));
-  assert.equal(await page.eval("document.getElementById('dr-phase').disabled"), true);
-  await page.eval(`(() => {
+uiTest(
+  "without edit access nothing can be changed; a refused save turns the page view-only",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u2", false));
+    assert.match(
+      await until(() =>
+        page.eval(
+          "/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
+        ),
+      ),
+      /View only/,
+    );
+    assert.equal(
+      await page.eval(
+        `!!document.querySelector('select[aria-label^="Priority for"]')`,
+      ),
+      false,
+    );
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    await until(() => page.eval("!!document.getElementById('dr-phase')"));
+    assert.equal(
+      await page.eval("document.getElementById('dr-phase').disabled"),
+      true,
+    );
+    await page.eval(`(() => {
     const select = document.getElementById('dr-phase');
     select.value = [...select.options].find(option => option.value && option.value !== select.value).value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
-  assert.equal(await page.eval("window.__writes.filter(write => write.name === 'pmFeatures').length"), 0,
-    "a disabled phase control cannot enqueue a write");
-  await open();
-  await page.eval(FAKE_DB("u3", true, "invalid_argument"));
-  await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-  await pickPriority("Export");
-  assert.match(await until(() => page.eval("/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /View only/);
-});
-
-uiTest("only owners and editors get write controls before their first edit", async () => {
-  for (const [role, grant] of [["owner", true], ["editor", true], ["editor", null]]) {
+    assert.equal(
+      await page.eval(
+        "window.__writes.filter(write => write.name === 'pmFeatures').length",
+      ),
+      0,
+      "a disabled phase control cannot enqueue a write",
+    );
     await open();
-    await page.eval(FAKE_DB("u-" + role, grant, "", {}, false, role));
-    assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), true, `${role} can write`);
-    await until(() => page.eval(`!!document.querySelector('select[aria-label="Priority for Export"]')`));
-    await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
-    await until(() => page.eval("!!document.getElementById('dr-phase')"));
-    assert.equal(await page.eval("document.getElementById('dr-phase').disabled"), false,
-      `${role} receives an enabled phase control`);
-  }
+    await page.eval(FAKE_DB("u3", true, "invalid_argument"));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await pickPriority("Export");
+    assert.match(
+      await until(() =>
+        page.eval(
+          "/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
+        ),
+      ),
+      /View only/,
+    );
+  },
+);
 
-  for (const [role, grant] of [["commenter", true], ["viewer", true], ["commenter", null], ["viewer", null], ["editor", false]]) {
+uiTest(
+  "only owners and editors get write controls before their first edit",
+  async () => {
+    for (const [role, grant] of [
+      ["owner", true],
+      ["editor", true],
+      ["editor", null],
+    ]) {
+      await open();
+      await page.eval(FAKE_DB("u-" + role, grant, "", {}, false, role));
+      assert.equal(
+        await page.eval("FeatureMapPanel.pm.canWrite"),
+        true,
+        `${role} can write`,
+      );
+      await until(() =>
+        page.eval(
+          `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+        ),
+      );
+      await page.eval(
+        `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+      );
+      await until(() => page.eval("!!document.getElementById('dr-phase')"));
+      assert.equal(
+        await page.eval("document.getElementById('dr-phase').disabled"),
+        false,
+        `${role} receives an enabled phase control`,
+      );
+    }
+
+    for (const [role, grant] of [
+      ["commenter", true],
+      ["viewer", true],
+      ["commenter", null],
+      ["viewer", null],
+      ["editor", false],
+    ]) {
+      await open();
+      await page.eval(FAKE_DB("u-" + role, grant, "", {}, false, role));
+      assert.match(
+        await until(() =>
+          page.eval(
+            "/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
+          ),
+        ),
+        /View only/,
+      );
+      assert.equal(
+        await page.eval("FeatureMapPanel.pm.canWrite"),
+        false,
+        `${role} stays read-only`,
+      );
+      await page.eval(
+        `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+      );
+      await until(() => page.eval("!!document.getElementById('dr-phase')"));
+      assert.equal(
+        await page.eval("document.getElementById('dr-phase').disabled"),
+        true,
+        `${role} never sees an enabled phase control`,
+      );
+      assert.equal(
+        await page.eval(
+          "window.__writes.filter(write => write.name === 'pmFeatures').length",
+        ),
+        0,
+      );
+    }
+
     await open();
-    await page.eval(FAKE_DB("u-" + role, grant, "", {}, false, role));
-    assert.match(await until(() => page.eval("/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /View only/);
-    assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), false, `${role} stays read-only`);
-    await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
-    await until(() => page.eval("!!document.getElementById('dr-phase')"));
-    assert.equal(await page.eval("document.getElementById('dr-phase').disabled"), true,
-      `${role} never sees an enabled phase control`);
-    assert.equal(await page.eval("window.__writes.filter(write => write.name === 'pmFeatures').length"), 0);
-  }
+    await page.eval(FAKE_DB("u-no-role", true, "", {}, false, "editor", false));
+    assert.match(
+      await until(() =>
+        page.eval(
+          "/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
+        ),
+      ),
+      /View only/,
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.canWrite"),
+      false,
+      "missing role methods fail closed even when the generic write capability is true",
+    );
+  },
+);
 
-  await open();
-  await page.eval(FAKE_DB("u-no-role", true, "", {}, false, "editor", false));
-  assert.match(await until(() => page.eval("/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /View only/);
-  assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), false,
-    "missing role methods fail closed even when the generic write capability is true");
-});
-
-uiTest("an invited editor sees remote changes without a subscription event", async () => {
-  await open();
-  await page.eval(FAKE_DB("u-guest-editor", null));
-  assert.equal(await until(syncText), "Decisions saved");
-  await page.eval(`window.__docs.pmFeatures = { export: { priority: "must", by: "u-owner", at: "2026-12-06T10:00:00Z" } }`);
-  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.priority === 'must'")), true);
-  assert.equal(await page.eval("window.__writes.filter(write => write.name === 'pmFeatures').length"), 0);
-});
+uiTest(
+  "an invited editor sees remote changes without a subscription event",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u-guest-editor", null));
+    assert.equal(await until(syncText), "Decisions saved");
+    await page.eval(
+      `window.__docs.pmFeatures = { export: { priority: "must", by: "u-owner", at: "2026-12-06T10:00:00Z" } }`,
+    );
+    assert.equal(
+      await until(() =>
+        page.eval("FeatureMapPanel.pm.feat.export?.priority === 'must'"),
+      ),
+      true,
+    );
+    assert.equal(
+      await page.eval(
+        "window.__writes.filter(write => write.name === 'pmFeatures').length",
+      ),
+      0,
+    );
+  },
+);
 
 uiTest("a failed permission lookup keeps the panel read-only", async () => {
   await open();
   await page.eval(FAKE_DB("u4", true, "", {}, true));
-  assert.match(await until(() => page.eval("/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent")), /View only/);
-  assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), false,
-    "an unavailable permission result must not grant write access");
-  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
+  assert.match(
+    await until(() =>
+      page.eval(
+        "/View only/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
+      ),
+    ),
+    /View only/,
+  );
+  assert.equal(
+    await page.eval("FeatureMapPanel.pm.canWrite"),
+    false,
+    "an unavailable permission result must not grant write access",
+  );
+  await page.eval(
+    `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+  );
   await until(() => page.eval("!!document.getElementById('dr-phase')"));
-  assert.equal(await page.eval("document.getElementById('dr-phase').disabled"), true);
+  assert.equal(
+    await page.eval("document.getElementById('dr-phase').disabled"),
+    true,
+  );
   await page.eval(`(() => {
     const select = document.getElementById('dr-phase');
     select.value = [...select.options].find(option => option.value && option.value !== select.value).value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   })()`);
-  assert.equal(await page.eval("window.__writes.filter(write => write.name === 'pmFeatures').length"), 0);
+  assert.equal(
+    await page.eval(
+      "window.__writes.filter(write => write.name === 'pmFeatures').length",
+    ),
+    0,
+  );
 });
 
-uiTest("what changed since the last visit shows until marked as seen; a reload in the same half hour keeps it", async () => {
-  await open();
-  const key = await page.eval("Object.keys(localStorage).find(k => k.endsWith('-seen'))");
-  assert.ok(key, "the visit is remembered");
-  assert.equal(await page.eval("document.getElementById('news').hidden"), true, "a first visit has nothing new");
-  await page.eval(`localStorage.setItem(${JSON.stringify(key)}, JSON.stringify({ base: '2000-01-01T00:00:00.000Z', entryBase: '', shown: '', active: Date.now() - 3600e3 }))`);
-  await open();
-  assert.equal(await page.eval("document.getElementById('news').hidden"), false);
-  assert.match(await page.eval("document.getElementById('news').innerText"), /1 feature changed/);
-  assert.match(await page.eval(`document.querySelector('tr.fr[data-id="export"]').innerText`), /New/);
-  await page.clockOffset(10 * 60000);           // ten minutes later: the same visit
-  await open();
-  assert.equal(await page.eval("document.getElementById('news').hidden"), false, "still new within the half hour");
-  await page.eval(`document.querySelector('[data-fkey="news-seen"]').click()`);
-  assert.equal(await until(() => page.eval("document.getElementById('news').hidden")), true);
-  await page.clockOffset(60 * 60000);           // an hour later: a new visit, nothing new since
-  await open();
-  assert.equal(await page.eval("document.getElementById('news').hidden"), true, "still seen after a new visit");
-});
+uiTest(
+  "what changed since the last visit shows until marked as seen; a reload in the same half hour keeps it",
+  async () => {
+    await open();
+    const key = await page.eval(
+      "Object.keys(localStorage).find(k => k.endsWith('-seen'))",
+    );
+    assert.ok(key, "the visit is remembered");
+    assert.equal(
+      await page.eval("document.getElementById('news').hidden"),
+      true,
+      "a first visit has nothing new",
+    );
+    await page.eval(
+      `localStorage.setItem(${JSON.stringify(key)}, JSON.stringify({ base: '2000-01-01T00:00:00.000Z', entryBase: '', shown: '', active: Date.now() - 3600e3 }))`,
+    );
+    await open();
+    assert.equal(
+      await page.eval("document.getElementById('news').hidden"),
+      false,
+    );
+    assert.match(
+      await page.eval("document.getElementById('news').innerText"),
+      /1 feature changed/,
+    );
+    assert.match(
+      await page.eval(
+        `document.querySelector('tr.fr[data-id="export"]').innerText`,
+      ),
+      /New/,
+    );
+    await page.clockOffset(10 * 60000); // ten minutes later: the same visit
+    await open();
+    assert.equal(
+      await page.eval("document.getElementById('news').hidden"),
+      false,
+      "still new within the half hour",
+    );
+    await page.eval(
+      `document.querySelector('[data-fkey="news-seen"]').click()`,
+    );
+    assert.equal(
+      await until(() => page.eval("document.getElementById('news').hidden")),
+      true,
+    );
+    await page.clockOffset(60 * 60000); // an hour later: a new visit, nothing new since
+    await open();
+    assert.equal(
+      await page.eval("document.getElementById('news').hidden"),
+      true,
+      "still seen after a new visit",
+    );
+  },
+);
 
-uiTest("another device's last visit counts: the person's own record in the map's database", async () => {
-  await open();
-  await page.eval("localStorage.clear()");
-  await open();                                  // a first visit in this browser: nothing new on its own
-  await page.eval(FAKE_DB("u1", true, "", { "data/users/u1": { seen: { base: "2000-01-01T00:00:00.000Z", entryBase: "", shown: "", active: Date.now() - 3600e3 } } }));
-  assert.equal(await until(() => page.eval("!document.getElementById('news').hidden")), true, "the visit elsewhere an hour ago is the baseline");
-  assert.ok(await until(() => page.eval("window.__writes.some(x => x.name === 'data/users/u1' && x.id === 'seen')")), "the record is kept up to date");
-});
+uiTest(
+  "another device's last visit counts: the person's own record in the map's database",
+  async () => {
+    await open();
+    await page.eval("localStorage.clear()");
+    await open(); // a first visit in this browser: nothing new on its own
+    await page.eval(
+      FAKE_DB("u1", true, "", {
+        "data/users/u1": {
+          seen: {
+            base: "2000-01-01T00:00:00.000Z",
+            entryBase: "",
+            shown: "",
+            active: Date.now() - 3600e3,
+          },
+        },
+      }),
+    );
+    assert.equal(
+      await until(() => page.eval("!document.getElementById('news').hidden")),
+      true,
+      "the visit elsewhere an hour ago is the baseline",
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "window.__writes.some(x => x.name === 'data/users/u1' && x.id === 'seen')",
+        ),
+      ),
+      "the record is kept up to date",
+    );
+  },
+);
 
 uiTest(
   "marking news as seen while the remote visit is loading keeps the newer local baseline",
@@ -1340,379 +2663,1025 @@ uiTest(
   },
 );
 
-uiTest("at phone width the page never scrolls sideways, as a table or as the overview", async () => {
-  await page.viewport(400, 820);
-  try {
-    for (const hash of ["table", "overview", "graph"]) {
-      await open("", hash);
-      // The overview's matrix scrolls inside its own box; nothing else may reach past the screen.
-      const wide = await page.eval("[document.documentElement.scrollWidth, [...document.querySelectorAll('body *')].filter(e => !e.closest('.ov-scroll, .g-scroll') && e.getBoundingClientRect().right > 401 && getComputedStyle(e).position !== 'fixed').slice(0, 4).map(e => e.tagName + '.' + e.className)]");
-      assert.ok(wide[0] <= 400, hash + ": no horizontal scroll at 400px: " + JSON.stringify(wide));
+uiTest(
+  "at phone width the page never scrolls sideways, as a table or as the overview",
+  async () => {
+    await page.viewport(400, 820);
+    try {
+      for (const hash of ["table", "overview", "graph"]) {
+        await open("", hash);
+        // The overview's matrix scrolls inside its own box; nothing else may reach past the screen.
+        const wide = await page.eval(
+          "[document.documentElement.scrollWidth, [...document.querySelectorAll('body *')].filter(e => !e.closest('.ov-scroll, .g-scroll') && e.getBoundingClientRect().right > 401 && getComputedStyle(e).position !== 'fixed').slice(0, 4).map(e => e.tagName + '.' + e.className)]",
+        );
+        assert.ok(
+          wide[0] <= 400,
+          hash + ": no horizontal scroll at 400px: " + JSON.stringify(wide),
+        );
+      }
+    } finally {
+      await page.viewport(1440, 900);
     }
-  } finally { await page.viewport(1440, 900); }
-});
+  },
+);
 
 // ---------- the overview ----------
-const tiles = (sel = ".ot") => page.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].map(t => t.dataset.id)`);
-const keys = () => page.eval("[...document.querySelectorAll('.ov-key[data-fkey]')].map(k => ({ k: k.dataset.fkey.slice(4), n: +k.querySelector('b').textContent, on: k.getAttribute('aria-pressed') === 'true' }))");
+const tiles = (sel = ".ot") =>
+  page.eval(
+    `[...document.querySelectorAll(${JSON.stringify(sel)})].map(t => t.dataset.id)`,
+  );
+const keys = () =>
+  page.eval(
+    "[...document.querySelectorAll('.ov-key[data-fkey]')].map(k => ({ k: k.dataset.fkey.slice(4), n: +k.querySelector('b').textContent, on: k.getAttribute('aria-pressed') === 'true' }))",
+  );
 
-uiTest("the overview: one square per feature, in its area's row and its phase's column", async () => {
-  await open("", "overview");
-  assert.equal(await page.eval("document.getElementById('ovView').hidden"), false);
-  assert.equal(await page.eval("document.getElementById('workGrid').hidden"), true, "the table waits behind its switch");
-  assert.equal(await page.eval("document.querySelector('#fhead [data-mode=map]').getAttribute('aria-pressed')"), "true");
-  assert.equal((await tiles()).length, 7);
-  assert.match(await text(".ov-title"), /^7 features in 3 areas, across 2 phases$/);
-  // Export sits in the Share row, under MVP.
-  const where = await page.eval(`(() => { const t = document.querySelector('.ot[data-id="export"]'); return [t.closest('.ov-row').getAttribute('aria-label'), t.closest('.ov-cell').getAttribute('aria-label')]; })()`);
-  assert.equal(where[0], "Share");
-  assert.match(where[1], /^Share · MVP: 2 features$/);
-  // The legend is the totals: its counts add up to every feature, and the quality is its own answer.
-  const k = await keys();
-  assert.equal(k.reduce((a, x) => a + x.n, 0), 7);
-  assert.equal(k.find((x) => x.k === "quality").n, 1);
-  assert.equal(await page.eval(`document.querySelector('.ot[data-id="fast-with-long-sessions"]').classList.contains('sw-quality')`), true);
-});
+uiTest(
+  "the overview: one square per feature, in its area's row and its phase's column",
+  async () => {
+    await open("", "overview");
+    assert.equal(
+      await page.eval("document.getElementById('ovView').hidden"),
+      false,
+    );
+    assert.equal(
+      await page.eval("document.getElementById('workGrid').hidden"),
+      true,
+      "the table waits behind its switch",
+    );
+    assert.equal(
+      await page.eval(
+        "document.querySelector('#fhead [data-mode=map]').getAttribute('aria-pressed')",
+      ),
+      "true",
+    );
+    assert.equal((await tiles()).length, 7);
+    assert.match(
+      await text(".ov-title"),
+      /^7 features in 3 areas, across 2 phases$/,
+    );
+    // Export sits in the Share row, under MVP.
+    const where = await page.eval(
+      `(() => { const t = document.querySelector('.ot[data-id="export"]'); return [t.closest('.ov-row').getAttribute('aria-label'), t.closest('.ov-cell').getAttribute('aria-label')]; })()`,
+    );
+    assert.equal(where[0], "Share");
+    assert.match(where[1], /^Share · MVP: 2 features$/);
+    // The legend is the totals: its counts add up to every feature, and the quality is its own answer.
+    const k = await keys();
+    assert.equal(
+      k.reduce((a, x) => a + x.n, 0),
+      7,
+    );
+    assert.equal(k.find((x) => x.k === "quality").n, 1);
+    assert.equal(
+      await page.eval(
+        `document.querySelector('.ot[data-id="fast-with-long-sessions"]').classList.contains('sw-quality')`,
+      ),
+      true,
+    );
+  },
+);
 
-uiTest("on the overview a key lights up its features, and Show them in the table lists exactly those", async () => {
-  await open("", "overview");
-  const k = (await keys()).find((x) => x.n > 0 && x.n < 7);
-  await page.eval(`document.querySelector('[data-fkey="ovk:${k.k}"]').click()`);
-  assert.equal((await tiles(".ot:not(.dim)")).length, k.n);
-  assert.match(await text(".ov-note"), new RegExp(`^${k.n} of 7 match`));
-  const lit = (await tiles(".ot:not(.dim)")).sort();
-  await page.eval(`document.querySelector('[data-fkey="ov-totable"]').click()`);
-  assert.equal(await until(() => page.eval("location.hash === '#table' && !document.getElementById('workGrid').hidden")), true);
-  assert.equal(await text("#count"), `${k.n} of 7 features`);
-  assert.deepEqual((await page.eval("[...document.querySelectorAll('tr.fr')].map(t => t.dataset.id)")).sort(), lit);
-  assert.match(await text("#active"), /Picked on the overview/);
-});
+uiTest(
+  "on the overview a key lights up its features, and Show them in the table lists exactly those",
+  async () => {
+    await open("", "overview");
+    const k = (await keys()).find((x) => x.n > 0 && x.n < 7);
+    await page.eval(
+      `document.querySelector('[data-fkey="ovk:${k.k}"]').click()`,
+    );
+    assert.equal((await tiles(".ot:not(.dim)")).length, k.n);
+    assert.match(await text(".ov-note"), new RegExp(`^${k.n} of 7 match`));
+    const lit = (await tiles(".ot:not(.dim)")).sort();
+    await page.eval(
+      `document.querySelector('[data-fkey="ov-totable"]').click()`,
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "location.hash === '#table' && !document.getElementById('workGrid').hidden",
+        ),
+      ),
+      true,
+    );
+    assert.equal(await text("#count"), `${k.n} of 7 features`);
+    assert.deepEqual(
+      (
+        await page.eval(
+          "[...document.querySelectorAll('tr.fr')].map(t => t.dataset.id)",
+        )
+      ).sort(),
+      lit,
+    );
+    assert.match(await text("#active"), /Picked on the overview/);
+  },
+);
 
-uiTest("on the overview a search or a filter lights up what matches instead of hiding the rest", async () => {
-  await open("", "overview");
-  await page.eval(`(q => { q.value = 'export'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`);
-  assert.deepEqual(await until(() => tiles(".ot:not(.dim)").then((x) => x.length === 1 && x)), ["export"]);
-  assert.equal((await tiles()).length, 7, "nothing is hidden");
-  assert.equal(await page.eval("location.hash"), "#overview", "a search on the overview stays on it");
-});
+uiTest(
+  "on the overview a search or a filter lights up what matches instead of hiding the rest",
+  async () => {
+    await open("", "overview");
+    await page.eval(
+      `(q => { q.value = 'export'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`,
+    );
+    assert.deepEqual(
+      await until(() =>
+        tiles(".ot:not(.dim)").then((x) => x.length === 1 && x),
+      ),
+      ["export"],
+    );
+    assert.equal((await tiles()).length, 7, "nothing is hidden");
+    assert.equal(
+      await page.eval("location.hash"),
+      "#overview",
+      "a search on the overview stays on it",
+    );
+  },
+);
 
-uiTest("a square opens its feature; closing goes back to the overview, and the table returns to the table", async () => {
-  await open("", "overview");
-  await page.eval(`document.querySelector('.ot[data-id="export"]').click()`);
-  assert.equal(await until(() => page.eval("!document.getElementById('drawer').hidden && location.hash")), "#f-export");
-  await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  assert.equal(await until(() => page.eval("document.getElementById('drawer').hidden && location.hash")), "#overview");
-  assert.equal(await page.eval("document.activeElement && document.activeElement.dataset.id"), "export", "focus returns to the square");
-  await page.eval(`document.querySelector('#fhead [data-mode=table]').click()`);
-  assert.equal(await until(() => page.eval("location.hash === '#table' && !!document.querySelector('tr.fr')")), true);
-  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
-  await until(() => page.eval("!document.getElementById('drawer').hidden"));
-  await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-  assert.equal(await until(() => page.eval("document.getElementById('drawer').hidden && location.hash")), "#table");
-});
+uiTest(
+  "a square opens its feature; closing goes back to the overview, and the table returns to the table",
+  async () => {
+    await open("", "overview");
+    await page.eval(`document.querySelector('.ot[data-id="export"]').click()`);
+    assert.equal(
+      await until(() =>
+        page.eval("!document.getElementById('drawer').hidden && location.hash"),
+      ),
+      "#f-export",
+    );
+    await page.eval(
+      `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`,
+    );
+    assert.equal(
+      await until(() =>
+        page.eval("document.getElementById('drawer').hidden && location.hash"),
+      ),
+      "#overview",
+    );
+    assert.equal(
+      await page.eval(
+        "document.activeElement && document.activeElement.dataset.id",
+      ),
+      "export",
+      "focus returns to the square",
+    );
+    await page.eval(
+      `document.querySelector('#fhead [data-mode=table]').click()`,
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "location.hash === '#table' && !!document.querySelector('tr.fr')",
+        ),
+      ),
+      true,
+    );
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    await until(() => page.eval("!document.getElementById('drawer').hidden"));
+    await page.eval(
+      `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`,
+    );
+    assert.equal(
+      await until(() =>
+        page.eval("document.getElementById('drawer').hidden && location.hash"),
+      ),
+      "#table",
+    );
+  },
+);
 
-uiTest("on the overview the arrows move between squares, with one stop in the tab order", async () => {
-  await open("", "overview");
-  assert.equal(await page.eval("document.querySelectorAll('.ot[tabindex=\"0\"]').length"), 1);
-  const ids = await tiles();
-  await page.eval("document.querySelector('.ot[tabindex=\"0\"]').focus()");
-  const first = await page.eval("document.activeElement.dataset.id");
-  await page.eval("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))");
-  assert.equal(await page.eval("document.activeElement.dataset.id"), ids[ids.indexOf(first) + 1]);
-  await page.eval("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))");
-  assert.notEqual(await page.eval("document.activeElement.closest('.ov-row').getAttribute('aria-label')"), await page.eval(`document.querySelector('.ot[data-id="${ids[ids.indexOf(first) + 1]}"]').closest('.ov-row').getAttribute('aria-label')`), "down goes to the next row");
-  // A headless page without window focus gets no focus events, so the card is checked through the pointer.
-  const name = await page.eval("(t => { t.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return document.querySelector(`.ot[data-id='${t.dataset.id}']`).getAttribute('aria-label').split(' · ')[0]; })(document.activeElement)");
-  assert.equal(await until(() => page.eval("(t => t && !t.hidden && t.querySelector('b').textContent)(document.querySelector('.ov-tip'))")), name, "the square under the pointer says what it is");
-});
+uiTest(
+  "on the overview the arrows move between squares, with one stop in the tab order",
+  async () => {
+    await open("", "overview");
+    assert.equal(
+      await page.eval(
+        "document.querySelectorAll('.ot[tabindex=\"0\"]').length",
+      ),
+      1,
+    );
+    const ids = await tiles();
+    await page.eval("document.querySelector('.ot[tabindex=\"0\"]').focus()");
+    const first = await page.eval("document.activeElement.dataset.id");
+    await page.eval(
+      "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))",
+    );
+    assert.equal(
+      await page.eval("document.activeElement.dataset.id"),
+      ids[ids.indexOf(first) + 1],
+    );
+    await page.eval(
+      "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))",
+    );
+    assert.notEqual(
+      await page.eval(
+        "document.activeElement.closest('.ov-row').getAttribute('aria-label')",
+      ),
+      await page.eval(
+        `document.querySelector('.ot[data-id="${ids[ids.indexOf(first) + 1]}"]').closest('.ov-row').getAttribute('aria-label')`,
+      ),
+      "down goes to the next row",
+    );
+    // A headless page without window focus gets no focus events, so the card is checked through the pointer.
+    const name = await page.eval(
+      "(t => { t.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return document.querySelector(`.ot[data-id='${t.dataset.id}']`).getAttribute('aria-label').split(' · ')[0]; })(document.activeElement)",
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "(t => t && !t.hidden && t.querySelector('b').textContent)(document.querySelector('.ov-tip'))",
+        ),
+      ),
+      name,
+      "the square under the pointer says what it is",
+    );
+  },
+);
 
 uiTest("with platforms, the overview colors by test runs too", async () => {
   await open("", "overview");
   await page.eval(`document.querySelector('[data-fkey="ovc:checks"]').click()`);
-  assert.equal(await page.eval(`document.querySelector('.ot[data-id="breadcrumbs"]').classList.contains('sw-bad')`), true, "fails on iOS");
-  assert.equal(await page.eval(`document.querySelector('.ot[data-id="export"]').classList.contains('sw-gray')`), true, "works on iOS, not checked on Android");
+  assert.equal(
+    await page.eval(
+      `document.querySelector('.ot[data-id="breadcrumbs"]').classList.contains('sw-bad')`,
+    ),
+    true,
+    "fails on iOS",
+  );
+  assert.equal(
+    await page.eval(
+      `document.querySelector('.ot[data-id="export"]').classList.contains('sw-gray')`,
+    ),
+    true,
+    "works on iOS, not checked on Android",
+  );
   await open("", "overview");
-  assert.equal(await page.eval(`document.querySelector('[data-fkey="ovc:checks"]').getAttribute('aria-pressed')`), "true", "the choice is remembered");
+  assert.equal(
+    await page.eval(
+      `document.querySelector('[data-fkey="ovc:checks"]').getAttribute('aria-pressed')`,
+    ),
+    "true",
+    "the choice is remembered",
+  );
   await page.eval(`document.querySelector('[data-fkey="ovc:design"]').click()`);
 });
 
-uiTest("each feature shows what the test runs found on each platform, and readiness needs every platform", async () => {
-  await open();
-  const exp = await page.eval(`[...document.querySelectorAll('tr.fr[data-id="export"] .plat')].map(e => e.textContent + "|" + e.title)`);
-  assert.deepEqual(exp.map((x) => x.split("|")[0]), ["iOS ✓", "Android —"]);
-  assert.match(exp[0], /iOS: works · build 142 · 2026-12-03/);
-  const bc = await page.eval(`document.querySelector('tr.fr[data-id="breadcrumbs"] .plat').title`);
-  assert.match(bc, /iOS: does not work · build 142 · Back goes to Library/);
-  assert.match(await page.eval("document.getElementById('kpis').innerText"), /verified everywhere/);
-  assert.match(await page.eval("document.getElementById('kpis').innerText"), /not working everywhere yet/);
-  await page.eval(`document.querySelector('tr.fr[data-id="breadcrumbs"] .fname').click()`);
-  assert.match(await until(() => page.eval("(document.querySelector('.plat-list') || {}).innerText || ''")), /does not work · build 142/);
-});
+uiTest(
+  "each feature shows what the test runs found on each platform, and readiness needs every platform",
+  async () => {
+    await open();
+    const exp = await page.eval(
+      `[...document.querySelectorAll('tr.fr[data-id="export"] .plat')].map(e => e.textContent + "|" + e.title)`,
+    );
+    assert.deepEqual(
+      exp.map((x) => x.split("|")[0]),
+      ["iOS ✓", "Android —"],
+    );
+    assert.match(exp[0], /iOS: works · build 142 · 2026-12-03/);
+    const bc = await page.eval(
+      `document.querySelector('tr.fr[data-id="breadcrumbs"] .plat').title`,
+    );
+    assert.match(bc, /iOS: does not work · build 142 · Back goes to Library/);
+    assert.match(
+      await page.eval("document.getElementById('kpis').innerText"),
+      /verified everywhere/,
+    );
+    assert.match(
+      await page.eval("document.getElementById('kpis').innerText"),
+      /not working everywhere yet/,
+    );
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="breadcrumbs"] .fname').click()`,
+    );
+    assert.match(
+      await until(() =>
+        page.eval(
+          "(document.querySelector('.plat-list') || {}).innerText || ''",
+        ),
+      ),
+      /does not work · build 142/,
+    );
+  },
+);
 
-uiTest("open issues and parity with the original show on the feature", async () => {
-  await open();
-  assert.match(await page.eval(`document.querySelector('tr.fr[data-id="export"] .flags').innerText`), /1/);
-  await page.eval(`document.querySelector('tr.fr[data-id="export"] .fname').click()`);
-  assert.equal(await until(() => page.eval(`(a => a && a.href)(document.querySelector('.plat-list a[href^="https://github.com"]'))`)), "https://github.com/o/r/issues/12");
-  await page.eval(`document.querySelector('tr.fr[data-id="breadcrumbs"] .fname').click()`);
-  assert.match(await until(() => page.eval("[...document.querySelectorAll('.note-box')].map(n => n.innerText).find(t => /original/.test(t)) || ''")), /Intentionally different from the original\. PR-24: crumbs become tabs The original: Library \/ Session crumbs/);
-});
+uiTest(
+  "open issues and parity with the original show on the feature",
+  async () => {
+    await open();
+    assert.match(
+      await page.eval(
+        `document.querySelector('tr.fr[data-id="export"] .flags').innerText`,
+      ),
+      /1/,
+    );
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `(a => a && a.href)(document.querySelector('.plat-list a[href^="https://github.com"]'))`,
+        ),
+      ),
+      "https://github.com/o/r/issues/12",
+    );
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="breadcrumbs"] .fname').click()`,
+    );
+    assert.match(
+      await until(() =>
+        page.eval(
+          "[...document.querySelectorAll('.note-box')].map(n => n.innerText).find(t => /original/.test(t)) || ''",
+        ),
+      ),
+      /Intentionally different from the original\. PR-24: crumbs become tabs The original: Library \/ Session crumbs/,
+    );
+  },
+);
 
-uiTest("an element on a hidden tab: the board's view is opened before it is shown", async () => {
-  await open();
-  await page.eval("FeatureBind.open('deep-setting')");
-  const shown = await until(() => page.eval(`(() => { const f = [...document.querySelectorAll('iframe')].find(x => x.contentDocument && x.contentDocument.getElementById('second')); return f && f.contentWindow.getComputedStyle(f.contentDocument.getElementById('second')).display === 'block'; })()`));
-  assert.equal(shown, true, "the second tab was pressed inside the board");
-});
+uiTest(
+  "an element on a hidden tab: the board's view is opened before it is shown",
+  async () => {
+    await open();
+    await page.eval("FeatureBind.open('deep-setting')");
+    const shown = await until(() =>
+      page.eval(
+        `(() => { const f = [...document.querySelectorAll('iframe')].find(x => x.contentDocument && x.contentDocument.getElementById('second')); return f && f.contentWindow.getComputedStyle(f.contentDocument.getElementById('second')).display === 'block'; })()`,
+      ),
+    );
+    assert.equal(shown, true, "the second tab was pressed inside the board");
+  },
+);
 
-uiTest("a screenshot is a board: its region is outlined over the image", async () => {
-  await open();
-  await page.eval("FeatureBind.open('save-on-the-phone')");
-  const r = await until(() => page.eval(`(() => { const f = [...document.querySelectorAll('iframe')].find(x => x.contentDocument && x.contentDocument.querySelector('[data-region="save"]')); if (!f) return null; const img = f.contentDocument.querySelector('img'); return img && img.complete && img.naturalWidth > 0 && { keyed: !!f.contentDocument.querySelector('[data-region="save"][data-fb-key]') }; })()`));
-  assert.deepEqual(r, { keyed: true });
-});
+uiTest(
+  "a screenshot is a board: its region is outlined over the image",
+  async () => {
+    await open();
+    await page.eval("FeatureBind.open('save-on-the-phone')");
+    const r = await until(() =>
+      page.eval(
+        `(() => { const f = [...document.querySelectorAll('iframe')].find(x => x.contentDocument && x.contentDocument.querySelector('[data-region="save"]')); if (!f) return null; const img = f.contentDocument.querySelector('img'); return img && img.complete && img.naturalWidth > 0 && { keyed: !!f.contentDocument.querySelector('[data-region="save"][data-fb-key]') }; })()`,
+      ),
+    );
+    assert.deepEqual(r, { keyed: true });
+  },
+);
 
 // ---------- the graph ----------
-const PD = (sel, o = {}) => `(() => { const n = document.querySelector(${JSON.stringify(sel)}); const r = n.getBoundingClientRect(); const e = Object.assign({ bubbles: true, button: 0, pointerId: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, ${JSON.stringify(o)}); n.dispatchEvent(new PointerEvent('pointerdown', e)); n.dispatchEvent(new PointerEvent('pointerup', e)); })()`;
-const KEY = (key, o = {}) => `document.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }, ${JSON.stringify(o)})))`;
+const PD = (sel, o = {}) =>
+  `(() => { const n = document.querySelector(${JSON.stringify(sel)}); const r = n.getBoundingClientRect(); const e = Object.assign({ bubbles: true, button: 0, pointerId: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }, ${JSON.stringify(o)}); n.dispatchEvent(new PointerEvent('pointerdown', e)); n.dispatchEvent(new PointerEvent('pointerup', e)); })()`;
+const KEY = (key, o = {}) =>
+  `document.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }, ${JSON.stringify(o)})))`;
 const gsel = () => page.eval("FeatureMapPanel.state.gsel.slice().sort()");
 
-uiTest("the graph: a bubble per area, a dot per feature, each condition counted", async () => {
-  await open("", "graph");
-  assert.equal(await page.eval("document.getElementById('gView').hidden"), false);
-  assert.equal(await page.eval("document.querySelector('#fhead [data-mode=graph]').getAttribute('aria-pressed')"), "true");
-  assert.equal(await page.eval("document.querySelectorAll('.g-n').length"), 7);
-  assert.equal(await page.eval("document.querySelectorAll('.g-area').length"), 3, "Share, Nav and Core");
-  const keys = await page.eval("[...document.querySelectorAll('.g-legend .ov-key')].map(k => [k.dataset.fkey.slice(3), +k.querySelector('b').textContent])");
-  assert.equal(keys.reduce((a, k) => a + k[1], 0), 7);
-  assert.deepEqual(keys.find((k) => k[0] === "decision"), ["decision", 1], "Share link waits for a way to be chosen");
-  assert.equal(await page.eval(`document.querySelector('.g-n[data-id="share-link"]').classList.contains('c-decision')`), true);
-  // The ring of an area fills with the share designed and decided.
-  assert.match(await page.eval(`document.querySelector('.g-alab[data-area="Share"]').getAttribute('aria-label')`), /^Share: 1 of 2 designed and decided/);
-});
+uiTest(
+  "the graph: a bubble per area, a dot per feature, each condition counted",
+  async () => {
+    await open("", "graph");
+    assert.equal(
+      await page.eval("document.getElementById('gView').hidden"),
+      false,
+    );
+    assert.equal(
+      await page.eval(
+        "document.querySelector('#fhead [data-mode=graph]').getAttribute('aria-pressed')",
+      ),
+      "true",
+    );
+    assert.equal(
+      await page.eval("document.querySelectorAll('.g-n').length"),
+      7,
+    );
+    assert.equal(
+      await page.eval("document.querySelectorAll('.g-area').length"),
+      3,
+      "Share, Nav and Core",
+    );
+    const keys = await page.eval(
+      "[...document.querySelectorAll('.g-legend .ov-key')].map(k => [k.dataset.fkey.slice(3), +k.querySelector('b').textContent])",
+    );
+    assert.equal(
+      keys.reduce((a, k) => a + k[1], 0),
+      7,
+    );
+    assert.deepEqual(
+      keys.find((k) => k[0] === "decision"),
+      ["decision", 1],
+      "Share link waits for a way to be chosen",
+    );
+    assert.equal(
+      await page.eval(
+        `document.querySelector('.g-n[data-id="share-link"]').classList.contains('c-decision')`,
+      ),
+      true,
+    );
+    // The ring of an area fills with the share designed and decided.
+    assert.match(
+      await page.eval(
+        `document.querySelector('.g-alab[data-area="Share"]').getAttribute('aria-label')`,
+      ),
+      /^Share: 1 of 2 designed and decided/,
+    );
+  },
+);
 
-uiTest("a click opens a card beside the feature; Enter opens the drawer, which shows how it looks", async () => {
-  await open("", "graph");
-  await page.eval(PD('.g-n[data-id="export"]'));
-  assert.equal(await until(() => page.eval("(c => c && c.querySelector('.g-pk-t').textContent)(document.querySelector('.g-peek'))")), "Export");
-  assert.equal(await page.eval("document.getElementById('drawer').hidden"), true, "the graph stays in view");
-  await page.eval(KEY("Enter"));
-  assert.equal(await until(() => page.eval("!document.getElementById('drawer').hidden && location.hash")), "#f-export");
-  // The preview loads the board, zooms to the feature and outlines its elements.
-  assert.ok(await until(() => page.eval("(p => p && p.querySelector('.fb-prev.is-ready') && p.querySelectorAll('.fb-prev-box').length)(document.querySelector('.dr-prev'))"), 12000), "the preview outlines the feature");
-  await page.eval(KEY("Escape"));
-  assert.equal(await until(() => page.eval("document.getElementById('drawer').hidden && location.hash")), "#graph");
-});
+uiTest(
+  "a click opens a card beside the feature; Enter opens the drawer, which shows how it looks",
+  async () => {
+    await open("", "graph");
+    await page.eval(PD('.g-n[data-id="export"]'));
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "(c => c && c.querySelector('.g-pk-t').textContent)(document.querySelector('.g-peek'))",
+        ),
+      ),
+      "Export",
+    );
+    assert.equal(
+      await page.eval("document.getElementById('drawer').hidden"),
+      true,
+      "the graph stays in view",
+    );
+    await page.eval(KEY("Enter"));
+    assert.equal(
+      await until(() =>
+        page.eval("!document.getElementById('drawer').hidden && location.hash"),
+      ),
+      "#f-export",
+    );
+    // The preview loads the board, zooms to the feature and outlines its elements.
+    assert.ok(
+      await until(
+        () =>
+          page.eval(
+            "(p => p && p.querySelector('.fb-prev.is-ready') && p.querySelectorAll('.fb-prev-box').length)(document.querySelector('.dr-prev'))",
+          ),
+        12000,
+      ),
+      "the preview outlines the feature",
+    );
+    await page.eval(KEY("Escape"));
+    assert.equal(
+      await until(() =>
+        page.eval("document.getElementById('drawer').hidden && location.hash"),
+      ),
+      "#graph",
+    );
+  },
+);
 
-uiTest("connections are layers: each key switches one; a feature's own lines show when it is in focus", async () => {
-  await open("", "graph");
-  await page.eval("FeatureMapPanel.state.layers.screens = false");
-  await page.eval(KEY("w"));
-  assert.equal(await page.eval("document.querySelector('[data-fkey=\"gl:screens\"]').getAttribute('aria-pressed')"), "true");
-  // Export, Breadcrumbs and Share link are on one board: two lines join them, and Share and Nav get one bundle.
-  assert.equal(await page.eval("document.querySelectorAll('.g-e.l-screens').length"), 2);
-  assert.equal(await page.eval("document.querySelectorAll('.g-b.l-screens').length"), 1);
-  await page.eval(PD('.g-n[data-id="breadcrumbs"]'));
-  assert.ok(await until(() => page.eval("document.querySelectorAll('.g-e.l-screens.on').length >= 1")), "the open feature's own lines are lit");
-  await page.eval(KEY("Escape"));
-  await page.eval(KEY("w"));
-  assert.equal(await page.eval("document.querySelectorAll('.g-e.l-screens').length"), 0);
-});
+uiTest(
+  "connections are layers: each key switches one; a feature's own lines show when it is in focus",
+  async () => {
+    await open("", "graph");
+    await page.eval("FeatureMapPanel.state.layers.screens = false");
+    await page.eval(KEY("w"));
+    assert.equal(
+      await page.eval(
+        "document.querySelector('[data-fkey=\"gl:screens\"]').getAttribute('aria-pressed')",
+      ),
+      "true",
+    );
+    // Export, Breadcrumbs and Share link are on one board: two lines join them, and Share and Nav get one bundle.
+    assert.equal(
+      await page.eval("document.querySelectorAll('.g-e.l-screens').length"),
+      2,
+    );
+    assert.equal(
+      await page.eval("document.querySelectorAll('.g-b.l-screens').length"),
+      1,
+    );
+    await page.eval(PD('.g-n[data-id="breadcrumbs"]'));
+    assert.ok(
+      await until(() =>
+        page.eval("document.querySelectorAll('.g-e.l-screens.on').length >= 1"),
+      ),
+      "the open feature's own lines are lit",
+    );
+    await page.eval(KEY("Escape"));
+    await page.eval(KEY("w"));
+    assert.equal(
+      await page.eval("document.querySelectorAll('.g-e.l-screens').length"),
+      0,
+    );
+  },
+);
 
-uiTest("several selected: to the top of the queue, approved, a priority and a new list, all saved", async () => {
-  await open("", "graph");
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
-  await page.eval(PD('.g-n[data-id="export"]', { shiftKey: true }));
-  await page.eval(PD('.g-n[data-id="breadcrumbs"]', { shiftKey: true }));
-  assert.deepEqual(await gsel(), ["breadcrumbs", "export"]);
-  assert.match(await text(".g-bar"), /2 selected/);
-  await page.eval(KEY("t"));
-  const ranks = await until(() => page.eval("(w => w.length === 2 && w)(window.__writes.filter(x => x.name === 'pmFeatures' && typeof x.v.rank === 'number'))"));
-  assert.ok(ranks, "both got a rank");
-  assert.deepEqual(await until(() => page.eval("(l => l.length === 2 && l)([...document.querySelectorAll('.g-q li')].map(li => li.dataset.id))")), ["export", "breadcrumbs"], "in the graph's order");
-  await page.eval(KEY("a"));
-  assert.ok(await until(() => page.eval("window.__writes.filter(x => x.name === 'pmFeatures' && x.v.cond === 'approved').length === 2")));
-  assert.equal(await until(() => page.eval(`document.querySelector('.g-n[data-id="export"]').classList.contains('c-approved')`)), true);
-  await page.eval(KEY("!", { code: "Digit1", shiftKey: true }));
-  assert.ok(await until(() => page.eval("window.__writes.filter(x => x.name === 'pmFeatures' && x.v.priority === 'must').length === 2")));
-  await page.eval(KEY("n"));
-  await until(() => page.eval("!!document.querySelector('[data-fkey=\"gl-new\"]')"));
-  await page.eval(`(i => { i.value = 'Ship first'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })(document.querySelector('[data-fkey="gl-new"]'))`);
-  const list = await until(() => page.eval("window.__writes.find(x => x.name === 'pmLists')"));
-  assert.equal(list.v.title, "Ship first");
-  assert.deepEqual(list.v.ids.slice().sort(), ["breadcrumbs", "export"]);
-  // The list is offered back: picking it selects its features.
-  await page.eval(KEY("Escape"));
-  await page.eval(KEY("l"));
-  await until(() => page.eval(`!!document.querySelector('[data-fkey="gl:${list.id}"]')`));
-  await page.eval(`document.querySelector('[data-fkey="gl:${list.id}"]').click()`);
-  assert.deepEqual(await until(() => gsel().then((x) => x.length === 2 && x)), ["breadcrumbs", "export"]);
-});
+uiTest(
+  "several selected: to the top of the queue, approved, a priority and a new list, all saved",
+  async () => {
+    await open("", "graph");
+    await page.eval(FAKE_DB("u1", true));
+    await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+    await page.eval(PD('.g-n[data-id="export"]', { shiftKey: true }));
+    await page.eval(PD('.g-n[data-id="breadcrumbs"]', { shiftKey: true }));
+    assert.deepEqual(await gsel(), ["breadcrumbs", "export"]);
+    assert.match(await text(".g-bar"), /2 selected/);
+    await page.eval(KEY("t"));
+    const ranks = await until(() =>
+      page.eval(
+        "(w => w.length === 2 && w)(window.__writes.filter(x => x.name === 'pmFeatures' && typeof x.v.rank === 'number'))",
+      ),
+    );
+    assert.ok(ranks, "both got a rank");
+    assert.deepEqual(
+      await until(() =>
+        page.eval(
+          "(l => l.length === 2 && l)([...document.querySelectorAll('.g-q li')].map(li => li.dataset.id))",
+        ),
+      ),
+      ["export", "breadcrumbs"],
+      "in the graph's order",
+    );
+    await page.eval(KEY("a"));
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "window.__writes.filter(x => x.name === 'pmFeatures' && x.v.cond === 'approved').length === 2",
+        ),
+      ),
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `document.querySelector('.g-n[data-id="export"]').classList.contains('c-approved')`,
+        ),
+      ),
+      true,
+    );
+    await page.eval(KEY("!", { code: "Digit1", shiftKey: true }));
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "window.__writes.filter(x => x.name === 'pmFeatures' && x.v.priority === 'must').length === 2",
+        ),
+      ),
+    );
+    await page.eval(KEY("n"));
+    await until(() =>
+      page.eval("!!document.querySelector('[data-fkey=\"gl-new\"]')"),
+    );
+    await page.eval(
+      `(i => { i.value = 'Ship first'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })(document.querySelector('[data-fkey="gl-new"]'))`,
+    );
+    const list = await until(() =>
+      page.eval("window.__writes.find(x => x.name === 'pmLists')"),
+    );
+    assert.equal(list.v.title, "Ship first");
+    assert.deepEqual(list.v.ids.slice().sort(), ["breadcrumbs", "export"]);
+    // The list is offered back: picking it selects its features.
+    await page.eval(KEY("Escape"));
+    await page.eval(KEY("l"));
+    await until(() =>
+      page.eval(`!!document.querySelector('[data-fkey="gl:${list.id}"]')`),
+    );
+    await page.eval(
+      `document.querySelector('[data-fkey="gl:${list.id}"]').click()`,
+    );
+    assert.deepEqual(
+      await until(() => gsel().then((x) => x.length === 2 && x)),
+      ["breadcrumbs", "export"],
+    );
+  },
+);
 
-uiTest("the queue is an exact order: Alt and the arrows move one feature, and a click on the queue opens it", async () => {
-  await open("", "graph");
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
-  for (const id of ["export", "breadcrumbs", "settings"]) await page.eval(PD(`.g-n[data-id="${id}"]`, { shiftKey: true }));
-  await page.eval(KEY("t"));
-  await page.eval(KEY("Escape"));
-  const order = () => page.eval("[...document.querySelectorAll('.g-q li')].map(li => li.dataset.id)");
-  assert.deepEqual(await until(() => order().then((x) => x.length === 3 && x)), ["export", "breadcrumbs", "settings"]);
-  await page.eval(PD('.g-n[data-id="settings"]'));
-  await page.eval(KEY("ArrowUp", { altKey: true }));
-  assert.deepEqual(await until(() => order().then((x) => x[1] === "settings" && x)), ["export", "settings", "breadcrumbs"]);
-  await page.eval(`document.querySelector('[data-fkey="q:breadcrumbs"]').click()`);
-  assert.equal(await until(() => page.eval("(c => c && c.dataset.id)(document.querySelector('.g-peek'))")), "breadcrumbs");
-  assert.match(await text(".g-peek"), /#3 in your queue/);
-});
+uiTest(
+  "the queue is an exact order: Alt and the arrows move one feature, and a click on the queue opens it",
+  async () => {
+    await open("", "graph");
+    await page.eval(FAKE_DB("u1", true));
+    await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+    for (const id of ["export", "breadcrumbs", "settings"])
+      await page.eval(PD(`.g-n[data-id="${id}"]`, { shiftKey: true }));
+    await page.eval(KEY("t"));
+    await page.eval(KEY("Escape"));
+    const order = () =>
+      page.eval(
+        "[...document.querySelectorAll('.g-q li')].map(li => li.dataset.id)",
+      );
+    assert.deepEqual(
+      await until(() => order().then((x) => x.length === 3 && x)),
+      ["export", "breadcrumbs", "settings"],
+    );
+    await page.eval(PD('.g-n[data-id="settings"]'));
+    await page.eval(KEY("ArrowUp", { altKey: true }));
+    assert.deepEqual(
+      await until(() => order().then((x) => x[1] === "settings" && x)),
+      ["export", "settings", "breadcrumbs"],
+    );
+    await page.eval(
+      `document.querySelector('[data-fkey="q:breadcrumbs"]').click()`,
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "(c => c && c.dataset.id)(document.querySelector('.g-peek'))",
+        ),
+      ),
+      "breadcrumbs",
+    );
+    assert.match(await text(".g-peek"), /#3 in your queue/);
+  },
+);
 
-uiTest("a drag over the graph selects what it covers; a link between two features is drawn on its layer", async () => {
-  await open("", "graph");
-  await page.eval(FAKE_DB("u1", true));
-  await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
-  await page.eval(`(() => { const s = document.querySelector('.g-svg'), r = s.getBoundingClientRect(), o = (x, y) => ({ bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: y });
+uiTest(
+  "a drag over the graph selects what it covers; a link between two features is drawn on its layer",
+  async () => {
+    await open("", "graph");
+    await page.eval(FAKE_DB("u1", true));
+    await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+    await page.eval(`(() => { const s = document.querySelector('.g-svg'), r = s.getBoundingClientRect(), o = (x, y) => ({ bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: y });
     s.dispatchEvent(new PointerEvent('pointerdown', o(r.left + 2, r.top + 2))); s.dispatchEvent(new PointerEvent('pointermove', o(r.right - 2, r.bottom - 2))); s.dispatchEvent(new PointerEvent('pointerup', o(r.right - 2, r.bottom - 2))); })()`);
-  assert.equal((await until(() => gsel().then((x) => x.length === 7 && x))).length, 7);
-  await page.eval(KEY("Escape"));
-  await page.eval(PD('.g-n[data-id="settings"]', { shiftKey: true }));
-  await page.eval(PD('.g-n[data-id="deep-setting"]', { shiftKey: true }));
-  await page.eval(KEY("c"));
-  await until(() => page.eval("!!document.querySelector('.g-menu button')"));
-  await page.eval("document.querySelector('.g-menu button').click()");
-  const w = await until(() => page.eval("window.__writes.find(x => x.name === 'pmFeatures' && x.v.links)"));
-  assert.deepEqual(w.v.links, [{ to: "deep-setting", kind: "needs" }]);
-  assert.equal(await until(() => page.eval("document.querySelectorAll('.g-e.l-links').length")), 1);
-});
+    assert.equal(
+      (await until(() => gsel().then((x) => x.length === 7 && x))).length,
+      7,
+    );
+    await page.eval(KEY("Escape"));
+    await page.eval(PD('.g-n[data-id="settings"]', { shiftKey: true }));
+    await page.eval(PD('.g-n[data-id="deep-setting"]', { shiftKey: true }));
+    await page.eval(KEY("c"));
+    await until(() => page.eval("!!document.querySelector('.g-menu button')"));
+    await page.eval("document.querySelector('.g-menu button').click()");
+    const w = await until(() =>
+      page.eval(
+        "window.__writes.find(x => x.name === 'pmFeatures' && x.v.links)",
+      ),
+    );
+    assert.deepEqual(w.v.links, [{ to: "deep-setting", kind: "needs" }]);
+    assert.equal(
+      await until(() =>
+        page.eval("document.querySelectorAll('.g-e.l-links').length"),
+      ),
+      1,
+    );
+  },
+);
 
-uiTest("on the graph, filters and search dim what does not match, and the filters wait behind their button", async () => {
-  await open("", "graph");
-  assert.equal(await page.eval("!!document.querySelector('.g-pop')"), false, "closed at first");
-  await page.eval(`(q => { q.value = 'export'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`);
-  assert.equal(await until(() => page.eval("document.querySelectorAll('.g-n:not(.dim)').length")), 1);
-  assert.equal(await page.eval("location.hash"), "#graph");
-  await page.eval(`(q => { q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`);
-  await page.eval(KEY("."));
-  assert.equal(await until(() => page.eval("!!document.querySelector('.g-pop [data-fkey^=\"f:\"]')")), true);
-});
+uiTest(
+  "on the graph, filters and search dim what does not match, and the filters wait behind their button",
+  async () => {
+    await open("", "graph");
+    assert.equal(
+      await page.eval("!!document.querySelector('.g-pop')"),
+      false,
+      "closed at first",
+    );
+    await page.eval(
+      `(q => { q.value = 'export'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`,
+    );
+    assert.equal(
+      await until(() =>
+        page.eval("document.querySelectorAll('.g-n:not(.dim)').length"),
+      ),
+      1,
+    );
+    assert.equal(await page.eval("location.hash"), "#graph");
+    await page.eval(
+      `(q => { q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`,
+    );
+    await page.eval(KEY("."));
+    assert.equal(
+      await until(() =>
+        page.eval("!!document.querySelector('.g-pop [data-fkey^=\"f:\"]')"),
+      ),
+      true,
+    );
+  },
+);
 
 // ---------- the workspace (G6) ----------
-const wsTest = (name, body) => test(name, { skip, timeout: 60000 }, async (t) => {
-  if (!G6_OK) { t.skip("no copy of G6 5.1.1 (offline on the first run)"); return; }
-  page.errors.length = 0;
-  try { await body(); assert.deepEqual(page.errors.filter((e) => !/ResizeObserver/.test(e)), [], "no errors in the page"); }
-  catch (e) { try { await page.screenshot(path.join(here, ".artifacts", name.replace(/[^a-z0-9]+/gi, "-").slice(0, 80) + ".png")); } catch { /* best effort */ } throw e; }
-});
-const settled = () => until(() => page.eval("(w => w.drawn && !w.busy)(FeatureMapPanel.ws)"), 15000);
+const wsTest = (name, body) =>
+  test(name, { skip, timeout: 60000 }, async (t) => {
+    if (!G6_OK) {
+      t.skip("no copy of G6 5.1.1 (offline on the first run)");
+      return;
+    }
+    page.errors.length = 0;
+    try {
+      await body();
+      assert.deepEqual(
+        page.errors.filter((e) => !/ResizeObserver/.test(e)),
+        [],
+        "no errors in the page",
+      );
+    } catch (e) {
+      try {
+        await page.screenshot(
+          path.join(
+            here,
+            ".artifacts",
+            name.replace(/[^a-z0-9]+/gi, "-").slice(0, 80) + ".png",
+          ),
+        );
+      } catch {
+        /* best effort */
+      }
+      throw e;
+    }
+  });
+const settled = () =>
+  until(
+    () => page.eval("(w => w.drawn && !w.busy)(FeatureMapPanel.ws)"),
+    15000,
+  );
 async function wsOpen(hash = "workspace", fresh = false) {
-  if (fresh) { await open("?g6=local&l=" + ++loads, "table"); await page.eval("localStorage.clear()"); }
+  if (fresh) {
+    await open("?g6=local&l=" + ++loads, "table");
+    await page.eval("localStorage.clear()");
+  }
   await open("?g6=local&l=" + ++loads, hash);
   assert.ok(await settled(), "the graph is drawn");
 }
-const nodes = () => page.eval("FeatureMapPanel.wsGraph().getNodeData().map(n => n.id).sort()");
-const at = (gid) => page.eval(`(() => { const g = FeatureMapPanel.wsGraph(); const c = g.getClientByCanvas(g.getElementPosition(${JSON.stringify(gid)})); return [c[0], c[1]]; })()`);
-const wsState = (k) => page.eval(`JSON.parse(JSON.stringify(FeatureMapPanel.ws.${k}))`);
+const nodes = () =>
+  page.eval("FeatureMapPanel.wsGraph().getNodeData().map(n => n.id).sort()");
+const at = (gid) =>
+  page.eval(
+    `(() => { const g = FeatureMapPanel.wsGraph(); const c = g.getClientByCanvas(g.getElementPosition(${JSON.stringify(gid)})); return [c[0], c[1]]; })()`,
+  );
+const wsState = (k) =>
+  page.eval(`JSON.parse(JSON.stringify(FeatureMapPanel.ws.${k}))`);
 // Brings the feature to the middle first, as a person scrolls to what they click (panels such as the key overlay the edges).
 async function clickNode(gid, mods = []) {
-  await page.eval(`FeatureMapPanel.wsGraph().focusElement(${JSON.stringify(gid)}, false)`);
-  const p = await at(gid); await page.click(p[0], p[1], mods); await until(() => page.eval("!FeatureMapPanel.ws.busy"));
+  await page.eval(
+    `FeatureMapPanel.wsGraph().focusElement(${JSON.stringify(gid)}, false)`,
+  );
+  const p = await at(gid);
+  await page.click(p[0], p[1], mods);
+  await until(() => page.eval("!FeatureMapPanel.ws.busy"));
 }
-const press = async (key, o) => { await page.key(key, o); await until(() => page.eval("!FeatureMapPanel.ws.busy")); };
+const press = async (key, o) => {
+  await page.key(key, o);
+  await until(() => page.eval("!FeatureMapPanel.ws.busy"));
+};
 
-const zoomOut = async () => { await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.35, false)"); await until(() => page.eval("FeatureMapPanel.ws.level === 'macro'")); await until(() => page.eval("!FeatureMapPanel.ws.busy")); };
-const vis = (gid) => page.eval(`FeatureMapPanel.wsGraph().getElementVisibility(${JSON.stringify(gid)})`);
-const states = (gid) => page.eval(`FeatureMapPanel.wsGraph().getElementState(${JSON.stringify(gid)})`);
-const connectDb = async () => { await page.eval(FAKE_DB("u1", true)); await until(() => page.eval("FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= 8")); };
+const zoomOut = async () => {
+  await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.35, false)");
+  await until(() => page.eval("FeatureMapPanel.ws.level === 'macro'"));
+  await until(() => page.eval("!FeatureMapPanel.ws.busy"));
+};
+const vis = (gid) =>
+  page.eval(
+    `FeatureMapPanel.wsGraph().getElementVisibility(${JSON.stringify(gid)})`,
+  );
+const states = (gid) =>
+  page.eval(
+    `FeatureMapPanel.wsGraph().getElementState(${JSON.stringify(gid)})`,
+  );
+const connectDb = async () => {
+  await page.eval(FAKE_DB("u1", true));
+  await until(() =>
+    page.eval(
+      "FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= 8",
+    ),
+  );
+};
 
-wsTest("Features opens on the workspace; zoomed out it shows areas, a click on an area flies in to its features", async () => {
-  await wsOpen("features", true);
-  assert.equal(await page.eval("document.querySelector('#fhead [data-mode=ws]').getAttribute('aria-pressed')"), "true");
-  await zoomOut();
-  assert.equal(await vis("a:Share"), "visible", "the area's glyph shows");
-  assert.equal(await vis("f:export"), "hidden", "features wait until zoomed in");
-  assert.equal(await page.eval("document.querySelectorAll('#wsTerr > .ws-territory').length"), 0, "area backgrounds are hidden in the overview");
-  const mix = await page.eval("FeatureMapPanel.wsGraph().getNodeData('a:Share').data.mix");
-  assert.equal(Object.values(mix).reduce((x, y) => x + y, 0), 2, "Share holds Export and Share link");
-  assert.deepEqual(await page.eval("[...document.querySelectorAll('.ws-area-mix[data-area=Share] .ws-feature-mark')].map(n => n.classList[1]).sort()"), ["k-dec", "k-ok"], "the overview shows one status mark per feature");
-  const dot = await page.eval("(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('.ws-feature-mark[data-feature-id=export]').getBoundingClientRect())");
-  await page.mouse("move", dot[0], dot[1]);
-  assert.equal(await until(() => page.eval("document.querySelector('.ov-tip:not([hidden]) b')?.textContent")), "Export", "overview dot identifies its feature");
-  await page.click(dot[0], dot[1]);
-  assert.equal(await until(() => text(".ws-peek .g-pk-t")), "Export", "overview dot opens the feature card");
-  assert.equal(await wsState("level"), "macro", "inspecting a dot keeps the overview scale");
-  await press("Escape");
-  const [progress, circumference] = await page.eval("document.querySelector('.ws-area-mix[data-area=Share] .k-arc').getAttribute('stroke-dasharray').split(' ').map(Number)");
-  assert.equal(progress / circumference, 0.5, "one of the two features is ready");
-  // A click anywhere on the territory is a click on the area.
-  const box = await page.eval("(b => { const g = FeatureMapPanel.wsGraph(); const c = g.getClientByCanvas([b.x1 + 14, b.y2 - 14]); return [c[0], c[1]]; })(FeatureMapPanel.ws.boxes.find(b => b.a === 'Share'))");
-  await page.click(box[0], box[1]);
-  assert.equal(await until(() => page.eval("FeatureMapPanel.ws.level === 'micro' && FeatureMapPanel.ws.level")), "micro");
-  assert.equal(await until(() => vis("f:export").then((v) => v === "visible" && v)), "visible");
-  assert.equal(await vis("a:Share"), "hidden", "zoomed in, the area is the background");
-  assert.equal(await page.eval("document.querySelectorAll('.ws-area-mix').length"), 0, "overview marks give way to feature nodes");
-  assert.ok(await page.eval("document.querySelector('#wsTerr > path.ws-territory')?.getAttribute('d').includes(' C ')"), "area backgrounds use curved contours around feature nodes");
-  const core = await page.eval("FeatureMapPanel.ws.boxes.find(b => b.a === 'Core').features.map(f => FeatureMapPanel.ws.pos[f.id])");
-  assert.equal(core.length, 4);
-  assert.equal(new Set(core.map(([, y]) => y)).size, 4, "the four-feature ring avoids grid rows");
-  assert.ok(core[0].every((v, axis) => Math.abs(v + core[2][axis] - core[1][axis] - core[3][axis]) < 1), "opposite pairs share a center");
-  const label = await page.eval("(g => { const s = g.getOptions().node.style(g.getNodeData('f:export')); return [s.labelWordWrap, s.labelMaxWidth, s.labelMaxLines]; })(FeatureMapPanel.wsGraph())");
-  assert.deepEqual(label, [true, 84, 3], "feature labels use a narrow, three-line wrap");
-  await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.70, false)");
-  assert.ok(await until(() => wsState("level").then((level) => level === "macro")), "70% stays on the Areas scale");
-  await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.76, false)");
-  assert.ok(await until(() => wsState("level").then((level) => level === "micro")), "76% switches to Features");
-});
+wsTest(
+  "Features opens on the workspace; zoomed out it shows areas, a click on an area flies in to its features",
+  async () => {
+    await wsOpen("features", true);
+    assert.equal(
+      await page.eval(
+        "document.querySelector('#fhead [data-mode=ws]').getAttribute('aria-pressed')",
+      ),
+      "true",
+    );
+    await zoomOut();
+    assert.equal(await vis("a:Share"), "visible", "the area's glyph shows");
+    assert.equal(
+      await vis("f:export"),
+      "hidden",
+      "features wait until zoomed in",
+    );
+    assert.equal(
+      await page.eval(
+        "document.querySelectorAll('#wsTerr > .ws-territory').length",
+      ),
+      0,
+      "area backgrounds are hidden in the overview",
+    );
+    const mix = await page.eval(
+      "FeatureMapPanel.wsGraph().getNodeData('a:Share').data.mix",
+    );
+    assert.equal(
+      Object.values(mix).reduce((x, y) => x + y, 0),
+      2,
+      "Share holds Export and Share link",
+    );
+    assert.deepEqual(
+      await page.eval(
+        "[...document.querySelectorAll('.ws-area-mix[data-area=Share] .ws-feature-mark')].map(n => n.classList[1]).sort()",
+      ),
+      ["k-dec", "k-ok"],
+      "the overview shows one status mark per feature",
+    );
+    const dot = await page.eval(
+      "(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('.ws-feature-mark[data-feature-id=export]').getBoundingClientRect())",
+    );
+    await page.mouse("move", dot[0], dot[1]);
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "document.querySelector('.ov-tip:not([hidden]) b')?.textContent",
+        ),
+      ),
+      "Export",
+      "overview dot identifies its feature",
+    );
+    await page.click(dot[0], dot[1]);
+    assert.equal(
+      await until(() => text(".ws-peek .g-pk-t")),
+      "Export",
+      "overview dot opens the feature card",
+    );
+    assert.equal(
+      await wsState("level"),
+      "macro",
+      "inspecting a dot keeps the overview scale",
+    );
+    await press("Escape");
+    const [progress, circumference] = await page.eval(
+      "document.querySelector('.ws-area-mix[data-area=Share] .k-arc').getAttribute('stroke-dasharray').split(' ').map(Number)",
+    );
+    assert.equal(
+      progress / circumference,
+      0.5,
+      "one of the two features is ready",
+    );
+    // A click anywhere on the territory is a click on the area.
+    const box = await page.eval(
+      "(b => { const g = FeatureMapPanel.wsGraph(); const c = g.getClientByCanvas([b.x1 + 14, b.y2 - 14]); return [c[0], c[1]]; })(FeatureMapPanel.ws.boxes.find(b => b.a === 'Share'))",
+    );
+    await page.click(box[0], box[1]);
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.ws.level === 'micro' && FeatureMapPanel.ws.level",
+        ),
+      ),
+      "micro",
+    );
+    assert.equal(
+      await until(() => vis("f:export").then((v) => v === "visible" && v)),
+      "visible",
+    );
+    assert.equal(
+      await vis("a:Share"),
+      "hidden",
+      "zoomed in, the area is the background",
+    );
+    assert.equal(
+      await page.eval("document.querySelectorAll('.ws-area-mix').length"),
+      0,
+      "overview marks give way to feature nodes",
+    );
+    assert.ok(
+      await page.eval(
+        "document.querySelector('#wsTerr > path.ws-territory')?.getAttribute('d').includes(' C ')",
+      ),
+      "area backgrounds use curved contours around feature nodes",
+    );
+    const core = await page.eval(
+      "FeatureMapPanel.ws.boxes.find(b => b.a === 'Core').features.map(f => FeatureMapPanel.ws.pos[f.id])",
+    );
+    assert.equal(core.length, 4);
+    assert.equal(
+      new Set(core.map(([, y]) => y)).size,
+      4,
+      "the four-feature ring avoids grid rows",
+    );
+    assert.ok(
+      core[0].every(
+        (v, axis) =>
+          Math.abs(v + core[2][axis] - core[1][axis] - core[3][axis]) < 1,
+      ),
+      "opposite pairs share a center",
+    );
+    const label = await page.eval(
+      "(g => { const s = g.getOptions().node.style(g.getNodeData('f:export')); return [s.labelWordWrap, s.labelMaxWidth, s.labelMaxLines]; })(FeatureMapPanel.wsGraph())",
+    );
+    assert.deepEqual(
+      label,
+      [true, 84, 3],
+      "feature labels use a narrow, three-line wrap",
+    );
+    await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.70, false)");
+    assert.ok(
+      await until(() => wsState("level").then((level) => level === "macro")),
+      "70% stays on the Areas scale",
+    );
+    await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.76, false)");
+    assert.ok(
+      await until(() => wsState("level").then((level) => level === "micro")),
+      "76% switches to Features",
+    );
+  },
+);
 
-wsTest("workspace retains nodes across layer changes and updates visibility, selection and layout", async () => {
-  await wsOpen("workspace", true);
-  await zoomOut();
-  const startingPosition = await page.eval(`(() => {
+wsTest(
+  "workspace retains nodes across layer changes and updates visibility, selection and layout",
+  async () => {
+    await wsOpen("workspace", true);
+    await zoomOut();
+    const startingPosition = await page.eval(`(() => {
     const graph = FeatureMapPanel.wsGraph();
     window.__retainedWorkspaceNode = graph.context.element.getElement('f:export');
     return graph.getElementPosition('f:export');
   })()`);
-  const isRetained = () => page.eval("FeatureMapPanel.wsGraph().context.element.getElement('f:export') === window.__retainedWorkspaceNode");
-  const isSettled = () => until(() => page.eval("!FeatureMapPanel.ws.busy && !FeatureMapPanel.ws.lod"));
+    const isRetained = () =>
+      page.eval(
+        "FeatureMapPanel.wsGraph().context.element.getElement('f:export') === window.__retainedWorkspaceNode",
+      );
+    const isSettled = () =>
+      until(() =>
+        page.eval("!FeatureMapPanel.ws.busy && !FeatureMapPanel.ws.lod"),
+      );
 
-  await press("1");
-  await press("1");
-  assert.ok(await isRetained(), "a layer round trip keeps the rendered feature instance");
-  assert.deepEqual(await page.eval("FeatureMapPanel.wsGraph().getElementPosition('f:export')"), startingPosition,
-    "layer switches preserve manual and calculated placement");
-  assert.equal(await vis("f:export"), "hidden");
-  assert.equal(await vis("a:Share"), "visible");
+    await press("1");
+    await press("1");
+    assert.ok(
+      await isRetained(),
+      "a layer round trip keeps the rendered feature instance",
+    );
+    assert.deepEqual(
+      await page.eval(
+        "FeatureMapPanel.wsGraph().getElementPosition('f:export')",
+      ),
+      startingPosition,
+      "layer switches preserve manual and calculated placement",
+    );
+    assert.equal(await vis("f:export"), "hidden");
+    assert.equal(await vis("a:Share"), "visible");
 
-  await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
-  assert.ok(await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")));
-  assert.ok(await isSettled());
-  assert.equal(await vis("f:export"), "visible");
-  assert.equal(await vis("a:Share"), "hidden");
+    await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+    assert.ok(
+      await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")),
+    );
+    assert.ok(await isSettled());
+    assert.equal(await vis("f:export"), "visible");
+    assert.equal(await vis("a:Share"), "hidden");
 
-  await clickNode("f:export", ["shift"]);
-  assert.ok(await until(() => states("f:export").then((value) => value.includes("selected"))));
-  await press("1");
-  assert.ok(await isRetained());
-  assert.ok((await states("f:export")).includes("selected"), "selection survives a layer update");
-  assert.equal(await vis("f:export"), "visible", "existing features keep their zoom-level visibility");
+    await clickNode("f:export", ["shift"]);
+    assert.ok(
+      await until(() =>
+        states("f:export").then((value) => value.includes("selected")),
+      ),
+    );
+    await press("1");
+    assert.ok(await isRetained());
+    assert.ok(
+      (await states("f:export")).includes("selected"),
+      "selection survives a layer update",
+    );
+    assert.equal(
+      await vis("f:export"),
+      "visible",
+      "existing features keep their zoom-level visibility",
+    );
 
-  await press("h");
-  assert.ok(await isSettled());
-  assert.ok(await isRetained(), "changing layout updates the existing feature instance");
-  assert.ok((await page.eval("FeatureMapPanel.wsGraph().getElementPosition('f:export')")).every(Number.isFinite));
+    await press("h");
+    assert.ok(await isSettled());
+    assert.ok(
+      await isRetained(),
+      "changing layout updates the existing feature instance",
+    );
+    assert.ok(
+      (
+        await page.eval(
+          "FeatureMapPanel.wsGraph().getElementPosition('f:export')",
+        )
+      ).every(Number.isFinite),
+    );
 
-  await zoomOut();
-  assert.ok(await isSettled());
-  await press("1");
-  assert.equal(await vis("f:export"), "hidden", "zooming out after a layer redraw hides feature shapes");
-  assert.equal(await vis("a:Share"), "visible", "zooming out restores area glyphs");
-  assert.ok(await isRetained());
-});
+    await zoomOut();
+    assert.ok(await isSettled());
+    await press("1");
+    assert.equal(
+      await vis("f:export"),
+      "hidden",
+      "zooming out after a layer redraw hides feature shapes",
+    );
+    assert.equal(
+      await vis("a:Share"),
+      "visible",
+      "zooming out restores area glyphs",
+    );
+    assert.ok(await isRetained());
+  },
+);
 
-wsTest("workspace colors follow system theme changes without losing its graph", async () => {
-  const media = (value) => page.send("Emulation.setEmulatedMedia", {
-    features: [{ name: "prefers-color-scheme", value }],
-  });
-  const labels = () => page.eval(`(() => {
+wsTest(
+  "workspace colors follow system theme changes without losing its graph",
+  async () => {
+    const media = (value) =>
+      page.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-color-scheme", value }],
+      });
+    const labels = () =>
+      page.eval(`(() => {
     const graph = FeatureMapPanel.wsGraph();
     const shape = (id) => {
       const element = graph.context.element.getElement(id);
@@ -1736,12 +3705,17 @@ wsTest("workspace colors follow system theme changes without losing its graph", 
       territoryFill: territory && getComputedStyle(territory).fill,
     };
   })()`);
-  await media("light");
-  try {
-    await wsOpen("workspace", true);
-    assert.ok(await page.eval("!!FeatureMapPanel.wsGraph().context.element.getElement('a:Share').getShape('label')"),
-      "area labels are rendered by G6");
-    const areaLabel = () => page.eval(`(() => {
+    await media("light");
+    try {
+      await wsOpen("workspace", true);
+      assert.ok(
+        await page.eval(
+          "!!FeatureMapPanel.wsGraph().context.element.getElement('a:Share').getShape('label')",
+        ),
+        "area labels are rendered by G6",
+      );
+      const areaLabel = () =>
+        page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
       const area = graph.getNodeData('a:Share');
       return {
@@ -1749,21 +3723,47 @@ wsTest("workspace colors follow system theme changes without losing its graph", 
         rendered: graph.context.element.getElement('a:Share').getShape('label').attributes.fill,
       };
     })()`);
-    const areaLight = await areaLabel();
-    assert.equal(areaLight.rendered, areaLight.expected, "area label uses the light-theme color");
-    await page.screenshot("/tmp/feature-map-theme-area-light.png");
-    await media("dark");
-    assert.ok(await until(() => areaLabel().then((value) => value.expected !== areaLight.expected &&
-      value.rendered === value.expected)), "visible area label follows the dark theme");
-    await page.screenshot("/tmp/feature-map-theme-area-dark.png");
-    await media("light");
-    assert.ok(await until(() => areaLabel().then((value) => value.expected === areaLight.expected &&
-      value.rendered === value.expected)), "visible area label returns to the light theme");
+      const areaLight = await areaLabel();
+      assert.equal(
+        areaLight.rendered,
+        areaLight.expected,
+        "area label uses the light-theme color",
+      );
+      await page.screenshot("/tmp/feature-map-theme-area-light.png");
+      await media("dark");
+      assert.ok(
+        await until(() =>
+          areaLabel().then(
+            (value) =>
+              value.expected !== areaLight.expected &&
+              value.rendered === value.expected,
+          ),
+        ),
+        "visible area label follows the dark theme",
+      );
+      await page.screenshot("/tmp/feature-map-theme-area-dark.png");
+      await media("light");
+      assert.ok(
+        await until(() =>
+          areaLabel().then(
+            (value) =>
+              value.expected === areaLight.expected &&
+              value.rendered === value.expected,
+          ),
+        ),
+        "visible area label returns to the light theme",
+      );
 
-    await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
-    assert.ok(await until(() => page.eval("FeatureMapPanel.ws.level === 'micro' && !!document.querySelector('#wsTerr text')")),
-      "feature and territory labels are visible at the detail zoom");
-    const baseFeatureLabel = await page.eval(`(() => {
+      await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "FeatureMapPanel.ws.level === 'micro' && !!document.querySelector('#wsTerr text')",
+          ),
+        ),
+        "feature and territory labels are visible at the detail zoom",
+      );
+      const baseFeatureLabel = await page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
       const node = graph.getNodeData('f:export');
       return {
@@ -1771,48 +3771,104 @@ wsTest("workspace colors follow system theme changes without losing its graph", 
         rendered: graph.context.element.getElement('f:export').getShape('label').attributes.fill,
       };
     })()`);
-    assert.equal(baseFeatureLabel.rendered, baseFeatureLabel.expected, "unselected feature label uses the base node style");
-    await press("3");
-    await page.eval("document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()");
-    assert.ok(await until(() => page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.kind === 'rel' && e.data.label)")),
-      "the fixture renders a labelled relationship edge");
-    await clickNode("f:export", ["shift"]);
-    assert.ok(await until(() => page.eval(`(() => {
+      assert.equal(
+        baseFeatureLabel.rendered,
+        baseFeatureLabel.expected,
+        "unselected feature label uses the base node style",
+      );
+      await press("3");
+      await page.eval(
+        "document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()",
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.kind === 'rel' && e.data.label)",
+          ),
+        ),
+        "the fixture renders a labelled relationship edge",
+      );
+      await clickNode("f:export", ["shift"]);
+      assert.ok(
+        await until(() =>
+          page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
       const edge = graph.getEdgeData().find((item) => item.data.kind === 'rel' && item.data.label);
       return edge && graph.getElementState(edge.id).includes('shown');
-    })()`)), "selecting a feature exposes its relationship label");
+    })()`),
+        ),
+        "selecting a feature exposes its relationship label",
+      );
 
-    const before = await labels();
-    assert.equal(before.area.fill, before.areaExpected, "area label uses the light-theme color");
-    assert.equal(before.feature.fill, before.featureExpected, "feature label uses the light-theme color");
-    assert.equal(before.edge.fill, before.edgeExpected, "relationship label uses the light-theme color");
-    assert.ok(before.territoryFill, "territory label has a computed SVG fill");
-    await page.screenshot("/tmp/feature-map-theme-features-light.png");
+      const before = await labels();
+      assert.equal(
+        before.area.fill,
+        before.areaExpected,
+        "area label uses the light-theme color",
+      );
+      assert.equal(
+        before.feature.fill,
+        before.featureExpected,
+        "feature label uses the light-theme color",
+      );
+      assert.equal(
+        before.edge.fill,
+        before.edgeExpected,
+        "relationship label uses the light-theme color",
+      );
+      assert.ok(
+        before.territoryFill,
+        "territory label has a computed SVG fill",
+      );
+      await page.screenshot("/tmp/feature-map-theme-features-light.png");
 
-    await media("dark");
-    const dark = await until(() => labels().then((value) => value.area.fill === value.areaExpected &&
-      value.feature.fill === value.featureExpected && value.edge.fill === value.edgeExpected &&
-      value.territoryFill !== before.territoryFill && value.areaExpected !== before.areaExpected &&
-      value.featureExpected !== before.featureExpected && value.edgeExpected !== before.edgeExpected));
-    assert.ok(dark, "G6 node and edge labels plus SVG territory labels follow the dark theme");
-    await page.screenshot("/tmp/feature-map-theme-features-dark.png");
+      await media("dark");
+      const dark = await until(() =>
+        labels().then(
+          (value) =>
+            value.area.fill === value.areaExpected &&
+            value.feature.fill === value.featureExpected &&
+            value.edge.fill === value.edgeExpected &&
+            value.territoryFill !== before.territoryFill &&
+            value.areaExpected !== before.areaExpected &&
+            value.featureExpected !== before.featureExpected &&
+            value.edgeExpected !== before.edgeExpected,
+        ),
+      );
+      assert.ok(
+        dark,
+        "G6 node and edge labels plus SVG territory labels follow the dark theme",
+      );
+      await page.screenshot("/tmp/feature-map-theme-features-dark.png");
 
-    await media("light");
-    assert.ok(await until(() => labels().then((value) => value.area.fill === value.areaExpected &&
-      value.feature.fill === value.featureExpected && value.edge.fill === value.edgeExpected &&
-      value.territoryFill === before.territoryFill)),
-    "all rendered workspace labels return to the light theme");
-  } finally {
-    await page.send("Emulation.setEmulatedMedia", { features: [] });
-  }
-});
+      await media("light");
+      assert.ok(
+        await until(() =>
+          labels().then(
+            (value) =>
+              value.area.fill === value.areaExpected &&
+              value.feature.fill === value.featureExpected &&
+              value.edge.fill === value.edgeExpected &&
+              value.territoryFill === before.territoryFill,
+          ),
+        ),
+        "all rendered workspace labels return to the light theme",
+      );
+    } finally {
+      await page.send("Emulation.setEmulatedMedia", { features: [] });
+    }
+  },
+);
 
-wsTest("workspace applies deferred and overlapping system theme changes", async () => {
-  const media = (value) => page.send("Emulation.setEmulatedMedia", {
-    features: [{ name: "prefers-color-scheme", value }],
-  });
-  const colors = () => page.eval(`(() => {
+wsTest(
+  "workspace applies deferred and overlapping system theme changes",
+  async () => {
+    const media = (value) =>
+      page.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-color-scheme", value }],
+      });
+    const colors = () =>
+      page.eval(`(() => {
     const graph = FeatureMapPanel.wsGraph();
     const node = graph.getNodeData('f:export');
     const label = graph.context.element.getElement('f:export').getShape('label');
@@ -1823,31 +3879,54 @@ wsTest("workspace applies deferred and overlapping system theme changes", async 
       labelRendered: label.attributes.fill,
     };
   })()`);
-  await media("light");
-  try {
-    await wsOpen("workspace", true);
-    const initial = await colors();
-    assert.equal(initial.labelRendered, initial.labelExpected, "the initial feature label uses the light-theme color");
-    const camera = await page.eval(`(() => {
+    await media("light");
+    try {
+      await wsOpen("workspace", true);
+      const initial = await colors();
+      assert.equal(
+        initial.labelRendered,
+        initial.labelExpected,
+        "the initial feature label uses the light-theme color",
+      );
+      const camera = await page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
       window.__themeGraph = graph;
       window.__themeNode = graph.context.element.getElement('f:export');
       return { zoom: graph.getZoom(), position: graph.getElementPosition('f:export') };
     })()`);
 
-    await page.eval("location.hash = '#roadmap'");
-    assert.ok(await until(() => page.eval("document.getElementById('wsView').hidden")));
-    await media("dark");
-    assert.ok(await until(() => page.eval("FeatureMapPanel.ws.themeDirty === true")));
-    assert.equal((await colors()).rendered, initial.rendered, "hidden Workspace defers its G6 redraw");
+      await page.eval("location.hash = '#roadmap'");
+      assert.ok(
+        await until(() =>
+          page.eval("document.getElementById('wsView').hidden"),
+        ),
+      );
+      await media("dark");
+      assert.ok(
+        await until(() => page.eval("FeatureMapPanel.ws.themeDirty === true")),
+      );
+      assert.equal(
+        (await colors()).rendered,
+        initial.rendered,
+        "hidden Workspace defers its G6 redraw",
+      );
 
-    await page.eval("location.hash = '#workspace'");
-    assert.ok(await until(() => colors().then((c) => c.expected !== initial.expected && c.rendered === c.expected &&
-      c.labelExpected !== initial.labelExpected && c.labelRendered === c.labelExpected)),
-      "returning to Workspace applies the deferred theme");
+      await page.eval("location.hash = '#workspace'");
+      assert.ok(
+        await until(() =>
+          colors().then(
+            (c) =>
+              c.expected !== initial.expected &&
+              c.rendered === c.expected &&
+              c.labelExpected !== initial.labelExpected &&
+              c.labelRendered === c.labelExpected,
+          ),
+        ),
+        "returning to Workspace applies the deferred theme",
+      );
 
-    // Keep a genuine scene redraw pending while a new system theme arrives.
-    await page.eval(`(() => {
+      // Keep a genuine scene redraw pending while a new system theme arrives.
+      await page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
       const draw = graph.draw;
       graph.draw = function (...args) {
@@ -1857,35 +3936,79 @@ wsTest("workspace applies deferred and overlapping system theme changes", async 
         }));
       };
     })()`);
-    await page.key("2");
-    assert.ok(await until(() => page.eval("!!FeatureMapPanel.ws.busy && typeof window.__releaseWorkspaceDraw === 'function'")),
-      "a relationship-layer redraw remains pending");
-    await media("light");
-    assert.ok(await until(() => page.eval("FeatureMapPanel.ws.themeDirty === true")), "theme change is queued behind the scene draw");
-    await page.eval("window.__releaseWorkspaceDraw()");
-    assert.ok(await until(() => colors().then((c) => c.rendered === initial.rendered && c.expected === c.rendered &&
-      c.labelRendered === initial.labelRendered && c.labelExpected === c.labelRendered)),
-      "queued theme refresh finishes after the scene draw");
+      await page.key("2");
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "!!FeatureMapPanel.ws.busy && typeof window.__releaseWorkspaceDraw === 'function'",
+          ),
+        ),
+        "a relationship-layer redraw remains pending",
+      );
+      await media("light");
+      assert.ok(
+        await until(() => page.eval("FeatureMapPanel.ws.themeDirty === true")),
+        "theme change is queued behind the scene draw",
+      );
+      await page.eval("window.__releaseWorkspaceDraw()");
+      assert.ok(
+        await until(() =>
+          colors().then(
+            (c) =>
+              c.rendered === initial.rendered &&
+              c.expected === c.rendered &&
+              c.labelRendered === initial.labelRendered &&
+              c.labelExpected === c.labelRendered,
+          ),
+        ),
+        "queued theme refresh finishes after the scene draw",
+      );
 
-    await media("dark");
-    await media("light");
-    await media("dark");
-    assert.ok(await until(() => colors().then((c) => c.rendered === c.expected && c.expected !== initial.expected &&
-      c.labelRendered === c.labelExpected && c.labelExpected !== initial.labelExpected)),
-      "rapid changes settle on the most recent system theme");
-    assert.ok(await until(() => page.eval("!FeatureMapPanel.ws.busy && !FeatureMapPanel.ws.themeDirty")));
-    assert.deepEqual(await page.eval(`(() => {
+      await media("dark");
+      await media("light");
+      await media("dark");
+      assert.ok(
+        await until(() =>
+          colors().then(
+            (c) =>
+              c.rendered === c.expected &&
+              c.expected !== initial.expected &&
+              c.labelRendered === c.labelExpected &&
+              c.labelExpected !== initial.labelExpected,
+          ),
+        ),
+        "rapid changes settle on the most recent system theme",
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "!FeatureMapPanel.ws.busy && !FeatureMapPanel.ws.themeDirty",
+          ),
+        ),
+      );
+      assert.deepEqual(
+        await page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
       return { zoom: graph.getZoom(), position: graph.getElementPosition('f:export') };
-    })()`), camera, "theme changes preserve camera and node position");
-    assert.ok(await page.eval("FeatureMapPanel.wsGraph() === window.__themeGraph && FeatureMapPanel.wsGraph().context.element.getElement('f:export') === window.__themeNode"),
-      "theme changes preserve the graph and node instances");
+    })()`),
+        camera,
+        "theme changes preserve camera and node position",
+      );
+      assert.ok(
+        await page.eval(
+          "FeatureMapPanel.wsGraph() === window.__themeGraph && FeatureMapPanel.wsGraph().context.element.getElement('f:export') === window.__themeNode",
+        ),
+        "theme changes preserve the graph and node instances",
+      );
 
-    await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
-    assert.ok(await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")));
-    await clickNode("f:export", ["shift"]);
-    await clickNode("f:settings");
-    const selectedHalo = () => page.eval(`(() => {
+      await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+      assert.ok(
+        await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")),
+      );
+      await clickNode("f:export", ["shift"]);
+      await clickNode("f:settings");
+      const selectedHalo = () =>
+        page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
       return {
         expected: graph.getOptions().node.state.selected.haloStroke,
@@ -1898,155 +4021,461 @@ wsTest("workspace applies deferred and overlapping system theme changes", async 
         focused: graph.getElementState('f:settings').includes('kfocus'),
       };
     })()`);
-    const darkHalo = await selectedHalo();
-    assert.equal(darkHalo.selected && darkHalo.focused, true, "selected and focused node states survive theme changes");
-    assert.equal(darkHalo.rendered, darkHalo.expected, "selected halo uses the current theme's color");
-    assert.equal(darkHalo.labelRendered, darkHalo.labelExpected, "selected feature label uses the current theme's color");
-    await media("light");
-    assert.ok(await until(() => selectedHalo().then((halo) => halo.rendered === halo.expected && halo.expected !== darkHalo.expected &&
-      halo.labelRendered === halo.labelExpected && halo.labelExpected !== darkHalo.labelExpected)),
-      "selected halo and feature label are repainted when the theme changes");
-  } finally {
-    await page.eval("window.__releaseWorkspaceDraw?.()");
-    await page.send("Emulation.setEmulatedMedia", { features: [] });
-  }
-});
+      const darkHalo = await selectedHalo();
+      assert.equal(
+        darkHalo.selected && darkHalo.focused,
+        true,
+        "selected and focused node states survive theme changes",
+      );
+      assert.equal(
+        darkHalo.rendered,
+        darkHalo.expected,
+        "selected halo uses the current theme's color",
+      );
+      assert.equal(
+        darkHalo.labelRendered,
+        darkHalo.labelExpected,
+        "selected feature label uses the current theme's color",
+      );
+      await media("light");
+      assert.ok(
+        await until(() =>
+          selectedHalo().then(
+            (halo) =>
+              halo.rendered === halo.expected &&
+              halo.expected !== darkHalo.expected &&
+              halo.labelRendered === halo.labelExpected &&
+              halo.labelExpected !== darkHalo.labelExpected,
+          ),
+        ),
+        "selected halo and feature label are repainted when the theme changes",
+      );
+    } finally {
+      await page.eval("window.__releaseWorkspaceDraw?.()");
+      await page.send("Emulation.setEmulatedMedia", { features: [] });
+    }
+  },
+);
 
-wsTest("a plain click reads a feature and never selects; Shift, ⌘ or Ctrl with a click selects", async () => {
-  await wsOpen("workspace", true);
-  await page.eval("(() => { window.__workspaceSelectionEvents = []; window.__unsubscribeWorkspaceSelection = FeatureMapPanel.workspaceSelection.subscribe(s => window.__workspaceSelectionEvents.push([...s.selectedIds])); })()");
-  await clickNode("f:export");
-  assert.equal(await until(() => page.eval("(c => c && c.querySelector('.g-pk-t').textContent)(document.querySelector('.ws-peek'))")), "Export");
-  assert.deepEqual(await wsState("sel"), [], "no selection from a plain click");
-  assert.equal(await page.eval("!!document.querySelector('.ws-bar')"), false, "no selection bar");
-  await clickNode("f:settings", ["shift"]); await clickNode("f:breadcrumbs", ["meta"]);
-  assert.deepEqual((await wsState("sel")).sort(), ["breadcrumbs", "settings"]);
-  await clickNode("f:settings", ["ctrl"]);
-  assert.deepEqual(await wsState("sel"), ["breadcrumbs"], "a modifier click again takes it out");
-  assert.deepEqual(await page.eval("window.__workspaceSelectionEvents"), [["settings"], ["settings", "breadcrumbs"], ["breadcrumbs"]], "Zustand observes the three user selections in order");
-  assert.equal(await page.eval("FeatureMapPanel.workspaceSelection.getState().selectedIds === FeatureMapPanel.ws.sel && Object.isFrozen(FeatureMapPanel.ws.sel)"), true, "legacy selection is exactly the canonical immutable store value");
-  await page.eval("window.__unsubscribeWorkspaceSelection()");
-  await press("Enter");
-  assert.equal(await until(() => page.eval("!document.getElementById('drawer').hidden && document.getElementById('wsView').classList.contains('docked')")), true, "Enter docks the details");
-  await press("Escape");
-  assert.equal(await until(() => page.eval("document.getElementById('drawer').hidden && location.hash")), "#workspace");
-});
+wsTest(
+  "a plain click reads a feature and never selects; Shift, ⌘ or Ctrl with a click selects",
+  async () => {
+    await wsOpen("workspace", true);
+    await page.eval(
+      "(() => { window.__workspaceSelectionEvents = []; window.__unsubscribeWorkspaceSelection = FeatureMapPanel.workspaceSelection.subscribe(s => window.__workspaceSelectionEvents.push([...s.selectedIds])); })()",
+    );
+    await clickNode("f:export");
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "(c => c && c.querySelector('.g-pk-t').textContent)(document.querySelector('.ws-peek'))",
+        ),
+      ),
+      "Export",
+    );
+    assert.deepEqual(
+      await wsState("sel"),
+      [],
+      "no selection from a plain click",
+    );
+    assert.equal(
+      await page.eval("!!document.querySelector('.ws-bar')"),
+      false,
+      "no selection bar",
+    );
+    await clickNode("f:settings", ["shift"]);
+    await clickNode("f:breadcrumbs", ["meta"]);
+    assert.deepEqual((await wsState("sel")).sort(), [
+      "breadcrumbs",
+      "settings",
+    ]);
+    await clickNode("f:settings", ["ctrl"]);
+    assert.deepEqual(
+      await wsState("sel"),
+      ["breadcrumbs"],
+      "a modifier click again takes it out",
+    );
+    assert.deepEqual(
+      await page.eval("window.__workspaceSelectionEvents"),
+      [["settings"], ["settings", "breadcrumbs"], ["breadcrumbs"]],
+      "Zustand observes the three user selections in order",
+    );
+    assert.equal(
+      await page.eval(
+        "FeatureMapPanel.workspaceSelection.getState().selectedIds === FeatureMapPanel.ws.sel && Object.isFrozen(FeatureMapPanel.ws.sel)",
+      ),
+      true,
+      "legacy selection is exactly the canonical immutable store value",
+    );
+    await page.eval("window.__unsubscribeWorkspaceSelection()");
+    await press("Enter");
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "!document.getElementById('drawer').hidden && document.getElementById('wsView').classList.contains('docked')",
+        ),
+      ),
+      true,
+      "Enter docks the details",
+    );
+    await press("Escape");
+    assert.equal(
+      await until(() =>
+        page.eval("document.getElementById('drawer').hidden && location.hash"),
+      ),
+      "#workspace",
+    );
+  },
+);
 
-wsTest("focus: pointing fades what is unrelated, opening all but hides it; related features and the areas stay", async () => {
-  await wsOpen("workspace", true);
-  await connectDb();
-  await page.eval(PUSH("pmFeatures", {
-    settings: { links: [{ kind: "needs", to: "deep-setting" }] },
-    "deep-setting": { links: [{ kind: "needs", to: "breadcrumbs" }] },
-  }));
-  const primary = "e:needs:settings>deep-setting", preview = "e:needs:deep-setting>breadcrumbs";
-  assert.ok(await until(() => page.eval("!FeatureMapPanel.ws.busy && FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.layer === 'needs').length === 2")));
-  await page.eval("FeatureMapPanel.wsGraph().focusElement('f:settings', false)");
-  const p = await at("f:settings");
-  await page.mouse("move", p[0], p[1]);
-  assert.ok(await until(() => states("f:export").then((x) => x.includes("dim"))), "pointing: unrelated fade");
-  assert.equal((await states("f:deep-setting")).includes("near"), true, "the linked feature stays");
-  await page.click(p[0], p[1]);
-  const corner = await page.eval("(b => [b.left + 4, b.top + 4])(document.getElementById('wsStage').getBoundingClientRect())");
-  await page.mouse("move", corner[0], corner[1]);   // the pointer leaves for empty space: the opened feature keeps the focus
-  assert.ok(await until(() => states("f:export").then((x) => x.includes("ghost"))), "opened: unrelated all but hidden");
-  await page.eval("FeatureMapPanel.wsGraph().focusElement('f:export', false)");
-  const unrelated = await at("f:export");
-  await page.mouse("move", unrelated[0], unrelated[1]);
-  assert.equal(await page.eval("!!document.querySelector('.ov-tip:not([hidden])')"), false, "an unrelated node does not show a tooltip");
-  await page.eval("FeatureMapPanel.wsGraph().focusElement('f:deep-setting', false)");
-  const related = await at("f:deep-setting");
-  await page.mouse("move", related[0], related[1]);
-  assert.equal(await until(() => page.eval("document.querySelector('.ov-tip:not([hidden]) b')?.textContent")), "Deep setting", "a related node still shows its tooltip");
-  assert.ok(await until(() => states(preview).then((s) => s.includes("preview"))), "hovering a neighbor previews its own connections");
-  assert.equal(await wsState("peek"), "settings", "hovering does not replace the open feature");
-  assert.ok((await states(primary)).includes("shown"), "the original connection remains visible");
-  await page.mouse("move", corner[0], corner[1]);
-  assert.ok(await until(() => states(preview).then((s) => !s.includes("preview"))), "the preview clears on pointer leave");
-  assert.ok((await states(primary)).includes("shown"), "the selected feature keeps its connections");
-  assert.equal(await page.eval("FeatureMapPanel.wsGraph().getNodeData().some(n => n.id.startsWith('t:') && FeatureMapPanel.wsGraph().getElementState(n.id).length)"), false, "areas are left as they are");
-});
+wsTest(
+  "focus: pointing fades what is unrelated, opening all but hides it; related features and the areas stay",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await page.eval(
+      PUSH("pmFeatures", {
+        settings: { links: [{ kind: "needs", to: "deep-setting" }] },
+        "deep-setting": { links: [{ kind: "needs", to: "breadcrumbs" }] },
+      }),
+    );
+    const primary = "e:needs:settings>deep-setting",
+      preview = "e:needs:deep-setting>breadcrumbs";
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "!FeatureMapPanel.ws.busy && FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.layer === 'needs').length === 2",
+        ),
+      ),
+    );
+    await page.eval(
+      "FeatureMapPanel.wsGraph().focusElement('f:settings', false)",
+    );
+    const p = await at("f:settings");
+    await page.mouse("move", p[0], p[1]);
+    assert.ok(
+      await until(() => states("f:export").then((x) => x.includes("dim"))),
+      "pointing: unrelated fade",
+    );
+    assert.equal(
+      (await states("f:deep-setting")).includes("near"),
+      true,
+      "the linked feature stays",
+    );
+    await page.click(p[0], p[1]);
+    const corner = await page.eval(
+      "(b => [b.left + 4, b.top + 4])(document.getElementById('wsStage').getBoundingClientRect())",
+    );
+    await page.mouse("move", corner[0], corner[1]); // the pointer leaves for empty space: the opened feature keeps the focus
+    assert.ok(
+      await until(() => states("f:export").then((x) => x.includes("ghost"))),
+      "opened: unrelated all but hidden",
+    );
+    await page.eval(
+      "FeatureMapPanel.wsGraph().focusElement('f:export', false)",
+    );
+    const unrelated = await at("f:export");
+    await page.mouse("move", unrelated[0], unrelated[1]);
+    assert.equal(
+      await page.eval("!!document.querySelector('.ov-tip:not([hidden])')"),
+      false,
+      "an unrelated node does not show a tooltip",
+    );
+    await page.eval(
+      "FeatureMapPanel.wsGraph().focusElement('f:deep-setting', false)",
+    );
+    const related = await at("f:deep-setting");
+    await page.mouse("move", related[0], related[1]);
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "document.querySelector('.ov-tip:not([hidden]) b')?.textContent",
+        ),
+      ),
+      "Deep setting",
+      "a related node still shows its tooltip",
+    );
+    assert.ok(
+      await until(() => states(preview).then((s) => s.includes("preview"))),
+      "hovering a neighbor previews its own connections",
+    );
+    assert.equal(
+      await wsState("peek"),
+      "settings",
+      "hovering does not replace the open feature",
+    );
+    assert.ok(
+      (await states(primary)).includes("shown"),
+      "the original connection remains visible",
+    );
+    await page.mouse("move", corner[0], corner[1]);
+    assert.ok(
+      await until(() => states(preview).then((s) => !s.includes("preview"))),
+      "the preview clears on pointer leave",
+    );
+    assert.ok(
+      (await states(primary)).includes("shown"),
+      "the selected feature keeps its connections",
+    );
+    assert.equal(
+      await page.eval(
+        "FeatureMapPanel.wsGraph().getNodeData().some(n => n.id.startsWith('t:') && FeatureMapPanel.wsGraph().getElementState(n.id).length)",
+      ),
+      false,
+      "areas are left as they are",
+    );
+  },
+);
 
-wsTest("several selected (Shift-click, lasso): a bulk status change, and undo and redo put it back and forth", async () => {
-  await wsOpen("workspace", true);
-  await connectDb();
-  await page.eval("(() => { window.__historyEvents = []; window.__unsubscribeHistory = FeatureMapPanel.workspaceHistory.subscribe(s => window.__historyEvents.push([s.undo.length, s.redo.length])); })()");
-  await clickNode("f:export", ["shift"]); await clickNode("f:settings", ["shift"]);
-  assert.deepEqual((await wsState("sel")).sort(), ["export", "settings"]);
-  assert.match(await text(".ws-bar"), /2 selected/);
-  await press("a");
-  assert.ok(await until(() => page.eval("window.__writes.filter(x => x.name === 'pmFeatures' && x.v.cond === 'approved').length === 2")));
-  assert.equal(await page.eval("FeatureMapPanel.wsGraph().getNodeData('f:export').data.by"), true, "marked as set by you");
-  await press("z", { mods: ["meta"] });
-  assert.ok(await until(() => page.eval("['export','settings'].every(id => (FeatureMapPanel.pm.feat[id] || {}).cond == null)")), "undo writes back what it replaced");
-  await press("z", { mods: ["meta", "shift"] });
-  assert.ok(await until(() => page.eval("['export','settings'].every(id => (FeatureMapPanel.pm.feat[id] || {}).cond === 'approved')")), "redo");
-  assert.deepEqual(await page.eval("window.__historyEvents"), [[1, 0], [0, 1], [1, 0]], "a command, undo and redo each publish one atomic history update");
-  assert.equal(await page.eval("FeatureMapPanel.workspaceHistory.getState().undo === FeatureMapPanel.ws.undo && FeatureMapPanel.workspaceHistory.getState().redo === FeatureMapPanel.ws.redo"), true, "legacy command stacks are owned by Zustand");
-  await page.eval("window.__unsubscribeHistory()");
-  await press("Escape");
-  // The preceding node clicks focus the camera on individual features. Fit the full graph before
-  // testing a viewport-wide lasso so every expected feature is actually inside the polygon.
-  await page.eval("FeatureMapPanel.wsGraph().fitView(undefined, false)");
-  const r = await page.eval("(b => [b.left, b.top, b.right, b.bottom])(document.getElementById('wsStage').getBoundingClientRect())");
-  await page.drag([[r[0] + 6, r[1] + 6], [r[2] - 6, r[1] + 6], [r[2] - 6, r[3] - 6], [r[0] + 6, r[3] - 6], [r[0] + 8, r[1] + 8]], ["shift"]);
-  const lassoSelection = await until(() => wsState("sel").then((x) => x.length === 7 && x));
-  assert.equal(lassoSelection?.length, 7, `the lasso takes every feature inside it (actual selection: ${JSON.stringify(await wsState("sel"))})`);
-});
+wsTest(
+  "several selected (Shift-click, lasso): a bulk status change, and undo and redo put it back and forth",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await page.eval(
+      "(() => { window.__historyEvents = []; window.__unsubscribeHistory = FeatureMapPanel.workspaceHistory.subscribe(s => window.__historyEvents.push([s.undo.length, s.redo.length])); })()",
+    );
+    await clickNode("f:export", ["shift"]);
+    await clickNode("f:settings", ["shift"]);
+    assert.deepEqual((await wsState("sel")).sort(), ["export", "settings"]);
+    assert.match(await text(".ws-bar"), /2 selected/);
+    await press("a");
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "window.__writes.filter(x => x.name === 'pmFeatures' && x.v.cond === 'approved').length === 2",
+        ),
+      ),
+    );
+    assert.equal(
+      await page.eval(
+        "FeatureMapPanel.wsGraph().getNodeData('f:export').data.by",
+      ),
+      true,
+      "marked as set by you",
+    );
+    await press("z", { mods: ["meta"] });
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "['export','settings'].every(id => (FeatureMapPanel.pm.feat[id] || {}).cond == null)",
+        ),
+      ),
+      "undo writes back what it replaced",
+    );
+    await press("z", { mods: ["meta", "shift"] });
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "['export','settings'].every(id => (FeatureMapPanel.pm.feat[id] || {}).cond === 'approved')",
+        ),
+      ),
+      "redo",
+    );
+    assert.deepEqual(
+      await page.eval("window.__historyEvents"),
+      [
+        [1, 0],
+        [0, 1],
+        [1, 0],
+      ],
+      "a command, undo and redo each publish one atomic history update",
+    );
+    assert.equal(
+      await page.eval(
+        "FeatureMapPanel.workspaceHistory.getState().undo === FeatureMapPanel.ws.undo && FeatureMapPanel.workspaceHistory.getState().redo === FeatureMapPanel.ws.redo",
+      ),
+      true,
+      "legacy command stacks are owned by Zustand",
+    );
+    await page.eval("window.__unsubscribeHistory()");
+    await press("Escape");
+    // The preceding node clicks focus the camera on individual features. Fit the full graph before
+    // testing a viewport-wide lasso so every expected feature is actually inside the polygon.
+    await page.eval("FeatureMapPanel.wsGraph().fitView(undefined, false)");
+    const r = await page.eval(
+      "(b => [b.left, b.top, b.right, b.bottom])(document.getElementById('wsStage').getBoundingClientRect())",
+    );
+    await page.drag(
+      [
+        [r[0] + 6, r[1] + 6],
+        [r[2] - 6, r[1] + 6],
+        [r[2] - 6, r[3] - 6],
+        [r[0] + 6, r[3] - 6],
+        [r[0] + 8, r[1] + 8],
+      ],
+      ["shift"],
+    );
+    const lassoSelection = await until(() =>
+      wsState("sel").then((x) => x.length === 7 && x),
+    );
+    assert.equal(
+      lassoSelection?.length,
+      7,
+      `the lasso takes every feature inside it (actual selection: ${JSON.stringify(await wsState("sel"))})`,
+    );
+  },
+);
 
-wsTest("workspace note commands append, persist and replay without duplicating text", async () => {
-  await wsOpen("workspace", true);
-  await connectDb();
-  await clickNode("f:export", ["shift"]);
-  const append = async (value) => {
-    await press("n");
-    assert.ok(await until(() => page.eval("!!document.querySelector('#wsView [data-fkey=\"wm-text\"]')")));
-    await page.eval(`(ta => { ta.value = ${JSON.stringify(value)}; })(document.querySelector('#wsView [data-fkey="wm-text"]'))`);
-    await page.eval("document.querySelector('#wsView .g-pop button.btn').click()");
-  };
-  await append("First observation");
-  assert.ok(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.note === 'First observation'")));
-  await append("Follow-up");
-  assert.ok(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.note === 'First observation\\nFollow-up'")));
-  await press("z", { mods: ["meta"] });
-  assert.ok(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.note === 'First observation'")), "undo reverts only the appended note");
-  await press("z", { mods: ["meta", "shift"] });
-  assert.ok(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.note === 'First observation\\nFollow-up'")), "redo restores the exact note");
-  assert.ok(await until(() => page.eval("window.__writes.filter(x => x.name === 'pmFeatures' && x.v.note === 'First observation\\nFollow-up').length >= 2")), "the appended note was persisted and replayed");
-});
+wsTest(
+  "workspace note commands append, persist and replay without duplicating text",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await clickNode("f:export", ["shift"]);
+    const append = async (value) => {
+      await press("n");
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "!!document.querySelector('#wsView [data-fkey=\"wm-text\"]')",
+          ),
+        ),
+      );
+      await page.eval(
+        `(ta => { ta.value = ${JSON.stringify(value)}; })(document.querySelector('#wsView [data-fkey="wm-text"]'))`,
+      );
+      await page.eval(
+        "document.querySelector('#wsView .g-pop button.btn').click()",
+      );
+    };
+    await append("First observation");
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.pm.feat.export?.note === 'First observation'",
+        ),
+      ),
+    );
+    await append("Follow-up");
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.pm.feat.export?.note === 'First observation\\nFollow-up'",
+        ),
+      ),
+    );
+    await press("z", { mods: ["meta"] });
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.pm.feat.export?.note === 'First observation'",
+        ),
+      ),
+      "undo reverts only the appended note",
+    );
+    await press("z", { mods: ["meta", "shift"] });
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.pm.feat.export?.note === 'First observation\\nFollow-up'",
+        ),
+      ),
+      "redo restores the exact note",
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "window.__writes.filter(x => x.name === 'pmFeatures' && x.v.note === 'First observation\\nFollow-up').length >= 2",
+        ),
+      ),
+      "the appended note was persisted and replayed",
+    );
+  },
+);
 
-wsTest("workspace relationship commands persist, replay and remove a directed link", async () => {
-  await wsOpen("workspace", true);
-  await connectDb();
-  await clickNode("f:settings", ["shift"]);
-  await clickNode("f:deep-setting", ["shift"]);
-  await press("x");
-  assert.ok(await until(() => page.eval("!!document.querySelector('#wsView .g-menu button')")));
-  await page.eval("document.querySelector('#wsView .g-menu button').click()");
-  const links = () => page.eval("FeatureMapPanel.pm.feat.settings?.links || []");
-  assert.deepEqual(await until(() => links().then((items) => items.length === 1 && items)), [{ to: "deep-setting", kind: "needs" }]);
-  await press("z", { mods: ["meta"] });
-  assert.deepEqual(await until(() => links().then((items) => items.length === 0 && items)), [], "undo clears the directed link");
-  await press("z", { mods: ["meta", "shift"] });
-  assert.deepEqual(await until(() => links().then((items) => items.length === 1 && items)), [{ to: "deep-setting", kind: "needs" }], "redo restores the link");
-  await clickNode("f:settings");
-  assert.ok(await until(() => page.eval('!!document.querySelector(".ws-peek [data-fkey=\\"wpk-details\\"]")')));
-  await page.eval('document.querySelector(".ws-peek [data-fkey=\\"wpk-details\\"]").click()');
-  assert.ok(await until(() => page.eval('!document.getElementById("drawer").hidden && !!document.querySelector("#drawer .g-conn button[aria-label=\\"Remove this link\\"]")')));
-  await page.eval('document.querySelector("#drawer .g-conn button[aria-label=\\"Remove this link\\"]").click()');
-  assert.deepEqual(await until(() => links().then((items) => items.length === 0 && items)), [], "removing the relationship clears the directed link");
-  await press("z", { mods: ["meta"] });
-  assert.deepEqual(await until(() => links().then((items) => items.length === 1 && items)), [{ to: "deep-setting", kind: "needs" }], "undo restores the removed link");
-  await press("z", { mods: ["meta", "shift"] });
-  assert.deepEqual(await until(() => links().then((items) => items.length === 0 && items)), [], "redo removes the relationship again");
-});
+wsTest(
+  "workspace relationship commands persist, replay and remove a directed link",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await clickNode("f:settings", ["shift"]);
+    await clickNode("f:deep-setting", ["shift"]);
+    await press("x");
+    assert.ok(
+      await until(() =>
+        page.eval("!!document.querySelector('#wsView .g-menu button')"),
+      ),
+    );
+    await page.eval("document.querySelector('#wsView .g-menu button').click()");
+    const links = () =>
+      page.eval("FeatureMapPanel.pm.feat.settings?.links || []");
+    assert.deepEqual(
+      await until(() => links().then((items) => items.length === 1 && items)),
+      [{ to: "deep-setting", kind: "needs" }],
+    );
+    await press("z", { mods: ["meta"] });
+    assert.deepEqual(
+      await until(() => links().then((items) => items.length === 0 && items)),
+      [],
+      "undo clears the directed link",
+    );
+    await press("z", { mods: ["meta", "shift"] });
+    assert.deepEqual(
+      await until(() => links().then((items) => items.length === 1 && items)),
+      [{ to: "deep-setting", kind: "needs" }],
+      "redo restores the link",
+    );
+    await clickNode("f:settings");
+    assert.ok(
+      await until(() =>
+        page.eval(
+          '!!document.querySelector(".ws-peek [data-fkey=\\"wpk-details\\"]")',
+        ),
+      ),
+    );
+    await page.eval(
+      'document.querySelector(".ws-peek [data-fkey=\\"wpk-details\\"]").click()',
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(
+          '!document.getElementById("drawer").hidden && !!document.querySelector("#drawer .g-conn button[aria-label=\\"Remove this link\\"]")',
+        ),
+      ),
+    );
+    await page.eval(
+      'document.querySelector("#drawer .g-conn button[aria-label=\\"Remove this link\\"]").click()',
+    );
+    assert.deepEqual(
+      await until(() => links().then((items) => items.length === 0 && items)),
+      [],
+      "removing the relationship clears the directed link",
+    );
+    await press("z", { mods: ["meta"] });
+    assert.deepEqual(
+      await until(() => links().then((items) => items.length === 1 && items)),
+      [{ to: "deep-setting", kind: "needs" }],
+      "undo restores the removed link",
+    );
+    await press("z", { mods: ["meta", "shift"] });
+    assert.deepEqual(
+      await until(() => links().then((items) => items.length === 0 && items)),
+      [],
+      "redo removes the relationship again",
+    );
+  },
+);
 
-wsTest("the automatic status label reads the saved condition without rewriting the record", async () => {
-  await wsOpen("workspace", true);
-  await connectDb();
-  await page.eval(PUSH("pmFeatures", { export: { cond: "experimental", by: "u1", at: new Date().toISOString() } }));
-  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.cond")), "experimental");
-  await page.eval(`(() => {
+wsTest(
+  "the automatic status label reads the saved condition without rewriting the record",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await page.eval(
+      PUSH("pmFeatures", {
+        export: {
+          cond: "experimental",
+          by: "u1",
+          at: new Date().toISOString(),
+        },
+      }),
+    );
+    assert.equal(
+      await until(() => page.eval("FeatureMapPanel.pm.feat.export?.cond")),
+      "experimental",
+    );
+    await page.eval(`(() => {
     const features = FeatureMapPanel.pm.feat;
     const original = features.export;
     let replacements = 0;
@@ -2057,197 +4486,550 @@ wsTest("the automatic status label reads the saved condition without rewriting t
     });
     window.__statusReplacements = () => replacements;
   })()`);
-  await clickNode("f:export");
-  assert.match(await text('.ws-peek select[data-fkey="wpk-st"] option'), /From the map/);
-  assert.equal(await page.eval("window.__statusReplacements()"), 0, "status projection never replaces PM records");
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.cond"), "experimental");
-});
+    await clickNode("f:export");
+    assert.match(
+      await text('.ws-peek select[data-fkey="wpk-st"] option'),
+      /From the map/,
+    );
+    assert.equal(
+      await page.eval("window.__statusReplacements()"),
+      0,
+      "status projection never replaces PM records",
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.cond"),
+      "experimental",
+    );
+  },
+);
 
-wsTest("undo keeps the command and avoids overwriting a newer remote decision", async () => {
-  await wsOpen("workspace", true);
-  await connectDb();
-  await clickNode("f:export", ["shift"]);
-  await press("a");
-  const saved = await until(() => page.eval(`(() => {
+wsTest(
+  "undo keeps the command and avoids overwriting a newer remote decision",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await clickNode("f:export", ["shift"]);
+    await press("a");
+    const saved = await until(() =>
+      page.eval(`(() => {
     const write = window.__writes.find(w => w.name === 'pmFeatures' && w.id === 'export' && w.v.cond === 'approved');
     return write && FeatureMapPanel.pm.pending === 0 ? write : null;
-  })()`));
-  assert.ok(saved, "approved decision is saved before another viewer edits it");
-  const remote = { cond: "decision", by: "u9", at: new Date(Date.parse(saved.v.at) + 60000).toISOString(), operationId: "remote-change" };
-  await page.eval(PUSH("pmFeatures", { export: remote }));
-  assert.equal(await until(() => page.eval("FeatureMapPanel.pm.feat.export?.cond")), "decision");
-  const writes = await page.eval("window.__writes.filter(w => w.name === 'pmFeatures').length");
-  const before = await wsState("undo");
-  await page.eval("(() => { window.__conflictHistoryUpdates = 0; window.__unsubscribeConflict = FeatureMapPanel.workspaceHistory.subscribe(() => window.__conflictHistoryUpdates++); })()");
-  await press("z", { mods: ["meta"] });
-  assert.equal(await page.eval("window.__writes.filter(w => w.name === 'pmFeatures').length"), writes, "conflict emits no stale write");
-  assert.deepEqual(await wsState("undo"), before, "undo remains available for review");
-  assert.equal(await page.eval("window.__conflictHistoryUpdates"), 0, "conflicted undo leaves the canonical history untouched");
-  await page.eval("window.__unsubscribeConflict()");
-  assert.equal(await page.eval("FeatureMapPanel.pm.feat.export.cond"), "decision");
-  assert.match(await until(() => page.eval("[...document.querySelectorAll('.toast')].map(e => e.textContent).find(t => /Can't undo/.test(t)) || ''")), /Export.*changed/);
-});
+  })()`),
+    );
+    assert.ok(
+      saved,
+      "approved decision is saved before another viewer edits it",
+    );
+    const remote = {
+      cond: "decision",
+      by: "u9",
+      at: new Date(Date.parse(saved.v.at) + 60000).toISOString(),
+      operationId: "remote-change",
+    };
+    await page.eval(PUSH("pmFeatures", { export: remote }));
+    assert.equal(
+      await until(() => page.eval("FeatureMapPanel.pm.feat.export?.cond")),
+      "decision",
+    );
+    const writes = await page.eval(
+      "window.__writes.filter(w => w.name === 'pmFeatures').length",
+    );
+    const before = await wsState("undo");
+    await page.eval(
+      "(() => { window.__conflictHistoryUpdates = 0; window.__unsubscribeConflict = FeatureMapPanel.workspaceHistory.subscribe(() => window.__conflictHistoryUpdates++); })()",
+    );
+    await press("z", { mods: ["meta"] });
+    assert.equal(
+      await page.eval(
+        "window.__writes.filter(w => w.name === 'pmFeatures').length",
+      ),
+      writes,
+      "conflict emits no stale write",
+    );
+    assert.deepEqual(
+      await wsState("undo"),
+      before,
+      "undo remains available for review",
+    );
+    assert.equal(
+      await page.eval("window.__conflictHistoryUpdates"),
+      0,
+      "conflicted undo leaves the canonical history untouched",
+    );
+    await page.eval("window.__unsubscribeConflict()");
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.cond"),
+      "decision",
+    );
+    assert.match(
+      await until(() =>
+        page.eval(
+          "[...document.querySelectorAll('.toast')].map(e => e.textContent).find(t => /Can't undo/.test(t)) || ''",
+        ),
+      ),
+      /Export.*changed/,
+    );
+  },
+);
 
-wsTest("lists: a new list from the selection, then an exact order: move to a position, one place down, undo", async () => {
-  await wsOpen("workspace", true);
-  await connectDb();
-  for (const id of ["export", "breadcrumbs", "settings"]) await clickNode("f:" + id, ["shift"]);
-  await press("l");
-  await until(() => page.eval("!!document.querySelector('[data-fkey=\"wm-new\"]')"));
-  await page.eval(`(i => { i.focus(); i.value = 'Ship first'; })(document.querySelector('[data-fkey="wm-new"]'))`);
-  await press("Enter");
-  const made = await until(() => page.eval("window.__writes.find(x => x.name === 'pmLists' && x.v.title === 'Ship first')"));
-  assert.deepEqual(made.v.ids.slice().sort(), ["breadcrumbs", "export", "settings"], "the list holds the selection");
-  assert.equal(await wsState("list"), made.id, "the new list is the focused one");
-  const order = () => page.eval("[...document.querySelectorAll('.ws-order li')].map(li => li.dataset.id)");
-  const first = await until(() => order().then((o) => o.length === 3 && o));
-  await press("Escape");
-  await clickNode("f:" + first[2]);
-  await press("p");
-  await until(() => page.eval("!!document.querySelector('[data-fkey=\"wm-pos\"]')"));
-  await page.eval(`(i => { i.focus(); i.value = '1'; })(document.querySelector('[data-fkey="wm-pos"]'))`);
-  await press("Enter");
-  assert.deepEqual(await until(() => order().then((o) => o[0] === first[2] && o)), [first[2], first[0], first[1]]);
-  await press("ArrowDown", { mods: ["alt"] });
-  assert.deepEqual(await until(() => order().then((o) => o[1] === first[2] && o)), [first[0], first[2], first[1]]);
-  await press("z", { mods: ["meta"] });
-  assert.deepEqual(await until(() => order().then((o) => o[0] === first[2] && o)), [first[2], first[0], first[1]], "undo restores the order before");
-  await settled();
-  await page.eval(`(() => { const g = FeatureMapPanel.wsGraph(), draw = g.draw; window.__listRedraws = 0;
-    g.draw = function (...args) { window.__listRedraws++; return draw.apply(this, args); }; })()`);
-  await page.eval("document.querySelector('[data-fkey=\"wt:lists\"]').click()");
-  await page.eval("(q => { q.value = 'Ship'; q.dispatchEvent(new Event('input')); })(document.querySelector('[data-fkey=wl-query]'))");
-  assert.equal(await page.eval("document.querySelectorAll('#wsView .g-pop li:not([hidden]) button.pick').length"), 1, "search narrows the chooser");
-  assert.equal(await page.eval("window.__listRedraws"), 0, "opening and searching the list picker does not redraw the graph");
-  await press("Enter");
-  assert.deepEqual((await wsState("sel")).sort(), ["breadcrumbs", "export", "settings"], "choosing a list selects its members");
-  assert.ok(await until(() => page.eval("!!document.querySelector('[data-fkey=\"wb:Phase…\"]')")), "the bulk phase action renders for the selected list");
-  await page.eval("document.querySelector('[data-fkey=\"wb:Phase…\"]').click()");
-  await page.eval("[...document.querySelectorAll('#wsView .g-menu button')].find(x => x.textContent === 'Later').click()");
-  assert.ok(await until(() => page.eval("['export','breadcrumbs','settings'].every(id => FeatureMapPanel.pm.feat[id].phase === 'later')")), "phase applies to the whole selection");
-  await page.eval("document.querySelector('[data-fkey=\"wt:lists\"]').click()");
-  await page.eval("document.querySelector('#wsView .g-pop button[title=\"Delete the list\"]').click()");
-  assert.equal(await page.eval("Object.values(FeatureMapPanel.pm.list).some(l => l.deleted)"), false, "deletion takes confirmation");
-  await page.eval("document.querySelector('[data-fkey=\"wt:rail\"]').click()");
-  assert.ok(await until(() => page.eval("!!document.querySelector('#wsView .g-pop button[data-confirm]')")), "confirmation survives a workspace redraw");
-  await page.eval("document.querySelector('#wsView .g-pop button[data-confirm]').click()");
-  assert.ok(await until(() => page.eval("Object.values(FeatureMapPanel.pm.list).some(l => l.title === 'Ship first' && l.deleted)")), "the list is deleted");
-  await page.eval("document.querySelector('[data-fkey=\"wt:undo\"]').click()");
-  assert.ok(await until(() => page.eval("Object.values(FeatureMapPanel.pm.list).some(l => l.title === 'Ship first' && !l.deleted)")), "undo restores the manual list");
-});
-
-wsTest("workspace list membership persists manual and queue changes with undo and redo", async () => {
-  await wsOpen("workspace", true);
-  await connectDb();
-  await clickNode("f:export", ["shift"]);
-  await clickNode("f:settings", ["shift"]);
-  await press("l");
-  assert.ok(await until(() => page.eval("!!document.querySelector('[data-fkey=\"wm-new\"]')")));
-  await page.eval("(i => { i.value = 'Team focus'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })(document.querySelector('[data-fkey=\"wm-new\"]'))");
-  const made = await until(() => page.eval("window.__writes.find(x => x.name === 'pmLists' && x.v.title === 'Team focus')"));
-  assert.deepEqual(made.v.ids, ["export", "settings"]);
-  await clickNode("f:breadcrumbs", ["shift"]);
-  const chooseList = async (label) => {
+wsTest(
+  "lists: a new list from the selection, then an exact order: move to a position, one place down, undo",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    for (const id of ["export", "breadcrumbs", "settings"])
+      await clickNode("f:" + id, ["shift"]);
     await press("l");
-    assert.ok(await until(() => page.eval(`!![...document.querySelectorAll('#wsView .g-menu button')].find(b => b.textContent.includes(${JSON.stringify(label)}))`)));
-    await page.eval(`([...document.querySelectorAll('#wsView .g-menu button')].find(b => b.textContent.includes(${JSON.stringify(label)}))).click()`);
-  };
-  const members = () => page.eval(`FeatureMapPanel.pm.list[${JSON.stringify(made.id)}]?.ids`);
-  await chooseList("Team focus");
-  assert.deepEqual(await until(() => members().then((ids) => ids.length === 3 && ids)), ["export", "settings", "breadcrumbs"]);
-  await press("z", { mods: ["meta"] });
-  assert.deepEqual(await until(() => members().then((ids) => ids.length === 2 && ids)), ["export", "settings"]);
-  await press("z", { mods: ["meta", "shift"] });
-  assert.deepEqual(await until(() => members().then((ids) => ids.length === 3 && ids)), ["export", "settings", "breadcrumbs"]);
+    await until(() =>
+      page.eval("!!document.querySelector('[data-fkey=\"wm-new\"]')"),
+    );
+    await page.eval(
+      `(i => { i.focus(); i.value = 'Ship first'; })(document.querySelector('[data-fkey="wm-new"]'))`,
+    );
+    await press("Enter");
+    const made = await until(() =>
+      page.eval(
+        "window.__writes.find(x => x.name === 'pmLists' && x.v.title === 'Ship first')",
+      ),
+    );
+    assert.deepEqual(
+      made.v.ids.slice().sort(),
+      ["breadcrumbs", "export", "settings"],
+      "the list holds the selection",
+    );
+    assert.equal(
+      await wsState("list"),
+      made.id,
+      "the new list is the focused one",
+    );
+    const order = () =>
+      page.eval(
+        "[...document.querySelectorAll('.ws-order li')].map(li => li.dataset.id)",
+      );
+    const first = await until(() => order().then((o) => o.length === 3 && o));
+    await press("Escape");
+    await clickNode("f:" + first[2]);
+    await press("p");
+    await until(() =>
+      page.eval("!!document.querySelector('[data-fkey=\"wm-pos\"]')"),
+    );
+    await page.eval(
+      `(i => { i.focus(); i.value = '1'; })(document.querySelector('[data-fkey="wm-pos"]'))`,
+    );
+    await press("Enter");
+    assert.deepEqual(
+      await until(() => order().then((o) => o[0] === first[2] && o)),
+      [first[2], first[0], first[1]],
+    );
+    await press("ArrowDown", { mods: ["alt"] });
+    assert.deepEqual(
+      await until(() => order().then((o) => o[1] === first[2] && o)),
+      [first[0], first[2], first[1]],
+    );
+    await press("z", { mods: ["meta"] });
+    assert.deepEqual(
+      await until(() => order().then((o) => o[0] === first[2] && o)),
+      [first[2], first[0], first[1]],
+      "undo restores the order before",
+    );
+    await settled();
+    await page.eval(`(() => { const g = FeatureMapPanel.wsGraph(), draw = g.draw; window.__listRedraws = 0;
+    g.draw = function (...args) { window.__listRedraws++; return draw.apply(this, args); }; })()`);
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:lists\"]').click()",
+    );
+    await page.eval(
+      "(q => { q.value = 'Ship'; q.dispatchEvent(new Event('input')); })(document.querySelector('[data-fkey=wl-query]'))",
+    );
+    assert.equal(
+      await page.eval(
+        "document.querySelectorAll('#wsView .g-pop li:not([hidden]) button.pick').length",
+      ),
+      1,
+      "search narrows the chooser",
+    );
+    assert.equal(
+      await page.eval("window.__listRedraws"),
+      0,
+      "opening and searching the list picker does not redraw the graph",
+    );
+    await press("Enter");
+    assert.deepEqual(
+      (await wsState("sel")).sort(),
+      ["breadcrumbs", "export", "settings"],
+      "choosing a list selects its members",
+    );
+    assert.ok(
+      await until(() =>
+        page.eval("!!document.querySelector('[data-fkey=\"wb:Phase…\"]')"),
+      ),
+      "the bulk phase action renders for the selected list",
+    );
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wb:Phase…\"]').click()",
+    );
+    await page.eval(
+      "[...document.querySelectorAll('#wsView .g-menu button')].find(x => x.textContent === 'Later').click()",
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "['export','breadcrumbs','settings'].every(id => FeatureMapPanel.pm.feat[id].phase === 'later')",
+        ),
+      ),
+      "phase applies to the whole selection",
+    );
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:lists\"]').click()",
+    );
+    await page.eval(
+      "document.querySelector('#wsView .g-pop button[title=\"Delete the list\"]').click()",
+    );
+    assert.equal(
+      await page.eval(
+        "Object.values(FeatureMapPanel.pm.list).some(l => l.deleted)",
+      ),
+      false,
+      "deletion takes confirmation",
+    );
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:rail\"]').click()",
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "!!document.querySelector('#wsView .g-pop button[data-confirm]')",
+        ),
+      ),
+      "confirmation survives a workspace redraw",
+    );
+    await page.eval(
+      "document.querySelector('#wsView .g-pop button[data-confirm]').click()",
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "Object.values(FeatureMapPanel.pm.list).some(l => l.title === 'Ship first' && l.deleted)",
+        ),
+      ),
+      "the list is deleted",
+    );
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:undo\"]').click()",
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "Object.values(FeatureMapPanel.pm.list).some(l => l.title === 'Ship first' && !l.deleted)",
+        ),
+      ),
+      "undo restores the manual list",
+    );
+  },
+);
 
-  await chooseList("Your queue");
-  assert.ok(await until(() => page.eval("['export','settings','breadcrumbs'].every(id => Number.isFinite(FeatureMapPanel.pm.feat[id]?.rank))")));
-  await press("z", { mods: ["meta"] });
-  assert.ok(await until(() => page.eval("['export','settings','breadcrumbs'].every(id => FeatureMapPanel.pm.feat[id]?.rank == null)")), "undo clears each new queue rank");
-  await press("z", { mods: ["meta", "shift"] });
-  assert.ok(await until(() => page.eval("['export','settings','breadcrumbs'].every(id => Number.isFinite(FeatureMapPanel.pm.feat[id]?.rank))")), "redo restores the queue members");
+wsTest(
+  "workspace list membership persists manual and queue changes with undo and redo",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await clickNode("f:export", ["shift"]);
+    await clickNode("f:settings", ["shift"]);
+    await press("l");
+    assert.ok(
+      await until(() =>
+        page.eval("!!document.querySelector('[data-fkey=\"wm-new\"]')"),
+      ),
+    );
+    await page.eval(
+      "(i => { i.value = 'Team focus'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })(document.querySelector('[data-fkey=\"wm-new\"]'))",
+    );
+    const made = await until(() =>
+      page.eval(
+        "window.__writes.find(x => x.name === 'pmLists' && x.v.title === 'Team focus')",
+      ),
+    );
+    assert.deepEqual(made.v.ids, ["export", "settings"]);
+    await clickNode("f:breadcrumbs", ["shift"]);
+    const chooseList = async (label) => {
+      await press("l");
+      assert.ok(
+        await until(() =>
+          page.eval(
+            `!![...document.querySelectorAll('#wsView .g-menu button')].find(b => b.textContent.includes(${JSON.stringify(label)}))`,
+          ),
+        ),
+      );
+      await page.eval(
+        `([...document.querySelectorAll('#wsView .g-menu button')].find(b => b.textContent.includes(${JSON.stringify(label)}))).click()`,
+      );
+    };
+    const members = () =>
+      page.eval(`FeatureMapPanel.pm.list[${JSON.stringify(made.id)}]?.ids`);
+    await chooseList("Team focus");
+    assert.deepEqual(
+      await until(() => members().then((ids) => ids.length === 3 && ids)),
+      ["export", "settings", "breadcrumbs"],
+    );
+    await press("z", { mods: ["meta"] });
+    assert.deepEqual(
+      await until(() => members().then((ids) => ids.length === 2 && ids)),
+      ["export", "settings"],
+    );
+    await press("z", { mods: ["meta", "shift"] });
+    assert.deepEqual(
+      await until(() => members().then((ids) => ids.length === 3 && ids)),
+      ["export", "settings", "breadcrumbs"],
+    );
 
-  await page.eval("[...document.querySelectorAll('.ws-bar button')].find(b => b.textContent.includes('Remove from “Team focus”')).click()");
-  assert.deepEqual(await until(() => members().then((ids) => ids.length === 0 && ids)), []);
-  await press("z", { mods: ["meta"] });
-  assert.deepEqual(await until(() => members().then((ids) => ids.length === 3 && ids)), ["export", "settings", "breadcrumbs"]);
-});
+    await chooseList("Your queue");
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "['export','settings','breadcrumbs'].every(id => Number.isFinite(FeatureMapPanel.pm.feat[id]?.rank))",
+        ),
+      ),
+    );
+    await press("z", { mods: ["meta"] });
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "['export','settings','breadcrumbs'].every(id => FeatureMapPanel.pm.feat[id]?.rank == null)",
+        ),
+      ),
+      "undo clears each new queue rank",
+    );
+    await press("z", { mods: ["meta", "shift"] });
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "['export','settings','breadcrumbs'].every(id => Number.isFinite(FeatureMapPanel.pm.feat[id]?.rank))",
+        ),
+      ),
+      "redo restores the queue members",
+    );
 
-wsTest("workspace queue ordering persists rank changes and replays the original order", async () => {
-  await wsOpen("workspace", true);
-  await connectDb();
-  for (const id of ["export", "breadcrumbs", "settings"]) await clickNode("f:" + id, ["shift"]);
-  await press("l");
-  assert.ok(await until(() => page.eval("!![...document.querySelectorAll('#wsView .g-menu button')].find(b => b.textContent.includes('Your queue'))")));
-  await page.eval("[...document.querySelectorAll('#wsView .g-menu button')].find(b => b.textContent.includes('Your queue')).click()");
-  assert.ok(await until(() => page.eval("['export','breadcrumbs','settings'].every(id => Number.isFinite(FeatureMapPanel.pm.feat[id]?.rank))")));
-  const rail = "[data-fkey=\"wl:smart:queue\"]";
-  if (!await page.eval(`!!document.querySelector(${JSON.stringify(rail)})`)) {
-    await page.eval("document.querySelector('[data-fkey=\"wt:rail\"]').click()");
-  }
-  await page.eval(`document.querySelector(${JSON.stringify(rail)}).click()`);
-  const order = () => page.eval("[...document.querySelectorAll('.ws-order li')].map(li => li.dataset.id)");
-  const initial = await until(() => order().then((ids) => ids.length === 3 && ids));
-  await press("Escape");
-  await clickNode("f:" + initial[2], ["shift"]);
-  assert.deepEqual(await wsState("sel"), [initial[2]]);
-  await press("t");
-  const expected = [initial[2], initial[0], initial[1]];
-  assert.deepEqual(await until(() => order().then((ids) => ids[0] === initial[2] && ids)), expected);
-  assert.deepEqual(await page.eval("[...document.querySelectorAll('.ws-order li')].map(li => FeatureMapPanel.pm.feat[li.dataset.id].rank)"), [1, 2, 3]);
-  await press("z", { mods: ["meta"] });
-  assert.deepEqual(await until(() => order().then((ids) => ids[0] === initial[0] && ids)), initial);
-  await press("z", { mods: ["meta", "shift"] });
-  assert.deepEqual(await until(() => order().then((ids) => ids[0] === initial[2] && ids)), expected);
-  assert.ok(await until(() => page.eval("window.__writes.filter(x => x.name === 'pmFeatures' && x.v.rank != null).length >= 6")), "the reordered ranks are persisted");
-});
+    await page.eval(
+      "[...document.querySelectorAll('.ws-bar button')].find(b => b.textContent.includes('Remove from “Team focus”')).click()",
+    );
+    assert.deepEqual(
+      await until(() => members().then((ids) => ids.length === 0 && ids)),
+      [],
+    );
+    await press("z", { mods: ["meta"] });
+    assert.deepEqual(
+      await until(() => members().then((ids) => ids.length === 3 && ids)),
+      ["export", "settings", "breadcrumbs"],
+    );
+  },
+);
 
-wsTest("workspace comment commands create distinct ideas and replay their fields", async () => {
-  await wsOpen("workspace", true);
-  await connectDb();
-  for (const id of ["export", "settings"]) await clickNode("f:" + id, ["shift"]);
-  await press("c");
-  assert.ok(await until(() => page.eval("!!document.querySelector('[data-fkey=\"wm-text\"]')")));
-  await page.eval("(t => { t.value = 'Needs another review'; })(document.querySelector('[data-fkey=\"wm-text\"]'))");
-  await page.eval("[...document.querySelectorAll('#wsView .g-new button')].find(b => b.textContent === 'Save').click()");
-  const ideas = () => page.eval("Object.entries(FeatureMapPanel.pm.idea).filter(([id, idea]) => idea.text === 'Needs another review').map(([id, idea]) => ({ id, f: idea.f, kind: idea.kind, done: idea.done, created: idea.created }))");
-  const created = await until(() => ideas().then((rows) => rows.length === 2 && rows));
-  assert.deepEqual(created.map((row) => row.f).sort(), ["export", "settings"]);
-  assert.equal(new Set(created.map((row) => row.id)).size, 2);
-  assert.ok(created.every((row) => row.kind && row.done === false && !Number.isNaN(Date.parse(row.created))));
-  await press("z", { mods: ["meta"] });
-  assert.deepEqual(await until(() => ideas().then((rows) => rows)), []);
-  await press("z", { mods: ["meta", "shift"] });
-  assert.deepEqual(await until(() => ideas().then((rows) => rows.length === 2 && rows)), created);
-});
+wsTest(
+  "workspace queue ordering persists rank changes and replays the original order",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    for (const id of ["export", "breadcrumbs", "settings"])
+      await clickNode("f:" + id, ["shift"]);
+    await press("l");
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "!![...document.querySelectorAll('#wsView .g-menu button')].find(b => b.textContent.includes('Your queue'))",
+        ),
+      ),
+    );
+    await page.eval(
+      "[...document.querySelectorAll('#wsView .g-menu button')].find(b => b.textContent.includes('Your queue')).click()",
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "['export','breadcrumbs','settings'].every(id => Number.isFinite(FeatureMapPanel.pm.feat[id]?.rank))",
+        ),
+      ),
+    );
+    const rail = '[data-fkey="wl:smart:queue"]';
+    if (
+      !(await page.eval(`!!document.querySelector(${JSON.stringify(rail)})`))
+    ) {
+      await page.eval(
+        "document.querySelector('[data-fkey=\"wt:rail\"]').click()",
+      );
+    }
+    await page.eval(`document.querySelector(${JSON.stringify(rail)}).click()`);
+    const order = () =>
+      page.eval(
+        "[...document.querySelectorAll('.ws-order li')].map(li => li.dataset.id)",
+      );
+    const initial = await until(() =>
+      order().then((ids) => ids.length === 3 && ids),
+    );
+    await press("Escape");
+    await clickNode("f:" + initial[2], ["shift"]);
+    assert.deepEqual(await wsState("sel"), [initial[2]]);
+    await press("t");
+    const expected = [initial[2], initial[0], initial[1]];
+    assert.deepEqual(
+      await until(() => order().then((ids) => ids[0] === initial[2] && ids)),
+      expected,
+    );
+    assert.deepEqual(
+      await page.eval(
+        "[...document.querySelectorAll('.ws-order li')].map(li => FeatureMapPanel.pm.feat[li.dataset.id].rank)",
+      ),
+      [1, 2, 3],
+    );
+    await press("z", { mods: ["meta"] });
+    assert.deepEqual(
+      await until(() => order().then((ids) => ids[0] === initial[0] && ids)),
+      initial,
+    );
+    await press("z", { mods: ["meta", "shift"] });
+    assert.deepEqual(
+      await until(() => order().then((ids) => ids[0] === initial[2] && ids)),
+      expected,
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "window.__writes.filter(x => x.name === 'pmFeatures' && x.v.rank != null).length >= 6",
+        ),
+      ),
+      "the reordered ranks are persisted",
+    );
+  },
+);
 
-wsTest("layers: the same screen outlines its features without lines; lines between areas are off by default and say what they carry", async () => {
-  await wsOpen("workspace", true);
-  await connectDb();
-  await press("3");
-  assert.equal(await page.eval("FeatureMapPanel.workspaceViewer.getState().layers === FeatureMapPanel.wsView.layers && Object.isFrozen(FeatureMapPanel.wsView.layers)"), true, "workspace layers have one canonical immutable owner");
-  assert.equal(await page.eval("FeatureMapPanel.workspaceViewer.getState().layers.screen"), true, "keyboard layer toggles update Zustand");
-  await clickNode("f:export");
-  assert.ok(await until(() => states("f:breadcrumbs").then((x) => x.includes("mate"))), "Breadcrumbs is on Export's board");
-  assert.equal((await page.eval("FeatureMapPanel.wsGraph().getEdgeData().length")), 0, "and no line is drawn for it");
-  await page.eval("document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()");
-  assert.ok(await until(() => page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'screen' && e.data.why[0].board)")), "dotted screen lines are optional and name their board");
-  await page.eval("document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()");
-  await press("Escape"); await press("3");
-  await new Promise((r) => setTimeout(r, 600));   // past the double-click window: the next click on Export is a new one
-  // A link across areas, then the summary line between them, zoomed out.
-  await clickNode("f:export", ["shift"]); await clickNode("f:settings", ["shift"]);
-  await press("x");
-  await until(() => page.eval("!!document.querySelector('.g-menu button')"));
-  await page.eval("document.querySelector('.g-menu button').click()");
-  await press("Escape");
-  assert.equal(await page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.id.startsWith('ae:'))"), false, "off by default");
-  await press("7");
-  const ae = await until(() => page.eval("(e => e && e.data.label)(FeatureMapPanel.wsGraph().getEdgeData().find(e => e.id.startsWith('ae:')))"));
-  assert.equal(ae, "1 need");
-  await zoomOut();
-  assert.ok(await until(() => page.eval("FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.id.startsWith('ae:')).every(e => FeatureMapPanel.wsGraph().getElementState(e.id).includes('lod'))")), "shown when zoomed out");
-  const points = await page.eval(`(() => {
+wsTest(
+  "workspace comment commands create distinct ideas and replay their fields",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    for (const id of ["export", "settings"])
+      await clickNode("f:" + id, ["shift"]);
+    await press("c");
+    assert.ok(
+      await until(() =>
+        page.eval("!!document.querySelector('[data-fkey=\"wm-text\"]')"),
+      ),
+    );
+    await page.eval(
+      "(t => { t.value = 'Needs another review'; })(document.querySelector('[data-fkey=\"wm-text\"]'))",
+    );
+    await page.eval(
+      "[...document.querySelectorAll('#wsView .g-new button')].find(b => b.textContent === 'Save').click()",
+    );
+    const ideas = () =>
+      page.eval(
+        "Object.entries(FeatureMapPanel.pm.idea).filter(([id, idea]) => idea.text === 'Needs another review').map(([id, idea]) => ({ id, f: idea.f, kind: idea.kind, done: idea.done, created: idea.created }))",
+      );
+    const created = await until(() =>
+      ideas().then((rows) => rows.length === 2 && rows),
+    );
+    assert.deepEqual(created.map((row) => row.f).sort(), [
+      "export",
+      "settings",
+    ]);
+    assert.equal(new Set(created.map((row) => row.id)).size, 2);
+    assert.ok(
+      created.every(
+        (row) =>
+          row.kind &&
+          row.done === false &&
+          !Number.isNaN(Date.parse(row.created)),
+      ),
+    );
+    await press("z", { mods: ["meta"] });
+    assert.deepEqual(await until(() => ideas().then((rows) => rows)), []);
+    await press("z", { mods: ["meta", "shift"] });
+    assert.deepEqual(
+      await until(() => ideas().then((rows) => rows.length === 2 && rows)),
+      created,
+    );
+  },
+);
+
+wsTest(
+  "layers: the same screen outlines its features without lines; lines between areas are off by default and say what they carry",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await press("3");
+    assert.equal(
+      await page.eval(
+        "FeatureMapPanel.workspaceViewer.getState().layers === FeatureMapPanel.wsView.layers && Object.isFrozen(FeatureMapPanel.wsView.layers)",
+      ),
+      true,
+      "workspace layers have one canonical immutable owner",
+    );
+    assert.equal(
+      await page.eval(
+        "FeatureMapPanel.workspaceViewer.getState().layers.screen",
+      ),
+      true,
+      "keyboard layer toggles update Zustand",
+    );
+    await clickNode("f:export");
+    assert.ok(
+      await until(() =>
+        states("f:breadcrumbs").then((x) => x.includes("mate")),
+      ),
+      "Breadcrumbs is on Export's board",
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.wsGraph().getEdgeData().length"),
+      0,
+      "and no line is drawn for it",
+    );
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()",
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'screen' && e.data.why[0].board)",
+        ),
+      ),
+      "dotted screen lines are optional and name their board",
+    );
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()",
+    );
+    await press("Escape");
+    await press("3");
+    await new Promise((r) => setTimeout(r, 600)); // past the double-click window: the next click on Export is a new one
+    // A link across areas, then the summary line between them, zoomed out.
+    await clickNode("f:export", ["shift"]);
+    await clickNode("f:settings", ["shift"]);
+    await press("x");
+    await until(() => page.eval("!!document.querySelector('.g-menu button')"));
+    await page.eval("document.querySelector('.g-menu button').click()");
+    await press("Escape");
+    assert.equal(
+      await page.eval(
+        "FeatureMapPanel.wsGraph().getEdgeData().some(e => e.id.startsWith('ae:'))",
+      ),
+      false,
+      "off by default",
+    );
+    await press("7");
+    const ae = await until(() =>
+      page.eval(
+        "(e => e && e.data.label)(FeatureMapPanel.wsGraph().getEdgeData().find(e => e.id.startsWith('ae:')))",
+      ),
+    );
+    assert.equal(ae, "1 need");
+    await zoomOut();
+    assert.ok(
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.id.startsWith('ae:')).every(e => FeatureMapPanel.wsGraph().getElementState(e.id).includes('lod'))",
+        ),
+      ),
+      "shown when zoomed out",
+    );
+    const points = await page.eval(`(() => {
     const g = FeatureMapPanel.wsGraph(), edge = g.getEdgeData().find(e => e.data.kind === 'area' && e.data.layer === 'needs');
     const shape = g.context.element.getElement(edge.id).getShape('key');
     const at = (t) => { const p = shape.getPoint(t); return g.getClientByCanvas([p.x, p.y]); };
@@ -2256,46 +5038,110 @@ wsTest("layers: the same screen outlines its features without lines; lines betwe
       return [x + 4*(d-b)/length, y - 4*(c-a)/length];
     });
   })()`);
-  let tooltip = "";
-  for (const [x, y] of points) {
-    await page.mouse("move", x, y);
-    tooltip = await text(".ov-tip:not([hidden])");
-    if (tooltip.includes("1 need")) break;
-  }
-  assert.match(tooltip, /1 need/, "the relationship can be inspected four pixels from the line");
-});
+    let tooltip = "";
+    for (const [x, y] of points) {
+      await page.mouse("move", x, y);
+      tooltip = await text(".ov-tip:not([hidden])");
+      if (tooltip.includes("1 need")) break;
+    }
+    assert.match(
+      tooltip,
+      /1 need/,
+      "the relationship can be inspected four pixels from the line",
+    );
+  },
+);
 
-wsTest("named flows isolate shared links and number steps without changing the other layers", async () => {
-  const cfg = LOAD(), file = path.join(cfg.__dir, cfg.plan, "flows.json"), before = fs.readFileSync(file, "utf8");
-  const flow = (id, ids) => ({
-    id, title: id, goal: "Try the route", persona: "Reader",
-    steps: ids.map(id => ({ title: id, screen: "B1", features: [id] }))
-  });
-  fs.writeFileSync(file, JSON.stringify([
-    flow("first", ["export", "breadcrumbs", "settings"]),
-    flow("second", ["export", "breadcrumbs", "share-link"]),
-    flow("phase-check", ["export", "breadcrumbs", "settings", "share-link", "deep-setting"])
-  ]));
-  try {
-    B.build(cfg);
-    await wsOpen("workspace", true);
-    await page.eval("(s => { s.value = 'first'; s.dispatchEvent(new Event('change')); })(document.querySelector('[data-fkey=wflow]'))");
-    assert.ok(await until(() => page.eval("(g => g.getNodeData('f:settings').data.flowSteps[0] === 3 && !g.getNodeData('f:share-link').data.lit)(FeatureMapPanel.wsGraph())")));
-    const sources = await page.eval("FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.layer === 'flow' && e.data.kind === 'rel').map(e => e.data.why.map(w => w.flow))");
-    assert.deepEqual(sources, [["first"], ["first"]]);
-    await zoomOut();
-    assert.ok(await page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.kind === 'area' && e.data.layer === 'flow')"), "a chosen flow connects its areas by default");
-    await connectDb();
-    await page.eval(PUSH("pmFeatures", { export: { links: [{ kind: "needs", to: "breadcrumbs" }] } }));
-    await press("7");
-    const areaLayers = await until(() => page.eval("((layers) => layers.includes('needs') && layers)(FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.kind === 'area' && [e.source, e.target].includes('a:Share') && [e.source, e.target].includes('a:Nav')).map(e => e.data.layer).sort())"));
-    assert.deepEqual(areaLayers, ["flow", "needs"], "two relationship layers get separate lines between the same areas");
-    await press("1");
-    assert.ok(await until(() => page.eval("FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit && !FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'flow')")), "turning off Flow clears the highlight and edges");
-    assert.ok(await page.eval("FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'needs')"), "the Needs layer stays visible");
-    assert.equal(await page.eval("document.querySelector('[data-fkey=wflow]').value"), "first", "the chooser remembers the flow");
-    await open("", "flows");
-    await page.eval(`(() => {
+wsTest(
+  "named flows isolate shared links and number steps without changing the other layers",
+  async () => {
+    const cfg = LOAD(),
+      file = path.join(cfg.__dir, cfg.plan, "flows.json"),
+      before = fs.readFileSync(file, "utf8");
+    const flow = (id, ids) => ({
+      id,
+      title: id,
+      goal: "Try the route",
+      persona: "Reader",
+      steps: ids.map((id) => ({ title: id, screen: "B1", features: [id] })),
+    });
+    fs.writeFileSync(
+      file,
+      JSON.stringify([
+        flow("first", ["export", "breadcrumbs", "settings"]),
+        flow("second", ["export", "breadcrumbs", "share-link"]),
+        flow("phase-check", [
+          "export",
+          "breadcrumbs",
+          "settings",
+          "share-link",
+          "deep-setting",
+        ]),
+      ]),
+    );
+    try {
+      B.build(cfg);
+      await wsOpen("workspace", true);
+      await page.eval(
+        "(s => { s.value = 'first'; s.dispatchEvent(new Event('change')); })(document.querySelector('[data-fkey=wflow]'))",
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "(g => g.getNodeData('f:settings').data.flowSteps[0] === 3 && !g.getNodeData('f:share-link').data.lit)(FeatureMapPanel.wsGraph())",
+          ),
+        ),
+      );
+      const sources = await page.eval(
+        "FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.layer === 'flow' && e.data.kind === 'rel').map(e => e.data.why.map(w => w.flow))",
+      );
+      assert.deepEqual(sources, [["first"], ["first"]]);
+      await zoomOut();
+      assert.ok(
+        await page.eval(
+          "FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.kind === 'area' && e.data.layer === 'flow')",
+        ),
+        "a chosen flow connects its areas by default",
+      );
+      await connectDb();
+      await page.eval(
+        PUSH("pmFeatures", {
+          export: { links: [{ kind: "needs", to: "breadcrumbs" }] },
+        }),
+      );
+      await press("7");
+      const areaLayers = await until(() =>
+        page.eval(
+          "((layers) => layers.includes('needs') && layers)(FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.kind === 'area' && [e.source, e.target].includes('a:Share') && [e.source, e.target].includes('a:Nav')).map(e => e.data.layer).sort())",
+        ),
+      );
+      assert.deepEqual(
+        areaLayers,
+        ["flow", "needs"],
+        "two relationship layers get separate lines between the same areas",
+      );
+      await press("1");
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit && !FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'flow')",
+          ),
+        ),
+        "turning off Flow clears the highlight and edges",
+      );
+      assert.ok(
+        await page.eval(
+          "FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'needs')",
+        ),
+        "the Needs layer stays visible",
+      );
+      assert.equal(
+        await page.eval("document.querySelector('[data-fkey=wflow]').value"),
+        "first",
+        "the chooser remembers the flow",
+      );
+      await open("", "flows");
+      await page.eval(`(() => {
       const pm = FeatureMapPanel.pm;
       pm.feat.export = { phase: "later" };
       pm.feat.settings = { phase: "later" };
@@ -2303,127 +5149,327 @@ wsTest("named flows isolate shared links and number steps without changing the o
       pm.feat["deep-setting"] = { phase: "-" };
       document.querySelector('[data-fkey="fl:phase-check"]').click();
     })()`);
-    assert.match(await text("#flowList"), /Later/);
-    const detail = await text("#flowDetail");
-    assert.match(detail, /Possible from Later/);
-    assert.match(detail, /because of Export, Settings/);
-    assert.match(detail, /Also needs 2 features with no phase yet: Share link, Deep setting/);
-    const futurePhaseTitle = await page.eval(`Array.from(document.querySelectorAll("#flowDetail .fchip"))
+      assert.match(await text("#flowList"), /Later/);
+      const detail = await text("#flowDetail");
+      assert.match(detail, /Possible from Later/);
+      assert.match(detail, /because of Export, Settings/);
+      assert.match(
+        detail,
+        /Also needs 2 features with no phase yet: Share link, Deep setting/,
+      );
+      const futurePhaseTitle =
+        await page.eval(`Array.from(document.querySelectorAll("#flowDetail .fchip"))
       .find(chip => chip.textContent.includes("Share link"))?.title || ""`);
-    assert.match(futurePhaseTitle, /phase future/, "unknown phases use the phase-title fallback");
-    const unphasedTitle = await page.eval(`Array.from(document.querySelectorAll("#flowDetail .fchip"))
+      assert.match(
+        futurePhaseTitle,
+        /phase future/,
+        "unknown phases use the phase-title fallback",
+      );
+      const unphasedTitle =
+        await page.eval(`Array.from(document.querySelectorAll("#flowDetail .fchip"))
       .find(chip => chip.textContent.includes("Deep setting"))?.title || ""`);
-    assert.match(unphasedTitle, /not phased/, "the unphased marker has a readable title");
-    await page.eval(`(() => {
+      assert.match(
+        unphasedTitle,
+        /not phased/,
+        "the unphased marker has a readable title",
+      );
+      await page.eval(`(() => {
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
         writeText: text => { window.__flowMarkdown = text; return Promise.resolve(); }
       } });
       document.querySelector("#flowDetail .fl-actions .btn:not(.primary)").click();
     })()`);
-    assert.match(await page.eval("window.__flowMarkdown || ''"), /possible from Later/);
-    const markdown = await page.eval("window.__flowMarkdown || ''");
-    assert.match(markdown, /^## phase-check\n\nReader · possible from Later · Proposed/);
-    assert.match(markdown, /1\. \*\*export\*\* \(B1 · /);
-    assert.match(markdown, /Features: Export\. Design:/);
-    assert.match(markdown, /#phase-check$/);
-  } finally { fs.writeFileSync(file, before); B.build(cfg); }
-});
+      assert.match(
+        await page.eval("window.__flowMarkdown || ''"),
+        /possible from Later/,
+      );
+      const markdown = await page.eval("window.__flowMarkdown || ''");
+      assert.match(
+        markdown,
+        /^## phase-check\n\nReader · possible from Later · Proposed/,
+      );
+      assert.match(markdown, /1\. \*\*export\*\* \(B1 · /);
+      assert.match(markdown, /Features: Export\. Design:/);
+      assert.match(markdown, /#phase-check$/);
+    } finally {
+      fs.writeFileSync(file, before);
+      B.build(cfg);
+    }
+  },
+);
 
-wsTest("the key, under the lists, explains every mark for the level on screen; a status in it filters; folded, it stays folded", async () => {
-  await wsOpen("workspace", true);
-  assert.equal(await page.eval("!!document.querySelector('.ws-key .ws-key-row')"), true, "open at first");
-  const openSecs = () => page.eval("[...document.querySelectorAll('.ws-key-sh')].map(h => h.dataset.fkey.slice(4) + ':' + h.getAttribute('aria-expanded'))");
-  const lv = await page.eval("FeatureMapPanel.ws.level");
-  assert.deepEqual(await openSecs(), lv === "micro" ? ["areas:false", "feats:true"] : ["areas:true", "feats:false"]);
-  assert.equal(await page.eval("!!document.querySelector('.ws-rail > .ws-key') && !document.querySelector('#wsStage .ws-key')"), true, "under the lists, not over the graph");
-  if (lv !== "micro") { await page.eval("document.querySelector('[data-fkey=\"wks:feats\"]').click()"); }
-  await page.eval("document.querySelector('[data-fkey=\"wkf:decision\"]').click()");
-  assert.equal(await until(() => page.eval("FeatureMapPanel.wsGraph().getNodeData('f:export').data.lit === false")), true, "only features that need a decision stay lit");
-  assert.equal(await page.eval("FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit"), true);
-  await page.eval("document.querySelector('[data-fkey=\"wkf:decision\"]').click()");
-  assert.equal(await until(() => page.eval("FeatureMapPanel.wsGraph().getNodeData('f:export').data.lit === true")), true, "a second click shows every feature again");
-  await page.eval("document.querySelector('[data-fkey=\"wkey\"]').click()");
-  assert.equal(await until(() => page.eval("!document.querySelector('.ws-key .ws-key-row')")), true, "folded");
-  await wsOpen("workspace");
-  assert.equal(await page.eval("!document.querySelector('.ws-key .ws-key-row') && document.querySelector('.ws-key-h').getAttribute('aria-expanded')"), "false", "still folded after a reload");
-});
+wsTest(
+  "the key, under the lists, explains every mark for the level on screen; a status in it filters; folded, it stays folded",
+  async () => {
+    await wsOpen("workspace", true);
+    assert.equal(
+      await page.eval("!!document.querySelector('.ws-key .ws-key-row')"),
+      true,
+      "open at first",
+    );
+    const openSecs = () =>
+      page.eval(
+        "[...document.querySelectorAll('.ws-key-sh')].map(h => h.dataset.fkey.slice(4) + ':' + h.getAttribute('aria-expanded'))",
+      );
+    const lv = await page.eval("FeatureMapPanel.ws.level");
+    assert.deepEqual(
+      await openSecs(),
+      lv === "micro"
+        ? ["areas:false", "feats:true"]
+        : ["areas:true", "feats:false"],
+    );
+    assert.equal(
+      await page.eval(
+        "!!document.querySelector('.ws-rail > .ws-key') && !document.querySelector('#wsStage .ws-key')",
+      ),
+      true,
+      "under the lists, not over the graph",
+    );
+    if (lv !== "micro") {
+      await page.eval(
+        "document.querySelector('[data-fkey=\"wks:feats\"]').click()",
+      );
+    }
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wkf:decision\"]').click()",
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.wsGraph().getNodeData('f:export').data.lit === false",
+        ),
+      ),
+      true,
+      "only features that need a decision stay lit",
+    );
+    assert.equal(
+      await page.eval(
+        "FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit",
+      ),
+      true,
+    );
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wkf:decision\"]').click()",
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.wsGraph().getNodeData('f:export').data.lit === true",
+        ),
+      ),
+      true,
+      "a second click shows every feature again",
+    );
+    await page.eval("document.querySelector('[data-fkey=\"wkey\"]').click()");
+    assert.equal(
+      await until(() =>
+        page.eval("!document.querySelector('.ws-key .ws-key-row')"),
+      ),
+      true,
+      "folded",
+    );
+    await wsOpen("workspace");
+    assert.equal(
+      await page.eval(
+        "!document.querySelector('.ws-key .ws-key-row') && document.querySelector('.ws-key-h').getAttribute('aria-expanded')",
+      ),
+      "false",
+      "still folded after a reload",
+    );
+  },
+);
 
 wsTest("a search dims the rest; filters wait behind their button", async () => {
   await wsOpen("workspace", true);
-  await page.eval(`(q => { q.value = 'export'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`);
-  assert.equal(await until(() => page.eval("FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit === false")), true);
-  assert.equal(await page.eval("FeatureMapPanel.wsGraph().getNodeData('a:Nav').data.lit"), 0);
-  await page.eval(`(q => { q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`);
-  assert.equal(await page.eval("!!document.querySelector('#wsView .g-pop')"), false);
+  await page.eval(
+    `(q => { q.value = 'export'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`,
+  );
+  assert.equal(
+    await until(() =>
+      page.eval(
+        "FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit === false",
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    await page.eval("FeatureMapPanel.wsGraph().getNodeData('a:Nav').data.lit"),
+    0,
+  );
+  await page.eval(
+    `(q => { q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`,
+  );
+  assert.equal(
+    await page.eval("!!document.querySelector('#wsView .g-pop')"),
+    false,
+  );
   await press(".");
-  assert.ok(await until(() => page.eval("!!document.querySelector('#wsView .g-pop [data-fkey^=\"f:cond:\"]')")), "status is a filter");
+  assert.ok(
+    await until(() =>
+      page.eval(
+        "!!document.querySelector('#wsView .g-pop [data-fkey^=\"f:cond:\"]')",
+      ),
+    ),
+    "status is a filter",
+  );
 });
 
 wsTest("the hierarchy layout gives each area a lane", async () => {
   await wsOpen("workspace", true);
-  await page.eval("(() => { window.__viewerLayoutEvents = []; window.__unsubscribeViewer = FeatureMapPanel.workspaceViewer.subscribe(s => window.__viewerLayoutEvents.push(s.layout)); })()");
+  await page.eval(
+    "(() => { window.__viewerLayoutEvents = []; window.__unsubscribeViewer = FeatureMapPanel.workspaceViewer.subscribe(s => window.__viewerLayoutEvents.push(s.layout)); })()",
+  );
   await press("h");
   assert.equal(await page.eval("FeatureMapPanel.wsView.layout"), "hierarchy");
-  assert.deepEqual(await page.eval("window.__viewerLayoutEvents"), ["hierarchy"], "the layout command publishes one store update");
-  assert.equal(await page.eval("FeatureMapPanel.workspaceViewer.getState().layout === FeatureMapPanel.wsView.layout"), true, "legacy layout reads the canonical value");
-  assert.equal(await page.eval("JSON.parse(localStorage.getItem('fmap-ui-acme-v2-ws')).layout"), "hierarchy", "layout persists under the historical key");
+  assert.deepEqual(
+    await page.eval("window.__viewerLayoutEvents"),
+    ["hierarchy"],
+    "the layout command publishes one store update",
+  );
+  assert.equal(
+    await page.eval(
+      "FeatureMapPanel.workspaceViewer.getState().layout === FeatureMapPanel.wsView.layout",
+    ),
+    true,
+    "legacy layout reads the canonical value",
+  );
+  assert.equal(
+    await page.eval(
+      "JSON.parse(localStorage.getItem('fmap-ui-acme-v2-ws')).layout",
+    ),
+    "hierarchy",
+    "layout persists under the historical key",
+  );
   await page.eval("window.__unsubscribeViewer()");
   await until(() => page.eval("!FeatureMapPanel.ws.busy"));
-  const boxes = await page.eval("FeatureMapPanel.ws.boxes.map(({ a, x1, y1, x2, y2 }) => ({ a, x1, y1, x2, y2 }))");
+  const boxes = await page.eval(
+    "FeatureMapPanel.ws.boxes.map(({ a, x1, y1, x2, y2 }) => ({ a, x1, y1, x2, y2 }))",
+  );
   assert.ok(boxes.length >= 2, "hierarchy contains multiple area territories");
   for (const box of boxes) {
-    assert.ok([box.x1, box.y1, box.x2, box.y2].every(Number.isFinite) && box.x1 < box.x2 && box.y1 < box.y2,
-      `territory ${box.a} has valid bounds: ${JSON.stringify(box)}`);
+    assert.ok(
+      [box.x1, box.y1, box.x2, box.y2].every(Number.isFinite) &&
+        box.x1 < box.x2 &&
+        box.y1 < box.y2,
+      `territory ${box.a} has valid bounds: ${JSON.stringify(box)}`,
+    );
   }
-  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
-    const a = boxes[i], b = boxes[j];
-    assert.ok(a.x2 <= b.x1 || b.x2 <= a.x1 || a.y2 <= b.y1 || b.y2 <= a.y1,
-      `hierarchy territories ${a.a} and ${b.a} do not overlap: ${JSON.stringify([a, b])}`);
-  }
-  const xs = await page.eval("(g => ['export', 'breadcrumbs', 'settings'].map(id => g.getElementPosition('f:' + id)[0]))(FeatureMapPanel.wsGraph())");
-  assert.ok(xs[0] !== xs[1] && xs[1] !== xs[2], "Share, Nav and Core in separate lanes: " + xs);
-});
-
-wsTest("when the graph library cannot load, the workspace says so and points to the other views", async () => {
-  const dist = path.join(root, "feature-map", "dist"), f = path.join(dist, "g6.min.js"), away = f + ".away";
-  fs.renameSync(f, away);
-  try {
-    await open("?g6=local&l=" + ++loads, "workspace");
-    assert.match(await until(() => page.eval("(s => s && !s.hidden && s.textContent)(document.getElementById('wsState'))").then((t) => /could not load/.test(t || "") && t)), /could not load/);
-    page.errors.length = 0;
-  } finally { fs.renameSync(away, f); }
-});
-
-uiTest("in the project's language: the interface is translated, counts with their plural forms", async () => {
-  const proj = JSON.parse(fs.readFileSync(PROJ, "utf8"));
-  fs.writeFileSync(PROJ, JSON.stringify({ ...proj, language: "ru" }));
-  try {
-    B.build(LOAD());
-    await open();
-    assert.equal(await until(() => page.eval("(t => t === 'Функции' && t)(document.querySelector('[data-view=features]').firstChild.textContent.trim())")), "Функции");
-    assert.equal(await page.eval("document.getElementById('count').textContent"), "7 из 7 функций");
-    assert.equal(await page.eval("document.getElementById('sync').textContent.trim()"), "Не подключено");
-    assert.equal(await page.eval("document.documentElement.lang"), "ru");
-    assert.equal(await page.eval("FeatureMapI18n.tr('1 feature changed · 2 boards updated')"), "1 функция изменилась · 2 макета обновлены");
-    assert.equal(await page.eval("FeatureMapI18n.tr('5 features')"), "5 функций");
-    // Interface text only: group headers carry the project's own area names, and brand names stay as they are.
-    const left = await page.eval("[...document.querySelectorAll('header .nav a, .bar button, .bar label, th button:not(.gbtn), .rd-chip, #sync')].map(e => e.textContent.replace(/Markdown|Sheets|Excel|Claude/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))");
-    assert.deepEqual(left, [], "no English left in the main controls");
-    await open("", "overview");
-    const ov = await page.eval("[...document.querySelectorAll('#fhead button, #fhead label, .ov-key, .ov-title, .ov-sub, .ov-hint, .ov-corner, .ov-tip')].map(e => e.textContent.replace(/MVP|verified everywhere/gi, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))");
-    assert.deepEqual(ov, [], "no English left on the overview (the project's own phase names and words stay as written)");
-    assert.equal(await text(".ov-title"), "7 функций в 3 разделах, на 2 этапах");
-    await open("", "graph");
-    const gr = await page.eval("[...document.querySelectorAll('#fhead button, .g-legend .ov-key, .g-sum, .g-layer, .g-hint, #ovCtl button')].map(e => e.textContent.replace(/MVP|verified everywhere|Enter|Shift|Esc|Alt/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))");
-    assert.deepEqual(gr, [], "no English left on the graph");
-    if (G6_OK) {
-      await open("?g6=local&l=" + ++loads, "workspace");
-      await until(() => page.eval("(w => w.drawn && !w.busy)(FeatureMapPanel.ws)"), 15000);
-      const wk = await page.eval("[...document.querySelectorAll('.ws-top button, .ws-rail h3, .ws-rail .linkbtn, .ws-key-row .lab, .ws-key-sh, .ws-key-h, #ovCtl button')].map(e => e.textContent.replace(/MVP|verified everywhere|Enter|Shift|Esc|Alt|⌘Z/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))");
-      assert.deepEqual(wk, [], "no English left in the workspace's controls");
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i],
+        b = boxes[j];
+      assert.ok(
+        a.x2 <= b.x1 || b.x2 <= a.x1 || a.y2 <= b.y1 || b.y2 <= a.y1,
+        `hierarchy territories ${a.a} and ${b.a} do not overlap: ${JSON.stringify([a, b])}`,
+      );
     }
-  } finally {
-    fs.writeFileSync(PROJ, JSON.stringify(proj));
-    B.build(LOAD());
-  }
+  const xs = await page.eval(
+    "(g => ['export', 'breadcrumbs', 'settings'].map(id => g.getElementPosition('f:' + id)[0]))(FeatureMapPanel.wsGraph())",
+  );
+  assert.ok(
+    xs[0] !== xs[1] && xs[1] !== xs[2],
+    "Share, Nav and Core in separate lanes: " + xs,
+  );
 });
+
+wsTest(
+  "when the graph library cannot load, the workspace says so and points to the other views",
+  async () => {
+    const dist = path.join(root, "feature-map", "dist"),
+      f = path.join(dist, "g6.min.js"),
+      away = f + ".away";
+    fs.renameSync(f, away);
+    try {
+      await open("?g6=local&l=" + ++loads, "workspace");
+      assert.match(
+        await until(() =>
+          page
+            .eval(
+              "(s => s && !s.hidden && s.textContent)(document.getElementById('wsState'))",
+            )
+            .then((t) => /could not load/.test(t || "") && t),
+        ),
+        /could not load/,
+      );
+      page.errors.length = 0;
+    } finally {
+      fs.renameSync(away, f);
+    }
+  },
+);
+
+uiTest(
+  "in the project's language: the interface is translated, counts with their plural forms",
+  async () => {
+    const proj = JSON.parse(fs.readFileSync(PROJ, "utf8"));
+    fs.writeFileSync(PROJ, JSON.stringify({ ...proj, language: "ru" }));
+    try {
+      B.build(LOAD());
+      await open();
+      assert.equal(
+        await until(() =>
+          page.eval(
+            "(t => t === 'Функции' && t)(document.querySelector('[data-view=features]').firstChild.textContent.trim())",
+          ),
+        ),
+        "Функции",
+      );
+      assert.equal(
+        await page.eval("document.getElementById('count').textContent"),
+        "7 из 7 функций",
+      );
+      assert.equal(
+        await page.eval("document.getElementById('sync').textContent.trim()"),
+        "Не подключено",
+      );
+      assert.equal(await page.eval("document.documentElement.lang"), "ru");
+      assert.equal(
+        await page.eval(
+          "FeatureMapI18n.tr('1 feature changed · 2 boards updated')",
+        ),
+        "1 функция изменилась · 2 макета обновлены",
+      );
+      assert.equal(
+        await page.eval("FeatureMapI18n.tr('5 features')"),
+        "5 функций",
+      );
+      // Interface text only: group headers carry the project's own area names, and brand names stay as they are.
+      const left = await page.eval(
+        "[...document.querySelectorAll('header .nav a, .bar button, .bar label, th button:not(.gbtn), .rd-chip, #sync')].map(e => e.textContent.replace(/Markdown|Sheets|Excel|Claude/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))",
+      );
+      assert.deepEqual(left, [], "no English left in the main controls");
+      await open("", "overview");
+      const ov = await page.eval(
+        "[...document.querySelectorAll('#fhead button, #fhead label, .ov-key, .ov-title, .ov-sub, .ov-hint, .ov-corner, .ov-tip')].map(e => e.textContent.replace(/MVP|verified everywhere/gi, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))",
+      );
+      assert.deepEqual(
+        ov,
+        [],
+        "no English left on the overview (the project's own phase names and words stay as written)",
+      );
+      assert.equal(
+        await text(".ov-title"),
+        "7 функций в 3 разделах, на 2 этапах",
+      );
+      await open("", "graph");
+      const gr = await page.eval(
+        "[...document.querySelectorAll('#fhead button, .g-legend .ov-key, .g-sum, .g-layer, .g-hint, #ovCtl button')].map(e => e.textContent.replace(/MVP|verified everywhere|Enter|Shift|Esc|Alt/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))",
+      );
+      assert.deepEqual(gr, [], "no English left on the graph");
+      if (G6_OK) {
+        await open("?g6=local&l=" + ++loads, "workspace");
+        await until(
+          () => page.eval("(w => w.drawn && !w.busy)(FeatureMapPanel.ws)"),
+          15000,
+        );
+        const wk = await page.eval(
+          "[...document.querySelectorAll('.ws-top button, .ws-rail h3, .ws-rail .linkbtn, .ws-key-row .lab, .ws-key-sh, .ws-key-h, #ovCtl button')].map(e => e.textContent.replace(/MVP|verified everywhere|Enter|Shift|Esc|Alt|⌘Z/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))",
+        );
+        assert.deepEqual(wk, [], "no English left in the workspace's controls");
+      }
+    } finally {
+      fs.writeFileSync(PROJ, JSON.stringify(proj));
+      B.build(LOAD());
+    }
+  },
+);
