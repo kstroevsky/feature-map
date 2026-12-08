@@ -40,7 +40,7 @@ Keep `window.FeatureMapPanel.state`, `.pm`, `.ws`, `.wsView`, `.wsGraph()`, `.ws
 
 ## C8 — Keyboard and selection
 
-`docs/workspace.md` §6 specifies workspace navigation and keyboard behavior. Preserve `1`–`6` view switches, `/`, `?`, `j`/`k`, `Enter`/`o`, `s`, `t`, `Alt+↑`/`↓`, `[`/`]`, workspace layers `1`–`5`, and Escape. Shift, Command, and Control modify multiselection. Page interaction tests remain release gates.
+`docs/workspace.md` §6 specifies workspace navigation and keyboard behavior. Preserve `1`–`6` view switches, `/`, `?`, `j`/`k`, `Enter`/`o`, `s`, `t`, `Alt+↑`/`↓`, workspace layers `1`–`5`, and Escape. Shift, Command, and Control modify multiselection. The draft modernization plan also lists `[`/`]`, but the frozen 0.11.0 panel has no handler for either shortcut. Future bracket-key support requires a separate feature decision. Page interaction tests remain release gates.
 
 ## C9 — Design preview API
 
