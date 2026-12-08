@@ -77,5 +77,13 @@ The disposable current and 0.11.0 builds have served-page and walkthrough eviden
 
 ## 2026-12-08 expanded dependency-cycle enforcement
 
-- The architecture scan now enforces acyclic imports across the panel, shared packages, hooks, scripts, and tool modules outside the legacy CLI library. A full source-graph analysis found one existing nine-module strongly connected component in `tool/lib`. The other 147 scanned modules have no circular dependency paths.
-- `pnpm check:architecture` passes across 156 modules and 438 dependencies. The `agents/` directory currently contains Markdown agent instructions, so it contributes no JavaScript or TypeScript dependency edges.
+- The pre-refactor architecture scan enforced acyclic imports across the panel, shared packages, hooks, scripts, and tool modules outside the legacy CLI library. A full source-graph analysis found one nine-module strongly connected component in `tool/lib`.
+- The initial scan reported 156 modules and 438 dependencies; a subsequent scan reported 157 modules and 438 dependencies. The `agents/` directory currently contains Markdown agent instructions, so it contributes no JavaScript or TypeScript dependency edges.
+
+## 2026-12-08 legacy CLI dependency cleanup
+
+- Extracted board assembly and stable element fingerprints from the HTML parser into `tool/lib/board.mjs` and `tool/lib/fingerprint.mjs`. The HTML parser now owns its own element-key insertion.
+- Moved canvas loading to `tool/lib/canvas.mjs`, shared tool/report paths to `tool/lib/paths.mjs`, project settings loading to `tool/lib/settings.mjs`, and schema/semantic validation to `tool/lib/validation.mjs`. Existing CLI entry points and re-exports for the moved project, setup, import, build, and check functions remain available.
+- Enabled circular-import enforcement for **all** `tool/` modules, including `tool/lib`. `pnpm check:architecture` passes across 163 modules and 458 dependencies, with no remaining import cycles. Strict legacy JavaScript type checking passes with implicit-any checks enabled. The CLI suite passes 58 tests with one existing skip, including the independent 0.11.0 vendored CLI compatibility check.
+- After the extraction, all 125 unit tests, 89 repository-managed browser tests (82 UI, one development host, two preview and four historical parity), one CDP test, and 40 Claude hook tests passed. Type checking, ESLint, formatting, build, template consistency, HTML budget, reproducibility, and `claude plugin validate .` also passed.
+- This resolves the CLI module dependency cycle. The hosted Claude Artifact compatibility work and independent Phase 0 review remain separate release gates.
