@@ -1,3 +1,4 @@
+// @ts-check
 // feature-bind · A project's config, features and canvases; what is on a board; pulling a design file.
 
 import fs from "node:fs";
@@ -16,61 +17,94 @@ import {
 } from "./html.mjs";
 import { elementsFrom, loadRules, ruleTokens } from "./rules.mjs";
 
+/** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
+/** @typedef {import("./types.js").WorkspacePathConfig} WorkspacePathConfig */
+/** @typedef {import("./types.js").FeatureWorkspaceConfig} FeatureWorkspaceConfig */
+/** @typedef {import("./types.js").HtmlNode} HtmlNode */
+/** @typedef {import("./types.js").FeatureSourceRow} FeatureSourceRow */
+/** @typedef {import("./types.js").FeatureSourceRecord} FeatureSourceRecord */
+/** @typedef {import("./types.js").FeatureRecord} FeatureRecord */
+/** @typedef {import("./types.js").CanvasConfig} CanvasConfig */
+/** @typedef {import("./types.js").CanvasManifest} CanvasManifest */
+/** @typedef {import("./types.js").ImageRegionSpec} ImageRegionSpec */
+/** @typedef {import("./types.js").LoadedBoardDraft} LoadedBoardDraft */
+/** @typedef {import("./types.js").LoadedBoard} LoadedBoard */
+/** @typedef {import("./types.js").LoadedCanvas} LoadedCanvas */
+/** @typedef {import("./types.js").BindingIndex} BindingIndex */
+/** @typedef {import("./types.js").DriftEntry} DriftEntry */
+/** @typedef {import("./types.js").CheckProblem} CheckProblem */
+/** @typedef {import("./types.js").ScanResult} ScanResult */
+/** @typedef {import("./types.js").CheckResult} CheckResult */
+/** @typedef {import("./types.js").ElementInventory} ElementInventory */
+/** @typedef {import("./types.js").ElementChange} ElementChange */
+/** @typedef {import("./types.js").PullResult} PullResult */
+
 // ---------- project config ----------
 
+/** @param {string} file @returns {WorkspaceConfig} */
 export function loadConfig(file) {
   const full = path.resolve(file);
+  /** @type {WorkspaceConfig} */
   const cfg = JSON.parse(fs.readFileSync(full, "utf8"));
   cfg.__dir = path.dirname(full);
   cfg.__file = full;
   return cfg;
 }
+/** @param {WorkspacePathConfig} cfg @param {string} p */
 export const rel = (cfg, p) => path.resolve(cfg.__dir, p);
 /** Runs a small settings script ("window.NAME = …") and returns window[NAME]. */
+/** @param {string} file @param {string} name @returns {unknown} */
 export function readWindow(file, name) {
-  const ctx = { window: {} };
+  const ctx = { window: /** @type {Record<string, unknown>} */ ({}) };
   vm.runInNewContext(fs.readFileSync(file, "utf8"), ctx, { filename: file });
   return ctx.window[name];
 }
 
+/** @param {FeatureWorkspaceConfig} cfg @returns {FeatureRecord[]} */
 export function loadFeatures(cfg) {
   const file = rel(cfg, cfg.features.file);
   const src = fs.readFileSync(file, "utf8");
+  /** @type {unknown} */
   let rows;
   if (file.endsWith(".json")) rows = JSON.parse(src);
   else {
-    const ctx = { window: {} };
+    const ctx = { window: /** @type {Record<string, unknown>} */ ({}) };
     vm.runInNewContext(src, ctx, { filename: file });
     rows = ctx.window[cfg.features.global || "FEATURES"];
   }
   if (!Array.isArray(rows)) throw new Error(`${file} did not define an array`);
   const col = cfg.features.columns || {};
+  const sourceRows = /** @type {FeatureSourceRow[]} */ (rows);
   // Array.from: a list read from a script comes from the sandbox's realm; the result is always an ordinary array.
-  const list = Array.from(rows).map((r, i) => {
+  const list = Array.from(sourceRows).map((r, i) => {
     // Array rows read their fields through config columns; object rows by name (with common alternatives).
+    /** @param {string} k @param {string[]} alts @param {unknown} d */
     const pick = (k, alts, d) => {
       if (Array.isArray(r))
         return col[k] != null && r[col[k]] != null ? r[col[k]] : d;
-      for (const a of [k, ...alts]) if (r[a] != null) return r[a];
+      const record = /** @type {FeatureSourceRecord} */ (r);
+      for (const a of [k, ...alts]) if (record[a] != null) return record[a];
       return d;
     };
-    const name = pick("name", ["title"], "");
+    const name = /** @type {string} */ (pick("name", ["title"], ""));
     // A given id (a checklist code, say) wins; otherwise the id is made from the name. Either way: a–z, 0–9, hyphens.
     const given = Array.isArray(r) ? (col.id != null ? r[col.id] : null) : r.id;
     return {
       i,
       id: slug(given || "") || slug(name),
       name,
-      area: pick("area", [], ""),
+      area: /** @type {string} */ (pick("area", [], "")),
       phase: String(pick("phase", [], "-")),
-      desc: pick("desc", ["description"], ""),
+      desc: /** @type {string} */ (pick("desc", ["description"], "")),
       inferred: !!pick("inferred", [], 0),
-      status: pick("proto", ["status"], "none"),
-      note: pick("pnote", ["note"], ""),
-      src: pick("src", ["source", "sources"], ""),
+      status: /** @type {string} */ (pick("proto", ["status"], "none")),
+      note: /** @type {string} */ (pick("pnote", ["note"], "")),
+      src: /** @type {string} */ (pick("src", ["source", "sources"], "")),
       // A quality (performance, say) has no element to show; it is not counted as missing from the design.
       quality: !!pick("quality", [], 0),
-      retired: pick("retired", [], "") || undefined,
+      retired: /** @type {string | undefined} */ (
+        pick("retired", [], "") || undefined
+      ),
     };
   });
   const seen = new Map();
@@ -90,8 +124,10 @@ export function loadFeatures(cfg) {
   return list;
 }
 
+/** @param {WorkspaceConfig} cfg @param {CanvasConfig} c @returns {LoadedCanvas} */
 export function loadCanvas(cfg, c) {
   const dir = rel(cfg, c.dir);
+  /** @type {LoadedBoardDraft[]} */
   let boards;
   const cj = path.join(dir, c.canvas || "canvas.json");
   const explicit =
@@ -101,6 +137,7 @@ export function loadCanvas(cfg, c) {
   if (c.kind === "images") {
     // Screenshots: regions.json names each image's size and regions ({ "<image>": { title, w, h, regions: [{ id, label, x, y, w, h }] } }).
     const rf = path.join(dir, c.regions || "regions.json"),
+      /** @type {Record<string, ImageRegionSpec>} */
       spec = fs.existsSync(rf) ? JSON.parse(fs.readFileSync(rf, "utf8")) : {};
     boards = Object.entries(spec).map(([file, v]) => ({
       file,
@@ -111,7 +148,10 @@ export function loadCanvas(cfg, c) {
       regions: v.regions || [],
     }));
   } else if (explicit) {
-    boards = c.boards.map((b) => ({
+    const configuredBoards = /** @type {import("./types.js").BoardConfig[]} */ (
+      c.boards
+    );
+    boards = configuredBoards.map((b) => ({
       file: b.file,
       title: b.title || b.file,
       w: b.w || 1440,
@@ -120,14 +160,19 @@ export function loadCanvas(cfg, c) {
       views: b.views || undefined,
     }));
   } else if (fs.existsSync(cj)) {
+    /** @type {CanvasManifest} */
     const j = JSON.parse(fs.readFileSync(cj, "utf8"));
-    const order = j.order || Object.keys(j.boards || {});
-    boards = order.map((f) => ({
-      file: f,
-      title: (j.boards[f] && j.boards[f].title) || f,
-      w: j.boards[f]?.w || 1440,
-      h: j.boards[f]?.h || 900,
-    }));
+    const manifestBoards = j.boards || {};
+    const order = j.order || Object.keys(manifestBoards);
+    boards = order.map((f) => {
+      const board = manifestBoards[f];
+      return {
+        file: f,
+        title: board?.title || f,
+        w: board?.w || 1440,
+        h: board?.h || 900,
+      };
+    });
   } else {
     boards = fs
       .readdirSync(dir)
@@ -140,12 +185,14 @@ export function loadCanvas(cfg, c) {
         h: 900,
       }));
   }
-  if (c.boards && !explicit)
-    boards = boards.filter((b) => c.boards.includes(b.file));
+  const configuredBoardFiles = c.boards;
+  if (configuredBoardFiles && !explicit)
+    boards = boards.filter((b) => configuredBoardFiles.includes(b.file));
   for (const b of boards) {
     b.path = path.join(dir, b.file);
     b.missing = !fs.existsSync(b.path);
   }
+  const loadedBoards = /** @type {LoadedBoard[]} */ (boards);
   const kind =
     c.kind || (boards.every((b) => /\.dc\.html$/.test(b.file)) ? "dc" : "html");
   return {
@@ -156,14 +203,16 @@ export function loadCanvas(cfg, c) {
     dir,
     clearStorage: c.clearStorage || [],
     runtime: c.runtime ? rel(cfg, c.runtime) : null,
-    boards,
+    boards: loadedBoards,
   };
 }
 
+/** @param {WorkspaceConfig} cfg @returns {ScanResult} */
 export function scan(cfg) {
   const canvases = (cfg.canvases || []).map((c) => loadCanvas(cfg, c));
+  /** @type {BindingIndex} */
   const bindings = {};
-  /** @type {Array<{canvas: string, file: string, status: string, found: number, orphan?: boolean, feature: string, label?: string}>} */
+  /** @type {DriftEntry[]} */
   const report = [];
   const ctx = { rules: loadRules(cfg), report };
   for (const c of canvases) {
@@ -188,6 +237,7 @@ export function scan(cfg) {
       });
     }
   }
+  /** @type {Record<string, number>} */
   const boardIndex = {};
   canvases.forEach((c, ci) =>
     c.boards.forEach((b, bi) => {
@@ -205,6 +255,7 @@ export function scan(cfg) {
     });
   }
   // A rule whose board left the design (renamed, removed) would otherwise just stop applying: report it as lost.
+  /** @type {Map<string, Set<string>>} */
   const known = new Map(
     canvases.map((c) => [
       c.id,
@@ -235,16 +286,24 @@ export function scan(cfg) {
       found: 0,
       orphan: true,
       feature: ruleTokens(r).map(tokenString).join(" "),
-      label: r.label || (r.find && (r.find.text || r.find.textStarts)) || "",
+      label:
+        ("label" in r && r.label) ||
+        ("insert" in r &&
+          (r.insert.match(/data-feature-label['"]?\s*[=,]\s*['"]([^'"]*)/) ||
+            [])[1]) ||
+        ("find" in r && (r.find.text || r.find.textStarts)) ||
+        "",
     });
   }
   return { canvases, bindings, drift: ctx.report, rules: ctx.rules };
 }
 
+/** @param {WorkspaceConfig} cfg @returns {CheckResult} */
 export function check(cfg) {
   const features = loadFeatures(cfg);
   const { canvases, bindings, drift, rules } = scan(cfg);
   const ids = new Set(features.map((f) => f.id));
+  /** @type {CheckProblem[]} */
   const problems = [];
   const gone = goneVariants(drift);
   for (const d of drift) {
@@ -279,7 +338,7 @@ export function check(cfg) {
         hint: near,
       });
     }
-    const steps = bindings[id].filter((b) => b.step != null).map((b) => b.step);
+    const steps = bindings[id].flatMap((b) => (b.step == null ? [] : [b.step]));
     const uniq = [...new Set(steps)].sort((a, b) => a - b);
     uniq.forEach((s, k) => {
       if (s !== k + 1)
@@ -290,9 +349,10 @@ export function check(cfg) {
         });
     });
   }
+  /** @param {string[]} arr */
   const unique = (arr) => [...new Set(arr)];
   for (const p of problems.filter((p) => p.kind === "step-gap"))
-    p.detail = unique([p.detail])[0];
+    if (p.detail) p.detail = unique([p.detail])[0];
   for (const c of canvases)
     for (const b of c.boards)
       if (b.missing)
@@ -324,7 +384,9 @@ export function check(cfg) {
 }
 
 /** "id~variant" keys of variants none of whose rules find their element, while another variant of the same feature still does. */
+/** @param {DriftEntry[]} drift @returns {Set<string>} */
 export function goneVariants(drift) {
+  /** @type {Map<string, {id: string, variant: string, ok: number}>} */
   const per = new Map();
   for (const d of drift)
     for (const t of parseTokens(d.feature)) {
@@ -358,12 +420,14 @@ export const INTERACTIVE = new Set([
 ]);
 export const ROLES =
   /^(button|switch|tab|checkbox|radio|link|menuitem|option|slider)$/;
+/** @param {import("./types.js").HtmlNode} el */
 export function isInteractive(el) {
   if (INTERACTIVE.has(el.tag)) return true;
   const a = parseAttrs(el.attrsSrc);
   if (ROLES.test(a.role || "")) return true;
   return Object.keys(a).some((k) => /^on[a-z]+$/.test(k) || k.startsWith("@"));
 }
+/** @param {string} src @param {import("./types.js").HtmlNode} el */
 export function shortLabel(src, el) {
   const a = parseAttrs(el.attrsSrc);
   const t = (
@@ -381,7 +445,9 @@ export function shortLabel(src, el) {
   return t.length > 60 ? t.slice(0, 59).trimEnd() + "…" : t;
 }
 /** Buttons, links, fields and headings on a board, each with a signature (tag and label) that survives unrelated edits. */
+/** @param {string} src @param {import("./types.js").HtmlNode[]} [els] @returns {ElementInventory[]} */
 export function inventoryOf(src, els = elementsFrom(src)) {
+  /** @type {ElementInventory[]} */
   const out = [];
   for (const el of els) {
     const heading = /^h[1-4]$/.test(el.tag),
@@ -399,11 +465,16 @@ export function inventoryOf(src, els = elementsFrom(src)) {
   return out;
 }
 /** Elements added and removed between two versions of a board, by signature: a reworded control counts as one of each. */
+/** @param {string} prevSrc @param {string} curSrc @returns {{added: ElementChange[], removed: ElementChange[]}} */
 export function elementChanges(prevSrc, curSrc) {
   const a = inventoryOf(prevSrc),
     b = inventoryOf(curSrc);
+  /** @param {ElementInventory[]} list */
   const tally = (list) =>
-    list.reduce((m, x) => m.set(x.sig, (m.get(x.sig) || 0) + 1), new Map());
+    list.reduce(
+      (m, x) => m.set(x.sig, (m.get(x.sig) || 0) + 1),
+      /** @type {Map<string, number>} */ (new Map()),
+    );
   const ca = tally(a),
     cb = tally(b),
     added = [],
@@ -425,17 +496,23 @@ export function elementChanges(prevSrc, curSrc) {
   return { added, removed };
 }
 /** Controls that no binding covers: neither the control nor anything around it carries data-feature. */
+/** @param {string} boundSrc @returns {Array<{tag: string, label: string}>} */
 export function unboundOf(boundSrc) {
   return inventoryOf(boundSrc)
     .filter((x) => {
       if (x.kind !== "control") return false;
-      for (let e = x.el; e && e.tag !== "#root"; e = e.parent)
+      /** @type {HtmlNode | null} */
+      let e = x.el;
+      while (e && e.tag !== "#root") {
         if (/\sdata-feature=/.test(" " + e.attrsSrc)) return false;
+        e = e.parent;
+      }
       return true;
     })
     .map((x) => ({ tag: x.tag, label: x.label }));
 }
 
+/** @param {WorkspaceConfig} cfg */
 export function historyDir(cfg) {
   return rel(cfg, cfg.historyDir || "history");
 }
@@ -445,6 +522,7 @@ export function historyDir(cfg) {
  * `expectSha` is the hash the listing gave (whole or a prefix): a file that does not match it is refused,
  * so a changed listing format or a cut-short read never replaces a good copy.
  */
+/** @param {WorkspaceConfig} cfg @param {string} canvasId @param {string} publishedPath @param {string} fromFile @param {string} [expectSha] @returns {PullResult} */
 export function pull(cfg, canvasId, publishedPath, fromFile, expectSha = "") {
   const raw = (cfg.canvases || []).find((c) => c.id === canvasId);
   if (!raw) throw new Error(`no canvas "${canvasId}" in the config`);
@@ -471,6 +549,7 @@ export function pull(cfg, canvasId, publishedPath, fromFile, expectSha = "") {
     fs.mkdirSync(path.dirname(h), { recursive: true });
     fs.writeFileSync(h, prev);
     const metaF = path.join(historyDir(cfg), canvasId, ".meta.json");
+    /** @type {Record<string, {replacedAt: string}>} */
     const meta = fs.existsSync(metaF)
       ? JSON.parse(fs.readFileSync(metaF, "utf8"))
       : {};

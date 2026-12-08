@@ -185,13 +185,7 @@ export function schemaOf(name) {
     : null;
 }
 
-/**
- * @typedef {object} DataConfig
- * @property {string} __dir
- * @property {string} [__file]
- * @property {{ file: string }} features
- * @property {string} [plan]
- */
+/** @typedef {import("./types.js").FeatureWorkspaceConfig & {__file?: string, plan?: string, project?: string}} DataConfig */
 
 /** Problems in the data files: shapes and field names by schema, then phases and statuses by the settings. */
 /** @param {DataConfig} cfg @returns {string[]} */

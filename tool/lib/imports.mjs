@@ -6,16 +6,7 @@ import { slug } from "./html.mjs";
 import { loadFeatures, rel } from "./project.mjs";
 import { loadProject, stableJson } from "./layout.mjs";
 
-/**
- * @typedef {object} ImportConfig
- * @property {string} __dir
- * @property {{ file: string }} features
- * @property {string} [project]
- * @property {number} [layout]
- * @property {string} [checks]
- * @property {string} [issues]
- * @property {string} [parity]
- */
+/** @typedef {import("./types.js").FeatureWorkspaceConfig & {project?: string, layout?: number, checks?: string, issues?: string, parity?: string}} ImportConfig */
 /** @typedef {{ code: string, ticked: boolean, text: string, area: string, note: string }} ChecklistItem */
 /** @typedef {Record<string, unknown>} FeatureRowInput */
 /** @typedef {{ k: string, t: string, match?: string }} ProjectPlatform */
