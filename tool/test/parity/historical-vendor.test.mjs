@@ -138,3 +138,91 @@ test("0.11.0 and current vendored CLIs initialize and build without workspace de
     );
   });
 });
+
+test("an unchanged 0.11.0 tool upgrades without force and preserves project files", async () => {
+  await withOriginalTool(({ temp, tool }) => {
+    const root = path.join(temp, "legacy-upgrade");
+    fs.mkdirSync(root);
+    tool.vendor(root);
+    const project = path.join(root, "feature-map");
+    fs.mkdirSync(project);
+    const userFile = path.join(project, "decisions.json");
+    fs.writeFileSync(userFile, '{"userChoice":"keep"}\n');
+
+    const result = modern.vendor(root);
+    assert.deepEqual(
+      { from: result.from, to: result.to, copied: result.copied },
+      { from: "0.11.0", to: modern.VERSION, copied: true },
+    );
+    assert.equal(fs.readFileSync(userFile, "utf8"), '{"userChoice":"keep"}\n');
+    assert.equal(
+      JSON.parse(
+        fs.readFileSync(
+          path.join(root, "tools/feature-bind/.feature-map-vendor.json"),
+          "utf8",
+        ),
+      ).version,
+      modern.VERSION,
+    );
+    const repeated = modern.vendor(root);
+    assert.deepEqual(
+      { from: repeated.from, to: repeated.to },
+      { from: modern.VERSION, to: modern.VERSION },
+    );
+    assert.equal(fs.readFileSync(userFile, "utf8"), '{"userChoice":"keep"}\n');
+  });
+});
+
+test("an edited 0.11.0 tool refuses a manifestless upgrade", async () => {
+  await withOriginalTool(({ temp, tool }) => {
+    const root = path.join(temp, "legacy-edited");
+    fs.mkdirSync(root);
+    tool.vendor(root);
+    const edited = path.join(root, "tools/feature-bind/lib/build.mjs");
+    fs.appendFileSync(edited, "\n// User edit\n");
+
+    assert.throws(() => modern.vendor(root), /local changes.*lib\/build\.mjs/);
+    assert.equal(
+      modern.versionAt(path.join(root, "tools/feature-bind")),
+      "0.11.0",
+    );
+    assert.match(fs.readFileSync(edited, "utf8"), /User edit/);
+  });
+});
+
+test("0.11.0 upgrade rejects added and missing managed files", async () => {
+  await withOriginalTool(({ temp, tool }) => {
+    for (const change of ["added", "missing"]) {
+      const root = path.join(temp, `legacy-${change}`);
+      fs.mkdirSync(root);
+      tool.vendor(root);
+      const dir = path.join(root, "tools/feature-bind");
+      const changed = path.join(dir, "panel", "custom.css");
+      if (change === "added") fs.writeFileSync(changed, "/* local */\n");
+      else fs.rmSync(path.join(dir, "schemas/boards.schema.json"));
+
+      assert.throws(() => modern.vendor(root), /local changes/);
+      assert.equal(modern.versionAt(dir), "0.11.0");
+      assert.equal(fs.existsSync(changed), change === "added");
+    }
+  });
+});
+
+test("an unrecognized manifestless version is not silently replaced", async () => {
+  await withOriginalTool(({ temp, tool }) => {
+    const root = path.join(temp, "unknown-version");
+    fs.mkdirSync(root);
+    tool.vendor(root);
+    const dir = path.join(root, "tools/feature-bind");
+    const bind = path.join(dir, "bind.mjs");
+    fs.writeFileSync(
+      bind,
+      fs
+        .readFileSync(bind, "utf8")
+        .replace('VERSION = "0.11.0"', 'VERSION = "0.10.0"'),
+    );
+
+    assert.throws(() => modern.vendor(root), /local changes/);
+    assert.equal(modern.versionAt(dir), "0.10.0");
+  });
+});

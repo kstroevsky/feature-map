@@ -4,6 +4,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
 import { slug } from "./html.mjs";
+import { legacyVendorHashes } from "./legacy-vendor-hashes.mjs";
 import { TOOL_DIR } from "./paths.mjs";
 export { TOOL_DIR } from "./paths.mjs";
 import {
@@ -130,7 +131,15 @@ function localEdits(dir, installed = ownedFiles(dir)) {
   if (manifestStat?.isSymbolicLink())
     throw new Error(`${MANIFEST} is a symlink; remove it before upgrading`);
   if (!manifestStat) {
-    // Legacy copies have no baseline hashes. An identical copy can be adopted safely.
+    // Historical copies lack a manifest. Compare against their original release,
+    // so an unmodified old install can upgrade without bypassing local-edit checks.
+    const historical = legacyVendorHashes[versionAt(dir)];
+    if (historical) {
+      return [
+        ...new Set([...Object.keys(installed), ...Object.keys(historical)]),
+      ].filter((name) => installed[name] !== historical[name]);
+    }
+    // An unrecognized copy is still protected from accidental replacement.
     const source = ownedFiles(TOOL_DIR);
     return Object.keys(installed).filter(
       (name) => installed[name] !== source[name],
