@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { generateCore } from "./build-core.mjs";
 import { generateHost } from "./build-host.mjs";
+import { generatePanel } from "./build-panel.mjs";
 import { generateState } from "./build-state.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -18,6 +19,7 @@ export const MARKERS = [
   "<!-- @project -->",
   "<!-- @i18n -->",
   "<!-- @project-reference -->",
+  "<!-- @inline ./fm-panel.js -->",
 ];
 
 export function generateTemplate({
@@ -27,6 +29,7 @@ export function generateTemplate({
 } = {}) {
   generateCore({ check });
   generateHost({ check });
+  generatePanel({ check });
   generateState({ check });
   const contents = fs.readFileSync(input, "utf8");
   for (const marker of MARKERS) {
@@ -36,11 +39,6 @@ export function generateTemplate({
       `template requires exactly one ${marker}`,
     );
   }
-  assert.match(
-    contents,
-    /window\.FeatureMapPanel\s*=/,
-    "legacy test and integration API must be present",
-  );
   assert.match(
     contents,
     /<!--\s*@inline\s+/,

@@ -14,18 +14,17 @@ export function generateState({ check = false, output = destination } = {}) {
     entryPoints: [source],
     bundle: true,
     format: "iife",
-    globalName: "FeatureMapStateExports",
     platform: "browser",
-    target: "es2018",
+    target: "es2020",
     write: false,
     legalComments: "none",
-    minifyWhitespace: true,
+    minify: true,
     sourcemap: false,
     charset: "utf8",
     logLevel: "silent",
   });
   assert.equal(result.outputFiles.length, 1, "state must be self-contained");
-  const contents = `/* Generated from apps/panel/src/state/entry.ts. */\n(function (global) {\n  "use strict";\n${result.outputFiles[0].text}  global.FMState = Object.freeze(FeatureMapStateExports);\n})(window);\n`;
+  const contents = `/* Generated. */\n${result.outputFiles[0].text}`;
   if (check) {
     assert.equal(
       fs.readFileSync(output, "utf8"),

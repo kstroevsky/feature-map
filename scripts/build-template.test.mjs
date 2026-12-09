@@ -5,6 +5,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { generateCore } from "./build-core.mjs";
 import { generateHost } from "./build-host.mjs";
+import { generatePanel } from "./build-panel.mjs";
 import { generateState } from "./build-state.mjs";
 import { generateTemplate } from "./build-template.mjs";
 
@@ -144,6 +145,32 @@ describe("generated Artifact template", () => {
       fs.appendFileSync(output, "// modified\n");
       expect(() => generateState({ check: true, output })).toThrow(
         /generated state differs/,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("generates a minified classic script for the legacy panel", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-panel-"));
+    try {
+      const output = path.join(root, "fm-panel.js");
+      generatePanel({ output });
+      const script = fs.readFileSync(output, "utf8");
+      const sourceText = fs.readFileSync(
+        path.resolve("apps/panel/legacy/panel.js"),
+        "utf8",
+      );
+
+      expect(script.length).toBeLessThan(sourceText.length);
+      expect(() => new vm.Script(script)).not.toThrow();
+      expect(fs.readFileSync(source, "utf8")).toContain(
+        "<!-- @inline ./fm-panel.js -->",
+      );
+      expect(() => generatePanel({ check: true, output })).not.toThrow();
+      fs.appendFileSync(output, "// modified\n");
+      expect(() => generatePanel({ check: true, output })).toThrow(
+        /generated panel script differs/,
       );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

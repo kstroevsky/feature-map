@@ -114,7 +114,7 @@ describe("development-only Artifact host simulation", () => {
         'window.__FEATURE_MAP_DEV_HOST_MODE__ = "read-only"',
       );
       expect(html).toContain("window.__featureMapDevHost = {");
-      expect(html.indexOf("window.FeatureMapPanel =")).toBeLessThan(
+      expect(html.search(/window\.FeatureMapPanel\s*=/)).toBeLessThan(
         html.indexOf("window.__FEATURE_MAP_DEV_HOST_MODE__"),
       );
       const board = await (

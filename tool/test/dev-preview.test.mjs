@@ -82,6 +82,140 @@ test(
 );
 
 test(
+  "legacy panel state stays bidirectionally linked to its Zustand stores",
+  { skip: !chrome, timeout: 20000 },
+  async () => {
+    await withPreview("mature", async (page, url) => {
+      await page.goto(url);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "window.FeatureMapPanel?.stores?.length === 2 && !!window.FeatureMapPanel?.state?.rendered",
+          ),
+        ),
+      );
+
+      const result = await page.eval(`(() => {
+        const { state, ws, stores, pm, databaseStore } = window.FeatureMapPanel;
+        const [navigationStore, workspaceSession] = stores;
+        const fields = ["view", "mode", "drawer", "sel", "q", "source", "sort", "dir", "group", "rphase"];
+        const legacyValues = {
+          view: "decisions", mode: "graph", drawer: "export", sel: "settings",
+          q: "legacy-query", source: "legacy-board", sort: "name", dir: -1,
+          group: "none", rphase: "legacy-phase"
+        };
+        for (const [field, value] of Object.entries(legacyValues)) state[field] = value;
+        const storeValues = Object.fromEntries(fields.map((field) => [field, navigationStore.getState()[field]]));
+        const nextValues = {
+          view: "boards", mode: "table", drawer: "", sel: "", q: "store-query",
+          source: "", sort: "priority", dir: 1, group: "area", rphase: "next-phase"
+        };
+        navigationStore.setState(nextValues);
+        const legacySessionValues = {
+          peek: "legacy-peek", focus: "legacy-focus", list: "legacy-list",
+          menu: "legacy-menu", confirmDeleteList: "legacy-delete",
+          listQuery: "legacy-query", menuFocus: true, afocus: "legacy-area"
+        };
+        for (const [field, value] of Object.entries(legacySessionValues)) ws[field] = value;
+        const sessionStoreValues = Object.fromEntries(Object.keys(legacySessionValues).map((field) => [field, workspaceSession.getState()[field]]));
+        const nextSessionValues = {
+          peek: "store-peek", focus: "store-focus", list: "store-list",
+          menu: "store-menu", confirmDeleteList: "store-delete",
+          listQuery: "store-query", menuFocus: false, afocus: "store-area"
+        };
+        workspaceSession.setState(nextSessionValues);
+        const legacyDatabaseValues = {
+          mode: "live", canWrite: true, pending: 3,
+          feat: { legacy: { note: "legacy update" } }
+        };
+        for (const [field, value] of Object.entries(legacyDatabaseValues)) pm[field] = value;
+        const databaseStoreValues = {
+          mode: databaseStore.getState().mode,
+          canWrite: databaseStore.getState().canWrite,
+          pending: databaseStore.getState().pending,
+          feat: databaseStore.getState().feat
+        };
+        const nextDatabaseValues = {
+          mode: "readonly", canWrite: false, pending: 1,
+          feat: { store: { note: "store update" } }
+        };
+        databaseStore.setState(nextDatabaseValues);
+        return {
+          storeValues,
+          stateValues: Object.fromEntries(fields.map((field) => [field, state[field]])),
+          sessionStoreValues,
+          sessionStateValues: Object.fromEntries(Object.keys(nextSessionValues).map((field) => [field, ws[field]])),
+          databaseStoreValues,
+          databaseStateValues: {
+            mode: pm.mode, canWrite: pm.canWrite, pending: pm.pending, feat: pm.feat
+          },
+          enumerable: fields.every((field) => Object.keys(state).includes(field)) && Object.keys(legacySessionValues).every((field) => Object.keys(ws).includes(field))
+        };
+      })()`);
+
+      assert.deepEqual(result.storeValues, {
+        view: "decisions",
+        mode: "graph",
+        drawer: "export",
+        sel: "settings",
+        q: "legacy-query",
+        source: "legacy-board",
+        sort: "name",
+        dir: -1,
+        group: "none",
+        rphase: "legacy-phase",
+      });
+      assert.deepEqual(result.stateValues, {
+        view: "boards",
+        mode: "table",
+        drawer: "",
+        sel: "",
+        q: "store-query",
+        source: "",
+        sort: "priority",
+        dir: 1,
+        group: "area",
+        rphase: "next-phase",
+      });
+      assert.deepEqual(result.sessionStoreValues, {
+        peek: "legacy-peek",
+        focus: "legacy-focus",
+        list: "legacy-list",
+        menu: "legacy-menu",
+        confirmDeleteList: "legacy-delete",
+        listQuery: "legacy-query",
+        menuFocus: true,
+        afocus: "legacy-area",
+      });
+      assert.deepEqual(result.sessionStateValues, {
+        peek: "store-peek",
+        focus: "store-focus",
+        list: "store-list",
+        menu: "store-menu",
+        confirmDeleteList: "store-delete",
+        listQuery: "store-query",
+        menuFocus: false,
+        afocus: "store-area",
+      });
+      assert.deepEqual(result.databaseStoreValues, {
+        mode: "live",
+        canWrite: true,
+        pending: 3,
+        feat: { legacy: { note: "legacy update" } },
+      });
+      assert.deepEqual(result.databaseStateValues, {
+        mode: "readonly",
+        canWrite: false,
+        pending: 1,
+        feat: { store: { note: "store update" } },
+      });
+      assert.equal(result.enumerable, true);
+      assert.deepEqual(page.errors, []);
+    });
+  },
+);
+
+test(
   "localized labels remain usable at a narrow viewport",
   { skip: !chrome, timeout: 20000 },
   async () => {

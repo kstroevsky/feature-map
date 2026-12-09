@@ -254,6 +254,7 @@ const FAKE_DB = (
   window.__writes = []; window.__failedWrites = []; window.__deletes = []; window.__cbs = {}; window.__docs = ${JSON.stringify(docs)};
   window.__holdWrites = false; window.__heldWrites = []; window.__failNextWriteCode = null; window.__failNextDeleteCode = null;
   window.__failGetCount = 0; window.__failGetCode = "unavailable"; window.__holdGets = ${JSON.stringify(holdGets)}; window.__heldGets = [];
+  window.__docGetMetadata = { fromCache: false, hasPendingWrites: false };
   window.__releaseNextGet = (code) => { const release = window.__heldGets.shift(); if (release) release(code); };
   window.__releaseWrites = () => window.__heldWrites.splice(0).forEach(release => release());
   window.__releaseNextWrite = (code) => { const release = window.__heldWrites.shift(); if (release) release(code); };
@@ -316,7 +317,7 @@ const FAKE_DB = (
       },
       get() {
         const d = (window.__docs[name] || {})[id];
-        const snapshot = { exists: !!d, data: () => d };
+        const snapshot = { exists: !!d, data: () => d, metadata: window.__docGetMetadata };
         if (window.__failGetCount) {
           window.__failGetCount--;
           return Promise.reject({ code: window.__failGetCode });
@@ -403,17 +404,21 @@ function uiTest(name, body) {
   });
 }
 
-// The workspace draws with G6 5.1.1. Tests use a local copy, fetched once and checked against the hash the page
-// itself pins, so they run offline and on exactly the file viewers get.
+// The workspace draws with G6 5.1.1. Tests use a local copy, fetched once and checked against the hash pinned by
+// the panel's source script, so they run offline and on exactly the file viewers get.
 const G6_URL = "https://cdn.jsdelivr.net/npm/@antv/g6@5.1.1/dist/g6.min.js";
 let G6_OK = false;
 async function g6Copy(dist) {
   const cache = path.join(here, ".cache", "g6-5.1.1.min.js");
-  const page = fs.readFileSync(
-    path.join(here, "..", "panel", "panel.html"),
+  const panelSource = fs.readFileSync(
+    path.join(here, "..", "..", "apps", "panel", "legacy", "panel.js"),
     "utf8",
   );
-  const sri = (/var G6_SRI = "(sha384-[^"]+)"/.exec(page) || [])[1];
+  const sri = (/\bG6_SRI\s*=\s*"(sha384-[^"]+)"/.exec(panelSource) || [])[1];
+  if (!sri)
+    throw new Error(
+      "the panel source does not declare a pinned G6 SHA-384 hash",
+    );
   if (!fs.existsSync(cache)) {
     try {
       const r = await fetch(G6_URL);
@@ -1737,6 +1742,7 @@ uiTest(
       true,
       "the failed predecessor starts a canonical read after a transient read failure",
     );
+    await page.eval("window.__docGetMetadata.fromCache = true");
 
     const remoteLatest = {
       ...remoteFirst,
@@ -1750,8 +1756,14 @@ uiTest(
       `window.__docs.pmFeatures.export = ${JSON.stringify(remoteLatest)}`,
     );
     await page.eval(PUSH("pmFeatures", { export: remoteLatest }));
+    await page.eval("window.__releaseNextGet()");
+    assert.equal(
+      await until(() => page.eval("window.__heldGets.length === 1")),
+      true,
+      "a cache-only document read is rejected and retried",
+    );
     await page.eval(
-      "(() => { window.__holdGets = false; window.__releaseNextGet(); })()",
+      "(() => { window.__docGetMetadata.fromCache = false; window.__holdGets = false; window.__releaseNextGet(); })()",
     );
 
     const writes = await until(() =>
@@ -1961,6 +1973,161 @@ uiTest(
     assert.equal(await page.eval("FeatureMapPanel.pm.pending"), 0);
   },
 );
+
+uiTest(
+  "a new successful user write to the same document clears its prior failure",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await page.eval("window.__failNextWriteCode = 'quota_exceeded'");
+    await pickPriority("Export");
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && /Storage is full/.test(document.getElementById("sync").textContent)`,
+        ),
+      ),
+      true,
+      "the first failed action remains visible",
+    );
+
+    await pickPriority("Export");
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && /Saved/.test(document.getElementById("sync").textContent) && window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export").length === 2`,
+        ),
+      ),
+      true,
+      "a later independent successful action clears the old failure",
+    );
+  },
+);
+
+uiTest(
+  "a canonical refresh clears a failed write when the server confirms its operation",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+      ),
+    );
+    await page.eval("window.__holdWrites = true");
+    await pickPriority("Export");
+    const local = await until(() =>
+      page.eval(
+        "window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')",
+      ),
+    );
+    const remote = {
+      priority: "could",
+      by: "u9",
+      at: new Date(Date.parse(local.v.at) + 60000).toISOString(),
+      operationId: "remote-export",
+    };
+    await page.eval(
+      `window.__docs.pmFeatures = { export: ${JSON.stringify(remote)} }`,
+    );
+    await page.eval(PUSH("pmFeatures", { export: remote }));
+    await page.eval(
+      `window.__docs.pmFeatures.export = ${JSON.stringify(local.v)}`,
+    );
+    await page.eval("window.__releaseNextWrite('quota_exceeded')");
+
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.operationId === ${JSON.stringify(local.v.operationId)} && /Saved/.test(document.getElementById("sync").textContent)`,
+        ),
+      ),
+      true,
+      "the canonical read confirms the attempted operation and clears its failure",
+    );
+  },
+);
+
+uiTest("a cached document read cannot clear a failed write", async () => {
+  await open();
+  await page.eval(FAKE_DB("u1", true));
+  await until(() =>
+    page.eval(
+      `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+    ),
+  );
+  await page.eval("window.__holdWrites = true");
+  await pickPriority("Export");
+  const local = await until(() =>
+    page.eval(
+      "window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')",
+    ),
+  );
+  const remote = {
+    priority: "could",
+    by: "u9",
+    at: new Date(Date.parse(local.v.at) + 60000).toISOString(),
+    operationId: "remote-export",
+  };
+  await page.eval(
+    `window.__docs.pmFeatures = { export: ${JSON.stringify(remote)} }`,
+  );
+  await page.eval(PUSH("pmFeatures", { export: remote }));
+  await page.eval(`(() => {
+      window.__docs.pmFeatures.export = ${JSON.stringify(local.v)};
+      window.__docGetMetadata.hasPendingWrites = true;
+    })()`);
+  await page.eval("window.__releaseNextWrite('quota_exceeded')");
+
+  assert.equal(
+    await until(() =>
+      page.eval(
+        `FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.operationId === ${JSON.stringify(remote.operationId)}`,
+      ),
+    ),
+    true,
+    "a document read with pending local writes cannot replace the last server-confirmed value",
+  );
+
+  await page.eval("window.__docGetMetadata.hasPendingWrites = false");
+  await page.eval(PUSH("pmFeatures", { export: local.v }));
+  assert.equal(
+    await page.eval(
+      `FeatureMapPanel.pm.feat.export.operationId === ${JSON.stringify(local.v.operationId)}`,
+    ),
+    true,
+    "the server-confirmed snapshot replaces the stale optimistic document",
+  );
+  await until(() =>
+    page.eval(
+      `!!document.querySelector('select[aria-label="Priority for Breadcrumbs"]')`,
+    ),
+  );
+  await page.eval("window.__holdWrites = false");
+  const secondValue = await page.eval(`(() => {
+      const select = document.querySelector('select[aria-label="Priority for Breadcrumbs"]');
+      const choice = [...select.options].find(option => option.value && option.value !== select.value);
+      select.value = choice.value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return choice.value;
+    })()`);
+  assert.ok(secondValue);
+  assert.equal(
+    await until(() =>
+      page.eval(
+        `FeatureMapPanel.pm.pending === 0 && window.__writes.some(write => write.name === "pmFeatures" && write.id === "breadcrumbs")`,
+      ),
+    ),
+    true,
+    "a later successful write observes that the confirmed failure was cleared",
+  );
+  assert.match(await syncText(), /saved/i);
+});
 
 uiTest(
   "same-timestamp writes from different sessions follow committed snapshot order",
@@ -3761,6 +3928,19 @@ async function wsOpen(hash = "workspace", fresh = false) {
   await open("?g6=local&l=" + ++loads, hash);
   assert.ok(await settled(), "the graph is drawn");
 }
+async function wsOpenWithSystemTheme() {
+  // The builder pins generated pages to dark. Remove that override before the Workspace graph is created.
+  await open("?g6=local&l=" + ++loads, "table");
+  await page.eval("localStorage.clear()");
+  await page.eval("document.documentElement.removeAttribute('data-theme')");
+  await page.eval("location.hash = '#workspace'");
+  assert.ok(await settled(), "the graph is drawn");
+  assert.equal(
+    await page.eval("document.documentElement.hasAttribute('data-theme')"),
+    false,
+    "system theme is not overridden by the published-page default",
+  );
+}
 const nodes = () =>
   page.eval("FeatureMapPanel.wsGraph().getNodeData().map(n => n.id).sort()");
 const at = (gid) =>
@@ -4073,7 +4253,7 @@ wsTest(
   })()`);
     await media("light");
     try {
-      await wsOpen("workspace", true);
+      await wsOpenWithSystemTheme();
       assert.ok(
         await page.eval(
           "!!FeatureMapPanel.wsGraph().context.element.getElement('a:Share').getShape('label')",
@@ -4247,7 +4427,7 @@ wsTest(
   })()`);
     await media("light");
     try {
-      await wsOpen("workspace", true);
+      await wsOpenWithSystemTheme();
       const initial = await colors();
       assert.equal(
         initial.labelRendered,

@@ -119,7 +119,7 @@ describe("development preview", () => {
       const page = await legacy.text();
       expect(legacy.status).toBe(200);
       expect(page).toContain("<title>Sample product Feature Map</title>");
-      expect(page).toContain("window.FeatureMapPanel =");
+      expect(page).toMatch(/window\.FeatureMapPanel\s*=/);
       expect(page).toContain("window.FEATURE_BIND =");
       const board = await fetch(`${base}/legacy/boards/sample.json`);
       expect(board.status).toBe(200);
