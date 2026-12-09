@@ -3948,7 +3948,7 @@
   }
 
   // ---------- writes ----------
-  var chains = {}, pendingWrites = {}, localVersions = {}, serverDocs = {}, serverDocVersions = {}, pendingSnapshotRefreshes = {}, refreshInFlight = {}, refreshRequested = {}, MINE = {}, writeFailures = {}, PMW = 0;
+  var chains = {}, pendingWrites = window.FMState.createPendingWriteQueue(), localVersions = {}, serverDocs = {}, serverDocVersions = {}, pendingSnapshotRefreshes = {}, refreshInFlight = {}, refreshRequested = {}, MINE = {}, writeFailures = {}, PMW = 0;
   function newOperationSessionId() {
     try {
       if (window.crypto && typeof window.crypto.getRandomValues === "function") {
@@ -4001,8 +4001,8 @@
     var saved = localVersions[key]
       ? (localVersions[key]._deleted ? null : localVersions[key])
       : (serverDocs[kind] || {})[id] || null;
-    pendingWrites[key].forEach(function (entry) {
-      Object.assign(entry, window.FMCore.rebaseDocumentOperation(entry, saved, serverDocVersions[key] || 0));
+    (pendingWrites.get(key) || []).forEach(function (entry) {
+      pendingWrites.update(key, entry, window.FMCore.rebaseDocumentOperation(entry, saved, serverDocVersions[key] || 0));
       saved = entry.remove ? null : entry.body;
     });
     if (saved) pmSetRecord(kind, id, saved); else pmDeleteRecord(kind, id);
@@ -4078,7 +4078,7 @@
     if (!remove) wsRecord(kind, id, patch);
     var at = new Date().toISOString(), operationId = nextOperationId();
     var key = kind + "/" + id;
-    var newUserWrite = !pendingWrites[key];
+    var newUserWrite = !pendingWrites.has(key);
     var planned = window.FMCore.createDocumentOperation(PM[kind][id] || null, patch, !!remove,
       PM.uid || null, at, operationId, serverDocVersions[key] || 0);
     var entry = planned.entry, prev = entry.prev, body = entry.body, fields = planned.fields;
@@ -4087,16 +4087,15 @@
     PM.pending++;
     setSync("saving");
     scheduleRender();
-    if (!pendingWrites[key]) pendingWrites[key] = [];
-    pendingWrites[key].push(entry);
+    pendingWrites.enqueue(key, entry);
     function finishWrite() {
-      pendingWrites[key].shift();
-      if (!pendingWrites[key].length) delete pendingWrites[key];
+      pendingWrites.shift(key);
       PM.pending--;
     }
     var doc = PM.db.collection(COL[kind]).doc(id);
     chains[key] = (chains[key] || Promise.resolve()).then(function () {
-      if (!pendingWrites[key] || pendingWrites[key][0] !== entry) return false;
+      var queued = pendingWrites.get(key);
+      if (!queued || queued[0] !== entry) return false;
       entry.usedUpdate = !remove && entry.existed && typeof doc.update === "function";
       return sendWithRetry(function () {
         return remove ? doc.delete() : entry.usedUpdate ? doc.update(fields) : doc.set(entry.body);
@@ -4110,7 +4109,7 @@
       if (newUserWrite) delete writeFailures[key];
       finishWrite();
       logChange(kind, id, patch, entry.prev, at, operationId);
-      if (!pendingWrites[key] && pendingSnapshotRefreshes[key]) {
+      if (!pendingWrites.has(key) && pendingSnapshotRefreshes[key]) {
         refreshSavedDocument(kind, id, doc).then(function (ok) {
           if (!ok && !PM.pending) setSync(PM.canWrite ? "stale" : "readonly");
         });
@@ -4121,13 +4120,12 @@
       // A deletion race invalidates the update and its queued dependents.
       if (entry.usedUpdate && e && e.code === "invalid_argument") {
         pendingSnapshotRefreshes[key] = true;
-        var dependents = pendingWrites[key] || [];
-        delete pendingWrites[key];
+        var dependents = pendingWrites.take(key);
         PM.pending -= dependents.length;
         if (MINE[key] && dependents.some(function (item) { return item.operationId === MINE[key].operationId; })) delete MINE[key];
       }
       function settleFailure() {
-        if (pendingWrites[key]) {
+        if (pendingWrites.has(key)) {
           rebasePendingWrites(kind, id);
         } else {
           var saved = serverDocs[kind] && serverDocs[kind][id];
@@ -4165,17 +4163,16 @@
           message: code === "quota_exceeded" ? "Storage is full" : remove ? "Not deleted" : "Not saved" };
         if (code === "revoked" || code === "invalid_argument" && !entry.usedUpdate) { PM.canWrite = false; setSync("readonly"); scheduleRender(); }
         else if (PM.pending) setSync("saving");
-        if (!pendingWrites[key] && pendingSnapshotRefreshes[key]) {
+        if (!pendingWrites.has(key) && pendingSnapshotRefreshes[key]) {
           refreshSavedDocument(kind, id, doc).then(function (ok) {
             if (!ok && !PM.pending) setSync(PM.canWrite ? "stale" : "readonly");
           });
         } else if (!PM.pending) updateWriteSync();
       }
-      if (pendingWrites[key] && pendingSnapshotRefreshes[key]) {
+      if (pendingWrites.has(key) && pendingSnapshotRefreshes[key]) {
         return refreshQueuedWriteBase(kind, id, doc).then(function (refreshed) {
-          if (!refreshed && pendingWrites[key]) {
-            var queued = pendingWrites[key];
-            delete pendingWrites[key];
+          if (!refreshed && pendingWrites.has(key)) {
+            var queued = pendingWrites.take(key);
             PM.pending -= queued.length;
             if (MINE[key] && queued.some(function (item) { return item.operationId === MINE[key].operationId; })) {
               if (localVersions[key]) MINE[key] = { at: localVersions[key].at, operationId: localVersions[key].operationId, by: localVersions[key].by };
@@ -4245,12 +4242,12 @@
         var hasPendingWrites = !!(snap.metadata && snap.metadata.hasPendingWrites);
         // A collection-level pending flag only protects locally queued documents.
         if (!fromCache && hasPendingWrites) {
-          var hasTrackedPendingWrite = Object.keys(pendingWrites).some(function (key) {
+          var hasTrackedPendingWrite = pendingWrites.keys().some(function (key) {
             return key.slice(0, k.length + 1) === k + "/";
           });
           if (!hasTrackedPendingWrite) return;
           var confirmed = serverDocs[k] || {};
-          Object.keys(pendingWrites).forEach(function (key) {
+          pendingWrites.keys().forEach(function (key) {
             if (key.slice(0, k.length + 1) !== k + "/") return;
             var id = key.slice(k.length + 1);
             pendingSnapshotRefreshes[key] = true;
@@ -4272,10 +4269,10 @@
             var key = k + "/" + id;
             var changed = !sameServerDocument(previous[id], m[id]);
             if (changed) serverDocVersions[key] = (serverDocVersions[key] || 0) + 1;
-            if (!hasPendingWrites && !pendingWrites[key]) {
+            if (!hasPendingWrites && !pendingWrites.has(key)) {
               delete pendingSnapshotRefreshes[key];
               delete refreshRequested[key];
-            } else if (pendingWrites[key] && changed) {
+            } else if (pendingWrites.has(key) && changed) {
               pendingSnapshotRefreshes[key] = true;
             }
           });
@@ -4307,9 +4304,9 @@
           else m[id] = body;
         });
         // Pending operations retain their latest optimistic body.
-        Object.keys(pendingWrites).forEach(function (key) {
+        pendingWrites.keys().forEach(function (key) {
           if (key.slice(0, k.length + 1) !== k + "/") return;
-          var bodies = pendingWrites[key];
+          var bodies = pendingWrites.get(key) || [];
           var latest = bodies[bodies.length - 1].body, id = key.slice(k.length + 1);
           if (latest._deleted) delete m[id]; else m[id] = latest;
         });
@@ -4359,7 +4356,7 @@
   function noticeOverwrites(k, m, previous) {
     Object.keys(m).forEach(function (id) {
       var key = k + "/" + id, mine = MINE[key], d = m[id];
-      if (!mine || !d || pendingWrites[key]) return;
+      if (!mine || !d || pendingWrites.has(key)) return;
       if (Date.now() - Date.parse(mine.at) > 5 * 60000) { delete MINE[key]; return; }
       var changed = d.operationId !== mine.operationId;
       if (!changed) return;
@@ -4371,7 +4368,7 @@
     Object.keys(previous || {}).forEach(function (id) {
       if (m[id]) return;
       var key = k + "/" + id, mine = MINE[key];
-      if (!mine || pendingWrites[key] || localVersions[key] && localVersions[key]._deleted) return;
+      if (!mine || pendingWrites.has(key) || localVersions[key] && localVersions[key]._deleted) return;
       var failed = writeFailures[key];
       if (failed && failed.deleted && failed.operationId === mine.operationId) { delete MINE[key]; return; }
       if (Date.now() - Date.parse(mine.at) > 5 * 60000) { delete MINE[key]; return; }
@@ -4381,7 +4378,7 @@
   }
   function refreshSavedDocument(kind, id, doc) {
     var key = kind + "/" + id;
-    if (!pendingSnapshotRefreshes[key] || pendingWrites[key]) return Promise.resolve(true);
+    if (!pendingSnapshotRefreshes[key] || pendingWrites.has(key)) return Promise.resolve(true);
     if (refreshInFlight[key]) {
       refreshRequested[key] = true;
       return refreshInFlight[key];
@@ -4394,7 +4391,7 @@
     var version = serverDocVersions[key] || 0;
     var succeeded = false;
     var request = Promise.resolve().then(function () { return doc.get(); }).then(function (snapshot) {
-      if (pendingWrites[key]) {
+      if (pendingWrites.has(key)) {
         pendingSnapshotRefreshes[key] = true;
         return true;
       }
@@ -4430,7 +4427,7 @@
     });
     var wrapped;
     wrapped = request.then(function (ok) {
-      if (refreshRequested[key] && !pendingWrites[key] && pendingSnapshotRefreshes[key]) {
+      if (refreshRequested[key] && !pendingWrites.has(key) && pendingSnapshotRefreshes[key]) {
         delete refreshRequested[key];
         delete refreshInFlight[key];
         return refreshSavedDocument(kind, id, doc).then(function (next) { return ok && next; });
