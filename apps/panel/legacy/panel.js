@@ -3983,19 +3983,7 @@
     var key = "op-" + String(operationId).replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 180);
     try { Promise.resolve(PM.db.collection("pmLog").doc(key).set({ operationId: operationId, kind: kind, id: id, patch: patch, prev: prev || null, by: PM.uid || null, at: at })).catch(function () { /* the record itself is saved; the trail is best effort */ }); } catch (e) { /* idem */ }
   }
-  function sendWithRetry(operation, attempt) {
-    attempt = attempt || 0;
-    return Promise.resolve().then(function () {
-      if (!PM.canWrite) throw { code: "revoked" };
-      return operation();
-    }).catch(function (e) {
-      if (!PM.canWrite) throw { code: "revoked" };
-      if (!e || e.code !== "unavailable" || attempt >= 3 || !PM.canWrite) throw e;
-      return new Promise(function (resolve) {
-        setTimeout(resolve, 250 * Math.pow(2, attempt));
-      }).then(function () { return sendWithRetry(operation, attempt + 1); });
-    });
-  }
+  var sendWithRetry = window.FMState.createWriteRetrier(function () { return PM.canWrite; });
   function rebasePendingWrites(kind, id) {
     var key = kind + "/" + id;
     var saved = localVersions[key]
