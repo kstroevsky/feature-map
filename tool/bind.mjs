@@ -122,7 +122,7 @@ import {
 } from "./lib/build.mjs";
 
 /** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
-export const VERSION = "0.11.0";
+export const VERSION = "0.12.0";
 
 export {
   AUTO_FIX,
