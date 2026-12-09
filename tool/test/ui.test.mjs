@@ -257,33 +257,51 @@ const FAKE_DB = (
   window.__releaseNextGet = (code) => { const release = window.__heldGets.shift(); if (release) release(code); };
   window.__releaseWrites = () => window.__heldWrites.splice(0).forEach(release => release());
   window.__releaseNextWrite = (code) => { const release = window.__heldWrites.shift(); if (release) release(code); };
+  const mergeFields = (current, patch) => {
+    const result = { ...current };
+    for (const [field, value] of Object.entries(patch)) {
+      result[field] = value && typeof value === "object" && !Array.isArray(value)
+        ? mergeFields(result[field] || {}, value) : value;
+    }
+    return result;
+  };
   const db = { collection(name) { return {
     async get() { return { docs: Object.entries(window.__docs[name] || {}).map(([id, d]) => ({ id, exists: true, data: () => d })), metadata: { fromCache: false, hasPendingWrites: false } }; },
     onSnapshot(cb) { (window.__cbs[name] = window.__cbs[name] || []).push(cb); setTimeout(() => cb({ docs: Object.entries(window.__docs[name] || {}).map(([id, d]) => ({ id, exists: true, data: () => d })), metadata: { fromCache: false, hasPendingWrites: false } }), 5); return () => {}; },
-    doc(id) { return {
-      set(v) { window.__writes.push({ name, id, v });
+    doc(id) {
+      function writeDocument(method, v, apply) {
+        window.__writes.push({ name, id, v, method });
         const refusal = ${JSON.stringify(refuse)};
         const error = refusal === "audit-unavailable" ? (name === "pmLog" ? "unavailable" : "") : refusal;
+        const fail = code => {
+          window.__failedWrites.push({ name, id, v, method, code });
+          return Promise.reject({ code });
+        };
         if (window.__failNextWriteCode) {
           const code = window.__failNextWriteCode;
           window.__failNextWriteCode = null;
-          window.__failedWrites.push({ name, id, v, code });
-          return Promise.reject({ code });
+          return fail(code);
         }
         if (error === "unavailable_once" && name === "pmFeatures" && id === "export" && window.__writes.filter(w => w.name === name && w.id === id).length === 1) {
-          window.__failedWrites.push({ name, id, v, code: "unavailable" });
-          return Promise.reject({ code: "unavailable" });
+          return fail("unavailable");
         }
         if (window.__holdWrites && name !== "pmLog") return new Promise((resolve, reject) => window.__heldWrites.push(code => {
-          if (code) { window.__failedWrites.push({ name, id, v, code }); reject({ code }); }
-          else { (window.__docs[name] = window.__docs[name] || {})[id] = v; resolve(); }
+          if (code) fail(code).then(resolve, reject);
+          else applyWrite().then(resolve, reject);
         }));
-        if (error && error !== "unavailable_once") {
-          window.__failedWrites.push({ name, id, v, code: error });
-          return Promise.reject({ code: error });
+        if (error && error !== "unavailable_once") return fail(error);
+        return applyWrite();
+        function applyWrite() {
+          try { apply(); return Promise.resolve(); }
+          catch (e) { return fail(e.code || "invalid_argument"); }
         }
-        (window.__docs[name] = window.__docs[name] || {})[id] = v;
-        return Promise.resolve(); },
+      }
+      return {
+      set(v) { return writeDocument("set", v, () => { (window.__docs[name] = window.__docs[name] || {})[id] = v; }); },
+      update(v) { return writeDocument("update", v, () => {
+        if (!Object.hasOwn(window.__docs[name] || {}, id)) throw { code: "invalid_argument" };
+        window.__docs[name][id] = mergeFields(window.__docs[name][id], v);
+      }); },
       delete() {
         window.__deletes.push({ name, id });
         const refusal = ${JSON.stringify(refuse)} === "audit-unavailable" ? "" : ${JSON.stringify(refuse)};
@@ -922,6 +940,7 @@ uiTest(
     assert.ok(
       w && w.v.priority && w.v.by === "u1" && !Number.isNaN(Date.parse(w.v.at)),
     );
+    assert.equal(w.method, "set", "the first write creates an absent document");
     const log = await until(() =>
       page.eval("window.__writes.find(x => x.name === 'pmLog')"),
     );
@@ -988,6 +1007,279 @@ uiTest(
         ),
       ),
       /Saved/,
+    );
+  },
+);
+
+uiTest("a field update preserves a remote edit to another field", async () => {
+  await open();
+  const initial = {
+    priority: "could",
+    note: "original",
+    by: "u0",
+    operationId: "initial",
+  };
+  await page.eval(FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }));
+  await until(() =>
+    page.eval(
+      `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+    ),
+  );
+  await page.eval("window.__holdWrites = true");
+  await pickPriority("Export");
+  const attempted = await until(() =>
+    page.eval(`(() => {
+    const write = window.__writes.find(w => w.name === "pmFeatures" && w.id === "export");
+    return write && window.__heldWrites.length === 1 ? write : null;
+  })()`),
+  );
+  assert.equal(attempted.method, "update");
+  assert.equal(
+    attempted.v.note,
+    undefined,
+    "the field patch omits unrelated data",
+  );
+
+  await page.eval(`window.__docs.pmFeatures.export.note = "remote note"`);
+  await page.eval("window.__releaseNextWrite()");
+  assert.ok(
+    await until(() =>
+      page.eval(
+        `FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.note === "remote note"`,
+      ),
+    ),
+  );
+  assert.equal(
+    await page.eval("window.__docs.pmFeatures.export.note"),
+    "remote note",
+  );
+  assert.equal(
+    await page.eval("window.__docs.pmFeatures.export.priority"),
+    attempted.v.priority,
+  );
+  const log = await until(() =>
+    page.eval(
+      `window.__writes.find(w => w.name === "pmLog" && w.v.id === "export")`,
+    ),
+  );
+  assert.deepEqual(log.v.prev, initial);
+  assert.deepEqual(log.v.patch, { priority: attempted.v.priority });
+});
+
+uiTest("an unavailable field update retries its exact patch once", async () => {
+  await open();
+  const initial = {
+    priority: "could",
+    note: "preserved",
+    operationId: "initial",
+  };
+  await page.eval(
+    FAKE_DB("u1", true, "unavailable_once", {
+      pmFeatures: { export: initial },
+    }),
+  );
+  await until(() =>
+    page.eval(
+      `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+    ),
+  );
+  await pickPriority("Export");
+  const writes = await until(() =>
+    page.eval(`(() => {
+    const writes = window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export");
+    return writes.length === 2 && FeatureMapPanel.pm.pending === 0 ? writes : null;
+  })()`),
+  );
+  assert.deepEqual(
+    writes.map((w) => w.method),
+    ["update", "update"],
+  );
+  assert.deepEqual(writes[1].v, writes[0].v);
+  assert.equal(
+    await page.eval("window.__docs.pmFeatures.export.note"),
+    "preserved",
+  );
+  assert.equal(
+    await page.eval(
+      `window.__writes.filter(w => w.name === "pmLog" && w.v.id === "export").length`,
+    ),
+    1,
+  );
+});
+
+uiTest(
+  "queued field updates preserve independent edits and remote fields",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      note: "original",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+      ),
+    );
+    await page.eval("window.__holdWrites = true");
+    await pickPriority("Export");
+    assert.ok(await until(() => page.eval("window.__heldWrites.length === 1")));
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    await until(() => page.eval("!!document.getElementById('dr-phase')"));
+    const phase = await page.eval(`(() => {
+    const select = document.getElementById('dr-phase');
+    select.value = [...select.options].map(option => option.value).find(value => value && value !== select.value);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return select.value;
+  })()`);
+    assert.ok(phase);
+    await page.eval(`window.__docs.pmFeatures.export.note = "teammate note"`);
+    await page.eval("window.__releaseNextWrite()");
+    const writes = await until(() =>
+      page.eval(`(() => {
+    const writes = window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export");
+    return writes.length === 2 && window.__heldWrites.length === 1 ? writes : null;
+  })()`),
+    );
+    assert.equal(writes[0].method, "update");
+    assert.equal(writes[1].method, "update");
+    assert.equal(writes[1].v.priority, undefined);
+    assert.equal(writes[1].v.note, undefined);
+    assert.equal(writes[1].v.phase, phase);
+    await page.eval("window.__releaseNextWrite()");
+    assert.ok(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.note === "teammate note"`,
+        ),
+      ),
+    );
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.priority"),
+      writes[0].v.priority,
+    );
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.phase"),
+      phase,
+    );
+    assert.equal(
+      await page.eval(
+        `window.__writes.filter(w => w.name === "pmLog" && w.v.id === "export").length`,
+      ),
+      2,
+    );
+  },
+);
+
+uiTest(
+  "a field update keeps explicit nulls when clearing a decision",
+  async () => {
+    await open();
+    const initial = {
+      confirmed: true,
+      confirmedBy: "u0",
+      confirmedAt: "2026-12-06T10:00:00.000Z",
+      note: "keep this note",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval("FeatureMapPanel.pm.feat.export?.confirmed === true"),
+    );
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(`!!document.querySelector('[data-fkey="unconfirm:export"]')`),
+      ),
+    );
+    await page.eval(
+      `document.querySelector('[data-fkey="unconfirm:export"]').click()`,
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && window.__docs.pmFeatures.export.confirmed === false`,
+        ),
+      ),
+    );
+    const saved = await page.eval("window.__docs.pmFeatures.export");
+    const write = await page.eval(
+      `window.__writes.find(w => w.name === "pmFeatures" && w.id === "export")`,
+    );
+    assert.equal(write.method, "update");
+    assert.equal(write.v.confirmedBy, null);
+    assert.equal(write.v.confirmedAt, null);
+    assert.equal(saved.confirmedBy, null);
+    assert.equal(saved.confirmedAt, null);
+    assert.equal(saved.note, "keep this note");
+  },
+);
+
+uiTest(
+  "a deleted record rejects queued updates without being recreated",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      note: "saved",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+      ),
+    );
+    await page.eval("window.__holdWrites = true");
+    await pickPriority("Export");
+    assert.ok(await until(() => page.eval("window.__heldWrites.length === 1")));
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    await until(() => page.eval("!!document.getElementById('dr-phase')"));
+    await page.eval(`(() => {
+    const select = document.getElementById('dr-phase');
+    select.value = [...select.options].map(option => option.value).find(value => value && value !== select.value);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+    await page.eval("delete window.__docs.pmFeatures.export");
+    await page.eval("window.__releaseNextWrite()");
+    assert.ok(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && !FeatureMapPanel.pm.feat.export`,
+        ),
+      ),
+    );
+    assert.equal(await page.eval("FeatureMapPanel.pm.canWrite"), true);
+    assert.equal(
+      await page.eval(
+        `window.__writes.filter(w => w.name === "pmFeatures" && w.id === "export").length`,
+      ),
+      1,
+    );
+    assert.equal(
+      await page.eval(
+        `window.__failedWrites.some(w => w.name === "pmFeatures" && w.code === "invalid_argument")`,
+      ),
+      true,
+    );
+    assert.equal(
+      await page.eval(
+        `window.__writes.filter(w => w.name === "pmLog" && w.v.id === "export").length`,
+      ),
+      0,
     );
   },
 );
@@ -1469,8 +1761,9 @@ uiTest(
   })()`),
     );
     assert.notEqual(first.v.priority, remoteLatest.priority);
-    assert.equal(writes[1].v.priority, remoteLatest.priority);
-    assert.equal(writes[1].v.remoteMarker, "latest");
+    assert.equal(writes[1].method, "update");
+    assert.equal(writes[1].v.priority, undefined);
+    assert.equal(writes[1].v.remoteMarker, undefined);
     assert.equal(writes[1].v.phase, phase);
 
     await page.eval("window.__releaseNextWrite()");

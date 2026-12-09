@@ -114,7 +114,7 @@ test(
                 page.eval(`
               window.FeatureMapPanel.pm.feat["profile-edit"]?.priority === "must"
               && window.__featureMapDevHost.writes.some(write =>
-                write.kind === "set" && write.name === "pmFeatures"
+                write.kind === "update" && write.name === "pmFeatures"
                 && write.id === "profile-edit" && write.value.priority === "must")
             `),
               ),
