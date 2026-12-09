@@ -7,6 +7,7 @@ import { createWorkspaceViewer } from "./workspace-viewer";
 import { createPendingWriteQueue } from "./pending-writes";
 import { createWriteRetrier } from "./write-retry";
 import { createDocumentWriteScheduler } from "./write-scheduler";
+import { reconcileCollectionSnapshot } from "./snapshot-reconciliation";
 
 const state = Object.freeze({
   createWorkspaceSelection,
@@ -15,6 +16,7 @@ const state = Object.freeze({
   createPendingWriteQueue,
   createWriteRetrier,
   createDocumentWriteScheduler,
+  reconcileCollectionSnapshot,
   bindPanelNavigation,
   bindPmDatabase,
   bindWorkspaceSession,

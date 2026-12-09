@@ -4228,76 +4228,76 @@
         snap.docs.forEach(function (d) { if (d.exists) m[d.id] = d.data(); });
         var fromCache = !!(snap.metadata && snap.metadata.fromCache);
         var hasPendingWrites = !!(snap.metadata && snap.metadata.hasPendingWrites);
-        // A collection-level pending flag only protects locally queued documents.
-        if (!fromCache && hasPendingWrites) {
-          var hasTrackedPendingWrite = pendingWrites.keys().some(function (key) {
-            return key.slice(0, k.length + 1) === k + "/";
-          });
-          if (!hasTrackedPendingWrite) return;
-          var confirmed = serverDocs[k] || {};
-          pendingWrites.keys().forEach(function (key) {
-            if (key.slice(0, k.length + 1) !== k + "/") return;
-            var id = key.slice(k.length + 1);
-            pendingSnapshotRefreshes[key] = true;
-            if (refreshInFlight[key]) refreshRequested[key] = true;
-            if (confirmed[id]) m[id] = confirmed[id]; else delete m[id];
-          });
-        }
+        var prefix = k + "/";
+        var pendingDocumentIds = [];
+        var pendingWriteBodies = {};
+        var localVersionBodies = {};
+        var serverDocumentVersionsById = {};
+        var refreshInFlightDocumentIds = [];
+        pendingWrites.keys().forEach(function (key) {
+          if (key.slice(0, prefix.length) !== prefix) return;
+          var id = key.slice(prefix.length);
+          var queued = pendingWrites.get(key) || [];
+          pendingDocumentIds.push(id);
+          if (queued.length) {
+            pendingWriteBodies[id] = queued[queued.length - 1].body;
+          }
+        });
+        Object.keys(localVersions).forEach(function (key) {
+          if (key.slice(0, prefix.length) === prefix) localVersionBodies[key.slice(prefix.length)] = localVersions[key];
+        });
+        Object.keys(serverDocVersions).forEach(function (key) {
+          if (key.slice(0, prefix.length) === prefix) serverDocumentVersionsById[key.slice(prefix.length)] = serverDocVersions[key];
+        });
+        Object.keys(refreshInFlight).forEach(function (key) {
+          if (key.slice(0, prefix.length) === prefix && refreshInFlight[key]) refreshInFlightDocumentIds.push(key.slice(prefix.length));
+        });
+        var previous = serverDocs[k] || {};
+        var reconciliation = window.FMState.reconcileCollectionSnapshot({
+          documents: m,
+          fromCache: fromCache,
+          hasPendingWrites: hasPendingWrites,
+          collectionLoaded: !!PM.loaded[k],
+          previousServerDocuments: previous,
+          pendingDocumentIds: pendingDocumentIds,
+          pendingWriteBodies: pendingWriteBodies,
+          localVersions: localVersionBodies,
+          serverDocumentVersions: serverDocumentVersionsById,
+          refreshInFlightDocumentIds: refreshInFlightDocumentIds,
+          sameSessionVersion: sameSessionVersion,
+          compareVersions: compareVersions,
+          sameServerDocument: sameServerDocument
+        });
+        if (reconciliation.ignored) return;
+        Object.keys(reconciliation.serverDocumentVersionUpdates).forEach(function (id) {
+          serverDocVersions[prefix + id] = reconciliation.serverDocumentVersionUpdates[id];
+        });
+        reconciliation.markPendingSnapshotRefreshIds.forEach(function (id) {
+          pendingSnapshotRefreshes[prefix + id] = true;
+        });
+        reconciliation.clearPendingSnapshotRefreshIds.forEach(function (id) {
+          delete pendingSnapshotRefreshes[prefix + id];
+        });
+        reconciliation.markRefreshRequestedIds.forEach(function (id) {
+          refreshRequested[prefix + id] = true;
+        });
+        reconciliation.clearRefreshRequestedIds.forEach(function (id) {
+          delete refreshRequested[prefix + id];
+        });
+        reconciliation.clearLocalVersionIds.forEach(function (id) {
+          delete localVersions[prefix + id];
+        });
+        m = reconciliation.documents;
         if (!fromCache) {
-          var previous = serverDocs[k] || {};
-          // Subscription order is authoritative across sessions. Only same-session operation IDs
-          // can identify an older acknowledgement without relying on another client's clock.
-          Object.keys(m).forEach(function (id) {
-            if (previous[id] && sameSessionVersion(m[id], previous[id]) && compareVersions(m[id], previous[id]) < 0) m[id] = previous[id];
-          });
-          var ids = Object.create(null);
-          Object.keys(previous).forEach(function (id) { ids[id] = true; });
-          Object.keys(m).forEach(function (id) { ids[id] = true; });
-          Object.keys(ids).forEach(function (id) {
-            var key = k + "/" + id;
-            var changed = !sameServerDocument(previous[id], m[id]);
-            if (changed) serverDocVersions[key] = (serverDocVersions[key] || 0) + 1;
-            if (!hasPendingWrites && !pendingWrites.has(key)) {
-              delete pendingSnapshotRefreshes[key];
-              delete refreshRequested[key];
-            } else if (pendingWrites.has(key) && changed) {
-              pendingSnapshotRefreshes[key] = true;
-            }
-          });
-          Object.keys(previous).forEach(function (id) {
-            var key = k + "/" + id;
-            if (!m[id] && localVersions[key] && !localVersions[key]._deleted) delete localVersions[key];
-          });
-          noticeOverwrites(k, m, previous);
-          serverDocs[k] = Object.assign({}, m);
+          noticeOverwrites(k, reconciliation.snapshotDocuments, previous);
+          serverDocs[k] = Object.assign({}, reconciliation.snapshotDocuments);
           PM.loaded = Object.assign({}, PM.loaded, { [k]: true });
           Object.keys(writeFailures).forEach(function (key) {
-            if (key.slice(0, k.length + 1) !== k + "/") return;
-            var id = key.slice(k.length + 1);
-            clearConfirmedWriteFailure(key, m[id], previous[id]);
+            if (key.slice(0, prefix.length) !== prefix) return;
+            var id = key.slice(prefix.length);
+            clearConfirmedWriteFailure(key, reconciliation.snapshotDocuments[id], previous[id]);
           });
-        } else if (PM.loaded[k]) {
-          // A late cache event must not replace the last server-confirmed collection.
-          m = Object.assign({}, serverDocs[k] || {});
         }
-        // Local watermarks prevent delayed snapshots from undoing acknowledged writes.
-        Object.keys(localVersions).forEach(function (key) {
-          if (key.slice(0, k.length + 1) !== k + "/") return;
-          var id = key.slice(k.length + 1), body = localVersions[key], remote = m[id];
-          var superseded = !remote || remote.operationId === body.operationId ||
-            !sameSessionVersion(remote, body) || compareVersions(remote, body) > 0;
-          if (!fromCache && superseded) {
-            delete localVersions[key];
-          } else if (body._deleted) delete m[id];
-          else m[id] = body;
-        });
-        // Pending operations retain their latest optimistic body.
-        pendingWrites.keys().forEach(function (key) {
-          if (key.slice(0, k.length + 1) !== k + "/") return;
-          var bodies = pendingWrites.get(key) || [];
-          var latest = bodies[bodies.length - 1].body, id = key.slice(k.length + 1);
-          if (latest._deleted) delete m[id]; else m[id] = latest;
-        });
         PM[k] = m;
         PM.ver++;
         if (k === "vari") registerFlows();
