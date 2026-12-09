@@ -290,6 +290,45 @@
       "code"
      ],
      "additionalProperties": false
+    },
+    "areas": {
+     "description": "How a checklist's headings become areas (level, map, deltas, move), and the limits the areas check advises by (max areas, min features in one).",
+     "type": "object",
+     "properties": {
+      "level": {
+       "type": "number",
+       "enum": [
+        2
+       ]
+      },
+      "map": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "deltas": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "move": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "max": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "min": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     "additionalProperties": false
     }
    },
    "additionalProperties": false

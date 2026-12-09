@@ -9,7 +9,7 @@ import { checksPath } from "./paths.mjs";
 export { checksPath } from "./paths.mjs";
 
 /** @typedef {import("./types.js").FeatureWorkspaceConfig & {project?: string, layout?: number, checks?: string, issues?: string, parity?: string}} ImportConfig */
-/** @typedef {{ code: string, ticked: boolean, text: string, area: string, note: string }} ChecklistItem */
+/** @typedef {{ code: string, ticked: boolean, text: string, area: string, section: string, note: string }} ChecklistItem  area: the nearest heading; section: the `##` one */
 /** @typedef {Record<string, unknown>} FeatureRowInput */
 /** @typedef {{ k: string, t: string, match?: string }} ProjectPlatform */
 /** @typedef {{ platforms?: ProjectPlatform[] }} ProjectSettings */
@@ -27,7 +27,8 @@ export { checksPath } from "./paths.mjs";
 export const CHECK_ITEM =
   /^\s*[-*]\s+\[([ xX])\]\s+`([A-Za-z][A-Za-z0-9]*-[0-9A-Za-z]+)`\s*[—–-]\s*(.+?)\s*$/;
 /**
- * A Markdown checklist: items `- [ ] \`CODE\` — text` under `##` headings (the area). Text after an item, up to the
+ * A Markdown checklist: items `- [ ] \`CODE\` — text` under `##` headings (sections), `###` and `####` ones inside them.
+ * Each item keeps its nearest heading (`area`) and its section. Text after an item, up to the
  * next item or heading, is its note. `- Label: value` lines before the first item are the header (build, platform, …).
  * @param {string} text
  * @returns {{ items: ChecklistItem[], header: Record<string, string> }}
@@ -38,18 +39,27 @@ export function parseChecklist(text) {
   /** @type {Record<string, string>} */
   const header = {};
   let area = "",
+    section = "",
     /** @type {ChecklistItem | null} */
     cur = null;
   for (const line of text.split(/\r?\n/)) {
-    const h = /^#{2,4}\s+(.+?)\s*$/.exec(line);
+    const h = /^(#{2,4})\s+(.+?)\s*$/.exec(line);
     if (h) {
-      area = h[1];
+      area = h[2];
+      if (h[1].length === 2) section = h[2];
       cur = null;
       continue;
     }
     const m = CHECK_ITEM.exec(line);
     if (m) {
-      cur = { code: m[2], ticked: m[1] !== " ", text: m[3], area, note: "" };
+      cur = {
+        code: m[2],
+        ticked: m[1] !== " ",
+        text: m[3],
+        area,
+        section: section || area,
+        note: "",
+      };
       items.push(cur);
       continue;
     }
@@ -83,10 +93,12 @@ export function shortName(text) {
  * Brings a coded checklist into the feature list (a .json file of rows, one per line). Matched by code: changed text is
  * updated, new codes are added (phase and status left for people to set), and codes that left the checklist are marked
  * `retired` with the date, never deleted, so what was decided about them stays. Everything else in a row is kept.
- * @param {ImportConfig} cfg
+ * The area comes from the headings as `import.areas` says (see areaOf); a row whose area is not its own heading keeps
+ * that heading as `section`.
+ * @param {ImportConfig & { import?: { areas?: import("./types.js").AreaOptions } }} cfg
  * @param {string} file
  * @param {{ write?: boolean, today?: string }} [options]
- * @returns {{ changes: { added: string[], updated: string[], retired: string[], back: string[] }, count: number }}
+ * @returns {{ changes: { added: string[], updated: string[], retired: string[], back: string[] }, count: number, rows: FeatureRowInput[], notes: string[] }}
  */
 export function importChecklist(
   cfg,
@@ -96,6 +108,10 @@ export function importChecklist(
   const { items } = parseChecklist(fs.readFileSync(file, "utf8"));
   if (!items.length)
     throw new Error(`${file}: no items of the form - [ ] \`CODE\` — text`);
+  const { areaOf, notes } = checklistAreas(
+    items,
+    (cfg.import && cfg.import.areas) || {},
+  );
   const featFile = rel(cfg, cfg.features.file);
   if (!featFile.endsWith(".json"))
     throw new Error(
@@ -117,12 +133,14 @@ export function importChecklist(
     if (seen.has(id))
       throw new Error(`${src}: the code ${it.code} appears twice`);
     seen.add(id);
-    /** @type {{ area: string, name: string, desc: string, src: string }} */
+    const area = areaOf(it);
+    /** @type {{ area: string, name: string, desc: string, src: string, section?: string }} */
     const next = {
-      area: it.area,
+      area,
       name: shortName(it.text),
       desc: it.text,
       src: `${src} ${it.code}`,
+      ...(it.area && it.area !== area ? { section: it.area } : {}),
     };
     const r = byId.get(id);
     if (!r) {
@@ -137,9 +155,10 @@ export function importChecklist(
       changes.back.push(id);
     }
     /** @type {Array<keyof typeof next>} */
-    const fields = ["area", "name", "desc", "src"];
+    const fields = ["area", "name", "desc", "src", "section"];
     if (fields.some((key) => r[key] !== next[key])) {
       Object.assign(r, next);
+      if (!next.section) delete r.section;
       changes.updated.push(id);
     }
   }
@@ -159,7 +178,64 @@ export function importChecklist(
       "[\n" + rows.map((r) => " " + JSON.stringify(r)).join(",\n") + "\n]\n",
     );
   }
-  return { changes, count: items.length };
+  return { changes, count: items.length, rows, notes };
+}
+
+/**
+ * The area of each checklist item, as `import.areas` says:
+ * - `level: 2` takes the `##` section; otherwise the nearest heading;
+ * - `map` sends a heading (a sub-section first, then the section) to a named area;
+ * - `deltas` names sections of changes to other parts: each item goes to the area most items of its code family
+ *   (`ED` in `ED-12`) are in, outside those sections;
+ * - `move` sends one item, by code, to an area.
+ * Notes name settings that match nothing, so a misspelt heading or code does not go unnoticed.
+ * @param {ChecklistItem[]} items
+ * @param {import("./types.js").AreaOptions} opts
+ * @returns {{ areaOf: (it: ChecklistItem) => string, notes: string[] }}
+ */
+export function checklistAreas(items, opts) {
+  const map = opts.map || {};
+  const deltas = new Set(opts.deltas || []);
+  /** @param {string} c */
+  const code = (c) => c.toUpperCase().replace(/-0*(\d+)$/, "-$1");
+  const move = new Map(
+    Object.entries(opts.move || {}).map(([k, v]) => [code(k), v]),
+  );
+  /** @param {ChecklistItem} it */
+  const base = (it) => {
+    const head = opts.level === 2 ? it.section : it.area;
+    return map[it.area] ?? map[head] ?? head;
+  };
+  /** @param {ChecklistItem} it */
+  const isDelta = (it) => deltas.has(it.area) || deltas.has(it.section);
+  /** Where each code family mostly is, outside the change sections. @type {Map<string, Map<string, number>>} */
+  const family = new Map();
+  for (const it of items) {
+    if (isDelta(it)) continue;
+    const f = it.code.split("-")[0].toUpperCase();
+    const m = family.get(f) || family.set(f, new Map()).get(f);
+    m?.set(base(it), (m.get(base(it)) || 0) + 1);
+  }
+  /** @param {ChecklistItem} it */
+  const areaOf = (it) => {
+    const moved = move.get(code(it.code));
+    if (moved) return moved;
+    if (!isDelta(it)) return base(it);
+    const m = family.get(it.code.split("-")[0].toUpperCase());
+    if (!m) return base(it);
+    return [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  };
+  /** @type {string[]} */
+  const notes = [];
+  const heads = new Set(items.flatMap((it) => [it.area, it.section]));
+  const codes = new Set(items.map((it) => code(it.code)));
+  for (const k of Object.keys(map))
+    if (!heads.has(k)) notes.push(`import.areas.map: no heading "${k}"`);
+  for (const k of deltas)
+    if (!heads.has(k)) notes.push(`import.areas.deltas: no heading "${k}"`);
+  for (const k of Object.keys(opts.move || {}))
+    if (!codes.has(code(k))) notes.push(`import.areas.move: no item ${k}`);
+  return { areaOf, notes };
 }
 /** @param {unknown} s @returns {string} */
 export function isoDate(s) {

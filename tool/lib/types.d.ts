@@ -263,7 +263,23 @@ export interface WorkspaceConfig extends FeatureWorkspaceConfig {
     parity?: string;
     evidence?: false | { root?: string };
     app?: { code: string[]; ui?: string[]; phase?: string; exclude?: string[] };
+    areas?: AreaOptions;
   };
+}
+
+/** How a checklist's headings become areas, and the limits the areas check advises by. */
+export interface AreaOptions {
+  /** 2: the `##` section; leave out for the nearest heading (`##` to `####`). */
+  level?: 2;
+  /** A heading (a section or a sub-section) → the area its items go to. */
+  map?: Record<string, string>;
+  /** Sections of changes to other parts (a changelog): their items go to the area most of their code family is in. */
+  deltas?: string[];
+  /** One item to an area, by its code. */
+  move?: Record<string, string>;
+  /** The areas check advises past this many areas (default 15) and below this many features in one (default 4). */
+  max?: number;
+  min?: number;
 }
 
 export interface FeatureSourceRecord {
@@ -499,7 +515,11 @@ export interface BuildResult extends CheckResult {
   summary: string[];
   page: string;
   /** What the project's docs say: features they describe, unbound features they place, codes the list lacks. */
-  evidence: { features: number; proposed: string[]; unknownCodes: string[] } | null;
+  evidence: {
+    features: number;
+    proposed: string[];
+    unknownCodes: string[];
+  } | null;
   /** The app check: features found in the app, checked by reading the code, and placed by it. */
   app: {
     inApp: number;
@@ -508,6 +528,18 @@ export interface BuildResult extends CheckResult {
     placed: number;
     phase: string;
   } | null;
+  /** The grouping into areas: its score now, and before when this build changed it (null on older layouts). */
+  areas?: {
+    areas: number;
+    modularity: number | null;
+    changed: boolean;
+    /** Whether the previous score used the same feature relationship graph. */
+    comparable: boolean;
+    was: number | null;
+    wasAreas: number | null;
+    warnings: number;
+  } | null;
+  areasError?: string | null;
 }
 
 export interface PullResult {

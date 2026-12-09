@@ -48,6 +48,7 @@ export function closest(k, keys) {
  * @property {string | string[]} [type]
  * @property {unknown[]} [enum]
  * @property {number} [minLength]
+ * @property {number} [minimum]
  * @property {string[]} [required]
  * @property {Record<string, JsonSchema>} [properties]
  * @property {boolean | JsonSchema} [additionalProperties]
@@ -75,10 +76,21 @@ export function validate(schema, v, where, out = []) {
       ? schema.type
       : [schema.type]
     : null;
-  if (types && !types.includes(t)) {
+  const matches = types?.some((type) =>
+    type === "integer"
+      ? typeof v === "number" && Number.isInteger(v)
+      : type === t,
+  );
+  if (types && !matches) {
     out.push(`${where}: expected ${types.join(" or ")}, found ${t}`);
     return out;
   }
+  if (
+    typeof v === "number" &&
+    schema.minimum !== undefined &&
+    v < schema.minimum
+  )
+    out.push(`${where}: must be at least ${schema.minimum}`);
   if (schema.enum && !schema.enum.includes(v))
     out.push(
       `${where}: ${JSON.stringify(v)} is not one of ${schema.enum.join(", ")}`,
