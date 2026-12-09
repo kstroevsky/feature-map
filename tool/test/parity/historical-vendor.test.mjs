@@ -226,3 +226,58 @@ test("an unrecognized manifestless version is not silently replaced", async () =
     assert.equal(modern.versionAt(dir), "0.10.0");
   });
 });
+
+test("restoring a 0.11.0 tool backup rolls back builds and permits re-upgrade", async () => {
+  await withOriginalTool(({ temp, tool }) => {
+    const root = path.join(temp, "rollback-consumer");
+    fs.mkdirSync(root);
+    tool.vendor(root);
+    const dir = path.join(root, "tools/feature-bind");
+    const config = path.join(root, "feature-map/config.json");
+    cli(
+      root,
+      path.join(dir, "bind.mjs"),
+      "init",
+      "feature-map",
+      "--name",
+      "Rollback",
+    );
+    const userFile = path.join(root, "feature-map/plan/user-notes.md");
+    fs.writeFileSync(userFile, "Keep the user's decisions and notes.\n");
+    const originalData = fs.readFileSync(userFile);
+    const originalBuild = cli(
+      root,
+      path.join(dir, "bind.mjs"),
+      "build",
+      config,
+    );
+    assert.match(originalBuild, /build id:/);
+
+    const backup = path.join(temp, "tool-backup-0.11.0");
+    fs.cpSync(dir, backup, { recursive: true });
+    modern.vendor(root);
+    assert.equal(modern.versionAt(dir), modern.VERSION);
+    assert.match(
+      cli(root, path.join(dir, "bind.mjs"), "build", config),
+      /build id:/,
+    );
+
+    // Restore the exact previous tool directory, including its manifest state.
+    fs.rmSync(dir, { recursive: true });
+    fs.cpSync(backup, dir, { recursive: true });
+    assert.equal(modern.versionAt(dir), "0.11.0");
+    assert.equal(
+      fs.existsSync(path.join(dir, ".feature-map-vendor.json")),
+      false,
+    );
+    assert.match(
+      cli(root, path.join(dir, "bind.mjs"), "build", config),
+      /build id:/,
+    );
+    assert.deepEqual(fs.readFileSync(userFile), originalData);
+
+    modern.vendor(root);
+    assert.equal(modern.versionAt(dir), modern.VERSION);
+    assert.deepEqual(fs.readFileSync(userFile), originalData);
+  });
+});
