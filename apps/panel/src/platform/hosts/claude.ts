@@ -27,6 +27,9 @@ function databasePort(native: DatabasePort): DatabasePort {
             delete: () => document.delete(),
           };
           if (document.get) port.get = () => document.get!();
+          if (typeof document.update === "function") {
+            port.update = (patch) => document.update!(patch);
+          }
           return port;
         },
       };

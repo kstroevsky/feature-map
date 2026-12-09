@@ -13,6 +13,7 @@ export interface CollectionSnapshot {
 export interface DocumentPort {
   get?(): Promise<{ exists: boolean; data(): unknown }>;
   set(value: unknown): Promise<unknown>;
+  update?(patch: Record<string, unknown>): Promise<unknown>;
   delete(): Promise<unknown>;
 }
 

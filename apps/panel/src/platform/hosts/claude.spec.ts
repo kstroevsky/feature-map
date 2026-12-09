@@ -32,6 +32,17 @@ describe("page host boundary", () => {
     const set = vi.fn(async () => {});
     const del = vi.fn(async () => {});
     const get = vi.fn(async () => snapshot.docs[0]!);
+    const updateFailure = { code: "quota_exceeded" };
+    const documentMethods = {
+      get,
+      set,
+      delete: del,
+      update(patch: Record<string, unknown>) {
+        expect(this).toBe(documentMethods);
+        expect(patch).toEqual({ priority: "must" });
+        return Promise.reject(updateFailure);
+      },
+    };
     const unsubscribe = vi.fn();
     const collection = {
       async get() {
@@ -48,7 +59,7 @@ describe("page host boundary", () => {
       },
       doc(id: string) {
         expect(id).toBe("f1");
-        return { get, set, delete: del };
+        return documentMethods;
       },
     };
     const native: DatabasePort = {
@@ -72,9 +83,27 @@ describe("page host boundary", () => {
     expect(await document?.get?.()).toEqual(snapshot.docs[0]);
     const body = { priority: "should", operationId: "same-on-retry" };
     await document?.set(body);
+    await expect(document?.update?.({ priority: "must" })).rejects.toBe(
+      updateFailure,
+    );
     await document?.delete();
     expect(set).toHaveBeenCalledExactlyOnceWith(body);
     expect(del).toHaveBeenCalledOnce();
+  });
+
+  it("keeps update optional for databases with the historical document contract", async () => {
+    const host = createDevelopmentHost({
+      db: {
+        collection: () => ({
+          doc: () => ({ set: async () => {}, delete: async () => {} }),
+          onSnapshot: () => {},
+        }),
+      },
+    });
+    const document = (await host.database())!
+      .collection("pmFeatures")
+      .doc("f1");
+    expect(document.update).toBeUndefined();
   });
 
   it("uses native service method receivers, including identity and comments", async () => {
