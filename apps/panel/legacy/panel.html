@@ -5193,7 +5193,6 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var key = "op-" + String(operationId).replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 180);
     try { Promise.resolve(PM.db.collection("pmLog").doc(key).set({ operationId: operationId, kind: kind, id: id, patch: patch, prev: prev || null, by: PM.uid || null, at: at })).catch(function () { /* the record itself is saved; the trail is best effort */ }); } catch (e) { /* idem */ }
   }
-  // Retries send the original queued operation.
   function sendWithRetry(operation, attempt) {
     attempt = attempt || 0;
     return Promise.resolve().then(function () {
@@ -5207,18 +5206,13 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       }).then(function () { return sendWithRetry(operation, attempt + 1); });
     });
   }
-  // Rebuild queued optimistic bodies after a failed write.
   function rebasePendingWrites(kind, id) {
     var key = kind + "/" + id;
     var saved = localVersions[key]
       ? (localVersions[key]._deleted ? null : localVersions[key])
       : (serverDocs[kind] || {})[id] || null;
     pendingWrites[key].forEach(function (entry) {
-      entry.serverDocVersion = serverDocVersions[key] || 0;
-      entry.prev = saved ? Object.assign({}, saved) : null;
-      entry.existed = !!saved;
-      entry.body = entry.remove ? { _deleted: true, by: entry.by, at: entry.at, operationId: entry.operationId }
-        : Object.assign({}, saved || {}, entry.patch, { by: entry.by, at: entry.at, operationId: entry.operationId });
+      Object.assign(entry, window.FMCore.rebaseDocumentOperation(entry, saved, serverDocVersions[key] || 0));
       saved = entry.remove ? null : entry.body;
     });
     if (saved) PM[kind][id] = saved; else delete PM[kind][id];
@@ -5269,15 +5263,12 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (!PM.db || !PM.canWrite) return;
     if (remove && !PM[kind][id]) return;
     if (!remove) wsRecord(kind, id, patch);
-    var at = new Date().toISOString(), operationId = nextOperationId(), prev = PM[kind][id] ? Object.assign({}, PM[kind][id]) : null;
-    var body = remove ? { _deleted: true, by: PM.uid || null, at: at, operationId: operationId }
-      : Object.assign({}, PM[kind][id] || {}, patch, { by: PM.uid || null, at: at, operationId: operationId });
+    var at = new Date().toISOString(), operationId = nextOperationId();
     var key = kind + "/" + id;
     var newUserWrite = !pendingWrites[key];
-    var entry = { body: body, patch: Object.assign({}, patch), prev: prev, existed: !!prev, remove: !!remove,
-      by: PM.uid || null, at: at, operationId: operationId, serverDocVersion: serverDocVersions[key] || 0 };
-    // Field updates preserve unrelated remote fields.
-    var fields = Object.assign({}, entry.patch, { by: entry.by, at: at, operationId: operationId });
+    var planned = window.FMCore.createDocumentOperation(PM[kind][id] || null, patch, !!remove,
+      PM.uid || null, at, operationId, serverDocVersions[key] || 0);
+    var entry = planned.entry, prev = entry.prev, body = entry.body, fields = planned.fields;
     MINE[key] = { at: at, operationId: operationId, by: PM.uid || null };
     if (remove) delete PM[kind][id]; else PM[kind][id] = body;
     PM.pending++;
@@ -5299,9 +5290,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       }).then(function () { return true; });
     }).then(function (sent) {
       if (!sent) return;
-      // Retain the latest successful local version until a newer server version supersedes it.
       var serverChanged = (serverDocVersions[key] || 0) !== entry.serverDocVersion;
-      // Refresh merged fields after a successful update.
       if (serverChanged || entry.usedUpdate && typeof doc.get === "function") pendingSnapshotRefreshes[key] = true;
       if (!serverChanged && !pendingSnapshotRefreshes[key]) localVersions[key] = entry.body;
       else delete localVersions[key];
@@ -5328,7 +5317,6 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         if (pendingWrites[key]) {
           rebasePendingWrites(kind, id);
         } else {
-          // A rejected optimistic write must not appear to be a saved decision.
           var saved = serverDocs[kind] && serverDocs[kind][id];
           var alreadyDeleted = remove && PM.loaded[kind] && !saved && !localVersions[key];
           if (alreadyDeleted) {
@@ -5350,7 +5338,6 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
           if (saved && !pendingSnapshotRefreshes[key]) {
             var latest = {};
             latest[id] = saved;
-            // A snapshot ignored during the pending write becomes actionable after rollback.
             noticeOverwrites(kind, latest);
           }
           if (MINE[key] && MINE[key].operationId === operationId) {
