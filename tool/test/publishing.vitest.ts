@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import type { Ctx } from "./project";
+import type { Ctx } from "../../hooks/runtime/project";
 
 const MAP = "https://claude.ai/artifact/map";
 const hash = (value: string) => value.repeat(64);
@@ -155,7 +155,7 @@ test("verification access failures block publication until an explicit retry", a
   const c = context("access");
   const w = world([c]);
   w.maps.get(MAP)!.readError = { deny: "read permission denied" };
-  const { ensurePublished } = await import("./publishing");
+  const { ensurePublished } = await import("../../hooks/runtime/publishing");
 
   const first = await ensurePublished(w.$, c);
   expect(first).toContain("Publishing is paused");
@@ -174,8 +174,8 @@ test("verification access failures block publication until an explicit retry", a
 test("a confirmed content mismatch gets one automatic retry, then stays blocked", async () => {
   const c = context("retry");
   const w = world([c]);
-  const agents = await import("./agents");
-  const { confirmPublish, ensurePublished } = await import("./publishing");
+  const agents = await import("../../hooks/runtime/agents");
+  const { confirmPublish, ensurePublished } = await import("../../hooks/runtime/publishing");
 
   await ensurePublished(w.$, c);
   expect(w.spawns).toHaveLength(1);
@@ -212,7 +212,7 @@ test("an uncertain agent spawn is persisted and cannot trigger scheduled duplica
   const c = context("uncertain");
   const w = world([c]);
   w.outcomes.push("throw", "started");
-  const { ensurePublished } = await import("./publishing");
+  const { ensurePublished } = await import("../../hooks/runtime/publishing");
 
   await ensurePublished(w.$, c);
   expect(w.spawns).toHaveLength(1);
@@ -232,7 +232,7 @@ test("an explicit spawn denial falls back to the main session and that publicati
   const c = context("fallback");
   const w = world([c]);
   w.outcomes.push("denied");
-  const { confirmPublish, ensurePublished } = await import("./publishing");
+  const { confirmPublish, ensurePublished } = await import("../../hooks/runtime/publishing");
 
   await ensurePublished(w.$, c);
   expect(w.spawns).toHaveLength(1);
@@ -268,7 +268,7 @@ test("same-map checks are serialized while different projects can publish concur
     started: startSecond,
     wait: secondGate,
   };
-  const { ensurePublished } = await import("./publishing");
+  const { ensurePublished } = await import("../../hooks/runtime/publishing");
 
   const firstRun = ensurePublished(w.$, first);
   await firstStarted;
@@ -288,8 +288,8 @@ test("same-map checks are serialized while different projects can publish concur
 test("a verified map is checked again after another publisher changes its content", async () => {
   const c = context("external-edit");
   const w = world([c]);
-  const agents = await import("./agents");
-  const { confirmPublish, ensurePublished } = await import("./publishing");
+  const agents = await import("../../hooks/runtime/agents");
+  const { confirmPublish, ensurePublished } = await import("../../hooks/runtime/publishing");
 
   await ensurePublished(w.$, c);
   w.publishSuccess(c);
@@ -307,7 +307,7 @@ test("a verified map is checked again after another publisher changes its conten
 test("a blocked older build does not suppress publishing the next build", async () => {
   const c = context("new-build");
   const w = world([c]);
-  const { ensurePublished } = await import("./publishing");
+  const { ensurePublished } = await import("../../hooks/runtime/publishing");
   w.outcomes.push("denied");
   await ensurePublished(w.$, c);
 
@@ -326,7 +326,7 @@ test("a spawn acknowledgement without an ID or confirmed status remains uncertai
   const c = context("empty-agent-result");
   const w = world([c]);
   w.outcomes.push("empty");
-  const { ensurePublished } = await import("./publishing");
+  const { ensurePublished } = await import("../../hooks/runtime/publishing");
 
   await ensurePublished(w.$, c);
   const block = JSON.parse(w.files.get(`${c.pullDir}/publish-blocked.json`)!);
@@ -339,8 +339,8 @@ test("the Claude host's model-only spawn acknowledgement keeps report correlatio
   const c = context("model-only");
   const w = world([c]);
   w.outcomes.push("model-only");
-  const { ensurePublished } = await import("./publishing");
-  const { takeAgentReport, hasActiveAgent } = await import("./agents");
+  const { ensurePublished } = await import("../../hooks/runtime/publishing");
+  const { takeAgentReport, hasActiveAgent } = await import("../../hooks/runtime/agents");
 
   await ensurePublished(w.$, c);
   expect(hasActiveAgent(c, "publisher")).toBe(true);
@@ -356,8 +356,8 @@ test("the Claude host's model-only spawn acknowledgement keeps report correlatio
 test("a main-session publish counts toward the bounded retry limit", async () => {
   const c = context("main-session-retry");
   const w = world([c]);
-  const agents = await import("./agents");
-  const { confirmPublish } = await import("./publishing");
+  const agents = await import("../../hooks/runtime/agents");
+  const { confirmPublish } = await import("../../hooks/runtime/publishing");
 
   await confirmPublish(w.$, c, () => {}, "main");
   expect(w.spawns).toHaveLength(1);
@@ -375,7 +375,7 @@ test("agent reports retain originating project ownership and ignore duplicate ID
   const first = context("ownership-a", "https://claude.ai/artifact/map-a");
   const second = context("ownership-b", "https://claude.ai/artifact/map-b");
   const w = world([first, second]);
-  const { spawnAgent, takeAgentReport } = await import("./agents");
+  const { spawnAgent, takeAgentReport } = await import("../../hooks/runtime/agents");
 
   await spawnAgent(w.$, first, "publisher", "first map");
   w.outcomes.push("empty");
