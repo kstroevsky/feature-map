@@ -127,9 +127,13 @@ test("0.11.0 and current vendored CLIs initialize and build without workspace de
       "the historical vendored CLI performs a full build",
     );
     assert.equal(original.pageCreated, true);
+    const { version: currentVersion, ...currentBehavior } = current;
+    const { version: historicalVersion, ...historicalBehavior } = original;
+    assert.equal(currentVersion, modern.VERSION);
+    assert.equal(historicalVersion, "0.11.0");
     assert.deepEqual(
-      current,
-      original,
+      currentBehavior,
+      historicalBehavior,
       "the modern vendored CLI changed initialization or build behavior",
     );
   });
