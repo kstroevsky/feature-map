@@ -244,7 +244,7 @@
   "Decided and designed; not placed in a phase, or no priority yet": "Решено и нарисовано; нет этапа или приоритета",
   "An open question, a way to choose or a suggestion to triage": "Открытый вопрос, выбор варианта или предложение на решение",
   "Nothing drawn for it yet": "Для неё пока ничего не нарисовано",
-  "Won't do, or no longer in the checklist": "Не будем делать, или больше нет в чек-листе",
+  "Won't do, removed from the app, or no longer in the checklist": "Не будем делать, убрано из приложения, или больше нет в чек-листе",
   "What the colors mean. Press one to light up those features.": "Что значат цвета. Нажмите, чтобы подсветить эти функции.",
   "Each square is one feature. Point at it to read it, click it to open it. Click an area or a phase to list it in the table.": "Каждый квадрат — одна функция. Наведите, чтобы прочитать, нажмите, чтобы открыть. Нажмите на раздел или этап, чтобы увидеть его в таблице.",
   "Point at a feature to read about it, click it to open it. Click an area or a phase to list it in the table.": "Наведите на функцию, чтобы прочитать о ней, нажмите, чтобы открыть. Нажмите на раздел или этап, чтобы увидеть его в таблице.",
@@ -258,7 +258,6 @@
   "Designed and decided, with nothing open: waiting for your approval": "Нарисовано и решено, ничего не открыто: ждёт вашего одобрения",
   "An open question, a way to choose, a conflict or a suggestion waits for a call": "Открытый вопрос, выбор варианта, противоречие или предложение ждут решения",
   "Not designed yet: only described": "Ещё не нарисовано: только описано",
-  "Not in the plan yet: no phase, or marked experimental": "Ещё не в плане: нет этапа или отмечено как эксперимент",
   "Connections": "Связи",
   "Shared decisions": "Общие решения",
   "Same screen": "Один экран",
@@ -456,7 +455,31 @@
   "Boards named": "Названные макеты",
   "Code and tests": "Код и тесты",
   "Code": "Код",
-  "Where it is described": "Где описано"
+  "Where it is described": "Где описано",
+  "Not in the plan yet: no phase and not found in the app, or marked experimental": "Ещё не в плане: нет этапа и не найдено в приложении, или отмечено как эксперимент",
+  "In the app": "В приложении",
+  "Seen in the built app": "Видно в собранном приложении",
+  "In the app's code": "В коде приложения",
+  "Partly in the app": "Частично в приложении",
+  "Possibly in the code": "Возможно, в коде",
+  "Not in the app": "Нет в приложении",
+  "Removed from the app": "Убрано из приложения",
+  "Not found in the app": "Не найдено в приложении",
+  "Built with": "Сделано вместе с",
+  "Shares the app's files with this feature": "Общие файлы приложения с этой функцией",
+  "Where it is in the app": "Где это в приложении",
+  "Read": "Прочитано",
+  "Code names it": "Код называет её",
+  "A test names it": "Тест называет её",
+  "Shows its label": "Показывает её подпись",
+  "Shows the design's words": "Показывает слова из макета",
+  "Shows matching words": "Показывает совпадающие слова",
+  "Mentions": "Упоминает",
+  "On a built-app screen": "На экране собранного приложения",
+  "Checked by reading the code.": "Проверено по коду.",
+  "Placed here because the app already has it; the roadmap does not name it": "Здесь, потому что в приложении это уже есть; в плане этап не назван",
+  "Placed here because the app already has it": "Здесь, потому что в приложении это уже есть",
+  "Reading the code will tell whether it is there.": "Есть ли она, покажет чтение кода."
  },
  "phrases": {
   "Moved by you from ": "Перенесено вами из ",
@@ -529,7 +552,10 @@
   "The graph could not load here. ": "Граф здесь не загрузился. ",
   "Remove from “": "Убрать из «",
   "Order of “": "Порядок «",
-  "Size: connections · ": "Размер: связи · "
+  "Size: connections · ": "Размер: связи · ",
+  " (in the app)": " (есть в приложении)",
+  " (roadmap, inferred)": " (по плану, предположительно)",
+  " (roadmap)": " (по плану)"
  },
  "patterns": [
   [
@@ -775,6 +801,14 @@
   [
    "^Show all (\\d+) places$",
    "Показать все $1 {plural $1|место|места|мест}"
+  ],
+  [
+   "^Checked by reading the code \\(([^)]*)\\)( · [0-9-]+)?(: |\\.)$",
+   "Проверено по коду ($1)$2$3"
+  ],
+  [
+   "^Checked by reading the code( · [0-9-]+)?(: |\\.)$",
+   "Проверено по коду$1$2"
   ]
  ]
 }

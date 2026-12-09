@@ -5,6 +5,8 @@ export interface AssessmentFacts {
   openCount: number;
   needsVariant: boolean;
   pendingSuggestions: number;
+  /** The app check found the feature in the app: it exists, so having no phase does not make it an experiment. */
+  inApp?: boolean;
 }
 
 export interface AssessableRow {
@@ -21,7 +23,7 @@ export function automaticCondition(
   if (facts.openCount || facts.needsVariant || facts.pendingSuggestions)
     return "decision";
   if (row.status === "none" && !row.quality) return "develop";
-  if (facts.phase === "-") return "experimental";
+  if (facts.phase === "-" && !facts.inApp) return "experimental";
   return "review";
 }
 
@@ -48,7 +50,7 @@ export function workspaceStatus(
   if (facts.openCount || facts.needsVariant || facts.pendingSuggestions)
     return "decision";
   if ((row.status === "none" && !row.quality) || facts.drifted) return "refine";
-  if (facts.phase === "-") return "experimental";
+  if (facts.phase === "-" && !facts.inApp) return "experimental";
   return "approved";
 }
 

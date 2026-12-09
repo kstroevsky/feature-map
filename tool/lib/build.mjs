@@ -22,6 +22,7 @@ import { checksPath, issuesPath, parityPath } from "./imports.mjs";
 import { loadPlan, loadProject, snapshotPath } from "./layout.mjs";
 import { healProposals, screensOf, variantGroups } from "./heal.mjs";
 import { evidencePath, gatherEvidence, pageEvidence } from "./evidence.mjs";
+import { appOptions, appPath, gatherApp, pageApp, placeByApp } from "./app.mjs";
 
 /** @typedef {import("./types.js").BindingIndex} BindingIndex */
 /** @typedef {import("./types.js").BuildChange} BuildChange */
@@ -151,6 +152,15 @@ export function status(cfg, live) {
 }
 
 // ---------- build ----------
+
+/** The plan files the page reads: the app check's verdicts reach it once, inside the check's own data. */
+/** @param {WorkspaceConfig} cfg */
+function pagePlan(cfg) {
+  const { app: _verdicts, ...plan } = /** @type {Record<string, unknown>} */ (
+    loadPlan(cfg)
+  );
+  return plan;
+}
 
 /** What the last sync with the live designs recorded (written by the sync procedure), if any. */
 /** @param {WorkspaceConfig} cfg @returns {SyncState | null} */
@@ -661,6 +671,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
       : null,
     sync: readSync(cfg),
     evidence: /** @type {ReturnType<typeof pageEvidence> | null} */ (null),
+    app: /** @type {ReturnType<typeof pageApp> | null} */ (null),
   };
   // What the project's own docs and code say about each feature, read again at every build so the map follows them.
   const evidence =
@@ -686,6 +697,27 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
         ),
       ].sort(),
       unknownCodes: evidence.unknownCodes.map((x) => x.code),
+    };
+  }
+  // What the app itself has: read from its source (and saved screens of a built app) when the project names it.
+  const appOpts = appOptions(cfg);
+  const app = appOpts
+    ? gatherApp(cfg, { options: appOpts, bindings: res.bindings })
+    : null;
+  /** @type {{ inApp: number, features: number, checked: number, placed: number, phase: string } | null} */
+  let appNote = null;
+  if (app) {
+    data.app = pageApp(app);
+    if (!dry) {
+      fs.mkdirSync(path.dirname(appPath(cfg)), { recursive: true });
+      fs.writeFileSync(appPath(cfg), JSON.stringify(app, null, 1) + "\n");
+    }
+    appNote = {
+      inApp: app.counts.inApp,
+      features: app.counts.features,
+      checked: app.counts.checked,
+      placed: 0,
+      phase: appOpts ? appOpts.phase : "",
     };
   }
   const page = rel(cfg, cfg.page);
@@ -730,7 +762,16 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   /** @param {string} code @returns {string} */
   const script = (code) =>
     "<script>\n" + code.replace(/<\/script/gi, "<\\/script") + "\n</script>";
-  const rows = res.features.map(({ i, ...row }) => row);
+  const rows = res.features.map(({ i, ...row }) => ({ ...row }));
+  // Features the app has and the list leaves unplaced go to the project's phase for them, on the page only.
+  if (app && appNote && appNote.phase)
+    appNote.placed = placeByApp(
+      /** @type {Array<{ id: string, phase: string, phaseFrom?: string }>} */ (
+        /** @type {unknown} */ (rows)
+      ),
+      app,
+      appNote.phase,
+    ).length;
   html = html.replace(/<!--\s*@project\s*-->/, () =>
     [
       cfg.project && fs.existsSync(rel(cfg, cfg.project))
@@ -742,7 +783,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
         : script("window.PROJECT = {};"),
       script("window.FEATURE_ROWS = " + json(rows) + ";"),
       cfg.plan
-        ? script("window.PM_DATA = " + json(loadPlan(cfg)) + ";")
+        ? script("window.PM_DATA = " + json(pagePlan(cfg)) + ";")
         : cfg.pmData
           ? script(fs.readFileSync(rel(cfg, cfg.pmData), "utf8"))
           : script("window.PM_DATA = {};"),
@@ -813,6 +854,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     buildId,
     summary,
     evidence: evidenceNote,
+    app: appNote,
     page: path.join(out, "index.html"),
   };
 }

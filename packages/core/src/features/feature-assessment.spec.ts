@@ -139,4 +139,26 @@ describe("core condition and readiness selectors", () => {
     );
     expect(workspaceStatus(feature, facts, "invalid")).toBe("approved");
   });
+
+  it("does not call a feature the app already has an experiment, even without a phase", () => {
+    const facts: AssessmentFacts = { ...ready, phase: "-", inApp: true };
+    expect(automaticCondition(feature, facts)).toBe("review");
+    expect(workspaceStatus(feature, { ...facts, drifted: false }, "")).toBe(
+      "approved",
+    );
+    // Precedence above it is unchanged: undesigned, open questions and the PM's own call still win.
+    expect(automaticCondition({ ...feature, status: "none" }, facts)).toBe(
+      "develop",
+    );
+    expect(automaticCondition(feature, { ...facts, openCount: 1 })).toBe(
+      "decision",
+    );
+    expect(
+      workspaceStatus(feature, { ...facts, drifted: false }, "experimental"),
+    ).toBe("experimental");
+    // Not found in the app: no phase still reads as an experiment.
+    expect(automaticCondition(feature, { ...facts, inApp: false })).toBe(
+      "experimental",
+    );
+  });
 });

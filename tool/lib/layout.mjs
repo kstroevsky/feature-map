@@ -175,6 +175,54 @@ The design copies are not here: they stay where the project keeps them (see the 
 `;
 }
 /** The plan (Claude's drafts): from plan/<kind>.json files, or from an older project's single pm-data.js. */
+/**
+ * What is wrong with user flows: unknown features and screens, and replays the map cannot find. A step replays
+ * `feature:step` (a walkthrough step) or `feature@order` (one element bound without a step); the map drops any other
+ * reference without a word, so each must name a binding that exists.
+ * @param {Array<{ id?: string, title?: string, steps?: Array<{ title?: string, screen?: string, features?: string[], play?: string[] }> }>} flows
+ * @param {{ ids: Set<string>, screens: Set<string>, bindings: Record<string, Array<{ step?: number | null, order?: number }>> }} known
+ * @returns {string[]}
+ */
+export function flowProblems(flows, { ids, screens, bindings }) {
+  /** @type {string[]} */
+  const out = [];
+  const seen = new Set();
+  for (const fl of flows) {
+    // A missing id or title is the schema's to report; two flows with one id play as one.
+    if (fl.id && seen.has(fl.id)) out.push(`two flows share the id "${fl.id}"`);
+    seen.add(fl.id);
+    (fl.steps || []).forEach((st, k) => {
+      const at = `flow "${fl.id}" step ${k + 1}`;
+      (st.features || []).forEach((id) => {
+        if (!ids.has(id)) out.push(`${at} names an unknown feature: ${id}`);
+      });
+      (st.play || []).forEach((p) => {
+        const m = /^([a-z0-9-]+)(?::(\d+)|@(\d+))$/.exec(String(p));
+        if (!m) {
+          out.push(`${at} plays "${p}": write feature:step or feature@order`);
+          return;
+        }
+        if (!ids.has(m[1])) {
+          out.push(`${at} plays an unknown feature: ${p}`);
+          return;
+        }
+        const found = (bindings[m[1]] || []).some((r) =>
+          m[2]
+            ? r.step === Number(m[2])
+            : r.step == null && r.order === Number(m[3]),
+        );
+        if (!found)
+          out.push(
+            `${at} plays ${p}, which no binding has: the map would show nothing`,
+          );
+      });
+      if (st.screen && screens.size && !screens.has(st.screen))
+        out.push(`${at} is on an unknown screen: ${st.screen}`);
+    });
+  }
+  return out;
+}
+
 /** @param {WorkspaceConfig} cfg @returns {PlanData} */
 export function loadPlan(cfg) {
   if (cfg.plan) {
@@ -529,26 +577,20 @@ export function doctor(cfg) {
   );
   refs("open question", plan.decisions);
   refs("conflict", plan.conflicts);
-  for (const fl of plan.flows || [])
-    (fl.steps || []).forEach((st, k) => {
-      (st.features || []).forEach((id) => {
-        if (!ids.has(id))
-          out.push(
-            `flow "${fl.id}" step ${k + 1} names an unknown feature: ${id}`,
-          );
-      });
-      (st.play || []).forEach((p) => {
-        const id = String(p).split(/[:@~]/)[0];
-        if (!ids.has(id))
-          out.push(
-            `flow "${fl.id}" step ${k + 1} plays an unknown feature: ${p}`,
-          );
-      });
-      if (st.screen && screens.size && !screens.has(st.screen))
-        out.push(
-          `flow "${fl.id}" step ${k + 1} is on an unknown screen: ${st.screen}`,
-        );
-    });
+  out.push(
+    ...flowProblems(plan.flows || [], {
+      ids,
+      screens,
+      bindings: check(cfg).bindings,
+    }),
+  );
+  const checked =
+    /** @type {{ features?: Record<string, unknown> } | undefined} */ (
+      /** @type {Record<string, unknown>} */ (plan).app
+    );
+  for (const id of Object.keys((checked && checked.features) || {}))
+    if (!ids.has(id))
+      out.push(`the app check (plan/app.json) names an unknown feature: ${id}`);
   for (const b of plan.boards || [])
     (b.screens || []).forEach((sc) => {
       if (screens.size && !screens.has(sc))

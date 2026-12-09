@@ -127,7 +127,7 @@ export function schemaOf(name) {
     : null;
 }
 
-/** @typedef {import("./types.js").FeatureWorkspaceConfig & {__file?: string, plan?: string, project?: string}} DataConfig */
+/** @typedef {import("./types.js").FeatureWorkspaceConfig & {__file?: string, plan?: string, project?: string, import?: import("./types.js").WorkspaceConfig["import"]}} DataConfig */
 
 /** Problems in the data files: shapes and field names by schema, then phases and statuses by the settings. */
 /** @param {DataConfig} cfg @returns {string[]} */
@@ -171,6 +171,7 @@ export function dataProblems(cfg) {
       "conflicts",
       "flows",
       "boards",
+      "app",
     ]) {
       const f = path.join(rel(cfg, cfg.plan), k + ".json");
       const schema = sch(k);
@@ -190,6 +191,11 @@ export function dataProblems(cfg) {
             { k: "none" },
           ]
         ).map((x) => x.k),
+      );
+    const appPhase = cfg.import && cfg.import.app && cfg.import.app.phase;
+    if (appPhase && phases.size && !phases.has(appPhase))
+      out.push(
+        `config: import.app.phase "${appPhase}" is not one of the phases in the settings`,
       );
     for (const f of /** @type {Array<{ name: string, phase: string, status?: string }>} */ (
       loadFeatures(cfg)

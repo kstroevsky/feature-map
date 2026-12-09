@@ -10,6 +10,7 @@ import {
   applyEvidence,
   codePattern,
   codesIn,
+  dropEvidenceRules,
   evidenceRoot,
   gatherEvidence,
   quotedLabels,
@@ -105,6 +106,11 @@ test("codes on a line: ranges expand, other prefixes and long ranges do not", ()
     "APP-7",
   ]);
   assert.deepEqual(codesIn("ED-01..03", re), ["ED-1", "ED-2", "ED-3"]);
+  assert.deepEqual(
+    codesIn("(changes `ED-01`…`ED-03`, `APP-7`)", re),
+    ["ED-1", "ED-2", "ED-3", "APP-7"],
+    "a range written as two codes in backticks",
+  );
   assert.deepEqual(codesIn("ED-1–ED-2, XX-3", re), ["ED-1", "ED-2"]);
   assert.deepEqual(
     codesIn("ED-01…99", re),
@@ -214,6 +220,172 @@ test("applying evidence marks its rules, replaces them on a rerun and leaves peo
   const r = B.check(load());
   assert.equal(r.problems.length, 0);
   assert.ok(r.bindings["ex-02"], "the text rule counts as a binding");
+});
+
+test("a walkthrough whose first step did not render starts again at step 1", () => {
+  const { load } = project();
+  const from = "docs/map.md:9";
+  applyEvidence(load(), [
+    {
+      feature: "ex-01",
+      canvas: "proto",
+      file: "Board.html",
+      find: { tag: "button", text: "Export now", nth: 1, of: 1 },
+      label: "Export now",
+      confidence: "high",
+      step: 1,
+      from,
+    },
+    {
+      feature: "ex-01",
+      canvas: "proto",
+      file: "Board.html",
+      text: "Copy link",
+      label: "Copy link",
+      confidence: "high",
+      step: 2,
+      from,
+    },
+  ]);
+  dropEvidenceRules(
+    load(),
+    new Set([`proto|Board.html|evidence: ${from} «Export now»`]),
+  );
+  const rules = B.readBindings(load()).rules;
+  assert.deepEqual(
+    rules.map((r) => r.feature),
+    ["ex-01:1"],
+  );
+  assert.ok(
+    !B.check(load()).problems.some((p) => p.kind === "step-gap"),
+    "no walkthrough begins at step 2",
+  );
+});
+
+test("renumbering keeps a step drawn twice as one, and the flows follow it", () => {
+  const { dir, load } = project();
+  const from = "docs/map.md:9";
+  /** @param {number} step @param {string} text @param {string} file */
+  const prop = (step, text, file = "Board.html") => ({
+    feature: "ex-01",
+    canvas: "proto",
+    file,
+    text,
+    label: text,
+    confidence: /** @type {"high"} */ ("high"),
+    step,
+    from,
+  });
+  // The same step 3 on two boards.
+  const second = path.join(dir, "..", "design", "proto", "Board2.html");
+  fs.copyFileSync(
+    path.join(dir, "..", "design", "proto", "Board.html"),
+    second,
+  );
+  const raw = JSON.parse(fs.readFileSync(load().__file, "utf8"));
+  raw.canvases[0].boards.push({
+    file: "Board2.html",
+    title: "Editor · copy",
+    w: 400,
+    h: 300,
+  });
+  fs.writeFileSync(load().__file, JSON.stringify(raw, null, 1));
+  applyEvidence(load(), [
+    prop(1, "Export now"),
+    prop(2, "Copy link"),
+    prop(3, "Share"),
+    prop(3, "Share", "Board2.html"),
+  ]);
+  const flows = path.join(dir, "plan", "flows.json");
+  fs.writeFileSync(
+    flows,
+    JSON.stringify([
+      {
+        id: "fl-share",
+        title: "Share",
+        steps: [
+          { title: "Open", features: ["ex-01"], play: ["ex-01:1", "ex-01:2"] },
+          { title: "Share", features: ["ex-01"], play: ["ex-01:3", "ex-02@1"] },
+        ],
+      },
+    ]),
+  );
+  dropEvidenceRules(
+    load(),
+    new Set([`proto|Board.html|evidence: ${from} «Export now»`]),
+  );
+  assert.deepEqual(
+    B.readBindings(load())
+      .rules.map((r) => r.feature)
+      .sort(),
+    ["ex-01:1", "ex-01:2", "ex-01:2"],
+    "step 3 on both boards is still one step",
+  );
+  const after = JSON.parse(fs.readFileSync(flows, "utf8"));
+  assert.deepEqual(
+    after[0].steps.map((/** @type {{ play: string[] }} */ s) => s.play),
+    [["ex-01:1"], ["ex-01:2", "ex-02@1"]],
+    "the dropped step 1 is no longer replayed; 2 and 3 follow their elements; other references are untouched",
+  );
+});
+
+test("a row that changes many codes still describes its own; Russian change words relate codes too", () => {
+  const { root, dir, load } = project();
+  const ids = ["01", "02", "03", "04", "05", "06", "07", "08", "20", "21"];
+  fs.writeFileSync(
+    path.join(dir, "product", "features.json"),
+    JSON.stringify(
+      ids.map((n) => ({
+        id: "ex-" + n,
+        area: "Export",
+        name: "Feature " + n,
+        src: "list.md EX-" + n,
+      })),
+    ),
+  );
+  fs.writeFileSync(
+    path.join(root, "docs", "delta.md"),
+    [
+      "| `EX-20` | The tabs merge into one (changes `EX-01`…`EX-08`) |",
+      "| `EX-21` | Вкладки объединяются (изменяет `EX-01`) |",
+      "Index: EX-01…08",
+    ].join("\n"),
+  );
+  const r = gatherEvidence(load());
+  const docs = (id) =>
+    r.byFeature[id].docs.filter((d) => d.path === "docs/delta.md");
+  assert.deepEqual(
+    docs("ex-20").map((d) => d.line),
+    [1],
+    "the row's subject keeps its row",
+  );
+  assert.deepEqual(r.byFeature["ex-20"].related, [
+    "ex-01",
+    "ex-02",
+    "ex-03",
+    "ex-04",
+    "ex-05",
+    "ex-06",
+    "ex-07",
+    "ex-08",
+  ]);
+  assert.deepEqual(
+    r.byFeature["ex-05"].related,
+    ["ex-20"],
+    "a code the row changes relates to the row's own code, not to the other codes it changes",
+  );
+  assert.deepEqual(
+    docs("ex-05").map((d) => d.line),
+    [1],
+    "and keeps the row: it says what changes about it",
+  );
+  assert.deepEqual(
+    docs("ex-04").map((d) => d.line),
+    [1],
+    "the index line names no feature",
+  );
+  assert.ok(r.byFeature["ex-21"].related.includes("ex-01"), "изменяет");
+  assert.ok(r.byFeature["ex-01"].related.includes("ex-21"));
 });
 
 test("the build carries the evidence and a board script for text rules; a lost text is reported", () => {

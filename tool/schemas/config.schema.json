@@ -259,6 +259,37 @@
        "additionalProperties": false
       }
      ]
+    },
+    "app": {
+     "description": "The app check: folders of the app's source to read for the features it has, saved screens of a built app, and the phase for features it finds that the list leaves unplaced.",
+     "type": "object",
+     "properties": {
+      "code": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "ui": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "phase": {
+       "type": "string"
+      },
+      "exclude": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "code"
+     ],
+     "additionalProperties": false
     }
    },
    "additionalProperties": false

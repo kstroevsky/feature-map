@@ -680,6 +680,11 @@ textarea:disabled { opacity: .7; }
 .evrow .tag.mono { font-size: .74rem; }
 a.tag { text-decoration: none; }
 .evrow .evtest { border-style: dashed; }
+.appst { border-style: solid; font-weight: 600; }
+.appst.app-ui, .appst.app-code { border-color: var(--good); color: var(--good); }
+.appst.app-partial, .appst.app-mention { border-color: var(--warn, #a15c00); color: var(--warn, #a15c00); }
+.appst.app-missing, .appst.app-removed, .appst.app-none { border-color: var(--line); color: var(--ink-3); }
+.evlist .apneg { color: var(--ink-3); text-decoration: line-through; }
 .srcl { list-style: none; margin: 0; padding: 0; display: grid; }
 .srcl li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: center; padding: .5rem 0; border-top: 1px solid var(--line); font-size: .84rem; }
 .srcl li:first-child { border-top: 0; }
@@ -1223,6 +1228,13 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   (function () { var n = document.getElementById("sugNote"); if (n && PROJECT.suggestionsNote) n.textContent = " " + PROJECT.suggestionsNote; })();
   var hasFB = !!(FB && FBD);
   if (hasFB) FB.init(FBD);
+  // What the app itself has (the app check): per feature its state, screens, best places and related features.
+  var APPD = (FBD && FBD.app && FBD.app.by) ? FBD.app : null;
+  var APPV = [{ k: "ui", t: "Seen in the built app" }, { k: "code", t: "In the app's code" }, { k: "partial", t: "Partly in the app" }, { k: "mention", t: "Possibly in the code" },
+    { k: "missing", t: "Not in the app" }, { k: "removed", t: "Removed from the app" }, { k: "none", t: "Not found in the app" }];
+  function appRec(r) { return APPD ? APPD.by[r.id] || null : null; }
+  function appState(r) { var a = appRec(r); return a ? a.s : APPD ? "none" : ""; }
+  function appIn(r) { return /^(ui|code|partial)$/.test(appState(r)); }
   var SELF_URL = PROJECT.url || "";
   var LINKS = P.links || {};
   var NS = "http://www.w3.org/2000/svg";
@@ -1395,7 +1407,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   var feats = D.map(function (r, i) {
     var status = r.status || "none";
     if (status === "drawn" && CLICKABLE && CLICKABLE.test(r.note || "")) status = "clickable";
-    var f = { kind: "feature", i: i, id: r.id || slug(r.name), area: r.area, name: r.name, desc: r.desc || "", phase: r.phase || "-", inf: !!r.inferred, proto: r.status || "none", pnote: r.note || "", src: r.src || "",
+    var f = { kind: "feature", i: i, id: r.id || slug(r.name), area: r.area, name: r.name, desc: r.desc || "", phase: r.phase || "-", inf: !!r.inferred || r.phaseFrom === "app", phaseFrom: r.phaseFrom || "", proto: r.status || "none", pnote: r.note || "", src: r.src || "",
       status: status };
     f.srcs = []; f.src.split(/\s*·\s*/).filter(Boolean).forEach(function (t) { f.srcs = f.srcs.concat(resolve(t)); });
     f.boardIds = uniq(f.srcs.filter(function (s) { return s.board; }).map(function (s) { return s.board; }));
@@ -1512,7 +1524,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     if (variantsOf(r.id).length > 1) out.push("variants");
     return out;
   }
-  function assessmentFacts(r) { return { excluded: excluded(r), phase: effPhase(r), openCount: openCount(r), needsVariant: needsVariant(r), pendingSuggestions: pendingSugg(r) }; }
+  function assessmentFacts(r) { return { excluded: excluded(r) || appState(r) == "removed", phase: effPhase(r), openCount: openCount(r), needsVariant: needsVariant(r), pendingSuggestions: pendingSugg(r), inApp: appIn(r) }; }
   function blockersOf(r) { return window.FMCore.blockersOf(r, Object.assign(assessmentFacts(r), { priority: prio(r), hasPlatforms: !!PLATS.length, fullyChecked: fullyChecked(r) })); }
   function readyKeys(r) { return window.FMCore.readyKeys(blockersOf(r)); }
 
@@ -1522,7 +1534,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     view: "features", mode: saved.mode || "ws", ovColor: saved.ovColor || "design", ovNames: !!saved.ovNames, ovPick: null, only: null,
     layers: saved.layers || { flows: true, decisions: false, screens: false, links: true }, flowsOff: saved.flowsOff || {}, qOpen: saved.qOpen !== false,
     gsel: [], peek: "", gpop: "", listNew: false, popFocus: "", listDel: "", qDrag: "", linkKind: "needs",
-    f: { cond: [], phase: [], ready: [], area: [], status: [], design: [], prio: [], flags: [], flow: [], list: [] },
+    f: { cond: [], phase: [], ready: [], area: [], status: [], design: [], app: [], prio: [], flags: [], flow: [], list: [] },
     source: "", q: "", sugg: !!saved.sugg, group: saved.group || "area", sort: saved.sort || "", dir: saved.dir || 1,
     collapsed: saved.collapsed || {}, sel: "", drawer: "", nav: [], sugFilter: saved.sugFilter || "untriaged",
     rphase: saved.rphase && PH[saved.rphase] ? saved.rphase : CURRENT, fold: saved.fold || { flow: 1, area: 1 }, openTA: {}, allEls: {}, actAll: false
@@ -1633,11 +1645,12 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     { k: "prio", t: "Priority", vals: PRIO, get: function (r) { return [prio(r)]; } },
     { k: "status", t: "Status", vals: STATUS, get: function (r) { return [r.status]; }, dot: true },
     { k: "design", t: "On the design", vals: DESIGN, get: function (r) { return [r.design]; } },
+    APPD ? { k: "app", t: "In the app", vals: APPV, get: function (r) { return [appState(r)]; } } : null,
     { k: "flags", t: "Flags", vals: FLAGS, get: flagsOf },
     { k: "flow", t: "User flow", vals: FLOWS.map(function (fl) { return { k: fl.id, t: fl.title }; }), get: function (r) { return flowsOf(r.id).map(function (fl) { return fl.id; }); } },
     { k: "area", t: "Area", vals: AREAS.map(function (a) { return { k: a, t: a }; }), get: function (r) { return [r.area]; } },
     { k: "list", t: "In a list", get vals() { return typeof WSTAT === "undefined" ? [] : wsLists().map(function (L) { return { k: L.id, t: L.t }; }); }, get: function (r) { return wsMember(r.id); } }
-  ];
+  ].filter(Boolean);
   var FAC = {}; FACETS.forEach(function (f) { FAC[f.k] = f; });
   // Saved filters that no longer exist are dropped; status and list values are checked once the workspace's data is known.
   Object.keys(st.f).forEach(function (k) { if (k === "cond" || k === "list") return; st.f[k] = st.f[k].filter(function (v) { return FAC[k] && FAC[k].vals.some(function (x) { return x.k === v; }); }); });
@@ -1682,7 +1695,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var mv = moved(r);
     var pill = el("span", { class: phCls(p) + (mv ? " moved" : ""), title: mv ? "Moved by you from " + (PH[r.phase] ? PH[r.phase].t : r.phase) : PH[p] ? PH[p].t + (PH[p].s ? " · " + PH[p].s : "") : p, text: phShort(p) });
     var wrap = el("span", { class: "cellrow" }, [pill]);
-    if (r.inf && !mv) wrap.appendChild(el("span", { class: "mk", title: "Phase inferred by Claude; the roadmap does not name it", "aria-label": "inferred" }));
+    if (r.inf && !mv) wrap.appendChild(el("span", { class: "mk", title: r.phaseFrom === "app" ? "Placed here because the app already has it; the roadmap does not name it" : "Phase inferred by Claude; the roadmap does not name it", "aria-label": "inferred" }));
     return wrap;
   }
   function statusEl(r) {
@@ -1977,7 +1990,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         nav.push(r.id);
         var canDrag = PM.canWrite && r.kind === "feature";
         var card = el("article", { class: "rc" + (r.kind === "add" ? " sugg" : ""), "aria-current": st.sel === r.id ? "true" : null, draggable: canDrag ? "true" : null, "data-id": r.id });
-        var meta = el("div", { class: "rmeta" }, [el("span", { text: r.area }), r.inf && !moved(r) ? el("span", { class: "mk", title: "Phase inferred by Claude" }) : null, moved(r) ? el("span", { title: "Moved by you from " + PH[r.phase].t, text: "moved" }) : null, statusEl(r)]);
+        var meta = el("div", { class: "rmeta" }, [el("span", { text: r.area }), r.inf && !moved(r) ? el("span", { class: "mk", title: r.phaseFrom === "app" ? "Placed here because the app already has it" : "Phase inferred by Claude" }) : null, moved(r) ? el("span", { title: "Moved by you from " + PH[r.phase].t, text: "moved" }) : null, statusEl(r)]);
         if (r.bound && hasFB) meta.appendChild(designBtn(r, true));
         var pv = prio(r); if (pv) meta.appendChild(el("span", { class: "prio-t " + pv, text: PRI[pv].t }));
         var fl = flagsEl(r); if (fl.childNodes.length) meta.appendChild(fl);
@@ -2038,7 +2051,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
           .concat([{ k: "plan", t: "Needs a phase or a priority", s: "Decided and designed; not placed in a phase, or no priority yet", sw: "gray" },
             { k: "call", t: "Waiting for a call", s: "An open question, a way to choose or a suggestion to triage", sw: "accent" },
             { k: "design", t: "Not designed", s: "Nothing drawn for it yet", sw: "hollow" },
-            { k: "out", t: "Left out", s: "Won't do, or no longer in the checklist", sw: "faint" }]);
+            { k: "out", t: "Left out", s: "Won't do, removed from the app, or no longer in the checklist", sw: "faint" }]);
       } },
     prio: { t: "Priority", of: function (r) { return prio(r); },
       cats: function () {
@@ -2285,8 +2298,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     { k: "review", t: "Ready for approval", s: "Designed and decided, with nothing open: waiting for your approval" },
     { k: "decision", t: "Needs a decision", s: "An open question, a way to choose, a conflict or a suggestion waits for a call" },
     { k: "develop", t: "Needs more work", s: "Not designed yet: only described" },
-    { k: "experimental", t: "Experimental", s: "Not in the plan yet: no phase, or marked experimental" },
-    { k: "out", t: "Left out", s: "Won't do, or no longer in the checklist" }
+    { k: "experimental", t: "Experimental", s: "Not in the plan yet: no phase and not found in the app, or marked experimental" },
+    { k: "out", t: "Left out", s: "Won't do, removed from the app, or no longer in the checklist" }
   ];
   var CONDK = {}; COND.forEach(function (c) { CONDK[c.k] = c; });
   function condAuto(r) { return window.FMCore.automaticCondition(r, assessmentFacts(r)); }
@@ -3063,7 +3076,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     { k: "decision", t: "Needs decision", s: "An open question, a conflict, a way to choose or a suggestion waits for a call" },
     { k: "refine", t: "Needs refinement", s: "Not designed yet, or its design changed under it" },
     { k: "experimental", t: "Experimental", s: "Not in a phase yet, or marked experimental" },
-    { k: "out", t: "Left out", s: "Won't do, or no longer in the checklist" }
+    { k: "out", t: "Left out", s: "Won't do, removed from the app, or no longer in the checklist" }
   ];
   var WSTK = {}; WSTAT.forEach(function (x) { WSTK[x.k] = x; });
   var WS_COND = { approved: "approved", decision: "decision", refine: "develop", experimental: "experimental" };
@@ -4378,6 +4391,38 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     }
     return sec;
   }
+  var APPK = { code: "Code names it", test: "A test names it", label: "Shows its label", bound: "Shows the design's words", phrase: "Shows matching words", term: "Mentions", ui: "On a built-app screen" };
+  function appSection(r) {
+    var a = appRec(r);
+    if (!APPD) return null;
+    var stt = appState(r), def = APPV.filter(function (x) { return x.k === stt; })[0] || APPV[6];
+    var sec = el("section", { class: "dr-sec", "aria-labelledby": "dr-app" }, [el("h3", { class: "eyebrow", id: "dr-app", text: "In the app" })]);
+    var head = el("p", { class: "evrow" }, [el("span", { class: "tag appst app-" + stt, text: def.t })]);
+    if (a && a.w.length) { head.appendChild(el("span", { class: "l", text: "Screens" })); a.w.forEach(function (w) { head.appendChild(el("span", { class: "tag", "data-i18n-skip": "", text: w })); }); }
+    sec.appendChild(head);
+    if (a && a.v) sec.appendChild(el("p", { class: "who" }, ["Checked by reading the code" + (a.v.by ? " (" + a.v.by + ")" : "") + (a.v.at ? " · " + a.v.at : "") + (a.v.n ? ": " : "."), a.v.n ? el("span", { "data-i18n-skip": "", text: a.v.n }) : null]));
+    else if (stt === "none" || stt === "mention") sec.appendChild(el("p", { class: "who", text: "Reading the code will tell whether it is there." }));
+    var places = a ? a.h.filter(function (h) { return !(a.v && a.v.s !== "in" && h[0] === "term"); }) : [];
+    if (a && a.v && a.v.f && a.v.f.length) a.v.f.forEach(function (f) { places.unshift(["checked", f, 0, "", 0]); });
+    if (places.length) {
+      var all = !!st.allEls["app:" + r.id], LIM = 3;
+      var ul = el("ul", { class: "elist evlist", "aria-label": "Where it is in the app" });
+      places.slice(0, all ? places.length : LIM).forEach(function (h) {
+        var loc = h[1] + (h[2] ? ":" + h[2] : "");
+        ul.appendChild(el("li", { class: h[4] ? "apneg" : "" }, [el("span", { class: "stepn plain", text: h[0] === "checked" ? "✓" : h[4] ? "✗" : "·" }),
+          el("span", null, [el("span", { class: "l", text: h[0] === "checked" ? "Read" : APPK[h[0]] || h[0] }), h[3] ? el("span", { "data-i18n-skip": "", text: " " + h[3] }) : null, el("small", { class: "mono", "data-i18n-skip": "", text: loc })])]));
+      });
+      sec.appendChild(ul);
+      if (places.length > LIM) sec.appendChild(el("button", { type: "button", class: "linkbtn", "data-fkey": "dr-app", text: all ? "Show fewer" : "Show all " + places.length + " places", onclick: function () { st.allEls["app:" + r.id] = !all; renderDrawer(); } }));
+    }
+    var rel = a ? a.r.filter(function (id) { return BYID[id]; }) : [];
+    if (rel.length) {
+      var rl = el("p", { class: "evrow" }, [el("span", { class: "l", text: "Built with" })]);
+      rel.forEach(function (id) { rl.appendChild(el("a", { class: "tag", "data-i18n-skip": "", href: "#f-" + id, title: "Shares the app's files with this feature", text: BYID[id].name })); });
+      sec.appendChild(rl);
+    }
+    return sec;
+  }
   function provenance(r) {
     var rec = pmF(r.id), from = "Status from " + (r.statusFrom || "the feature list") + ".";
     if (rec.confirmed) return el("p", { class: "who prov" }, [from + " Confirmed" + (rec.confirmedBy && PM.names[rec.confirmedBy] ? " by " + PM.names[rec.confirmedBy] : "") + (rec.confirmedAt ? " · " + fmtDate(rec.confirmedAt) : "") + ". ",
@@ -4494,7 +4539,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var rec = PM.feat[r.id];
     var phaseSel = el("select", { class: "ctl", id: "dr-phase", "data-fkey": "dr-phase", disabled: !PM.canWrite, onchange: function (e) { setFeat(r.id, { phase: e.target.value === r.phase ? "" : e.target.value }); } });
     PHASES.forEach(function (p) {
-      var o = el("option", { value: p.k, text: p.t + (p.k === r.phase ? " (roadmap" + (r.inf ? ", inferred" : "") + ")" : "") });
+      var o = el("option", { value: p.k, text: p.t + (p.k === r.phase ? (r.phaseFrom === "app" ? " (in the app)" : " (roadmap" + (r.inf ? ", inferred" : "") + ")") : "") });
       if (p.k === effPhase(r)) o.selected = true;
       phaseSel.appendChild(o);
     });
@@ -4507,6 +4552,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     drawer.appendChild(plan);
     var evs = evidenceSection(r);
     if (evs) drawer.appendChild(evs);
+    var aps = appSection(r);
+    if (aps) drawer.appendChild(aps);
 
     // On the design.
     var dsec = el("section", { class: "dr-sec", "aria-labelledby": "dr-design" }, [el("h3", { class: "eyebrow", id: "dr-design", text: "On the design" })]);
@@ -4953,9 +5000,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     RULES_TEXT.forEach(function (x) { L.push("- " + x); });
     var ph = effPhase(r);
     L.push("", "Feature: " + r.name + " (area: " + r.area + ")", "What it is: " + r.desc,
-      "Roadmap: " + (ph === "-" ? "not placed in a phase" : PH[ph].t + ", " + PH[ph].s) + (r.inf ? " (phase inferred)" : "") + (moved(r) ? " (moved by the PM from " + PH[r.phase].t + ")" : ""),
+      "Roadmap: " + (ph === "-" ? "not placed in a phase" : PH[ph].t + ", " + PH[ph].s) + (r.inf ? (r.phaseFrom === "app" ? " (phase from the app check: the app already has it)" : " (phase inferred)") : "") + (moved(r) ? " (moved by the PM from " + PH[r.phase].t + ")" : ""),
       "Priority: " + (prio(r) ? PRI[prio(r)].t : "not set"),
       "Design: " + STAT[r.status].s + (r.pnote ? " (" + r.pnote + ")" : ""));
+    if (APPD) { var ap = appRec(r), apv = APPV.filter(function (x) { return x.k === appState(r); })[0]; L.push("In the app: " + (apv ? apv.t : "not found") + (ap && ap.w.length ? " (screens: " + ap.w.join(", ") + ")" : "") + (ap && ap.h.length ? "; e.g. " + ap.h.slice(0, 2).map(function (h) { return h[1] + (h[2] ? ":" + h[2] : ""); }).join(", ") : "") + (ap && ap.v && ap.v.n ? "; checked: " + ap.v.n : "")); }
     if (variantsOf(r.id).length > 1) L.push("Drawn more than one way: " + variantsOf(r.id).map(function (v) { var x = vState(r.id, v.name); return v.title + " (" + v.boards.map(boardTitleOf).join(", ") + (x ? "; " + (x === "chosen" ? "chosen" : "not chosen") : "") + ")"; }).join("; ") + "." + (choiceOf(r.id).why ? " Why: " + choiceOf(r.id).why : ""));
     if (r.bound && hasFB) L.push("Bound design elements: " + uniq((FBD.bindings[r.id] || []).map(function (b) { return b.label; })).slice(0, 12).join("; "));
     flowsOf(r.id).forEach(function (fl) { L.push("User flow \"" + fl.title + "\", steps " + fl.steps.filter(function (s) { return s.features.indexOf(r.id) >= 0; }).map(function (s) { return s.n + " " + s.title; }).join(", ")); });

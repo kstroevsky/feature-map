@@ -45,7 +45,7 @@ import { liveNorm, parseTokens, shownTexts, tokenString } from "./html.mjs";
  */
 
 export const EVIDENCE_NOTE = "evidence: ";
-const SKIP_DIRS = new Set([
+export const SKIP_DIRS = new Set([
   "node_modules",
   ".git",
   ".hg",
@@ -82,6 +82,9 @@ const CODE_EXT = new Set([
   ".yaml",
   ".yml",
 ]);
+// A line that changes, replaces or supersedes other codes. Not \b: it only knows Latin letters.
+const CHANGE_RE =
+  /(?<!\p{L})(changes|replaces|supersedes|изменяет|меняет|заменяет)(?!\p{L})/iu;
 const MAX_FILES = 20000,
   MAX_BYTES = 2 * 1024 * 1024;
 
@@ -112,10 +115,11 @@ export function evidenceRoot(cfg) {
  * @param {string[]} skipAbs
  * @returns {{ docs: string[], code: string[] }}
  */
-function listFiles(root, skipAbs) {
+export function listFiles(root, skipAbs) {
   /** @type {string[]} */
-  const docs = [],
-    code = [];
+  const docs = [];
+  /** @type {string[]} */
+  const code = [];
   let n = 0;
   /** @param {string} dir */
   const walk = (dir) => {
@@ -197,7 +201,7 @@ export function codePattern(prefixes) {
     .sort((a, b) => b.length - a.length)
     .join("|");
   return new RegExp(
-    `\\b(${p})-(\\d{1,4})(?:\\s*(?:…|\\.\\.\\.?|–|—)\\s*(?:(${p})-)?(\\d{1,4}))?\\b`,
+    `\\b(${p})-(\\d{1,4})(?:\`?\\s*(?:…|\\.\\.\\.?|–|—)\\s*\`?(?:(${p})-)?(\\d{1,4}))?\\b`,
     "g",
   );
 }
@@ -383,14 +387,30 @@ export function gatherEvidence(cfg) {
           b.word &&
           new RegExp(`(^|[^\\p{L}])${b.word}([^\\p{L}]|$)`, "u").test(line),
       );
-      // Codes the line says it changes or replaces are related to the ones it defines.
-      const changes = /\b(changes|replaces|supersedes|меняет|заменяет)\b/i.test(
-        line,
-      );
+      // Codes the line says it changes or replaces are related to the ones it defines: the codes before the word.
+      const cw = CHANGE_RE.exec(line);
+      const changes = !!cw;
+      const subject = cw
+        ? /** @type {string[]} */ (
+            codesIn(line.slice(0, cw.index), re)
+              .map((c) => byCode.get(c))
+              .filter(Boolean)
+          )
+        : [];
       // The checklist's own row of a feature is no reference to show: it only feeds the label proposals below. A line
-      // naming more than six codes is an index (a list of ranges), not a description of each.
-      if (!isList && ids.length <= 6)
-        for (const id of /** @type {string[]} */ (ids)) {
+      // naming more than six codes is an index (a list of ranges), not a description of each, unless it is a row
+      // that changes them: that row describes its own code, and the codes it changes are related to it.
+      const many = ids.length > 6 && subject.length > 0 && subject.length <= 3;
+      if (!isList && many)
+        for (const o of /** @type {string[]} */ (ids))
+          if (!subject.includes(o)) {
+            const e = ev(o);
+            if (e.docs.length < 12) e.docs.push(ref);
+            for (const id of subject)
+              if (!e.related.includes(id)) e.related.push(id);
+          }
+      if (!isList && (ids.length <= 6 || many))
+        for (const id of many ? subject : /** @type {string[]} */ (ids)) {
           const e = ev(id);
           if (e.docs.length < 12) e.docs.push(ref);
           for (const b of named)
@@ -652,13 +672,94 @@ export function dropEvidenceRules(cfg, drop) {
   if (!drop.size) return 0;
   const all = readBindings(cfg);
   const before = all.rules.length;
+  /** @typedef {(typeof all.rules)[number]} Rule */
+  /** @param {Rule} r */
+  const fromEvidence = (r) =>
+    "note" in r && String(r.note || "").startsWith(EVIDENCE_NOTE);
+  /** Steps each walkthrough has: "id~variant" → step numbers. @param {Rule[]} rules */
+  const stepsOf = (rules) => {
+    /** @type {Map<string, Set<number>>} */
+    const out = new Map();
+    for (const r of rules)
+      if ("feature" in r)
+        for (const t of parseTokens(r.feature))
+          if (t.step != null) {
+            const k = t.id + "~" + (t.variant || "");
+            (out.get(k) || out.set(k, new Set()).get(k))?.add(t.step);
+          }
+    return out;
+  };
+  const had = stepsOf(all.rules);
   all.rules = all.rules.filter(
     (r) =>
       !(
-        String(r.note || "").startsWith(EVIDENCE_NOTE) &&
-        drop.has(r.canvas + "|" + r.file + "|" + r.note)
+        fromEvidence(r) &&
+        "note" in r &&
+        drop.has(r.canvas + "|" + r.file + "|" + String(r.note))
       ),
   );
+  // A walkthrough that lost a step keeps its order and starts at 1 again, so none begins at step 2. A step drawn on
+  // several boards stays one step. Only walkthroughs that evidence wrote are renumbered.
+  const left = stepsOf(all.rules.filter(fromEvidence));
+  const kept = stepsOf(all.rules);
+  /** "id~variant" → old step → new step. @type {Map<string, Map<number, number>>} */
+  const moves = new Map();
+  for (const [k, set] of left) {
+    if ((kept.get(k) || set).size !== set.size) continue; // a person's own steps share the walkthrough: leave it
+    const order = [...set].sort((a, b) => a - b);
+    const m = new Map(order.map((st, n) => [st, n + 1]));
+    if (order.some((st, n) => st !== n + 1)) moves.set(k, m);
+  }
+  for (const r of all.rules) {
+    if (!fromEvidence(r) || !("feature" in r)) continue;
+    const toks = parseTokens(r.feature);
+    let changed = false;
+    toks.forEach((t, i) => {
+      const m = t.step != null && moves.get(t.id + "~" + (t.variant || ""));
+      if (m && t.step != null && m.has(t.step)) {
+        toks[i] = { ...t, step: /** @type {number} */ (m.get(t.step)) };
+        changed = true;
+      }
+    });
+    if (changed) r.feature = toks.map(tokenString).join(" ");
+  }
   writeBindings(cfg, all);
+  // The flows replay walkthrough steps by number: follow the moves, and let go of steps that are gone.
+  const flowsFile = cfg.plan ? path.join(rel(cfg, cfg.plan), "flows.json") : "";
+  if (flowsFile && fs.existsSync(flowsFile)) {
+    const flows = JSON.parse(fs.readFileSync(flowsFile, "utf8"));
+    const after = stepsOf(all.rules);
+    let touched = false;
+    for (const fl of Array.isArray(flows) ? flows : [])
+      for (const st of fl.steps || []) {
+        if (!Array.isArray(st.play)) continue;
+        /** @type {string[]} */
+        const next = [];
+        for (const ref of st.play) {
+          const m = /^([a-z0-9-]+):(\d+)$/.exec(String(ref));
+          if (!m) {
+            next.push(ref);
+            continue;
+          }
+          const k = m[1] + "~",
+            old = Number(m[2]);
+          const mv = moves.get(k);
+          const gone =
+            (had.get(k) || new Set()).has(old) &&
+            !(left.get(k) || new Set()).has(old) &&
+            !(after.get(k) || new Set()).has(old);
+          if (mv && mv.has(old)) next.push(m[1] + ":" + mv.get(old));
+          else if (!gone && !(mv && (had.get(k) || new Set()).has(old)))
+            next.push(ref);
+          // else: the step was dropped, and replaying its number now would show a different element
+        }
+        if (next.join(" ") !== st.play.join(" ")) {
+          st.play = [...new Set(next)];
+          touched = true;
+        }
+      }
+    if (touched)
+      fs.writeFileSync(flowsFile, JSON.stringify(flows, null, 1) + "\n");
+  }
   return before - all.rules.length;
 }

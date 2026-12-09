@@ -262,6 +262,7 @@ export interface WorkspaceConfig extends FeatureWorkspaceConfig {
     issues?: boolean;
     parity?: string;
     evidence?: false | { root?: string };
+    app?: { code: string[]; ui?: string[]; phase?: string; exclude?: string[] };
   };
 }
 
@@ -497,6 +498,16 @@ export interface BuildResult extends CheckResult {
   buildId: string;
   summary: string[];
   page: string;
+  /** What the project's docs say: features they describe, unbound features they place, codes the list lacks. */
+  evidence: { features: number; proposed: string[]; unknownCodes: string[] } | null;
+  /** The app check: features found in the app, checked by reading the code, and placed by it. */
+  app: {
+    inApp: number;
+    features: number;
+    checked: number;
+    placed: number;
+    phase: string;
+  } | null;
 }
 
 export interface PullResult {

@@ -68,6 +68,15 @@ import {
   gatherEvidence,
 } from "./lib/evidence.mjs";
 import {
+  appOptions,
+  appPath,
+  captureWeb,
+  gatherApp,
+  inApp,
+  writeVerdict,
+} from "./lib/app.mjs";
+import { gatherJourneys, journeysPath, mergeFlows } from "./lib/journeys.mjs";
+import {
   LAYOUT,
   bindLiveRule,
   bindRule,
@@ -142,8 +151,11 @@ export {
   extractJsRules,
   featureRowsJson,
   fold,
+  gatherApp,
   gatherEvidence,
+  gatherJourneys,
   healProposals,
+  mergeFlows,
   impactOf,
   importChecklist,
   importIssues,
@@ -215,6 +227,11 @@ export {
  *   pm?: string, runtime?: string, sha?: string, text?: string,
  *   title?: string, try?: string, variant?: string, nth?: string,
  *   up?: string, label?: string, note?: string, do?: string,
+ *   shows?: string, tag?: string, view?: string, bind?: boolean,
+ *   save?: boolean, todo?: boolean, capture?: string, verdict?: string,
+ *   state?: string, files?: string, by?: string, code?: string | string[],
+ *   ui?: string | string[], phase?: string, feature?: string,
+ *   journey?: string, apply?: string,
  * }} CliOptions
  */
 
@@ -239,6 +256,8 @@ function parseArgs(argv) {
           "all",
           "bind",
           "prune",
+          "save",
+          "todo",
         ].includes(k)
       ) {
         if (parsed[k] !== undefined)
@@ -259,7 +278,7 @@ function parseArgs(argv) {
     } else pos.push(a);
   }
   for (const [key, value] of Object.entries(parsed)) {
-    if (key !== "canvas" && Array.isArray(value))
+    if (!["canvas", "code", "ui"].includes(key) && Array.isArray(value))
       throw new Error(`--${key} may only be specified once`);
   }
   return { opts: /** @type {CliOptions} */ (parsed), pos };
@@ -296,6 +315,31 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 where it is described, which boards and labels they name, the code that
                                                 mentions it. --bind turns the proposals that name their board into
                                                 rules marked "evidence:", replacing earlier ones; --all adds the rest.
+  node bind.mjs app <config> [--code <dir>]... [--ui <file|dir>]... [--phase <phase>] [--save] [--todo] [--feature <id>] [--json]
+                                                What the app itself has, for features the canvas does not make plain:
+                                                reads the app's source (its on-screen words, element ids, feature codes,
+                                                screens) and saved screens of a built app, and matches each feature by
+                                                its code, the labels it quotes, the words of its bound design elements
+                                                and the app's strings its description holds. --save keeps the folders in
+                                                the config (import.app) so every build runs it; --phase places features
+                                                the app has and the list leaves unplaced; --todo lists features no match
+                                                settles, with the files to read.
+  node bind.mjs app <config> --capture <url> [--as <name>]
+                                                Saves what a web build shows (headless Chrome) as a built-app screen.
+  node bind.mjs app <config> --verdict <id> --state in|partial|missing|removed [--note "..."] [--files a,b] [--by claude]
+                                                Records what reading the code showed (plan/app.json); --state clear
+                                                removes it. A verdict wins over the match.
+  node bind.mjs flows <config> [--journey <name>] [--json]
+                                                How people move through the app: reads its device flows (Maestro), UI
+                                                tests that press controls and its docs' flowcharts, resolves each step
+                                                through the control's element id or words to the screen, the features
+                                                and the design element (for replay), proposes a user flow per journey
+                                                and lists the features and screens no journey reaches. Writes
+                                                log/journeys.json. Needs import.app (see app).
+  node bind.mjs flows <config> --apply <drafted.json> [--write]
+                                                Merges drafted user flows into plan/flows.json by id (new ones added,
+                                                known ones replaced), after checking them as doctor does: features,
+                                                screens, and that every replay names a binding the map can find.
   node bind.mjs variants <config> [--json]      Features drawn more than one way, and proposals for features bound
                                                 on several designs without a variant mark.
   node bind.mjs variants <config> --mark <feature> (--canvas <id> | --board <file>) --as <name> [--title "..."]
@@ -824,6 +868,284 @@ async function main() {
     console.log(`wrote ${path.relative(process.cwd(), evidencePath(cfg))}`);
     return;
   }
+  if (cmd === "app") {
+    /** @param {unknown} v @returns {string[]} */
+    const list = (v) =>
+      v == null ? [] : Array.isArray(v) ? v.map(String) : [String(v)];
+    if (opts.capture) {
+      const url = String(opts.capture);
+      const name = String(
+        opts.as || new URL(url).host.replace(/[^\w.-]+/g, "-") || "web",
+      );
+      const file = rel(
+        cfg,
+        path.join(
+          (cfg.layout || 1) >= 2 ? "log/app-ui" : "app-ui",
+          name + ".json",
+        ),
+      );
+      const got = await captureWeb(url, file);
+      if (!got) {
+        console.log("no Chrome found (set CHROME_PATH): nothing captured");
+        process.exitCode = 1;
+        return;
+      }
+      console.log(
+        `saved what ${url} shows: ${got.texts} texts, ${got.ids} element ids → ${path.relative(process.cwd(), file)}`,
+      );
+      console.log(
+        "add its folder to import.app.ui (or pass --ui) so the check reads it",
+      );
+      return;
+    }
+    if (opts.verdict) {
+      const id = String(opts.verdict);
+      const ids = new Set(loadFeatures(cfg).map((f) => f.id));
+      if (!ids.has(id)) throw new Error(`unknown feature "${id}"`);
+      const state = String(opts.state || "");
+      if (state === "clear") {
+        writeVerdict(cfg, id, null);
+        console.log(`cleared the app verdict of ${id}`);
+        return;
+      }
+      if (!["in", "partial", "missing", "removed"].includes(state))
+        throw new Error(
+          "--state must be in, partial, missing, removed or clear",
+        );
+      /** @type {import("./lib/app.mjs").AppVerdict} */
+      const v = { state: /** @type {any} */ (state) };
+      if (opts.note) v.note = String(opts.note);
+      if (opts.files)
+        v.files = String(opts.files)
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean);
+      v.by = String(opts.by || "claude");
+      v.at = new Date().toISOString().slice(0, 10);
+      writeVerdict(cfg, id, v);
+      console.log(`${id}: ${state}${v.note ? " · " + v.note : ""}`);
+      return;
+    }
+    const saved = appOptions(cfg);
+    const code = list(opts.code);
+    const ui = list(opts.ui);
+    if (!saved && !code.length) {
+      const root = path.resolve(cfg.__dir, "..");
+      const guess = ["src", "app", "lib", "apps", "packages", "ios", "android"]
+        .filter((d) => fs.existsSync(path.join(root, d)))
+        .flatMap((d) =>
+          d === "apps" || d === "packages"
+            ? fs
+                .readdirSync(path.join(root, d))
+                .filter((x) => fs.existsSync(path.join(root, d, x, "src")))
+                .map((x) => d + "/" + x + "/src")
+            : [d],
+        );
+      console.log(
+        "the app check needs the app's source: pass --code <folder> (once per folder; --save keeps them)",
+      );
+      if (guess.length)
+        console.log("folders that look like source here: " + guess.join(", "));
+      process.exitCode = 1;
+      return;
+    }
+    /** @param {string} p */
+    const real = (/** @type {string} */ p) => {
+      try {
+        return fs.realpathSync(p);
+      } catch {
+        return p;
+      }
+    };
+    const fromCfg = (/** @type {string} */ p) =>
+      path
+        .relative(real(cfg.__dir), real(path.resolve(process.cwd(), p)))
+        .split(path.sep)
+        .join("/");
+    const options = {
+      code: code.length
+        ? code.map((p) => path.resolve(process.cwd(), p))
+        : saved
+          ? saved.code
+          : [],
+      ui: ui.length
+        ? ui.map((p) => path.resolve(process.cwd(), p))
+        : saved
+          ? saved.ui
+          : [],
+      phase: opts.phase != null ? String(opts.phase) : saved ? saved.phase : "",
+      exclude: saved ? saved.exclude : [],
+    };
+    if (opts.save) {
+      const raw = JSON.parse(fs.readFileSync(cfg.__file, "utf8"));
+      raw.import = raw.import || {};
+      raw.import.app = {
+        ...(raw.import.app || {}),
+        code: code.length
+          ? code.map(fromCfg)
+          : (raw.import.app || {}).code || [],
+        ...(ui.length ? { ui: ui.map(fromCfg) } : {}),
+        ...(opts.phase != null ? { phase: String(opts.phase) } : {}),
+      };
+      if (raw.import.app.phase === "") delete raw.import.app.phase;
+      fs.writeFileSync(cfg.__file, JSON.stringify(raw, null, 2) + "\n");
+      console.log(
+        `saved import.app in ${path.relative(process.cwd(), cfg.__file)}: every build runs the check`,
+      );
+    }
+    const r = /** @type {import("./lib/app.mjs").AppReport} */ (
+      gatherApp(cfg, { options })
+    );
+    fs.mkdirSync(path.dirname(appPath(cfg)), { recursive: true });
+    fs.writeFileSync(appPath(cfg), JSON.stringify(r, null, 1) + "\n");
+    if (opts.json) {
+      console.log(JSON.stringify(r, null, 1));
+      return;
+    }
+    const names = new Map(loadFeatures(cfg).map((f) => [f.id, f.name]));
+    if (opts.feature) {
+      const id = String(opts.feature);
+      const x = r.byFeature[id];
+      if (!x) throw new Error(`unknown feature "${id}"`);
+      console.log(`${id} · ${names.get(id)}`);
+      console.log(
+        `  ${x.state}${x.verdict ? ` (checked by ${x.verdict.by || "someone"}${x.verdict.note ? ": " + x.verdict.note : ""}; the match says ${x.auto})` : ""}${x.screens.length ? " · screens: " + x.screens.join(", ") : ""}`,
+      );
+      for (const h of x.hits)
+        console.log(
+          `  ${h.neg ? "✗" : "·"} ${h.kind.padEnd(6)} ${h.path}${h.line ? ":" + h.line : ""}  ${h.text.slice(0, 120)}`,
+        );
+      if (x.related.length)
+        console.log(`  shares files with: ${x.related.join(", ")}`);
+      return;
+    }
+    const c = r.counts;
+    console.log(
+      `read ${r.files.source} source files, ${r.files.tests} tests and flows, ${r.files.dicts} dictionaries in ${r.dirs.join(", ")}${r.ui.length ? `; ${r.ui.length} screen${r.ui.length === 1 ? "" : "s"} of a built app (${r.ui.map((u) => u.name).join(", ")})` : ""}`,
+    );
+    console.log(
+      `in the app: ${c.inApp} of ${c.features} features (${c.ui} seen in the built app, ${c.code} in the code${c.partial ? `, ${c.partial} partly` : ""})${c.checked ? ` · ${c.checked} checked by reading the code` : ""}`,
+    );
+    console.log(
+      `not settled: ${c.mention} only hinted at, ${c.none} not found${c.missing ? ` · ${c.missing} checked and missing` : ""}${c.removed ? ` · ${c.removed} removed on purpose` : ""}`,
+    );
+    if (r.screens.length) console.log(`screens: ${r.screens.join(", ")}`);
+    const open = Object.entries(r.byFeature).filter(
+      ([, x]) => !x.verdict && !inApp(x.state),
+    );
+    if (opts.todo) {
+      console.log(
+        `to check by reading the code (${open.length}); record each with --verdict <id> --state …:`,
+      );
+      for (const [id, x] of open)
+        console.log(
+          `  ${id} · ${String(names.get(id) || "").slice(0, 90)}${x.hits.length ? "\n      look at: " + [...new Set(x.hits.map((h) => h.path + (h.kind === "term" ? " (" + h.text + ")" : "")))].slice(0, 4).join(", ") : ""}`,
+        );
+    } else if (open.length)
+      console.log(
+        `${open.length} features no match settles: list them with --todo, read the code, record each with --verdict`,
+      );
+    console.log(`wrote ${path.relative(process.cwd(), appPath(cfg))}`);
+    return;
+  }
+  if (cmd === "flows" && opts.apply) {
+    const drafted = JSON.parse(
+      fs.readFileSync(path.resolve(String(opts.apply)), "utf8"),
+    );
+    const m = mergeFlows(cfg, drafted, { write: !!opts.write });
+    for (const p of m.problems) console.log("  ✗ " + p);
+    console.log(
+      `${m.added.length} new flow(s)${m.added.length ? ": " + m.added.join(", ") : ""}; ${m.replaced.length} replaced${m.replaced.length ? ": " + m.replaced.join(", ") : ""}; ${m.flows.length} in all`,
+    );
+    if (m.problems.length) {
+      console.log("nothing written: fix the drafts first");
+      process.exitCode = 1;
+    } else if (!opts.write)
+      console.log(
+        "checked; --write merges them into " +
+          path.relative(process.cwd(), m.file),
+      );
+    else console.log("wrote " + path.relative(process.cwd(), m.file));
+    return;
+  }
+  if (cmd === "flows") {
+    const r = gatherJourneys(cfg);
+    if (!r) {
+      console.log(
+        "the flows need the app check's folders: run `app <config> --code <folder> --save` first",
+      );
+      process.exitCode = 1;
+      return;
+    }
+    if (!opts.dry) {
+      fs.mkdirSync(path.dirname(journeysPath(cfg)), { recursive: true });
+      fs.writeFileSync(journeysPath(cfg), JSON.stringify(r, null, 1) + "\n");
+    }
+    if (opts.json) {
+      console.log(JSON.stringify(r, null, 1));
+      return;
+    }
+    if (opts.journey) {
+      const want = String(opts.journey).toLowerCase();
+      const j = r.journeys.find(
+        (x) => x.id === want || x.path.toLowerCase().endsWith(want),
+      );
+      if (!j) throw new Error(`no journey "${opts.journey}"`);
+      const p = r.proposals.find((x) => x.id === "fl-" + j.id);
+      console.log(`${j.title}  (${j.path}:${j.line})`);
+      for (const s of j.steps) {
+        const what = s.target
+          ? s.target.id
+            ? "#" + s.target.id
+            : "«" + s.target.text + "»"
+          : s.value || "";
+        const at = s.at
+          ? `${s.at.path}:${s.at.line}${s.at.labels.length ? " «" + s.at.labels[0] + "»" : ""} · ${[...s.at.screens, s.at.sheet].filter(Boolean).join(" › ") || "?"}`
+          : s.target
+            ? "not found in the app"
+            : "";
+        console.log(
+          `  ${String(s.line).padStart(4)} ${s.action.padEnd(6)} ${what}${s.optional ? " (if shown)" : ""}${at ? "  → " + at : ""}${s.features.length ? "  [" + s.features.join(" ") + "]" : ""}${s.play.length ? "  ▶ " + s.play.join(" ") : ""}`,
+        );
+      }
+      if (p) {
+        console.log("as a user flow:");
+        p.steps.forEach((s, i) =>
+          console.log(
+            `  ${i + 1}. ${s.title} · ${[s.surface, s.sheet].filter(Boolean).join(" › ")}${s.screen ? " (" + s.screen + ")" : ""}${s.features.length ? "  [" + s.features.join(" ") + "]" : ""}${s.play.length ? "  ▶ " + s.play.join(" ") : ""}`,
+          ),
+        );
+      }
+      return;
+    }
+    const c = r.coverage;
+    console.log(
+      `read ${r.read.device} device flows, ${r.read.tests} UI test files and ${r.read.docs} docs with flowcharts: ${r.journeys.length} journeys, ${r.counts.resolved} of ${r.counts.steps} steps found in the app`,
+    );
+    console.log(
+      `features the app has that a journey reaches: ${c.features.reached} of ${c.features.inApp}; screens and sheets opened: ${c.surfaces.reached.length} of ${c.surfaces.all.length}`,
+    );
+    for (const p of r.proposals.slice(0, 40)) {
+      const feats = new Set(p.steps.flatMap((s) => s.features));
+      console.log(
+        `  ${p.id}: ${p.steps.length} steps, ${feats.size} features · ${p.title.slice(0, 90)}`,
+      );
+    }
+    if (r.proposals.length > 40)
+      console.log(`  … and ${r.proposals.length - 40} more (--json)`);
+    if (c.surfaces.missed.length)
+      console.log(`no journey opens: ${c.surfaces.missed.join(", ")}`);
+    if (c.features.missed.length)
+      console.log(
+        `no journey reaches ${c.features.missed.length} features: ${c.features.missed.slice(0, 30).join(" ")}${c.features.missed.length > 30 ? " …" : ""}`,
+      );
+    for (const n of r.navigation)
+      console.log(`flowchart: ${n.path}, ${n.edges.length} edges`);
+    console.log(
+      `wrote ${path.relative(process.cwd(), journeysPath(cfg))}; one journey step by step: --journey <name>`,
+    );
+    return;
+  }
   if (cmd === "bind") {
     const [file, ...tokens] = pos.slice(1);
     if (!file || !tokens.length || (!opts.text && !opts.attr))
@@ -1137,6 +1459,11 @@ async function main() {
         for (const [k, t] of descriptions)
           if (ids(k).length) console.log(`  · ${t}: ${ids(k).join(", ")}`);
       }
+      const ap = built.app;
+      if (ap)
+        console.log(
+          `app check: ${ap.inApp} of ${ap.features} features found in the app${ap.checked ? ` (${ap.checked} checked by reading the code)` : ""}${ap.placed ? `; ${ap.placed} unplaced ones shown in ${ap.phase}` : ""}: details with \`bind.mjs app <config>\``,
+        );
       const ev = built.evidence;
       if (ev && ev.proposed.length)
         console.log(
