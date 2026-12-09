@@ -1,6 +1,7 @@
 .DS_Store
 *.log
 .claude-plugin/types/
+.hooks-typecheck/
 node_modules/
 apps/panel/dist-artifact/
 tool/test/.artifacts/
