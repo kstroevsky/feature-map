@@ -614,9 +614,14 @@ export const register: Register = (on) => {
             return r;
           }
           $.clock.after(1500, () => {
-            void confirmPublish($, c, (message) => {
-              last = message;
-            }).catch((err: any) => {
+            void confirmPublish(
+              $,
+              c,
+              (message) => {
+                last = message;
+              },
+              "main",
+            ).catch((err: any) => {
               last += ` Could not check the map: ${err && err.message}.`;
               $.ui.status("designs: map not checked, see /designs status");
             });

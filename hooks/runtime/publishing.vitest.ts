@@ -20,7 +20,7 @@ type MapState = {
   };
 };
 
-type SpawnOutcome = "started" | "denied" | "throw" | "empty";
+type SpawnOutcome = "started" | "denied" | "throw" | "empty" | "model-only";
 
 function context(id: string, map = MAP): Ctx {
   const root = `/project-${id}`;
@@ -118,6 +118,7 @@ function world(contexts: Ctx[]) {
         if (outcome === "throw") throw new Error("agent host timed out");
         if (outcome === "denied") return { deny: "agent spawning is disabled" };
         if (outcome === "empty") return {};
+        if (outcome === "model-only") return { model: "inherit" };
         return { agentId: `agent-${spawns.length}` };
       },
     },
@@ -239,7 +240,7 @@ test("an explicit spawn denial falls back to the main session and that publicati
   expect(w.prompts[0]).toContain("Do not pass capabilities or force");
 
   w.publishSuccess(c);
-  await confirmPublish(w.$, c, () => {}, "main" as any);
+  await confirmPublish(w.$, c, () => {}, "main");
 
   expect(w.files.has(`${c.pullDir}/publish-blocked.json`)).toBe(false);
   expect(JSON.parse(w.files.get(`${c.pullDir}/published.json`)!).buildId).toBe(
@@ -332,6 +333,42 @@ test("a spawn acknowledgement without an ID or confirmed status remains uncertai
   expect(block.status).toBe("uncertain");
   await ensurePublished(w.$, c);
   expect(w.spawns).toHaveLength(1);
+});
+
+test("the Claude host's model-only spawn acknowledgement keeps report correlation", async () => {
+  const c = context("model-only");
+  const w = world([c]);
+  w.outcomes.push("model-only");
+  const { ensurePublished } = await import("./publishing");
+  const { takeAgentReport, hasActiveAgent } = await import("./agents");
+
+  await ensurePublished(w.$, c);
+  expect(hasActiveAgent(c, "publisher")).toBe(true);
+  expect(
+    takeAgentReport(
+      { agentId: "host-generated-id", subagentType: "feature-map:publisher" },
+      c,
+    )?.tier,
+  ).toBe("publisher");
+  expect(hasActiveAgent(c, "publisher")).toBe(false);
+});
+
+test("a main-session publish counts toward the bounded retry limit", async () => {
+  const c = context("main-session-retry");
+  const w = world([c]);
+  const agents = await import("./agents");
+  const { confirmPublish } = await import("./publishing");
+
+  await confirmPublish(w.$, c, () => {}, "main");
+  expect(w.spawns).toHaveLength(1);
+  expect(
+    JSON.parse(w.files.get(`${c.pullDir}/publish-blocked.json`)!).attempts,
+  ).toBe(2);
+
+  agents.takeAgentReport({ agentId: "agent-1" }, c);
+  await confirmPublish(w.$, c, () => {}, "publisher");
+  expect(w.spawns).toHaveLength(1);
+  expect(w.prompts.at(-1)).toContain("could not be confirmed");
 });
 
 test("agent reports retain originating project ownership and ignore duplicate IDs", async () => {

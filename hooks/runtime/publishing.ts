@@ -328,7 +328,7 @@ export async function confirmPublish(
   $: any,
   c: Ctx,
   setLast: (message: string) => void,
-  reportedTier?: Tier,
+  reportedTier?: Tier | "main",
 ): Promise<void> {
   const key = publishKey(c);
   if (checksInFlight.has(key)) return;
@@ -366,7 +366,9 @@ export async function confirmPublish(
     if (hasActiveAgents(c)) return;
 
     const block = saved.block;
-    const attempts = block?.attempts || 0;
+    // A normal design-sync handoff or main-session publish is already one
+    // attempt, even if it did not originate from ensurePublished().
+    const attempts = block?.attempts ?? (reportedTier ? 1 : 0);
     const retryAllowed =
       attempts < 2 &&
       (!block ||

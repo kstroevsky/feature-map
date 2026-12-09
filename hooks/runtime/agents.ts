@@ -225,7 +225,7 @@ export async function spawnAgent(
         mine.set(String(r.agentId), { tier, scope, context: c });
         return { status: "started" };
       }
-      if (r.status === "started") {
+      if (r.status === "started" || (typeof r.model === "string" && r.model)) {
         increment(pending, key);
         return { status: "started" };
       }
