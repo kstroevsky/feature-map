@@ -13,6 +13,7 @@ import * as B from "../bind.mjs";
 import { gatherAreas, recordAreas, areasPath } from "../lib/areas.mjs";
 import { checklistAreas, parseChecklist } from "../lib/imports.mjs";
 import { dataProblems } from "../lib/validation.mjs";
+import { standaloneName } from "../lib/build.mjs";
 
 const BIND = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -549,6 +550,33 @@ test("each build records the score once per change; the command and the doctor a
   assert.equal(built.areas?.areas, 4);
   assert.ok(fs.existsSync(areasPath(cfg)), "and keeps it in log/");
   assert.equal(B.build(load()).areas?.changed, false, "a rebuild adds nothing");
+
+  // The single file to share outside Claude: the page, dark by default, with every published text file inside it.
+  assert.ok(built.standalone.endsWith("-feature-map.html"));
+  const one = fs.readFileSync(built.standalone, "utf8");
+  assert.match(one, /dataset\.theme = "dark"/);
+  assert.ok(
+    one.includes(`"buildId":"${built.buildId}"`),
+    "the same build as index.html",
+  );
+  for (const [served, from] of Object.entries(built.files)) {
+    const tag = one.match(
+      new RegExp(
+        `<script type="application/json" data-fm-file="${served.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}">([\\s\\S]*?)</script>`,
+      ),
+    );
+    assert.ok(tag, served + " travels inside");
+    assert.equal(
+      JSON.parse(tag[1]),
+      fs.readFileSync(path.resolve(process.cwd(), from), "utf8"),
+      served + " intact",
+    );
+  }
+  assert.equal(
+    standaloneName({ name: "Spoko Drums / Beta" }),
+    "Spoko-Drums-Beta-feature-map.html",
+  );
+  assert.equal(standaloneName({}), "feature-feature-map.html");
 
   edit(cfgFile, (raw) => {
     raw.import = { areas: { max: 2 } };

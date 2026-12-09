@@ -790,6 +790,12 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
           : script("window.PM_DATA = {};"),
     ].join("\n"),
   );
+  // Dark by default: set before the styles apply, so the page never flashes light.
+  html = html.replace(
+    /<meta charset="utf-8">/,
+    (m) =>
+      m + '\n<script>document.documentElement.dataset.theme = "dark";</script>',
+  );
   // The interface in the project's language, when the template has a dictionary for it; English otherwise.
   html = html.replace(/<!--\s*@i18n\s*-->/, () => {
     const dict =
@@ -832,6 +838,8 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     .slice(0, 16);
   html = html.replace(BUILD_ID_SLOT, buildId);
   fs.writeFileSync(path.join(out, "index.html"), html);
+  const standalone = path.join(out, standaloneName(project));
+  fs.writeFileSync(standalone, standalonePage(html, files));
   const summary = summaryOf(res, news.entry);
   if (!dry) writeViews(cfg, res, news.entries);
   fs.writeFileSync(
@@ -878,5 +886,49 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     areas: areasNote,
     areasError,
     page: path.join(out, "index.html"),
+    standalone,
   };
+}
+
+/**
+ * The single-file map's name: the product's name, then "-feature-map.html".
+ * @param {{ name?: string }} project
+ */
+export function standaloneName(project) {
+  const base = String((project && project.name) || "")
+    .replace(/[^\p{L}\p{N}._-]+/gu, "-")
+    .replace(/^-+|-+$/g, "");
+  return (base || "feature") + "-feature-map.html";
+}
+
+/**
+ * The map as one file to send outside Claude: the files published beside the page (boards, runtime, images) travel
+ * inside it, and the page's own requests for them are answered from there. Text files only; anything else is left
+ * to load from beside the file.
+ * @param {string} html
+ * @param {Record<string, string>} files served path → path from the working folder
+ */
+export function standalonePage(html, files) {
+  const blobs = Object.keys(files)
+    .sort()
+    .filter((k) => /\.(json|js|css|svg|html)$/i.test(k))
+    .map(
+      (k) =>
+        `<script type="application/json" data-fm-file="${k.replace(/"/g, "&quot;")}">` +
+        JSON.stringify(
+          fs.readFileSync(path.resolve(process.cwd(), files[k]), "utf8"),
+        ).replace(/<\//g, "<\\/") +
+        "</script>",
+    );
+  const shim =
+    "<script>(function(){var f=window.fetch;window.fetch=function(u){" +
+    'var k=typeof u==="string"&&[].find.call(document.querySelectorAll("script[data-fm-file]"),function(s){return s.getAttribute("data-fm-file")===u;});' +
+    "if(k)return Promise.resolve(new Response(JSON.parse(k.textContent),{status:200}));" +
+    "return f.apply(this,arguments);};})();</script>";
+  return (
+    html.replace(/<meta charset="utf-8">/, (m) => m + "\n" + shim) +
+    "\n" +
+    blobs.join("\n") +
+    "\n"
+  );
 }

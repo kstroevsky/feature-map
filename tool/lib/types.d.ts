@@ -514,6 +514,8 @@ export interface BuildResult extends CheckResult {
   buildId: string;
   summary: string[];
   page: string;
+  /** The map as one self-contained HTML file, to send outside Claude. */
+  standalone: string;
   /** What the project's docs say: features they describe, unbound features they place, codes the list lacks. */
   evidence: {
     features: number;

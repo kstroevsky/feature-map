@@ -1582,6 +1582,9 @@ async function main() {
       for (const l of built.summary) console.log("  » " + l);
       console.log(`build id: ${built.buildId}`);
       console.log(`wrote ${path.relative(process.cwd(), built.page)}`);
+      console.log(
+        `one file to share outside Claude: ${path.relative(process.cwd(), built.standalone)}`,
+      );
       console.log("publish files: " + JSON.stringify(built.files));
     }
     if (r.problems.some((p) => p.kind === "unknown" || p.kind === "broken"))

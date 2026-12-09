@@ -131,6 +131,8 @@ Feature ids are made from a given `id` when a row has one (in any language), els
 
 `build` writes `dist/build.json`: `buildId` (a hash of the page and every file published with it; the same inputs give the same id), `files` (each published file's sha256) and `summary` (what this build changed, in feature names, and the binding problems now open). The id is also in the page's data (`FEATURE_BIND.buildId`), so a published map can be checked against the build. The build prints the summary as `  » ` lines and `build id: <id>`.
 
+The page opens in the dark theme. Each build also writes `dist/<Name>-feature-map.html`: the same page as one file, with the boards, runtime and other published text files inside it, to send to someone outside Claude. It needs the internet (fonts, the graph library, the runtime's scripts) and has no shared database or comments, so the calls made in it stay in that browser.
+
 ## What changed: the change log
 
 Each `build` compares the project with the previous build and appends what changed to `log/changelog.json` (config key `changelog`): features whose elements changed on a design (each bound element's own markup, so binding it differently does not count), features put on or taken off the design, features added, removed, moved to another phase or edited in the list, and the boards whose files changed. A build that changes nothing adds nothing; the first build only records where things stand. The last 100 entries are kept. Commit the file with the project: it is the map's history.
