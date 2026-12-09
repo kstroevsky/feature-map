@@ -3948,7 +3948,7 @@
   }
 
   // ---------- writes ----------
-  var chains = {}, pendingWrites = window.FMState.createPendingWriteQueue(), localVersions = {}, serverDocs = {}, serverDocVersions = {}, pendingSnapshotRefreshes = {}, refreshInFlight = {}, refreshRequested = {}, MINE = {}, writeFailures = {}, PMW = 0;
+  var writeScheduler = window.FMState.createDocumentWriteScheduler(), pendingWrites = window.FMState.createPendingWriteQueue(), localVersions = {}, serverDocs = {}, serverDocVersions = {}, pendingSnapshotRefreshes = {}, refreshInFlight = {}, refreshRequested = {}, MINE = {}, writeFailures = {}, PMW = 0;
   function newOperationSessionId() {
     try {
       if (window.crypto && typeof window.crypto.getRandomValues === "function") {
@@ -4081,96 +4081,96 @@
       PM.pending--;
     }
     var doc = PM.db.collection(COL[kind]).doc(id);
-    chains[key] = (chains[key] || Promise.resolve()).then(function () {
+    writeScheduler.enqueue(key, function () {
       var queued = pendingWrites.get(key);
       if (!queued || queued[0] !== entry) return false;
       entry.usedUpdate = !remove && entry.existed && typeof doc.update === "function";
       return sendWithRetry(function () {
         return remove ? doc.delete() : entry.usedUpdate ? doc.update(fields) : doc.set(entry.body);
-      }).then(function () { return true; });
-    }).then(function (sent) {
-      if (!sent) return;
-      var serverChanged = (serverDocVersions[key] || 0) !== entry.serverDocVersion;
-      if (serverChanged || entry.usedUpdate && typeof doc.get === "function") pendingSnapshotRefreshes[key] = true;
-      if (!serverChanged && !pendingSnapshotRefreshes[key]) localVersions[key] = entry.body;
-      else delete localVersions[key];
-      if (newUserWrite) delete writeFailures[key];
-      finishWrite();
-      logChange(kind, id, patch, entry.prev, at, operationId);
-      if (!pendingWrites.has(key) && pendingSnapshotRefreshes[key]) {
-        refreshSavedDocument(kind, id, doc).then(function (ok) {
-          if (!ok && !PM.pending) setSync(PM.canWrite ? "stale" : "readonly");
-        });
-      } else if (!PM.pending) updateWriteSync();
-    }, function (e) {
-      if ((serverDocVersions[key] || 0) !== entry.serverDocVersion) pendingSnapshotRefreshes[key] = true;
-      finishWrite();
-      // A deletion race invalidates the update and its queued dependents.
-      if (entry.usedUpdate && e && e.code === "invalid_argument") {
-        pendingSnapshotRefreshes[key] = true;
-        var dependents = pendingWrites.take(key);
-        PM.pending -= dependents.length;
-        if (MINE[key] && dependents.some(function (item) { return item.operationId === MINE[key].operationId; })) delete MINE[key];
-      }
-      function settleFailure() {
-        if (pendingWrites.has(key)) {
-          rebasePendingWrites(kind, id);
-        } else {
-          var saved = serverDocs[kind] && serverDocs[kind][id];
-          var alreadyDeleted = remove && PM.loaded[kind] && !saved && !localVersions[key];
-          if (alreadyDeleted) {
-            if (MINE[key] && MINE[key].operationId === operationId && !pendingSnapshotRefreshes[key]) delete MINE[key];
-            PM.ver++;
-            scheduleRender();
-            if (pendingSnapshotRefreshes[key]) {
-              refreshSavedDocument(kind, id, doc).then(function (ok) {
-                if (!ok && !PM.pending) setSync(PM.canWrite ? "stale" : "readonly");
-              });
-            } else if (!PM.pending) updateWriteSync();
-            return;
-          }
-          if (localVersions[key] && localVersions[key]._deleted) pmDeleteRecord(kind, id);
-          else if (localVersions[key]) pmSetRecord(kind, id, localVersions[key]);
-          else if (saved) pmSetRecord(kind, id, saved);
-          else if (!PM.loaded[kind] && prev) pmSetRecord(kind, id, prev);
-          else pmDeleteRecord(kind, id);
-          if (saved && !pendingSnapshotRefreshes[key]) {
-            var latest = {};
-            latest[id] = saved;
-            noticeOverwrites(kind, latest);
-          }
-          if (MINE[key] && MINE[key].operationId === operationId) {
-            if (localVersions[key]) MINE[key] = { at: localVersions[key].at, operationId: localVersions[key].operationId, by: localVersions[key].by };
-            else if (!pendingSnapshotRefreshes[key]) delete MINE[key];
-          }
-          PM.ver++;
-          scheduleRender();
-        }
-        var code = e && e.code;
-        writeFailures[key] = { operationId: operationId, deleted: !!remove,
-          message: code === "quota_exceeded" ? "Storage is full" : remove ? "Not deleted" : "Not saved" };
-        if (code === "revoked" || code === "invalid_argument" && !entry.usedUpdate) { PM.canWrite = false; setSync("readonly"); scheduleRender(); }
-        else if (PM.pending) setSync("saving");
+      }).then(function () { return true; }).then(function (sent) {
+        if (!sent) return;
+        var serverChanged = (serverDocVersions[key] || 0) !== entry.serverDocVersion;
+        if (serverChanged || entry.usedUpdate && typeof doc.get === "function") pendingSnapshotRefreshes[key] = true;
+        if (!serverChanged && !pendingSnapshotRefreshes[key]) localVersions[key] = entry.body;
+        else delete localVersions[key];
+        if (newUserWrite) delete writeFailures[key];
+        finishWrite();
+        logChange(kind, id, patch, entry.prev, at, operationId);
         if (!pendingWrites.has(key) && pendingSnapshotRefreshes[key]) {
           refreshSavedDocument(kind, id, doc).then(function (ok) {
             if (!ok && !PM.pending) setSync(PM.canWrite ? "stale" : "readonly");
           });
         } else if (!PM.pending) updateWriteSync();
-      }
-      if (pendingWrites.has(key) && pendingSnapshotRefreshes[key]) {
-        return refreshQueuedWriteBase(kind, id, doc).then(function (refreshed) {
-          if (!refreshed && pendingWrites.has(key)) {
-            var queued = pendingWrites.take(key);
-            PM.pending -= queued.length;
-            if (MINE[key] && queued.some(function (item) { return item.operationId === MINE[key].operationId; })) {
-              if (localVersions[key]) MINE[key] = { at: localVersions[key].at, operationId: localVersions[key].operationId, by: localVersions[key].by };
-              else delete MINE[key];
+      }, function (e) {
+        if ((serverDocVersions[key] || 0) !== entry.serverDocVersion) pendingSnapshotRefreshes[key] = true;
+        finishWrite();
+        // A deletion race invalidates the update and its queued dependents.
+        if (entry.usedUpdate && e && e.code === "invalid_argument") {
+          pendingSnapshotRefreshes[key] = true;
+          var dependents = pendingWrites.take(key);
+          PM.pending -= dependents.length;
+          if (MINE[key] && dependents.some(function (item) { return item.operationId === MINE[key].operationId; })) delete MINE[key];
+        }
+        function settleFailure() {
+          if (pendingWrites.has(key)) {
+            rebasePendingWrites(kind, id);
+          } else {
+            var saved = serverDocs[kind] && serverDocs[kind][id];
+            var alreadyDeleted = remove && PM.loaded[kind] && !saved && !localVersions[key];
+            if (alreadyDeleted) {
+              if (MINE[key] && MINE[key].operationId === operationId && !pendingSnapshotRefreshes[key]) delete MINE[key];
+              PM.ver++;
+              scheduleRender();
+              if (pendingSnapshotRefreshes[key]) {
+                refreshSavedDocument(kind, id, doc).then(function (ok) {
+                  if (!ok && !PM.pending) setSync(PM.canWrite ? "stale" : "readonly");
+                });
+              } else if (!PM.pending) updateWriteSync();
+              return;
             }
+            if (localVersions[key] && localVersions[key]._deleted) pmDeleteRecord(kind, id);
+            else if (localVersions[key]) pmSetRecord(kind, id, localVersions[key]);
+            else if (saved) pmSetRecord(kind, id, saved);
+            else if (!PM.loaded[kind] && prev) pmSetRecord(kind, id, prev);
+            else pmDeleteRecord(kind, id);
+            if (saved && !pendingSnapshotRefreshes[key]) {
+              var latest = {};
+              latest[id] = saved;
+              noticeOverwrites(kind, latest);
+            }
+            if (MINE[key] && MINE[key].operationId === operationId) {
+              if (localVersions[key]) MINE[key] = { at: localVersions[key].at, operationId: localVersions[key].operationId, by: localVersions[key].by };
+              else if (!pendingSnapshotRefreshes[key]) delete MINE[key];
+            }
+            PM.ver++;
+            scheduleRender();
           }
-          settleFailure();
-        });
-      }
-      settleFailure();
+          var code = e && e.code;
+          writeFailures[key] = { operationId: operationId, deleted: !!remove,
+            message: code === "quota_exceeded" ? "Storage is full" : remove ? "Not deleted" : "Not saved" };
+          if (code === "revoked" || code === "invalid_argument" && !entry.usedUpdate) { PM.canWrite = false; setSync("readonly"); scheduleRender(); }
+          else if (PM.pending) setSync("saving");
+          if (!pendingWrites.has(key) && pendingSnapshotRefreshes[key]) {
+            refreshSavedDocument(kind, id, doc).then(function (ok) {
+              if (!ok && !PM.pending) setSync(PM.canWrite ? "stale" : "readonly");
+            });
+          } else if (!PM.pending) updateWriteSync();
+        }
+        if (pendingWrites.has(key) && pendingSnapshotRefreshes[key]) {
+          return refreshQueuedWriteBase(kind, id, doc).then(function (refreshed) {
+            if (!refreshed && pendingWrites.has(key)) {
+              var queued = pendingWrites.take(key);
+              PM.pending -= queued.length;
+              if (MINE[key] && queued.some(function (item) { return item.operationId === MINE[key].operationId; })) {
+                if (localVersions[key]) MINE[key] = { at: localVersions[key].at, operationId: localVersions[key].operationId, by: localVersions[key].by };
+                else delete MINE[key];
+              }
+            }
+            settleFailure();
+          });
+        }
+        settleFailure();
+      });
     });
   }
   function setFeat(id, patch) { write("feat", id, patch); }
