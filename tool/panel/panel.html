@@ -5174,8 +5174,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     PMW++;
     return PM_SESSION + "-" + PMW.toString(36);
   }
-  // Session counters order this page's writes. Cross-session order comes from committed snapshots,
-  // because client timestamps cannot establish a shared clock.
+  // Session counters order local writes; snapshots order remote commits.
   function compareVersions(a, b) {
     return window.FMCore.compareDocumentVersions(a, b, PM_SESSION);
   }
@@ -5194,8 +5193,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var key = "op-" + String(operationId).replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 180);
     try { Promise.resolve(PM.db.collection("pmLog").doc(key).set({ operationId: operationId, kind: kind, id: id, patch: patch, prev: prev || null, by: PM.uid || null, at: at })).catch(function () { /* the record itself is saved; the trail is best effort */ }); } catch (e) { /* idem */ }
   }
-  // Retry the exact queued document. A later snapshot or edit must not change
-  // the payload of an earlier operation, nor create another change-log entry.
+  // Retries send the original queued operation.
   function sendWithRetry(operation, attempt) {
     attempt = attempt || 0;
     return Promise.resolve().then(function () {
@@ -5209,9 +5207,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       }).then(function () { return sendWithRetry(operation, attempt + 1); });
     });
   }
-  // When a queued write fails, rebuild later payloads from the last saved value.
-  // Otherwise a later successful whole-document set would also persist fields
-  // belonging exclusively to the rejected operation.
+  // Rebuild queued optimistic bodies after a failed write.
   function rebasePendingWrites(kind, id) {
     var key = kind + "/" + id;
     var saved = localVersions[key]
@@ -5220,6 +5216,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     pendingWrites[key].forEach(function (entry) {
       entry.serverDocVersion = serverDocVersions[key] || 0;
       entry.prev = saved ? Object.assign({}, saved) : null;
+      entry.existed = !!saved;
       entry.body = entry.remove ? { _deleted: true, by: entry.by, at: entry.at, operationId: entry.operationId }
         : Object.assign({}, saved || {}, entry.patch, { by: entry.by, at: entry.at, operationId: entry.operationId });
       saved = entry.remove ? null : entry.body;
@@ -5277,8 +5274,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       : Object.assign({}, PM[kind][id] || {}, patch, { by: PM.uid || null, at: at, operationId: operationId });
     var key = kind + "/" + id;
     var newUserWrite = !pendingWrites[key];
-    var entry = { body: body, patch: Object.assign({}, patch), prev: prev, remove: !!remove,
+    var entry = { body: body, patch: Object.assign({}, patch), prev: prev, existed: !!prev, remove: !!remove,
       by: PM.uid || null, at: at, operationId: operationId, serverDocVersion: serverDocVersions[key] || 0 };
+    // Field updates preserve unrelated remote fields.
+    var fields = Object.assign({}, entry.patch, { by: entry.by, at: at, operationId: operationId });
     MINE[key] = { at: at, operationId: operationId, by: PM.uid || null };
     if (remove) delete PM[kind][id]; else PM[kind][id] = body;
     PM.pending++;
@@ -5294,12 +5293,16 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     var doc = PM.db.collection(COL[kind]).doc(id);
     chains[key] = (chains[key] || Promise.resolve()).then(function () {
       if (!pendingWrites[key] || pendingWrites[key][0] !== entry) return false;
-      return sendWithRetry(function () { return remove ? doc.delete() : doc.set(entry.body); }).then(function () { return true; });
+      entry.usedUpdate = !remove && entry.existed && typeof doc.update === "function";
+      return sendWithRetry(function () {
+        return remove ? doc.delete() : entry.usedUpdate ? doc.update(fields) : doc.set(entry.body);
+      }).then(function () { return true; });
     }).then(function (sent) {
       if (!sent) return;
       // Retain the latest successful local version until a newer server version supersedes it.
       var serverChanged = (serverDocVersions[key] || 0) !== entry.serverDocVersion;
-      if (serverChanged) pendingSnapshotRefreshes[key] = true;
+      // Refresh merged fields after a successful update.
+      if (serverChanged || entry.usedUpdate && typeof doc.get === "function") pendingSnapshotRefreshes[key] = true;
       if (!serverChanged && !pendingSnapshotRefreshes[key]) localVersions[key] = entry.body;
       else delete localVersions[key];
       if (newUserWrite) delete writeFailures[key];
@@ -5313,6 +5316,14 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     }, function (e) {
       if ((serverDocVersions[key] || 0) !== entry.serverDocVersion) pendingSnapshotRefreshes[key] = true;
       finishWrite();
+      // A deletion race invalidates the update and its queued dependents.
+      if (entry.usedUpdate && e && e.code === "invalid_argument") {
+        pendingSnapshotRefreshes[key] = true;
+        var dependents = pendingWrites[key] || [];
+        delete pendingWrites[key];
+        PM.pending -= dependents.length;
+        if (MINE[key] && dependents.some(function (item) { return item.operationId === MINE[key].operationId; })) delete MINE[key];
+      }
       function settleFailure() {
         if (pendingWrites[key]) {
           rebasePendingWrites(kind, id);
@@ -5352,7 +5363,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         var code = e && e.code;
         writeFailures[key] = { operationId: operationId, deleted: !!remove,
           message: code === "quota_exceeded" ? "Storage is full" : remove ? "Not deleted" : "Not saved" };
-        if (code === "invalid_argument" || code === "revoked") { PM.canWrite = false; setSync("readonly"); scheduleRender(); }
+        if (code === "revoked" || code === "invalid_argument" && !entry.usedUpdate) { PM.canWrite = false; setSync("readonly"); scheduleRender(); }
         else if (PM.pending) setSync("saving");
         if (!pendingWrites[key] && pendingSnapshotRefreshes[key]) {
           refreshSavedDocument(kind, id, doc).then(function (ok) {
@@ -5432,8 +5443,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         snap.docs.forEach(function (d) { if (d.exists) m[d.id] = d.data(); });
         var fromCache = !!(snap.metadata && snap.metadata.fromCache);
         var hasPendingWrites = !!(snap.metadata && snap.metadata.hasPendingWrites);
-        // Collection metadata is shared by every document in the snapshot. Preserve only
-        // documents with a local queue, while still accepting unrelated committed changes.
+        // A collection-level pending flag only protects locally queued documents.
         if (!fromCache && hasPendingWrites) {
           var hasTrackedPendingWrite = Object.keys(pendingWrites).some(function (key) {
             return key.slice(0, k.length + 1) === k + "/";
@@ -5485,9 +5495,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
           // A late cache event must not replace the last server-confirmed collection.
           m = Object.assign({}, serverDocs[k] || {});
         }
-        // Keep the last successful local version as a watermark. An acknowledgement
-        // confirms it, while a later version supersedes it. Delayed older snapshots
-        // must not roll the document back after the acknowledgement.
+        // Local watermarks prevent delayed snapshots from undoing acknowledged writes.
         Object.keys(localVersions).forEach(function (key) {
           if (key.slice(0, k.length + 1) !== k + "/") return;
           var id = key.slice(k.length + 1), body = localVersions[key], remote = m[id];
@@ -5498,8 +5506,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
           } else if (body._deleted) delete m[id];
           else m[id] = body;
         });
-        // A server snapshot can arrive while a local edit is still queued.
-        // Show the newest optimistic body until that document's queue settles.
+        // Pending operations retain their latest optimistic body.
         Object.keys(pendingWrites).forEach(function (key) {
           if (key.slice(0, k.length + 1) !== k + "/") return;
           var bodies = pendingWrites[key];

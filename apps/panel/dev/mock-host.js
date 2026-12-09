@@ -24,6 +24,17 @@
     }
   }
 
+  function mergeFields(current, patch) {
+    const result = { ...current };
+    for (const [field, value] of Object.entries(patch)) {
+      result[field] =
+        value && typeof value === "object" && !Array.isArray(value)
+          ? mergeFields(result[field] || {}, value)
+          : value;
+    }
+    return result;
+  }
+
   function collection(name) {
     return {
       onSnapshot(callback, onError) {
@@ -50,6 +61,20 @@
               });
             }
             (documents[name] ||= {})[id] = value;
+            publish(name);
+            return Promise.resolve();
+          },
+          update(patch) {
+            writes.push({ kind: "update", name, id, value: patch });
+            if (mode !== "concurrent-modification") {
+              return Promise.reject({
+                code: mode === "read-only" ? "revoked" : "unavailable",
+              });
+            }
+            if (!Object.hasOwn(documents[name] || {}, id)) {
+              return Promise.reject({ code: "invalid_argument" });
+            }
+            documents[name][id] = mergeFields(documents[name][id], patch);
             publish(name);
             return Promise.resolve();
           },
