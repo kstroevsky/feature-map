@@ -94,6 +94,10 @@ Flows come from how the app is actually used, not from guesses:
 2. Give the drafting to `feature-map:analyst`: from `log/journeys.json`, the docs' flowcharts and the app's code, it writes flows by what a person wants to get done (not one per test), in the map's language, with a persona, a goal, and steps whose `does` says what happens. It reuses the journeys' `play` references and adds steps for features no journey reaches only from the code, marking them `gap`.
 3. Show the person the draft. On their yes, `flows <config> --apply <draft.json>` checks it as `doctor` does and `--write` merges it by id; then build and publish.
 
+## Areas
+
+An area promises its features belong together; the Workspace draws one territory per area, so too many, too small or mixed areas make the map hard to read. Keep the checklist as the team wrote it and group in the config: `import.areas` takes `level: 2` (the `##` sections), `map` (heading → area), `deltas` (changelog sections whose items join their code family's area) and `move` (one code → an area). `bind.mjs areas <config>` checks the grouping against the app screens, boards and flow steps features share, gives its score (modularity: 0 is no better than chance) and lists the features pulled to another area with what ties them there. It only advises. Before changing the grouping, run `import <config>` without `--write`: it shows the areas and the score before and after. Show the person the proposed settings and the moves they cause; give judging single moves to `feature-map:analyst`, and apply none without the person's yes. A feature no signal reaches is not checked: say so rather than calling its area right.
+
 ## Checks
 
 - The tool's tests are in the plugin (`tool/test/`), not in a project's copy: change the tool there, run `node --test tool/test/*.mjs` and `claude plugin test .`, then `/designs upgrade` the project. `FEATURE_MAP_CONFIG=<config> node --test <plugin>/tool/test/bind.test.mjs` adds checks on a real project.

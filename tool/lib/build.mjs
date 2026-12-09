@@ -23,6 +23,7 @@ import { loadPlan, loadProject, snapshotPath } from "./layout.mjs";
 import { healProposals, screensOf, variantGroups } from "./heal.mjs";
 import { evidencePath, gatherEvidence, pageEvidence } from "./evidence.mjs";
 import { appOptions, appPath, gatherApp, pageApp, placeByApp } from "./app.mjs";
+import { gatherAreas, recordAreas } from "./areas.mjs";
 
 /** @typedef {import("./types.js").BindingIndex} BindingIndex */
 /** @typedef {import("./types.js").BuildChange} BuildChange */
@@ -841,6 +842,25 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
       1,
     ) + "\n",
   );
+  // Record only completed builds. Area advice remains optional, so its failure is reported without breaking the build.
+  /** @type {ReturnType<typeof recordAreas> | null} */
+  let areasNote = null;
+  /** @type {string | null} */
+  let areasError = null;
+  if ((cfg.layout || 1) >= 2)
+    try {
+      areasNote = recordAreas(
+        cfg,
+        gatherAreas(cfg, {
+          features: res.features,
+          app,
+          bindings: res.bindings,
+        }),
+        { write: !dry },
+      );
+    } catch (error) {
+      areasError = error instanceof Error ? error.message : String(error);
+    }
   return {
     ...res,
     out,
@@ -855,6 +875,8 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     summary,
     evidence: evidenceNote,
     app: appNote,
+    areas: areasNote,
+    areasError,
     page: path.join(out, "index.html"),
   };
 }

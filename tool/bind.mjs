@@ -49,6 +49,7 @@ import {
 } from "./lib/project.mjs";
 import { compareVersions, init, vendor, versionAt } from "./lib/setup.mjs";
 import {
+  checklistAreas,
   checksPath,
   importChecklist,
   importIssues,
@@ -76,6 +77,7 @@ import {
   writeVerdict,
 } from "./lib/app.mjs";
 import { gatherJourneys, journeysPath, mergeFlows } from "./lib/journeys.mjs";
+import { gatherAreas } from "./lib/areas.mjs";
 import {
   LAYOUT,
   bindLiveRule,
@@ -151,7 +153,9 @@ export {
   extractJsRules,
   featureRowsJson,
   fold,
+  checklistAreas,
   gatherApp,
+  gatherAreas,
   gatherEvidence,
   gatherJourneys,
   healProposals,
@@ -214,6 +218,9 @@ export {
 };
 
 // ---------- CLI ----------
+
+/** A grouping score as printed. @param {number | null} x */
+const score = (x) => (x == null ? "–" : x.toFixed(3));
 
 /** @typedef {import("./lib/types.js").BuildNews} BuildNews */
 /**
@@ -329,6 +336,12 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs app <config> --verdict <id> --state in|partial|missing|removed [--note "..."] [--files a,b] [--by claude]
                                                 Records what reading the code showed (plan/app.json); --state clear
                                                 removes it. A verdict wins over the match.
+  node bind.mjs areas <config> [--all] [--json]   Whether the areas group features that belong together: scores the grouping
+                                                against the app screens, boards and flow steps the features share
+                                                (modularity: 0 is no better than chance), and lists features whose
+                                                neighbours sit in another area, areas split in two or spread across the
+                                                product, and areas past import.areas.max or below .min. Advice only:
+                                                regroup with import.areas (level: 2, map, deltas, move).
   node bind.mjs flows <config> [--journey <name>] [--json]
                                                 How people move through the app: reads its device flows (Maestro), UI
                                                 tests that press controls and its docs' flowcharts, resolves each step
@@ -611,8 +624,19 @@ async function main() {
       );
     let changed = false;
     if (what.checklist) {
+      // The grouping before this import, to say how it changes (nothing to compare on a first import).
+      /** @type {ReturnType<typeof gatherAreas> | null} */
+      let before = null;
+      /** @type {string | null} */
+      let beforeError = null;
+      try {
+        before = gatherAreas(cfg);
+      } catch (error) {
+        beforeError = error instanceof Error ? error.message : String(error);
+      }
       const r = importChecklist(cfg, what.checklist, { write: !!opts.write });
       const c = r.changes;
+      for (const n of r.notes) console.log("  ! " + n);
       /** @type {Array<[keyof typeof c, string]>} */
       const categories = [
         ["added", "added"],
@@ -626,6 +650,25 @@ async function main() {
       console.log(
         `checklist: ${r.count} items · ${c.added.length} added, ${c.updated.length} updated, ${c.retired.length} retired${opts.write ? "" : " (dry run: add --write)"}`,
       );
+      // How the grouping changes with this import: the areas and their score, before and after.
+      try {
+        const after = gatherAreas(cfg, {
+          features: /** @type {Array<{ id: string }>} */ (r.rows),
+        });
+        const b = before && before.score,
+          a = after.score;
+        if (b && (b.areas !== a.areas || b.modularity !== a.modularity))
+          console.log(
+            `areas: ${b.areas} → ${a.areas}; grouping score ${score(b.modularity)} → ${score(a.modularity)} (\`areas <config>\` explains it)`,
+          );
+        else if (beforeError)
+          console.log("  ! area comparison unavailable: " + beforeError);
+      } catch (error) {
+        console.log(
+          "  ! area comparison unavailable: " +
+            (error instanceof Error ? error.message : String(error)),
+        );
+      }
     }
     /** @template T @param {string} f @param {() => T} fn @returns {T} */
     const changedFile = (f, fn) => {
@@ -712,6 +755,15 @@ async function main() {
   if (cmd === "doctor") {
     const ps = doctor(cfg);
     for (const p of ps) console.log("  ✗ " + p);
+    // The grouping into areas: advice, never a problem.
+    try {
+      for (const w of gatherAreas(cfg).warnings) console.log("  ! " + w);
+    } catch (error) {
+      console.log(
+        "  ! area analysis unavailable: " +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
     console.log(
       ps.length
         ? `${ps.length} problem(s)`
@@ -1046,6 +1098,49 @@ async function main() {
         `${open.length} features no match settles: list them with --todo, read the code, record each with --verdict`,
       );
     console.log(`wrote ${path.relative(process.cwd(), appPath(cfg))}`);
+    return;
+  }
+  if (cmd === "areas") {
+    const r = gatherAreas(cfg, { fresh: true });
+    if (opts.json) {
+      console.log(JSON.stringify(r, null, 1));
+      return;
+    }
+    const s = r.score;
+    console.log(
+      `${s.features} features in ${s.areas} areas (${s.smallest}–${s.largest} each); grouping score ${score(s.modularity)} (0: no better than chance; one area for all also scores 0)`,
+    );
+    console.log(
+      `checked by ${r.signals.screens} app screens, ${r.signals.boards} boards and ${r.signals.flows} flow steps the features share; ${r.noSignal.length} features share none, so nothing checks their area`,
+    );
+    console.log("  features · links kept inside · screens and boards · area");
+    for (const a of r.byArea)
+      console.log(
+        `  ${String(a.n).padStart(4)} ${(a.kept == null ? "–" : Math.round(a.kept * 100) + "%").padStart(6)} ${String(a.places).padStart(4)}  ${a.area || "(no area)"}${a.mostlyTo && a.kept != null && a.kept < 0.5 ? ` → mostly «${a.mostlyTo.area}» (${Math.round(a.mostlyTo.share * 100)}% of the rest)` : ""}`,
+      );
+    if (r.pulled.length) {
+      console.log(
+        `features whose neighbours are mostly in another area (${r.pulled.length}):`,
+      );
+      for (const p of opts.all ? r.pulled : r.pulled.slice(0, 30)) {
+        const why = [
+          p.screens.length ? "screens " + p.screens.join(", ") : "",
+          p.boards.length ? "boards " + p.boards.join(", ") : "",
+          p.flows.length ? "flows " + p.flows.join(", ") : "",
+        ]
+          .filter(Boolean)
+          .join("; ");
+        console.log(
+          `  ${p.id} «${p.name}» in «${p.area}» → «${p.to}» (${p.other} vs ${p.own}): ${why}`,
+        );
+      }
+      if (!opts.all && r.pulled.length > 30)
+        console.log(`  … and ${r.pulled.length - 30} more (--all)`);
+    }
+    for (const w of r.warnings) console.log("  ! " + w);
+    console.log(
+      "regroup in the config's import.areas (level, map, deltas, move): `import <config>` shows the new score, --write applies it",
+    );
     return;
   }
   if (cmd === "flows" && opts.apply) {
@@ -1463,6 +1558,16 @@ async function main() {
       if (ap)
         console.log(
           `app check: ${ap.inApp} of ${ap.features} features found in the app${ap.checked ? ` (${ap.checked} checked by reading the code)` : ""}${ap.placed ? `; ${ap.placed} unplaced ones shown in ${ap.phase}` : ""}: details with \`bind.mjs app <config>\``,
+        );
+      // The grouping's score, when this build changed it (the first build records it).
+      const ar = built.areas;
+      if (built.areasError)
+        console.log("  ! area analysis unavailable: " + built.areasError);
+      if (ar && ar.changed)
+        console.log(
+          ar.was !== null
+            ? `areas: ${ar.wasAreas} → ${ar.areas}; grouping score ${score(ar.was)} → ${score(ar.modularity)}${!ar.comparable ? " (feature relationships changed; scores are not directly comparable)" : ar.modularity !== null && ar.modularity < ar.was - 0.02 ? " (worse: features that belong together sit further apart)" : ""}: \`areas <config>\` explains it`
+            : `areas: ${ar.areas}, grouping score ${score(ar.modularity)}${ar.warnings ? `; ${ar.warnings} thing${ar.warnings === 1 ? "" : "s"} to look at` : ""}: \`areas <config>\` explains it`,
         );
       const ev = built.evidence;
       if (ev && ev.proposed.length)
