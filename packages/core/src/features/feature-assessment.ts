@@ -33,7 +33,11 @@ export function conditionOf(
   chosen: string | undefined,
   allowed: Record<string, unknown>,
 ): string {
-  return chosen && allowed[chosen] ? chosen : automaticCondition(row, facts);
+  return chosen &&
+    Object.prototype.hasOwnProperty.call(allowed, chosen) &&
+    allowed[chosen]
+    ? chosen
+    : automaticCondition(row, facts);
 }
 
 /** Status shown in the graph workspace, including the PM's explicit decision. */

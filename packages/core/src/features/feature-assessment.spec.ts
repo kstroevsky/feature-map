@@ -54,6 +54,9 @@ describe("core condition and readiness selectors", () => {
     expect(conditionOf(feature, facts, "approved", allowed)).toBe("approved");
     expect(conditionOf(feature, facts, "unknown", allowed)).toBe("review");
     expect(conditionOf(feature, facts, "", allowed)).toBe("review");
+    for (const inheritedKey of ["constructor", "toString", "__proto__"]) {
+      expect(conditionOf(feature, facts, inheritedKey, allowed)).toBe("review");
+    }
   });
 
   it("reports blockers in the original order, including optional platform checks", () => {
