@@ -133,21 +133,13 @@
   ((hasFB && FBD.screens) || []).forEach(function (x) { var b = catalogueFor(x.canvas, x.board); if (b) SCREENS[x.code] = { board: b, label: x.label }; });
   Object.keys(P.screens || {}).forEach(function (k) { var v = P.screens[k]; SCREENS[k] = { board: v[0], label: v[1] }; });
   BOARDS.forEach(function (b) { if (b.auto) b.screens = Object.keys(SCREENS).filter(function (k) { return SCREENS[k].board === b.id; }); });
-  // Source names in the feature list resolve to boards by title, alias or pattern (project.js).
-  var NAME2BOARD = {}; BOARDS.forEach(function (b) { NAME2BOARD[b.title] = b.id; (b.aliases || []).forEach(function (a) { NAME2BOARD[a] = b.id; }); });
-  var SRC_ALIASES = PROJECT.sourceAliases || {};
-  var SRC_PATTERNS = (PROJECT.sourcePatterns || []).map(function (x) { return { re: new RegExp(x.pattern), board: x.board, strip: x.strip ? new RegExp(x.strip) : null }; });
-  function resolve(tok) {
-    tok = tok.trim();
-    if (SCREENS[tok]) return [{ board: SCREENS[tok].board, code: tok, label: SCREENS[tok].label }];
-    var m = tok.match(/^(.+) (\S+)$/);
-    if (m && NAME2BOARD[m[1]] && (SCREENS[m[2]] || /\d/.test(m[2]))) return [{ board: NAME2BOARD[m[1]], code: m[2], label: SCREENS[m[2]] ? SCREENS[m[2]].label : "" }];
-    if (SRC_ALIASES[tok]) return SRC_ALIASES[tok].map(function (b) { return { board: b }; });
-    for (var i = 0; i < SRC_PATTERNS.length; i++) { var pt = SRC_PATTERNS[i]; if (pt.re.test(tok)) { var code = pt.strip ? tok.replace(pt.strip, "") : ""; return [{ board: pt.board, code: code || null }]; } }
-    if (NAME2BOARD[tok]) return [{ board: NAME2BOARD[tok] }];
-    if (P.docs && P.docs[tok]) return [{ doc: tok }];
-    return [{ raw: tok }];
-  }
+  var resolveSources = window.FMCore.createFeatureSourceResolver({
+    boards: BOARDS,
+    screens: SCREENS,
+    sourceAliases: PROJECT.sourceAliases,
+    sourcePatterns: PROJECT.sourcePatterns,
+    docs: P.docs,
+  });
   var AREAS = uniq(D.map(function (r) { return r.area; }));
   var CLICKABLE = PROJECT.clickablePattern ? new RegExp(PROJECT.clickablePattern, "i") : null;
   // Design status: the feature list's word, raised to what the bindings show (project.js designStatus "bindings", the default;
@@ -174,7 +166,7 @@
     if (status === "drawn" && CLICKABLE && CLICKABLE.test(r.note || "")) status = "clickable";
     var f = { kind: "feature", i: i, id: r.id || slug(r.name), area: r.area, name: r.name, desc: r.desc || "", phase: r.phase || "-", inf: !!r.inferred || r.phaseFrom === "app", phaseFrom: r.phaseFrom || "", proto: r.status || "none", pnote: r.note || "", src: r.src || "",
       status: status };
-    f.srcs = []; f.src.split(/\s*·\s*/).filter(Boolean).forEach(function (t) { f.srcs = f.srcs.concat(resolve(t)); });
+    f.srcs = resolveSources(f.src);
     f.boardIds = uniq(f.srcs.filter(function (s) { return s.board; }).map(function (s) { return s.board; }));
     f.bound = hasFB ? FB.count(f.id) : 0;
     f.steps = hasFB ? FB.steps(f.id) : 0;
