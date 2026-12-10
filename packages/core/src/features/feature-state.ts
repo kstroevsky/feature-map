@@ -11,6 +11,55 @@ export interface FeatureOverride {
   priority?: string;
 }
 
+export type FeatureFlag =
+  | "new"
+  | "draft"
+  | "fails"
+  | "retired"
+  | "issues"
+  | "different"
+  | "inferred"
+  | "gap"
+  | "note"
+  | "moved"
+  | "drift"
+  | "variants";
+
+export interface FeatureFlagFacts {
+  isNew: boolean;
+  isDraft: boolean;
+  hasPlatformFailure: boolean;
+  isRetired: boolean;
+  hasOpenIssues: boolean;
+  isDifferent: boolean;
+  isInferred: boolean;
+  hasGap: boolean;
+  hasNote: boolean;
+  isMoved: boolean;
+  hasDrift: boolean;
+  hasMultipleVariants: boolean;
+}
+
+/** Project the existing feature flag facts in their established display order. */
+export function projectFeatureFlags(facts: FeatureFlagFacts): FeatureFlag[] {
+  const flags: FeatureFlag[] = [];
+
+  if (facts.isNew) flags.push("new");
+  if (facts.isDraft) flags.push("draft");
+  if (facts.hasPlatformFailure) flags.push("fails");
+  if (facts.isRetired) flags.push("retired");
+  if (facts.hasOpenIssues) flags.push("issues");
+  if (facts.isDifferent) flags.push("different");
+  if (facts.isInferred) flags.push("inferred");
+  if (facts.hasGap) flags.push("gap");
+  if (facts.hasNote) flags.push("note");
+  if (facts.isMoved) flags.push("moved");
+  if (facts.hasDrift) flags.push("drift");
+  if (facts.hasMultipleVariants) flags.push("variants");
+
+  return flags;
+}
+
 export interface PriorityDefinition {
   exclude?: boolean;
 }

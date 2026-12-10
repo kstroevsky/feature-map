@@ -8,6 +8,7 @@ import {
   openVariants,
   playVariant,
   priority,
+  projectFeatureFlags,
   resolveVariantChoice,
   strongerDesignStatus,
   variantState,
@@ -17,6 +18,78 @@ import {
 const feature: FeatureRow = { id: "f1", kind: "feature", phase: "later" };
 const grouped: FeatureRow = { id: "a1", kind: "area", phase: "later" };
 const priorities = { must: {}, wont: { exclude: true } };
+
+describe("feature flag projection", () => {
+  it("preserves the established order when every flag applies", () => {
+    expect(
+      projectFeatureFlags({
+        isNew: true,
+        isDraft: true,
+        hasPlatformFailure: true,
+        isRetired: true,
+        hasOpenIssues: true,
+        isDifferent: true,
+        isInferred: true,
+        hasGap: true,
+        hasNote: true,
+        isMoved: true,
+        hasDrift: true,
+        hasMultipleVariants: true,
+      }),
+    ).toEqual([
+      "new",
+      "draft",
+      "fails",
+      "retired",
+      "issues",
+      "different",
+      "inferred",
+      "gap",
+      "note",
+      "moved",
+      "drift",
+      "variants",
+    ]);
+  });
+
+  it("omits inactive flags without changing the order of the rest", () => {
+    expect(
+      projectFeatureFlags({
+        isNew: false,
+        isDraft: true,
+        hasPlatformFailure: false,
+        isRetired: false,
+        hasOpenIssues: true,
+        isDifferent: false,
+        isInferred: true,
+        hasGap: false,
+        hasNote: false,
+        isMoved: true,
+        hasDrift: false,
+        hasMultipleVariants: true,
+      }),
+    ).toEqual(["draft", "issues", "inferred", "moved", "variants"]);
+  });
+
+  it("returns no flags when no facts apply", () => {
+    expect(
+      projectFeatureFlags({
+        isNew: false,
+        isDraft: false,
+        hasPlatformFailure: false,
+        isRetired: false,
+        hasOpenIssues: false,
+        isDifferent: false,
+        isInferred: false,
+        hasGap: false,
+        hasNote: false,
+        isMoved: false,
+        hasDrift: false,
+        hasMultipleVariants: false,
+      }),
+    ).toEqual([]);
+  });
+});
 
 describe("core feature selectors", () => {
   it("keeps the original phase until a nonempty feature override exists", () => {

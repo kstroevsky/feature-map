@@ -270,20 +270,21 @@
   function openCount(r) { return window.FMCore.countOpenAssessmentItems(r.decs.concat(r.confs), PM.dec); }
   function pendingSugg(r) { return window.FMCore.countPendingAssessmentSuggestions(r.sugg, PM.sugg); }
   function flagsOf(r) {
-    var out = [];
-    if (NEWS().ids[r.id]) out.push("new");
-    if (r.kind === "feature" && !pmF(r.id).confirmed) out.push("draft");
-    if (PLATS.length && r.kind === "feature" && failsSomewhere(r)) out.push("fails");
-    if (r.retired) out.push("retired");
-    if (openIssues(r.id).length) out.push("issues");
-    if (PARITY[r.id] && PARITY[r.id].state === "different") out.push("different");
-    if (r.inf && !moved(r)) out.push("inferred");
-    if (r.gap) out.push("gap");
-    if (pmF(r.id).note) out.push("note");
-    if (moved(r)) out.push("moved");
-    if (DRIFT[r.id]) out.push("drift");
-    if (variantsOf(r.id).length > 1) out.push("variants");
-    return out;
+    var hasMoved = moved(r);
+    return window.FMCore.projectFeatureFlags({
+      isNew: !!NEWS().ids[r.id],
+      isDraft: r.kind === "feature" && !pmF(r.id).confirmed,
+      hasPlatformFailure: !!(PLATS.length && r.kind === "feature" && failsSomewhere(r)),
+      isRetired: !!r.retired,
+      hasOpenIssues: openIssues(r.id).length > 0,
+      isDifferent: !!(PARITY[r.id] && PARITY[r.id].state === "different"),
+      isInferred: !!(r.inf && !hasMoved),
+      hasGap: !!r.gap,
+      hasNote: !!pmF(r.id).note,
+      isMoved: hasMoved,
+      hasDrift: !!DRIFT[r.id],
+      hasMultipleVariants: variantsOf(r.id).length > 1
+    });
   }
   function assessmentFacts(r) { return { excluded: excluded(r) || appState(r) == "removed", phase: effPhase(r), openCount: openCount(r), needsVariant: needsVariant(r), pendingSuggestions: pendingSugg(r), inApp: appIn(r) }; }
   function blockersOf(r) { return window.FMCore.blockersOf(r, Object.assign(assessmentFacts(r), { priority: prio(r), hasPlatforms: !!PLATS.length, fullyChecked: fullyChecked(r) })); }
