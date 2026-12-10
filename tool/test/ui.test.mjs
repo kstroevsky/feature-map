@@ -5183,6 +5183,15 @@ wsTest(
       rejected: [],
       why: "",
     });
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "!![...document.querySelectorAll('#drawer button')].find(button => button.textContent.trim() === 'Clear the choice')",
+        ),
+      ),
+      true,
+      "the drawer reflects the saved choice before its action is used",
+    );
     assert.equal(await historyLength(), 3);
 
     await page.eval(
