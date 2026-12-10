@@ -166,8 +166,9 @@ describe("workspace graph node projection", () => {
     const projection = projectWorkspaceGraphNodes({
       areas: ["__proto__"],
       features: [
-        feature("__proto__", "__proto__"),
+        feature("__proto__", "__proto__", "__proto__"),
         feature("constructor", "__proto__"),
+        feature("toString", "__proto__"),
       ],
       relationships: [{ a: "__proto__", b: "constructor" }],
       activeFlowSteps: [],
@@ -185,7 +186,7 @@ describe("workspace graph node projection", () => {
           area: "__proto__",
           features: [
             {
-              ...feature("__proto__", "__proto__"),
+              ...feature("__proto__", "__proto__", "__proto__"),
               degree: 1,
               listPosition: 0,
               highlighted: false,
@@ -198,9 +199,19 @@ describe("workspace graph node projection", () => {
               highlighted: false,
               flowSteps: [],
             },
+            {
+              ...feature("toString", "__proto__"),
+              degree: 0,
+              listPosition: 0,
+              highlighted: false,
+              flowSteps: [],
+            },
           ],
-          count: 2,
-          statusCounts: { approved: 2 },
+          count: 3,
+          statusCounts: Object.fromEntries([
+            ["__proto__", 1],
+            ["approved", 2],
+          ]),
           approvedCount: 2,
           highlightedCount: 0,
           selectedCount: 1,
