@@ -69,32 +69,22 @@
   }
 
   // ---------- vocabularies ----------
-  var PHASES = PROJECT.phases && PROJECT.phases.length ? PROJECT.phases : [
-    { k: "1", t: "Phase 1", s: "" }, { k: "2", t: "Phase 2", s: "" }, { k: "3", t: "Phase 3", s: "" }, { k: "-", t: "Not phased", s: "No phase yet" }
-  ];
-  if (!PHASES.some(function (p) { return p.k === "-"; })) PHASES = PHASES.concat([{ k: "-", t: "Not phased", s: "No phase yet" }]);
-  var PH = {}; PHASES.forEach(function (p) { PH[p.k] = p; });
+  var VOCAB = window.FMCore.resolveProjectVocabularies(PROJECT);
+  var PHASES = VOCAB.phases, PH = VOCAB.phaseByKey;
   // The phase being built now: highlighted, and where the readiness strip opens. Phases keep the list's order; keys can be any word.
-  var CURRENT = PROJECT.currentPhase && PH[PROJECT.currentPhase] ? PROJECT.currentPhase : (PHASES.filter(function (p) { return p.k !== "-"; })[0] || { k: "-" }).k;
-  var PHORD = {}; PHASES.forEach(function (p, i) { PHORD[p.k] = p.k === "-" ? 999 : i; });
+  var CURRENT = VOCAB.currentPhase, PHORD = VOCAB.phaseOrder;
   function phShort(k) { var p = PH[k]; if (k === "-") return "—"; if (!p) return k; return p.short || (/^\d+$/.test(k) ? "P" + k : p.t); }
   function phCls(k) { return "ph" + (k === CURRENT ? " p1" : ""); }
   // The panel's wording about designs: neutral defaults; a project sets its own in project.json "words".
-  var WORDS = Object.assign({ liveNote: "On the live board: ", canvasNote: "On the canvas: ", liveSource: "a walkthrough on a live board", gap: "Live with gaps",
-    designsAssume: "The designs assume", designsDefault: "The designs may show a default", flowsSource: "Claude drafted these from the project's materials" }, PROJECT.words || {});
+  var WORDS = VOCAB.words;
   document.querySelectorAll("[data-word]").forEach(function (n) { if (WORDS[n.dataset.word]) n.textContent = WORDS[n.dataset.word]; });
-  var STATUS = PROJECT.statuses || [
-    { k: "live", t: "Live", s: "Works in a live build of the design" }, { k: "clickable", t: "Clickable", s: "Working buttons on the design" },
-    { k: "drawn", t: "Drawn", s: "Drawn, not clickable" }, { k: "none", t: "Not drawn", s: "Described only" }
-  ];
-  var STAT = {}; STATUS.forEach(function (s) { STAT[s.k] = s; });
+  var STATUS = VOCAB.statuses, STAT = VOCAB.statusByKey;
   // Priorities in order (project.js `priorities`); one marked exclude (Won't, by default) leaves a feature out of readiness.
-  var PRIO = (PROJECT.priorities || [{ k: "must", t: "Must" }, { k: "should", t: "Should" }, { k: "could", t: "Could" }, { k: "wont", t: "Won't", exclude: true }]).filter(function (p) { return p.k; }).concat([{ k: "", t: "Not set" }]);
-  var PRI = {}; PRIO.forEach(function (p) { PRI[p.k] = p; });
+  var PRIO = VOCAB.priorities, PRI = VOCAB.priorityByKey;
   function excluded(r) { return window.FMCore.isExcluded(r, pmF(r.id), PRI); }
   // Platforms a feature must work on (project.js platforms), and what the test runs found (log/checks.json).
-  var PLATS = PROJECT.platforms || [], CHECKS = (hasFB && FBD.checks && FBD.checks.status) || {};
-  var READY_TEXT = PROJECT.readyText || "ready to build";
+  var PLATS = VOCAB.platforms, CHECKS = (hasFB && FBD.checks && FBD.checks.status) || {};
+  var READY_TEXT = VOCAB.readyText;
   var CHECK_T = { works: { t: "works", m: "✓" }, differs: { t: "differs", m: "≈" }, fails: { t: "does not work", m: "✗" } };
   function checkOf(id, k) { return (CHECKS[id] || {})[k] || null; }
   // Issues matched to features (log/issues.json) and parity with an original (log/parity.json), when a project has them.
@@ -104,7 +94,7 @@
   function failsSomewhere(r) { return PLATS.some(function (p) { var c = checkOf(r.id, p.k); return c && c.v !== "works"; }); }
   function checkLine(p, c) { return p.t + ": " + (c ? CHECK_T[c.v].t + (c.build ? " · build " + c.build : "") + (c.date ? " · " + c.date : "") + (c.note ? " · " + c.note : "") : "not checked yet"); }
   // Board tiers in order of authority (project.js `tiers`); the first is highlighted.
-  var TIERS = PROJECT.tiers || [];
+  var TIERS = VOCAB.tiers;
   function tierTop(t) { return !!t && !!TIERS.length && t === TIERS[0]; }
   var DESIGN = [{ k: "walk", t: "Walkthrough" }, { k: "outlined", t: "Outlined only" }, { k: "unbound", t: "Not on the design" }, { k: "quality", t: "A quality, not a screen" }];
   var FLAGS = [
@@ -162,9 +152,8 @@
   var CLICKABLE = PROJECT.clickablePattern ? new RegExp(PROJECT.clickablePattern, "i") : null;
   // Design status: the feature list's word, raised to what the bindings show (project.js designStatus "bindings", the default;
   // "list" keeps the list's word). A walkthrough on a board marked live is Live; any walkthrough is Clickable; outlined is Drawn.
-  var DESIGN_FROM = PROJECT.designStatus || "bindings";
-  var SORDER = {}; STATUS.forEach(function (x, i) { SORDER[x.k] = i; });
-  function strongest(a, b) { if (!b || !(b in SORDER)) return a; if (!(a in SORDER)) return b; return SORDER[a] <= SORDER[b] ? a : b; }
+  var DESIGN_FROM = VOCAB.designStatus, SORDER = VOCAB.statusOrder;
+  function strongest(a, b) { return window.FMCore.strongerDesignStatus(a, b, SORDER); }
   // Where a status shown from the designs comes from: the board that carries the walkthrough or the outlines.
   function statusSource(id, st) {
     var list = FBD.bindings[id] || [], b = list.filter(function (x) { return st === "drawn" || x.step != null; });
@@ -194,7 +183,7 @@
     f.design = f.steps ? "walk" : f.bound ? "outlined" : f.quality ? "quality" : "unbound";
     f.statusFrom = "the feature list";
     if (DESIGN_FROM === "bindings" && hasFB) {
-      var derived = f.steps && STAT.live && liveBound(f.id) ? "live" : f.steps && STAT.clickable ? "clickable" : f.bound && STAT.drawn ? "drawn" : "", listed = f.status;
+      var derived = window.FMCore.bindingDesignStatus({ steps: f.steps, bound: f.bound, liveBound: !!(f.steps && STAT.live && liveBound(f.id)) }, SORDER), listed = f.status;
       f.status = strongest(listed, derived);
       if (derived && f.status === derived) f.statusFrom = derived !== listed ? statusSource(f.id, derived) : "the feature list, and the designs agree (" + statusSource(f.id, derived) + ")";
     }

@@ -476,6 +476,49 @@ uiTest("on its own, the page loads with the right counts", async () => {
   );
 });
 
+uiTest(
+  "binding-derived design status follows project vocabulary settings",
+  async () => {
+    const original = fs.readFileSync(PROJ, "utf8");
+    const project = JSON.parse(original);
+    const status = () =>
+      page.eval(
+        `document.querySelector('tr.fr[data-id="export"] .st')?.textContent.trim() || ""`,
+      );
+
+    async function rebuild(patch) {
+      fs.writeFileSync(PROJ, JSON.stringify({ ...project, ...patch }, null, 1));
+      B.build(LOAD());
+      await open();
+      return status();
+    }
+
+    try {
+      assert.equal(await rebuild({ designStatus: "bindings" }), "Clickable");
+      assert.equal(await rebuild({ designStatus: "list" }), "Drawn");
+      assert.equal(
+        await rebuild({
+          designStatus: "bindings",
+          statuses: [
+            { k: "drawn", t: "Drawn", s: "Drawn, not clickable" },
+            {
+              k: "clickable",
+              t: "Clickable",
+              s: "Working buttons on the design",
+            },
+            { k: "live", t: "Live", s: "Works in a live build of the design" },
+            { k: "none", t: "Not drawn", s: "Described only" },
+          ],
+        }),
+        "Drawn",
+      );
+    } finally {
+      fs.writeFileSync(PROJ, original);
+      B.build(LOAD());
+    }
+  },
+);
+
 // Reuse exactly the same PM and UI inputs in both historical and modern pages.
 const BASELINE_OVERRIDES = `(() => {
     const { state, pm } = FeatureMapPanel;
@@ -5027,9 +5070,13 @@ wsTest(
     });
     assert.equal(await historyLength(), 4);
 
-    await page.eval("document.querySelector('[data-fkey=\"wt:undo\"]').click()");
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:undo\"]').click()",
+    );
     assert.equal((await until(() => state())).chosen, "copy");
-    await page.eval("document.querySelector('[data-fkey=\"wt:redo\"]').click()");
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:redo\"]').click()",
+    );
     assert.equal((await until(() => state())).chosen, "");
 
     await page.eval(
@@ -5039,19 +5086,29 @@ wsTest(
       "(() => { const field = document.querySelector('[data-fkey=\"ta:vari:share-link\"]'); field.value = 'Keep the copy flow simple'; field.dispatchEvent(new Event('input', { bubbles: true })); field.blur(); })()",
     );
     assert.equal(
-      await until(() => page.eval("FeatureMapPanel.pm.vari['share-link']?.why")),
+      await until(() =>
+        page.eval("FeatureMapPanel.pm.vari['share-link']?.why"),
+      ),
       "Keep the copy flow simple",
     );
     assert.equal(await historyLength(), 5);
 
-    await page.eval("document.querySelector('[data-fkey=\"wt:undo\"]').click()");
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:undo\"]').click()",
+    );
     assert.equal(
-      await until(() => page.eval("FeatureMapPanel.pm.vari['share-link']?.why == null")),
+      await until(() =>
+        page.eval("FeatureMapPanel.pm.vari['share-link']?.why == null"),
+      ),
       true,
     );
-    await page.eval("document.querySelector('[data-fkey=\"wt:redo\"]').click()");
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:redo\"]').click()",
+    );
     assert.equal(
-      await until(() => page.eval("FeatureMapPanel.pm.vari['share-link']?.why")),
+      await until(() =>
+        page.eval("FeatureMapPanel.pm.vari['share-link']?.why"),
+      ),
       "Keep the copy flow simple",
     );
 
@@ -5076,7 +5133,11 @@ wsTest(
       rejected: [],
       why: "Keep the copy flow simple",
     });
-    assert.equal(await historyLength(), 0, "history is scoped to the page session");
+    assert.equal(
+      await historyLength(),
+      0,
+      "history is scoped to the page session",
+    );
   },
 );
 

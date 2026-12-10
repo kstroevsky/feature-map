@@ -15,6 +15,12 @@ export interface PriorityDefinition {
   exclude?: boolean;
 }
 
+export interface BindingDesignFacts {
+  steps: number;
+  bound: number;
+  liveBound: boolean;
+}
+
 export function effectivePhase(
   row: FeatureRow,
   override: FeatureOverride,
@@ -39,6 +45,51 @@ export function isExcluded(
 ): boolean {
   const definition = priorities[priority(row, override)];
   return !!(definition && definition.exclude) || !!row.retired;
+}
+
+export function bindingDesignStatus(
+  facts: BindingDesignFacts,
+  statusOrder: Readonly<Record<string, number>>,
+): string {
+  if (
+    facts.steps &&
+    facts.liveBound &&
+    Object.prototype.hasOwnProperty.call(statusOrder, "live")
+  ) {
+    return "live";
+  }
+  if (
+    facts.steps &&
+    Object.prototype.hasOwnProperty.call(statusOrder, "clickable")
+  ) {
+    return "clickable";
+  }
+  if (
+    facts.bound &&
+    Object.prototype.hasOwnProperty.call(statusOrder, "drawn")
+  ) {
+    return "drawn";
+  }
+  return "";
+}
+
+export function strongerDesignStatus(
+  listedStatus: string,
+  derivedStatus: string,
+  statusOrder: Readonly<Record<string, number>>,
+): string {
+  if (
+    !derivedStatus ||
+    !Object.prototype.hasOwnProperty.call(statusOrder, derivedStatus)
+  ) {
+    return listedStatus;
+  }
+  if (!Object.prototype.hasOwnProperty.call(statusOrder, listedStatus)) {
+    return derivedStatus;
+  }
+  return statusOrder[listedStatus]! <= statusOrder[derivedStatus]!
+    ? listedStatus
+    : derivedStatus;
 }
 
 export interface Variant {

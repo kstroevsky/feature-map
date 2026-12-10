@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  bindingDesignStatus,
   effectivePhase,
   hasMoved,
   isExcluded,
@@ -8,6 +9,7 @@ import {
   playVariant,
   priority,
   resolveVariantChoice,
+  strongerDesignStatus,
   variantState,
   type FeatureRow,
 } from "./feature-state";
@@ -48,6 +50,66 @@ describe("core feature selectors", () => {
         priorities,
       ),
     ).toBe(true);
+  });
+
+  it("keeps the higher-ranked configured design status", () => {
+    const order = { live: 0, clickable: 1, drawn: 2, none: 3 };
+
+    expect(strongerDesignStatus("none", "live", order)).toBe("live");
+    expect(strongerDesignStatus("live", "none", order)).toBe("live");
+    expect(strongerDesignStatus("unknown", "clickable", order)).toBe(
+      "clickable",
+    );
+    expect(strongerDesignStatus("live", "unknown", order)).toBe("live");
+    expect(strongerDesignStatus("live", "", order)).toBe("live");
+    expect(strongerDesignStatus("live", "constructor", order)).toBe("live");
+    expect(strongerDesignStatus("constructor", "live", order)).toBe("live");
+    expect(strongerDesignStatus("unknown", "also-unknown", order)).toBe(
+      "unknown",
+    );
+  });
+
+  it("derives binding design status using only configured status values", () => {
+    const order = { live: 0, clickable: 1, drawn: 2, none: 3 };
+
+    expect(
+      bindingDesignStatus({ steps: 2, bound: 1, liveBound: true }, order),
+    ).toBe("live");
+    expect(
+      bindingDesignStatus({ steps: 2, bound: 1, liveBound: false }, order),
+    ).toBe("clickable");
+    expect(
+      bindingDesignStatus({ steps: 0, bound: 1, liveBound: false }, order),
+    ).toBe("drawn");
+    expect(
+      bindingDesignStatus({ steps: 0, bound: 0, liveBound: false }, order),
+    ).toBe("");
+    expect(
+      bindingDesignStatus(
+        { steps: 2, bound: 1, liveBound: true },
+        { clickable: 0, drawn: 1 },
+      ),
+    ).toBe("clickable");
+    expect(
+      bindingDesignStatus(
+        { steps: 0, bound: 1, liveBound: false },
+        { live: 0, clickable: 1 },
+      ),
+    ).toBe("");
+  });
+
+  it("respects custom status order and own prototype-like keys", () => {
+    const order = Object.assign(Object.create(null) as Record<string, number>, {
+      drawn: 0,
+      clickable: 1,
+      live: 2,
+      none: 3,
+    });
+    order["__proto__"] = -1;
+
+    expect(strongerDesignStatus("drawn", "clickable", order)).toBe("drawn");
+    expect(strongerDesignStatus("clickable", "drawn", order)).toBe("drawn");
+    expect(strongerDesignStatus("live", "__proto__", order)).toBe("__proto__");
   });
 
   it("preserves choice and rejection semantics for multiple variants", () => {
