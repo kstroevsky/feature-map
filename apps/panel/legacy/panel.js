@@ -2282,12 +2282,7 @@
   function wsOverviewHit(e) {
     if (WS.level !== "macro" || !WS.overviewHits.length) return "";
     var at = wsAt(e), rect = wsStage().getBoundingClientRect(), x = at.left + 1 - rect.left, y = at.top + 1 - rect.top;
-    var hit = "", best = Infinity;
-    WS.overviewHits.forEach(function (dot) {
-      var distance = Math.hypot(x - dot.x, y - dot.y);
-      if (distance <= dot.r && distance < best) { best = distance; hit = dot.id; }
-    });
-    return hit;
+    return window.FMCore.findWorkspaceOverviewHit(x, y, WS.overviewHits);
   }
   function wsKeep(ids) {
     var g = WS.graph, m = WSV.mpos[WSV.layout] = WSV.mpos[WSV.layout] || {};
@@ -2373,15 +2368,13 @@
     if (box.ok) ring.appendChild(sv("circle", { r: radius, class: "k-arc", transform: "rotate(-90)", "stroke-dasharray": (circumference * box.ok / box.n) + " " + circumference }));
     group.appendChild(ring);
     var classes = { decision: "k-dec", refine: "k-ref", experimental: "k-exp", out: "k-neu" };
-    var count = box.features.length, cols = Math.ceil(Math.sqrt(count)), rows = Math.ceil(count / cols);
-    var step = 86 / Math.max(4, Math.hypot(cols, rows)), scale = diameter / 100;
+    var grid = window.FMCore.computeWorkspaceOverviewGrid(box.features.map(function (feature) { return feature.id; }), x, y, diameter);
     box.features.forEach(function (feature, i) {
-      var d = feature.data, row = Math.floor(i / cols), inRow = Math.min(cols, count - row * cols);
+      var d = feature.data, point = grid[i];
       var cls = d.st === "approved" ? (d.by ? "k-okby" : "k-ok") : classes[d.st];
-      var cx = (i % cols - (inRow - 1) / 2) * step, cy = (row - (rows - 1) / 2) * step;
-      WS.overviewHits.push({ id: feature.id, x: x + cx * scale, y: y + cy * scale, r: Math.max(2.5, Math.min(7, step * scale * 0.48)) });
-      group.appendChild(sv("circle", { class: "ws-feature-mark " + cls, "data-feature-id": d.fid, cx: cx, cy: cy,
-        r: step * 0.34, opacity: d.lit ? 1 : 0.22 }));
+      WS.overviewHits.push(point);
+      group.appendChild(sv("circle", { class: "ws-feature-mark " + cls, "data-feature-id": d.fid, cx: point.cx, cy: point.cy,
+        r: point.dotRadius, opacity: d.lit ? 1 : 0.22 }));
     });
     return group;
   }

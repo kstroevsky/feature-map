@@ -1,9 +1,75 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeWorkspaceOverviewGrid,
+  findWorkspaceOverviewHit,
   workspaceFeatureBounds,
   workspacePointInPolygon,
   workspaceZoomForBounds,
 } from "./geometry";
+
+describe("workspace overview geometry", () => {
+  it("preserves centered grid positions for a single feature and uneven final rows", () => {
+    const single = computeWorkspaceOverviewGrid(["only"], 10, 20, 100);
+    expect(single).toMatchObject([
+      { id: "only", x: 10, y: 20, r: 7, cx: 0, cy: 0 },
+    ]);
+    expect(single[0]?.dotRadius).toBeCloseTo(7.31);
+
+    const grid = computeWorkspaceOverviewGrid(
+      ["a", "b", "c", "d", "e"],
+      100,
+      200,
+      100,
+    );
+    expect(grid.map(({ cx, cy }) => [cx, cy])).toEqual([
+      [-21.5, -10.75],
+      [0, -10.75],
+      [21.5, -10.75],
+      [-10.75, 10.75],
+      [10.75, 10.75],
+    ]);
+    expect(grid.map(({ id, x, y, r }) => [id, x, y, r])).toEqual([
+      ["a", 78.5, 189.25, 7],
+      ["b", 100, 189.25, 7],
+      ["c", 121.5, 189.25, 7],
+      ["d", 89.25, 210.75, 7],
+      ["e", 110.75, 210.75, 7],
+    ]);
+  });
+
+  it("handles empty input, small and large areas, and prototype-like IDs", () => {
+    expect(computeWorkspaceOverviewGrid([], 10, 20, 100)).toEqual([]);
+
+    const small = computeWorkspaceOverviewGrid(["__proto__"], 10, 20, 1);
+    expect(small[0]).toMatchObject({ x: 10, y: 20, r: 2.5 });
+
+    const large = computeWorkspaceOverviewGrid(["constructor"], 10, 20, 2000);
+    expect(large[0]).toMatchObject({ x: 10, y: 20, r: 7 });
+    expect(small[0]?.id).toBe("__proto__");
+    expect(large[0]?.id).toBe("constructor");
+  });
+
+  it("selects the nearest hit, includes the radius boundary, and keeps the first tie", () => {
+    const hits = [
+      { id: "first", x: 0, y: 0, r: 5 },
+      { id: "nearest", x: 4, y: 0, r: 5 },
+      { id: "outside", x: 20, y: 0, r: 5 },
+    ];
+    expect(findWorkspaceOverviewHit(3, 0, hits)).toBe("nearest");
+    expect(findWorkspaceOverviewHit(5, 0, [hits[0]!])).toBe("first");
+    expect(
+      findWorkspaceOverviewHit(2, 0, [
+        hits[0]!,
+        { ...hits[0]!, id: "second", x: 4 },
+      ]),
+    ).toBe("first");
+    expect(findWorkspaceOverviewHit(100, 100, hits)).toBe("");
+    expect(findWorkspaceOverviewHit(0, 0, [])).toBe("");
+    expect(
+      findWorkspaceOverviewHit(0, 0, [{ id: "__proto__", x: 0, y: 0, r: 1 }]),
+    ).toBe("__proto__");
+  });
+});
 
 describe("workspace camera and lasso geometry", () => {
   it("encloses the selected feature positions with the original asymmetric clearance", () => {

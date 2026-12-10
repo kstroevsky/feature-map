@@ -1,6 +1,70 @@
 export type WorkspacePoint = readonly [number, number];
 export type WorkspaceBounds = readonly [number, number, number, number];
 
+export interface WorkspaceOverviewHit {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly r: number;
+}
+
+export interface WorkspaceOverviewGridPoint extends WorkspaceOverviewHit {
+  readonly cx: number;
+  readonly cy: number;
+  readonly dotRadius: number;
+}
+
+/** Preserve the legacy centered miniature grid and its stage-space hit targets. */
+export function computeWorkspaceOverviewGrid(
+  featureIds: readonly string[],
+  centerX: number,
+  centerY: number,
+  diameter: number,
+): WorkspaceOverviewGridPoint[] {
+  const count = featureIds.length;
+  if (count === 0) return [];
+
+  const columns = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / columns);
+  const step = 86 / Math.max(4, Math.hypot(columns, rows));
+  const scale = diameter / 100;
+
+  return featureIds.map((id, index) => {
+    const row = Math.floor(index / columns);
+    const itemsInRow = Math.min(columns, count - row * columns);
+    const cx = ((index % columns) - (itemsInRow - 1) / 2) * step;
+    const cy = (row - (rows - 1) / 2) * step;
+
+    return {
+      id,
+      x: centerX + cx * scale,
+      y: centerY + cy * scale,
+      r: Math.max(2.5, Math.min(7, step * scale * 0.48)),
+      cx,
+      cy,
+      dotRadius: step * 0.34,
+    };
+  });
+}
+
+/** Select the nearest overview target, retaining the first target on equal distances. */
+export function findWorkspaceOverviewHit(
+  x: number,
+  y: number,
+  hits: readonly WorkspaceOverviewHit[],
+): string {
+  let hit = "";
+  let best = Infinity;
+  for (const dot of hits) {
+    const distance = Math.hypot(x - dot.x, y - dot.y);
+    if (distance <= dot.r && distance < best) {
+      best = distance;
+      hit = dot.id;
+    }
+  }
+  return hit;
+}
+
 /** Enclose feature centers with the legacy card clearances used when flying to a selection. */
 export function workspaceFeatureBounds(
   ids: readonly string[],
