@@ -226,16 +226,7 @@
   function registerFlows() {
     if (!hasFB || !FB.register) return;
     FLOWS.forEach(function (fl) {
-      var recs = [], n = 0;
-      fl.steps.forEach(function (s) {
-        s.refs.forEach(function (g) {
-          var v = playVariant(g.id);
-          var own = g.recs.filter(function (r) { return !v || !r.variant || r.variant === v; });
-          if (!own.length) return;
-          n++;
-          own.forEach(function (r) { recs.push(Object.assign({}, r, { step: n, prefix: "Step " + s.n + " · " + s.title })); });
-        });
-      });
+      var recs = window.FMCore.buildFlowPlaybackRecords(fl.steps, playVariant);
       fl.playable = FB.register(fl.id, { name: fl.title, area: "User flow · " + fl.persona, phase: "" }, recs);
     });
   }

@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-10 — Flow playback projection
+
+- Extracted the pure flow-step-to-player-record projection into `buildFlowPlaybackRecords`. It preserves selected-variant filtering, untagged binding inclusion, reference ordering, sequential playback numbering, and the original flow-step prefix.
+- The legacy panel retains `FB.register` and its host-specific metadata while delegating record construction to core.
+- Added regression coverage for selected and unselected variants, empty reference groups, numbering, ordering, cloned records, and input immutability.
+- Verification passed `pnpm build`, all 237 unit tests, `pnpm test:browser` (97 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp`, typechecking, legacy JavaScript typechecking, lint, architecture checks (212 modules and 609 dependencies), template consistency, the page-size budget (457,904 raw and 127,865 gzip bytes), all 13 reproducibility fixtures, focused Prettier checks, and `git diff --check`.
+
 ## 2026-12-10 — Feature source resolution
 
 - Extracted feature-source resolution into the typed `createFeatureSourceResolver` core function. It handles screen codes, board-prefixed codes, configured aliases, ordered regular-expression patterns, board titles and aliases, document references, raw references, and middle-dot-separated source strings.

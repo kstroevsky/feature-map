@@ -24,6 +24,7 @@ export interface ScreenReference {
 export interface PlaybackBinding {
   step?: number | null;
   order?: number;
+  variant?: string;
 }
 
 export interface ResolvedFlowStep<T extends PlaybackBinding>

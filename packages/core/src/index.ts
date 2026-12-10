@@ -28,6 +28,7 @@ export * from "./commands/workspace-replay-validation";
 export * from "./news/news-since";
 export * from "./news/seen-state";
 export * from "./flows/flow-resolution";
+export * from "./flows/flow-playback";
 export * from "./flows/flow-phase";
 export * from "./flows/flow-markdown";
 export * from "./persistence/version-order";
