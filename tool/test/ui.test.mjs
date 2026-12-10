@@ -477,6 +477,73 @@ uiTest("on its own, the page loads with the right counts", async () => {
 });
 
 uiTest(
+  "facet counts honor search, PM notes and other selected facets while ignoring their own selection",
+  async () => {
+    try {
+      await open();
+      await page.eval(
+        FAKE_DB("u1", true, "", {
+          pmFeatures: { export: { note: "needle in the PM note" } },
+        }),
+      );
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.pm.feat.export?.note === 'needle in the PM note'",
+        ),
+      );
+
+      const featureFilters = await page.eval(
+        `(() => { const feature = FeatureMapPanel.exportBaseline().features.find(row => row.id === 'export'); return { phase: 'f:phase:' + feature.phase, status: 'f:status:' + feature.status }; })()`,
+      );
+      const phaseKey = await page.eval(
+        `document.querySelector('[data-fkey="${featureFilters.phase}"]')?.dataset.fkey`,
+      );
+      const statusKey = await page.eval(
+        `document.querySelector('[data-fkey="${featureFilters.status}"]')?.dataset.fkey`,
+      );
+      assert.ok(phaseKey, "the MVP facet is available");
+      assert.ok(statusKey, "the drawn-status facet is available");
+      await page.eval(
+        `document.querySelector('[data-fkey="${phaseKey}"]').click()`,
+      );
+      await page.eval(
+        `document.querySelector('[data-fkey="${statusKey}"]').click()`,
+      );
+      await page.eval(
+        `(q => { q.value = 'needle'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`,
+      );
+      await page.eval(
+        `document.querySelector('[data-fkey="fh:area"]').click()`,
+      );
+
+      const shareCount = () =>
+        page.eval(
+          `document.querySelector('[data-fkey="f:area:Share"]')?.closest('label')?.querySelector('.n')?.textContent`,
+        );
+      assert.equal(await until(shareCount), "1");
+
+      await page.eval(
+        `document.querySelector('[data-fkey="f:area:Core"]').click()`,
+      );
+      assert.equal(
+        await until(() =>
+          page.eval("document.querySelectorAll('tr.fr').length === 0"),
+        ),
+        true,
+        "the selected area filters the feature table",
+      );
+      assert.equal(
+        await shareCount(),
+        "1",
+        "the area facet count ignores its own selected value",
+      );
+    } finally {
+      await page.eval(`document.getElementById("clearAll")?.click()`);
+    }
+  },
+);
+
+uiTest(
   "binding-derived design status follows project vocabulary settings",
   async () => {
     const original = fs.readFileSync(PROJ, "utf8");

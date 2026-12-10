@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   compareKeys,
+  countFacetValues,
   matchesRow,
   sorted,
   type Facet,
@@ -128,6 +129,85 @@ describe("core filtering, matching the legacy panel", () => {
       false,
     );
     expect(matchesRow(feature, facets, filters)).toBe(true);
+  });
+
+  it("counts facet values after other filters while ignoring its own selection", () => {
+    const rows = [
+      feature,
+      { ...feature, id: "f-2", name: "Slow sessions", area: "Other" },
+      { ...feature, id: "f-3", boardIds: ["board-c"] },
+    ];
+    const counts = countFacetValues(rows, facets, facets[2]!, {
+      ...filters,
+      selected: {
+        phase: ["now"],
+        ready: ["open"],
+        area: ["Other"],
+      },
+      source: "board-a",
+      query: "fast",
+    });
+
+    expect(counts.Studio).toBe(1);
+    expect(counts.Other).toBeUndefined();
+  });
+
+  it("respects suggestion inclusion and selected feature IDs", () => {
+    const rows = [
+      feature,
+      {
+        ...feature,
+        id: "s-1",
+        kind: "add",
+        name: "Suggested session",
+      },
+      { ...feature, id: "f-2", boardIds: ["board-b"] },
+    ];
+    const area = facets[2]!;
+    const selected = {
+      ...filters,
+      source: "board-a",
+      onlyIds: ["f-1", "s-1"],
+    };
+
+    expect(countFacetValues(rows, facets, area, selected).Studio).toBe(1);
+    expect(
+      countFacetValues(rows, facets, area, {
+        ...selected,
+        includeSuggestions: true,
+      }).Studio,
+    ).toBe(2);
+    expect(
+      countFacetValues(rows, facets, area, {
+        ...selected,
+        includeSuggestions: true,
+        onlyIds: ["s-1"],
+      }).Studio,
+    ).toBe(1);
+  });
+
+  it("uses row-specific notes, counts duplicate memberships once, and supports prototype-like values", () => {
+    const rows = [feature, { ...feature, id: "f-2", name: "Second session" }];
+    const tags: Facet<SearchRow> = {
+      k: "tags",
+      get: (row) =>
+        row.id === "f-1" ? ["__proto__", "__proto__"] : ["constructor"],
+    };
+    const allFacets = [...facets, tags];
+    const noteFiltered = countFacetValues(
+      rows,
+      allFacets,
+      tags,
+      { ...filters, query: "needle" },
+      (row) => (row.id === "f-1" ? "needle in PM note" : ""),
+    );
+
+    expect(noteFiltered["__proto__"]).toBe(1);
+    expect(noteFiltered.constructor).toBeUndefined();
+
+    const all = countFacetValues(rows, allFacets, tags, filters);
+    expect(all["__proto__"]).toBe(1);
+    expect(all.constructor).toBe(1);
   });
 });
 

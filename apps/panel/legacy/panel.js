@@ -644,6 +644,8 @@
     var fs = Object.keys(st.f).reduce(function (n, k) { return n + st.f[k].length; }, 0) + (st.source ? 1 : 0);
     document.getElementById("clearAll").hidden = !fs && !st.q;
     document.getElementById("fsum").textContent = fs ? fs + " on" : "";
+    var filters = { includeSuggestions: st.sugg, selected: st.f, source: st.source,
+      onlyIds: st.only ? st.only.ids : null, query: st.q, note: "" };
     FACETS.forEach(function (fc) {
       var folded = !!st.fold[fc.k], nOn = st.f[fc.k].length;
       var head = el("h3", { class: "eyebrow fh" }, [el("button", { type: "button", class: "fh-btn", id: "fh-" + fc.k, "aria-expanded": String(!folded), "data-fkey": "fh:" + fc.k,
@@ -651,9 +653,9 @@
         [icon("i-chev", "chev"), fc.t, nOn ? el("span", { class: "fh-n", text: String(nOn) }) : null])]);
       var sec = el("div", { class: "facet", role: "group", "aria-labelledby": "fh-" + fc.k }, [head]);
       if (folded) { box.appendChild(sec); return; }
-      var base = ALL.filter(function (r) { return match(r, fc.k); });
+      var counts = window.FMCore.countFacetValues(ALL, FACETS, fc, filters, function (r) { return pmF(r.id).note || ""; });
       fc.vals.forEach(function (v) {
-        var n = base.filter(function (r) { return fc.get(r).indexOf(v.k) >= 0; }).length;
+        var n = counts[v.k] || 0;
         var on = st.f[fc.k].indexOf(v.k) >= 0;
         if (fc.k === "area" && !n && !on && !ALL.some(function (r) { return r.area === v.k && (r.kind === "feature" || st.sugg); })) return;
         var cb = el("input", { type: "checkbox", "data-fkey": "f:" + fc.k + ":" + v.k });

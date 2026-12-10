@@ -25,7 +25,7 @@ export interface FilterState {
 
 export function matchesRow<T extends SearchRow>(
   row: T,
-  facets: Facet<T>[],
+  facets: readonly Facet<T>[],
   filters: FilterState,
   skip?: string,
 ): boolean {
@@ -61,6 +61,30 @@ export function matchesRow<T extends SearchRow>(
     for (const word of words) if (!haystack.includes(word)) return false;
   }
   return true;
+}
+
+/** Count one facet's values after applying every other active filter. */
+export function countFacetValues<T extends SearchRow>(
+  rows: readonly T[],
+  facets: readonly Facet<T>[],
+  facet: Facet<T>,
+  filters: FilterState,
+  noteForRow: (row: T) => string = () => filters.note,
+): Readonly<Record<string, number>> {
+  const counts = Object.create(null) as Record<string, number>;
+
+  for (const row of rows) {
+    if (
+      !matchesRow(row, facets, { ...filters, note: noteForRow(row) }, facet.k)
+    )
+      continue;
+
+    for (const value of new Set(facet.get(row))) {
+      counts[value] = (counts[value] ?? 0) + 1;
+    }
+  }
+
+  return counts;
 }
 
 export function compareKeys(
