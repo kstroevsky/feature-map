@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-10 — Feature-card connection projection
+
+- Extracted feature-card relationship discovery into `featureConnections` in shared core. It projects flow, decision, screen, outgoing-link, and incoming-link relationships in legacy display order, preserving adjacent-step deduplication, link order, and duplicate link records.
+- The legacy panel retains relationship labels, decision-state presentation, and navigation callbacks while mapping core results to its existing card structure.
+- Added tests covering relationship category order, multiple flow steps, adjacent-feature deduplication, missing feature targets, group membership, self-links, duplicate outgoing and incoming links, and empty results.
+- Verification passed `pnpm build`, 239 unit tests, `pnpm test:browser` (97 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm check:architecture` (214 modules and 612 dependencies), `pnpm check:template`, `pnpm check:budget` (459,392 raw and 128,210 gzip bytes), all 13 reproducibility fixtures, focused Prettier checks, and `git diff --check`. The list-picker no-redraw assertion failed once during the first full UI run, then passed in isolation and in the full rerun.
+
 ## 2026-12-10 — Flow playback projection
 
 - Extracted the pure flow-step-to-player-record projection into `buildFlowPlaybackRecords`. It preserves selected-variant filtering, untagged binding inclusion, reference ordering, sequential playback numbering, and the original flow-step prefix.
