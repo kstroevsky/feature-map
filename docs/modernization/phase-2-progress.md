@@ -1,5 +1,10 @@
 # Phase 2 progress
 
+## 2026-12-10 — Feature row grouping
+
+- Extracted ordered row grouping into `groupRowsByOrder`. The panel continues to own the selected grouping mode, group definitions, and row sorting.
+- Added coverage for configured group order, stable row order within each group, omitted empty or unconfigured groups, and input immutability.
+
 ## 2026-12-10 — Feature-note projection
 
 - Extracted feature-scoped note filtering and chronological ordering into `projectFeatureIdeas`. The panel keeps note creation, deletion, prompt assembly, and rendering in its integration layer.

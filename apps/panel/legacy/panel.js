@@ -448,7 +448,7 @@
     var s = sorted(list);
     if (st.group === "none" || !GROUPS[st.group]) return [{ key: "", rows: s }];
     var g = GROUPS[st.group];
-    return g.order().map(function (k) { return { key: k, rows: s.filter(function (r) { return g.of(r) === k; }) }; }).filter(function (x) { return x.rows.length; });
+    return window.FMCore.groupRowsByOrder(s, g.order(), g.of);
   }
 
   // ---------- small renderers ----------

@@ -2,6 +2,7 @@ export * from "./features/feature-state";
 export * from "./features/feature-design-status";
 export * from "./features/feature-rows";
 export * from "./features/feature-ideas";
+export * from "./features/feature-grouping";
 export * from "./project/vocabularies";
 export * from "./project/sources";
 export * from "./features/feature-assessment";
