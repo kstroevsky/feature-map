@@ -3785,24 +3785,60 @@
     return t.el;
   }
   function featureContext(r) {
-    var L = ["Product: " + (PROJECT.summary || PROJECT.name || "this product"), "Rules every feature follows:"];
-    RULES_TEXT.forEach(function (x) { L.push("- " + x); });
-    var ph = effPhase(r);
-    L.push("", "Feature: " + r.name + " (area: " + r.area + ")", "What it is: " + r.desc,
-      "Roadmap: " + (ph === "-" ? "not placed in a phase" : PH[ph].t + ", " + PH[ph].s) + (r.inf ? (r.phaseFrom === "app" ? " (phase from the app check: the app already has it)" : " (phase inferred)") : "") + (moved(r) ? " (moved by the PM from " + PH[r.phase].t + ")" : ""),
-      "Priority: " + (prio(r) ? PRI[prio(r)].t : "not set"),
-      "Design: " + STAT[r.status].s + (r.pnote ? " (" + r.pnote + ")" : ""));
-    if (APPD) { var ap = appRec(r), apv = APPV.filter(function (x) { return x.k === appState(r); })[0]; L.push("In the app: " + (apv ? apv.t : "not found") + (ap && ap.w.length ? " (screens: " + ap.w.join(", ") + ")" : "") + (ap && ap.h.length ? "; e.g. " + ap.h.slice(0, 2).map(function (h) { return h[1] + (h[2] ? ":" + h[2] : ""); }).join(", ") : "") + (ap && ap.v && ap.v.n ? "; checked: " + ap.v.n : "")); }
-    if (variantsOf(r.id).length > 1) L.push("Drawn more than one way: " + variantsOf(r.id).map(function (v) { var x = vState(r.id, v.name); return v.title + " (" + v.boards.map(boardTitleOf).join(", ") + (x ? "; " + (x === "chosen" ? "chosen" : "not chosen") : "") + ")"; }).join("; ") + "." + (choiceOf(r.id).why ? " Why: " + choiceOf(r.id).why : ""));
-    if (r.bound && hasFB) L.push("Bound design elements: " + uniq((FBD.bindings[r.id] || []).map(function (b) { return b.label; })).slice(0, 12).join("; "));
-    flowsOf(r.id).forEach(function (fl) { L.push("User flow \"" + fl.title + "\", steps " + fl.steps.filter(function (s) { return s.features.indexOf(r.id) >= 0; }).map(function (s) { return s.n + " " + s.title; }).join(", ")); });
-    r.decs.forEach(function (d) { L.push("Open product question: " + d.question + " (" + decState(d.id) + ((PM.dec[d.id] || {}).text ? "; decision: " + PM.dec[d.id].text : "") + ")"); });
-    r.confs.forEach(function (c) { L.push("Conflict between boards: " + c.title + ". " + c.resolution); });
-    r.sugg.forEach(function (sg) { L.push("Suggestion (" + (suggStatus(sg.id) || "not decided") + "): " + sg.title + ". " + sg.proposal); });
-    if (pmF(r.id).note) L.push("PM note: " + pmF(r.id).note);
-    var ids = ideasOf(r.id);
-    if (ids.length) { L.push("Ideas and notes so far:"); ids.slice(-15).forEach(function (d) { L.push("- " + (IK[d.kind] || IK.idea).t + ": " + d.text); }); }
-    return L.join("\n");
+    var phase = effPhase(r), priority = prio(r), hasMoved = moved(r), variants = variantsOf(r.id), choice = choiceOf(r.id);
+    var app = null;
+    if (APPD) {
+      var ap = appRec(r), appStatus = APPV.filter(function (x) { return x.k === appState(r); })[0];
+      app = {
+        status: appStatus ? appStatus.t : "not found",
+        screens: ap && ap.w.length ? ap.w : [],
+        examples: ap && ap.h.length ? ap.h.slice(0, 2).map(function (h) { return h[1] + (h[2] ? ":" + h[2] : ""); }) : [],
+        checkedCount: ap && ap.v && ap.v.n ? ap.v.n : null
+      };
+    }
+    return window.FMCore.formatFeatureContext({
+      productName: PROJECT.summary || PROJECT.name || "this product",
+      rules: RULES_TEXT,
+      feature: {
+        name: r.name,
+        area: r.area,
+        description: r.desc,
+        roadmap: {
+          phase: phase,
+          phaseTitle: phase === "-" ? undefined : PH[phase].t,
+          phaseSummary: phase === "-" ? undefined : PH[phase].s,
+          inferred: !!r.inf,
+          inferredFromApp: r.phaseFrom === "app",
+          moved: hasMoved,
+          movedFrom: hasMoved ? PH[r.phase].t : undefined
+        },
+        priority: priority ? PRI[priority].t : "not set",
+        design: STAT[r.status].s,
+        designNote: r.pnote
+      },
+      app: app,
+      variants: variants.length > 1 ? variants.map(function (v) {
+        var state = window.FMCore.variantState(choice, v.name);
+        return {
+          title: v.title,
+          boards: v.boards.map(boardTitleOf),
+          choice: state ? (state === "chosen" ? "chosen" : "not chosen") : undefined
+        };
+      }) : [],
+      variantWhy: choice.why,
+      boundDesignElements: r.bound && hasFB ? (FBD.bindings[r.id] || []).map(function (b) { return b.label; }) : null,
+      flows: flowsOf(r.id).map(function (fl) {
+        return {
+          title: fl.title,
+          steps: fl.steps.filter(function (s) { return s.features.indexOf(r.id) >= 0; }).map(function (s) { return { number: s.n, title: s.title }; })
+        };
+      }),
+      decisions: r.decs.map(function (d) { return { question: d.question, status: decState(d.id), decision: (PM.dec[d.id] || {}).text }; }),
+      conflicts: r.confs.map(function (c) { return { title: c.title, resolution: c.resolution }; }),
+      suggestions: r.sugg.map(function (sg) { return { status: suggStatus(sg.id), title: sg.title, proposal: sg.proposal }; }),
+      pmNote: pmF(r.id).note,
+      ideas: ideasOf(r.id).map(function (idea) { return { kindLabel: (IK[idea.kind] || IK.idea).t, text: idea.text }; })
+    });
   }
   async function askClaude(r, q, preset) {
     var w = ws(r.id);
