@@ -1,5 +1,10 @@
 # Phase 2 progress
 
+## 2026-12-10 — Feature-note projection
+
+- Extracted feature-scoped note filtering and chronological ordering into `projectFeatureIdeas`. The panel keeps note creation, deletion, prompt assembly, and rendering in its integration layer.
+- Preserved the `created` timestamp with the historical `at` fallback, equal-timestamp source order, extra record fields, and input immutability.
+
 ## 2026-12-10 — Saved-list projection
 
 - Extracted active saved-list filtering and title ordering into `projectSavedLists`. The legacy panel now passes the saved PM list records to core and keeps list actions and presentation in the panel.

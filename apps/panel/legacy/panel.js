@@ -3771,10 +3771,7 @@
   var VARIANT_PRESET = { t: "Compare the ways it is drawn", kind: "idea", q: "This feature is drawn more than one way (listed above). Compare them against the product rules and the people who use it: which would you build, and what would you take from the others?" };
   function presetsFor(r) { return variantsOf(r.id).length > 1 ? PRESETS.concat([VARIANT_PRESET]) : PRESETS; }
   function ws(id) { return st.ws[id] || (st.ws[id] = { kind: "idea", answer: "", title: "", saveKind: "idea", busy: false, err: "", can: "", sending: false, sent: "", err2: "" }); }
-  function ideasOf(id) {
-    return Object.keys(PM.idea).map(function (k) { var d = PM.idea[k]; return d && d.f === id ? Object.assign({ id: k }, d) : null; }).filter(Boolean)
-      .sort(function (a, b) { var x = a.created || a.at, y = b.created || b.at; return x < y ? -1 : x > y ? 1 : 0; });
-  }
+  function ideasOf(id) { return window.FMCore.projectFeatureIdeas(PM.idea, id); }
   function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function addIdea(fid, kind, text) { if (text) write("idea", newId(), { f: fid, kind: kind, text: text.slice(0, 4000), done: false, created: new Date().toISOString() }); }
   function removeIdea(id) {
