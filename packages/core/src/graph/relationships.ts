@@ -21,16 +21,16 @@ export interface FeatureWithId {
 export function relationshipDegree(
   relationships: ReadonlyArray<{ a: string; b: string }>,
 ): Record<string, number> {
-  const degree: Record<string, number> = {};
-  const seen: Record<string, number> = {};
+  const degree = new Map<string, number>();
+  const seen = new Set<string>();
   relationships.forEach((edge) => {
-    const key = edge.a + "|" + edge.b;
-    if (seen[key]) return;
-    seen[key] = 1;
-    degree[edge.a] = (degree[edge.a] || 0) + 1;
-    degree[edge.b] = (degree[edge.b] || 0) + 1;
+    const key = JSON.stringify([edge.a, edge.b]);
+    if (seen.has(key)) return;
+    seen.add(key);
+    degree.set(edge.a, (degree.get(edge.a) || 0) + 1);
+    degree.set(edge.b, (degree.get(edge.b) || 0) + 1);
   });
-  return degree;
+  return Object.fromEntries(degree);
 }
 
 /** Show other features on screens containing any of the selected features. */

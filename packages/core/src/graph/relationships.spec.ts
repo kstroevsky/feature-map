@@ -23,6 +23,29 @@ describe("core relationship layers", () => {
     expect(relationshipDegree([])).toEqual({});
   });
 
+  it("handles prototype-like IDs and pairs containing the key separator", () => {
+    const degree = relationshipDegree([
+      { a: "__proto__", b: "constructor" },
+      { a: "__proto__", b: "constructor" },
+      { a: "x|y", b: "z" },
+      { a: "x", b: "y|z" },
+    ]);
+
+    expect(degree).toEqual(
+      Object.fromEntries([
+        ["__proto__", 1],
+        ["constructor", 1],
+        ["x|y", 1],
+        ["z", 1],
+        ["x", 1],
+        ["y|z", 1],
+      ]),
+    );
+    expect(Object.prototype.hasOwnProperty.call(degree, "__proto__")).toBe(
+      true,
+    );
+  });
+
   it("highlights screen neighbors without the selected features themselves", () => {
     const groups = [
       { ids: ["a", "b", "c"] },
