@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  projectSavedLists,
   projectWorkspaceLists,
   type WorkspaceListSources,
 } from "./workspace-lists";
@@ -62,6 +63,35 @@ const sources: WorkspaceListSources = {
   },
   isFeature: (id) => id !== "missing",
 };
+
+describe("saved workspace list projection", () => {
+  it("filters deleted and untitled records and sorts active lists by title", () => {
+    const records = {
+      zulu: { title: "Zulu", ids: ["z"], order: ["z"] },
+      deleted: { title: "Deleted", deleted: true, ids: ["d"] },
+      untitled: { title: "", ids: ["u"] },
+      alpha: { title: "Alpha", ids: ["a"] },
+    };
+    const snapshot = JSON.stringify(records);
+
+    expect(projectSavedLists(records)).toEqual([
+      { id: "alpha", title: "Alpha", ids: ["a"] },
+      { id: "zulu", title: "Zulu", ids: ["z"], order: ["z"] },
+    ]);
+    expect(JSON.stringify(records)).toBe(snapshot);
+  });
+
+  it("preserves prototype-like record IDs", () => {
+    const records = JSON.parse(
+      '{"__proto__":{"title":"Prototype"},"constructor":{"title":"Constructor"}}',
+    ) as Record<string, { title: string }>;
+
+    expect(projectSavedLists(records).map((list) => list.id)).toEqual([
+      "constructor",
+      "__proto__",
+    ]);
+  });
+});
 
 describe("workspace list projection", () => {
   it("preserves list kinds, order, smart membership, custom and flow IDs", () => {

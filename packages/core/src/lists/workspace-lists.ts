@@ -7,6 +7,18 @@ export interface WorkspaceList {
   ids: string[];
 }
 
+export interface SavedWorkspaceListRecord {
+  title?: string;
+  deleted?: boolean;
+  ids?: string[];
+  [key: string]: unknown;
+}
+
+export interface SavedWorkspaceList extends SavedWorkspaceListRecord {
+  id: string;
+  title: string;
+}
+
 export interface WorkspaceListFeature {
   id: string;
   status: string;
@@ -17,7 +29,7 @@ export interface WorkspaceListFeature {
 }
 
 export interface WorkspaceListSources {
-  savedLists: readonly { id: string; title: string; ids?: string[] }[];
+  savedLists: readonly SavedWorkspaceList[];
   queueIds: string[];
   statusDefinitions: readonly { k: string; t: string }[];
   currentPhase: { id: string; title: string; subtitle?: string } | null;
@@ -26,6 +38,20 @@ export interface WorkspaceListSources {
   savedOrders: Readonly<Record<string, { order?: string[] } | undefined>>;
   isFeature: (id: string) => boolean;
   includeOut?: boolean;
+}
+
+/** Return the active saved lists in the title order used by the legacy panel. */
+export function projectSavedLists(
+  records: Readonly<
+    Record<string, SavedWorkspaceListRecord | null | undefined>
+  >,
+): SavedWorkspaceList[] {
+  return Object.keys(records)
+    .map((id) => Object.assign({ id }, records[id] || {}))
+    .filter((list) => !list.deleted && !!list.title)
+    .sort((left, right) =>
+      String(left.title).localeCompare(String(right.title)),
+    ) as SavedWorkspaceList[];
 }
 
 /** Derive every workspace list from resolved feature facts and saved manual orders. */

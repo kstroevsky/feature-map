@@ -1114,10 +1114,7 @@
   function dropFromQueue(ids) { if (!canAct()) return; ids.forEach(function (id) { if (rankOf(id) != null) setFeat(id, { rank: null }); }); }
 
   // Lists: the PM's own (saved for everyone with edit access), and ones the map builds.
-  function myLists() {
-    return Object.keys(PM.list).map(function (id) { return Object.assign({ id: id }, PM.list[id]); })
-      .filter(function (l) { return !l.deleted && l.title; }).sort(function (a, b) { return String(a.title).localeCompare(String(b.title)); });
-  }
+  function myLists() { return window.FMCore.projectSavedLists(PM.list); }
   function newList(title, ids) {
     if (!title || !ids.length || !canAct()) return;
     var id = "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

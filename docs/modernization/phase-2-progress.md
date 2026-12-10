@@ -1,5 +1,11 @@
 # Phase 2 progress
 
+## 2026-12-10 — Saved-list projection
+
+- Extracted active saved-list filtering and title ordering into `projectSavedLists`. The legacy panel now passes the saved PM list records to core and keeps list actions and presentation in the panel.
+- Added coverage for deleted and untitled records, title ordering, input immutability, extra record fields, and prototype-like IDs.
+- The filter/render audit confirmed that facet matching, facet counts, and multi-key sorting already delegate to core. `filterRows` is a separate DOM-only search for popup lists and feature-link pickers. The remaining `match` wrapper supplies current UI state and row-specific PM notes. No duplicate domain filter or measured caching bottleneck was found.
+
 ## 2026-12-10 — Feature-card connection projection
 
 - Extracted feature-card relationship discovery into `featureConnections` in shared core. It projects flow, decision, screen, outgoing-link, and incoming-link relationships in legacy display order, preserving adjacent-step deduplication, link order, and duplicate link records.
