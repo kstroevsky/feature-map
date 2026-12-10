@@ -106,3 +106,10 @@ The Workspace graph projection and layout audit is recorded below.
 ## 2026-12-10 — Prototype-like workspace identifiers
 
 - Expanded the workspace graph projection regression to cover `__proto__`, `constructor`, and `toString` identifiers, including a `__proto__` status key. The fixture now assigns the intended status explicitly and constructs the expected status-count record with `Object.fromEntries`.
+
+## 2026-12-10 — Workspace placement projection
+
+- Extracted manual feature-position overrides, glyph sizing and placement, territory sizing and placement, and area-bound and status-count projection into `projectWorkspacePlacement` in shared core. The legacy panel continues to own layout caching, saved positions, G6 node updates, and persistence.
+- Preserved layout and area ordering, manual-position precedence for existing feature positions, glyph offsets and size limits, territory rounding, and area-bound calculations. Prototype-like identifiers are handled as own record keys.
+- Added parity coverage against the legacy projection, input immutability, stale manual positions, missing feature positions, and `__proto__`, `constructor`, and `toString` identifiers.
+- Verification passed `pnpm build`, 275 unit tests, `pnpm test:browser` (97 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), typechecking, legacy JavaScript typechecking, lint, architecture checks (230 modules and 638 dependencies), template consistency, the page-size budget (468,952 raw and 130,711 gzip bytes), all 13 reproducibility fixtures, formatting, and `git diff --check`. One full browser run had a list-picker redraw assertion fail once. The test passed in isolation and in the complete rerun.
