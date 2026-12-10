@@ -26,7 +26,7 @@
 - `pnpm build`, 220 unit tests, 110 CLI tests (one skipped), typechecking, legacy JavaScript typechecking, lint, architecture checks, all 13 reproducibility fixtures, template consistency, and the page-size budget passed. The dependency scan covered 208 modules and 602 dependencies.
 - The full UI browser suite passed 95/95 tests. The development-host, development-preview, and historical browser-parity suites passed separately (8/8).
 
-Phase 2 remains in progress. Feature-source resolution, effective-phase selection, project vocabularies, design-status resolution, condition assessment, feature-row construction, readiness aggregation, facet matching and counts, multiword search, and multi-key sorting are delegated to core. The remaining roadmap responsibilities are being audited against their legacy call sites, with particular attention to Workspace graph projection and layout.
+Phase 2 remains in progress. Feature-source resolution, effective-phase selection, project vocabularies, design-status resolution, condition assessment, feature-row construction, readiness aggregation, facet matching and counts, multiword search, multi-key sorting, Workspace relationship projection, and Workspace layout calculations are delegated to core. The legacy panel retains application-specific graph scene assembly, G6 synchronization, and SVG/DOM rendering for the later Workspace migration.
 
 ## 2026-12-10 — Readiness and KPI aggregation
 
@@ -35,7 +35,7 @@ Phase 2 remains in progress. Feature-source resolution, effective-phase selectio
 - Added core tests for eligible rows, duplicate blockers, prototype-like keys, aggregate blocker counts, and empty summaries. Added a browser regression for retired features, platform verification, variant blockers, empty phases, priority changes, and readiness-filter interaction.
 - `pnpm build`, 222 unit tests, 110 CLI tests (one skipped), the CDP test, 96 UI tests, the development-host test, three development-preview tests, and four historical browser-parity tests passed. Typechecking, legacy JavaScript typechecking, lint, formatting, architecture checks, template consistency, page budget, and all 13 reproducibility fixtures passed. The dependency scan covered 208 modules and 602 dependencies.
 
-The next Phase 2 step is to audit the remaining roadmap responsibilities against their legacy call sites and confirm that each pure calculation has one core implementation.
+The Workspace graph projection and layout audit is recorded below.
 
 ## 2026-12-10 — Facet value counting
 
@@ -43,3 +43,12 @@ The next Phase 2 step is to audit the remaining roadmap responsibilities against
 - Preserved per-row PM-note search and one-count-per-row behavior for facets that can return repeated values. Count maps are prototype-safe.
 - Added core coverage for selected-facet interaction, source and search restrictions, suggestions, selected IDs, row-specific notes, duplicate memberships, and prototype-like values. Added a browser regression for PM-note search combined with multiple selected facets.
 - `pnpm build`, all 225 unit tests, and the focused facet-count browser test passed. Typechecking, lint, formatting, architecture checks, and `git diff --check` passed.
+
+## 2026-12-10 — Workspace graph layout
+
+- Extracted force packing and hierarchy-lane calculation into the typed `computeWorkspaceLayout` core function. The legacy panel supplies normalized areas, hierarchy ranks, inter-area flow edges, saved area positions, viewport aspect ratio, and label width. It retains manual feature-position overrides, glyph and territory placement, layout caching, and persistence.
+- Preserved the existing force simulation, area-link weighting, hierarchy row packing, saved-position behavior, and force-layout cache key. The core function also handles empty areas and prototype-like feature IDs safely.
+- Confirmed that relationship degree, screen mates, relationship projection and visibility, area-edge aggregation, hierarchy ranks, ring clusters, feature bounds, zoom calculation, and lasso polygon geometry already live in core. `wsBuild` still prepares application-specific graph view data, while `wsSync` and theme refresh own G6 lifecycle work. SVG overlays and pointer interaction remain renderer responsibilities for the later Workspace migration.
+- Added tests for deterministic force layout, input immutability, hierarchy geometry, empty workspaces and areas, and prototype-like IDs. The generated-template test verifies that `computeWorkspaceLayout` is available through `window.FMCore`.
+- Verification passed `pnpm build`, 230 unit tests, `pnpm test:browser` (97 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm typecheck`, `pnpm lint`, `pnpm check:architecture` (210 modules and 606 dependencies), focused Prettier checks, and `git diff --check`.
+- Committed as `475ff46` (`Refactor: extract workspace graph layout`).
