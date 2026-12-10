@@ -327,12 +327,11 @@
   var newsMemo = { key: null, val: null };
   // Returns true when this call starts a new visit.
   function visit() {
-    var now = Date.now(), fresh = now - SEEN.active > VISIT_GAP;
-    if (fresh) { SEEN.base = new Date(SEEN.active).toISOString(); SEEN.entryBase = SEEN.shown || SEEN.entryBase || ""; newsMemo.key = null; }
-    if (NEWEST > (SEEN.shown || "")) SEEN.shown = NEWEST;
-    SEEN.active = now;
+    var update = window.FMCore.advanceSeenVisit(SEEN, NEWEST, Date.now(), VISIT_GAP);
+    SEEN = update.seen;
+    if (update.fresh) newsMemo.key = null;
     store(SEEN_KEY, SEEN);
-    return fresh;
+    return update.fresh;
   }
   visit();
   // The same, kept for the person in the map's database (data/users/<id>, private to them), so another device or browser
@@ -360,7 +359,7 @@
   document.addEventListener("visibilitychange", stillHere);
   function markSeen() {
     SEEN_MARK_REVISION++;
-    SEEN.base = new Date().toISOString(); SEEN.entryBase = NEWEST; SEEN.shown = NEWEST; SEEN.active = Date.now();
+    SEEN = window.FMCore.markSeenState(SEEN, NEWEST, Date.now());
     SEEN_HAD_LOCAL = true; SEEN_PREV_ACTIVE = SEEN.active;
     store(SEEN_KEY, SEEN); newsMemo.key = null; saveSeen();
     if (st.f.flags.indexOf("new") >= 0) { st.f.flags = st.f.flags.filter(function (x) { return x !== "new"; }); persist(); }
