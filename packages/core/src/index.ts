@@ -1,4 +1,5 @@
 export * from "./features/feature-state";
+export * from "./features/feature-rows";
 export * from "./project/vocabularies";
 export * from "./project/sources";
 export * from "./features/feature-assessment";

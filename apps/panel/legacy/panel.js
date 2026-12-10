@@ -161,19 +161,27 @@
       return !!(b && b.live);
     });
   }
-  var feats = D.map(function (r, i) {
-    var status = r.status || "none";
-    if (status === "drawn" && CLICKABLE && CLICKABLE.test(r.note || "")) status = "clickable";
-    var f = { kind: "feature", i: i, id: r.id || slug(r.name), area: r.area, name: r.name, desc: r.desc || "", phase: r.phase || "-", inf: !!r.inferred || r.phaseFrom === "app", phaseFrom: r.phaseFrom || "", proto: r.status || "none", pnote: r.note || "", src: r.src || "",
-      status: status };
-    f.srcs = resolveSources(f.src);
-    f.boardIds = uniq(f.srcs.filter(function (s) { return s.board; }).map(function (s) { return s.board; }));
-    f.bound = hasFB ? FB.count(f.id) : 0;
-    f.steps = hasFB ? FB.steps(f.id) : 0;
-    f.quality = !!r.quality;
-    f.retired = r.retired || "";
-    f.design = f.steps ? "walk" : f.bound ? "outlined" : f.quality ? "quality" : "unbound";
-    f.statusFrom = "the feature list";
+  var bindingsByFeature = Object.create(null);
+  D.forEach(function (r) {
+    var id = r.id || slug(r.name);
+    bindingsByFeature[id] = {
+      bound: hasFB ? FB.count(id) : 0,
+      steps: hasFB ? FB.steps(id) : 0,
+      bindings: hasFB && FBD.bindings ? FBD.bindings[id] || [] : [],
+    };
+  });
+  var feats = window.FMCore.buildFeatureRows({
+    rows: D,
+    slug: slug,
+    resolveSources: resolveSources,
+    boards: BOARDS,
+    bindingsByFeature: bindingsByFeature,
+    suggestions: SUG,
+    decisions: DEC,
+    conflicts: CONF,
+  });
+  feats.forEach(function (f) {
+    if (f.status === "drawn" && CLICKABLE && CLICKABLE.test(f.pnote)) f.status = "clickable";
     if (DESIGN_FROM === "bindings" && hasFB) {
       var derived = window.FMCore.bindingDesignStatus({ steps: f.steps, bound: f.bound, liveBound: !!(f.steps && STAT.live && liveBound(f.id)) }, SORDER), listed = f.status;
       f.status = strongest(listed, derived);
@@ -181,13 +189,6 @@
     }
     // "Live with gaps": a note on a live feature says what the prototype still lacks (project.js gapFromNotes).
     f.gap = !!PROJECT.gapFromNotes && f.status === "live" && !!f.pnote;
-    if (f.bound) {
-      (FBD.bindings[f.id] || []).forEach(function (b) { BOARDS.forEach(function (bd) { if (bd.canvas === b.canvas && f.boardIds.indexOf(bd.id) < 0) f.boardIds.push(bd.id); }); });
-    }
-    f.sugg = SUG.filter(function (s) { return s.kind === "improve" && s.features.indexOf(f.id) >= 0; });
-    f.decs = DEC.filter(function (d) { return d.features.indexOf(f.id) >= 0; });
-    f.confs = CONF.filter(function (c) { return c.features.indexOf(f.id) >= 0; });
-    return f;
   });
   var FEAT_IDS = {}; feats.forEach(function (f) { FEAT_IDS[f.id] = 1; });
   // An addition already folded into the feature list shows once, as the feature.
