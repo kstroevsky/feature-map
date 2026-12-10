@@ -1118,17 +1118,6 @@
     return Object.keys(PM.list).map(function (id) { return Object.assign({ id: id }, PM.list[id]); })
       .filter(function (l) { return !l.deleted && l.title; }).sort(function (a, b) { return String(a.title).localeCompare(String(b.title)); });
   }
-  function builtLists() {
-    var by = function (f) { return feats.filter(f).map(function (r) { return r.id; }); };
-    var out = [{ id: "c:queue", t: "Your queue", ids: queue().map(function (r) { return r.id; }) }];
-    COND.forEach(function (c) { out.push({ id: "c:" + c.k, t: c.t, ids: by(function (r) { return condOf(r) === c.k; }) }); });
-    if (PH[CURRENT]) out.push({ id: "c:phase", t: PH[CURRENT].t + (PH[CURRENT].s ? " · " + PH[CURRENT].s : ""), ids: by(function (r) { return effPhase(r) === CURRENT; }) });
-    out.push({ id: "c:new", t: "New since your last visit", ids: by(function (r) { return !!NEWS().ids[r.id]; }) });
-    out.push({ id: "c:notes", t: "With your notes", ids: by(function (r) { return !!pmF(r.id).note; }) });
-    out.push({ id: "c:unbound", t: "Not on the design", ids: by(function (r) { return !r.bound && !r.quality; }) });
-    return out;
-  }
-  function flowLists() { return FLOWS.map(function (fl) { return { id: "c:flow:" + fl.id, t: fl.title, ids: fl.featureIds.filter(function (id) { return BYID[id] && BYID[id].kind === "feature"; }) }; }); }
   function newList(title, ids) {
     if (!title || !ids.length || !canAct()) return;
     var id = "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -1360,6 +1349,25 @@
   }
   function listsPop() {
     var tg = targets();
+    var mine = myLists();
+    var news = NEWS().ids;
+    var projectedLists = window.FMCore.projectWorkspaceLists({
+      savedLists: [],
+      queueIds: queue().map(function (r) { return r.id; }),
+      statusDefinitions: COND,
+      currentPhase: PH[CURRENT] ? { id: CURRENT, title: PH[CURRENT].t, subtitle: PH[CURRENT].s } : null,
+      features: feats.map(function (r) {
+        return { id: r.id, status: condOf(r), phase: effPhase(r), isNew: !!news[r.id],
+          hasNote: !!pmF(r.id).note, unbound: !r.bound && !r.quality };
+      }),
+      flows: FLOWS,
+      savedOrders: {},
+      isFeature: isFeat,
+      includeOut: true
+    });
+    var asLegacyList = function (list) { return { id: list.id.replace(/^smart:/, "c:"), t: list.t, ids: list.ids }; };
+    var built = projectedLists.filter(function (list) { return list.kind === "queue" || list.kind === "smart"; }).map(asLegacyList);
+    var flows = projectedLists.filter(function (list) { return list.kind === "flow"; }).map(asLegacyList);
     var pop = el("div", { class: "g-pop at-right", role: "dialog", "aria-label": "Lists" }, [popHead("Lists")]);
     if (st.listNew || tg.length) {
       var name = el("input", { type: "text", placeholder: "Name a list of the " + plural(tg.length, "selected feature"), "aria-label": "Name of the new list", "data-fkey": "gl-new", disabled: !tg.length });
@@ -1386,10 +1394,10 @@
       });
       all.appendChild(ul);
     };
-    section("Your lists", myLists(), true);
-    section("Built from the map", builtLists(), false);
-    section("User flows", flowLists(), false);
-    if (!myLists().length) all.insertBefore(el("p", { class: "who", text: tg.length ? "Name the selection above to keep it as a list." : "Select features (Shift-click or drag), then press n to keep them as a list." }), all.firstChild);
+    section("Your lists", mine, true);
+    section("Built from the map", built, false);
+    section("User flows", flows, false);
+    if (!mine.length) all.insertBefore(el("p", { class: "who", text: tg.length ? "Name the selection above to keep it as a list." : "Select features (Shift-click or drag), then press n to keep them as a list." }), all.firstChild);
     pop.appendChild(all);
     filterRows(q, all);
     return pop;

@@ -25,6 +25,7 @@ export interface WorkspaceListSources {
   flows: readonly { id: string; title: string; featureIds: string[] }[];
   savedOrders: Readonly<Record<string, { order?: string[] } | undefined>>;
   isFeature: (id: string) => boolean;
+  includeOut?: boolean;
 }
 
 /** Derive every workspace list from resolved feature facts and saved manual orders. */
@@ -60,7 +61,7 @@ export function projectWorkspaceLists(
     ids: sources.queueIds.slice(),
   });
   sources.statusDefinitions.forEach((status) => {
-    if (status.k !== "out") {
+    if (status.k !== "out" || sources.includeOut) {
       smart(
         status.k,
         status.t,

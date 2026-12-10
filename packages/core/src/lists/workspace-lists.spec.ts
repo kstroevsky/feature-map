@@ -140,4 +140,18 @@ describe("workspace list projection", () => {
     expect(lists[1]!.ids).not.toBe(sources.queueIds);
     expect(lists[1]!.ids).toEqual(sources.queueIds);
   });
+
+  it("includes the left-out status when the caller requests it", () => {
+    const lists = projectWorkspaceLists({
+      ...sources,
+      savedLists: [],
+      includeOut: true,
+    });
+
+    expect(lists.map((list) => list.id)).toContain("smart:out");
+    expect(lists.find((list) => list.id === "smart:out")?.ids).toEqual(["d"]);
+    expect(lists.findIndex((list) => list.id === "smart:out")).toBeLessThan(
+      lists.findIndex((list) => list.id === "smart:phase"),
+    );
+  });
 });
