@@ -60,6 +60,13 @@ export interface ReadinessFacts extends AssessmentFacts {
   fullyChecked: boolean;
 }
 
+export interface ReadinessSummary {
+  /** Rows that participate in readiness after excluded and non-feature rows are removed. */
+  total: number;
+  ready: number;
+  blockerCounts: Readonly<Record<string, number>>;
+}
+
 export function blockersOf(
   row: AssessableRow,
   facts: ReadinessFacts,
@@ -78,6 +85,31 @@ export function blockersOf(
 
 export function readyKeys(blockers: string[] | null): string[] {
   return blockers == null ? [] : blockers.length ? blockers : ["ready"];
+}
+
+/** Aggregate per-row blockers into the counts shown by the phase readiness strip. */
+export function summarizeReadiness(
+  rows: readonly (readonly string[] | null)[],
+): ReadinessSummary {
+  const blockerCounts = Object.create(null) as Record<string, number>;
+  let total = 0;
+  let ready = 0;
+
+  for (const blockers of rows) {
+    if (blockers === null) continue;
+    total += 1;
+
+    if (!blockers.length) {
+      ready += 1;
+      continue;
+    }
+
+    for (const blocker of new Set(blockers)) {
+      blockerCounts[blocker] = (blockerCounts[blocker] || 0) + 1;
+    }
+  }
+
+  return { total, ready, blockerCounts };
 }
 
 export function readyBucket(blockers: string[] | null): string {

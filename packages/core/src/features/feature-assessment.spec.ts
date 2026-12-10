@@ -6,6 +6,7 @@ import {
   conditionOf,
   readyBucket,
   readyKeys,
+  summarizeReadiness,
   workspaceStatus,
   type AssessmentFacts,
   type AssessableRow,
@@ -87,6 +88,63 @@ describe("core condition and readiness selectors", () => {
     expect(blockersOf({ ...feature, kind: "area" }, ready)).toBeNull();
     expect(blockersOf(feature, { ...ready, excluded: true })).toBeNull();
     expect(readyKeys(null)).toEqual([]);
+  });
+
+  it("summarizes only eligible rows and counts each blocker once per feature", () => {
+    const summary = summarizeReadiness([
+      [],
+      ["noprio", "open"],
+      ["noprio", "noprio"],
+      null,
+      ["constructor", "__proto__"],
+    ]);
+
+    expect(summary.total).toBe(4);
+    expect(summary.ready).toBe(1);
+    expect(Object.entries(summary.blockerCounts).sort()).toEqual([
+      ["__proto__", 1],
+      ["constructor", 1],
+      ["noprio", 2],
+      ["open", 1],
+    ]);
+    const empty = summarizeReadiness([]);
+    expect(empty.total).toBe(0);
+    expect(empty.ready).toBe(0);
+    expect(Object.keys(empty.blockerCounts)).toEqual([]);
+  });
+
+  it("aggregates the blockers produced for eligible features", () => {
+    const blocked = blockersOf(
+      { ...feature, status: "none" },
+      {
+        ...ready,
+        phase: "-",
+        priority: "",
+        needsVariant: true,
+        hasPlatforms: true,
+        fullyChecked: false,
+        openCount: 1,
+        pendingSuggestions: 1,
+      },
+    );
+    const summary = summarizeReadiness([
+      blockersOf(feature, ready),
+      blocked,
+      blockersOf(feature, { ...ready, excluded: true }),
+      blockersOf({ ...feature, kind: "area" }, ready),
+    ]);
+
+    expect(summary.total).toBe(2);
+    expect(summary.ready).toBe(1);
+    expect(Object.entries(summary.blockerCounts).sort()).toEqual([
+      ["noprio", 1],
+      ["open", 1],
+      ["undesigned", 1],
+      ["unplaced", 1],
+      ["untriaged", 1],
+      ["unverified", 1],
+      ["variant", 1],
+    ]);
   });
 
   it("keeps overview buckets based on blocker precedence and platform outcomes", () => {

@@ -3543,6 +3543,131 @@ uiTest(
 );
 
 uiTest(
+  "phase readiness counts eligible features and refreshes after a priority change",
+  async () => {
+    const config = LOAD();
+    const featuresPath = path.join(
+      path.dirname(config.__file),
+      config.features.file,
+    );
+    const checksPath = path.join(
+      path.dirname(config.__file),
+      "log",
+      "checks.json",
+    );
+    const originalFeatures = fs.readFileSync(featuresPath);
+    const originalProject = fs.readFileSync(PROJ);
+    const originalChecks = fs.readFileSync(checksPath);
+
+    try {
+      const rows = JSON.parse(originalFeatures);
+      const fastFeature = rows.find(
+        (row) => row.name === "Fast with long sessions",
+      );
+      const retiredFeature = rows.find(
+        (row) => row.name === "Save on the phone",
+      );
+      assert.ok(fastFeature && retiredFeature);
+      fastFeature.phase = "later";
+      fastFeature.quality = false;
+      fastFeature.status = "none";
+      retiredFeature.retired = "Retired";
+
+      const project = JSON.parse(originalProject);
+      project.phases.push({
+        k: "empty",
+        t: "Empty",
+        s: "No eligible features",
+      });
+
+      const checks = JSON.parse(originalChecks);
+      checks.status.export.android = {
+        v: "works",
+        build: "142",
+        date: "2026-12-03",
+      };
+
+      fs.writeFileSync(featuresPath, JSON.stringify(rows, null, 1));
+      fs.writeFileSync(PROJ, JSON.stringify(project, null, 1));
+      fs.writeFileSync(checksPath, JSON.stringify(checks, null, 1));
+      B.build(LOAD());
+
+      await open();
+      await page.eval("localStorage.clear()");
+      await open();
+      assert.match(await text("#kpis"), /0 of 5 verified everywhere/);
+      assert.equal(await text('[data-fkey="rc:noprio"] b'), "5");
+      assert.equal(await text('[data-fkey="rc:unverified"] b'), "4");
+      assert.equal(await text('[data-fkey="rc:variant"] b'), "1");
+
+      await page.eval(
+        `document.querySelector('[data-fkey="rp:later"]').click()`,
+      );
+      assert.match(await text("#kpis"), /0 of 1 verified everywhere/);
+      assert.equal(await text('[data-fkey="rc:undesigned"] b'), "1");
+      assert.equal(await text('[data-fkey="rc:unverified"] b'), "1");
+
+      await page.eval(
+        `document.querySelector('[data-fkey="rp:empty"]').click()`,
+      );
+      assert.match(await text("#kpis"), /0 of 0 verified everywhere/);
+      assert.equal(
+        await page.eval("document.querySelector('.rd-bar i').style.width"),
+        "0%",
+      );
+
+      await page.eval(`document.querySelector('[data-fkey="rp:mvp"]').click()`);
+      await page.eval(FAKE_DB("u1", true));
+      await until(() =>
+        page.eval(
+          `!!document.querySelector('select[aria-label="Priority for Export"]')`,
+        ),
+      );
+      await pickPriority("Export");
+      assert.equal(
+        await until(() =>
+          page.eval(
+            "document.querySelector('.rd-num').textContent.includes('1 of 5')",
+          ),
+        ),
+        true,
+        "the phase summary updates when a feature becomes ready",
+      );
+      await page.eval(
+        `document.querySelector('[data-fkey="rd-main"]').click()`,
+      );
+      assert.equal(
+        await page.eval(
+          `document.querySelector('[data-fkey="rd-main"]').getAttribute('aria-pressed')`,
+        ),
+        "true",
+        "the ready summary remains an interactive filter",
+      );
+      await page.eval(
+        `document.querySelector('[data-fkey="rd-main"]').click()`,
+      );
+      assert.equal(
+        await page.eval(
+          `document.querySelector('[data-fkey="rd-main"]').getAttribute('aria-pressed')`,
+        ),
+        "false",
+        "the test leaves the readiness filter cleared for the next page load",
+      );
+    } finally {
+      fs.writeFileSync(featuresPath, originalFeatures);
+      fs.writeFileSync(PROJ, originalProject);
+      fs.writeFileSync(checksPath, originalChecks);
+      B.build(LOAD());
+      try {
+        await page.eval("localStorage.clear()");
+      } catch {
+        // A failed page navigation must not hide the test failure.
+      }
+    }
+  },
+);
+
+uiTest(
   "open issues and parity with the original show on the feature",
   async () => {
     await open();

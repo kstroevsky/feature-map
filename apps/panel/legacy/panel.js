@@ -549,20 +549,20 @@
     var box = document.getElementById("kpis");
     box.textContent = "";
     var k = PH[st.rphase] && st.rphase !== "-" ? st.rphase : CURRENT;
-    var scope = feats.filter(function (r) { return effPhase(r) === k && !excluded(r); });
-    var cnt = function (x) { return scope.filter(function (r) { return blockersOf(r).indexOf(x) >= 0; }).length; };
-    var ready = scope.filter(function (r) { return !blockersOf(r).length; }).length;
+    var scope = feats.filter(function (r) { return effPhase(r) === k; });
+    var readiness = window.FMCore.summarizeReadiness(scope.map(blockersOf));
+    var cnt = function (x) { return readiness.blockerCounts[x] || 0; };
     var phaseSeg = el("div", { class: "seg rd-seg", role: "group", "aria-label": "Phase to check" });
     PHASES.filter(function (p) { return p.k !== "-"; }).forEach(function (p) {
       phaseSeg.appendChild(el("button", { type: "button", "aria-pressed": String(p.k === k), "data-fkey": "rp:" + p.k, text: phShort(p.k), title: p.t + (p.s ? " · " + p.s : ""),
         onclick: function () { st.rphase = p.k; persist(); var f = focusKey(); renderKpis(); restoreFocus(f); } }));
     });
     var bar = el("span", { class: "rd-bar", "aria-hidden": "true" }, [el("i")]);
-    bar.firstChild.style.width = (scope.length ? ready / scope.length * 100 : 0) + "%";
+    bar.firstChild.style.width = (readiness.total ? readiness.ready / readiness.total * 100 : 0) + "%";
     var preset = function (keys) { return { phase: [k], ready: keys }; };
     var mainP = preset(["ready"]), mainOn = presetEq(mainP);
     var main = el("button", { type: "button", class: "rd-main", "aria-pressed": String(mainOn), "data-fkey": "rd-main", onclick: function () { applyPreset(mainOn ? {} : mainP); } },
-      [el("span", { class: "k", text: PH[k].t + (PH[k].s ? " · " + PH[k].s : "") }), el("span", { class: "rd-num" }, [el("b", { text: String(ready) }), " of " + scope.length + " " + READY_TEXT]), bar]);
+      [el("span", { class: "k", text: PH[k].t + (PH[k].s ? " · " + PH[k].s : "") }), el("span", { class: "rd-num" }, [el("b", { text: String(readiness.ready) }), " of " + readiness.total + " " + READY_TEXT]), bar]);
     var chips = el("div", { class: "rd-chips", role: "group", "aria-label": "What blocks the rest" });
     [["noprio", "without a priority"], ["undesigned", "not designed"], ["variant", "with a way to choose"], ["open", "with an open question"], ["untriaged", "with a suggestion to triage"]].concat(PLATS.length ? [["unverified", "not working everywhere yet"]] : []).forEach(function (x) {
       if (x[0] === "variant" && !cnt("variant")) return;

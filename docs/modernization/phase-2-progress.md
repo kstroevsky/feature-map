@@ -26,4 +26,13 @@
 - `pnpm build`, 220 unit tests, 110 CLI tests (one skipped), typechecking, legacy JavaScript typechecking, lint, architecture checks, all 13 reproducibility fixtures, template consistency, and the page-size budget passed. The dependency scan covered 208 modules and 602 dependencies.
 - The full UI browser suite passed 95/95 tests. The development-host, development-preview, and historical browser-parity suites passed separately (8/8).
 
-Phase 2 remains in progress. Feature-source resolution, effective-phase selection, project vocabularies, base design-status helpers, condition assessment, feature-row construction, and the remaining binding-derived design-status calculation are delegated to core. The next extraction is readiness/KPI aggregation, followed by the remaining items listed in the plan.
+Phase 2 remains in progress. Feature-source resolution, effective-phase selection, project vocabularies, design-status resolution, condition assessment, feature-row construction, readiness aggregation, row matching, multiword search, and multi-key sorting are delegated to core. The remaining facet-count calculation is the next extraction.
+
+## 2026-12-10 — Readiness and KPI aggregation
+
+- Extracted phase-readiness aggregation into `summarizeReadiness` in `packages/core`. The legacy panel now supplies per-feature blockers and uses the core summary for eligible totals, ready totals, and blocker counts.
+- The summary ignores excluded and non-feature rows, counts each blocker once per feature, handles empty phases, and uses a prototype-safe count map.
+- Added core tests for eligible rows, duplicate blockers, prototype-like keys, aggregate blocker counts, and empty summaries. Added a browser regression for retired features, platform verification, variant blockers, empty phases, priority changes, and readiness-filter interaction.
+- `pnpm build`, 222 unit tests, 110 CLI tests (one skipped), the CDP test, 96 UI tests, the development-host test, three development-preview tests, and four historical browser-parity tests passed. Typechecking, legacy JavaScript typechecking, lint, formatting, architecture checks, template consistency, page budget, and all 13 reproducibility fixtures passed. The dependency scan covered 208 modules and 602 dependencies.
+
+The next Phase 2 extraction is facet, filter, and search calculations.
