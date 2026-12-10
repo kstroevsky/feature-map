@@ -18,4 +18,12 @@
 - `pnpm build`, 211 unit tests, typechecking, lint, formatting, architecture checks, 110 CLI tests (one skipped), all 13 reproducibility fixtures, the CDP test, template consistency, and the page-size budget passed. The dependency scan covered 206 modules and 598 dependencies.
 - The full UI browser run completed 95 tests with 94 passing. Three focused idea/rollback tests passed on rerun. The development-host, development-preview, and historical browser-parity tests passed separately (8/8). The full-suite failure still needs a clean full-suite rerun before release.
 
-Phase 2 remains in progress. Feature-source resolution, effective-phase selection, project vocabularies, base design-status helpers, and condition assessment are already delegated to core. Feature-row construction is now delegated as well. The next extraction is the remaining binding-derived design-status pipeline, including live-binding detection, status provenance, and the live-with-gaps calculation, followed by readiness/KPI calculations and the remaining items listed in the plan.
+## 2026-12-10 — Binding-derived design status
+
+- Extracted the remaining per-feature design-status resolution into the typed `resolveFeatureDesignStatus` core function. It applies the clickable-note rule, combines listed and binding-derived status using the configured status order, reports whether the result was derived or agreed, and calculates live-with-gaps.
+- The legacy panel retains host-specific preparation. It evaluates the project's clickable regular expression, determines whether live bindings exist, and resolves the board/source text used by the status provenance shown in the UI.
+- Added focused regression tests for clickable-note promotion, list-only mode, binding-derived live/clickable/drawn states, listed-status precedence, provenance, unavailable binding data, and live-with-gaps conditions.
+- `pnpm build`, 220 unit tests, 110 CLI tests (one skipped), typechecking, legacy JavaScript typechecking, lint, architecture checks, all 13 reproducibility fixtures, template consistency, and the page-size budget passed. The dependency scan covered 208 modules and 602 dependencies.
+- The full UI browser suite passed 95/95 tests. The development-host, development-preview, and historical browser-parity suites passed separately (8/8).
+
+Phase 2 remains in progress. Feature-source resolution, effective-phase selection, project vocabularies, base design-status helpers, condition assessment, feature-row construction, and the remaining binding-derived design-status calculation are delegated to core. The next extraction is readiness/KPI aggregation, followed by the remaining items listed in the plan.

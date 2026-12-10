@@ -145,7 +145,7 @@
   // Design status: the feature list's word, raised to what the bindings show (project.js designStatus "bindings", the default;
   // "list" keeps the list's word). A walkthrough on a board marked live is Live; any walkthrough is Clickable; outlined is Drawn.
   var DESIGN_FROM = VOCAB.designStatus, SORDER = VOCAB.statusOrder;
-  function strongest(a, b) { return window.FMCore.strongerDesignStatus(a, b, SORDER); }
+  var DERIVE_DESIGN_FROM_BINDINGS = DESIGN_FROM === "bindings" && hasFB;
   // Where a status shown from the designs comes from: the board that carries the walkthrough or the outlines.
   function statusSource(id, st) {
     var list = FBD.bindings[id] || [], b = list.filter(function (x) { return st === "drawn" || x.step != null; });
@@ -181,14 +181,21 @@
     conflicts: CONF,
   });
   feats.forEach(function (f) {
-    if (f.status === "drawn" && CLICKABLE && CLICKABLE.test(f.pnote)) f.status = "clickable";
-    if (DESIGN_FROM === "bindings" && hasFB) {
-      var derived = window.FMCore.bindingDesignStatus({ steps: f.steps, bound: f.bound, liveBound: !!(f.steps && STAT.live && liveBound(f.id)) }, SORDER), listed = f.status;
-      f.status = strongest(listed, derived);
-      if (derived && f.status === derived) f.statusFrom = derived !== listed ? statusSource(f.id, derived) : "the feature list, and the designs agree (" + statusSource(f.id, derived) + ")";
+    var resolvedStatus = window.FMCore.resolveFeatureDesignStatus({
+      listedStatus: f.status,
+      clickableNote: !!(f.status === "drawn" && CLICKABLE && CLICKABLE.test(f.pnote)),
+      deriveFromBindings: DERIVE_DESIGN_FROM_BINDINGS,
+      bindingFacts: { steps: f.steps, bound: f.bound, liveBound: !!(DERIVE_DESIGN_FROM_BINDINGS && f.steps && STAT.live && liveBound(f.id)) },
+      statusOrder: SORDER,
+      gapFromNotes: !!PROJECT.gapFromNotes,
+      hasNote: !!f.pnote,
+    });
+    f.status = resolvedStatus.status;
+    f.gap = resolvedStatus.gap;
+    if (resolvedStatus.provenance) {
+      var source = statusSource(f.id, resolvedStatus.provenance.status);
+      f.statusFrom = resolvedStatus.provenance.kind === "derived" ? source : "the feature list, and the designs agree (" + source + ")";
     }
-    // "Live with gaps": a note on a live feature says what the prototype still lacks (project.js gapFromNotes).
-    f.gap = !!PROJECT.gapFromNotes && f.status === "live" && !!f.pnote;
   });
   var FEAT_IDS = {}; feats.forEach(function (f) { FEAT_IDS[f.id] = 1; });
   // An addition already folded into the feature list shows once, as the feature.
