@@ -15,6 +15,7 @@ export * from "./graph/force-layout";
 export * from "./graph/workspace/cluster";
 export * from "./graph/workspace/ranks";
 export * from "./graph/workspace/area-edges";
+export * from "./graph/workspace/layout";
 export * from "./graph/workspace/geometry";
 export * from "./commands/workspace-history";
 export * from "./commands/workspace-feature-commands";

@@ -52,6 +52,13 @@ describe("generated Artifact template", () => {
           { wont: { exclude: true } },
         ),
       ).toBe(true);
+      expect(
+        context.window.FMCore.computeWorkspaceLayout({
+          mode: "force",
+          areas: [{ area: "Core", features: [{ id: "f1" }] }],
+          labelWidth: 84,
+        }).positions,
+      ).toHaveProperty("f1");
       expect(fs.readFileSync(source, "utf8")).toContain(
         "<!-- @inline ./fm-core.js -->",
       );

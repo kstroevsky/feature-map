@@ -2100,78 +2100,52 @@
   // Force packs compact feature clusters by a small simulation that starts where each area was last;
   // Hierarchy gives each area a lane and ranks its features top-down by user-flow order and "needs" links.
   // A feature the PM drags keeps its place until Re-arrange. Positions are view state, never feature data.
-  var FW = 152, FH = 84, WS_LABEL_WIDTH = 84, WS_LABEL_LINES = 3;
-  function wsCluster(nodes) {
-    return window.FMCore.workspaceCluster(nodes, WS_LABEL_WIDTH);
-  }
+  var WS_LABEL_WIDTH = 84, WS_LABEL_LINES = 3;
   function wsRanks(ids) {
     var edges = gLayout().flows.slice();
     feats.forEach(function (r) { (pmF(r.id).links || []).forEach(function (l) { if (l.kind === "needs") edges.push({ a: l.to, b: r.id }); }); });
     return window.FMCore.workspaceRanks(ids, edges);
   }
   function wsPlace(D) {
-    var lay = WSV.layout, man = WSV.mpos[lay] = WSV.mpos[lay] || {}, apos = WSV.apos[lay] = WSV.apos[lay] || {}, pos = {};
-    var boxes = D.areas.map(function (A) { return { a: A.area, ids: A.feats }; });
-    var forceKey = lay !== "hierarchy" && JSON.stringify(boxes.map(function (b) { return [b.a, b.ids.map(function (n) { return n.id; })]; }));
+    var lay = WSV.layout, man = WSV.mpos[lay] = WSV.mpos[lay] || {}, apos = WSV.apos[lay] = WSV.apos[lay] || {}, pos = {}, boxes;
+    var forceKey = lay !== "hierarchy" && JSON.stringify(D.areas.map(function (A) { return [A.area, A.feats.map(function (n) { return n.id; })]; }));
     var cached = forceKey && WS.forceLayout && WS.forceLayout.key === forceKey && WS.forceLayout;
-    if (cached) { boxes = cached.boxes; pos = Object.assign({}, cached.positions); }
-    else if (lay === "hierarchy") {
-      var rk = wsRanks([].concat.apply([], boxes.map(function (b) { return b.ids.map(function (n) { return n.data.fid; }); })));
-      var lanes = boxes.map(function (b) {
-        var rows = {}; b.ids.forEach(function (n) { var k = rk[n.data.fid] || 0; (rows[k] = rows[k] || []).push(n); });
-        var COLS = 3, wide = 1, rel = [], y = 64;
-        Object.keys(rows).forEach(function (k) { wide = Math.max(wide, Math.min(COLS, rows[k].length)); });
-        Object.keys(rows).map(Number).sort(function (p, q) { return p - q; }).forEach(function (k) {
-          rows[k].forEach(function (n, i) { rel.push([n.id, FW / 2 + (i % COLS) * FW, y + Math.floor(i / COLS) * FH]); });
-          y += Math.ceil(rows[k].length / COLS) * FH + 14;
-        });
-        b.w = wide * FW; b.h = y;
-        return { b: b, put: function (x0, y0) { b.x = x0 + b.w / 2; b.y = y0 + b.h / 2; rel.forEach(function (q) { pos[q[0]] = [x0 + q[1], y0 + q[2]]; }); } };
-      });
-      var stg0 = wsStage(), asp = stg0 ? Math.max(1, stg0.clientWidth / Math.max(1, stg0.clientHeight)) : 1.6;
-      var area = lanes.reduce(function (s0, l) { return s0 + (l.b.w + 60) * (l.b.h + 80); }, 0);
-      var limit = Math.max(Math.max.apply(null, lanes.map(function (l) { return l.b.w; }).concat([1])), Math.sqrt(area * asp));
-      var x = 0, rowY = 0, rowH = 0;
-      lanes.forEach(function (l) { if (x > 0 && x + l.b.w > limit) { x = 0; rowY += rowH + 90; rowH = 0; } l.put(x, rowY); x += l.b.w + 60; rowH = Math.max(rowH, l.b.h); });
+    if (cached) {
+      boxes = cached.boxes.map(function (b) { return { area: b.a, x: b.x, y: b.y, width: b.w, height: b.h }; });
+      pos = Object.fromEntries(Object.entries(cached.positions));
     } else {
-      boxes.forEach(function (b) { var cluster = wsCluster(b.ids); b.points = cluster.points; b.w = cluster.w; b.h = cluster.h; });
-      var W = {}, B = {}; boxes.forEach(function (b) { B[b.a] = b; });
-      var addW = function (x1, y1) { if (x1 !== y1 && B[x1] && B[y1]) { var k = x1 < y1 ? x1 + "\n" + y1 : y1 + "\n" + x1; W[k] = (W[k] || 0) + 1; } };
-      gLayout().flows.forEach(function (e) { addW(BYID[e.a].area, BYID[e.b].area); });
-      var maxW = 1; Object.keys(W).forEach(function (k) { maxW = Math.max(maxW, W[k]); });
-      var links = Object.keys(W).map(function (k) { var p = k.split("\n"); return { A: B[p[0]], C: B[p[1]], w: W[k] / maxW }; });
-      boxes.forEach(function (b, i) { var p = apos[b.a]; if (p) { b.x = p[0]; b.y = p[1]; } else { var an = i * 2.399963, r = 130 * Math.sqrt(i + 0.5); b.x = Math.cos(an) * r * 1.5; b.y = Math.sin(an) * r; } });
-      var GAP = 46;
-      for (var it = 0; it < 260; it++) {
-        var al = 1 - it / 260;
-        boxes.forEach(function (b) { b.x -= b.x * 0.006 * al; b.y -= b.y * 0.014 * al; });
-        links.forEach(function (l) { var dx = l.C.x - l.A.x, dy = l.C.y - l.A.y, d = Math.hypot(dx, dy) || 1, want = (l.A.w + l.C.w) / 2 + GAP * 2; if (d <= want) return; var m = (d - want) * 0.015 * l.w * al / d; l.A.x += dx * m; l.A.y += dy * m; l.C.x -= dx * m; l.C.y -= dy * m; });
-        for (var pass = 0; pass < 3; pass++) for (var i = 0; i < boxes.length; i++) for (var j = i + 1; j < boxes.length; j++) {
-          var a = boxes[i], c = boxes[j], ox = (a.w + c.w) / 2 + GAP - Math.abs(a.x - c.x), oy = (a.h + c.h) / 2 + GAP - Math.abs(a.y - c.y);
-          if (ox <= 0 || oy <= 0) continue;
-          if (ox < oy * 1.8) { var sx = a.x < c.x ? -1 : 1; a.x += sx * ox / 2; c.x -= sx * ox / 2; } else { var sy = a.y < c.y ? -1 : 1; a.y += sy * oy / 2; c.y -= sy * oy / 2; }
-        }
-      }
-      boxes.forEach(function (b) {
-        apos[b.a] = [Math.round(b.x), Math.round(b.y)];
-        b.points.forEach(function (p) { pos[p[0]] = [b.x + p[1], b.y + p[2]]; });
+      var ids = [].concat.apply([], D.areas.map(function (A) { return A.feats.map(function (n) { return n.data.fid; }); }));
+      var ranks = lay === "hierarchy" ? wsRanks(ids) : {};
+      var stage = lay === "hierarchy" ? wsStage() : null;
+      var layout = window.FMCore.computeWorkspaceLayout({
+        mode: lay === "hierarchy" ? "hierarchy" : "force",
+        areas: D.areas.map(function (A) { return { area: A.area, features: A.feats.map(function (n) { return { id: n.id, rank: ranks[n.data.fid] || 0 }; }) }; }),
+        flowEdges: lay === "hierarchy" ? [] : gLayout().flows.map(function (e) { return { a: BYID[e.a].area, b: BYID[e.b].area }; }),
+        savedAreaPositions: apos,
+        aspectRatio: stage ? Math.max(1, stage.clientWidth / Math.max(1, stage.clientHeight)) : 1.6,
+        labelWidth: WS_LABEL_WIDTH
       });
-      // List and layer changes leave the feature membership unchanged, so reuse the same positions.
-      WS.forceLayout = { key: forceKey, positions: Object.assign({}, pos), boxes: boxes.map(function (b) {
-        return { a: b.a, x: b.x, y: b.y, w: b.w, h: b.h };
-      }) };
+      boxes = layout.boxes;
+      pos = layout.positions;
+      if (forceKey) {
+        boxes.forEach(function (b) { apos[b.area] = [Math.round(b.x), Math.round(b.y)]; });
+        // List and layer changes leave feature membership unchanged, so reuse these positions.
+        WS.forceLayout = { key: forceKey, positions: Object.fromEntries(Object.entries(pos)), boxes: boxes.map(function (b) {
+          return { a: b.area, x: b.x, y: b.y, w: b.width, h: b.height };
+        }) };
+      }
     }
     Object.keys(man).forEach(function (id) { if (pos[id]) pos[id] = man[id]; });
     // Each area's glyph sits at its territory's centre, as large as the territory allows.
     D.nodes.forEach(function (n) {
-      if (n.data.kind === "glyph") { var b = boxes.filter(function (x) { return x.a === n.data.area; })[0]; pos[n.id] = [b.x, b.y + 6]; n.data.size = Math.round(Math.max(70, Math.min(220, Math.min(b.w, b.h) * 0.62))); }
-      if (n.data.kind === "terr") { var tb = boxes.filter(function (x) { return x.a === n.data.area; })[0]; pos[n.id] = [tb.x, tb.y]; n.data.w = Math.round(tb.w); n.data.h = Math.round(tb.h); }
+      if (n.data.kind === "glyph") { var b = boxes.filter(function (x) { return x.area === n.data.area; })[0]; pos[n.id] = [b.x, b.y + 6]; n.data.size = Math.round(Math.max(70, Math.min(220, Math.min(b.width, b.height) * 0.62))); }
+      if (n.data.kind === "terr") { var tb = boxes.filter(function (x) { return x.area === n.data.area; })[0]; pos[n.id] = [tb.x, tb.y]; n.data.w = Math.round(tb.width); n.data.h = Math.round(tb.height); }
       var p = pos[n.id]; if (p) n.style = Object.assign({}, n.style, { x: p[0], y: p[1] });
     });
     WS.pos = pos;
     WS.boxes = boxes.map(function (b) {
-      var A = D.areas.find(function (x) { return x.area === b.a; });
-      return { a: b.a, x1: b.x - b.w / 2, y1: b.y - b.h / 2, x2: b.x + b.w / 2, y2: b.y + b.h / 2,
+      var A = D.areas.find(function (x) { return x.area === b.area; });
+      return { a: b.area, x1: b.x - b.width / 2, y1: b.y - b.height / 2, x2: b.x + b.width / 2, y2: b.y + b.height / 2,
         n: A.feats.length, ok: A.feats.filter(function (n) { return n.data.st === "approved"; }).length, features: A.feats };
     });
     if (!cached) wsSave();
