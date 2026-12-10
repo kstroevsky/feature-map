@@ -193,18 +193,6 @@
       return x.state === "open";
     });
   }
-  function fullyChecked(r) {
-    return PLATS.every(function (p) {
-      var c = checkOf(r.id, p.k);
-      return c && c.v === "works";
-    });
-  }
-  function failsSomewhere(r) {
-    return PLATS.some(function (p) {
-      var c = checkOf(r.id, p.k);
-      return c && c.v !== "works";
-    });
-  }
   function checkLine(p, c) {
     return (
       p.t +
@@ -675,7 +663,7 @@
       hasPlatformFailure: !!(
         PLATS.length &&
         r.kind === "feature" &&
-        failsSomewhere(r)
+        window.FMCore.hasPlatformFailure(PLATS, CHECKS[r.id] || {})
       ),
       isRetired: !!r.retired,
       hasOpenIssues: openIssues(r.id).length > 0,
@@ -704,7 +692,10 @@
       Object.assign(assessmentFacts(r), {
         priority: prio(r),
         hasPlatforms: !!PLATS.length,
-        fullyChecked: fullyChecked(r),
+        fullyChecked: window.FMCore.allPlatformsWork(
+          PLATS,
+          CHECKS[r.id] || {},
+        ),
       }),
     );
   }

@@ -17,6 +17,36 @@ export interface AssessmentStatusRecord {
   status?: string | null;
 }
 
+export interface PlatformDefinition {
+  k: string;
+}
+
+export interface PlatformCheckRecord {
+  v?: unknown;
+}
+
+/** Require a successful check for every configured platform. */
+export function allPlatformsWork(
+  platforms: readonly PlatformDefinition[],
+  checks: Readonly<Record<string, PlatformCheckRecord | null | undefined>>,
+): boolean {
+  return platforms.every((platform) => {
+    const check = checks[platform.k];
+    return !!check && check.v === "works";
+  });
+}
+
+/** Treat a recorded result other than `works` as a platform failure. */
+export function hasPlatformFailure(
+  platforms: readonly PlatformDefinition[],
+  checks: Readonly<Record<string, PlatformCheckRecord | null | undefined>>,
+): boolean {
+  return platforms.some((platform) => {
+    const check = checks[platform.k];
+    return !!check && check.v !== "works";
+  });
+}
+
 export function countOpenAssessmentItems(
   items: readonly AssessmentItemReference[],
   records: Readonly<Record<string, AssessmentStatusRecord | undefined>>,

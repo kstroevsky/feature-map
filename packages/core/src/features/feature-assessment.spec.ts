@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  allPlatformsWork,
   automaticCondition,
   blockersOf,
   checkBucket,
   conditionOf,
   countOpenAssessmentItems,
   countPendingAssessmentSuggestions,
+  hasPlatformFailure,
   readyBucket,
   readyKeys,
   summarizeReadiness,
@@ -62,6 +64,47 @@ describe("assessment item counts", () => {
   it("returns zero for empty item lists", () => {
     expect(countOpenAssessmentItems([], {})).toBe(0);
     expect(countPendingAssessmentSuggestions([], {})).toBe(0);
+  });
+});
+
+describe("platform verification", () => {
+  const platforms = [{ k: "web" }, { k: "ios" }, { k: "android" }];
+
+  it("requires a successful result for every configured platform", () => {
+    expect(
+      allPlatformsWork(platforms, {
+        web: { v: "works" },
+        ios: { v: "works" },
+        android: { v: "works" },
+      }),
+    ).toBe(true);
+    expect(
+      allPlatformsWork(platforms, {
+        web: { v: "works" },
+        ios: { v: "works" },
+      }),
+    ).toBe(false);
+    expect(
+      allPlatformsWork(platforms, {
+        web: { v: "works" },
+        ios: { v: "fails" },
+        android: { v: "works" },
+      }),
+    ).toBe(false);
+    expect(allPlatformsWork([], {})).toBe(true);
+  });
+
+  it("flags recorded non-working results while leaving missing checks unverified", () => {
+    expect(
+      hasPlatformFailure(platforms, {
+        web: { v: "works" },
+        ios: { v: "fails" },
+      }),
+    ).toBe(true);
+    expect(hasPlatformFailure(platforms, { web: { v: "works" } })).toBe(false);
+    expect(hasPlatformFailure([{ k: "web" }], { web: {} })).toBe(true);
+    expect(hasPlatformFailure([{ k: "web" }], { web: null })).toBe(false);
+    expect(hasPlatformFailure([], { web: { v: "fails" } })).toBe(false);
   });
 });
 
