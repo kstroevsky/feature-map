@@ -6425,8 +6425,7 @@
     var lay = WSV.layout,
       man = (WSV.mpos[lay] = WSV.mpos[lay] || {}),
       apos = (WSV.apos[lay] = WSV.apos[lay] || {}),
-      pos = {},
-      boxes;
+      layout;
     var forceKey =
       lay !== "hierarchy" &&
       JSON.stringify(
@@ -6445,10 +6444,12 @@
       WS.forceLayout.key === forceKey &&
       WS.forceLayout;
     if (cached) {
-      boxes = cached.boxes.map(function (b) {
-        return { area: b.a, x: b.x, y: b.y, width: b.w, height: b.h };
-      });
-      pos = Object.fromEntries(Object.entries(cached.positions));
+      layout = {
+        boxes: cached.boxes.map(function (b) {
+          return { area: b.a, x: b.x, y: b.y, width: b.w, height: b.h };
+        }),
+        positions: Object.fromEntries(Object.entries(cached.positions)),
+      };
     } else {
       var ids = [].concat.apply(
         [],
@@ -6460,7 +6461,7 @@
       );
       var ranks = lay === "hierarchy" ? wsRanks(ids) : {};
       var stage = lay === "hierarchy" ? wsStage() : null;
-      var layout = window.FMCore.computeWorkspaceLayout({
+      layout = window.FMCore.computeWorkspaceLayout({
         mode: lay === "hierarchy" ? "hierarchy" : "force",
         areas: D.areas.map(function (A) {
           return {
@@ -6482,62 +6483,73 @@
           : 1.6,
         labelWidth: WS_LABEL_WIDTH,
       });
-      boxes = layout.boxes;
-      pos = layout.positions;
       if (forceKey) {
-        boxes.forEach(function (b) {
+        layout.boxes.forEach(function (b) {
           apos[b.area] = [Math.round(b.x), Math.round(b.y)];
         });
         // List and layer changes leave feature membership unchanged, so reuse these positions.
         WS.forceLayout = {
           key: forceKey,
-          positions: Object.fromEntries(Object.entries(pos)),
-          boxes: boxes.map(function (b) {
+          positions: Object.fromEntries(Object.entries(layout.positions)),
+          boxes: layout.boxes.map(function (b) {
             return { a: b.area, x: b.x, y: b.y, w: b.width, h: b.height };
           }),
         };
       }
     }
-    Object.keys(man).forEach(function (id) {
-      if (pos[id]) pos[id] = man[id];
+    var placement = window.FMCore.projectWorkspacePlacement({
+      layout: layout,
+      areas: D.areas.map(function (A) {
+        return {
+          area: A.area,
+          features: A.feats.map(function (n) {
+            return { status: n.data.st };
+          }),
+        };
+      }),
+      manualPositions: man,
+      nodes: D.nodes
+        .filter(function (n) {
+          return n.data.kind === "glyph" || n.data.kind === "terr";
+        })
+        .map(function (n) {
+          return {
+            id: n.id,
+            area: n.data.area,
+            kind: n.data.kind === "terr" ? "territory" : "glyph",
+          };
+        }),
     });
-    // Each area's glyph sits at its territory's centre, as large as the territory allows.
+    var nodePlacements = new Map(
+      placement.nodes.map(function (node) {
+        return [node.id, node];
+      }),
+    );
     D.nodes.forEach(function (n) {
-      if (n.data.kind === "glyph") {
-        var b = boxes.filter(function (x) {
-          return x.area === n.data.area;
-        })[0];
-        pos[n.id] = [b.x, b.y + 6];
-        n.data.size = Math.round(
-          Math.max(70, Math.min(220, Math.min(b.width, b.height) * 0.62)),
-        );
+      var geometry = nodePlacements.get(n.id);
+      if (geometry && geometry.kind === "glyph") {
+        n.data.size = geometry.size;
       }
-      if (n.data.kind === "terr") {
-        var tb = boxes.filter(function (x) {
-          return x.area === n.data.area;
-        })[0];
-        pos[n.id] = [tb.x, tb.y];
-        n.data.w = Math.round(tb.width);
-        n.data.h = Math.round(tb.height);
+      if (geometry && geometry.kind === "territory") {
+        n.data.w = geometry.width;
+        n.data.h = geometry.height;
       }
-      var p = pos[n.id];
+      var p = placement.positions[n.id];
       if (p) n.style = Object.assign({}, n.style, { x: p[0], y: p[1] });
     });
-    WS.pos = pos;
-    WS.boxes = boxes.map(function (b) {
+    WS.pos = placement.positions;
+    WS.boxes = placement.boxes.map(function (b) {
       var A = D.areas.find(function (x) {
         return x.area === b.area;
       });
       return {
         a: b.area,
-        x1: b.x - b.width / 2,
-        y1: b.y - b.height / 2,
-        x2: b.x + b.width / 2,
-        y2: b.y + b.height / 2,
-        n: A.feats.length,
-        ok: A.feats.filter(function (n) {
-          return n.data.st === "approved";
-        }).length,
+        x1: b.x1,
+        y1: b.y1,
+        x2: b.x2,
+        y2: b.y2,
+        n: b.featureCount,
+        ok: b.approvedCount,
         features: A.feats,
       };
     });

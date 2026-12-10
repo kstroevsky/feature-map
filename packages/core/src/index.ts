@@ -21,6 +21,7 @@ export * from "./graph/workspace/ranks";
 export * from "./graph/workspace/area-edges";
 export * from "./graph/workspace/graph-nodes";
 export * from "./graph/workspace/layout";
+export * from "./graph/workspace/placement";
 export * from "./graph/workspace/geometry";
 export * from "./commands/workspace-history";
 export * from "./commands/workspace-feature-commands";
