@@ -59,6 +59,31 @@ describe("generated Artifact template", () => {
           labelWidth: 84,
         }).positions,
       ).toHaveProperty("f1");
+      const activity = context.window.FMCore.projectActivityFeed({
+        ideas: { idea: { at: "2026-01-01", f: "f1", text: "Saved" } },
+        features: {},
+        suggestions: {},
+        decisions: {},
+        variants: {},
+        flows: {},
+        featureSources: { f1: { name: "Feature", phase: "now" } },
+        suggestionSources: [],
+        decisionSources: [],
+        flowSources: {},
+        ideaKinds: { idea: { t: "Idea" } },
+        priorities: {},
+        phases: {},
+        suggestionStatuses: {},
+        flowStatuses: [],
+        variantTitle: (_featureId, name) => name,
+      });
+      expect(activity).toHaveLength(1);
+      expect(activity[0].action).toEqual({ type: "idea", featureId: "f1" });
+      expect(activity[0].s).toBe("Idea · Saved");
+      expect(Object.prototype.hasOwnProperty.call(activity[0], "by")).toBe(
+        true,
+      );
+      expect(activity[0].by).toBeUndefined();
       expect(fs.readFileSync(source, "utf8")).toContain(
         "<!-- @inline ./fm-core.js -->",
       );

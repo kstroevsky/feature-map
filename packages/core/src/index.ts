@@ -29,6 +29,7 @@ export * from "./commands/lists/create";
 export * from "./commands/comments/create";
 export * from "./commands/workspace-replay-validation";
 export * from "./news/news-since";
+export * from "./news/activity-feed";
 export * from "./news/seen-state";
 export * from "./flows/flow-resolution";
 export * from "./flows/flow-playback";

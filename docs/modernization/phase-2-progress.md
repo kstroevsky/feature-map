@@ -1,5 +1,11 @@
 # Phase 2 progress
 
+## 2026-12-10 — Activity feed projection
+
+- Extracted aggregation, display summaries, and reverse-chronological ordering for saved ideas, feature updates, suggestions, decisions, variant choices, and flows into `projectActivityFeed`.
+- The panel now maps the returned action descriptors to its existing navigation handlers. Activity copy, source ordering for timestamp ties, and the fields consumed by the news summary remain compatible.
+- Verification passed `pnpm build`, 249 unit tests, `pnpm test:browser` (97 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), typechecking, legacy JavaScript typechecking, lint, architecture checks (220 modules and 621 dependencies), template consistency, the page-size budget (461,457 raw and 128,687 gzip bytes), all 13 reproducibility fixtures, focused Prettier checks, and `git diff --check`.
+
 ## 2026-12-10 — Feature row grouping
 
 - Extracted ordered row grouping into `groupRowsByOrder`. The panel continues to own the selected grouping mode, group definitions, and row sorting.

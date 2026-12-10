@@ -591,36 +591,23 @@
     return btn;
   }
   function activity() {
-    var out = [], TRI = { accepted: "accepted", later: "later", rejected: "rejected" };
-    Object.keys(PM.idea).forEach(function (id) {
-      var d = PM.idea[id], r = d && BYID[d.f]; if (!d || !d.at || !r) return;
-      out.push({ at: d.at, by: d.by, fid: d.f, t: r.name, s: (IK[d.kind] || IK.idea).t + " · " + String(d.text || "").slice(0, 70), go: function () { st.drTab = "work"; openDrawer(d.f, true); } });
+    var entries = window.FMCore.projectActivityFeed({
+      ideas: PM.idea, features: PM.feat, suggestions: PM.sugg, decisions: PM.dec,
+      variants: PM.vari, flows: PM.flow, featureSources: BYID, suggestionSources: SUG,
+      decisionSources: DEC.concat(CONF), flowSources: FLOWBY, ideaKinds: IK,
+      priorities: PRI, phases: PH,
+      suggestionStatuses: { accepted: "accepted", later: "later", rejected: "rejected" },
+      flowStatuses: FLOW_ST, variantTitle: vTitle
     });
-    Object.keys(PM.feat).forEach(function (id) {
-      var d = PM.feat[id], r = BYID[id]; if (!d.at || !r) return;
-      var bits = []; if (d.priority) bits.push(PRI[d.priority] ? PRI[d.priority].t : d.priority);
-      if (d.phase && d.phase !== r.phase) bits.push("moved to " + (PH[d.phase] ? PH[d.phase].t : d.phase));
-      if (d.note) bits.push("note");
-      out.push({ at: d.at, by: d.by, fid: id, t: r.name, s: "Feature · " + (bits.join(" · ") || "cleared"), go: function () { openDrawer(id, true); } });
+    return entries.map(function (item) {
+      var action = item.action, go;
+      if (action.type === "idea") go = function () { st.drTab = "work"; openDrawer(action.featureId, true); };
+      else if (action.type === "feature" || action.type === "variant") go = function () { openDrawer(action.featureId, true); };
+      else if (action.type === "suggestion") go = function () { st.sugFilter = "all"; persist(); renderDecisions(); var n = document.getElementById("s-" + action.id); if (n) n.scrollIntoView({ block: "center" }); };
+      else if (action.type === "decision") go = function () { showDecision(action.id); };
+      else go = function () { showFlow(action.id); };
+      return Object.assign({}, item, { go: go });
     });
-    Object.keys(PM.sugg).forEach(function (id) {
-      var d = PM.sugg[id], x = SUG.filter(function (y) { return y.id === id; })[0]; if (!d.at || !x) return;
-      out.push({ at: d.at, by: d.by, t: x.title, s: "Suggestion · " + (TRI[d.status] || "back to waiting"), go: function () { st.sugFilter = "all"; persist(); renderDecisions(); var n = document.getElementById("s-" + id); if (n) n.scrollIntoView({ block: "center" }); } });
-    });
-    Object.keys(PM.dec).forEach(function (id) {
-      var d = PM.dec[id], x = DEC.concat(CONF).filter(function (y) { return y.id === id; })[0]; if (!d.at || !x) return;
-      out.push({ at: d.at, by: d.by, t: x.question || x.title, s: (x.question ? "Question · " : "Conflict · ") + (d.status && d.status !== "open" ? (x.question ? "decided" : "resolved") : "open") + (d.text ? " · note" : ""), go: function () { showDecision(id); } });
-    });
-    Object.keys(PM.vari).forEach(function (id) {
-      var d = PM.vari[id], r = BYID[id]; if (!d.at || !r) return;
-      out.push({ at: d.at, by: d.by, fid: id, t: r.name, s: "Ways drawn · " + (d.chosen ? "chose " + vTitle(id, d.chosen) : (d.rejected || []).length ? "rejected " + d.rejected.map(function (n) { return vTitle(id, n); }).join(", ") : "no choice") + (d.why ? " · why" : ""), go: function () { openDrawer(id, true); } });
-    });
-    Object.keys(PM.flow).forEach(function (id) {
-      var d = PM.flow[id], fl = FLOWBY[id]; if (!d.at || !fl) return;
-      var stt = FLOW_ST.filter(function (y) { return y.k === (d.status || "proposed"); })[0];
-      out.push({ at: d.at, by: d.by, t: fl.title, s: "Flow · " + (stt ? stt.t.toLowerCase() : "proposed") + (d.note ? " · note" : ""), go: function () { showFlow(id); } });
-    });
-    return out.sort(function (x, y) { return x.at < y.at ? 1 : x.at > y.at ? -1 : 0; });
   }
   function toggleKeys(show) {
     var pop = document.getElementById("keysPop");
