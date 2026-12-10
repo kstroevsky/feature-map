@@ -3667,6 +3667,42 @@ uiTest(
 );
 
 uiTest(
+  "variant decisions outside Workspace do not enter its undo history",
+  async () => {
+    await open("", "graph");
+    await connectDb();
+    await page.eval(PD('.g-n[data-id="share-link"]'));
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "(card => card && card.querySelector('.g-pk-t').textContent)(document.querySelector('.g-peek'))",
+        ),
+      ),
+      "Share link",
+    );
+    await page.eval(KEY("Enter"));
+    assert.equal(
+      await until(() =>
+        page.eval("!document.getElementById('drawer').hidden && location.hash"),
+      ),
+      "#f-share-link",
+    );
+    await page.eval(
+      "document.querySelector('[data-fkey=\"drvc:share-link:copy\"]').click()",
+    );
+    assert.ok(
+      await until(() =>
+        page.eval("FeatureMapPanel.pm.vari['share-link']?.chosen === 'copy'"),
+      ),
+    );
+    assert.deepEqual(
+      await page.eval("FeatureMapPanel.workspaceHistory.getState().undo"),
+      [],
+    );
+  },
+);
+
+uiTest(
   "connections are layers: each key switches one; a feature's own lines show when it is in focus",
   async () => {
     await open("", "graph");
@@ -4860,6 +4896,187 @@ wsTest(
       7,
       `the lasso takes every feature inside it (actual selection: ${JSON.stringify(await wsState("sel"))})`,
     );
+  },
+);
+
+wsTest(
+  "variant decisions in Workspace are commands with toolbar and keyboard undo/redo",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await clickNode("f:share-link");
+    await press("Enter");
+    assert.equal(
+      await until(() =>
+        page.eval("!document.getElementById('drawer').hidden && location.hash"),
+      ),
+      "#f-share-link",
+    );
+
+    const choose = (name) =>
+      page.eval(
+        `document.querySelector('[data-fkey="drvc:share-link:${name}"]').click()`,
+      );
+    const chosen = () =>
+      page.eval("FeatureMapPanel.pm.vari['share-link']?.chosen || ''");
+
+    await choose("copy");
+    assert.equal(
+      await until(() => chosen().then((value) => value || null)),
+      "copy",
+    );
+    await choose("sheet");
+    assert.equal(
+      await until(() => chosen().then((value) => value || null)),
+      "sheet",
+    );
+    assert.equal(
+      await page.eval(
+        "FeatureMapPanel.workspaceHistory.getState().undo.length",
+      ),
+      2,
+      "each variant decision is one workspace command",
+    );
+
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:undo\"]').click()",
+    );
+    assert.equal(
+      await until(() => chosen().then((value) => value || null)),
+      "copy",
+    );
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:redo\"]').click()",
+    );
+    assert.equal(
+      await until(() => chosen().then((value) => value || null)),
+      "sheet",
+    );
+
+    await press("z", { mods: ["meta"] });
+    assert.equal(
+      await until(() => chosen().then((value) => value || null)),
+      "copy",
+    );
+    await press("z", { mods: ["meta", "shift"] });
+    assert.equal(
+      await until(() => chosen().then((value) => value || null)),
+      "sheet",
+    );
+  },
+);
+
+wsTest(
+  "variant rejection, clearing and rationale changes undo, redo and persist",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await clickNode("f:share-link");
+    await press("Enter");
+    assert.equal(
+      await until(() =>
+        page.eval("!document.getElementById('drawer').hidden && location.hash"),
+      ),
+      "#f-share-link",
+    );
+
+    const state = () =>
+      page.eval(
+        "(() => { const choice = FeatureMapPanel.pm.vari['share-link']; return { chosen: choice?.chosen || '', rejected: choice?.rejected || [], why: choice?.why || '' }; })()",
+      );
+    const historyLength = () =>
+      page.eval("FeatureMapPanel.workspaceHistory.getState().undo.length");
+
+    await page.eval(
+      "document.querySelector('[data-fkey=\"drvr:share-link:copy\"]').click()",
+    );
+    assert.deepEqual(await until(() => state()), {
+      chosen: "",
+      rejected: ["copy"],
+      why: "",
+    });
+    assert.equal(await historyLength(), 1);
+
+    await page.eval(
+      "document.querySelector('[data-fkey=\"drvr:share-link:copy\"]').click()",
+    );
+    assert.deepEqual(await until(() => state()), {
+      chosen: "",
+      rejected: [],
+      why: "",
+    });
+    assert.equal(await historyLength(), 2);
+
+    await page.eval(
+      "document.querySelector('[data-fkey=\"drvc:share-link:copy\"]').click()",
+    );
+    assert.deepEqual(await until(() => state()), {
+      chosen: "copy",
+      rejected: [],
+      why: "",
+    });
+    assert.equal(await historyLength(), 3);
+
+    await page.eval(
+      "[...document.querySelectorAll('#drawer button')].find(button => button.textContent.trim() === 'Clear the choice').click()",
+    );
+    assert.deepEqual(await until(() => state()), {
+      chosen: "",
+      rejected: [],
+      why: "",
+    });
+    assert.equal(await historyLength(), 4);
+
+    await page.eval("document.querySelector('[data-fkey=\"wt:undo\"]').click()");
+    assert.equal((await until(() => state())).chosen, "copy");
+    await page.eval("document.querySelector('[data-fkey=\"wt:redo\"]').click()");
+    assert.equal((await until(() => state())).chosen, "");
+
+    await page.eval(
+      "document.querySelector('[data-fkey=\"an:vari:share-link\"]')?.click()",
+    );
+    await page.eval(
+      "(() => { const field = document.querySelector('[data-fkey=\"ta:vari:share-link\"]'); field.value = 'Keep the copy flow simple'; field.dispatchEvent(new Event('input', { bubbles: true })); field.blur(); })()",
+    );
+    assert.equal(
+      await until(() => page.eval("FeatureMapPanel.pm.vari['share-link']?.why")),
+      "Keep the copy flow simple",
+    );
+    assert.equal(await historyLength(), 5);
+
+    await page.eval("document.querySelector('[data-fkey=\"wt:undo\"]').click()");
+    assert.equal(
+      await until(() => page.eval("FeatureMapPanel.pm.vari['share-link']?.why == null")),
+      true,
+    );
+    await page.eval("document.querySelector('[data-fkey=\"wt:redo\"]').click()");
+    assert.equal(
+      await until(() => page.eval("FeatureMapPanel.pm.vari['share-link']?.why")),
+      "Keep the copy flow simple",
+    );
+
+    await until(() =>
+      page.eval(
+        "FeatureMapPanel.pm.pending === 0 && window.__docs.pmVariants?.['share-link']?.why === 'Keep the copy flow simple'",
+      ),
+    );
+    const savedDocuments = await page.eval(
+      "JSON.parse(JSON.stringify(window.__docs))",
+    );
+
+    await wsOpen("workspace");
+    await page.eval(FAKE_DB("u1", true, "", savedDocuments));
+    await until(() =>
+      page.eval(
+        "FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= 8",
+      ),
+    );
+    assert.deepEqual(await state(), {
+      chosen: "",
+      rejected: [],
+      why: "Keep the copy flow simple",
+    });
+    assert.equal(await historyLength(), 0, "history is scoped to the page session");
   },
 );
 

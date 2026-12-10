@@ -185,10 +185,10 @@ two selected) · Table · ✕ (`Esc`).
 
 ### Undo and redo
 
-Every change of calls from the workspace (status, priority, phase, list membership, list order, queue, links, notes,
-comments) is one command; `⌘Z` undoes it by writing back what it replaced, `⇧⌘Z` redoes. The toolbar names the
-next undo ("Undo: approve 3 features"). History lasts for the page session; the change trail in `pmLog` keeps
-everything regardless.
+Every change made in Workspace to status, priority, phase, list membership, list order, queue, links, notes,
+comments, or variant decisions (choose, reject or restore, clear, rationale) is one command. `⌘Z` undoes it by
+writing back what it replaced, `⇧⌘Z` redoes. The toolbar names the next undo ("Undo: approve 3 features"). History
+lasts for the page session; the change trail in `pmLog` keeps everything regardless.
 
 ### Filters (collapsed by default, independent of layers)
 

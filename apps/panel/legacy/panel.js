@@ -269,10 +269,7 @@
   var VAR = (hasFB && FBD.variants) || {};
   function variantsOf(id) { return VAR[id] ? VAR[id].variants : []; }
   function choiceOf(id) {
-    var d = PM.vari[id];
-    if (d) return { chosen: d.chosen || "", rejected: d.rejected || [], why: d.why || "" };
-    var f = VAR[id] && VAR[id].chosen;
-    return f ? { chosen: f.chosen || "", rejected: f.rejected || [], why: f.why || "", file: true } : { chosen: "", rejected: [], why: "" };
+    return window.FMCore.resolveVariantChoice(PM.vari[id], VAR[id] && VAR[id].chosen);
   }
   function vState(id, name) { return window.FMCore.variantState(choiceOf(id), name); }
   function openVariants(id) { return window.FMCore.openVariants(variantsOf(id), choiceOf(id)); }
@@ -1959,6 +1956,20 @@
       return r ? { kind: r.kind, phase: r.phase, note: pmF(id).note, links: pmF(id).links } : undefined;
     });
   }
+  function planVariantChanges(command) {
+    return window.FMCore.planWorkspaceVariantCommand(command, function (id) {
+      var r = BYID[id];
+      return r ? { kind: r.kind, variants: variantsOf(id), choice: choiceOf(id) } : undefined;
+    });
+  }
+  function wsVariantCommand(label, command) {
+    var changes = planVariantChanges(command);
+    var apply = function () {
+      changes.forEach(function (change) { write(change.kind, change.id, change.patch); });
+    };
+    if (st.view === "features" && st.mode === "ws") wsDo(label, apply);
+    else apply();
+  }
   function applyFeatureChanges(command) {
     planFeatureChanges(command).forEach(function (change) { setFeat(change.id, change.patch); });
   }
@@ -3437,10 +3448,21 @@
     restoreFocus(f);
   }
   // ---------- variants: choosing between ways a feature is drawn ----------
-  function chooseVariant(id, name) { var c = choiceOf(id); write("vari", id, { chosen: name, rejected: c.rejected.filter(function (x) { return x !== name; }) }); }
+  function chooseVariant(id, name) {
+    var r = BYID[id];
+    wsVariantCommand("Choose " + vTitle(id, name) + " for " + r.name, { type: "variant.choose", featureId: id, variantName: name });
+  }
   function rejectVariant(id, name) {
-    var c = choiceOf(id), on = c.rejected.indexOf(name) >= 0;
-    write("vari", id, { chosen: c.chosen === name ? "" : c.chosen, rejected: on ? c.rejected.filter(function (x) { return x !== name; }) : c.rejected.concat([name]) });
+    var r = BYID[id], c = choiceOf(id), on = c.rejected.indexOf(name) >= 0;
+    wsVariantCommand((on ? "Restore " : "Reject ") + vTitle(id, name) + " for " + r.name, { type: "variant.toggleRejection", featureId: id, variantName: name });
+  }
+  function clearVariantChoice(id) {
+    var r = BYID[id];
+    wsVariantCommand("Clear the choice for " + r.name, { type: "variant.clear", featureId: id });
+  }
+  function saveVariantWhy(id, why) {
+    var r = BYID[id];
+    wsVariantCommand("Update the rationale for " + r.name, { type: "variant.setWhy", featureId: id, why: why });
   }
   function boardTitleOf(key) {
     var p = key.split("/"), c = FBD.canvases.filter(function (x) { return x.id === p[0]; })[0];
@@ -3464,8 +3486,8 @@
     return add(el("div", { class: "vblock" }), [ul,
       el("div", { class: "cellrow" }, [
         el("button", { type: "button", class: "btn", "data-fkey": ctx + "vcmp:" + r.id, onclick: function () { FB.open(r.id, { compare: true }); } }, [icon("i-frame"), "Compare side by side"]),
-        PM.canWrite && (c.chosen || c.rejected.length) ? el("button", { type: "button", class: "linkbtn", onclick: function () { write("vari", r.id, { chosen: "", rejected: [] }); } }, ["Clear the choice"]) : null]),
-      noteSlot("vari:" + r.id, c.why, "Why this way: what it does better, what to take from the others", "Why, for " + r.name, function (v) { write("vari", r.id, { why: v }); }, "Write why"),
+        PM.canWrite && (c.chosen || c.rejected.length) ? el("button", { type: "button", class: "linkbtn", onclick: function () { clearVariantChoice(r.id); } }, ["Clear the choice"]) : null]),
+      noteSlot("vari:" + r.id, c.why, "Why this way: what it does better, what to take from the others", "Why, for " + r.name, function (v) { saveVariantWhy(r.id, v); }, "Write why"),
       c.file ? el("p", { class: "who", text: "Recorded in the bindings" + (c.chosen ? ": " + vTitle(r.id, c.chosen) + " chosen." : ".") }) : whoLine(PM.vari[r.id], c.chosen ? "Chosen" : "Changed"),
       gRej.length ? el("p", { class: "who", text: gRej.map(function (n) { return vTitle(r.id, n); }).join(", ") + " left the design, as decided; its rules can be cleared (bind.mjs variants --prune)." }) : null,
       gOpen.length ? el("div", { class: "note-box" }, [icon("i-gap"), el("span", null, [el("b", { text: "Left the design without a choice: " }), gOpen.map(function (n) { return vTitle(r.id, n); }).join(", ") + ". Choose another way, or ask Claude to bind it again."])]) : null,
@@ -4623,7 +4645,9 @@
       flows: FLOWS.map(function (f) { return { id: f.id, featureIds: f.featureIds,
         steps: f.steps.map(function (s) { return { n: s.n, title: s.title, features: s.features, state: s.state }; }) }; }),
       variants: Object.keys(VAR).sort().map(function (id) {
-        return { id: id, names: variantsOf(id).map(function (v) { return v.name; }), choice: choiceOf(id) };
+        var choice = choiceOf(id);
+        return { id: id, names: variantsOf(id).map(function (v) { return v.name; }),
+          choice: { chosen: choice.chosen, rejected: choice.rejected, why: choice.why } };
       }),
       filtered: visible().map(function (r) { return r.id; }),
       workspace: { layout: WSV.layout, layers: WSV.layers, apos: WSV.apos, mpos: WSV.mpos }
