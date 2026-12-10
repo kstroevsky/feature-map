@@ -267,9 +267,8 @@
   function prio(r) { return window.FMCore.priority(r, pmF(r.id)); }
   function suggStatus(id) { return (PM.sugg[id] && PM.sugg[id].status) || ""; }
   function decState(id) { return (PM.dec[id] && PM.dec[id].status) || "open"; }
-  function isOpenItem(x) { return decState(x.id) === "open"; }
-  function openCount(r) { return r.decs.filter(isOpenItem).length + r.confs.filter(isOpenItem).length; }
-  function pendingSugg(r) { return r.sugg.filter(function (s) { return !suggStatus(s.id); }).length; }
+  function openCount(r) { return window.FMCore.countOpenAssessmentItems(r.decs.concat(r.confs), PM.dec); }
+  function pendingSugg(r) { return window.FMCore.countPendingAssessmentSuggestions(r.sugg, PM.sugg); }
   function flagsOf(r) {
     var out = [];
     if (NEWS().ids[r.id]) out.push("new");

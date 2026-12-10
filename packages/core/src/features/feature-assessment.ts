@@ -9,6 +9,29 @@ export interface AssessmentFacts {
   inApp?: boolean;
 }
 
+export interface AssessmentItemReference {
+  id: string;
+}
+
+export interface AssessmentStatusRecord {
+  status?: string | null;
+}
+
+export function countOpenAssessmentItems(
+  items: readonly AssessmentItemReference[],
+  records: Readonly<Record<string, AssessmentStatusRecord | undefined>>,
+): number {
+  return items.filter((item) => (records[item.id]?.status || "open") === "open")
+    .length;
+}
+
+export function countPendingAssessmentSuggestions(
+  suggestions: readonly AssessmentItemReference[],
+  records: Readonly<Record<string, AssessmentStatusRecord | undefined>>,
+): number {
+  return suggestions.filter((item) => !records[item.id]?.status).length;
+}
+
 export interface AssessableRow {
   kind: string;
   status: string;

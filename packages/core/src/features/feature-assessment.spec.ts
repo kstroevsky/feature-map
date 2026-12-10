@@ -4,6 +4,8 @@ import {
   blockersOf,
   checkBucket,
   conditionOf,
+  countOpenAssessmentItems,
+  countPendingAssessmentSuggestions,
   readyBucket,
   readyKeys,
   summarizeReadiness,
@@ -24,6 +26,44 @@ const ready: ReadinessFacts = {
   hasPlatforms: false,
   fullyChecked: true,
 };
+
+describe("assessment item counts", () => {
+  it("counts open decisions and conflicts with the existing default status", () => {
+    expect(
+      countOpenAssessmentItems(
+        [
+          { id: "open" },
+          { id: "open" },
+          { id: "empty" },
+          { id: "closed" },
+          { id: "missing" },
+        ],
+        {
+          open: { status: "open" },
+          empty: { status: "" },
+          closed: { status: "resolved" },
+        },
+      ),
+    ).toBe(4);
+  });
+
+  it("counts suggestions without a recorded status as pending", () => {
+    expect(
+      countPendingAssessmentSuggestions(
+        [{ id: "missing" }, { id: "empty" }, { id: "triaged" }],
+        {
+          empty: { status: "" },
+          triaged: { status: "accepted" },
+        },
+      ),
+    ).toBe(2);
+  });
+
+  it("returns zero for empty item lists", () => {
+    expect(countOpenAssessmentItems([], {})).toBe(0);
+    expect(countPendingAssessmentSuggestions([], {})).toBe(0);
+  });
+});
 
 describe("core condition and readiness selectors", () => {
   it("preserves condition precedence and only accepts a known PM override", () => {
