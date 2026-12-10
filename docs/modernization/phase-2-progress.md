@@ -96,3 +96,13 @@ The Workspace graph projection and layout audit is recorded below.
 - Added coverage for single and empty grids, uneven final rows, small and large glyphs, prototype-like IDs, nearest overlapping hits, radius-boundary inclusion, and equal-distance candidates. The existing Workspace browser scenario passed its overview hover-tooltip and feature-card click checks.
 - Audited the remaining Workspace path. `wsBuild` assembles application-specific G6 graph data, `wsPlace` applies saved and manual positions plus glyph and territory placement, `wsSync` and theme refresh manage G6, and `wsTerr` and `wsAreaMix` render SVG overlays. Territory containment and directional keyboard navigation remain coupled to the later Workspace interaction migration.
 - Verification passed `pnpm build`, 233 unit tests, `pnpm test:browser` (97 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm check:architecture` (210 modules and 606 dependencies), `pnpm check:template`, `pnpm check:budget` (457,528 raw and 127,780 gzip bytes), all 13 `pnpm check:reproducibility` fixtures, focused Prettier checks, and `git diff --check`.
+
+## 2026-12-10 — Platform verification predicates
+
+- Extracted the shared platform-result predicates `allPlatformsWork` and `hasPlatformFailure` into `packages/core/src/features/feature-assessment.ts`. The legacy panel now uses these functions for readiness and feature flags, preserving the distinction between an unrecorded check and a recorded non-working result.
+- Added core tests for complete platform coverage, missing checks, failed checks, empty records, null records, and empty platform lists.
+- Verification passed `pnpm build`, 272 unit tests across 61 files, `pnpm test:browser` (97 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm check:architecture` (228 modules and 635 dependencies), `pnpm format:check`, `pnpm check:template`, `pnpm check:budget` (467,598 raw and 130,382 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
+## 2026-12-10 — Prototype-like workspace identifiers
+
+- Expanded the workspace graph projection regression to cover `__proto__`, `constructor`, and `toString` identifiers, including a `__proto__` status key. The fixture now assigns the intended status explicitly and constructs the expected status-count record with `Object.fromEntries`.
