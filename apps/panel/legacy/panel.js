@@ -3625,7 +3625,7 @@
   // ---------- flows view ----------
   var FLOW_ST = [{ k: "proposed", t: "Proposed", clear: false }, { k: "agreed", t: "Agreed", clear: false }, { k: "changes", t: "Needs changes", clear: false }];
   var STATE_TEXT = { play: "Plays on the design", drawn: "Drawn, not bound yet", none: "Not drawn" };
-  function flowState(id) { return (PM.flow[id] && PM.flow[id].status) || "proposed"; }
+  function flowState(id) { return window.FMCore.resolveFlowReviewStatus(PM.flow[id] && PM.flow[id].status); }
   function flowStateEl(id) { var s = flowState(id); return el("span", { class: "sts" + (s === "agreed" ? " done" : s === "proposed" ? " off" : ""), text: FLOW_ST.filter(function (x) { return x.k === s; })[0].t }); }
   // A flow is possible from the latest phase among its features, in the phases' own order.
   function flowPhase(fl) {
@@ -3636,7 +3636,6 @@
       function (id) { return effPhase(BYID[id]); },
     );
   }
-  function stateCount(fl, k) { return fl.steps.filter(function (s) { return s.state === k; }).length; }
   function cbar(fl) {
     var w = el("span", { class: "cbar", "aria-hidden": "true" });
     fl.steps.forEach(function (s) { w.appendChild(el("i", { class: s.state, title: "Step " + s.n + " · " + s.title + ": " + STATE_TEXT[s.state] })); });
@@ -3658,14 +3657,16 @@
     var f = focusKey();
     if (!FLOWBY[st.flow]) st.flow = FLOWS.length ? FLOWS[0].id : "";
     var lg = document.getElementById("flowLegend"); lg.textContent = "";
-    var tot = { play: 0, drawn: 0, none: 0 }; FLOWS.forEach(function (fl) { fl.steps.forEach(function (s) { tot[s.state]++; }); });
+    var allSteps = FLOWS.reduce(function (steps, fl) { return steps.concat(fl.steps); }, []);
+    var tot = window.FMCore.countFlowStepStates(allSteps);
     ["play", "drawn", "none"].forEach(function (k) { lg.appendChild(el("span", null, [el("i", { class: k }), STATE_TEXT[k] + " · " + tot[k]])); });
     var list = document.getElementById("flowList"); list.textContent = "";
     FLOWS.forEach(function (fl) {
       var ph = flowPhase(fl);
+      var counts = window.FMCore.countFlowStepStates(fl.steps);
       list.appendChild(el("button", { type: "button", class: "fl-item", "aria-current": String(st.flow === fl.id), "data-fkey": "fl:" + fl.id, onclick: function () { selectFlow(fl.id); } }, [
         el("span", { class: "fl-top" }, [el("b", { text: fl.title }), el("span", { class: phCls(ph.phase), text: phShort(ph.phase) })]),
-        el("span", { class: "meta" }, [el("span", { text: fl.persona }), el("span", { text: stateCount(fl, "play") + " of " + fl.steps.length + " steps play" }), flowStateEl(fl.id), (PM.flow[fl.id] || {}).note ? el("span", { class: "flag", title: "Has a note" }, [icon("i-note")]) : null]),
+        el("span", { class: "meta" }, [el("span", { text: fl.persona }), el("span", { text: counts.play + " of " + fl.steps.length + " steps play" }), flowStateEl(fl.id), (PM.flow[fl.id] || {}).note ? el("span", { class: "flag", title: "Has a note" }, [icon("i-note")]) : null]),
         cbar(fl)]));
     });
     renderFlowDetail(FLOWBY[st.flow]);
@@ -3681,7 +3682,7 @@
     var head = el("div", { class: "fl-head" }, [el("span", { class: "eyebrow", text: "User flow · " + fl.persona }), el("h2", { text: fl.title }), el("p", { class: "goal", text: fl.goal }),
       el("div", { class: "dr-pills" }, [phPill, ph.by.length && ph.by.length < fl.featureIds.length - ph.unphased.length ? el("span", { class: "who", text: "because of " + names(ph.by, 2) }) : null, flowStateEl(fl.id)]),
       ph.unphased.length ? el("div", { class: "note-box" }, [icon("i-gap"), el("span", { text: "Also needs " + plural(ph.unphased.length, "feature") + " with no phase yet: " + names(ph.unphased, 3) + "." })]) : null]);
-    var playN = stateCount(fl, "play");
+    var playN = window.FMCore.countFlowStepStates(fl.steps).play;
     var actions = el("div", { class: "fl-actions" }, [
       el("button", { type: "button", class: "btn primary", disabled: !fl.playable, "data-fkey": "fl-play", onclick: function () { FB.open(fl.id); } }, [icon("i-play"), fl.playable ? "Play the flow on the design" : "Nothing to play yet"]),
       el("span", { class: "who", text: playN + " of " + fl.steps.length + " steps play · " + plural(fl.parts, "part") }),
@@ -3718,13 +3719,27 @@
         chips])]));
     });
     add(box, [head, actions, pm, stepper, ol]);
-    var rel = fl.related.map(function (id) {
-      var d = DEC.filter(function (x) { return x.id === id; })[0], c = CONF.filter(function (x) { return x.id === id; })[0], s = SUG.filter(function (x) { return x.id === id; })[0];
-      if (d) return { t: d.question, k: "Open question", go: function () { showDecision(d.id); }, done: decState(d.id) !== "open" };
-      if (c) return { t: c.title, k: "Conflict · " + c.where, go: function () { showDecision(c.id); }, done: decState(c.id) !== "open" };
-      if (s) return { t: s.title, k: "Suggestion", go: function () { st.sugFilter = "all"; go("decisions"); requestAnimationFrame(function () { var n = document.getElementById("s-" + s.id); if (n) n.scrollIntoView({ block: "center" }); }); }, done: !!suggStatus(s.id) };
-      return null;
-    }).filter(Boolean);
+    var rel = window.FMCore.projectFlowRelatedItems(
+      fl.related,
+      DEC,
+      CONF,
+      SUG,
+      function (id) { return decState(id) !== "open"; },
+      function (id) { return !!suggStatus(id); }
+    ).map(function (item) {
+      if (item.kind === "suggestion") return {
+        t: item.title,
+        k: "Suggestion",
+        go: function () { st.sugFilter = "all"; go("decisions"); requestAnimationFrame(function () { var n = document.getElementById("s-" + item.id); if (n) n.scrollIntoView({ block: "center" }); }); },
+        done: item.done
+      };
+      return {
+        t: item.title,
+        k: item.kind === "decision" ? "Open question" : "Conflict · " + item.where,
+        go: function () { showDecision(item.id); },
+        done: item.done
+      };
+    });
     if (rel.length) {
       var ql = el("ul", { class: "qlist" });
       rel.forEach(function (q) { ql.appendChild(el("li", null, [el("button", { type: "button", onclick: q.go }, [el("span", null, [q.t, el("small", { text: q.k })]), el("span", { class: "sts" + (q.done ? " done" : ""), text: q.done ? "Settled" : "Open" })])])); });

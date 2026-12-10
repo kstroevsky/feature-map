@@ -1,3 +1,5 @@
+import { resolveFlowReviewStatus } from "../flows/flow-summary";
+
 export interface ActivityFeedRecord {
   at?: string;
   by?: string | null;
@@ -215,7 +217,7 @@ export function projectActivityFeed(
     if (!record || !record.at || !flow) return;
 
     const status = options.flowStatuses.find(
-      (item) => item.k === (record.status || "proposed"),
+      (item) => item.k === resolveFlowReviewStatus(record.status),
     );
     entries.push({
       at: record.at,

@@ -27,13 +27,15 @@ export interface PlaybackBinding {
   variant?: string;
 }
 
+export type FlowStepState = "play" | "drawn" | "none";
+
 export interface ResolvedFlowStep<T extends PlaybackBinding>
   extends RawFlowStep {
   n: number;
   screenName: string;
   board: string;
   refs: Array<{ id: string; recs: T[] }>;
-  state: "play" | "drawn" | "none";
+  state: FlowStepState;
   gap: string;
 }
 
