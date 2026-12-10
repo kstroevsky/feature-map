@@ -1240,18 +1240,43 @@
   }
   // What connects one feature, on every layer (the card lists them all, whatever is drawn).
   function connectionsOf(id) {
-    var L = gLayout(), out = [];
-    FLOWS.forEach(function (fl) {
-      var at = fl.steps.filter(function (s) { return s.features.indexOf(id) >= 0; });
-      if (!at.length) return;
-      var i = fl.steps.indexOf(at[0]), near = (i > 0 ? fl.steps[i - 1].features : []).concat(fl.steps[i + 1] ? fl.steps[i + 1].features : []);
-      out.push({ layer: "flows", t: fl.title, s: (at.length > 1 ? "Steps " : "Step ") + at.map(function (s) { return s.n; }).join(", ") + " of " + fl.steps.length, ids: uniq(near).filter(function (x) { return x !== id && isFeat(x); }), go: function () { showFlow(fl.id, at[0].n); } });
+    var L = gLayout();
+    return window.FMCore.featureConnections({
+      featureId: id,
+      flows: FLOWS,
+      decisionGroups: L.dgroups,
+      screenGroups: L.sgroups,
+      features: feats,
+      linksByFeature: PM.feat,
+      isFeature: isFeat
+    }).map(function (connection) {
+      if (connection.layer === "flows") return {
+        layer: "flows",
+        t: connection.title,
+        s: (connection.stepNumbers.length > 1 ? "Steps " : "Step ") + connection.stepNumbers.join(", ") + " of " + connection.totalSteps,
+        ids: connection.relatedFeatureIds,
+        go: function () { showFlow(connection.flowId, connection.firstStepNumber); }
+      };
+      if (connection.layer === "decisions") return {
+        layer: "decisions",
+        t: connection.group.t,
+        s: groupState(connection.group),
+        ids: connection.relatedFeatureIds,
+        go: groupGo(connection.group)
+      };
+      if (connection.layer === "screens") return {
+        layer: "screens",
+        t: connection.group.t,
+        s: "Bound on the same board",
+        ids: connection.relatedFeatureIds
+      };
+      var other = connection.otherFeatureId;
+      var name = connection.direction === "incoming" ? connection.otherFeatureName : BYID[other].name;
+      var relation = connection.kind === "needs"
+        ? (connection.direction === "incoming" ? "Needed by " : "Needs ")
+        : "Related to ";
+      return { layer: "links", t: relation + name, s: "Your link", ids: [other], other: other };
     });
-    L.dgroups.forEach(function (g) { if (g.ids.indexOf(id) >= 0) out.push({ layer: "decisions", t: g.t, s: groupState(g), ids: g.ids.filter(function (x) { return x !== id; }), go: groupGo(g) }); });
-    L.sgroups.forEach(function (g) { if (g.ids.indexOf(id) >= 0) out.push({ layer: "screens", t: g.t, s: "Bound on the same board", ids: g.ids.filter(function (x) { return x !== id; }) }); });
-    (pmF(id).links || []).forEach(function (l) { if (isFeat(l.to)) out.push({ layer: "links", t: (l.kind === "needs" ? "Needs " : "Related to ") + BYID[l.to].name, s: "Your link", ids: [l.to], other: l.to }); });
-    feats.forEach(function (r) { (pmF(r.id).links || []).forEach(function (l) { if (l.to === id) out.push({ layer: "links", t: (l.kind === "needs" ? "Needed by " : "Related to ") + r.name, s: "Your link", ids: [r.id], other: r.id }); }); });
-    return out;
   }
 
   // ---------- the card beside a feature ----------
