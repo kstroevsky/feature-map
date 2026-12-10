@@ -532,7 +532,9 @@
   }
   function needCall() {
     var s = SUG.filter(function (x) { return !suggStatus(x.id); }).length;
-    var d = DEC.filter(isOpenItem).length, c = CONF.filter(isOpenItem).length, v = feats.filter(needsVariant).length;
+    var d = window.FMCore.countOpenAssessmentItems(DEC, PM.dec);
+    var c = window.FMCore.countOpenAssessmentItems(CONF, PM.dec);
+    var v = feats.filter(needsVariant).length;
     return { s: s, d: d, c: c, v: v, all: s + d + c + v };
   }
   // Readiness of one phase: how many of its features could go to build today, and what blocks the rest.
