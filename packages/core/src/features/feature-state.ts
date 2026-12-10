@@ -48,6 +48,46 @@ export interface Variant {
 export interface VariantChoice {
   chosen: string;
   rejected: string[];
+  why?: string;
+}
+
+export interface VariantChoiceSource {
+  chosen?: string | null;
+  rejected?: readonly string[] | null;
+  why?: string | null;
+}
+
+export interface ResolvedVariantChoice extends VariantChoice {
+  why: string;
+  file: boolean;
+}
+
+/** Resolve workspace fields independently so partial records retain binding defaults. */
+export function resolveVariantChoice(
+  workspaceChoice: VariantChoiceSource | null | undefined,
+  bindingChoice: VariantChoiceSource | null | undefined,
+): ResolvedVariantChoice {
+  const hasWorkspaceDecision =
+    typeof workspaceChoice?.chosen === "string" ||
+    Array.isArray(workspaceChoice?.rejected);
+  const chosen =
+    typeof workspaceChoice?.chosen === "string"
+      ? workspaceChoice.chosen
+      : bindingChoice?.chosen;
+  const rejected = Array.isArray(workspaceChoice?.rejected)
+    ? workspaceChoice.rejected
+    : bindingChoice?.rejected;
+  const why =
+    typeof workspaceChoice?.why === "string"
+      ? workspaceChoice.why
+      : bindingChoice?.why;
+
+  return {
+    chosen: typeof chosen === "string" ? chosen : "",
+    rejected: Array.isArray(rejected) ? [...rejected] : [],
+    why: typeof why === "string" ? why : "",
+    file: !!bindingChoice && !hasWorkspaceDecision,
+  };
 }
 
 export function variantState(choice: VariantChoice, name: string): string {

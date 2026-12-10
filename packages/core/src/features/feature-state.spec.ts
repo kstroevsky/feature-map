@@ -7,6 +7,7 @@ import {
   openVariants,
   playVariant,
   priority,
+  resolveVariantChoice,
   variantState,
   type FeatureRow,
 } from "./feature-state";
@@ -74,5 +75,55 @@ describe("core feature selectors", () => {
     expect(playVariant(variants, { chosen: "", rejected: ["A", "B"] })).toBe(
       "A",
     );
+  });
+
+  it("resolves partial workspace decisions over binding defaults", () => {
+    const binding = {
+      chosen: "copy",
+      rejected: ["sheet"],
+      why: "The copy flow is clearer",
+    };
+
+    expect(resolveVariantChoice(undefined, binding)).toEqual({
+      chosen: "copy",
+      rejected: ["sheet"],
+      why: "The copy flow is clearer",
+      file: true,
+    });
+    expect(
+      resolveVariantChoice({ why: "Workspace rationale" }, binding),
+    ).toEqual({
+      chosen: "copy",
+      rejected: ["sheet"],
+      why: "Workspace rationale",
+      file: true,
+    });
+    expect(
+      resolveVariantChoice(
+        { chosen: "drawer", rejected: [], why: "" },
+        binding,
+      ),
+    ).toEqual({ chosen: "drawer", rejected: [], why: "", file: false });
+  });
+
+  it("treats null replay fields as missing and copies rejected variants", () => {
+    const binding = {
+      chosen: "copy",
+      rejected: ["sheet"],
+      why: "Binding note",
+    };
+    const resolved = resolveVariantChoice(
+      { chosen: null, rejected: null, why: null },
+      binding,
+    );
+
+    expect(resolved).toEqual({
+      chosen: "copy",
+      rejected: ["sheet"],
+      why: "Binding note",
+      file: true,
+    });
+    resolved.rejected.push("other");
+    expect(binding.rejected).toEqual(["sheet"]);
   });
 });

@@ -14,6 +14,7 @@ export * from "./graph/workspace/area-edges";
 export * from "./graph/workspace/geometry";
 export * from "./commands/workspace-history";
 export * from "./commands/workspace-feature-commands";
+export * from "./commands/workspace-variant-commands";
 export * from "./commands/lists/membership";
 export * from "./commands/lists/move";
 export * from "./commands/lists/create";
