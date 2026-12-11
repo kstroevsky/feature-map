@@ -13461,25 +13461,14 @@
   function clearConfirmedWriteFailure(key, saved, previous) {
     var failures = writeFailureList(key);
     if (!failures.length) return;
-    var remaining = [];
-    failures.forEach(function (failed) {
-      if (
-        (saved && saved.operationId === failed.operationId) ||
-        (!saved && failed.deleted && previous)
-      )
-        return;
-      if (failed.deleted || !saved) {
-        remaining.push(failed);
-        return;
-      }
-      var unresolved = keepUnresolvedWriteFailure(failed, function (field) {
-        return hasSamePatchValues(saved, {
-          [field]: failed.patch[field],
-        });
-      });
-      if (unresolved) remaining.push(unresolved);
-    });
-    setWriteFailureList(key, remaining);
+    setWriteFailureList(
+      key,
+      window.FMCore.reconcileDocumentWriteFailures(
+        failures,
+        saved,
+        previous,
+      ),
+    );
   }
   // Keep unresolved failures per operation so later writes clear only superseded fields.
   function writeFailureList(key) {
@@ -13489,49 +13478,17 @@
     if (failures.length) writeFailures[key] = failures;
     else delete writeFailures[key];
   }
-  function sameServerValue(a, b) {
-    if (a === b) return true;
-    if (a == null || b == null) return false;
-    return JSON.stringify(a) === JSON.stringify(b);
-  }
-  function hasSamePatchValues(document, patch) {
-    if (!document) return false;
-    return Object.keys(patch || {}).every(function (field) {
-      return (
-        Object.prototype.hasOwnProperty.call(document, field) &&
-        sameServerValue(document[field], patch[field])
-      );
-    });
-  }
-  function keepUnresolvedWriteFailure(failed, isSuperseded) {
-    var patch = {};
-    Object.keys(failed.patch || {}).forEach(function (field) {
-      if (!isSuperseded(field)) patch[field] = failed.patch[field];
-    });
-    return Object.keys(patch).length
-      ? Object.assign({}, failed, { patch: patch })
-      : null;
-  }
   function clearSupersededWriteFailures(key, entry, confirmedBody) {
     var failures = writeFailureList(key);
     if (!failures.length) return;
-    var remaining = [];
-    failures.forEach(function (failed) {
-      // Any later operation on this document supersedes an earlier delete.
-      if (failed.deleted) return;
-      if (entry.remove) return;
-      var unresolved = keepUnresolvedWriteFailure(failed, function (field) {
-        return (
-          Object.prototype.hasOwnProperty.call(entry.patch || {}, field) ||
-          (confirmedBody &&
-            hasSamePatchValues(entry.body, {
-              [field]: failed.patch[field],
-            }))
-        );
-      });
-      if (unresolved) remaining.push(unresolved);
-    });
-    setWriteFailureList(key, remaining);
+    setWriteFailureList(
+      key,
+      window.FMCore.supersedeDocumentWriteFailures(
+        failures,
+        entry,
+        confirmedBody,
+      ),
+    );
   }
   function isServerConfirmedSnapshot(snapshot) {
     var metadata = snapshot && snapshot.metadata;

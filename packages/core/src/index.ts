@@ -49,4 +49,5 @@ export * from "./flows/flow-related";
 export * from "./flows/flow-summary";
 export * from "./persistence/version-order";
 export * from "./persistence/document-operation";
+export * from "./persistence/write-failures";
 export * from "./plan/plan-drafts";
