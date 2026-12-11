@@ -15,6 +15,7 @@ export * from "./lists/list-order";
 export * from "./lists/workspace-lists";
 export * from "./graph/relationships";
 export * from "./graph/feature-connections";
+export * from "./graph/geometry";
 export * from "./graph/relationships/workspace";
 export * from "./graph/minimum-spanning-tree";
 export * from "./graph/force-layout";

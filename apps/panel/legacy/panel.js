@@ -3450,30 +3450,19 @@
     return out;
   }
   var BEND = { flows: 1, decisions: -1, screens: 0.45, links: 1.6 };
-  function edgePath(p, q, bend) {
-    var dx = q.x - p.x,
-      dy = q.y - p.y,
-      d = Math.hypot(dx, dy) || 1,
-      k = bend * Math.min(70, d * 0.2);
-    var cx = (p.x + q.x) / 2 - (dy / d) * k,
-      cy = (p.y + q.y) / 2 + (dx / d) * k;
-    var trim = function (from, to, by) {
-      var ex = to.x - from.x,
-        ey = to.y - from.y,
-        l = Math.hypot(ex, ey) || 1;
-      return { x: to.x - (ex / l) * by, y: to.y - (ey / l) * by };
-    };
-    var s = trim({ x: cx, y: cy }, p, DOT + 1),
-      e = trim({ x: cx, y: cy }, q, DOT + 3);
+  function quadraticPath(curve) {
+    var s = curve.start,
+      c = curve.control,
+      e = curve.end;
     return (
       "M" +
       s.x.toFixed(1) +
       " " +
       s.y.toFixed(1) +
       "Q" +
-      cx.toFixed(1) +
+      c.x.toFixed(1) +
       " " +
-      cy.toFixed(1) +
+      c.y.toFixed(1) +
       " " +
       e.x.toFixed(1) +
       " " +
@@ -4953,22 +4942,12 @@
         d = Math.hypot(dx, dy) || 1;
       var p = { x: A.x + (dx / d) * (A.r + 7), y: A.y + (dy / d) * (A.r + 7) },
         q = { x: C.x - (dx / d) * (C.r + 7), y: C.y - (dy / d) * (C.r + 7) };
-      var k = BEND[b.layer] * Math.min(50, d * 0.12),
-        cx = (p.x + q.x) / 2 - (dy / d) * k,
-        cy = (p.y + q.y) / 2 + (dx / d) * k;
-      var path =
-        "M" +
-        p.x.toFixed(1) +
-        " " +
-        p.y.toFixed(1) +
-        "Q" +
-        cx.toFixed(1) +
-        " " +
-        cy.toFixed(1) +
-        " " +
-        q.x.toFixed(1) +
-        " " +
-        q.y.toFixed(1);
+      var curve = window.FMCore.computeQuadraticCurveGeometry(p, q, {
+          bend: BEND[b.layer],
+          bendLimit: 50,
+          bendRatio: 0.12,
+        }),
+        path = quadraticPath(curve);
       gB.appendChild(
         sv("path", {
           class: "g-b l-" + b.layer,
@@ -4984,7 +4963,14 @@
       var p = L.pos[e.a],
         q = L.pos[e.b];
       if (!p || !q) return;
-      var d = edgePath(p, q, BEND[e.layer]),
+      var curve = window.FMCore.computeQuadraticCurveGeometry(p, q, {
+          bend: BEND[e.layer],
+          bendLimit: 70,
+          bendRatio: 0.2,
+          startInset: DOT + 1,
+          endInset: DOT + 3,
+        }),
+        d = quadraticPath(curve),
         dim = on && !(lit(BYID[e.a]) && lit(BYID[e.b]));
       gE.appendChild(
         sv("path", {
