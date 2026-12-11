@@ -6187,7 +6187,6 @@
   ];
   if (WSV.lines == null) WSV.lines = false;
   if (WSV.areaLinks == null) WSV.areaLinks = false;
-  var ZMICRO = 0.744; // closer than this, areas become the background of their features
   function featOf(gid) {
     return gid && gid.slice(0, 2) === "f:" ? gid.slice(2) : "";
   }
@@ -7247,7 +7246,7 @@
       return;
     }
     var r = stg.getBoundingClientRect(),
-      micro = z >= ZMICRO;
+      micro = window.FMCore.workspaceLevelForZoom(z) === "micro";
     WS.overviewHits = [];
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     WS.boxes.forEach(function (b) {
@@ -7314,25 +7313,27 @@
     } catch (x) {
       return;
     }
-    var lv = z >= ZMICRO ? "micro" : "macro";
+    var lv = window.FMCore.workspaceLevelForZoom(z);
     if (lv === WS.level) return;
+    var transition = window.FMCore.planWorkspaceLevelTransition(
+      lv,
+      WS.level,
+      g.getNodeData().map(function (n) {
+        return n.id;
+      }),
+    );
+    if (!transition) return;
     WS.level = lv;
     // Zoomed out the whole map is on screen: the minimap would only repeat it.
     var vb = document.getElementById("wsView");
     if (vb) vb.classList.toggle("is-macro", lv === "macro");
-    var feat = [],
-      glyph = [];
-    g.getNodeData().forEach(function (n) {
-      if (featOf(n.id)) feat.push(n.id);
-      else if (n.id.slice(0, 2) === "a:") glyph.push(n.id);
-    });
     // Instant at the threshold: the camera's flight carries the motion. (G6's own show/hide fade, cut short by a
     // flight still running, left shapes half-transparent.)
     var anim = false;
     WS.lod = true;
     Promise.all([
-      lv === "micro" ? g.hideElement(glyph, anim) : g.hideElement(feat, anim),
-      lv === "micro" ? g.showElement(feat, anim) : g.showElement(glyph, anim),
+      g.hideElement(transition.hideNodeIds, anim),
+      g.showElement(transition.showNodeIds, anim),
     ]).then(
       function () {
         WS.lod = false;
@@ -7568,7 +7569,15 @@
   function wsFlyBox(x1, y1, x2, y2) {
     clearTimeout(hoverT);
     WS.hover = "";
-    var flight = wsAim(x1, y1, x2, y2, ZMICRO + 0.08, 1.25, 60);
+    var flight = wsAim(
+      x1,
+      y1,
+      x2,
+      y2,
+      window.FMCore.WORKSPACE_MICRO_THRESHOLD + 0.08,
+      1.25,
+      60,
+    );
     WS.flight = flight;
     return flight.finally(function () {
       if (WS.flight === flight) {

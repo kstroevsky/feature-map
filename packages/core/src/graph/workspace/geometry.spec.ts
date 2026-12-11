@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  WORKSPACE_MICRO_THRESHOLD,
   computeWorkspaceOverviewGrid,
   findWorkspaceDirectionalTarget,
   findWorkspaceOverviewHit,
   findWorkspaceTerritoryAtPoint,
+  planWorkspaceLevelTransition,
+  workspaceLevelForZoom,
   workspaceFeatureBounds,
   workspacePointInPolygon,
   workspaceZoomForBounds,
@@ -186,6 +189,65 @@ describe("workspace territory hit testing", () => {
     expect(bounds).toEqual([
       { area: "__proto__", x1: -5, y1: -5, x2: 5, y2: 5 },
     ]);
+  });
+});
+
+describe("workspace semantic zoom", () => {
+  it("switches to the micro level at the inclusive threshold", () => {
+    expect(WORKSPACE_MICRO_THRESHOLD).toBe(0.744);
+    expect(workspaceLevelForZoom(WORKSPACE_MICRO_THRESHOLD - 0.001)).toBe(
+      "macro",
+    );
+    expect(workspaceLevelForZoom(WORKSPACE_MICRO_THRESHOLD)).toBe("micro");
+  });
+
+  it("plans macro-to-micro visibility while preserving node order", () => {
+    const nodeIds = [
+      "f:first",
+      "a:Design",
+      "edge:one",
+      "f:second",
+      "a:Build",
+      "f:",
+    ];
+
+    expect(planWorkspaceLevelTransition("micro", "macro", nodeIds)).toEqual({
+      level: "micro",
+      hideNodeIds: ["a:Design", "a:Build"],
+      showNodeIds: ["f:first", "f:second"],
+    });
+    expect(nodeIds).toEqual([
+      "f:first",
+      "a:Design",
+      "edge:one",
+      "f:second",
+      "a:Build",
+      "f:",
+    ]);
+  });
+
+  it("plans micro-to-macro visibility and handles an unset current level", () => {
+    const nodeIds = ["a:Design", "f:first", "edge:one"];
+
+    expect(planWorkspaceLevelTransition("macro", "micro", nodeIds)).toEqual({
+      level: "macro",
+      hideNodeIds: ["f:first"],
+      showNodeIds: ["a:Design"],
+    });
+    expect(planWorkspaceLevelTransition("macro", undefined, nodeIds)).toEqual({
+      level: "macro",
+      hideNodeIds: ["f:first"],
+      showNodeIds: ["a:Design"],
+    });
+  });
+
+  it("returns null while the current semantic level remains active", () => {
+    expect(planWorkspaceLevelTransition("macro", "macro", ["f:first"])).toBe(
+      null,
+    );
+    expect(planWorkspaceLevelTransition("micro", "micro", ["a:Design"])).toBe(
+      null,
+    );
   });
 });
 

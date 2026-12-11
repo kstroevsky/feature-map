@@ -1,6 +1,41 @@
 export type WorkspacePoint = readonly [number, number];
 export type WorkspaceBounds = readonly [number, number, number, number];
 
+export const WORKSPACE_MICRO_THRESHOLD = 0.744;
+
+export type WorkspaceLevel = "macro" | "micro";
+
+export interface WorkspaceLevelTransition {
+  readonly level: WorkspaceLevel;
+  readonly hideNodeIds: readonly string[];
+  readonly showNodeIds: readonly string[];
+}
+
+/** Resolve the workspace's semantic zoom level at the legacy inclusive threshold. */
+export function workspaceLevelForZoom(zoom: number): WorkspaceLevel {
+  return zoom >= WORKSPACE_MICRO_THRESHOLD ? "micro" : "macro";
+}
+
+/** Plan the node visibility change while leaving graph rendering to the panel. */
+export function planWorkspaceLevelTransition(
+  level: WorkspaceLevel,
+  currentLevel: WorkspaceLevel | null | undefined,
+  nodeIds: readonly string[],
+): WorkspaceLevelTransition | null {
+  if (level === currentLevel) return null;
+
+  const featureIds: string[] = [];
+  const areaIds: string[] = [];
+  for (const id of nodeIds) {
+    if (id.slice(0, 2) === "f:" && id.slice(2)) featureIds.push(id);
+    else if (id.slice(0, 2) === "a:") areaIds.push(id);
+  }
+
+  return level === "micro"
+    ? { level, hideNodeIds: areaIds, showNodeIds: featureIds }
+    : { level, hideNodeIds: featureIds, showNodeIds: areaIds };
+}
+
 export interface WorkspaceOverviewHit {
   readonly id: string;
   readonly x: number;
