@@ -53,8 +53,22 @@ describe("core relationship layers", () => {
       { ids: ["e", "f"] },
     ];
     expect(screenMates(groups, ["a", "c"])).toEqual({ b: 1, d: 1 });
-    expect(screenMates(groups, ["absent"])).toEqual({});
-    expect(screenMates(groups, [])).toEqual({});
+    const absentMates = screenMates(groups, ["absent"]);
+    expect(Object.keys(absentMates)).toEqual([]);
+    expect(absentMates.toString).toBeUndefined();
+    expect(absentMates.constructor).toBeUndefined();
+    expect(Object.keys(screenMates(groups, []))).toEqual([]);
+  });
+
+  it("preserves prototype-like feature IDs in screen groups", () => {
+    const mates = screenMates(
+      [{ ids: ["selected", "__proto__", "constructor"] }],
+      ["selected"],
+    );
+
+    expect(Object.keys(mates)).toEqual(["__proto__", "constructor"]);
+    expect(mates["__proto__"]).toBe(1);
+    expect(mates.constructor).toBe(1);
   });
 
   it("links consecutive flow steps once per directed pair and per flow", () => {

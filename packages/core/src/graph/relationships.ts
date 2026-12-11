@@ -38,18 +38,22 @@ export function screenMates(
   groups: ReadonlyArray<{ ids: readonly string[] }>,
   selected: readonly string[],
 ): Record<string, number> {
-  const mates: Record<string, number> = {};
+  const mates = new Set<string>();
   groups.forEach((group) => {
     if (selected.some((id) => group.ids.includes(id))) {
       group.ids.forEach((id) => {
-        mates[id] = 1;
+        mates.add(id);
       });
     }
   });
   selected.forEach((id) => {
-    delete mates[id];
+    mates.delete(id);
   });
-  return mates;
+  const result = Object.create(null) as Record<string, number>;
+  mates.forEach((id) => {
+    result[id] = 1;
+  });
+  return result;
 }
 
 export type RelationshipEdge =

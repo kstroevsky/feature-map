@@ -6202,9 +6202,6 @@
       },
     );
   }
-  function wsScreenMates(ids) {
-    return window.FMCore.screenMates(gLayout().sgroups, ids);
-  }
   function wsActiveFlow() {
     return (WSV.layers.flow && FLOWBY[WSV.flow]) || null;
   }
@@ -7350,21 +7347,22 @@
     });
     wsKeyRefresh();
   }
-  // With a pinned focus, only its direct neighbors on active layers can preview more relationships.
   function wsPinnedFeatures() {
     return WS.peek ? [WS.peek] : WS.sel;
   }
   function wsCanHover(gid) {
-    var id = featOf(gid),
-      pinned = wsPinnedFeatures();
-    if (!id || !pinned.length || pinned.includes(id)) return true;
-    if (WSV.layers.screen && wsScreenMates(pinned)[id]) return true;
-    return WS.graph.getEdgeData().some(function (edge) {
-      return (
-        (edge.source === gid && pinned.includes(featOf(edge.target))) ||
-        (edge.target === gid && pinned.includes(featOf(edge.source)))
-      );
-    });
+    var pinned = wsPinnedFeatures(),
+      screenLayerEnabled = !!WSV.layers.screen,
+      // Board membership stays relevant when optional screen paths are hidden.
+      screenGroups =
+        screenLayerEnabled && pinned.length ? gLayout().sgroups : [];
+    return window.FMCore.canHoverWorkspaceNode(
+      gid,
+      pinned,
+      WS.graph.getEdgeData(),
+      screenLayerEnabled,
+      screenGroups,
+    );
   }
   var hoverT = 0;
   function wsHover(id) {
@@ -7384,77 +7382,41 @@
     var g = WS.graph;
     if (!g || WS.busy || WS.lod) return;
     var nodesNow = g.getNodeData(),
-      here = {};
+      here = Object.create(null);
     nodesNow.forEach(function (n) {
       here[n.id] = 1;
     });
     if (WS.hover && !here[WS.hover]) WS.hover = "";
-    var micro = WS.level === "micro";
-    var hov = WS.hover && wsCanHover(WS.hover) ? featOf(WS.hover) : "";
     var pinned = wsPinnedFeatures(),
-      F = pinned.length ? pinned : hov ? [hov] : [];
-    var inF = new Set(F),
-      preview = pinned.length && hov && !inF.has(hov) ? hov : "";
-    var near = new Set(),
-      extra = new Set(),
       edges = g.getEdgeData(),
-      map = {},
-      flow = wsActiveFlow();
-    edges.forEach(function (e) {
-      if (e.data.kind === "area") {
-        map[e.id] = micro ? [] : ["lod"];
-        return;
-      }
-      var a = featOf(e.source),
-        b = featOf(e.target),
-        hit = micro && (inF.has(a) || inF.has(b));
-      var peek = micro && preview && (a === preview || b === preview);
-      if (hit) {
-        near.add(a);
-        near.add(b);
-      }
-      if (peek) {
-        extra.add(a);
-        extra.add(b);
-      }
-      var trace =
-        micro &&
-        ((flow && e.data.layer === "flow") ||
-          (!F.length && e.data.layer === "screen"));
-      map[e.id] = hit
-        ? ["shown"]
-        : peek
-          ? ["preview"]
-          : trace
-            ? ["trail"]
-            : micro && WSV.lines
-              ? ["faint"]
-              : [];
-    });
-    var mates = WSV.layers.screen && F.length ? wsScreenMates(F) : {};
-    var previewMates =
-      WSV.layers.screen && preview ? wsScreenMates([preview]) : {};
-    var sel = {};
-    WS.sel.forEach(function (id) {
-      sel[id] = 1;
-    });
-    nodesNow.forEach(function (n) {
-      var id = featOf(n.id),
-        s = [];
-      if (!id) {
-        map[n.id] = [];
-        return;
-      }
-      if (sel[id]) s.push("selected");
-      if (WS.peek === id) s.push("peek");
-      if (WS.focus === id) s.push("kfocus");
-      var inFocus = inF.has(id) || near.has(id) || mates[id];
-      if (near.has(id) || inF.has(id) || extra.has(id)) s.push("near");
-      if (mates[id] || previewMates[id]) s.push("mate");
-      if (F.length && !inFocus && !extra.has(id) && !previewMates[id])
-        s.push(WS.peek ? "ghost" : "dim");
-      if (pinned.length && !inFocus) s.push("hover-off");
-      map[n.id] = s;
+      screenLayerEnabled = !!WSV.layers.screen,
+      screenGroups =
+        screenLayerEnabled && pinned.length ? gLayout().sgroups : [],
+      hov =
+        WS.hover &&
+        window.FMCore.canHoverWorkspaceNode(
+          WS.hover,
+          pinned,
+          edges,
+          screenLayerEnabled,
+          screenGroups,
+        )
+          ? featOf(WS.hover)
+          : "";
+    if (screenLayerEnabled && hov && !pinned.length) {
+      screenGroups = gLayout().sgroups;
+    }
+    var map = window.FMCore.computeWorkspaceElementStates(nodesNow, edges, {
+      level: WS.level === "micro" ? "micro" : "macro",
+      hoveredFeatureId: hov,
+      pinnedFeatureIds: pinned,
+      selectedFeatureIds: WS.sel,
+      peekFeatureId: WS.peek,
+      focusedFeatureId: WS.focus,
+      activeFlow: !!wsActiveFlow(),
+      screenLayerEnabled: screenLayerEnabled,
+      showAllLines: !!WSV.lines,
+      screenGroups: screenGroups,
     });
 
     var changed = {};

@@ -6245,6 +6245,17 @@ wsTest(
       0,
       "and no line is drawn for it",
     );
+    const screenMate = await at("f:breadcrumbs");
+    await page.mouse("move", screenMate[0], screenMate[1]);
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "document.querySelector('.ov-tip:not([hidden]) b')?.textContent",
+        ),
+      ),
+      "Breadcrumbs",
+      "screen mates remain hoverable while optional screen lines are hidden",
+    );
     await page.eval(
       "document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()",
     );

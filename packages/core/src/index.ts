@@ -24,6 +24,7 @@ export * from "./graph/workspace/graph-nodes";
 export * from "./graph/workspace/layout";
 export * from "./graph/workspace/placement";
 export * from "./graph/workspace/geometry";
+export * from "./graph/workspace/visual-state";
 export * from "./commands/workspace-history";
 export * from "./commands/workspace-feature-commands";
 export * from "./commands/workspace-variant-commands";
