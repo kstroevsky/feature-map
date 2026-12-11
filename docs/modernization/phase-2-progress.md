@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-11 — Design catalogue and binding provenance
+
+- Extracted project/design board matching, automatic board creation, screen-code resolution, project-screen overrides, and board screen indexes into `buildDesignCatalogue` in shared core.
+- Extracted live walkthrough detection and the board selection used in design-status provenance into `hasLiveBinding` and `bindingStatusSource`. The panel retains localized status wording and FeatureBind integration.
+- Added coverage for canvas/file matching, document-canvas behavior, automatic board generation, screen precedence, generated-board screen indexes, prototype-like identifiers, live bindings, provenance selection, and fallbacks.
+- Verification passed 302 unit tests across 64 files, browser tests (99 UI, 1 development-host, 3 development-preview, and 4 historical-parity), CLI tests (110 passed, 1 skipped), the CDP test (1 passed), typechecking, legacy typechecking, lint, architecture checks (234 modules and 647 dependencies), formatting, the production build, template consistency, the page budget (477,056 raw and 132,305 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-11 — Queue rank planning
 
 - Extracted move-to-top, add-to-end, adjacent movement, drag-and-drop placement, and removal rank calculations into `planQueueRankChanges`. The panel retains permission checks, labels, notifications, command validation, persistence, undo, and rendering.
