@@ -2780,6 +2780,15 @@ uiTest(
       "a rejected delete restores the last server-confirmed note",
     );
     assert.equal(await page.eval("window.__deletes.length"), 1);
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `document.querySelector('.ideas .idea .linkbtn.danger')?.textContent === "Delete"`,
+        ),
+      ),
+      true,
+      "the failed delete resets its confirmation control before retry",
+    );
 
     await page.eval(
       "document.querySelector('.ideas .idea .linkbtn.danger').click()",
