@@ -212,3 +212,9 @@ The Workspace graph projection and layout audit is recorded below.
 - Preserved operation-ID confirmation, field-level confirmation, unresolved fields after partial snapshots, failed deletion handling, and supersession by later writes. Prototype-like field names remain safe own properties.
 - Added nine focused core tests covering snapshot confirmation, partial confirmation, missing documents, failed deletions, field-level supersession, confirmed full-document bodies, later deletion and write operations, and prototype-like property names.
 - Verification passed `pnpm build`, 359 unit tests across 70 files, `pnpm test:browser` (115 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (246 modules and 670 dependencies), `pnpm check:template`, the page-size budget (489,640 raw and 135,496 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
+## 2026-12-11 — Document write-failure state ownership
+
+- Moved per-document unresolved failure lists into `createDocumentWriteFailureStore` under `apps/panel/src/state`. Shared core continues to own snapshot reconciliation and later-operation supersession.
+- Preserved per-document isolation, removal of empty entries, and independent panel instances. Added state unit coverage and browser assertions for field-level supersession and final recovery.
+- Verification passed `pnpm build`, 363 unit tests across 71 files, `pnpm test:browser` (115 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (248 modules and 674 dependencies), the page-size budget (490,126 raw and 135,621 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.

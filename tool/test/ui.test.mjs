@@ -1696,6 +1696,22 @@ uiTest(
       ),
     );
     assert.match(failedStatus, /Storage is full/);
+    assert.deepEqual(
+      await page.eval(
+        `FeatureMapPanel.documentWriteFailures.getState().getDocumentFailures("feat/export").map(({ patch, deleted, message }) => ({ patch, deleted, message }))`,
+      ),
+      [
+        {
+          patch: {
+            priority: "must",
+            phase: "phase-from-failed-write",
+          },
+          deleted: false,
+          message: "Storage is full",
+        },
+      ],
+      "the per-document store owns the unresolved failed operation",
+    );
 
     await page.eval(
       `FeatureMapPanel.writeForTest("feat", "export", { priority: "should" })`,
@@ -1710,12 +1726,26 @@ uiTest(
       /Storage is full/,
       "the unresolved phase field keeps the original failure visible",
     );
+    assert.deepEqual(
+      await page.eval(
+        `FeatureMapPanel.documentWriteFailures.getState().getDocumentFailures("feat/export").map(({ patch }) => patch)`,
+      ),
+      [{ phase: "phase-from-failed-write" }],
+      "a successful priority write removes only the superseded field",
+    );
 
     await page.eval(
       `FeatureMapPanel.writeForTest("feat", "export", { phase: "phase-after-failure" })`,
     );
     await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
     assert.match(await syncText(), /Saved/);
+    assert.deepEqual(
+      await page.eval(
+        "FeatureMapPanel.documentWriteFailures.getState().documentKeys()",
+      ),
+      [],
+      "the final successful write removes the document from the failure store",
+    );
     assert.equal(
       await page.eval("window.__docs.pmFeatures.export.phase"),
       "phase-after-failure",

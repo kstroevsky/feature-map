@@ -13288,6 +13288,7 @@
   // ---------- writes ----------
   var writeScheduler = window.FMState.createDocumentWriteScheduler(),
     pendingWrites = window.FMState.createPendingWriteQueue(),
+    writeFailureStore = window.FMState.createDocumentWriteFailureStore(),
     localVersions = {},
     serverDocs = {},
     serverDocVersions = {},
@@ -13295,7 +13296,6 @@
     refreshInFlight = {},
     refreshRequested = {},
     MINE = {},
-    writeFailures = {},
     PMW = 0;
   function newOperationSessionId() {
     try {
@@ -13472,11 +13472,10 @@
   }
   // Keep unresolved failures per operation so later writes clear only superseded fields.
   function writeFailureList(key) {
-    return writeFailures[key] ? writeFailures[key].slice() : [];
+    return writeFailureStore.getState().getDocumentFailures(key).slice();
   }
   function setWriteFailureList(key, failures) {
-    if (failures.length) writeFailures[key] = failures;
-    else delete writeFailures[key];
+    writeFailureStore.getState().setDocumentFailures(key, failures);
   }
   function clearSupersededWriteFailures(key, entry, confirmedBody) {
     var failures = writeFailureList(key);
@@ -13734,7 +13733,7 @@
       return;
     }
     var latestFailure = null;
-    Object.keys(writeFailures).forEach(function (key) {
+    writeFailureStore.getState().documentKeys().forEach(function (key) {
       writeFailureList(key).forEach(function (failed) {
         if (!latestFailure || failed.sequence > latestFailure.sequence)
           latestFailure = failed;
@@ -13909,7 +13908,7 @@
           serverDocs[k] = Object.assign({}, reconciliation.snapshotDocuments);
           PM.loaded = Object.assign({}, PM.loaded, { [k]: true });
           if (isServerConfirmedSnapshot(snap)) {
-            Object.keys(writeFailures).forEach(function (key) {
+            writeFailureStore.getState().documentKeys().forEach(function (key) {
               if (key.slice(0, prefix.length) !== prefix) return;
               var id = key.slice(prefix.length);
               clearConfirmedWriteFailure(
@@ -14623,6 +14622,7 @@
     state: st,
     pm: PM,
     databaseStore: pmStore,
+    documentWriteFailures: writeFailureStore,
     stores: stores,
     ws: WS,
     wsView: WSV,

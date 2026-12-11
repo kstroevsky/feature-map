@@ -8,8 +8,10 @@ import { createPendingWriteQueue } from "./pending-writes";
 import { createWriteRetrier } from "./write-retry";
 import { createDocumentWriteScheduler } from "./write-scheduler";
 import { reconcileCollectionSnapshot } from "./snapshot-reconciliation";
+import { createDocumentWriteFailureStore } from "./document-write-failures";
 
 const state = Object.freeze({
+  createDocumentWriteFailureStore,
   createWorkspaceSelection,
   createWorkspaceViewer,
   createWorkspaceHistory,
