@@ -5701,6 +5701,36 @@
     },
   });
   var historyStore = window.FMState.createWorkspaceHistory();
+  var workspaceHistoryController =
+    window.FMState.createWorkspaceHistoryController({
+      history: historyStore,
+      canAct: canAct,
+      isWorkspaceActive: function () {
+        return st.view === "features" && st.mode === "ws";
+      },
+      getDocument: function (kind, id) {
+        return PM[kind] && PM[kind][id];
+      },
+      write: function (change) {
+        write(change.kind, change.id, change.patch, change.remove);
+      },
+      onConflict: function (conflict, direction, label) {
+        var name = BYID[conflict.id] ? BYID[conflict.id].name : conflict.id;
+        toast(
+          "Can't " +
+            direction +
+            " “" +
+            label +
+            "”: “" +
+            name +
+            "” has changed since then.",
+        );
+      },
+      notify: function (direction, label) {
+        toast((direction === "undo" ? "Undone: " : "Redone: ") + label);
+      },
+      render: renderWork,
+    });
   ["undo", "redo"].forEach(function (key) {
     Object.defineProperty(WS, key, {
       configurable: true,
@@ -5864,39 +5894,11 @@
   }
 
   // ---- commands: every change of calls from the workspace can be undone ----
-  var WSCMD = null;
   function wsRecord(kind, id, patch, remove) {
-    if (!WSCMD) return;
-    WSCMD.push(
-      window.FMCore.captureWorkspaceChange(
-        kind,
-        id,
-        patch,
-        PM[kind][id],
-        remove,
-      ),
-    );
+    workspaceHistoryController.recordChange(kind, id, patch, !!remove);
   }
   function wsDo(label, fn) {
-    if (!canAct()) return;
-    if (st.view !== "features" || st.mode !== "ws") {
-      fn();
-      return;
-    }
-    WSCMD = [];
-    try {
-      fn();
-    } finally {
-      var rec = WSCMD;
-      WSCMD = null;
-      var history = window.FMCore.appendWorkspaceCommand(
-        historyStore.getState(),
-        label,
-        rec,
-      );
-      historyStore.getState().replaceHistory(history);
-    }
-    renderWork();
+    workspaceHistoryController.runCommand(label, fn);
   }
   function wsWrite(label, kind, id, patch, remove) {
     wsDo(label, function () {
@@ -5904,39 +5906,7 @@
     });
   }
   function wsHistory(direction) {
-    var step = window.FMCore.stepWorkspaceHistory(
-      historyStore.getState(),
-      direction,
-    );
-    if (!step || !canAct()) return;
-    var conflict = window.FMCore.workspaceReplayConflict(
-      step.command,
-      direction,
-      function (kind, id) {
-        return PM[kind] && PM[kind][id];
-      },
-    );
-    if (conflict) {
-      var name = BYID[conflict.id] ? BYID[conflict.id].name : conflict.id;
-      toast(
-        "Can't " +
-          direction +
-          " “" +
-          step.command.label +
-          "”: “" +
-          name +
-          "” has changed since then.",
-      );
-      return;
-    }
-    historyStore.getState().replaceHistory(step.history);
-    step.changes.forEach(function (x) {
-      write(x.kind, x.id, x.patch, x.remove);
-    });
-    toast(
-      (direction === "undo" ? "Undone: " : "Redone: ") + step.command.label,
-    );
-    renderWork();
+    workspaceHistoryController.replay(direction);
   }
   function wsUndo() {
     wsHistory("undo");

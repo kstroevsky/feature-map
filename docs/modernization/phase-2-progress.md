@@ -218,3 +218,9 @@ The Workspace graph projection and layout audit is recorded below.
 - Moved per-document unresolved failure lists into `createDocumentWriteFailureStore` under `apps/panel/src/state`. Shared core continues to own snapshot reconciliation and later-operation supersession.
 - Preserved per-document isolation, removal of empty entries, and independent panel instances. Added state unit coverage and browser assertions for field-level supersession and final recovery.
 - Verification passed `pnpm build`, 363 unit tests across 71 files, `pnpm test:browser` (115 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (248 modules and 674 dependencies), the page-size budget (490,126 raw and 135,621 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
+## 2026-12-11 — Workspace history orchestration
+
+- Moved workspace command recording, undo/redo planning, replay conflict checks, and history transitions into `createWorkspaceHistoryController` under `apps/panel/src/state`. Shared core retains the history and conflict rules, while the legacy panel supplies permission, document lookup, persistence, notification, and rendering adapters.
+- Preserved workspace-only recording, permission checks, inactive-view behavior, replay ordering, and protection against overwriting newer remote decisions. Added controller tests for recording, inactive context, permission denial, undo/redo, and conflict refusal.
+- Verification passed `pnpm build`, 368 unit tests across 72 files, `pnpm test:browser` (115 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (250 modules and 680 dependencies), `pnpm check:template`, the page-size budget (492,599 raw and 136,444 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.

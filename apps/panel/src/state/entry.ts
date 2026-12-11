@@ -9,9 +9,11 @@ import { createWriteRetrier } from "./write-retry";
 import { createDocumentWriteScheduler } from "./write-scheduler";
 import { reconcileCollectionSnapshot } from "./snapshot-reconciliation";
 import { createDocumentWriteFailureStore } from "./document-write-failures";
+import { createWorkspaceHistoryController } from "./workspace-history-controller";
 
 const state = Object.freeze({
   createDocumentWriteFailureStore,
+  createWorkspaceHistoryController,
   createWorkspaceSelection,
   createWorkspaceViewer,
   createWorkspaceHistory,
