@@ -4590,6 +4590,53 @@ wsTest(
 );
 
 wsTest(
+  "workspace arrow navigation selects the nearest node in the requested direction",
+  async () => {
+    await wsOpen("workspace", true);
+    await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+    assert.ok(
+      await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")),
+      "the workspace is showing feature nodes",
+    );
+    await settled();
+
+    const scenario = await page.eval(`(() => {
+      const graph = FeatureMapPanel.wsGraph();
+      const positions = graph.getNodeData()
+        .map(node => node.id)
+        .filter(id => id.startsWith('f:'))
+        .map(id => {
+          const [x, y] = graph.getElementPosition(id);
+          return { id, x, y };
+        });
+      for (const current of positions) {
+        const expected = window.FMCore.findWorkspaceDirectionalTarget(
+          current,
+          positions,
+          'ArrowRight',
+        );
+        if (expected) return { current: current.id, expected };
+      }
+      return null;
+    })()`);
+    assert.ok(scenario, "the fixture has a feature with a right-hand neighbor");
+
+    await clickNode(scenario.current);
+    await press("ArrowRight");
+    assert.equal(
+      await wsState("focus"),
+      scenario.expected.slice(2),
+      "the panel moves focus to the core-selected feature",
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.state.sel"),
+      scenario.expected.slice(2),
+      "the selected feature follows keyboard focus",
+    );
+  },
+);
+
+wsTest(
   "workspace retains nodes across layer changes and updates visibility, selection and layout",
   async () => {
     await wsOpen("workspace", true);

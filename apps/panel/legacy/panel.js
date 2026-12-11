@@ -7688,29 +7688,14 @@
       wsAnnounce();
       return;
     }
-    var p = g.getElementPosition(curId),
-      dir = {
-        ArrowRight: [1, 0],
-        ArrowLeft: [-1, 0],
-        ArrowDown: [0, 1],
-        ArrowUp: [0, -1],
-      }[key],
-      best = null,
-      bs = Infinity;
-    ids.forEach(function (id) {
-      if (id === curId) return;
-      var q = g.getElementPosition(id),
-        dx = q[0] - p[0],
-        dy = q[1] - p[1],
-        al = dx * dir[0] + dy * dir[1],
-        ac = Math.abs(dx * dir[1] - dy * dir[0]);
-      if (al <= 1) return;
-      var sc = al + ac * 2.2;
-      if (sc < bs) {
-        bs = sc;
-        best = id;
-      }
-    });
+    var positions = ids.map(function (id) {
+        var p = g.getElementPosition(id);
+        return { id: id, x: p[0], y: p[1] };
+      }),
+      current = positions[ids.indexOf(curId)],
+      best = current
+        ? window.FMCore.findWorkspaceDirectionalTarget(current, positions, key)
+        : null;
     if (!best) return;
     if (micro) {
       WS.focus = featOf(best);

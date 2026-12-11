@@ -14,6 +14,21 @@ export interface WorkspaceOverviewGridPoint extends WorkspaceOverviewHit {
   readonly dotRadius: number;
 }
 
+export interface WorkspaceNavigationPoint {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+const WORKSPACE_DIRECTIONS = {
+  ArrowRight: [1, 0],
+  ArrowLeft: [-1, 0],
+  ArrowDown: [0, 1],
+  ArrowUp: [0, -1],
+} as const;
+
+export type WorkspaceDirection = keyof typeof WORKSPACE_DIRECTIONS;
+
 /** Preserve the legacy centered miniature grid and its stage-space hit targets. */
 export function computeWorkspaceOverviewGrid(
   featureIds: readonly string[],
@@ -63,6 +78,35 @@ export function findWorkspaceOverviewHit(
     }
   }
   return hit;
+}
+
+/** Select the nearest forward node using the legacy directional-navigation score. */
+export function findWorkspaceDirectionalTarget(
+  current: WorkspaceNavigationPoint,
+  candidates: readonly WorkspaceNavigationPoint[],
+  direction: WorkspaceDirection,
+): string | null {
+  const [directionX, directionY] = WORKSPACE_DIRECTIONS[direction];
+  let bestId: string | null = null;
+  let bestScore = Infinity;
+
+  for (const candidate of candidates) {
+    if (candidate.id === current.id) continue;
+
+    const dx = candidate.x - current.x;
+    const dy = candidate.y - current.y;
+    const forward = dx * directionX + dy * directionY;
+    if (forward <= 1) continue;
+
+    const crossAxis = Math.abs(dx * directionY - dy * directionX);
+    const score = forward + crossAxis * 2.2;
+    if (score < bestScore) {
+      bestScore = score;
+      bestId = candidate.id;
+    }
+  }
+
+  return bestId;
 }
 
 /** Enclose feature centers with the legacy card clearances used when flying to a selection. */
