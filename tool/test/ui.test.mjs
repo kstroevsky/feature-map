@@ -652,6 +652,52 @@ uiTest("direct Roadmap navigation preserves 0.11.0 card order", async () => {
   assert.deepEqual(await cards(), original);
 });
 
+uiTest(
+  "Roadmap columns use shared ordered grouping and retain empty phases",
+  async () => {
+    await open();
+    await page.eval(`(() => {
+      const original = window.FMCore;
+      window.__roadmapGroupingCalls = [];
+      window.FMCore = Object.assign({}, original, {
+        groupRowsByOrder(rows, order, groupKey, includeEmpty) {
+          window.__roadmapGroupingCalls.push({ order: [...order], includeEmpty });
+          return original.groupRowsByOrder(rows, order, groupKey, includeEmpty);
+        },
+      });
+    })()`);
+    await page.eval("location.hash = '#roadmap'");
+    assert.equal(
+      await until(() =>
+        page.eval("window.__roadmapGroupingCalls.length === 1"),
+      ),
+      true,
+    );
+
+    await page.eval(
+      `(q => { q.value = '__no_roadmap_rows__'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`,
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "document.querySelectorAll('#rm .col-empty').length === document.querySelectorAll('#rm .col').length",
+        ),
+      ),
+      true,
+      "all configured phases remain visible when the filters leave no rows",
+    );
+
+    const result = await page.eval(`({
+    call: window.__roadmapGroupingCalls.at(-1),
+    columns: document.querySelectorAll('#rm .col').length,
+    emptyColumns: document.querySelectorAll('#rm .col-empty').length,
+  })`);
+    assert.equal(result.call.includeEmpty, true);
+    assert.equal(result.call.order.length, result.columns);
+    assert.equal(result.emptyColumns, result.columns);
+  },
+);
+
 uiTest("0.11.0 independently reproduces core migration goldens", async () => {
   for (const [file, mutation] of [
     ["local", null],

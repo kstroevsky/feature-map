@@ -32,4 +32,24 @@ describe("ordered feature row grouping", () => {
     ]);
     expect(JSON.stringify(rows)).toBe(snapshot);
   });
+
+  it("can retain empty groups for views with fixed columns", () => {
+    const rows = [
+      { id: "later", phase: "later" },
+      { id: "now", phase: "now" },
+    ];
+
+    expect(
+      groupRowsByOrder(
+        rows,
+        ["now", "next", "later"],
+        (row) => row.phase,
+        true,
+      ),
+    ).toEqual([
+      { key: "now", rows: [{ id: "now", phase: "now" }] },
+      { key: "next", rows: [] },
+      { key: "later", rows: [{ id: "later", phase: "later" }] },
+    ]);
+  });
 });

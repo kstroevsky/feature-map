@@ -2075,10 +2075,16 @@
       1,
     );
     var nav = [];
-    PHASES.forEach(function (p) {
-      var rows = list.filter(function (r) {
-        return effPhase(r) === p.k;
-      });
+    var columns = window.FMCore.groupRowsByOrder(
+      list,
+      PHASES.map(function (p) {
+        return p.k;
+      }),
+      effPhase,
+      true,
+    );
+    PHASES.forEach(function (p, index) {
+      var rows = columns[index].rows;
       var col = el("section", {
         class: "col",
         "aria-label": p.t + ", " + plural(rows.length, "feature"),
