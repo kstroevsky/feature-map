@@ -2360,23 +2360,10 @@
       !!st.only
     );
   }
-  // Phases the overview shows: every planned one, and "not phased" when something is.
-  function ovPhases() {
-    return PHASES.filter(function (p) {
-      return (
-        p.k !== "-" ||
-        feats.some(function (r) {
-          return effPhase(r) === "-";
-        })
-      );
-    });
-  }
-  function miniBar(rows, enc, cats) {
+  function miniBar(counts, cats) {
     var b = el("span", { class: "ov-mb", "aria-hidden": "true" });
     cats.forEach(function (c) {
-      var n = rows.filter(function (r) {
-        return enc.of(r) === c.k;
-      }).length;
+      var n = counts.get(c.k) || 0;
       if (n) {
         var i = el("i", { class: "sw-" + c.sw });
         i.style.flex = n + " 1 0";
@@ -2591,27 +2578,31 @@
     });
     var on = filtersOn();
     var picked = st.ovPick != null;
-    var lit = function (r) {
-      return (!on || match(r)) && (!picked || enc.of(r) === st.ovPick);
-    };
-    var nLit = feats.filter(lit).length;
-    var areas = AREAS.filter(function (a) {
-      return feats.some(function (r) {
-        return r.area === a;
-      });
+    var news = NEWS();
+    var overview = window.FMCore.projectFeatureOverview({
+      rows: feats,
+      areaOrder: AREAS,
+      phases: PHASES,
+      currentPhase: CURRENT,
+      categories: cats,
+      selectedCategory: st.ovPick,
+      filtersActive: on,
+      matchesFilters: match,
+      categoryOf: enc.of,
+      phaseOf: effPhase,
+      isExcluded: excluded,
+      blockersOf: blockersOf,
+      isNew: function (r) {
+        return !!news.ids[r.id];
+      },
     });
-    var phases = ovPhases();
-    var planned = phases.filter(function (p) {
-      return p.k !== "-";
-    }).length;
+    var nLit = overview.highlightedCount;
+    var areas = overview.areas;
+    var planned = overview.plannedPhaseCount;
 
     // Headline: the size of the product, and where the current phase stands.
-    var cur = feats.filter(function (r) {
-      return effPhase(r) === CURRENT && !excluded(r);
-    });
-    var curReady = cur.filter(function (r) {
-      return !blockersOf(r).length;
-    }).length;
+    var cur = overview.currentPhaseCount;
+    var curReady = overview.currentPhaseReadyCount;
     var nc = needCall();
     var sub = el("p", { class: "ov-sub" }, [
       el("span", { class: "ov-now", text: "Now" }),
@@ -2620,7 +2611,7 @@
           ? PH[CURRENT].t + (PH[CURRENT].s ? " · " + PH[CURRENT].s : "")
           : "",
       ]),
-      el("span", { text: plural(cur.length, "feature") }),
+      el("span", { text: plural(cur, "feature") }),
       el(
         "button",
         {
@@ -2667,7 +2658,7 @@
     );
 
     // The legend is the summary: one bar of every feature, and a key per answer with its count.
-    var total = feats.length || 1;
+    var total = overview.totalCount || 1;
     var sum = el("div", { class: "ov-sum", "aria-hidden": "true" }),
       keys = el("div", {
         class: "ov-keys",
@@ -2675,10 +2666,9 @@
         "aria-label":
           "What the colors mean. Press one to light up those features.",
       });
-    cats.forEach(function (c) {
-      var n = feats.filter(function (r) {
-        return enc.of(r) === c.k;
-      }).length;
+    overview.categories.forEach(function (summary) {
+      var c = summary.category;
+      var n = summary.count;
       if (n) {
         var i = el("i", { class: "sw-" + c.sw });
         i.style.flex = n + " 1 0";
@@ -2713,9 +2703,7 @@
         ),
       );
     });
-    var nNew = feats.filter(function (r) {
-      return NEWS().ids[r.id];
-    }).length;
+    var nNew = overview.newCount;
     if (nNew)
       keys.appendChild(
         el("span", { class: "ov-key mark" }, [
@@ -2731,7 +2719,9 @@
       add(
         box,
         el("div", { class: "ov-note", role: "status" }, [
-          el("span", { text: nLit + " of " + feats.length + " match" }),
+          el("span", {
+            text: nLit + " of " + overview.totalCount + " match",
+          }),
           el("button", {
             type: "button",
             class: "linkbtn",
@@ -2741,7 +2731,7 @@
               if (picked)
                 st.only = {
                   t: CAT[st.ovPick] ? CAT[st.ovPick].t : st.ovPick,
-                  ids: feats.filter(lit).map(function (r) {
+                  ids: overview.highlightedRows.map(function (r) {
                     return r.id;
                   }),
                 };
@@ -2764,26 +2754,11 @@
     }
 
     // The matrix.
-    var nav = [],
-      ph = phases.map(function (p) {
-        return p.k;
-      });
-    var wide = function (k) {
-      var m = 0;
-      areas.forEach(function (a) {
-        m = Math.max(
-          m,
-          feats.filter(function (r) {
-            return r.area === a && effPhase(r) === k;
-          }).length,
-        );
-      });
-      return m;
-    };
-    var cols = phases.map(function (p) {
+    var nav = [];
+    var cols = overview.phaseSummaries.map(function (summary) {
       var w = st.ovNames
         ? 190
-        : Math.max(104, Math.min(300, wide(p.k) * 20 + 26));
+        : Math.max(104, Math.min(300, summary.maxAreaCount * 20 + 26));
       return "minmax(" + w + "px, " + w + "fr)";
     });
     var grid = el("div", { class: "ov-grid", id: "ovGrid" });
@@ -2791,10 +2766,8 @@
     var hr = el("div", { class: "ov-row ov-hr" }, [
       el("div", { class: "ov-corner eyebrow", text: "Area" }),
     ]);
-    phases.forEach(function (p) {
-      var rows = feats.filter(function (r) {
-        return effPhase(r) === p.k;
-      });
+    overview.phaseSummaries.forEach(function (summary) {
+      var p = summary.phase;
       hr.appendChild(
         el(
           "button",
@@ -2805,7 +2778,7 @@
             "aria-label":
               T(p.t) +
               ": " +
-              T(plural(rows.length, "feature")) +
+              T(plural(summary.count, "feature")) +
               " · " +
               T("Show in the table"),
             onclick: function () {
@@ -2822,18 +2795,16 @@
             ]),
             p.s ? el("span", { class: "ov-ps", text: p.s }) : null,
             el("span", { class: "ov-m" }, [
-              miniBar(rows, enc, cats),
-              el("span", { class: "n", text: String(rows.length) }),
+              miniBar(summary.categoryCounts, cats),
+              el("span", { class: "n", text: String(summary.count) }),
             ]),
           ],
         ),
       );
     });
     grid.appendChild(hr);
-    areas.forEach(function (a) {
-      var rowsA = feats.filter(function (r) {
-        return r.area === a;
-      });
+    areas.forEach(function (areaSummary) {
+      var a = areaSummary.area;
       var row = el("div", { class: "ov-row", role: "group", "aria-label": a });
       row.appendChild(
         el(
@@ -2845,7 +2816,7 @@
             "aria-label":
               a +
               ": " +
-              T(plural(rowsA.length, "feature")) +
+              T(plural(areaSummary.count, "feature")) +
               " · " +
               T("Show in the table"),
             onclick: function () {
@@ -2856,24 +2827,28 @@
           [
             el("span", { class: "ov-an", text: a }),
             el("span", { class: "ov-m" }, [
-              miniBar(rowsA, enc, cats),
-              el("span", { class: "n", text: String(rowsA.length) }),
+              miniBar(areaSummary.categoryCounts, cats),
+              el("span", { class: "n", text: String(areaSummary.count) }),
             ]),
           ],
         ),
       );
-      ph.forEach(function (k) {
-        var rows = rowsA.filter(function (r) {
-          return effPhase(r) === k;
-        });
+      areaSummary.cells.forEach(function (areaCell) {
+        var k = areaCell.phase.k;
+        var rows = areaCell.features;
         var cell = el("div", {
           class: "ov-cell" + (k === CURRENT ? " now" : ""),
           role: "group",
           "aria-label":
-            a + " · " + T(PH[k].t) + ": " + T(plural(rows.length, "feature")),
+            a +
+            " · " +
+            T(areaCell.phase.t) +
+            ": " +
+            T(plural(rows.length, "feature")),
         });
-        rows.forEach(function (r) {
-          var c = CAT[enc.of(r)] || { t: "", sw: "gray" };
+        rows.forEach(function (feature) {
+          var r = feature.row;
+          var c = CAT[feature.categoryKey] || { t: "", sw: "gray" };
           var t = el(
             "button",
             {
@@ -2881,8 +2856,8 @@
               class:
                 "ot sw-" +
                 c.sw +
-                (lit(r) ? "" : " dim") +
-                (NEWS().ids[r.id] ? " new" : "") +
+                (feature.highlighted ? "" : " dim") +
+                (feature.isNew ? " new" : "") +
                 (r.retired ? " retired" : ""),
               "data-id": r.id,
               "data-fkey": "o:" + r.id,
@@ -2892,7 +2867,7 @@
                 r.name +
                 " · " +
                 T(c.t) +
-                (NEWS().ids[r.id]
+                (feature.isNew
                   ? " · " + T("New since your last visit")
                   : ""),
             },
@@ -2941,62 +2916,53 @@
   var ovTip = null;
   function tipFor(r) {
     var ek = ovEnc();
-    var catOf = function (e) {
-      var k = e.of(r);
-      return (
-        e.cats().filter(function (x) {
-          return x.k === k;
-        })[0] || { t: "", sw: "gray" }
-      );
-    };
-    var c = catOf(OVC[ek]),
-      d = catOf(OVC.design);
-    var p = effPhase(r),
-      b = blockersOf(r) || [],
-      nw = NEWS().ids[r.id];
-    var design = r.steps
-      ? r.steps + "-step walkthrough"
-      : r.bound
-        ? r.bound + " outlined"
-        : r.quality
-          ? "A quality, not a screen"
-          : "Not on the design";
+    var p = effPhase(r);
+    var priority = prio(r);
+    var news = NEWS().ids[r.id];
+    var tip = window.FMCore.projectFeatureOverviewTooltip({
+      row: r,
+      encodingKey: ek,
+      categoryKey: OVC[ek].of(r),
+      categories: OVC[ek].cats(),
+      designCategoryKey: OVC.design.of(r),
+      designCategories: OVC.design.cats(),
+      phaseLabel: PH[p] ? PH[p].t : p,
+      priorityLabel: priority ? PRI[priority].t : undefined,
+      blockers: blockersOf(r),
+      blockerLabels: READY.map(function (item) {
+        return { k: item.k, t: T(item.t) };
+      }),
+      newReasons: news ? news.what : [],
+    });
     return [
-      el("b", { text: r.name }),
-      el("span", { class: "m", text: r.area + " · " + (PH[p] ? PH[p].t : p) }),
-      r.desc ? el("span", { class: "d", text: r.desc }) : null,
+      el("b", { text: tip.name }),
+      el("span", { class: "m", text: tip.meta }),
+      tip.description ? el("span", { class: "d", text: tip.description }) : null,
       el("span", { class: "k" }, [
-        el("span", { class: "ov-sw sw-" + c.sw }),
-        c.t,
+        el("span", { class: "ov-sw sw-" + tip.category.swatch }),
+        tip.category.title,
       ]),
-      ek !== "design"
+      tip.designCategory
         ? el("span", { class: "k" }, [
-            el("span", { class: "ov-sw sw-" + d.sw }),
-            d.t,
+            el("span", { class: "ov-sw sw-" + tip.designCategory.swatch }),
+            tip.designCategory.title,
           ])
         : null,
-      el("span", { class: "m", text: design }),
-      prio(r)
-        ? el("span", { class: "m" }, ["Priority", ": ", PRI[prio(r)].t])
+      el("span", { class: "m", text: tip.designDescription }),
+      tip.priorityLabel
+        ? el("span", { class: "m" }, ["Priority", ": ", tip.priorityLabel])
         : null,
-      b.length
+      tip.blockers.length
         ? el("span", { class: "m" }, [
             "Waiting on: ",
-            b
-              .map(function (k) {
-                var x = READY.filter(function (y) {
-                  return y.k === k;
-                })[0];
-                return x ? T(x.t) : k;
-              })
-              .join(", "),
+            tip.blockers.join(", "),
           ])
         : null,
-      nw
+      tip.newReasons.length
         ? el("span", { class: "m" }, [
             "New since your last visit",
             ": ",
-            nw.what.join("; "),
+            tip.newReasons.join("; "),
           ])
         : null,
     ];

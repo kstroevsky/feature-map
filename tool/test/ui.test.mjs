@@ -2110,7 +2110,7 @@ uiTest(
     );
 
     await page.eval(
-      "document.querySelector(\"tr.fr[data-id=export] .fname\").click()",
+      'document.querySelector("tr.fr[data-id=export] .fname").click()',
     );
     await until(() => page.eval("!!document.getElementById('dr-phase')"));
     const phase = await page.eval(
@@ -2120,7 +2120,7 @@ uiTest(
     assert.equal(
       await until(() =>
         page.eval(
-          "window.__writes.filter(write => write.name === \"pmFeatures\" && write.id === \"export\").length === 2 && FeatureMapPanel.pm.pending === 1",
+          'window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export").length === 2 && FeatureMapPanel.pm.pending === 1',
         ),
       ),
       true,
@@ -2133,7 +2133,7 @@ uiTest(
     assert.equal(
       await until(() =>
         page.eval(
-          "window.__writes.filter(write => write.name === \"pmFeatures\" && write.id === \"export\").length === 3 && FeatureMapPanel.pm.pending === 1",
+          'window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export").length === 3 && FeatureMapPanel.pm.pending === 1',
         ),
       ),
       true,
@@ -2159,11 +2159,11 @@ uiTest(
       page.eval(
         "FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.phase === " +
           JSON.stringify(phase) +
-          " && document.getElementById(\"sync\").dataset.s === \"live\"",
+          ' && document.getElementById("sync").dataset.s === "live"',
       ),
     );
     const refreshState = await page.eval(
-      "JSON.stringify({ pending: FeatureMapPanel.pm.pending, sync: document.getElementById(\"sync\").dataset.s, text: document.getElementById(\"sync\").textContent, heldGets: window.__heldGets.length, saved: window.__docs.pmFeatures.export, current: FeatureMapPanel.pm.feat.export })",
+      'JSON.stringify({ pending: FeatureMapPanel.pm.pending, sync: document.getElementById("sync").dataset.s, text: document.getElementById("sync").textContent, heldGets: window.__heldGets.length, saved: window.__docs.pmFeatures.export, current: FeatureMapPanel.pm.feat.export })',
     );
     assert.equal(
       settled,
@@ -2242,22 +2242,22 @@ uiTest(
     assert.notEqual(latestPriority, firstPriority);
     assert.equal(
       await until(() =>
-        page.eval(`window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export").length === 2 && FeatureMapPanel.pm.pending === 1`),
+        page.eval(
+          `window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export").length === 2 && FeatureMapPanel.pm.pending === 1`,
+        ),
       ),
       true,
       "the second set completes while the first canonical read remains pending",
     );
     const writes = await page.eval(
-      "window.__writes.filter(write => write.name === \"pmFeatures\" && write.id === \"export\")",
+      'window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export")',
     );
     assert.equal(writes[1].method, "set");
     assert.equal(
       await page.eval("window.__docs.pmFeatures.export.priority"),
       latestPriority,
     );
-    const latestDocument = await page.eval(
-      "window.__docs.pmFeatures.export",
-    );
+    const latestDocument = await page.eval("window.__docs.pmFeatures.export");
     await page.eval(PUSH("pmFeatures", { export: initial }));
     await page.eval(
       `window.__docs.pmFeatures.export = ${JSON.stringify(latestDocument)}`,
@@ -2275,7 +2275,9 @@ uiTest(
 
     assert.equal(
       await until(() =>
-        page.eval(`FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.priority === ${JSON.stringify(latestPriority)} && document.getElementById("sync").dataset.s === "live"`),
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.priority === ${JSON.stringify(latestPriority)} && document.getElementById("sync").dataset.s === "live"`,
+        ),
       ),
       true,
     );
@@ -3728,6 +3730,7 @@ uiTest(
       "true",
     );
     assert.equal((await tiles()).length, 7);
+    assert.match(await text(".ov-sub"), /7 features/);
     assert.match(
       await text(".ov-title"),
       /^7 features in 3 areas, across 2 phases$/,
