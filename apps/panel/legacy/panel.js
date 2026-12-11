@@ -255,73 +255,16 @@
   var SUG = window.FMCore.withFeatureLists(P.suggestions),
     DEC = window.FMCore.withFeatureLists(P.decisions),
     CONF = window.FMCore.withFeatureLists(P.conflicts);
-  var BOARDS = (P.boards || []).slice(),
-    BMAP = {};
-  BOARDS.forEach(function (b) {
-    BMAP[b.id] = b;
-  });
-  // Every design the map mirrors is in the board catalogue: one pm-data.js does not describe gets an entry of its own.
-  function catalogueFor(cid, file) {
-    var c = hasFB
-      ? FBD.canvases.filter(function (x) {
-          return x.id === cid;
-        })[0]
-      : null;
-    for (var i = 0; i < BOARDS.length; i++) {
-      var b = BOARDS[i];
-      if (
-        b.canvas === cid &&
-        (!c ||
-          c.kind === "dc" ||
-          !(b.files || []).length ||
-          (b.files || []).indexOf(file) >= 0)
-      )
-        return b.id;
-      if (
-        !b.canvas &&
-        c &&
-        c.kind !== "dc" &&
-        (b.files || []).indexOf(file) >= 0
-      )
-        return b.id;
-    }
-    return null;
-  }
-  if (hasFB)
-    FBD.canvases.forEach(function (c) {
-      (c.kind === "dc" ? c.boards.slice(0, 1) : c.boards).forEach(
-        function (bd) {
-          if (catalogueFor(c.id, bd.file)) return;
-          var e = {
-            id: "auto-" + slug(c.id + (c.kind === "dc" ? "" : "-" + bd.file)),
-            title: c.kind === "dc" ? c.title : bd.title,
-            files: c.kind === "dc" ? [] : [bd.file],
-            tier: "",
-            use: "",
-            canvas: c.id,
-            auto: true,
-          };
-          BOARDS.push(e);
-          BMAP[e.id] = e;
-        },
-      );
-    });
-  // Screens by code: those the designs name (board titles, data-screen-label), then pm-data.js `screens`, which wins.
-  var SCREENS = {};
-  ((hasFB && FBD.screens) || []).forEach(function (x) {
-    var b = catalogueFor(x.canvas, x.board);
-    if (b) SCREENS[x.code] = { board: b, label: x.label };
-  });
-  Object.keys(P.screens || {}).forEach(function (k) {
-    var v = P.screens[k];
-    SCREENS[k] = { board: v[0], label: v[1] };
-  });
-  BOARDS.forEach(function (b) {
-    if (b.auto)
-      b.screens = Object.keys(SCREENS).filter(function (k) {
-        return SCREENS[k].board === b.id;
-      });
-  });
+  var DESIGN_CATALOGUE = window.FMCore.buildDesignCatalogue({
+      projectBoards: P.boards || [],
+      canvases: hasFB ? FBD.canvases : [],
+      designScreens: (hasFB && FBD.screens) || [],
+      projectScreens: P.screens || {},
+      slug: slug,
+    }),
+    BOARDS = DESIGN_CATALOGUE.boards,
+    BMAP = DESIGN_CATALOGUE.boardById,
+    SCREENS = DESIGN_CATALOGUE.screens;
   var resolveSources = window.FMCore.createFeatureSourceResolver({
     boards: BOARDS,
     screens: SCREENS,
@@ -344,35 +287,11 @@
   var DERIVE_DESIGN_FROM_BINDINGS = DESIGN_FROM === "bindings" && hasFB;
   // Where a status shown from the designs comes from: the board that carries the walkthrough or the outlines.
   function statusSource(id, st) {
-    var list = FBD.bindings[id] || [],
-      b = list.filter(function (x) {
-        return st === "drawn" || x.step != null;
-      });
-    var pick =
-      (st === "live"
-        ? b.filter(function (x) {
-            var c = FBD.canvases.filter(function (y) {
-              return y.id === x.canvas;
-            })[0];
-            var bd =
-              c &&
-              c.boards.filter(function (y) {
-                return y.file === x.board;
-              })[0];
-            return bd && bd.live;
-          })
-        : b)[0] || list[0];
-    var c =
-        pick &&
-        FBD.canvases.filter(function (y) {
-          return y.id === pick.canvas;
-        })[0],
-      bd =
-        c &&
-        c.boards.filter(function (y) {
-          return y.file === pick.board;
-        })[0];
-    var where = bd ? bd.title : pick ? pick.board : "the design";
+    var where = window.FMCore.bindingStatusSource(
+      FBD.bindings[id] || [],
+      FBD.canvases,
+      st,
+    );
     return st === "live"
       ? WORDS.liveSource + " (" + where + ")"
       : st === "clickable"
@@ -380,18 +299,7 @@
         : "elements outlined on " + where;
   }
   function liveBound(id) {
-    return (FBD.bindings[id] || []).some(function (x) {
-      if (x.step == null) return false;
-      var c = FBD.canvases.filter(function (y) {
-          return y.id === x.canvas;
-        })[0],
-        b =
-          c &&
-          c.boards.filter(function (y) {
-            return y.file === x.board;
-          })[0];
-      return !!(b && b.live);
-    });
+    return window.FMCore.hasLiveBinding(FBD.bindings[id] || [], FBD.canvases);
   }
   var bindingsByFeature = Object.create(null);
   D.forEach(function (r) {
