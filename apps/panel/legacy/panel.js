@@ -6219,32 +6219,14 @@
       layout ? layout.pos : {},
     );
   }
-  function wsEdgeLabel(e) {
-    if (e.layer === "flow" && wsActiveFlow())
-      return uniq(
-        e.why.map(function (w) {
-          return w.s;
-        }),
-      ).join(" · ");
-    if (e.layer === "flow") {
-      var f = FLOWBY[e.why[0].flow];
-      return (
-        (f ? f.title : "Flow") +
-        (e.why.length > 1 ? " +" + (e.why.length - 1) : "")
-      );
-    }
-    if (e.layer === "decision") {
-      var t = e.why[0].g.t;
-      return (
-        (t.length > 34 ? t.slice(0, 33) + "…" : t) +
-        (e.why.length > 1 ? " +" + (e.why.length - 1) : "")
-      );
-    }
-    if (e.layer === "screen")
-      return (
-        e.why[0].board + (e.why.length > 1 ? " +" + (e.why.length - 1) : "")
-      );
-    return T(e.layer === "needs" ? "needs" : "related");
+  function wsEdgeLabel(e, flow) {
+    return window.FMCore.workspaceRelationshipLabel(e, {
+      activeFlow: !!flow,
+      flowTitleFor: function (id) {
+        return FLOWBY[id] && FLOWBY[id].title;
+      },
+      translate: T,
+    });
   }
 
   function wsAreaEdges(links, flow) {
@@ -6348,7 +6330,7 @@
             layer: e.layer,
             dir: e.dir,
             why: e.why,
-            label: wsEdgeLabel(e),
+            label: wsEdgeLabel(e, flow),
           },
         };
       })

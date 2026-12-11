@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-11 — Workspace relationship projections
+
+- Extracted hierarchy-rank edge construction into `buildWorkspaceRankEdges`. The core now combines directed flow transitions with incoming `needs` relationships, while the panel supplies the current flow layout and feature links.
+- Extracted relationship label projection into `workspaceRelationshipLabel`. Flow titles, active-flow state, and localization are explicit inputs. The panel retains the G6 edge adapter and supplies those application values.
+- Preserved flow-step deduplication and ordering, first-flow title selection, missing-title fallback, decision-title truncation, screen-board labels, reason counts, and translated `needs`/`related` labels. Added unit coverage for each relationship layer and the label boundary cases.
+- Combined verification passed `pnpm build`, 326 unit tests across 65 files, `pnpm test:browser` (102 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), typechecking, legacy JavaScript typechecking, lint, architecture checks (236 modules and 651 dependencies), formatting, template consistency, the page budget (482,014 raw and 133,528 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-11 — Workspace hover and focus state
 
 - Extracted hover eligibility (`canHoverWorkspaceNode`) and graph element-state projection (`computeWorkspaceElementStates`) into shared core. The legacy panel retains pointer handling, graph and store reads, context assembly, and applies only changed G6 states.

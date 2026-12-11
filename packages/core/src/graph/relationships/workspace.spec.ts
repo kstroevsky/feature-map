@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   projectWorkspaceRelationships,
   visibleWorkspaceRelationships,
+  workspaceRelationshipLabel,
   type WorkspaceRelationship,
 } from "./workspace";
 
@@ -147,5 +148,97 @@ describe("workspace relationship projection", () => {
         positions,
       )[0]!.why,
     ).toHaveLength(2);
+  });
+});
+
+describe("workspace relationship labels", () => {
+  const options = {
+    activeFlow: false,
+    flowTitleFor: (id: string) => (id === "release" ? "Release" : undefined),
+    translate: (text: string) => "translated " + text,
+  };
+
+  it("joins distinct active-flow step labels in their original order", () => {
+    const relationship: WorkspaceRelationship = {
+      layer: "flow",
+      a: "a",
+      b: "b",
+      dir: true,
+      why: [
+        { flow: "release", s: "Build" },
+        { flow: "release", s: "Verify" },
+        { flow: "release", s: "Build" },
+      ],
+    };
+
+    expect(
+      workspaceRelationshipLabel(relationship, {
+        ...options,
+        activeFlow: true,
+      }),
+    ).toBe("Build · Verify");
+    expect(relationship.why).toHaveLength(3);
+  });
+
+  it("uses the first flow title and reports additional reasons", () => {
+    const relationship: WorkspaceRelationship = {
+      layer: "flow",
+      a: "a",
+      b: "b",
+      dir: true,
+      why: [
+        { flow: "release", s: "Build" },
+        { flow: "other", s: "Build" },
+      ],
+    };
+
+    expect(workspaceRelationshipLabel(relationship, options)).toBe(
+      "Release +1",
+    );
+    expect(
+      workspaceRelationshipLabel(relationship, {
+        ...options,
+        flowTitleFor: () => undefined,
+      }),
+    ).toBe("Flow +1");
+  });
+
+  it("truncates decision titles at the legacy boundary and appends the reason count", () => {
+    const relationship: WorkspaceRelationship = {
+      layer: "decision",
+      a: "a",
+      b: "b",
+      dir: false,
+      why: [
+        { g: { ids: ["a", "b"], t: "1234567890123456789012345678901234" } },
+        { g: { ids: ["a", "b"], t: "Another question" } },
+      ],
+    };
+
+    expect(workspaceRelationshipLabel(relationship, options)).toBe(
+      "1234567890123456789012345678901234 +1",
+    );
+    relationship.why[0]!.g!.t += "5";
+    expect(workspaceRelationshipLabel(relationship, options)).toBe(
+      "123456789012345678901234567890123… +1",
+    );
+  });
+
+  it("labels screen, needs and related relationships", () => {
+    expect(
+      workspaceRelationshipLabel(
+        {
+          layer: "screen",
+          why: [{ board: "Settings" }, { board: "Home" }],
+        },
+        options,
+      ),
+    ).toBe("Settings +1");
+    expect(
+      workspaceRelationshipLabel({ layer: "needs", why: [{}] }, options),
+    ).toBe("translated needs");
+    expect(
+      workspaceRelationshipLabel({ layer: "related", why: [{}] }, options),
+    ).toBe("translated related");
   });
 });

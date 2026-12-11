@@ -27,6 +27,12 @@ export interface WorkspaceRelationship {
   why: WorkspaceRelationshipReason[];
 }
 
+export interface WorkspaceRelationshipLabelOptions {
+  activeFlow: boolean;
+  flowTitleFor: (flowId: string) => string | undefined;
+  translate: (text: string) => string;
+}
+
 /** Project the visible feature relationships, preserving every reason for a pair. */
 export function projectWorkspaceRelationships(
   shown: readonly { id: string }[],
@@ -136,4 +142,40 @@ export function visibleWorkspaceRelationships(
     links.push(...pairs.values());
   }
   return links;
+}
+
+/** Project a visible relationship's reasons into its concise graph label. */
+export function workspaceRelationshipLabel(
+  relationship: Pick<WorkspaceRelationship, "layer" | "why">,
+  options: WorkspaceRelationshipLabelOptions,
+): string {
+  const suffix =
+    relationship.why.length > 1 ? " +" + (relationship.why.length - 1) : "";
+
+  if (relationship.layer === "flow") {
+    if (options.activeFlow) {
+      const labels = new Set<string>();
+      relationship.why.forEach(({ s }) => {
+        if (s !== undefined) labels.add(s);
+      });
+      return Array.from(labels).join(" · ");
+    }
+
+    const flowId = relationship.why[0]?.flow;
+    const title = flowId ? options.flowTitleFor(flowId) : undefined;
+    return (title || "Flow") + suffix;
+  }
+
+  if (relationship.layer === "decision") {
+    const title = relationship.why[0]?.g?.t || "";
+    return (title.length > 34 ? title.slice(0, 33) + "…" : title) + suffix;
+  }
+
+  if (relationship.layer === "screen") {
+    return (relationship.why[0]?.board || "") + suffix;
+  }
+
+  return options.translate(
+    relationship.layer === "needs" ? "needs" : "related",
+  );
 }
