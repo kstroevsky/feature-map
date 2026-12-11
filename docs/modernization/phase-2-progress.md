@@ -1,5 +1,11 @@
 # Phase 2 progress
 
+## 2026-12-11 — Graph directional navigation
+
+- Extracted the directional target calculation into `findDirectionalTarget` in shared core. The legacy Graph view delegates arrow-key navigation to it, while the Workspace geometry module retains `findWorkspaceDirectionalTarget` as a compatibility alias.
+- Preserved all four direction vectors, the forward-distance threshold, the cross-axis penalty, first-candidate tie behavior, and the no-target result. Added dedicated core tests and a browser integration test that verifies the Graph view calls the shared implementation and focuses its returned target.
+- Verification passed `pnpm build`, 335 unit tests across 68 files, `pnpm test:browser` (103 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm check:architecture` (242 modules and 662 dependencies), `pnpm format:check`, `pnpm check:template`, `pnpm check:budget` (485,934 raw and 134,623 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-11 — Feature overview projection
 
 - Extracted overview aggregation into `projectFeatureOverview` in shared core, including ordered phase and area summaries, category counts, per-feature highlight state, current-phase readiness, and new-feature counts. Extracted tooltip content projection into `projectFeatureOverviewTooltip`. The legacy panel retains DOM rendering and supplies its application-specific selectors and labels.
