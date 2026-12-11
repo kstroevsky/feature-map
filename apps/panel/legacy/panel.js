@@ -13586,7 +13586,8 @@
               (serverDocVersions[key] || 0) !== entry.serverDocVersion;
             if (
               serverChanged ||
-              (entry.usedUpdate && typeof doc.get === "function")
+              (entry.usedUpdate && typeof doc.get === "function") ||
+              refreshInFlight[key]
             )
               pendingSnapshotRefreshes[key] = true;
             if (!serverChanged && !pendingSnapshotRefreshes[key])
@@ -14057,83 +14058,78 @@
     }
     if (!doc || typeof doc.get !== "function") return Promise.resolve(false);
 
-    delete pendingSnapshotRefreshes[key];
     PM.pending++;
     setSync("saving");
-    var version = serverDocVersions[key] || 0;
     var succeeded = false;
-    var request = Promise.resolve()
-      .then(function () {
-        return doc.get();
-      })
-      .then(function (snapshot) {
-        if (pendingWrites.has(key)) {
-          pendingSnapshotRefreshes[key] = true;
+    function readAndApply() {
+      delete pendingSnapshotRefreshes[key];
+      delete refreshRequested[key];
+      var version = serverDocVersions[key] || 0;
+      return Promise.resolve()
+        .then(function () {
+          return doc.get();
+        })
+        .then(function (snapshot) {
+          if (pendingWrites.has(key)) {
+            pendingSnapshotRefreshes[key] = true;
+            return true;
+          }
+          if (pendingSnapshotRefreshes[key]) {
+            refreshRequested[key] = true;
+            return true;
+          }
+          if ((serverDocVersions[key] || 0) !== version) {
+            pendingSnapshotRefreshes[key] = true;
+            refreshRequested[key] = true;
+            return true;
+          }
+          if (!isServerConfirmedSnapshot(snapshot)) {
+            pendingSnapshotRefreshes[key] = true;
+            return false;
+          }
+          var previous = serverDocs[kind] || {};
+          var saved = snapshot && snapshot.exists ? snapshot.data() : null;
+          var next = Object.assign({}, previous);
+          if (saved) next[id] = saved;
+          else delete next[id];
+          if (!sameServerDocument(previous[id], saved))
+            serverDocVersions[key] = version + 1;
+          serverDocs[kind] = next;
+          delete localVersions[key];
+          noticeOverwrites(kind, next, previous);
+          clearConfirmedWriteFailure(key, saved, previous[id]);
+          if (saved) pmSetRecord(kind, id, saved);
+          else pmDeleteRecord(kind, id);
+          PM.ver++;
+          scheduleRender();
           return true;
-        }
-        if (pendingSnapshotRefreshes[key]) {
-          refreshRequested[key] = true;
-          return true;
-        }
-        if ((serverDocVersions[key] || 0) !== version) {
-          pendingSnapshotRefreshes[key] = true;
-          refreshRequested[key] = true;
-          return true;
-        }
-        if (!isServerConfirmedSnapshot(snapshot)) {
+        })
+        .catch(function () {
           pendingSnapshotRefreshes[key] = true;
           return false;
-        }
-        var previous = serverDocs[kind] || {};
-        var saved = snapshot && snapshot.exists ? snapshot.data() : null;
-        var next = Object.assign({}, previous);
-        if (saved) next[id] = saved;
-        else delete next[id];
-        if (!sameServerDocument(previous[id], saved))
-          serverDocVersions[key] = version + 1;
-        serverDocs[kind] = next;
-        delete localVersions[key];
-        noticeOverwrites(kind, next, previous);
-        clearConfirmedWriteFailure(key, saved, previous[id]);
-        if (saved) pmSetRecord(kind, id, saved);
-        else pmDeleteRecord(kind, id);
-        PM.ver++;
-        scheduleRender();
-        return true;
-      })
-      .catch(function () {
-        pendingSnapshotRefreshes[key] = true;
-        return false;
-      });
+        });
+    }
     var wrapped;
-    wrapped = request
-      .then(function (ok) {
-        if (
-          refreshRequested[key] &&
-          !pendingWrites.has(key) &&
-          pendingSnapshotRefreshes[key]
-        ) {
-          delete refreshRequested[key];
-          delete refreshInFlight[key];
-          return refreshSavedDocument(kind, id, doc).then(function (next) {
-            return ok && next;
-          });
-        }
-        return ok;
-      })
-      .then(function (ok) {
-        succeeded = ok;
-        return ok;
-      })
-      .finally(function () {
-        if (refreshInFlight[key] === wrapped) delete refreshInFlight[key];
-        PM.pending--;
-        if (!PM.pending) {
-          if (!PM.canWrite) setSync("readonly");
-          else if (succeeded) updateWriteSync();
-          else setSync("stale");
-        }
-      });
+    function finish(ok) {
+      if (
+        refreshRequested[key] &&
+        !pendingWrites.has(key) &&
+        pendingSnapshotRefreshes[key]
+      ) {
+        return readAndApply().then(finish);
+      }
+      succeeded = ok;
+      delete refreshRequested[key];
+      if (refreshInFlight[key] === wrapped) delete refreshInFlight[key];
+      PM.pending--;
+      if (!PM.pending) {
+        if (!PM.canWrite) setSync("readonly");
+        else if (succeeded) updateWriteSync();
+        else setSync("stale");
+      }
+      return ok;
+    }
+    wrapped = readAndApply().then(finish);
     refreshInFlight[key] = wrapped;
     return wrapped;
   }

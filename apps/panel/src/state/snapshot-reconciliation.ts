@@ -109,7 +109,11 @@ export function reconcileCollectionSnapshot(
           (input.serverDocumentVersions[id] || 0) + 1;
       }
 
-      if (!input.hasPendingWrites && !pendingDocumentIds.has(id)) {
+      if (
+        !input.hasPendingWrites &&
+        !pendingDocumentIds.has(id) &&
+        !refreshInFlightDocumentIds.has(id)
+      ) {
         clearPendingSnapshotRefreshIds.add(id);
         clearRefreshRequestedIds.add(id);
       } else if (pendingDocumentIds.has(id) && changed) {

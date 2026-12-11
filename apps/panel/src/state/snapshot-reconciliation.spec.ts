@@ -175,6 +175,18 @@ describe("collection snapshot reconciliation", () => {
     expect(result.clearRefreshRequestedIds).toEqual(["changed", "same"]);
   });
 
+  it("preserves refresh markers while a document refresh is in flight", () => {
+    const saved = { operationId: "remote-1", status: "saved" };
+    const result = reconcile({
+      documents: { item: { ...saved } },
+      previousServerDocuments: { item: saved },
+      refreshInFlightDocumentIds: ["item"],
+    });
+
+    expect(result.clearPendingSnapshotRefreshIds).toEqual([]);
+    expect(result.clearRefreshRequestedIds).toEqual([]);
+  });
+
   it("increments the server version when a committed snapshot deletes a document", () => {
     const result = reconcile({
       documents: {},

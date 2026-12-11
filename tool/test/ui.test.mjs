@@ -2084,6 +2084,213 @@ uiTest(
 );
 
 uiTest(
+  "a later successful refresh clears an earlier in-flight refresh failure",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      note: "saved",
+      operationId: "initial-export",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        "!!document.querySelector('select[aria-label=\"Priority for Export\"]')",
+      ),
+    );
+
+    await page.eval("window.__holdGets = true");
+    await pickPriority("Export");
+    assert.equal(
+      await until(() => page.eval("window.__heldGets.length === 1")),
+      true,
+      "the first successful write starts a held canonical refresh",
+    );
+
+    await page.eval(
+      "document.querySelector(\"tr.fr[data-id=export] .fname\").click()",
+    );
+    await until(() => page.eval("!!document.getElementById('dr-phase')"));
+    const phase = await page.eval(
+      "(() => { const select = document.getElementById('dr-phase'); const choice = [...select.options].find(option => option.value && option.value !== select.value); select.value = choice.value; select.dispatchEvent(new Event('change', { bubbles: true })); return choice.value; })()",
+    );
+    assert.ok(phase);
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "window.__writes.filter(write => write.name === \"pmFeatures\" && write.id === \"export\").length === 2 && FeatureMapPanel.pm.pending === 1",
+        ),
+      ),
+      true,
+      "the second successful write requests another refresh while the first is in flight",
+    );
+    const priority = await page.eval(
+      "(() => { const select = document.querySelector('select[aria-label=\"Priority for Export\"]'); const choice = [...select.options].find(option => option.value && option.value !== select.value); select.value = choice.value; select.dispatchEvent(new Event('change', { bubbles: true })); return choice.value; })()",
+    );
+    assert.ok(priority);
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "window.__writes.filter(write => write.name === \"pmFeatures\" && write.id === \"export\").length === 3 && FeatureMapPanel.pm.pending === 1",
+        ),
+      ),
+      true,
+      "a third successful write coalesces into the same pending refresh",
+    );
+    assert.equal(
+      await page.eval("window.__heldGets.length"),
+      1,
+      "the second write joins the existing refresh instead of starting another read",
+    );
+
+    await page.eval("window.__releaseNextGet('unavailable')");
+    assert.equal(
+      await until(() => page.eval("window.__heldGets.length === 1")),
+      true,
+      "the requested follow-up refresh starts after the first read fails",
+    );
+    await page.eval(
+      "(() => { window.__holdGets = false; window.__releaseNextGet(); })()",
+    );
+
+    const settled = await until(() =>
+      page.eval(
+        "FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.phase === " +
+          JSON.stringify(phase) +
+          " && document.getElementById(\"sync\").dataset.s === \"live\"",
+      ),
+    );
+    const refreshState = await page.eval(
+      "JSON.stringify({ pending: FeatureMapPanel.pm.pending, sync: document.getElementById(\"sync\").dataset.s, text: document.getElementById(\"sync\").textContent, heldGets: window.__heldGets.length, saved: window.__docs.pmFeatures.export, current: FeatureMapPanel.pm.feat.export })",
+    );
+    assert.equal(
+      settled,
+      true,
+      "the successful follow-up refresh leaves the document current and sync status saved: " +
+        refreshState,
+    );
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.phase"),
+      phase,
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      priority,
+    );
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.priority"),
+      priority,
+    );
+  },
+);
+
+uiTest(
+  "a write that completes during a refresh forces a fresh canonical read",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      note: "saved",
+      operationId: "initial-export",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        "!!document.querySelector('select[aria-label=\"Priority for Export\"]')",
+      ),
+    );
+    await page.eval("window.__holdGets = true");
+    await pickPriority("Export");
+    const firstWrite = await until(() =>
+      page.eval(`(() => {
+        const writes = window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export");
+        return writes.length === 1 && window.__heldGets.length === 1 ? writes[0] : null;
+      })()`),
+    );
+    assert.equal(firstWrite.method, "update");
+    const firstPriority = await page.eval(
+      "FeatureMapPanel.pm.feat.export.priority",
+    );
+    await page.eval(`(() => {
+      const database = FeatureMapPanel.pm.db;
+      const collection = database.collection;
+      database.collection = function (name) {
+        const reference = collection.call(this, name);
+        if (name !== "pmFeatures") return reference;
+        const document = reference.doc.bind(reference);
+        reference.doc = id => {
+          const result = document(id);
+          delete result.update;
+          return result;
+        };
+        return reference;
+      };
+    })()`);
+
+    const latestPriority = await page.eval(`(() => {
+      const select = document.querySelector('select[aria-label="Priority for Export"]');
+      const choice = [...select.options].find(option => option.value && option.value !== select.value);
+      select.value = choice.value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return choice.value;
+    })()`);
+    assert.ok(latestPriority);
+    assert.notEqual(latestPriority, firstPriority);
+    assert.equal(
+      await until(() =>
+        page.eval(`window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export").length === 2 && FeatureMapPanel.pm.pending === 1`),
+      ),
+      true,
+      "the second set completes while the first canonical read remains pending",
+    );
+    const writes = await page.eval(
+      "window.__writes.filter(write => write.name === \"pmFeatures\" && write.id === \"export\")",
+    );
+    assert.equal(writes[1].method, "set");
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.priority"),
+      latestPriority,
+    );
+    const latestDocument = await page.eval(
+      "window.__docs.pmFeatures.export",
+    );
+    await page.eval(PUSH("pmFeatures", { export: initial }));
+    await page.eval(
+      `window.__docs.pmFeatures.export = ${JSON.stringify(latestDocument)}`,
+    );
+
+    await page.eval("window.__releaseNextGet()");
+    assert.equal(
+      await until(() => page.eval("window.__heldGets.length === 1"), 1500),
+      true,
+      "the older read is discarded and followed by a fresh canonical read",
+    );
+    await page.eval(
+      "(() => { window.__holdGets = false; window.__releaseNextGet(); })()",
+    );
+
+    assert.equal(
+      await until(() =>
+        page.eval(`FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.priority === ${JSON.stringify(latestPriority)} && document.getElementById("sync").dataset.s === "live"`),
+      ),
+      true,
+    );
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.priority"),
+      latestPriority,
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      latestPriority,
+    );
+  },
+);
+
+uiTest(
   "a queued write is discarded when its canonical refresh keeps failing, then the saved value recovers",
   async () => {
     await open();
