@@ -4536,6 +4536,56 @@ uiTest(
   },
 );
 
+uiTest("regular graph arrow navigation delegates to shared core", async () => {
+  await open("", "graph");
+  const scenario = await until(() =>
+    page.eval(`(() => {
+        const nodes = [...document.querySelectorAll(".g-n")].map(node => {
+          const matrix = node.transform.baseVal.consolidate().matrix;
+          return { id: node.dataset.id, x: matrix.e, y: matrix.f };
+        });
+        for (const current of nodes) {
+          const expected = window.FMCore.findDirectionalTarget(
+            current,
+            nodes,
+            "ArrowRight",
+          );
+          if (expected) return { current: current.id, expected };
+        }
+        return null;
+      })()`),
+  );
+  assert.ok(scenario, "the fixture has a feature with a right-hand neighbor");
+
+  await page.eval(`(() => {
+      const original = window.FMCore;
+      window.__directionalTargetCalls = 0;
+      window.FMCore = Object.assign({}, original, {
+        findDirectionalTarget(current, candidates, direction) {
+          window.__directionalTargetCalls++;
+          return original.findDirectionalTarget(current, candidates, direction);
+        },
+      });
+    })()`);
+  await page.eval(`(() => {
+      [...document.querySelectorAll(".g-n")]
+        .find(node => node.dataset.id === ${JSON.stringify(scenario.current)})
+        .focus();
+    })()`);
+  await page.key("ArrowRight");
+
+  assert.equal(
+    await until(() =>
+      page.eval(
+        `document.activeElement.dataset.id === ${JSON.stringify(scenario.expected)}`,
+      ),
+    ),
+    true,
+    "the focused feature follows the shared directional target",
+  );
+  assert.equal(await page.eval("window.__directionalTargetCalls"), 1);
+});
+
 // ---------- the workspace (G6) ----------
 const wsTest = (name, body) =>
   test(name, { skip, timeout: 60000 }, async (t) => {

@@ -5166,30 +5166,15 @@
   }
   function nearestInDir(id, key) {
     var P = gLayout().pos,
-      p = P[id],
-      best = null,
-      bs = Infinity;
-    var dir = {
-      ArrowRight: [1, 0],
-      ArrowLeft: [-1, 0],
-      ArrowDown: [0, 1],
-      ArrowUp: [0, -1],
-    }[key];
-    feats.forEach(function (r) {
-      if (r.id === id) return;
-      var q = P[r.id],
-        dx = q.x - p.x,
-        dy = q.y - p.y,
-        along = dx * dir[0] + dy * dir[1],
-        across = Math.abs(dx * dir[1] - dy * dir[0]);
-      if (along <= 1) return;
-      var sc = along + across * 2.2;
-      if (sc < bs) {
-        bs = sc;
-        best = r.id;
-      }
-    });
-    return best;
+      p = P[id];
+    return window.FMCore.findDirectionalTarget(
+      { id: id, x: p.x, y: p.y },
+      feats.map(function (r) {
+        var q = P[r.id];
+        return { id: r.id, x: q.x, y: q.y };
+      }),
+      key,
+    );
   }
   var BUNDLE_T = {
     flows: "in user flows",
