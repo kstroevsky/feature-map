@@ -13459,14 +13459,79 @@
       });
   }
   function clearConfirmedWriteFailure(key, saved, previous) {
-    var failed = writeFailures[key];
-    if (!failed) return;
-    if (
-      (saved && saved.operationId === failed.operationId) ||
-      (!saved && failed.deleted && previous)
-    ) {
-      delete writeFailures[key];
-    }
+    var failures = writeFailureList(key);
+    if (!failures.length) return;
+    var remaining = [];
+    failures.forEach(function (failed) {
+      if (
+        (saved && saved.operationId === failed.operationId) ||
+        (!saved && failed.deleted && previous)
+      )
+        return;
+      if (failed.deleted || !saved) {
+        remaining.push(failed);
+        return;
+      }
+      var unresolved = keepUnresolvedWriteFailure(failed, function (field) {
+        return hasSamePatchValues(saved, {
+          [field]: failed.patch[field],
+        });
+      });
+      if (unresolved) remaining.push(unresolved);
+    });
+    setWriteFailureList(key, remaining);
+  }
+  // Keep unresolved failures per operation so later writes clear only superseded fields.
+  function writeFailureList(key) {
+    return writeFailures[key] ? writeFailures[key].slice() : [];
+  }
+  function setWriteFailureList(key, failures) {
+    if (failures.length) writeFailures[key] = failures;
+    else delete writeFailures[key];
+  }
+  function sameServerValue(a, b) {
+    if (a === b) return true;
+    if (a == null || b == null) return false;
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+  function hasSamePatchValues(document, patch) {
+    if (!document) return false;
+    return Object.keys(patch || {}).every(function (field) {
+      return (
+        Object.prototype.hasOwnProperty.call(document, field) &&
+        sameServerValue(document[field], patch[field])
+      );
+    });
+  }
+  function keepUnresolvedWriteFailure(failed, isSuperseded) {
+    var patch = {};
+    Object.keys(failed.patch || {}).forEach(function (field) {
+      if (!isSuperseded(field)) patch[field] = failed.patch[field];
+    });
+    return Object.keys(patch).length
+      ? Object.assign({}, failed, { patch: patch })
+      : null;
+  }
+  function clearSupersededWriteFailures(key, entry, confirmedBody) {
+    var failures = writeFailureList(key);
+    if (!failures.length) return;
+    var remaining = [];
+    failures.forEach(function (failed) {
+      // Any later operation on this document supersedes an earlier delete.
+      if (failed.deleted) return;
+      if (entry.remove) return;
+      var unresolved = keepUnresolvedWriteFailure(failed, function (field) {
+        return (
+          Object.prototype.hasOwnProperty.call(entry.patch || {}, field) ||
+          (confirmedBody &&
+            hasSamePatchValues(entry.body, {
+              [field]: failed.patch[field],
+            }))
+        );
+      });
+      if (unresolved) remaining.push(unresolved);
+    });
+    setWriteFailureList(key, remaining);
   }
   function isServerConfirmedSnapshot(snapshot) {
     var metadata = snapshot && snapshot.metadata;
@@ -13477,9 +13542,9 @@
     if (remove && !PM[kind][id]) return;
     wsRecord(kind, id, patch, !!remove);
     var at = new Date().toISOString(),
-      operationId = nextOperationId();
+      operationId = nextOperationId(),
+      sequence = PMW;
     var key = kind + "/" + id;
-    var newUserWrite = !pendingWrites.has(key);
     var planned = window.FMCore.createDocumentOperation(
       PM[kind][id] || null,
       patch,
@@ -13534,7 +13599,11 @@
             if (!serverChanged && !pendingSnapshotRefreshes[key])
               localVersions[key] = entry.body;
             else delete localVersions[key];
-            if (newUserWrite) delete writeFailures[key];
+            clearSupersededWriteFailures(
+              key,
+              entry,
+              !entry.usedUpdate && !serverChanged && !pendingSnapshotRefreshes[key],
+            );
             finishWrite();
             logChange(kind, id, patch, entry.prev, at, operationId);
             if (!pendingWrites.has(key) && pendingSnapshotRefreshes[key]) {
@@ -13602,8 +13671,12 @@
                 scheduleRender();
               }
               var code = e && e.code;
-              writeFailures[key] = {
+              clearSupersededWriteFailures(key, entry);
+              var failures = writeFailureList(key);
+              failures.push({
                 operationId: operationId,
+                patch: Object.assign({}, entry.patch),
+                sequence: sequence,
                 deleted: !!remove,
                 message:
                   code === "quota_exceeded"
@@ -13611,7 +13684,8 @@
                     : remove
                       ? "Not deleted"
                       : "Not saved",
-              };
+              });
+              setWriteFailureList(key, failures);
               if (
                 code === "revoked" ||
                 (code === "invalid_argument" && !entry.usedUpdate)
@@ -13702,9 +13776,15 @@
       setSync("saving");
       return;
     }
-    var failures = Object.keys(writeFailures);
-    if (failures.length) {
-      setSync("error", writeFailures[failures[failures.length - 1]].message);
+    var latestFailure = null;
+    Object.keys(writeFailures).forEach(function (key) {
+      writeFailureList(key).forEach(function (failed) {
+        if (!latestFailure || failed.sequence > latestFailure.sequence)
+          latestFailure = failed;
+      });
+    });
+    if (latestFailure) {
+      setSync("error", latestFailure.message);
       return;
     }
     setSync("live", savedText || "Saved");
@@ -13871,15 +13951,17 @@
           noticeOverwrites(k, reconciliation.snapshotDocuments, previous);
           serverDocs[k] = Object.assign({}, reconciliation.snapshotDocuments);
           PM.loaded = Object.assign({}, PM.loaded, { [k]: true });
-          Object.keys(writeFailures).forEach(function (key) {
-            if (key.slice(0, prefix.length) !== prefix) return;
-            var id = key.slice(prefix.length);
-            clearConfirmedWriteFailure(
-              key,
-              reconciliation.snapshotDocuments[id],
-              previous[id],
-            );
-          });
+          if (isServerConfirmedSnapshot(snap)) {
+            Object.keys(writeFailures).forEach(function (key) {
+              if (key.slice(0, prefix.length) !== prefix) return;
+              var id = key.slice(prefix.length);
+              clearConfirmedWriteFailure(
+                key,
+                reconciliation.snapshotDocuments[id],
+                previous[id],
+              );
+            });
+          }
         }
         PM[k] = m;
         PM.ver++;
@@ -13973,8 +14055,10 @@
         (localVersions[key] && localVersions[key]._deleted)
       )
         return;
-      var failed = writeFailures[key];
-      if (failed && failed.deleted && failed.operationId === mine.operationId) {
+      var failedDelete = writeFailureList(key).some(function (failed) {
+        return failed.deleted && failed.operationId === mine.operationId;
+      });
+      if (failedDelete) {
         delete MINE[key];
         return;
       }
@@ -14588,6 +14672,9 @@
     workspaceSelection: wsSelection,
     workspaceViewer: wsViewer,
     workspaceHistory: historyStore,
+    writeForTest: function (kind, id, patch, remove) {
+      write(kind, id, patch, remove);
+    },
     wsGraph: function () {
       return WS.graph;
     },

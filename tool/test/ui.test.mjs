@@ -252,7 +252,7 @@ const FAKE_DB = (
   holdGets = false,
 ) => `(() => {
   window.__writes = []; window.__failedWrites = []; window.__deletes = []; window.__cbs = {}; window.__docs = ${JSON.stringify(docs)};
-  window.__holdWrites = false; window.__heldWrites = []; window.__failNextWriteCode = null; window.__failNextDeleteCode = null;
+  window.__holdWrites = false; window.__heldWrites = []; window.__failNextWriteCode = null; window.__failWriteCodes = []; window.__failNextDeleteCode = null;
   window.__failGetCount = 0; window.__failGetCode = "unavailable"; window.__holdGets = ${JSON.stringify(holdGets)}; window.__heldGets = [];
   window.__docGetMetadata = { fromCache: false, hasPendingWrites: false };
   window.__releaseNextGet = (code) => { const release = window.__heldGets.shift(); if (release) release(code); };
@@ -278,6 +278,7 @@ const FAKE_DB = (
           window.__failedWrites.push({ name, id, v, method, code });
           return Promise.reject({ code });
         };
+        if (window.__failWriteCodes.length) return fail(window.__failWriteCodes.shift());
         if (window.__failNextWriteCode) {
           const code = window.__failNextWriteCode;
           window.__failNextWriteCode = null;
@@ -378,6 +379,21 @@ const pickPriority = (name) =>
   page.eval(
     `(() => { const s = document.querySelector('select[aria-label="Priority for ${name}"]'); s.value = [...s.options].map(o => o.value).find(Boolean); s.dispatchEvent(new Event('change', { bubbles: true })); })()`,
   );
+const disableDocumentReadsForWrites = () =>
+  page.eval(`(() => {
+    const db = FeatureMapPanel.pm.db;
+    const collection = db.collection.bind(db);
+    db.collection = name => {
+      const result = collection(name);
+      const document = result.doc.bind(result);
+      result.doc = id => {
+        const reference = document(id);
+        if (name === "pmFeatures" && id === "export") delete reference.get;
+        return reference;
+      };
+      return result;
+    };
+  })()`);
 
 /** A test with a fresh clock, no errors left over, and a screenshot when it fails. */
 function uiTest(name, body) {
@@ -1530,10 +1546,509 @@ uiTest(
       phase,
     );
     assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      "could",
+      "the failed priority edit is rolled back to the confirmed value",
+    );
+    assert.match(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && document.getElementById("sync").textContent`,
+        ),
+      ),
+      /Not saved/,
+      "a later write to another field does not hide the failed priority edit",
+    );
+    assert.equal(
       await page.eval(
         `window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export").length`,
       ),
       2,
+    );
+  },
+);
+
+uiTest(
+  "a later successful write supersedes an earlier failed field update",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      note: "saved",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+      ),
+    );
+    await page.eval("window.__holdWrites = true");
+    await pickPriority("Export");
+    assert.ok(await until(() => page.eval("window.__heldWrites.length === 1")));
+    await page.eval(`(() => {
+      const select = document.querySelector('select[aria-label="Priority for Export"]');
+      select.value = "should";
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    assert.equal(await page.eval("FeatureMapPanel.pm.pending"), 2);
+
+    await page.eval("window.__releaseNextWrite('quota_exceeded')");
+    const writes = await until(() =>
+      page.eval(`(() => {
+        const rows = window.__writes.filter(write => write.name === 'pmFeatures' && write.id === 'export');
+        return rows.length === 2 && window.__heldWrites.length === 1 ? rows : null;
+      })()`),
+    );
+    assert.equal(writes[0].v.priority, "must");
+    assert.equal(writes[1].v.priority, "should");
+
+    await page.eval("window.__releaseNextWrite()");
+    assert.equal(
+      await until(() => page.eval("FeatureMapPanel.pm.pending === 0")),
+      true,
+    );
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.priority"),
+      "should",
+    );
+    assert.match(await syncText(), /Saved/);
+  },
+);
+
+uiTest(
+  "a later document edit supersedes an earlier failed deletion",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      note: "saved",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+      ),
+    );
+
+    await page.eval("window.__failNextDeleteCode = 'quota_exceeded'");
+    await page.eval(`FeatureMapPanel.writeForTest("feat", "export", {}, true)`);
+    await until(() =>
+      page.eval(
+        `FeatureMapPanel.pm.pending === 0 && /Storage is full/.test(document.getElementById("sync").textContent)`,
+      ),
+    );
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.operationId"),
+      "initial",
+      "the failed deletion leaves the saved document in place",
+    );
+
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { priority: "must" })`,
+    );
+    await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
+
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.priority"),
+      "must",
+    );
+    assert.match(
+      await syncText(),
+      /Saved/,
+      "the successful edit supersedes the obsolete deletion failure",
+    );
+  },
+);
+
+uiTest(
+  "successive successful field writes clear a multi-field failure independently",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      phase: "mvp",
+      note: "saved",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+      ),
+    );
+    await disableDocumentReadsForWrites();
+    await page.eval("window.__failNextWriteCode = 'quota_exceeded'");
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { priority: "must", phase: "phase-from-failed-write" })`,
+    );
+
+    const failedStatus = await until(() =>
+      page.eval(
+        `FeatureMapPanel.pm.pending === 0 ? document.getElementById("sync").textContent : ""`,
+      ),
+    );
+    assert.match(failedStatus, /Storage is full/);
+
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { priority: "should" })`,
+    );
+    const prioritySavedStatus = await until(() =>
+      page.eval(
+        `FeatureMapPanel.pm.pending === 0 ? document.getElementById("sync").textContent : ""`,
+      ),
+    );
+    assert.match(
+      prioritySavedStatus,
+      /Storage is full/,
+      "the unresolved phase field keeps the original failure visible",
+    );
+
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { phase: "phase-after-failure" })`,
+    );
+    await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
+    assert.match(await syncText(), /Saved/);
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.phase"),
+      "phase-after-failure",
+    );
+    const writes = await page.eval(
+      `window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export")`,
+    );
+    assert.equal(writes.length, 3);
+    assert.equal(writes[0].v.phase, "phase-from-failed-write");
+  },
+);
+
+uiTest(
+  "three failed writes supersede only overlapping fields from older failures",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      phase: "mvp",
+      note: "saved",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+      ),
+    );
+    await disableDocumentReadsForWrites();
+
+    await page.eval("window.__failNextWriteCode = 'quota_exceeded'");
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { priority: "must", phase: "phase-from-first-failure" })`,
+    );
+    await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
+    assert.match(await syncText(), /Storage is full/);
+
+    await page.eval(
+      "window.__failWriteCodes = ['unavailable', 'unavailable', 'unavailable', 'unavailable']",
+    );
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { priority: "should" })`,
+    );
+    await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
+    assert.equal(
+      await page.eval(
+        "window.__failedWrites.filter(write => write.name === 'pmFeatures' && write.id === 'export' && write.code === 'unavailable').length",
+      ),
+      4,
+      "the transient write error is exhausted through the configured retry limit",
+    );
+    assert.match(
+      await syncText(),
+      /Not saved/,
+      "the newer priority failure becomes the visible error",
+    );
+
+    await page.eval("window.__failNextWriteCode = 'quota_exceeded'");
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { priority: "must" })`,
+    );
+    await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
+    assert.match(
+      await syncText(),
+      /Storage is full/,
+      "a third failure on the same field supersedes the second failure",
+    );
+
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { phase: "phase-after-failure" })`,
+    );
+    await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
+    assert.match(
+      await syncText(),
+      /Storage is full/,
+      "saving the phase field leaves the newest priority failure visible",
+    );
+
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { priority: "must" })`,
+    );
+    await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
+    assert.match(await syncText(), /Saved/);
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.priority"),
+      "must",
+    );
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.phase"),
+      "phase-after-failure",
+    );
+  },
+);
+
+uiTest(
+  "a canonical snapshot can confirm individual fields of a failed operation",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      phase: "mvp",
+      note: "saved",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+      ),
+    );
+    await disableDocumentReadsForWrites();
+    await page.eval("window.__failNextWriteCode = 'quota_exceeded'");
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { priority: "must", phase: "phase-from-failed-write" })`,
+    );
+    assert.match(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 ? document.getElementById("sync").textContent : ""`,
+        ),
+      ),
+      /Storage is full/,
+    );
+
+    const remote = {
+      ...initial,
+      phase: "phase-from-failed-write",
+      by: "u9",
+      at: new Date(Date.now() + 60_000).toISOString(),
+      operationId: "remote-phase-confirmation",
+    };
+    await page.eval(PUSH("pmFeatures", { export: remote }));
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.feat.export.phase === "phase-from-failed-write" && /Storage is full/.test(document.getElementById("sync").textContent)`,
+        ),
+      ),
+      true,
+      "the confirmed phase field is cleared while the failed priority remains",
+    );
+
+    const nextRemote = {
+      ...remote,
+      priority: "must",
+      by: "u8",
+      at: new Date(Date.now() + 120_000).toISOString(),
+      operationId: "remote-priority-confirmation",
+    };
+    await page.eval(PUSH("pmFeatures", { export: nextRemote }));
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && document.getElementById("sync").textContent === "Decisions saved" ? document.getElementById("sync").textContent : ""`,
+        ),
+      ),
+      "Decisions saved",
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      "must",
+    );
+  },
+);
+
+uiTest(
+  "a collection snapshot with pending writes cannot confirm a failed field",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      note: "saved",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+      ),
+    );
+    await disableDocumentReadsForWrites();
+    await page.eval("window.__failNextWriteCode = 'quota_exceeded'");
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { priority: "must" })`,
+    );
+    await until(() =>
+      page.eval(
+        `FeatureMapPanel.pm.pending === 0 && /Storage is full/.test(document.getElementById("sync").textContent)`,
+      ),
+    );
+
+    await page.eval("window.__holdWrites = true");
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "breadcrumbs", { priority: "should" })`,
+    );
+    assert.ok(await until(() => page.eval("window.__heldWrites.length === 1")));
+
+    const remote = {
+      ...initial,
+      priority: "must",
+      by: "u9",
+      at: new Date(Date.now() + 60_000).toISOString(),
+      operationId: "remote-export-confirmation",
+    };
+    await page.eval(PUSH("pmFeatures", { export: remote }, false, true));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      "must",
+    );
+
+    await page.eval("window.__releaseNextWrite()");
+    await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
+    assert.match(
+      await syncText(),
+      /Storage is full/,
+      "a snapshot with pending writes cannot clear the failed field",
+    );
+
+    await page.eval(PUSH("pmFeatures", { export: remote }));
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && document.getElementById("sync").textContent === "Decisions saved" ? document.getElementById("sync").textContent : ""`,
+        ),
+      ),
+      "Decisions saved",
+      "a later server-confirmed snapshot clears the field failure",
+    );
+  },
+);
+
+uiTest(
+  "recreating a deleted document keeps its newer values against a delayed snapshot",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      note: "original",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+      ),
+    );
+
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { priority: "must" })`,
+    );
+    await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
+    const earlierWrite = await page.eval(
+      "window.__writes.find(write => write.name === 'pmFeatures' && write.id === 'export')",
+    );
+
+    await page.eval(`FeatureMapPanel.writeForTest("feat", "export", {}, true)`);
+    await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
+    assert.equal(await page.eval("FeatureMapPanel.pm.feat.export"), undefined);
+    assert.equal(await page.eval("window.__docs.pmFeatures.export"), undefined);
+
+    await page.eval(
+      `FeatureMapPanel.writeForTest("feat", "export", { priority: "should", note: "recreated" })`,
+    );
+    await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
+    const recreated = await page.eval(
+      "window.__writes.filter(write => write.name === 'pmFeatures' && write.id === 'export').at(-1)",
+    );
+    assert.notEqual(recreated.v.operationId, earlierWrite.v.operationId);
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.note"),
+      "recreated",
+    );
+
+    await page.eval(PUSH("pmFeatures", { export: earlierWrite.v }));
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      "should",
+      "a delayed pre-deletion write cannot replace the recreated document",
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.note"),
+      "recreated",
+    );
+  },
+);
+
+uiTest(
+  "a remote deletion during an update is confirmed without disabling writes",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      note: "saved",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+      ),
+    );
+
+    await page.eval("window.__holdWrites = true");
+    await pickPriority("Export");
+    assert.ok(await until(() => page.eval("window.__heldWrites.length === 1")));
+
+    await page.eval(PUSH("pmFeatures", {}));
+    await page.eval("window.__releaseNextWrite()");
+    await until(() =>
+      page.eval(
+        `FeatureMapPanel.pm.pending === 0 && !FeatureMapPanel.pm.feat.export && /Not saved/.test(document.getElementById("sync").textContent)`,
+      ),
+    );
+
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export"),
+      undefined,
+      "the failed update cannot recreate a remotely deleted document",
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.canWrite"),
+      true,
+      "an invalid update caused by deletion does not revoke edit access",
     );
   },
 );
