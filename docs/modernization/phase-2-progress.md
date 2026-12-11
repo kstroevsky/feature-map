@@ -1,5 +1,11 @@
 # Phase 2 progress
 
+## 2026-12-11 — Roadmap fixed-phase grouping
+
+- Extended `groupRowsByOrder` with an optional `includeEmpty` argument, defaulting to `false`, so fixed-column views can retain empty groups while existing table grouping remains unchanged.
+- Migrated Roadmap columns to shared grouping with the configured phase order and retained every phase after filtering. Added core and browser regressions for ordered empty groups and zero-result searches.
+- Verification passed `pnpm build`, 336 unit tests across 68 files, `pnpm test:browser` (104 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm check:architecture` (242 modules and 662 dependencies), `pnpm format:check`, `pnpm check:template`, `pnpm check:budget` (486,037 raw and 134,644 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-11 — Graph directional navigation
 
 - Extracted the directional target calculation into `findDirectionalTarget` in shared core. The legacy Graph view delegates arrow-key navigation to it, while the Workspace geometry module retains `findWorkspaceDirectionalTarget` as a compatibility alias.
