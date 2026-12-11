@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-11 — Application state and assessment exclusion
+
+- Extracted application feature-state resolution and presence classification into `resolveAppFeatureState` and `isAppFeaturePresent` in shared core. The legacy panel now delegates state fallback and presence classification while retaining project-data lookup.
+- Extracted `isAssessmentExcluded` into `packages/core/src/features/feature-assessment.ts`, preserving existing priority and retirement exclusions alongside the rule for features removed from the app. The panel resolves the app state once per assessment and passes it to both presence and exclusion logic.
+- Added core coverage for unavailable versus completed app checks, explicit app states, presence categories, and assessment exclusions. Added a browser integration test for core delegation.
+- Verification passed `pnpm build`, 342 unit tests across 68 files, `pnpm test:browser` (106 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm check:architecture` (242 modules and 662 dependencies), `pnpm format:check`, `pnpm check:template`, `pnpm check:budget` (486,626 raw and 134,763 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-11 — Roadmap fixed-phase grouping
 
 - Extended `groupRowsByOrder` with an optional `includeEmpty` argument, defaulting to `false`, so fixed-column views can retain empty groups while existing table grouping remains unchanged.
