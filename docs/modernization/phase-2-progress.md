@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-11 — Workspace hover and focus state
+
+- Extracted hover eligibility (`canHoverWorkspaceNode`) and graph element-state projection (`computeWorkspaceElementStates`) into shared core. The legacy panel retains pointer handling, graph and store reads, context assembly, and applies only changed G6 states.
+- Preserved focus precedence, hover previews, direct-neighbor and screen-mate relevance, flow trails, optional relationship lines, peek ghosts, selection and focus marks, and area-edge LOD. Board membership remains relevant whenever the screen layer is enabled, including when optional screen paths are hidden.
+- Made `screenMates` safe for prototype-like feature IDs. Added core coverage for hover eligibility, state combinations and special IDs, plus a browser regression for hovering a screen mate while screen lines are disabled.
+- Verification passed `pnpm build`, 320 unit tests across 65 files, the full browser suite (100 UI, 1 development-host, 3 development-preview and 4 historical-parity tests), the updated screen-layer browser case, CLI tests (110 passed, 1 skipped), the CDP test (1 passed), typechecking, legacy typechecking, lint, architecture checks (236 modules and 651 dependencies), formatting, template consistency, the page budget (481,198 raw and 133,313 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-11 — Workspace semantic zoom transitions
 
 - Moved the inclusive `0.744` macro/micro threshold and zoom-level resolution into shared core. Added a pure transition planner that partitions feature and area node IDs into visibility changes while the panel retains G6 rendering, DOM classes, ARIA state, and key refresh. The panel checks the target level before collecting node IDs, preserving the existing no-transition fast path.
