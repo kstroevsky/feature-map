@@ -6363,12 +6363,12 @@
   var WS_LABEL_WIDTH = 84,
     WS_LABEL_LINES = 3;
   function wsRanks(ids) {
-    var edges = gLayout().flows.slice();
-    feats.forEach(function (r) {
-      (pmF(r.id).links || []).forEach(function (l) {
-        if (l.kind === "needs") edges.push({ a: l.to, b: r.id });
-      });
-    });
+    var edges = window.FMCore.buildWorkspaceRankEdges(
+      gLayout().flows,
+      feats.map(function (r) {
+        return { id: r.id, links: pmF(r.id).links || [] };
+      }),
+    );
     return window.FMCore.workspaceRanks(ids, edges);
   }
   function wsPlace(D) {

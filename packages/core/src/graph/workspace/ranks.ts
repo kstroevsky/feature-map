@@ -1,6 +1,29 @@
+import type { FeatureLink } from "../relationships";
+
 export interface DirectedFeatureEdge {
   a: string;
   b: string;
+}
+
+export interface WorkspaceRankFeature {
+  id: string;
+  links?: readonly FeatureLink[];
+}
+
+/** Combine flow transitions and incoming "needs" links for hierarchy ranking. */
+export function buildWorkspaceRankEdges(
+  flowEdges: readonly DirectedFeatureEdge[],
+  features: readonly WorkspaceRankFeature[],
+): DirectedFeatureEdge[] {
+  const edges = flowEdges.map(({ a, b }) => ({ a, b }));
+
+  features.forEach(({ id, links }) => {
+    links?.forEach(({ to, kind }) => {
+      if (kind === "needs") edges.push({ a: to, b: id });
+    });
+  });
+
+  return edges;
 }
 
 /** Compact topological lanes for flow order and feature prerequisites. */

@@ -1,7 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { workspaceRanks } from "./ranks";
+import { buildWorkspaceRankEdges, workspaceRanks } from "./ranks";
 
 describe("workspace hierarchy ranks", () => {
+  it("combines flow transitions and incoming needs links in source order", () => {
+    const flowEdges = [{ a: "discover", b: "review" }];
+    const features = [
+      {
+        id: "build",
+        links: [
+          { to: "review", kind: "needs" },
+          { to: "discover", kind: "related" },
+        ],
+      },
+      {
+        id: "publish",
+        links: [{ to: "build", kind: "needs" }],
+      },
+    ];
+
+    const edges = buildWorkspaceRankEdges(flowEdges, features);
+
+    expect(edges).toEqual([
+      { a: "discover", b: "review" },
+      { a: "review", b: "build" },
+      { a: "build", b: "publish" },
+    ]);
+    expect(
+      workspaceRanks(["discover", "review", "build", "publish"], edges),
+    ).toEqual({
+      discover: 0,
+      review: 1,
+      build: 2,
+      publish: 3,
+    });
+    expect(flowEdges).toEqual([{ a: "discover", b: "review" }]);
+    expect(features[0]?.links).toEqual([
+      { to: "review", kind: "needs" },
+      { to: "discover", kind: "related" },
+    ]);
+  });
+
   it("orders flow and prerequisite edges and compresses gaps", () => {
     const ids = ["a", "b", "c", "d", "e"];
     const edges = [
