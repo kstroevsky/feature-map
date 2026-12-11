@@ -1,5 +1,11 @@
 # Phase 2 progress
 
+## 2026-12-11 — Feature overview projection
+
+- Extracted overview aggregation into `projectFeatureOverview` in shared core, including ordered phase and area summaries, category counts, per-feature highlight state, current-phase readiness, and new-feature counts. Extracted tooltip content projection into `projectFeatureOverviewTooltip`. The legacy panel retains DOM rendering and supplies its application-specific selectors and labels.
+- Preserved the optional not-phased column, area and phase ordering, excluded-feature readiness rules, category and filter highlighting, and tooltip metadata. Added core coverage for the overview projection and tooltip variants, plus a browser assertion for the total feature count.
+- Verification passed `pnpm build`, 330 unit tests across 66 files, `pnpm test:browser` (102 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm check:architecture` (238 modules and 654 dependencies), `pnpm format:check`, `pnpm check:template`, `pnpm check:budget` (485,546 raw and 134,587 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-11 — Workspace relationship projections
 
 - Extracted hierarchy-rank edge construction into `buildWorkspaceRankEdges`. The core now combines directed flow transitions with incoming `needs` relationships, while the panel supplies the current flow layout and feature links.
