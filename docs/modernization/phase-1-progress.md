@@ -98,3 +98,9 @@ The disposable current and 0.11.0 builds have served-page and walkthrough eviden
 
 - Moved the exact `state === "open"` issue count from the legacy panel into `packages/core/src/features/feature-state.ts`. The Flags facet and feature-row badge now use `FMCore.countOpenFeatureIssues`, with unit coverage for missing, empty, mixed-state, and multiple-open issue lists.
 - Added a browser integration test that overrides the core count and verifies that both UI surfaces follow it. The focused issue UI tests pass. The full repository-managed browser suite passes 113 tests across the UI (105), development host (1), development preview (3), and historical parity (4) suites. The full unit suite passes 338 tests across 68 files. Workspace type checking, lint, dependency checks, formatting, build, and generated-template consistency pass.
+
+## 2026-12-11 clean-checkout hook typechecking
+
+- `pnpm typecheck` includes `pnpm check:hook-types`. The hook check expands the checked-in Claude Code 2.1.337 declaration snapshot, verifies its uncompressed SHA-256, and typechecks the hook modules through `tsconfig.hooks.json`.
+- A clean `git archive` checkout using Node 22.22.0 and pnpm 11.29.0 passed `pnpm install --frozen-lockfile` and `pnpm typecheck` without engine-generated `.claude-plugin/types` files. This resolves the clean-CI hook typechecking gap recorded in the earlier gate review.
+- The root `tsconfig.json` still extends the Claude-generated `.claude-plugin/types/tsconfig.json` for interactive engine use. CI uses the pinned, hash-verified declaration snapshot through the standard `pnpm typecheck` command.
