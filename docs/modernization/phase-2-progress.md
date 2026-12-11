@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-11 — Workspace directional navigation
+
+- Extracted nearest-node selection for arrow-key navigation into `findWorkspaceDirectionalTarget` in shared core. The legacy panel now supplies graph-node positions and delegates directional scoring while retaining focus, selection, and keyboard handling.
+- Preserved the forward-distance cutoff (`<= 1`), cross-axis penalty (`2.2`), and first-candidate tie behavior. Added unit coverage for all four directions, threshold handling, cross-axis scoring, tie ordering, empty results, input immutability, and prototype-like IDs.
+- Added a browser regression verifying that ArrowRight moves Workspace focus and the selected feature to the expected nearest node.
+- Verification passed `pnpm build`, 305 unit tests across 64 files, browser tests (100 UI, 1 development-host, 3 development-preview, and 4 historical-parity), CLI tests (110 passed, 1 skipped), the CDP test (1 passed), typechecking, legacy JavaScript typechecking, lint, architecture checks (234 modules and 647 dependencies), formatting, template consistency, the page-size budget (477,617 raw and 132,456 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-11 — Design catalogue and binding provenance
 
 - Extracted project/design board matching, automatic board creation, screen-code resolution, project-screen overrides, and board screen indexes into `buildDesignCatalogue` in shared core.
