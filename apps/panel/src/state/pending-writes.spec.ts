@@ -30,8 +30,6 @@ describe("pending document writes", () => {
     expect(queue.get("feat/export")).toEqual([first, second]);
     expect(queue.get("dec/security")).toEqual([other]);
     expect(queue.keys()).toEqual(["feat/export", "dec/security"]);
-    expect(Object.isFrozen(queue.getState())).toBe(true);
-    expect(Object.isFrozen(queue.getState().byDocument)).toBe(true);
     expect(Object.isFrozen(queue.get("feat/export"))).toBe(true);
   });
 
@@ -80,6 +78,21 @@ describe("pending document writes", () => {
     expect(queue.get("feat/export")?.[0]).toBe(first);
     expect(queue.get("feat/export")?.[1]).toBe(second);
     expect(queue.get("feat/export")).not.toBe(previousSnapshot);
+  });
+
+  it("ignores a rebase for an operation that has left the queue", () => {
+    const queue = createPendingWriteQueue();
+    const entry = operation("settled");
+    queue.enqueue("feat/export", entry);
+    queue.shift("feat/export");
+
+    expect(
+      queue.update("feat/export", entry, {
+        body: { operationId: "stale-rebase" },
+      }),
+    ).toBeUndefined();
+    expect(queue.has("feat/export")).toBe(false);
+    expect(entry.body).toEqual({ operationId: "settled" });
   });
 
   it("isolates pending writes between panel instances", () => {

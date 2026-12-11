@@ -1,13 +1,11 @@
-import { createStore, type StoreApi } from "zustand/vanilla";
 import type { DocumentOperation } from "../../../../packages/core/src/persistence/document-operation";
 
-export interface PendingWriteQueueState {
-  readonly byDocument: Readonly<Record<string, readonly DocumentOperation[]>>;
-}
+type RebasedOperationFields = Pick<
+  DocumentOperation,
+  "body" | "prev" | "existed" | "serverDocVersion"
+>;
 
 export interface PendingWriteQueue {
-  getState: StoreApi<PendingWriteQueueState>["getState"];
-  subscribe: StoreApi<PendingWriteQueueState>["subscribe"];
   get(key: string): readonly DocumentOperation[] | undefined;
   has(key: string): boolean;
   keys(): string[];
@@ -17,54 +15,46 @@ export interface PendingWriteQueue {
   update(
     key: string,
     entry: DocumentOperation,
-    changes: Partial<DocumentOperation>,
+    changes: Partial<RebasedOperationFields>,
   ): DocumentOperation | undefined;
 }
 
 /** Own pending operations per document while keeping queued entry identities stable. */
 export function createPendingWriteQueue(): PendingWriteQueue {
-  const store = createStore<PendingWriteQueueState>(() =>
-    Object.freeze({ byDocument: Object.freeze({}) }),
-  );
+  const byDocument = new Map<string, readonly DocumentOperation[]>();
 
   function replace(key: string, entries: readonly DocumentOperation[]) {
-    store.setState((state) => {
-      const byDocument = { ...state.byDocument };
-      if (entries.length) byDocument[key] = Object.freeze([...entries]);
-      else delete byDocument[key];
-      return Object.freeze({ byDocument: Object.freeze(byDocument) });
-    }, true);
+    if (entries.length) byDocument.set(key, Object.freeze([...entries]));
+    else byDocument.delete(key);
   }
 
   return {
-    getState: store.getState,
-    subscribe: store.subscribe,
     get(key) {
-      return store.getState().byDocument[key];
+      return byDocument.get(key);
     },
     has(key) {
-      return Boolean(store.getState().byDocument[key]?.length);
+      return Boolean(byDocument.get(key)?.length);
     },
     keys() {
-      return Object.keys(store.getState().byDocument);
+      return [...byDocument.keys()];
     },
     enqueue(key, entry) {
-      replace(key, [...(store.getState().byDocument[key] || []), entry]);
+      replace(key, [...(byDocument.get(key) || []), entry]);
     },
     shift(key) {
-      const entries = store.getState().byDocument[key];
+      const entries = byDocument.get(key);
       if (!entries?.length) return undefined;
       replace(key, entries.slice(1));
       return entries[0];
     },
     take(key) {
-      const entries = store.getState().byDocument[key];
+      const entries = byDocument.get(key);
       if (!entries?.length) return [];
       replace(key, []);
       return entries;
     },
     update(key, entry, changes) {
-      const entries = store.getState().byDocument[key];
+      const entries = byDocument.get(key);
       if (!entries?.includes(entry)) return undefined;
       Object.assign(entry, changes);
       replace(key, entries);
