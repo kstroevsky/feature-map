@@ -1,5 +1,11 @@
 # Phase 2 progress
 
+## 2026-12-11 — Workspace territory hit testing
+
+- Extracted inclusive territory hit testing into `findWorkspaceTerritoryAtPoint` in shared core. The legacy panel passes the precomputed placement bounds to core while retaining pointer-event handling, area selection, and camera navigation.
+- Preserved first-match ordering for overlapping territories and inclusive edges. Added unit coverage for overlaps, boundaries, outside points, empty lists, prototype-like area identifiers, and input immutability. The existing browser regression for clicking anywhere on a territory passed.
+- Verification passed `pnpm build`, 308 unit tests across 64 files, the focused territory-click browser scenario, typechecking, lint, architecture checks (234 modules and 647 dependencies), formatting, template consistency, the page-size budget (477,879 raw and 132,528 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-11 — Workspace directional navigation
 
 - Extracted nearest-node selection for arrow-key navigation into `findWorkspaceDirectionalTarget` in shared core. The legacy panel now supplies graph-node positions and delegates directional scoring while retaining focus, selection, and keyboard handling.
