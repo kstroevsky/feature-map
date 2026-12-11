@@ -3128,8 +3128,7 @@
     );
   }
   function doneDesign(r) {
-    var c = condOf(r);
-    return c === "approved" || c === "review";
+    return window.FMCore.isDesignDone(condOf(r));
   }
   function canAct() {
     if (PM.canWrite) return true;

@@ -9,6 +9,7 @@ import {
   countPendingAssessmentSuggestions,
   hasPlatformFailure,
   isAssessmentExcluded,
+  isDesignDone,
   readyBucket,
   readyKeys,
   summarizePendingAssessmentWork,
@@ -89,6 +90,23 @@ describe("assessment item counts", () => {
   it("returns zero for empty item lists", () => {
     expect(countOpenAssessmentItems([], {})).toBe(0);
     expect(countPendingAssessmentSuggestions([], {})).toBe(0);
+  });
+});
+
+describe("design completion", () => {
+  it("counts review and approved conditions as completed design work", () => {
+    expect(isDesignDone("review")).toBe(true);
+    expect(isDesignDone("approved")).toBe(true);
+
+    for (const condition of [
+      "out",
+      "decision",
+      "develop",
+      "experimental",
+      "",
+    ]) {
+      expect(isDesignDone(condition)).toBe(false);
+    }
   });
 });
 

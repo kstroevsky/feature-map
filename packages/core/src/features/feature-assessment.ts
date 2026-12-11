@@ -102,6 +102,11 @@ export function countPendingAssessmentSuggestions(
   return suggestions.filter((item) => !records[item.id]?.status).length;
 }
 
+/** Treat review and approved conditions as completed design work. */
+export function isDesignDone(condition: string): boolean {
+  return condition === "approved" || condition === "review";
+}
+
 /** Count all outstanding review work using the same rules as each review surface. */
 export function summarizePendingAssessmentWork(
   input: PendingAssessmentWorkInput,
