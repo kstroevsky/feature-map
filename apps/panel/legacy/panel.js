@@ -545,6 +545,9 @@
   function decState(id) {
     return (PM.dec[id] && PM.dec[id].status) || "open";
   }
+  function decisionReviewState(id, kind) {
+    return window.FMCore.resolveDecisionReviewState(kind, decState(id));
+  }
   function openCount(r) {
     return window.FMCore.countOpenAssessmentItems(
       r.decs.concat(r.confs),
@@ -3393,9 +3396,11 @@
   }
   function groupState(g) {
     if (g.kind === "q")
-      return decState(g.id) === "open" ? "Open question" : "Decided question";
+      return decisionReviewState(g.id, "question").status === "open"
+        ? "Open question"
+        : "Decided question";
     if (g.kind === "c")
-      return decState(g.id) === "open"
+      return decisionReviewState(g.id, "conflict").status === "open"
         ? "Conflict between boards"
         : "Resolved conflict";
     var s = suggStatus(g.id);
@@ -10847,22 +10852,24 @@
     // Open questions.
     var qs = r.decs
       .map(function (d) {
+        var review = decisionReviewState(d.id, "question");
         return {
           id: d.id,
           t: d.question,
           k: "Question",
-          done: decState(d.id) !== "open",
-          lab: decState(d.id) === "open" ? "Open" : "Decided",
+          done: review.status !== "open",
+          lab: review.status === "open" ? "Open" : "Decided",
         };
       })
       .concat(
         r.confs.map(function (c) {
+          var review = decisionReviewState(c.id, "conflict");
           return {
             id: c.id,
             t: c.title,
             k: "Conflict · " + c.where,
-            done: decState(c.id) !== "open",
-            lab: decState(c.id) === "open" ? "Open" : "Resolved",
+            done: review.status !== "open",
+            lab: review.status === "open" ? "Open" : "Resolved",
           };
         }),
       );
@@ -11354,7 +11361,11 @@
     return w;
   }
   function decCard(x, kind) {
-    var stt = decState(x.id),
+    var review = decisionReviewState(
+        x.id,
+        kind === "dec" ? "question" : "conflict",
+      ),
+      stt = decState(x.id),
       doneK = kind === "dec" ? "decided" : "resolved";
     var card = el("article", { class: "card dcard", id: "d-" + x.id });
     var rows =
@@ -11420,9 +11431,13 @@
       el("div", { class: "dcard-h" }, [
         el("h3", { text: kind === "dec" ? x.question : x.title }),
         el("span", {
-          class: "sts" + (stt !== "open" ? " done" : ""),
+          class: "sts" + (review.status !== "open" ? " done" : ""),
           text:
-            stt === "open" ? "Open" : kind === "dec" ? "Decided" : "Resolved",
+            review.status === "open"
+              ? "Open"
+              : kind === "dec"
+                ? "Decided"
+                : "Resolved",
         }),
       ]),
       el("dl", null, rows),
@@ -11453,7 +11468,7 @@
           ),
           whoLine(
             PM.dec[x.id],
-            stt === "open"
+            review.status === "open"
               ? "Changed"
               : kind === "dec"
                 ? "Decided"
@@ -12333,7 +12348,7 @@
       CONF,
       SUG,
       function (id) {
-        return decState(id) !== "open";
+        return !window.FMCore.isDecisionReviewOpen(decState(id));
       },
       function (id) {
         return !!suggStatus(id);

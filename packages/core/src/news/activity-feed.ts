@@ -1,3 +1,4 @@
+import { resolveDecisionReviewState } from "../decisions/decision-review";
 import { resolveFlowReviewStatus } from "../flows/flow-summary";
 
 export interface ActivityFeedRecord {
@@ -173,17 +174,17 @@ export function projectActivityFeed(
     if (!record || !record.at || !source) return;
 
     const isQuestion = !!source.question;
+    const review = resolveDecisionReviewState(
+      isQuestion ? "question" : "conflict",
+      record.status,
+    );
     entries.push({
       at: record.at,
       by: record.by,
       t: source.question || source.title,
       s:
         (isQuestion ? "Question · " : "Conflict · ") +
-        (record.status && record.status !== "open"
-          ? isQuestion
-            ? "decided"
-            : "resolved"
-          : "open") +
+        review.status +
         (record.text ? " · note" : ""),
       action: { type: "decision", id },
     });

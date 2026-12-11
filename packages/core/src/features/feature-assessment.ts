@@ -1,3 +1,5 @@
+import { isDecisionReviewOpen } from "../decisions/decision-review";
+
 /** Inputs resolved by the host from its current project and saved decisions. */
 export interface AssessmentFacts {
   excluded: boolean;
@@ -59,7 +61,7 @@ export function countOpenAssessmentItems(
   items: readonly AssessmentItemReference[],
   records: Readonly<Record<string, AssessmentStatusRecord | undefined>>,
 ): number {
-  return items.filter((item) => (records[item.id]?.status || "open") === "open")
+  return items.filter((item) => isDecisionReviewOpen(records[item.id]?.status))
     .length;
 }
 

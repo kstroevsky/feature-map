@@ -4492,6 +4492,116 @@ uiTest(
 );
 
 uiTest(
+  "graph decision groups preserve question, conflict and suggestion review states",
+  async () => {
+    const planDir = path.resolve(LOAD().__dir, LOAD().plan);
+    const drafts = {
+      "decisions.json": [
+        {
+          id: "question",
+          question: "Which format?",
+          features: ["export", "breadcrumbs"],
+        },
+      ],
+      "conflicts.json": [
+        {
+          id: "conflict",
+          title: "Button variants",
+          features: ["export", "share-link"],
+        },
+      ],
+      "suggestions.json": [
+        {
+          id: "suggestion",
+          kind: "improve",
+          title: "Add an export shortcut",
+          features: ["export", "breadcrumbs", "share-link"],
+        },
+      ],
+    };
+    const files = Object.keys(drafts).map((name) => path.join(planDir, name));
+    const originals = files.map((file) =>
+      fs.existsSync(file) ? fs.readFileSync(file) : null,
+    );
+    const outDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "feature-map-decision-groups-"),
+    );
+    let draftServer;
+
+    try {
+      Object.entries(drafts).forEach(([name, value]) =>
+        fs.writeFileSync(path.join(planDir, name), JSON.stringify(value)),
+      );
+      B.build(LOAD(), { out: outDir, dry: true });
+      draftServer = await serve(outDir);
+      await page.goto(`${draftServer.url}/index.html?l=${++loads}#graph`);
+      await until(() =>
+        page.eval("!!document.getElementById('count').textContent"),
+      );
+      await page.eval(FAKE_DB("u1", true));
+      await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+      await page.eval(PD('.g-n[data-id="export"]'));
+
+      const initial = await until(() =>
+        page.eval(`(() => {
+          const value = document.querySelector('.g-peek .g-conn')?.textContent || '';
+          return ['Open question', 'Conflict between boards', 'Suggestion to triage'].every(
+            label => value.includes(label),
+          ) ? value : '';
+        })()`),
+      );
+      assert.match(initial, /Open question/);
+      assert.match(initial, /Conflict between boards/);
+      assert.match(initial, /Suggestion to triage/);
+
+      await page.eval(
+        PUSH("pmDecisions", {
+          question: { status: "decided" },
+          conflict: { status: "resolved" },
+        }),
+      );
+      await page.eval(
+        PUSH("pmSuggestions", { suggestion: { status: "accepted" } }),
+      );
+      const updated = await until(() =>
+        page.eval(`(() => {
+          const value = document.querySelector('.g-peek .g-conn')?.textContent || '';
+          return ['Decided question', 'Resolved conflict', 'Suggestion · accepted'].every(
+            label => value.includes(label),
+          ) ? value : '';
+        })()`),
+      );
+      assert.match(updated, /Decided question/);
+      assert.match(updated, /Resolved conflict/);
+      assert.match(updated, /Suggestion · accepted/);
+
+      await page.eval("location.hash = 'decisions'");
+      const cardStates = await until(() =>
+        page.eval(`(() => {
+          const question = document.querySelector('#d-question .sts')?.textContent?.trim();
+          const conflict = document.querySelector('#d-conflict .sts')?.textContent?.trim();
+          return question === 'Decided' && conflict === 'Resolved'
+            ? { question, conflict }
+            : null;
+        })()`),
+      );
+      assert.deepEqual(cardStates, {
+        question: "Decided",
+        conflict: "Resolved",
+      });
+    } finally {
+      draftServer?.close();
+      files.forEach((file, index) =>
+        originals[index] === null
+          ? fs.rmSync(file, { force: true })
+          : fs.writeFileSync(file, originals[index]),
+      );
+      fs.rmSync(outDir, { recursive: true, force: true });
+    }
+  },
+);
+
+uiTest(
   "several selected: to the top of the queue, approved, a priority and a new list, all saved",
   async () => {
     await open("", "graph");

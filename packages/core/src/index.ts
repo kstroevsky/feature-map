@@ -9,6 +9,7 @@ export * from "./project/vocabularies";
 export * from "./project/sources";
 export * from "./project/design-catalogue";
 export * from "./features/feature-assessment";
+export * from "./decisions/decision-review";
 export * from "./features/feature-filter";
 export * from "./features/feature-queue";
 export * from "./lists/list-order";
