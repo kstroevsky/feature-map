@@ -1,5 +1,11 @@
 # Phase 2 progress
 
+## 2026-12-11 — Workspace semantic zoom transitions
+
+- Moved the inclusive `0.744` macro/micro threshold and zoom-level resolution into shared core. Added a pure transition planner that partitions feature and area node IDs into visibility changes while the panel retains G6 rendering, DOM classes, ARIA state, and key refresh. The panel checks the target level before collecting node IDs, preserving the existing no-transition fast path.
+- Added coverage for the inclusive threshold, both transition directions, an unset initial level, no-op transitions, ignored node IDs, ordering, and input immutability.
+- Verification passed 17 workspace geometry tests, the focused workspace browser scenario, typechecking, lint, architecture checks (234 modules and 647 dependencies), formatting, production build, template consistency, the page-size budget (478,613 raw and 132,787 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-11 — Workspace territory hit testing
 
 - Extracted inclusive territory hit testing into `findWorkspaceTerritoryAtPoint` in shared core. The legacy panel passes the precomputed placement bounds to core while retaining pointer-event handling, area selection, and camera navigation.
