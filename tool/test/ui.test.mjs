@@ -4540,6 +4540,12 @@ uiTest(
       );
       await page.eval(FAKE_DB("u1", true));
       await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+      const initialBadge = await until(() =>
+        page.eval(`(() => {
+          const count = Number(document.getElementById('nb-decisions').textContent);
+          return count >= 3 ? count : null;
+        })()`),
+      );
       await page.eval(PD('.g-n[data-id="export"]'));
 
       const initial = await until(() =>
@@ -4574,6 +4580,14 @@ uiTest(
       assert.match(updated, /Decided question/);
       assert.match(updated, /Resolved conflict/);
       assert.match(updated, /Suggestion · accepted/);
+
+      const updatedBadge = await until(() =>
+        page.eval(`(() => {
+          const count = Number(document.getElementById('nb-decisions').textContent || 0);
+          return count <= ${initialBadge - 3} ? count : null;
+        })()`),
+      );
+      assert.equal(initialBadge - updatedBadge, 3);
 
       await page.eval("location.hash = 'decisions'");
       const cardStates = await until(() =>

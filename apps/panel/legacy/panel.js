@@ -1447,13 +1447,20 @@
     persist();
   }
   function needCall() {
-    var s = SUG.filter(function (x) {
-      return !suggStatus(x.id);
-    }).length;
-    var d = window.FMCore.countOpenAssessmentItems(DEC, PM.dec);
-    var c = window.FMCore.countOpenAssessmentItems(CONF, PM.dec);
-    var v = feats.filter(needsVariant).length;
-    return { s: s, d: d, c: c, v: v, all: s + d + c + v };
+    return window.FMCore.summarizePendingAssessmentWork({
+      suggestions: SUG,
+      suggestionRecords: PM.sugg,
+      decisions: DEC,
+      conflicts: CONF,
+      reviewRecords: PM.dec,
+      variantFeatures: feats.map(function (r) {
+        return {
+          kind: r.kind,
+          variants: variantsOf(r.id),
+          choice: choiceOf(r.id),
+        };
+      }),
+    });
   }
   // Readiness of one phase: how many of its features could go to build today, and what blocks the rest.
   function renderKpis() {

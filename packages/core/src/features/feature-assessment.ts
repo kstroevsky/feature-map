@@ -1,4 +1,9 @@
 import { isDecisionReviewOpen } from "../decisions/decision-review";
+import {
+  needsVariant,
+  type Variant,
+  type VariantChoice,
+} from "./feature-state";
 
 /** Inputs resolved by the host from its current project and saved decisions. */
 export interface AssessmentFacts {
@@ -25,6 +30,31 @@ export interface AssessmentItemReference {
 
 export interface AssessmentStatusRecord {
   status?: string | null;
+}
+
+export interface PendingAssessmentVariantFeature {
+  kind: string;
+  variants: Variant[];
+  choice: VariantChoice;
+}
+
+export interface PendingAssessmentWorkInput {
+  suggestions: readonly AssessmentItemReference[];
+  suggestionRecords: Readonly<
+    Record<string, AssessmentStatusRecord | undefined>
+  >;
+  decisions: readonly AssessmentItemReference[];
+  conflicts: readonly AssessmentItemReference[];
+  reviewRecords: Readonly<Record<string, AssessmentStatusRecord | undefined>>;
+  variantFeatures: readonly PendingAssessmentVariantFeature[];
+}
+
+export interface PendingAssessmentWorkSummary {
+  suggestions: number;
+  decisions: number;
+  conflicts: number;
+  variants: number;
+  all: number;
 }
 
 export interface PlatformDefinition {
@@ -70,6 +100,35 @@ export function countPendingAssessmentSuggestions(
   records: Readonly<Record<string, AssessmentStatusRecord | undefined>>,
 ): number {
   return suggestions.filter((item) => !records[item.id]?.status).length;
+}
+
+/** Count all outstanding review work using the same rules as each review surface. */
+export function summarizePendingAssessmentWork(
+  input: PendingAssessmentWorkInput,
+): PendingAssessmentWorkSummary {
+  const suggestions = countPendingAssessmentSuggestions(
+    input.suggestions,
+    input.suggestionRecords,
+  );
+  const decisions = countOpenAssessmentItems(
+    input.decisions,
+    input.reviewRecords,
+  );
+  const conflicts = countOpenAssessmentItems(
+    input.conflicts,
+    input.reviewRecords,
+  );
+  const variants = input.variantFeatures.filter((feature) =>
+    needsVariant(feature.kind, feature.variants, feature.choice),
+  ).length;
+
+  return {
+    suggestions,
+    decisions,
+    conflicts,
+    variants,
+    all: suggestions + decisions + conflicts + variants,
+  };
 }
 
 export interface AssessableRow {

@@ -11,6 +11,7 @@ import {
   isAssessmentExcluded,
   readyBucket,
   readyKeys,
+  summarizePendingAssessmentWork,
   summarizeReadiness,
   workspaceStatus,
   type AssessmentFacts,
@@ -88,6 +89,78 @@ describe("assessment item counts", () => {
   it("returns zero for empty item lists", () => {
     expect(countOpenAssessmentItems([], {})).toBe(0);
     expect(countPendingAssessmentSuggestions([], {})).toBe(0);
+  });
+});
+
+describe("pending assessment work summary", () => {
+  it("aggregates suggestions, questions, conflicts, and unresolved variants", () => {
+    expect(
+      summarizePendingAssessmentWork({
+        suggestions: [{ id: "missing" }, { id: "empty" }, { id: "accepted" }],
+        suggestionRecords: {
+          empty: { status: "" },
+          accepted: { status: "accepted" },
+        },
+        decisions: [{ id: "open-question" }, { id: "decided-question" }],
+        conflicts: [{ id: "open-conflict" }, { id: "resolved-conflict" }],
+        reviewRecords: {
+          "decided-question": { status: "decided" },
+          "resolved-conflict": { status: "resolved" },
+        },
+        variantFeatures: [
+          {
+            kind: "feature",
+            variants: [{ name: "A" }, { name: "B" }],
+            choice: { chosen: "", rejected: [] },
+          },
+          {
+            kind: "feature",
+            variants: [{ name: "A" }, { name: "B" }],
+            choice: { chosen: "A", rejected: [] },
+          },
+          {
+            kind: "feature",
+            variants: [{ name: "A" }, { name: "B" }],
+            choice: { chosen: "", rejected: ["B"] },
+          },
+          {
+            kind: "area",
+            variants: [{ name: "A" }, { name: "B" }],
+            choice: { chosen: "", rejected: [] },
+          },
+          {
+            kind: "feature",
+            variants: [{ name: "A" }],
+            choice: { chosen: "", rejected: [] },
+          },
+        ],
+      }),
+    ).toEqual({
+      suggestions: 2,
+      decisions: 1,
+      conflicts: 1,
+      variants: 1,
+      all: 5,
+    });
+  });
+
+  it("returns zero counts when no review work exists", () => {
+    expect(
+      summarizePendingAssessmentWork({
+        suggestions: [],
+        suggestionRecords: {},
+        decisions: [],
+        conflicts: [],
+        reviewRecords: {},
+        variantFeatures: [],
+      }),
+    ).toEqual({
+      suggestions: 0,
+      decisions: 0,
+      conflicts: 0,
+      variants: 0,
+      all: 0,
+    });
   });
 });
 
