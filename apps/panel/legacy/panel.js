@@ -692,10 +692,7 @@
       Object.assign(assessmentFacts(r), {
         priority: prio(r),
         hasPlatforms: !!PLATS.length,
-        fullyChecked: window.FMCore.allPlatformsWork(
-          PLATS,
-          CHECKS[r.id] || {},
-        ),
+        fullyChecked: window.FMCore.allPlatformsWork(PLATS, CHECKS[r.id] || {}),
       }),
     );
   }
@@ -1431,7 +1428,11 @@
         e.stopPropagation();
       },
       onchange: function (e) {
-        setFeat(r.id, { priority: e.target.value });
+        wsFeatureCommand("Set priority for “" + r.name + "”", {
+          type: "feature.setPriority",
+          featureIds: [r.id],
+          priority: e.target.value,
+        });
       },
     });
     PRIO.forEach(function (p) {
@@ -2275,7 +2276,11 @@
         dragId = "";
         var r = BYID[id];
         if (!r || effPhase(r) === p.k) return;
-        setFeat(id, { phase: p.k === r.phase ? "" : p.k });
+        wsFeatureCommand("Move “" + r.name + "” to " + p.t, {
+          type: "feature.moveToPhase",
+          featureIds: [id],
+          phaseId: p.k,
+        });
         toast(r.name + " → " + p.t);
       });
       box.appendChild(col);
@@ -3261,83 +3266,83 @@
   function queuePos(id) {
     return window.FMCore.queuePos(id, queue());
   }
-  function inOrder(ids) {
-    return window.FMCore.orderByPositions(
-      ids,
-      queue().map(function (r) {
-        return r.id;
-      }),
-      st.nav,
-    );
+  function planQueueRanks(command) {
+    return window.FMCore.planQueueRankChanges(command, {
+      queueIds:
+        command.type === "remove"
+          ? []
+          : queue().map(function (r) {
+              return r.id;
+            }),
+      navigationIds: st.nav,
+      rankOf: rankOf,
+    });
   }
   function toTop(ids) {
     if (!ids.length || !canAct()) return;
-    ids = inOrder(ids);
-    var rest = queue().filter(function (r) {
-        return ids.indexOf(r.id) < 0;
-      }),
-      top = rest.length ? rankOf(rest[0].id) : 0;
-    ids.forEach(function (id, k) {
-      setFeat(id, { rank: top - (ids.length - k) });
-    });
+    var plan = planQueueRanks({ type: "moveToTop", featureIds: ids });
+    wsQueueRanks(
+      "Move " + wsCount(plan.featureIds.length) + " to the top of the queue",
+      plan.ranks,
+    );
     toast(
-      ids.length === 1
-        ? "“" + BYID[ids[0]].name + "” is first in your queue"
-        : plural(ids.length, "feature") + " lead your queue",
+      plan.featureIds.length === 1
+        ? "“" + BYID[plan.featureIds[0]].name + "” is first in your queue"
+        : plural(plan.featureIds.length, "feature") + " lead your queue",
     );
   }
   function toQueueEnd(ids) {
-    ids = inOrder(
-      ids.filter(function (id) {
-        return rankOf(id) == null;
-      }),
+    var plan = planQueueRanks({ type: "addToEnd", featureIds: ids });
+    if (!plan.featureIds.length || !canAct()) return;
+    wsQueueRanks(
+      "Add " + wsCount(plan.featureIds.length) + " to the end of the queue",
+      plan.ranks,
     );
-    if (!ids.length || !canAct()) return;
-    var q = queue(),
-      last = q.length ? rankOf(q[q.length - 1].id) : 0;
-    ids.forEach(function (id, k) {
-      setFeat(id, { rank: last + k + 1 });
-    });
   }
   function moveInQueue(id, d) {
-    var q = queue(),
-      i = -1;
-    q.forEach(function (r, k) {
-      if (r.id === id) i = k;
+    var plan = planQueueRanks({
+      type: "move",
+      featureId: id,
+      direction: d,
     });
-    if (i < 0 || !canAct()) return;
-    var j = i + d;
-    if (j < 0 || j >= q.length) return;
-    var n1 = rankOf(q[j].id),
-      n2 = q[j + d] ? rankOf(q[j + d].id) : n1 + d;
-    setFeat(id, { rank: (n1 + n2) / 2 });
+    if (!plan.featureIds.length || !canAct()) return;
+    wsQueueRanks(
+      "Move “" +
+        BYID[id].name +
+        "” " +
+        (d < 0 ? "up" : "down") +
+        " in the queue",
+      plan.ranks,
+    );
   }
   function placeBefore(id, beforeId) {
     if (!canAct() || id === beforeId) return;
-    var q = queue().filter(function (r) {
-        return r.id !== id;
-      }),
-      i = q.length;
-    q.forEach(function (r, k) {
-      if (r.id === beforeId) i = k;
+    var plan = planQueueRanks({
+      type: "placeBefore",
+      featureId: id,
+      beforeId: beforeId,
     });
-    var prev = i > 0 ? rankOf(q[i - 1].id) : null,
-      next = i < q.length ? rankOf(q[i].id) : null;
-    setFeat(id, {
-      rank:
-        prev == null && next == null
-          ? 0
-          : prev == null
-            ? next - 1
-            : next == null
-              ? prev + 1
-              : (prev + next) / 2,
-    });
+    wsQueueRanks("Move “" + BYID[id].name + "” in the queue", plan.ranks);
   }
   function dropFromQueue(ids) {
     if (!canAct()) return;
-    ids.forEach(function (id) {
-      if (rankOf(id) != null) setFeat(id, { rank: null });
+    var plan = planQueueRanks({ type: "remove", featureIds: ids });
+    if (!Object.keys(plan.ranks).length) return;
+    wsQueueRanks(
+      "Remove " + wsCount(Object.keys(plan.ranks).length) + " from the queue",
+      plan.ranks,
+    );
+  }
+
+  function wsQueueRanks(label, ranks) {
+    var changes = planFeatureChanges({
+      type: "feature.moveInQueue",
+      ranks: ranks,
+    });
+    wsDo(label, function () {
+      changes.forEach(function (change) {
+        setFeat(change.id, change.patch);
+      });
     });
   }
 
@@ -3347,16 +3352,52 @@
   }
   function newList(title, ids) {
     if (!title || !ids.length || !canAct()) return;
-    var id =
-      "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    write("list", id, { title: title, ids: ids.slice() });
+    createSavedList(title, ids);
     toast("List “" + title + "” saved: " + plural(ids.length, "feature"));
   }
   function addToList(lid, ids) {
     if (!ids.length || !canAct()) return;
-    var l = PM.list[lid] || {};
-    write("list", lid, { ids: uniq((l.ids || []).concat(ids)) });
+    var l = myLists().find(function (list) {
+      return list.id === lid;
+    });
+    if (!l) return;
+    wsListMembership(
+      "Add " + wsCount(ids.length) + " to “" + l.title + "”",
+      "list.addMembers",
+      { id: l.id, kind: "mine", ids: l.ids || [] },
+      ids,
+    );
     toast(plural(ids.length, "feature") + " added to “" + l.title + "”");
+  }
+  function createSavedList(title, ids) {
+    var id =
+      "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    var changes = window.FMCore.planWorkspaceListCreate({
+      type: "list.create",
+      id: id,
+      title: title,
+      featureIds: ids,
+    });
+    wsDo("New list “" + title + "”", function () {
+      changes.forEach(function (change) {
+        write(change.kind, change.id, change.patch);
+      });
+    });
+    return id;
+  }
+  function wsDeleteList(id, title, afterDelete) {
+    var changes = window.FMCore.planWorkspaceListDelete(
+      { type: "list.delete", listId: id },
+      function (listId) {
+        return PM.list[listId];
+      },
+    );
+    wsDo("Delete the list “" + title + "”", function () {
+      changes.forEach(function (change) {
+        write(change.kind, change.id, change.patch);
+      });
+      if (afterDelete) afterDelete();
+    });
   }
 
   // Selection: what bulk actions and keys act on. One click reads a feature (the card); Shift-click, a drag or a list
@@ -3377,7 +3418,7 @@
   }
   function setCond(ids, v) {
     if (!ids.length || !canAct()) return;
-    applyFeatureChanges({
+    wsFeatureCommand(T("Set condition for " + wsCount(ids.length)), {
       type: "feature.setCondition",
       featureIds: ids,
       condition: v,
@@ -3392,7 +3433,7 @@
   }
   function setPrio(ids, v) {
     if (!ids.length || !canAct()) return;
-    applyFeatureChanges({
+    wsFeatureCommand(T("Set priority for " + wsCount(ids.length)), {
       type: "feature.setPriority",
       featureIds: ids,
       priority: v,
@@ -3403,16 +3444,22 @@
   }
   function setPhase(ids, v) {
     if (!ids.length || !canAct()) return;
-    applyFeatureChanges({
-      type: "feature.moveToPhase",
-      featureIds: ids,
-      phaseId: v,
-    });
+    wsFeatureCommand(
+      "Move " +
+        wsCount(ids.length) +
+        " to " +
+        (PH[v] ? PH[v].t : "the original phase"),
+      {
+        type: "feature.moveToPhase",
+        featureIds: ids,
+        phaseId: v,
+      },
+    );
     toast(plural(ids.length, "feature") + " → " + PH[v].t);
   }
   function linkTo(a, b, kind) {
     if (!a || !b || a === b || !canAct()) return;
-    applyFeatureChanges({
+    wsFeatureCommand("Link “" + BYID[a].name + "” and “" + BYID[b].name + "”", {
       type: "relationship.set",
       featureIds: [a],
       targetId: b,
@@ -3931,7 +3978,11 @@
       "Scope, open questions, links to issues",
       "Your note on " + r.name,
       function (v) {
-        setFeat(r.id, { note: v });
+        wsFeatureCommand("Note on “" + r.name + "”", {
+          type: "feature.setNote",
+          featureIds: [r.id],
+          note: v,
+        });
       },
     );
     if (note)
@@ -4204,7 +4255,7 @@
                         : "Delete the list",
                     onclick: function () {
                       if (st.listDel === l.id) {
-                        if (canAct()) write("list", l.id, { deleted: true });
+                        wsDeleteList(l.id, l.title);
                         st.listDel = "";
                       } else st.listDel = l.id;
                       renderWork();
@@ -5957,14 +6008,24 @@
 
   // ---- commands: every change of calls from the workspace can be undone ----
   var WSCMD = null;
-  function wsRecord(kind, id, patch) {
+  function wsRecord(kind, id, patch, remove) {
     if (!WSCMD) return;
     WSCMD.push(
-      window.FMCore.captureWorkspaceChange(kind, id, patch, PM[kind][id]),
+      window.FMCore.captureWorkspaceChange(
+        kind,
+        id,
+        patch,
+        PM[kind][id],
+        remove,
+      ),
     );
   }
   function wsDo(label, fn) {
     if (!canAct()) return;
+    if (st.view !== "features" || st.mode !== "ws") {
+      fn();
+      return;
+    }
     WSCMD = [];
     try {
       fn();
@@ -5979,6 +6040,11 @@
       historyStore.getState().replaceHistory(history);
     }
     renderWork();
+  }
+  function wsWrite(label, kind, id, patch, remove) {
+    wsDo(label, function () {
+      write(kind, id, patch, remove);
+    });
   }
   function wsHistory(direction) {
     var step = window.FMCore.stepWorkspaceHistory(
@@ -6008,7 +6074,7 @@
     }
     historyStore.getState().replaceHistory(step.history);
     step.changes.forEach(function (x) {
-      write(x.kind, x.id, x.patch);
+      write(x.kind, x.id, x.patch, x.remove);
     });
     toast(
       (direction === "undo" ? "Undone: " : "Redone: ") + step.command.label,
@@ -6047,17 +6113,10 @@
   }
   function wsVariantCommand(label, command) {
     var changes = planVariantChanges(command);
-    var apply = function () {
+    wsDo(label, function () {
       changes.forEach(function (change) {
         write(change.kind, change.id, change.patch);
       });
-    };
-    if (st.view === "features" && st.mode === "ws") wsDo(label, apply);
-    else apply();
-  }
-  function applyFeatureChanges(command) {
-    planFeatureChanges(command).forEach(function (change) {
-      setFeat(change.id, change.patch);
     });
   }
   function wsFeatureCommand(label, command) {
@@ -6161,20 +6220,7 @@
     );
   }
   function wsNewList(title, ids) {
-    var id =
-      "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    var changes = window.FMCore.planWorkspaceListCreate({
-      type: "list.create",
-      id: id,
-      title: title,
-      featureIds: ids,
-    });
-    wsDo("New list “" + title + "”", function () {
-      changes.forEach(function (change) {
-        write(change.kind, change.id, change.patch);
-      });
-    });
-    WS.list = id;
+    WS.list = createSavedList(title, ids);
   }
   function wsNote(ids, text) {
     wsFeatureCommand("Note on " + wsCount(ids.length), {
@@ -8114,8 +8160,10 @@
       "Scope, open questions, links to issues",
       "Your note on " + r.name,
       function (v) {
-        wsDo("Note on “" + r.name + "”", function () {
-          setFeat(r.id, { note: v });
+        wsFeatureCommand("Note on “" + r.name + "”", {
+          type: "feature.setNote",
+          featureIds: [r.id],
+          note: v,
         });
       },
     );
@@ -8293,9 +8341,7 @@
                   "aria-label": "Remove this link",
                   title: "Remove this link",
                   onclick: function () {
-                    wsDo("Remove a link", function () {
-                      unlinkPair(e.a, e.b);
-                    });
+                    unlinkPair(e.a, e.b);
                   },
                 },
                 [icon("i-x")],
@@ -8308,7 +8354,7 @@
     return card;
   }
   function unlinkPair(a, b) {
-    applyFeatureChanges({
+    wsFeatureCommand("Remove a link", {
       type: "relationship.removePair",
       featureIds: [a, b],
     });
@@ -8418,13 +8464,9 @@
                       return;
                     }
                     WS.confirmDeleteList = "";
-                    wsDo(
-                      T("Delete the list") + " “" + title + "”",
-                      function () {
-                        write("list", L.id, { deleted: true });
-                        if (WS.list === L.id) WS.list = "";
-                      },
-                    );
+                    wsDeleteList(L.id, title, function () {
+                      if (WS.list === L.id) WS.list = "";
+                    });
                   },
                 },
                 [icon(confirming ? "i-check" : "i-x")],
@@ -10342,7 +10384,9 @@
               "data-fkey": "unconfirm:" + r.id,
               text: "Undo",
               onclick: function () {
-                setFeat(r.id, {
+                wsFeatureCommand("Unconfirm “" + r.name + "”", {
+                  type: "feature.setConfirmation",
+                  featureIds: [r.id],
                   confirmed: false,
                   confirmedBy: null,
                   confirmedAt: null,
@@ -10361,7 +10405,9 @@
             "data-fkey": "confirm:" + r.id,
             text: "Confirm",
             onclick: function () {
-              setFeat(r.id, {
+              wsFeatureCommand("Confirm “" + r.name + "”", {
+                type: "feature.setConfirmation",
+                featureIds: [r.id],
                 confirmed: true,
                 confirmedBy: PM.uid || null,
                 confirmedAt: new Date().toISOString(),
@@ -10716,9 +10762,18 @@
       "data-fkey": "dr-phase",
       disabled: !PM.canWrite,
       onchange: function (e) {
-        setFeat(r.id, {
-          phase: e.target.value === r.phase ? "" : e.target.value,
-        });
+        var phaseId = e.target.value;
+        wsFeatureCommand(
+          "Move “" +
+            r.name +
+            "” to " +
+            (PH[phaseId] ? PH[phaseId].t : "the original phase"),
+          {
+            type: "feature.moveToPhase",
+            featureIds: [r.id],
+            phaseId: phaseId,
+          },
+        );
       },
     });
     PHASES.forEach(function (p) {
@@ -10749,7 +10804,11 @@
             }),
             prio(r),
             function (v) {
-              setFeat(r.id, { priority: v });
+              wsFeatureCommand("Set priority for “" + r.name + "”", {
+                type: "feature.setPriority",
+                featureIds: [r.id],
+                priority: v,
+              });
             },
             "dr-prio",
           ),
@@ -10762,7 +10821,11 @@
             "Scope, open questions, links to issues",
             "Your note on " + r.name,
             function (v) {
-              setFeat(r.id, { note: v });
+              wsFeatureCommand("Note on “" + r.name + "”", {
+                type: "feature.setNote",
+                featureIds: [r.id],
+                note: v,
+              });
             },
           ),
         ]),
@@ -11136,9 +11199,7 @@
                     "aria-label": "Remove this link",
                     title: "Remove this link",
                     onclick: function () {
-                      wsDo("Remove a link", function () {
-                        unlinkPair(r.id, x.other);
-                      });
+                      unlinkPair(r.id, x.other);
                     },
                   },
                   [icon("i-x")],
@@ -11456,7 +11517,9 @@
       TRIAGE,
       suggStatus(s.id),
       function (v) {
-        setSugg(s.id, v);
+        wsWrite("Set suggestion “" + s.title + "” to " + v, "sugg", s.id, {
+          status: v,
+        });
       },
       ctx + ":" + s.id,
     );
@@ -11593,7 +11656,12 @@
             stt,
             function (v) {
               if (v && v !== "open") st.openTA["dec:" + x.id] = 1;
-              setDec(x.id, { status: v || "open" });
+              wsWrite(
+                "Update status of “" + (x.question || x.title) + "”",
+                "dec",
+                x.id,
+                { status: v || "open" },
+              );
             },
             "ds:" + x.id,
           ),
@@ -11612,7 +11680,12 @@
           kind === "dec" ? "What was decided, and why" : "How it was resolved",
           "Decision on " + (x.question || x.title),
           function (v) {
-            setDec(x.id, { text: v });
+            wsWrite(
+              "Update note on “" + (x.question || x.title) + "”",
+              "dec",
+              x.id,
+              { text: v },
+            );
           },
           kind === "dec" ? "Write the decision" : "Write how it was resolved",
         ),
@@ -12349,7 +12422,9 @@
             stt,
             function (v) {
               if (v === "changes") st.openTA["flow:" + fl.id] = 1;
-              write("flow", fl.id, { status: v === "proposed" ? "" : v });
+              wsWrite("Review flow “" + fl.title + "”", "flow", fl.id, {
+                status: v === "proposed" ? "" : v,
+              });
             },
             "fs:" + fl.id,
           ),
@@ -12361,7 +12436,9 @@
           "What is missing or wrong in this flow",
           "Your note on " + fl.title,
           function (v) {
-            write("flow", fl.id, { note: v });
+            wsWrite("Note on flow “" + fl.title + "”", "flow", fl.id, {
+              note: v,
+            });
           },
           "Add a note on this flow",
         ),
@@ -12621,7 +12698,7 @@
   }
   function addIdea(fid, kind, text) {
     if (text)
-      write("idea", newId(), {
+      wsWrite("Add idea", "idea", newId(), {
         f: fid,
         kind: kind,
         text: text.slice(0, 4000),
@@ -12630,7 +12707,7 @@
       });
   }
   function removeIdea(id) {
-    write("idea", id, { deleted: true }, true);
+    wsWrite("Delete idea", "idea", id, { deleted: true }, true);
   }
   function keptArea(key, placeholder, label, rows) {
     var t = TA["ws:" + key];
@@ -12934,7 +13011,12 @@
                           "data-fkey": "id:" + d.id,
                           text: d.done ? "Reopen" : "Mark done",
                           onclick: function () {
-                            write("idea", d.id, { done: !d.done });
+                            wsWrite(
+                              d.done ? "Reopen idea" : "Mark idea done",
+                              "idea",
+                              d.id,
+                              { done: !d.done },
+                            );
                           },
                         }),
                     del,
@@ -13196,7 +13278,10 @@
               disabled: !PM.canWrite,
               "data-fkey": "heal:" + x.key,
               onclick: function () {
-                write("heal", x.key, { accepted: true, feature: x.feature });
+                wsWrite("Accept design match", "heal", x.key, {
+                  accepted: true,
+                  feature: x.feature,
+                });
               },
             },
             ["Use this match"],
@@ -13583,7 +13668,7 @@
   function write(kind, id, patch, remove) {
     if (!PM.db || !PM.canWrite) return;
     if (remove && !PM[kind][id]) return;
-    if (!remove) wsRecord(kind, id, patch);
+    wsRecord(kind, id, patch, !!remove);
     var at = new Date().toISOString(),
       operationId = nextOperationId();
     var key = kind + "/" + id;
@@ -13652,22 +13737,14 @@
             } else if (!PM.pending) updateWriteSync();
           },
           function (e) {
+            var deletionRace =
+              entry.usedUpdate && e && e.code === "invalid_argument";
             if ((serverDocVersions[key] || 0) !== entry.serverDocVersion)
               pendingSnapshotRefreshes[key] = true;
             finishWrite();
-            // A deletion race invalidates the update and its queued dependents.
-            if (entry.usedUpdate && e && e.code === "invalid_argument") {
-              pendingSnapshotRefreshes[key] = true;
-              var dependents = pendingWrites.take(key);
-              PM.pending -= dependents.length;
-              if (
-                MINE[key] &&
-                dependents.some(function (item) {
-                  return item.operationId === MINE[key].operationId;
-                })
-              )
-                delete MINE[key];
-            }
+            // An invalid update can indicate a deletion, but the error alone
+            // does not establish that the document is absent.
+            if (deletionRace) pendingSnapshotRefreshes[key] = true;
             function settleFailure() {
               if (pendingWrites.has(key)) {
                 rebasePendingWrites(kind, id);
@@ -13745,7 +13822,14 @@
             if (pendingWrites.has(key) && pendingSnapshotRefreshes[key]) {
               return refreshQueuedWriteBase(kind, id, doc).then(
                 function (refreshed) {
-                  if (!refreshed && pendingWrites.has(key)) {
+                  var hasConfirmedBase =
+                    refreshed ||
+                    (serverDocVersions[key] || 0) !== entry.serverDocVersion;
+                  var saved = (serverDocs[kind] || {})[id];
+                  if (
+                    pendingWrites.has(key) &&
+                    (!hasConfirmedBase || !saved)
+                  ) {
                     var queued = pendingWrites.take(key);
                     PM.pending -= queued.length;
                     if (
@@ -13774,12 +13858,6 @@
   }
   function setFeat(id, patch) {
     write("feat", id, patch);
-  }
-  function setSugg(id, status) {
-    write("sugg", id, { status: status });
-  }
-  function setDec(id, patch) {
-    write("dec", id, patch);
   }
 
   // ---------- sync status ----------

@@ -3,6 +3,8 @@ export interface WorkspaceChange {
   id: string;
   before: Record<string, unknown>;
   after: Record<string, unknown>;
+  beforeExists?: boolean;
+  afterExists?: boolean;
 }
 
 export interface WorkspaceCommand {
@@ -19,6 +21,7 @@ export interface WorkspaceReplay {
   kind: string;
   id: string;
   patch: Record<string, unknown>;
+  remove?: boolean;
 }
 
 export interface WorkspaceHistoryStep {
@@ -33,12 +36,35 @@ export function captureWorkspaceChange(
   id: string,
   patch: Record<string, unknown>,
   previous: Record<string, unknown> | null | undefined,
+  remove = false,
 ): WorkspaceChange {
+  if (remove) {
+    const before = { ...(previous || {}) };
+    delete before.by;
+    delete before.at;
+    delete before.operationId;
+    return {
+      kind,
+      id,
+      before,
+      after: {},
+      beforeExists: !!previous,
+      afterExists: false,
+    };
+  }
+
   const before: Record<string, unknown> = {};
   for (const key of Object.keys(patch)) {
     before[key] = previous?.[key] === undefined ? null : previous[key];
   }
-  return { kind, id, before, after: { ...patch } };
+  return {
+    kind,
+    id,
+    before,
+    after: { ...patch },
+    beforeExists: !!previous,
+    afterExists: true,
+  };
 }
 
 /** Record a completed workspace command, retaining at most 200 undo steps. */
@@ -65,11 +91,18 @@ export function stepWorkspaceHistory(
 
   const replay =
     direction === "undo" ? [...command.rec].reverse() : command.rec;
-  const changes = replay.map(({ kind, id, before, after }) => ({
-    kind,
-    id,
-    patch: direction === "undo" ? before : after,
-  }));
+  const changes = replay.map(
+    ({ kind, id, before, after, beforeExists, afterExists }) => {
+      const exists =
+        direction === "undo" ? beforeExists !== false : afterExists !== false;
+      return {
+        kind,
+        id,
+        patch: exists ? (direction === "undo" ? before : after) : {},
+        ...(exists ? {} : { remove: true }),
+      };
+    },
+  );
 
   return {
     command,

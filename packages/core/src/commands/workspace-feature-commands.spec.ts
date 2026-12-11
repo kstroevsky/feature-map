@@ -57,6 +57,76 @@ describe("workspace feature commands", () => {
     ]);
   });
 
+  it("plans queue rank changes for multiple features and permits removal from the queue", () => {
+    expect(
+      planWorkspaceFeatureCommand(
+        {
+          type: "feature.moveInQueue",
+          ranks: { settings: 1.5, export: null },
+        },
+        lookup,
+      ),
+    ).toEqual([
+      { kind: "feat", id: "settings", patch: { rank: 1.5 } },
+      { kind: "feat", id: "export", patch: { rank: null } },
+    ]);
+    expect(() =>
+      planWorkspaceFeatureCommand(
+        { type: "feature.moveInQueue", ranks: { area: 1 } },
+        lookup,
+      ),
+    ).toThrow("Unknown workspace feature: area");
+    expect(() =>
+      planWorkspaceFeatureCommand(
+        { type: "feature.moveInQueue", ranks: { export: Number.NaN } },
+        lookup,
+      ),
+    ).toThrow("Workspace queue rank must be finite or null: export");
+  });
+
+  it("preserves prototype-like feature IDs in queue rank commands", () => {
+    const ranks = Object.create(null) as Record<string, number | null>;
+    ranks["__proto__"] = 2;
+
+    expect(
+      planWorkspaceFeatureCommand(
+        { type: "feature.moveInQueue", ranks },
+        (id) => (id === "__proto__" ? { kind: "feature" } : undefined),
+      ),
+    ).toEqual([{ kind: "feat", id: "__proto__", patch: { rank: 2 } }]);
+  });
+
+  it("sets a note and confirmation fields without changing the source record", () => {
+    expect(
+      planWorkspaceFeatureCommand(
+        { type: "feature.setNote", featureIds: ["export"], note: "Updated" },
+        lookup,
+      ),
+    ).toEqual([{ kind: "feat", id: "export", patch: { note: "Updated" } }]);
+    expect(
+      planWorkspaceFeatureCommand(
+        {
+          type: "feature.setConfirmation",
+          featureIds: ["export"],
+          confirmed: true,
+          confirmedBy: "user-1",
+          confirmedAt: "2026-12-10T12:00:00.000Z",
+        },
+        lookup,
+      ),
+    ).toEqual([
+      {
+        kind: "feat",
+        id: "export",
+        patch: {
+          confirmed: true,
+          confirmedBy: "user-1",
+          confirmedAt: "2026-12-10T12:00:00.000Z",
+        },
+      },
+    ]);
+  });
+
   it("appends notes from the current decision snapshot exactly once per selected feature", () => {
     const records = {
       export: { kind: "feature", note: "First observation" },

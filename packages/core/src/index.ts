@@ -29,6 +29,7 @@ export * from "./commands/workspace-variant-commands";
 export * from "./commands/lists/membership";
 export * from "./commands/lists/move";
 export * from "./commands/lists/create";
+export * from "./commands/lists/delete";
 export * from "./commands/comments/create";
 export * from "./commands/workspace-replay-validation";
 export * from "./news/news-since";

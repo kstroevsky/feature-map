@@ -35,6 +35,16 @@ describe("core saved-list ordering", () => {
     expect(ids).toEqual(["z", "c", "unknown", "a", "b"]);
   });
 
+  it("treats prototype-like identifiers as ordinary ordered IDs", () => {
+    expect(
+      orderByPositions(
+        ["toString", "__proto__", "constructor"],
+        ["constructor", "__proto__"],
+        ["toString", "constructor"],
+      ),
+    ).toEqual(["constructor", "__proto__", "toString"]);
+  });
+
   it("calculates positions for manual and smart lists without changing the source", () => {
     const mine = { id: "mine", kind: "mine", ids: ["a", "b", "c"] };
     const smart = { ...mine, kind: "smart" };

@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-11 — Queue rank planning
+
+- Extracted move-to-top, add-to-end, adjacent movement, drag-and-drop placement, and removal rank calculations into `planQueueRankChanges`. The panel retains permission checks, labels, notifications, command validation, persistence, undo, and rendering.
+- Preserved queue and navigation ordering, sparse rank updates, midpoint calculations, duplicate selection behavior, and no-op movement boundaries.
+- Updated `orderByPositions` to use `Map`, so `__proto__`, `constructor`, and `toString` remain ordinary identifiers during ordering.
+- Added coverage for every queue operation, boundary behavior, duplicate selections, input immutability, prototype-like IDs, and integration with workspace feature command planning.
+
 ## 2026-12-10 — Activity feed projection
 
 - Extracted aggregation, display summaries, and reverse-chronological ordering for saved ideas, feature updates, suggestions, decisions, variant choices, and flows into `projectActivityFeed`.

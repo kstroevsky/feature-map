@@ -33,21 +33,21 @@ export function orderByPositions(
   ordered: string[],
   navigation: string[],
 ): string[] {
-  const positions: Record<string, number> = {};
-  const fallback: Record<string, number> = {};
+  const positions = new Map<string, number>();
+  const fallback = new Map<string, number>();
   ordered.forEach((id, index) => {
-    positions[id] = index;
+    positions.set(id, index);
   });
   navigation.forEach((id, index) => {
-    fallback[id] = index;
+    fallback.set(id, index);
   });
   return ids.slice().sort((a, b) => {
-    const x = positions[a];
-    const y = positions[b];
-    if (x != null && y != null) return x - y;
-    if (x != null) return -1;
-    if (y != null) return 1;
-    return (fallback[a] || 0) - (fallback[b] || 0);
+    const x = positions.get(a);
+    const y = positions.get(b);
+    if (x !== undefined && y !== undefined) return x - y;
+    if (x !== undefined) return -1;
+    if (y !== undefined) return 1;
+    return (fallback.get(a) ?? 0) - (fallback.get(b) ?? 0);
   });
 }
 

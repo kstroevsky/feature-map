@@ -28,6 +28,8 @@ describe("workspace command history", () => {
       id: "id",
       before: { cond: "review", rank: null, note: null },
       after: { cond: "approved", rank: 2, note: "new" },
+      beforeExists: true,
+      afterExists: true,
     });
     patch.note = "edited after capture";
     expect(captured.after.note).toBe("new");
@@ -35,6 +37,118 @@ describe("workspace command history", () => {
       captureWorkspaceChange("list", "missing", { ids: ["a"] }, undefined)
         .before,
     ).toEqual({ ids: null });
+  });
+
+  it("undoes a created document by removing it and redoes it by recreating it", () => {
+    const created = captureWorkspaceChange(
+      "list",
+      "new-list",
+      { title: "Research", ids: ["a"] },
+      undefined,
+    );
+    const history = appendWorkspaceCommand(
+      { undo: [], redo: [] },
+      "Create list",
+      [created],
+    );
+
+    expect(created).toMatchObject({ beforeExists: false, afterExists: true });
+    expect(stepWorkspaceHistory(history, "undo")?.changes).toEqual([
+      { kind: "list", id: "new-list", patch: {}, remove: true },
+    ]);
+    const undone = stepWorkspaceHistory(history, "undo")!;
+    expect(stepWorkspaceHistory(undone.history, "redo")?.changes).toEqual([
+      {
+        kind: "list",
+        id: "new-list",
+        patch: { title: "Research", ids: ["a"] },
+      },
+    ]);
+  });
+
+  it("restores a deleted document without reusing its old audit metadata", () => {
+    const deleted = captureWorkspaceChange(
+      "idea",
+      "idea-1",
+      { deleted: true },
+      {
+        f: "feature-1",
+        text: "Try this",
+        by: "old-user",
+        at: "2026-01-01T00:00:00.000Z",
+        operationId: "old-operation",
+      },
+      true,
+    );
+    const history = appendWorkspaceCommand(
+      { undo: [], redo: [] },
+      "Delete idea",
+      [deleted],
+    );
+
+    expect(deleted).toEqual({
+      kind: "idea",
+      id: "idea-1",
+      before: { f: "feature-1", text: "Try this" },
+      after: {},
+      beforeExists: true,
+      afterExists: false,
+    });
+    expect(stepWorkspaceHistory(history, "undo")?.changes).toEqual([
+      {
+        kind: "idea",
+        id: "idea-1",
+        patch: { f: "feature-1", text: "Try this" },
+      },
+    ]);
+    const undone = stepWorkspaceHistory(history, "undo")!;
+    expect(stepWorkspaceHistory(undone.history, "redo")?.changes).toEqual([
+      { kind: "idea", id: "idea-1", patch: {}, remove: true },
+    ]);
+  });
+
+  it("keeps soft deletion as a field update and preserves legacy history semantics", () => {
+    const softDeleted = captureWorkspaceChange(
+      "list",
+      "list-1",
+      { deleted: true },
+      { title: "Research", deleted: false },
+    );
+    const softDeleteHistory = appendWorkspaceCommand(
+      { undo: [], redo: [] },
+      "Delete list",
+      [softDeleted],
+    );
+
+    expect(softDeleted).toMatchObject({
+      beforeExists: true,
+      afterExists: true,
+      before: { deleted: false },
+      after: { deleted: true },
+    });
+    expect(stepWorkspaceHistory(softDeleteHistory, "undo")?.changes).toEqual([
+      { kind: "list", id: "list-1", patch: { deleted: false } },
+    ]);
+
+    const legacy: WorkspaceChange = {
+      kind: "feat",
+      id: "legacy",
+      before: { cond: null },
+      after: { cond: "approved" },
+    };
+    const legacyHistory = appendWorkspaceCommand(
+      { undo: [], redo: [] },
+      "Legacy change",
+      [legacy],
+    );
+    const undone = stepWorkspaceHistory(legacyHistory, "undo")!;
+
+    expect(undone.changes).toEqual([
+      { kind: "feat", id: "legacy", patch: { cond: null } },
+    ]);
+    expect(stepWorkspaceHistory(undone.history, "redo")?.changes).toEqual([
+      { kind: "feat", id: "legacy", patch: { cond: "approved" } },
+    ]);
   });
 
   it("keeps redo when nothing was changed, and clears it after a new recorded change", () => {

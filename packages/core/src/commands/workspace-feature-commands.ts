@@ -17,6 +17,22 @@ export type WorkspaceFeatureCommand =
       phaseId: string;
     }
   | {
+      type: "feature.moveInQueue";
+      ranks: Readonly<Record<string, number | null>>;
+    }
+  | {
+      type: "feature.setNote";
+      featureIds: readonly string[];
+      note: string;
+    }
+  | {
+      type: "feature.setConfirmation";
+      featureIds: readonly string[];
+      confirmed: boolean;
+      confirmedBy: string | null;
+      confirmedAt: string | null;
+    }
+  | {
       type: "feature.appendNote";
       featureIds: readonly string[];
       text: string;
@@ -44,6 +60,30 @@ export function planWorkspaceFeatureCommand(
   command: WorkspaceFeatureCommand,
   lookup: (id: string) => WorkspaceFeatureReference | undefined,
 ): WorkspaceReplay[] {
+  if (command.type === "feature.moveInQueue") {
+    if (
+      !command.ranks ||
+      typeof command.ranks !== "object" ||
+      Array.isArray(command.ranks)
+    ) {
+      throw new TypeError("Workspace queue ranks must be an object");
+    }
+    return Object.entries(command.ranks).map(([id, rank]) => {
+      if (!id || lookup(id)?.kind !== "feature") {
+        throw new Error(`Unknown workspace feature: ${id}`);
+      }
+      if (
+        rank !== null &&
+        (typeof rank !== "number" || !Number.isFinite(rank))
+      ) {
+        throw new TypeError(
+          `Workspace queue rank must be finite or null: ${id}`,
+        );
+      }
+      return { kind: "feat", id, patch: { rank } };
+    });
+  }
+
   if (!Array.isArray(command.featureIds)) {
     throw new TypeError("Workspace feature IDs must be an array");
   }
@@ -106,6 +146,36 @@ export function planWorkspaceFeatureCommand(
       }
       patchFor = (feature) => ({
         phase: command.phaseId === feature.phase ? "" : command.phaseId,
+      });
+      break;
+    case "feature.setNote":
+      if (typeof command.note !== "string") {
+        throw new TypeError("Workspace note must be a string");
+      }
+      patchFor = () => ({ note: command.note });
+      break;
+    case "feature.setConfirmation":
+      if (typeof command.confirmed !== "boolean") {
+        throw new TypeError("Workspace confirmation must be a boolean");
+      }
+      if (
+        command.confirmedBy !== null &&
+        typeof command.confirmedBy !== "string"
+      ) {
+        throw new TypeError("Workspace confirmer must be a string or null");
+      }
+      if (
+        command.confirmedAt !== null &&
+        typeof command.confirmedAt !== "string"
+      ) {
+        throw new TypeError(
+          "Workspace confirmation time must be a string or null",
+        );
+      }
+      patchFor = () => ({
+        confirmed: command.confirmed,
+        confirmedBy: command.confirmedBy,
+        confirmedAt: command.confirmedAt,
       });
       break;
     case "feature.appendNote":

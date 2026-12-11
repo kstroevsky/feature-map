@@ -860,6 +860,44 @@ uiTest(
         return ["Which format?", "Two share buttons"].filter((s) => t.includes(s));
       })()`);
       assert.deepEqual(shown, ["Which format?", "Two share buttons"]);
+      await connectDb();
+      const historyBefore = await seedWorkspaceHistory();
+      await page.eval(
+        "document.querySelector('[data-fkey=\"ds:no-feat-dec:decided\"]').click()",
+      );
+      assert.equal(
+        await until(() =>
+          page.eval('FeatureMapPanel.pm.dec["no-feat-dec"]?.status'),
+        ),
+        "decided",
+      );
+      await page.eval(
+        "document.querySelector('[data-fkey=\"st:no-feat-sugg:accepted\"]').click()",
+      );
+      assert.equal(
+        await until(() =>
+          page.eval('FeatureMapPanel.pm.sugg["no-feat-sugg"]?.status'),
+        ),
+        "accepted",
+      );
+      await until(() =>
+        page.eval(`FeatureMapPanel.pm.pending === 0 &&
+          window.__docs.pmDecisions?.["no-feat-dec"]?.status === "decided" &&
+          window.__docs.pmSuggestions?.["no-feat-sugg"]?.status === "accepted"`),
+      );
+      assert.deepEqual(
+        await page.eval(`({
+          decision: window.__docs.pmDecisions["no-feat-dec"].status,
+          suggestion: window.__docs.pmSuggestions["no-feat-sugg"].status,
+        })`),
+        { decision: "decided", suggestion: "accepted" },
+        "decision and suggestion updates persist",
+      );
+      assert.deepEqual(
+        await readWorkspaceHistory(),
+        historyBefore,
+        "decision and suggestion updates outside Workspace preserve both history stacks",
+      );
     } finally {
       draftServer?.close();
       files.forEach((file, i) =>
@@ -1395,6 +1433,131 @@ uiTest(
         `window.__writes.filter(w => w.name === "pmLog" && w.v.id === "export").length`,
       ),
       0,
+    );
+  },
+);
+
+uiTest(
+  "an invalid update preserves queued edits when the document still exists",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      note: "saved",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+      ),
+    );
+    await page.eval("window.__holdWrites = true");
+    await pickPriority("Export");
+    assert.ok(await until(() => page.eval("window.__heldWrites.length === 1")));
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    await until(() => page.eval("!!document.getElementById('dr-phase')"));
+    const phase = await page.eval(`(() => {
+      const select = document.getElementById('dr-phase');
+      select.value = [...select.options].map(option => option.value).find(value => value && value !== select.value);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return select.value;
+    })()`);
+
+    await page.eval("window.__holdWrites = false");
+    await page.eval("window.__releaseNextWrite('invalid_argument')");
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.phase === ${JSON.stringify(phase)}`,
+        ),
+      ),
+      true,
+      "the queued phase change is rebased and saved",
+    );
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.phase"),
+      phase,
+    );
+    assert.equal(
+      await page.eval(
+        `window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export").length`,
+      ),
+      2,
+    );
+  },
+);
+
+uiTest(
+  "queued edits survive an unavailable refresh after a concurrent remote change",
+  async () => {
+    await open();
+    const initial = {
+      priority: "could",
+      note: "saved",
+      operationId: "initial",
+    };
+    await page.eval(
+      FAKE_DB("u1", true, "", { pmFeatures: { export: initial } }),
+    );
+    await until(() =>
+      page.eval(
+        `document.querySelector('select[aria-label="Priority for Export"]')?.value === "could"`,
+      ),
+    );
+    await page.eval("window.__holdWrites = true");
+    await pickPriority("Export");
+    assert.ok(await until(() => page.eval("window.__heldWrites.length === 1")));
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    await until(() => page.eval("!!document.getElementById('dr-phase')"));
+    const phase = await page.eval(`(() => {
+      const select = document.getElementById('dr-phase');
+      select.value = [...select.options].map(option => option.value).find(value => value && value !== select.value);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      return select.value;
+    })()`);
+    const remote = {
+      ...initial,
+      note: "remote update",
+      by: "u9",
+      operationId: "remote-operation",
+    };
+    await page.eval(PUSH("pmFeatures", { export: remote }));
+    await page.eval(
+      `(() => { window.__failGetCount = 4; window.__failGetCode = "unavailable"; window.__holdWrites = false; })()`,
+    );
+    await page.eval("window.__releaseNextWrite('quota_exceeded')");
+
+    assert.equal(
+      await until(
+        () =>
+          page.eval(
+            `FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.phase === ${JSON.stringify(phase)} && FeatureMapPanel.pm.feat.export.note === "remote update"`,
+          ),
+        12000,
+      ),
+      true,
+      "the queued edit is rebased against the last confirmed remote document",
+    );
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.phase"),
+      phase,
+    );
+    assert.equal(
+      await page.eval("window.__docs.pmFeatures.export.note"),
+      "remote update",
+    );
+    assert.equal(
+      await page.eval(
+        `window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export").length`,
+      ),
+      2,
     );
   },
 );
@@ -3906,6 +4069,7 @@ uiTest(
   async () => {
     await open("", "graph");
     await connectDb();
+    const historyBefore = await seedWorkspaceHistory();
     await page.eval(PD('.g-n[data-id="share-link"]'));
     assert.equal(
       await until(() =>
@@ -3930,9 +4094,15 @@ uiTest(
         page.eval("FeatureMapPanel.pm.vari['share-link']?.chosen === 'copy'"),
       ),
     );
+    await until(() =>
+      page.eval(
+        'FeatureMapPanel.pm.pending === 0 && window.__docs.pmVariants?.["share-link"]?.chosen === "copy"',
+      ),
+    );
     assert.deepEqual(
-      await page.eval("FeatureMapPanel.workspaceHistory.getState().undo"),
-      [],
+      await readWorkspaceHistory(),
+      historyBefore,
+      "variant decisions outside Workspace preserve both history stacks",
     );
   },
 );
@@ -4255,6 +4425,27 @@ const connectDb = async () => {
     ),
   );
 };
+const seedWorkspaceHistory = async () =>
+  page.eval(`(() => {
+    const first = window.FMCore.appendWorkspaceCommand(
+      { undo: [], redo: [] },
+      "Earlier workspace change",
+      [window.FMCore.captureWorkspaceChange("feat", "history-sentinel", { priority: 1 }, { priority: 0 })],
+    );
+    const second = window.FMCore.appendWorkspaceCommand(
+      first,
+      "Undone workspace change",
+      [window.FMCore.captureWorkspaceChange("feat", "history-sentinel", { priority: 2 }, { priority: 1 })],
+    );
+    const history = window.FMCore.stepWorkspaceHistory(second, "undo").history;
+    FeatureMapPanel.workspaceHistory.getState().replaceHistory(history);
+    return history;
+  })()`);
+const readWorkspaceHistory = () =>
+  page.eval(`(() => {
+    const { undo, redo } = FeatureMapPanel.workspaceHistory.getState();
+    return { undo, redo };
+  })()`);
 
 wsTest(
   "Features opens on the workspace; zoomed out it shows areas, a click on an area flies in to its features",

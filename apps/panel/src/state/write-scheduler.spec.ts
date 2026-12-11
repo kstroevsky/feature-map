@@ -72,6 +72,32 @@ describe("document write scheduler", () => {
     ).resolves.toBe("saved");
   });
 
+  it("runs queued writes after a preceding write rejects", async () => {
+    const scheduler = createDocumentWriteScheduler();
+    const failure = new Error("write failed");
+    let rejectFirst!: (error: Error) => void;
+    const firstWrite = new Promise<void>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    const events: string[] = [];
+
+    const first = scheduler.enqueue("feat/a", async () => {
+      events.push("first:start");
+      await firstWrite;
+    });
+    const second = scheduler.enqueue("feat/a", async () => {
+      events.push("second");
+      return "saved";
+    });
+
+    await Promise.resolve();
+    rejectFirst(failure);
+
+    await expect(first).rejects.toBe(failure);
+    await expect(second).resolves.toBe("saved");
+    expect(events).toEqual(["first:start", "second"]);
+  });
+
   it("supports synchronous no-op results", async () => {
     const scheduler = createDocumentWriteScheduler();
 
