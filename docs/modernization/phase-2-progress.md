@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-11 — Design completion predicate and remaining panel helpers
+
+- Extracted the shared design-completion rule into `isDesignDone` in `packages/core/src/features/feature-assessment.ts`. The legacy panel now delegates `doneDesign` to core. Both `review` and `approved` remain completed design conditions, used by the feature-card approval action, overview count, and area completion rings.
+- Added core coverage for both completed conditions and representative non-completed conditions.
+- Audited the remaining candidate helpers. `groupState` combines the existing core decision-review state with suggestion records to produce panel labels. `wsShown` applies the active condition filter, `wsSetBy` reads the persisted PM override, and `wsLists` owns UI-state-aware memoization while `wsListsRaw` supplies current project facts to the existing `projectWorkspaceLists` projection. These responsibilities remain in the panel because they depend on presentation, persisted state, or browser-side caching.
+- Verification passed 349 unit tests across 69 files, 115 browser tests (107 UI, one development-host, three development-preview, and four historical-parity), 110 CLI tests with one existing skip, and one CDP test. `pnpm build`, `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm check:architecture` (244 modules and 668 dependencies), `pnpm format:check`, `pnpm check:template`, `pnpm check:budget` (487,983 raw and 135,044 gzip bytes), all 13 reproducibility fixtures, and `git diff --check` passed.
+
 ## 2026-12-11 — Application state and assessment exclusion
 
 - Extracted application feature-state resolution and presence classification into `resolveAppFeatureState` and `isAppFeaturePresent` in shared core. The legacy panel now delegates state fallback and presence classification while retaining project-data lookup.
