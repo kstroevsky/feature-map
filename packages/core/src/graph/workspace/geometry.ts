@@ -109,6 +109,34 @@ export function findWorkspaceDirectionalTarget(
   return bestId;
 }
 
+export interface WorkspaceTerritoryBounds {
+  readonly area: string;
+  readonly x1: number;
+  readonly y1: number;
+  readonly x2: number;
+  readonly y2: number;
+}
+
+/** Return the first territory containing a point, including its boundary. */
+export function findWorkspaceTerritoryAtPoint(
+  x: number,
+  y: number,
+  territories: readonly WorkspaceTerritoryBounds[],
+): string | null {
+  for (const territory of territories) {
+    if (
+      x >= territory.x1 &&
+      x <= territory.x2 &&
+      y >= territory.y1 &&
+      y <= territory.y2
+    ) {
+      return territory.area;
+    }
+  }
+
+  return null;
+}
+
 /** Enclose feature centers with the legacy card clearances used when flying to a selection. */
 export function workspaceFeatureBounds(
   ids: readonly string[],

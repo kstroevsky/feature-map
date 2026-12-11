@@ -6492,6 +6492,7 @@
       if (p) n.style = Object.assign({}, n.style, { x: p[0], y: p[1] });
     });
     WS.pos = placement.positions;
+    WS.territoryBounds = placement.boxes;
     WS.boxes = placement.boxes.map(function (b) {
       var A = D.areas.find(function (x) {
         return x.area === b.area;
@@ -6855,13 +6856,14 @@
     // Zoomed out, the whole territory is the area: a click anywhere on it flies in (a large target). Territories take no
     // pointer events, so dragging on them pans and the features above them get every click.
     var terrAt = function (e) {
-      if (!WS.boxes || !e.canvas) return "";
-      var x = e.canvas.x,
-        y = e.canvas.y;
-      var t = WS.boxes.filter(function (b) {
-        return x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2;
-      })[0];
-      return t ? t.a : "";
+      if (!WS.territoryBounds || !e.canvas) return "";
+      return (
+        window.FMCore.findWorkspaceTerritoryAtPoint(
+          e.canvas.x,
+          e.canvas.y,
+          WS.territoryBounds,
+        ) || ""
+      );
     };
     g.on("canvas:click", function (e) {
       var hit = wsOverviewHit(e);

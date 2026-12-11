@@ -3,6 +3,7 @@ import {
   computeWorkspaceOverviewGrid,
   findWorkspaceDirectionalTarget,
   findWorkspaceOverviewHit,
+  findWorkspaceTerritoryAtPoint,
   workspaceFeatureBounds,
   workspacePointInPolygon,
   workspaceZoomForBounds,
@@ -158,6 +159,33 @@ describe("workspace directional navigation", () => {
         "ArrowRight",
       ),
     ).toBe("__proto__");
+  });
+});
+
+describe("workspace territory hit testing", () => {
+  const territories = [
+    { area: "first", x1: 0, y1: 0, x2: 10, y2: 10 },
+    { area: "second", x1: 8, y1: 8, x2: 20, y2: 20 },
+  ];
+
+  it("returns the first containing territory and includes its boundaries", () => {
+    expect(findWorkspaceTerritoryAtPoint(5, 5, territories)).toBe("first");
+    expect(findWorkspaceTerritoryAtPoint(10, 10, territories)).toBe("first");
+    expect(findWorkspaceTerritoryAtPoint(20, 20, territories)).toBe("second");
+  });
+
+  it("returns null outside all territories and for an empty list", () => {
+    expect(findWorkspaceTerritoryAtPoint(-1, 5, territories)).toBeNull();
+    expect(findWorkspaceTerritoryAtPoint(5, 21, territories)).toBeNull();
+    expect(findWorkspaceTerritoryAtPoint(5, 5, [])).toBeNull();
+  });
+
+  it("preserves prototype-like area identifiers and does not mutate bounds", () => {
+    const bounds = [{ area: "__proto__", x1: -5, y1: -5, x2: 5, y2: 5 }];
+    expect(findWorkspaceTerritoryAtPoint(0, 0, bounds)).toBe("__proto__");
+    expect(bounds).toEqual([
+      { area: "__proto__", x1: -5, y1: -5, x2: 5, y2: 5 },
+    ]);
   });
 });
 
