@@ -4194,6 +4194,57 @@ uiTest(
 );
 
 uiTest(
+  "application presence and removal assessment delegate state rules to core",
+  async () => {
+    await open();
+    await page.eval(`(() => {
+      const original = window.FMCore;
+      window.__appAssessmentFacts = [];
+      window.__appPresenceStates = [];
+      window.__assessmentExclusionInputs = [];
+      window.FMCore = Object.assign({}, original, {
+        resolveAppFeatureState: () => "removed",
+        isAppFeaturePresent: (state) => {
+          window.__appPresenceStates.push(state);
+          return true;
+        },
+        isAssessmentExcluded: (alreadyExcluded, state) => {
+          window.__assessmentExclusionInputs.push({ alreadyExcluded, state });
+          return original.isAssessmentExcluded(alreadyExcluded, state);
+        },
+        blockersOf: (row, facts) => {
+          window.__appAssessmentFacts.push({ id: row.id, excluded: facts.excluded, inApp: facts.inApp });
+          return original.blockersOf(row, facts);
+        },
+      });
+    })()`);
+    await page.eval(
+      `document.getElementById('q').dispatchEvent(new Event('input', { bubbles: true }))`,
+    );
+
+    const state = await page.eval(`(() => ({
+      facts: window.__appAssessmentFacts.filter((item) => item.id === "export"),
+      presenceStates: window.__appPresenceStates,
+      assessmentExclusionInputs: window.__assessmentExclusionInputs,
+    }))()`);
+    assert.ok(
+      state.presenceStates.includes("removed"),
+      "the panel delegates app-presence classification to core",
+    );
+    assert.ok(
+      state.assessmentExclusionInputs.some(
+        (input) => input.state === "removed",
+      ),
+      "the panel delegates app-removal exclusion to core",
+    );
+    assert.ok(
+      state.facts.some((facts) => facts.excluded && facts.inApp),
+      "the resolved app state and presence result reach assessment facts",
+    );
+  },
+);
+
+uiTest(
   "open issues and parity with the original show on the feature",
   async () => {
     await open();

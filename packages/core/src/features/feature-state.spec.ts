@@ -4,12 +4,14 @@ import {
   countOpenFeatureIssues,
   effectivePhase,
   hasMoved,
+  isAppFeaturePresent,
   isExcluded,
   needsVariant,
   openVariants,
   playVariant,
   priority,
   projectFeatureFlags,
+  resolveAppFeatureState,
   resolveVariantChoice,
   strongerDesignStatus,
   variantState,
@@ -42,6 +44,33 @@ describe("feature issue counts", () => {
     expect(countOpenFeatureIssues(undefined)).toBe(0);
     expect(countOpenFeatureIssues(null)).toBe(0);
     expect(countOpenFeatureIssues([])).toBe(0);
+  });
+});
+
+describe("application feature state", () => {
+  it("distinguishes an unavailable app check from a missing feature", () => {
+    expect(resolveAppFeatureState(undefined, false)).toBe("");
+    expect(resolveAppFeatureState(null, true)).toBe("none");
+    expect(resolveAppFeatureState({ s: "ui" }, true)).toBe("ui");
+    expect(resolveAppFeatureState({ s: undefined }, true)).toBeUndefined();
+  });
+
+  it("treats UI, code, and partial implementation as present", () => {
+    for (const state of ["ui", "code", "partial"]) {
+      expect(isAppFeaturePresent(state)).toBe(true);
+    }
+
+    for (const state of [
+      "mention",
+      "missing",
+      "removed",
+      "none",
+      "",
+      null,
+      undefined,
+    ]) {
+      expect(isAppFeaturePresent(state)).toBe(false);
+    }
   });
 });
 

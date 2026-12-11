@@ -9,6 +9,14 @@ export interface AssessmentFacts {
   inApp?: boolean;
 }
 
+/** Keep app-removed features out of assessment alongside existing exclusions. */
+export function isAssessmentExcluded(
+  alreadyExcluded: boolean,
+  appState: string | null | undefined,
+): boolean {
+  return alreadyExcluded || appState === "removed";
+}
+
 export interface AssessmentItemReference {
   id: string;
 }

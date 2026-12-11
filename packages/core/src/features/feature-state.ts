@@ -11,6 +11,23 @@ export interface FeatureOverride {
   priority?: string;
 }
 
+export interface AppFeatureRecord {
+  s?: string | null | undefined;
+}
+
+/** Preserve the distinction between an unavailable app check and a missing feature. */
+export function resolveAppFeatureState(
+  record: AppFeatureRecord | null | undefined,
+  hasAppData: boolean,
+): string | null | undefined {
+  return record ? record.s : hasAppData ? "none" : "";
+}
+
+/** The app check considers visible, coded, and partially implemented features present. */
+export function isAppFeaturePresent(state: string | null | undefined): boolean {
+  return state === "ui" || state === "code" || state === "partial";
+}
+
 export type FeatureFlag =
   | "new"
   | "draft"

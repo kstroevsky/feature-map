@@ -8,6 +8,7 @@ import {
   countOpenAssessmentItems,
   countPendingAssessmentSuggestions,
   hasPlatformFailure,
+  isAssessmentExcluded,
   readyBucket,
   readyKeys,
   summarizeReadiness,
@@ -28,6 +29,29 @@ const ready: ReadinessFacts = {
   hasPlatforms: false,
   fullyChecked: true,
 };
+
+describe("assessment exclusion", () => {
+  it("preserves existing exclusions and excludes features removed from the app", () => {
+    expect(isAssessmentExcluded(true, "ui")).toBe(true);
+    expect(isAssessmentExcluded(false, "removed")).toBe(true);
+  });
+
+  it("keeps other application states eligible for assessment", () => {
+    for (const state of [
+      "ui",
+      "code",
+      "partial",
+      "mention",
+      "missing",
+      "none",
+      "",
+      null,
+      undefined,
+    ]) {
+      expect(isAssessmentExcluded(false, state)).toBe(false);
+    }
+  });
+});
 
 describe("assessment item counts", () => {
   it("counts open decisions and conflicts with the existing default status", () => {

@@ -27,11 +27,7 @@
     return APPD ? APPD.by[r.id] || null : null;
   }
   function appState(r) {
-    var a = appRec(r);
-    return a ? a.s : APPD ? "none" : "";
-  }
-  function appIn(r) {
-    return /^(ui|code|partial)$/.test(appState(r));
+    return window.FMCore.resolveAppFeatureState(appRec(r), !!APPD);
   }
   var SELF_URL = PROJECT.url || "";
   var LINKS = P.links || {};
@@ -580,13 +576,14 @@
     });
   }
   function assessmentFacts(r) {
+    var state = appState(r);
     return {
-      excluded: excluded(r) || appState(r) == "removed",
+      excluded: window.FMCore.isAssessmentExcluded(excluded(r), state),
       phase: effPhase(r),
       openCount: openCount(r),
       needsVariant: needsVariant(r),
       pendingSuggestions: pendingSugg(r),
-      inApp: appIn(r),
+      inApp: window.FMCore.isAppFeaturePresent(state),
     };
   }
   function blockersOf(r) {
