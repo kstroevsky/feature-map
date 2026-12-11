@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bindingDesignStatus,
+  countOpenFeatureIssues,
   effectivePhase,
   hasMoved,
   isExcluded,
@@ -18,6 +19,31 @@ import {
 const feature: FeatureRow = { id: "f1", kind: "feature", phase: "later" };
 const grouped: FeatureRow = { id: "a1", kind: "area", phase: "later" };
 const priorities = { must: {}, wont: { exclude: true } };
+
+describe("feature issue counts", () => {
+  it("counts only records whose state is exactly open", () => {
+    expect(
+      countOpenFeatureIssues([
+        { state: "open" },
+        { state: "closed" },
+        { state: "resolved" },
+        { state: "OPEN" },
+        { state: "" },
+        { state: null },
+        {},
+      ]),
+    ).toBe(1);
+    expect(countOpenFeatureIssues([{ state: "open" }, { state: "open" }])).toBe(
+      2,
+    );
+  });
+
+  it("returns zero when issue records are absent or empty", () => {
+    expect(countOpenFeatureIssues(undefined)).toBe(0);
+    expect(countOpenFeatureIssues(null)).toBe(0);
+    expect(countOpenFeatureIssues([])).toBe(0);
+  });
+});
 
 describe("feature flag projection", () => {
   it("preserves the established order when every flag applies", () => {

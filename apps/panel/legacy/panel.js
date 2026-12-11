@@ -188,11 +188,6 @@
   // Issues matched to features (log/issues.json) and parity with an original (log/parity.json), when a project has them.
   var ISSUES = (hasFB && FBD.issues) || {},
     PARITY = (hasFB && FBD.parity) || {};
-  function openIssues(id) {
-    return (ISSUES[id] || []).filter(function (x) {
-      return x.state === "open";
-    });
-  }
   function checkLine(p, c) {
     return (
       p.t +
@@ -574,7 +569,7 @@
         window.FMCore.hasPlatformFailure(PLATS, CHECKS[r.id] || {})
       ),
       isRetired: !!r.retired,
-      hasOpenIssues: openIssues(r.id).length > 0,
+      hasOpenIssues: window.FMCore.countOpenFeatureIssues(ISSUES[r.id]) > 0,
       isDifferent: !!(PARITY[r.id] && PARITY[r.id].state === "different"),
       isInferred: !!(r.inf && !hasMoved),
       hasGap: !!r.gap,
@@ -1387,7 +1382,10 @@
           [icon("i-bulb"), String(ps)],
         ),
       );
-    var oi = r.kind === "feature" ? openIssues(r.id).length : 0;
+    var oi =
+      r.kind === "feature"
+        ? window.FMCore.countOpenFeatureIssues(ISSUES[r.id])
+        : 0;
     if (oi)
       w.appendChild(
         el(

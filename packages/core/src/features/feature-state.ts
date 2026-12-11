@@ -40,6 +40,17 @@ export interface FeatureFlagFacts {
   hasMultipleVariants: boolean;
 }
 
+export interface FeatureIssue {
+  state?: string | null;
+}
+
+/** Count imported issue records whose state is exactly `open`. */
+export function countOpenFeatureIssues(
+  issues: readonly FeatureIssue[] | null | undefined,
+): number {
+  return (issues || []).filter((issue) => issue.state === "open").length;
+}
+
 /** Project the existing feature flag facts in their established display order. */
 export function projectFeatureFlags(facts: FeatureFlagFacts): FeatureFlag[] {
   const flags: FeatureFlag[] = [];

@@ -4154,6 +4154,37 @@ uiTest(
 );
 
 uiTest(
+  "feature issue flags and row badges delegate issue counts to core",
+  async () => {
+    await open();
+    await page.eval(`(() => {
+      const original = window.FMCore;
+      window.FMCore = Object.assign({}, original, {
+        countOpenFeatureIssues: () => 0,
+      });
+    })()`);
+    await page.eval(
+      `document.getElementById('q').dispatchEvent(new Event('input', { bubbles: true }))`,
+    );
+
+    const state = await page.eval(`(() => ({
+      facetCount: document.querySelector('[data-fkey="f:flags:issues"]')?.parentElement?.querySelector('.n')?.textContent,
+      issueBadge: !!document.querySelector('tr.fr[data-id="export"] .flags [aria-label="1 open issue"]'),
+    }))()`);
+    assert.equal(
+      state.facetCount,
+      "0",
+      "the flags facet uses the core issue count",
+    );
+    assert.equal(
+      state.issueBadge,
+      false,
+      "the feature row uses the core issue count",
+    );
+  },
+);
+
+uiTest(
   "open issues and parity with the original show on the feature",
   async () => {
     await open();
