@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-12 — Document snapshot refresh tracking
+
+- Moved pending refresh markers, requested follow-up markers, and active per-document refresh promises into `createDocumentSnapshotRefreshStore` under `apps/panel/src/state`. The legacy panel retains the asynchronous refresh lifecycle, canonical snapshot validation, retry policy, and conflict decisions.
+- Preserved promise identity checks when clearing completed refreshes, coalescing of concurrent refresh requests, and exact kind-scoped projection of active refreshes for collection reconciliation.
+- Added four focused tests for independent pending/requested state, stale-promise cleanup protection, exact kind projection, and independent panel instances.
+- Verification passed `pnpm build`, 394 unit tests across 77 files, `pnpm test:browser` (115 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (260 modules and 695 dependencies), `pnpm check:template`, the page-size budget (495,078 raw and 137,098 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-12 — Server document cache ownership
 
 - Moved confirmed server document snapshots and per-document server revisions into `createServerDocumentCacheStore` under `apps/panel/src/state`. The legacy panel now uses the store for document lookup, per-kind snapshots, revision reads and updates, and revision projections for collection reconciliation. The panel retains decisions about conflict reconciliation, pending refreshes, retry timing, and applying confirmed snapshots.
