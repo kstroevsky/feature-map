@@ -20,6 +20,8 @@ import { createQueuedWriteBaseRefresher } from "./queued-write-base-refresh";
 import { createDocumentWriteCoordinator } from "./document-write-coordinator";
 import { createDocumentOverwriteNoticePlanner } from "./document-overwrite-notices";
 import { createWorkspaceSceneController } from "./workspace-scene-controller";
+import { createCollectionSnapshotApplier } from "./collection-snapshot-applier";
+import { createCollectionSubscriptionController } from "./collection-subscription-controller";
 
 const state = Object.freeze({
   createDocumentOperationClock,
@@ -32,6 +34,8 @@ const state = Object.freeze({
   createDocumentWriteCoordinator,
   createDocumentOverwriteNoticePlanner,
   createWorkspaceSceneController,
+  createCollectionSnapshotApplier,
+  createCollectionSubscriptionController,
   createDocumentWriteFailureStore,
   createWorkspaceHistoryController,
   createWorkspaceSelection,

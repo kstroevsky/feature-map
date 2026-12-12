@@ -13512,149 +13512,66 @@
     var timer = setTimeout(function () {
       if (Object.keys(PM.loaded).length < KINDS.length) setSync("stale");
     }, 10000);
-    var guestReads = [];
-    KINDS.forEach(function (k) {
-      var collection = db.collection(COL[k]);
-      function applySnapshot(snap) {
-        var m = {};
-        snap.docs.forEach(function (d) {
-          if (d.exists) m[d.id] = d.data();
-        });
-        var fromCache = !!(snap.metadata && snap.metadata.fromCache);
-        var hasPendingWrites = !!(
-          snap.metadata && snap.metadata.hasPendingWrites
-        );
-        var prefix = k + "/";
-        var pendingDocumentIds = [];
-        var pendingWriteBodies = {};
-        var localVersionBodies = localVersions.snapshotForKind(k);
-        var serverDocumentVersionsById =
-          serverDocumentCache.versionsForKind(k);
-        var refreshInFlightDocumentIds =
-          documentSnapshotRefreshes.inFlightDocumentIdsForKind(k);
-        pendingWrites.keys().forEach(function (key) {
-          if (key.slice(0, prefix.length) !== prefix) return;
-          var id = key.slice(prefix.length);
-          var queued = pendingWrites.get(key) || [];
-          pendingDocumentIds.push(id);
-          if (queued.length) {
-            pendingWriteBodies[id] = queued[queued.length - 1].body;
+    var applyCollectionSnapshot =
+      window.FMState.createCollectionSnapshotApplier({
+        pendingWrites: pendingWrites,
+        localVersions: localVersions,
+        serverDocumentCache: serverDocumentCache,
+        documentSnapshotRefreshes: documentSnapshotRefreshes,
+        isCollectionLoaded: function (kind) {
+          return !!PM.loaded[kind];
+        },
+        markCollectionLoaded: function (kind) {
+          PM.loaded = Object.assign({}, PM.loaded, { [kind]: true });
+        },
+        sameSessionVersion: sameSessionVersion,
+        compareVersions: compareVersions,
+        sameServerDocument: sameServerDocument,
+        isServerConfirmedSnapshot: isServerConfirmedSnapshot,
+        noticeOverwrites: noticeOverwrites,
+        clearConfirmedWriteFailures: function (kind, documents, previous) {
+          var prefix = kind + "/";
+          writeFailureStore.getState().documentKeys().forEach(function (key) {
+            if (key.slice(0, prefix.length) !== prefix) return;
+            var id = key.slice(prefix.length);
+            clearConfirmedWriteFailure(key, documents[id], previous[id]);
+          });
+        },
+        onSnapshotApplied: function (kind, documents) {
+          PM[kind] = documents;
+          PM.ver++;
+          if (kind === "vari") registerFlows();
+          if (Object.keys(PM.loaded).length === KINDS.length) {
+            clearTimeout(timer);
+            if (!PM.pending) updateWriteSync("Decisions saved");
           }
-        });
-        var previous = serverDocumentCache.getDocumentsForKind(k);
-        var reconciliation = window.FMState.reconcileCollectionSnapshot({
-          documents: m,
-          fromCache: fromCache,
-          hasPendingWrites: hasPendingWrites,
-          collectionLoaded: !!PM.loaded[k],
-          previousServerDocuments: previous,
-          pendingDocumentIds: pendingDocumentIds,
-          pendingWriteBodies: pendingWriteBodies,
-          localVersions: localVersionBodies,
-          serverDocumentVersions: serverDocumentVersionsById,
-          refreshInFlightDocumentIds: refreshInFlightDocumentIds,
-          sameSessionVersion: sameSessionVersion,
-          compareVersions: compareVersions,
-          sameServerDocument: sameServerDocument,
-        });
-        if (reconciliation.ignored) return;
-        Object.keys(reconciliation.serverDocumentVersionUpdates).forEach(
-          function (id) {
-            serverDocumentCache.setVersion(
-              prefix + id,
-              reconciliation.serverDocumentVersionUpdates[id],
-            );
-          },
-        );
-        reconciliation.markPendingSnapshotRefreshIds.forEach(function (id) {
-          documentSnapshotRefreshes.markPending(prefix + id);
-        });
-        reconciliation.clearPendingSnapshotRefreshIds.forEach(function (id) {
-          documentSnapshotRefreshes.clearPending(prefix + id);
-        });
-        reconciliation.markRefreshRequestedIds.forEach(function (id) {
-          documentSnapshotRefreshes.markRequested(prefix + id);
-        });
-        reconciliation.clearRefreshRequestedIds.forEach(function (id) {
-          documentSnapshotRefreshes.clearRequested(prefix + id);
-        });
-        reconciliation.clearLocalVersionIds.forEach(function (id) {
-          localVersions.clear(prefix + id);
-        });
-        m = reconciliation.documents;
-        if (!fromCache) {
-          noticeOverwrites(k, reconciliation.snapshotDocuments, previous);
-          serverDocumentCache.setDocumentsForKind(
-            k,
-            Object.assign({}, reconciliation.snapshotDocuments),
-          );
-          PM.loaded = Object.assign({}, PM.loaded, { [k]: true });
-          if (isServerConfirmedSnapshot(snap)) {
-            writeFailureStore.getState().documentKeys().forEach(function (key) {
-              if (key.slice(0, prefix.length) !== prefix) return;
-              var id = key.slice(prefix.length);
-              clearConfirmedWriteFailure(
-                key,
-                reconciliation.snapshotDocuments[id],
-                previous[id],
-              );
-            });
-          }
-        }
-        PM[k] = m;
-        PM.ver++;
-        if (k === "vari") registerFlows();
-        if (Object.keys(PM.loaded).length === KINDS.length) {
-          clearTimeout(timer);
-          if (!PM.pending) updateWriteSync("Decisions saved");
-        }
-        resolveNames();
-        scheduleRender();
-      }
-      function reportReadError(e) {
-        clearTimeout(timer);
-        if (e && e.code === "revoked") {
-          PM.canWrite = false;
-          setSync("readonly");
-        } else setSync("stale");
-        scheduleRender();
-      }
-      // The invited Claude viewer receives an initial subscription snapshot but
-      // can miss subsequent updates. Use serial reads where the host supports them.
-      if (can === null && typeof collection.get === "function") {
-        guestReads.push(async function () {
-          if (PM.pending) return;
-          var operation = documentOperationClock.currentSequence();
-          try {
-            var snap = await collection.get();
-            if (
-              PM.db === db &&
-              !PM.pending &&
-              documentOperationClock.currentSequence() === operation &&
-              !(
-                snap.metadata &&
-                (snap.metadata.fromCache || snap.metadata.hasPendingWrites)
-              )
-            ) {
-              applySnapshot(snap);
-            }
-          } catch (e) {
-            if (PM.db === db) reportReadError(e);
-          }
-        });
-      } else {
-        collection.onSnapshot(applySnapshot, reportReadError);
-      }
-    });
-    if (guestReads.length) {
-      void (async function refreshGuestCollections() {
-        for (var read of guestReads) {
-          if (PM.db !== db) return;
-          await read();
-        }
-        if (PM.db === db) setTimeout(refreshGuestCollections, 5000);
-      })();
+          resolveNames();
+          scheduleRender();
+        },
+      });
+    function reportReadError(e) {
+      clearTimeout(timer);
+      if (e && e.code === "revoked") {
+        PM.canWrite = false;
+        setSync("readonly");
+      } else setSync("stale");
+      scheduleRender();
     }
+    window.FMState.createCollectionSubscriptionController({
+      isCurrentDatabase: function (candidate) {
+        return PM.db === candidate;
+      },
+      isPending: function () {
+        return !!PM.pending;
+      },
+      currentOperationSequence: function () {
+        return documentOperationClock.currentSequence();
+      },
+      applySnapshot: function (kind, snap) {
+        applyCollectionSnapshot(kind, snap);
+      },
+      reportReadError: reportReadError,
+    })(db, KINDS, COL, can);
   }
   // Someone else changed a record this viewer changed in the last few minutes: say so, since the map now shows theirs.
   function noticeOverwrites(k, m, previous) {
