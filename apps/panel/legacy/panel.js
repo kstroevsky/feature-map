@@ -13277,6 +13277,13 @@
       isServerConfirmedSnapshot: isServerConfirmedSnapshot,
       sameServerDocument: sameServerDocument,
     });
+  var planDocumentOverwriteNotices =
+    window.FMState.createDocumentOverwriteNoticePlanner({
+      recentDocumentWrites: recentDocumentWrites,
+      pendingWrites: pendingWrites,
+      localVersions: localVersions,
+      getWriteFailures: writeFailureList,
+    });
   var writeCoordinator = window.FMState.createDocumentWriteCoordinator({
     operationClock: documentOperationClock,
     recentDocumentWrites: recentDocumentWrites,
@@ -13621,59 +13628,32 @@
   }
   // Someone else changed a record this viewer changed in the last few minutes: say so, since the map now shows theirs.
   function noticeOverwrites(k, m, previous) {
-    Object.keys(m).forEach(function (id) {
-      var key = k + "/" + id,
-        mine = recentDocumentWrites.get(key),
-        d = m[id];
-      if (!mine || !d || pendingWrites.has(key)) return;
-      if (Date.now() - Date.parse(mine.at) > 5 * 60000) {
-        recentDocumentWrites.clear(key);
-        return;
-      }
-      var changed = d.operationId !== mine.operationId;
-      if (!changed) return;
-      recentDocumentWrites.clear(key);
-      if (d.by === PM.uid) return;
-      var what = BYID[id]
-        ? "“" + BYID[id].name + "”"
-        : k === "flow" && FLOWBY[id]
-          ? "“" + FLOWBY[id].title + "”"
-          : "a record you just changed";
-      toast(
-        (PM.names[d.by] || "Someone else") +
-          " changed " +
-          what +
-          " while your edit was recent. The saved version is now shown.",
-      );
-    });
-    Object.keys(previous || {}).forEach(function (id) {
-      if (m[id]) return;
-      var key = k + "/" + id,
-        mine = recentDocumentWrites.get(key),
-        localVersion = localVersions.get(key);
-      if (
-        !mine ||
-        pendingWrites.has(key) ||
-        (localVersion && localVersion._deleted)
-      )
-        return;
-      var failedDelete = writeFailureList(key).some(function (failed) {
-        return failed.deleted && failed.operationId === mine.operationId;
-      });
-      if (failedDelete) {
-        recentDocumentWrites.clear(key);
-        return;
-      }
-      if (Date.now() - Date.parse(mine.at) > 5 * 60000) {
-        recentDocumentWrites.clear(key);
-        return;
-      }
-      recentDocumentWrites.clear(key);
-      toast(
-        (k === "idea" ? "A note" : "A record") +
-          " you just changed was deleted. The saved version is now shown.",
-      );
-    });
+    planDocumentOverwriteNotices(k, m, previous, PM.uid).forEach(
+      function (action) {
+        if (action.type === "clearRecentWrite") {
+          recentDocumentWrites.clear(action.key);
+          return;
+        }
+        if (action.type === "changed") {
+          var what = BYID[action.id]
+            ? "“" + BYID[action.id].name + "”"
+            : k === "flow" && FLOWBY[action.id]
+              ? "“" + FLOWBY[action.id].title + "”"
+              : "a record you just changed";
+          toast(
+            (PM.names[action.by] || "Someone else") +
+              " changed " +
+              what +
+              " while your edit was recent. The saved version is now shown.",
+          );
+          return;
+        }
+        toast(
+          (k === "idea" ? "A note" : "A record") +
+            " you just changed was deleted. The saved version is now shown.",
+        );
+      },
+    );
   }
   function refreshSavedDocument(kind, id, doc) {
     var key = kind + "/" + id;
