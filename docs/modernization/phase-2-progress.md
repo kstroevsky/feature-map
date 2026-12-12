@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-12 — Ordered document-operation rebasing
+
+- Extracted FIFO rebasing of queued document operations into `rebaseDocumentOperations` in shared core. Each operation is rebased against the result of its predecessor, and the helper returns the final optimistic document while preserving the original queue-entry identities.
+- The legacy panel now applies the returned rebase steps and keeps UI updates in the panel. Shared core owns the ordered persistence calculation. The pending-write queue reuses the shared rebased-field type.
+- Preserved the original field patches, per-operation metadata, server document version, deletion markers, and delete-then-recreate behavior. Added focused tests for sequential updates, input immutability, and recreation after a queued deletion. Existing browser regressions for failed predecessors and remote commits passed.
+- Verification passed the panel build, `pnpm test:unit` (396 tests across 77 files), `pnpm test:browser` (115 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), typechecking, legacy JavaScript typechecking, lint, formatting, architecture checks (260 modules and 695 dependencies), template consistency, the page-size budget (495,488 raw and 137,197 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-12 — Document snapshot refresh tracking
 
 - Moved pending refresh markers, requested follow-up markers, and active per-document refresh promises into `createDocumentSnapshotRefreshStore` under `apps/panel/src/state`. The legacy panel retains the asynchronous refresh lifecycle, canonical snapshot validation, retry policy, and conflict decisions.
