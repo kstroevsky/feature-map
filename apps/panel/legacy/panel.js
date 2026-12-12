@@ -13261,7 +13261,7 @@
     pendingWrites = window.FMState.createPendingWriteQueue(),
     writeFailureStore = window.FMState.createDocumentWriteFailureStore(),
     recentDocumentWrites = window.FMState.createRecentDocumentWriteStore(),
-    localVersions = {},
+    localVersions = window.FMState.createLocalDocumentVersionStore(),
     serverDocs = {},
     serverDocVersions = {},
     pendingSnapshotRefreshes = {},
@@ -13316,10 +13316,11 @@
   });
   function rebasePendingWrites(kind, id) {
     var key = kind + "/" + id;
-    var saved = localVersions[key]
-      ? localVersions[key]._deleted
+    var localVersion = localVersions.get(key);
+    var saved = localVersion
+      ? localVersion._deleted
         ? null
-        : localVersions[key]
+        : localVersion
       : (serverDocs[kind] || {})[id] || null;
     (pendingWrites.get(key) || []).forEach(function (entry) {
       pendingWrites.update(
@@ -13384,7 +13385,7 @@
         if (!sameServerDocument(previous[id], saved))
           serverDocVersions[key] = version + 1;
         serverDocs[kind] = next;
-        delete localVersions[key];
+        localVersions.clear(key);
         delete pendingSnapshotRefreshes[key];
         return true;
       })
@@ -13500,8 +13501,8 @@
             )
               pendingSnapshotRefreshes[key] = true;
             if (!serverChanged && !pendingSnapshotRefreshes[key])
-              localVersions[key] = entry.body;
-            else delete localVersions[key];
+              localVersions.set(key, entry.body);
+            else localVersions.clear(key);
             clearSupersededWriteFailures(
               key,
               entry,
@@ -13529,9 +13530,10 @@
               if (pendingWrites.has(key)) {
                 rebasePendingWrites(kind, id);
               } else {
-                var saved = serverDocs[kind] && serverDocs[kind][id];
+                var saved = serverDocs[kind] && serverDocs[kind][id],
+                  localVersion = localVersions.get(key);
                 var alreadyDeleted =
-                  remove && PM.loaded[kind] && !saved && !localVersions[key];
+                  remove && PM.loaded[kind] && !saved && !localVersion;
                 if (alreadyDeleted) {
                   if (!pendingSnapshotRefreshes[key])
                     recentDocumentWrites.clearIfCurrent(key, operationId);
@@ -13545,10 +13547,10 @@
                   } else if (!PM.pending) updateWriteSync();
                   return;
                 }
-                if (localVersions[key] && localVersions[key]._deleted)
+                if (localVersion && localVersion._deleted)
                   pmDeleteRecord(kind, id);
-                else if (localVersions[key])
-                  pmSetRecord(kind, id, localVersions[key]);
+                else if (localVersion)
+                  pmSetRecord(kind, id, localVersion);
                 else if (saved) pmSetRecord(kind, id, saved);
                 else if (!PM.loaded[kind] && prev) pmSetRecord(kind, id, prev);
                 else pmDeleteRecord(kind, id);
@@ -13559,11 +13561,11 @@
                 }
                 var mine = recentDocumentWrites.get(key);
                 if (mine && mine.operationId === operationId) {
-                  if (localVersions[key])
+                  if (localVersion)
                     recentDocumentWrites.restoreIfCurrent(
                       key,
                       operationId,
-                      localVersions[key],
+                      localVersion,
                     );
                   else if (!pendingSnapshotRefreshes[key])
                     recentDocumentWrites.clearIfCurrent(key, operationId);
@@ -13625,7 +13627,7 @@
                       recentDocumentWrites.restoreIfCurrent(
                         key,
                         mine.operationId,
-                        localVersions[key],
+                        localVersions.get(key),
                       );
                     }
                   }
@@ -13783,7 +13785,7 @@
         var prefix = k + "/";
         var pendingDocumentIds = [];
         var pendingWriteBodies = {};
-        var localVersionBodies = {};
+        var localVersionBodies = localVersions.snapshotForKind(k);
         var serverDocumentVersionsById = {};
         var refreshInFlightDocumentIds = [];
         pendingWrites.keys().forEach(function (key) {
@@ -13794,10 +13796,6 @@
           if (queued.length) {
             pendingWriteBodies[id] = queued[queued.length - 1].body;
           }
-        });
-        Object.keys(localVersions).forEach(function (key) {
-          if (key.slice(0, prefix.length) === prefix)
-            localVersionBodies[key.slice(prefix.length)] = localVersions[key];
         });
         Object.keys(serverDocVersions).forEach(function (key) {
           if (key.slice(0, prefix.length) === prefix)
@@ -13844,7 +13842,7 @@
           delete refreshRequested[prefix + id];
         });
         reconciliation.clearLocalVersionIds.forEach(function (id) {
-          delete localVersions[prefix + id];
+          localVersions.clear(prefix + id);
         });
         m = reconciliation.documents;
         if (!fromCache) {
@@ -13948,11 +13946,12 @@
     Object.keys(previous || {}).forEach(function (id) {
       if (m[id]) return;
       var key = k + "/" + id,
-        mine = recentDocumentWrites.get(key);
+        mine = recentDocumentWrites.get(key),
+        localVersion = localVersions.get(key);
       if (
         !mine ||
         pendingWrites.has(key) ||
-        (localVersions[key] && localVersions[key]._deleted)
+        (localVersion && localVersion._deleted)
       )
         return;
       var failedDelete = writeFailureList(key).some(function (failed) {
@@ -14020,7 +14019,7 @@
           if (!sameServerDocument(previous[id], saved))
             serverDocVersions[key] = version + 1;
           serverDocs[kind] = next;
-          delete localVersions[key];
+          localVersions.clear(key);
           noticeOverwrites(kind, next, previous);
           clearConfirmedWriteFailure(key, saved, previous[id]);
           if (saved) pmSetRecord(kind, id, saved);

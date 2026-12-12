@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-12 — Local document version ownership
+
+- Moved locally acknowledged document bodies into `createLocalDocumentVersionStore` under `apps/panel/src/state`. The store owns per-document overlays and projects the records for one kind when collection snapshots are reconciled. The panel retains decisions about rebasing, rollback, snapshot refresh, and when a local version is superseded.
+- Preserved document-body identity and deletion tombstones, and kept collection projection scoped to the exact kind prefix. The projection safely supports prototype-like document IDs.
+- Added five focused tests for per-document set/get/clear, kind-scoped snapshots, snapshot freshness, deletion tombstones, prototype-like IDs, and independent panel instances.
+- Verification passed `pnpm build`, 385 unit tests across 75 files, `pnpm test:browser` (115 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (256 modules and 689 dependencies), `pnpm check:template`, the page-size budget (493,606 raw and 136,804 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-12 — Recent document write tracking
 
 - Moved the legacy `MINE` map into `createRecentDocumentWriteStore` under `apps/panel/src/state`. The store owns immutable per-document write stamps and operation-guarded clear and restore transitions. The panel retains snapshot comparison, the five-minute expiry rule, overwrite/deletion decisions, and user notifications.
