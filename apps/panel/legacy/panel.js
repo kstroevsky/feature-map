@@ -13320,19 +13320,15 @@
         ? null
         : localVersion
       : serverDocumentCache.getDocument(kind, id) || null;
-    (pendingWrites.get(key) || []).forEach(function (entry) {
-      pendingWrites.update(
-        key,
-        entry,
-        window.FMCore.rebaseDocumentOperation(
-          entry,
-          saved,
-          serverDocumentCache.getVersion(key) || 0,
-        ),
-      );
-      saved = entry.remove ? null : entry.body;
+    var rebased = window.FMCore.rebaseDocumentOperations(
+      pendingWrites.get(key) || [],
+      saved,
+      serverDocumentCache.getVersion(key) || 0,
+    );
+    rebased.operations.forEach(function (operation) {
+      pendingWrites.update(key, operation.entry, operation.changes);
     });
-    if (saved) pmSetRecord(kind, id, saved);
+    if (rebased.finalDocument) pmSetRecord(kind, id, rebased.finalDocument);
     else pmDeleteRecord(kind, id);
     PM.ver++;
     scheduleRender();

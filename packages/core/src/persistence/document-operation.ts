@@ -13,6 +13,21 @@ export interface DocumentOperation {
   usedUpdate?: boolean;
 }
 
+export type RebasedDocumentOperationFields = Pick<
+  DocumentOperation,
+  "body" | "prev" | "existed" | "serverDocVersion"
+>;
+
+export interface DocumentOperationRebaseStep {
+  entry: DocumentOperation;
+  changes: RebasedDocumentOperationFields;
+}
+
+export interface DocumentOperationRebaseResult {
+  operations: DocumentOperationRebaseStep[];
+  finalDocument: DocumentFields | null;
+}
+
 /** Capture one user intent and the exact fields to send across retries. */
 export function createDocumentOperation(
   current: DocumentFields | null,
@@ -47,7 +62,7 @@ export function rebaseDocumentOperation(
   entry: DocumentOperation,
   saved: DocumentFields | null,
   serverDocVersion: number,
-): Pick<DocumentOperation, "prev" | "body" | "existed" | "serverDocVersion"> {
+): RebasedDocumentOperationFields {
   return {
     prev: saved ? { ...saved } : null,
     existed: !!saved,
@@ -67,4 +82,22 @@ export function rebaseDocumentOperation(
           operationId: entry.operationId,
         },
   };
+}
+
+/** Rebase queued operations in order, applying each result as the next base. */
+export function rebaseDocumentOperations(
+  entries: readonly DocumentOperation[],
+  saved: DocumentFields | null,
+  serverDocVersion: number,
+): DocumentOperationRebaseResult {
+  let nextSaved = saved;
+  const operations: DocumentOperationRebaseStep[] = [];
+
+  for (const entry of entries) {
+    const changes = rebaseDocumentOperation(entry, nextSaved, serverDocVersion);
+    operations.push({ entry, changes });
+    nextSaved = entry.remove ? null : changes.body;
+  }
+
+  return { operations, finalDocument: nextSaved };
 }

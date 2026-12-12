@@ -1,9 +1,7 @@
-import type { DocumentOperation } from "../../../../packages/core/src/persistence/document-operation";
-
-type RebasedOperationFields = Pick<
+import type {
   DocumentOperation,
-  "body" | "prev" | "existed" | "serverDocVersion"
->;
+  RebasedDocumentOperationFields,
+} from "../../../../packages/core/src/persistence/document-operation";
 
 export interface PendingWriteQueue {
   get(key: string): readonly DocumentOperation[] | undefined;
@@ -15,7 +13,7 @@ export interface PendingWriteQueue {
   update(
     key: string,
     entry: DocumentOperation,
-    changes: Partial<RebasedOperationFields>,
+    changes: Partial<RebasedDocumentOperationFields>,
   ): DocumentOperation | undefined;
 }
 
