@@ -5819,7 +5819,7 @@
     var key =
       PM.ver +
       "|" +
-      PMW +
+      documentOperationClock.currentSequence() +
       "|" +
       (st.f.cond || []).join(",") +
       "|" +
@@ -6914,7 +6914,7 @@
   function wsSceneKey() {
     return JSON.stringify([
       PM.ver,
-      PMW,
+      documentOperationClock.currentSequence(),
       PM.uid,
       SEEN.base,
       SEEN.entryBase,
@@ -13256,7 +13256,8 @@
   }
 
   // ---------- writes ----------
-  var writeScheduler = window.FMState.createDocumentWriteScheduler(),
+  var documentOperationClock = window.FMState.createDocumentOperationClock(),
+    writeScheduler = window.FMState.createDocumentWriteScheduler(),
     pendingWrites = window.FMState.createPendingWriteQueue(),
     writeFailureStore = window.FMState.createDocumentWriteFailureStore(),
     localVersions = {},
@@ -13265,46 +13266,17 @@
     pendingSnapshotRefreshes = {},
     refreshInFlight = {},
     refreshRequested = {},
-    MINE = {},
-    PMW = 0;
-  function newOperationSessionId() {
-    try {
-      if (
-        window.crypto &&
-        typeof window.crypto.getRandomValues === "function"
-      ) {
-        var bytes = new Uint8Array(16);
-        window.crypto.getRandomValues(bytes);
-        return Array.from(bytes)
-          .map(function (byte) {
-            return byte.toString(16).padStart(2, "0");
-          })
-          .join("");
-      }
-    } catch (e) {
-      /* use the local fallback below */
-    }
-    return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
-  }
-  var PM_SESSION = newOperationSessionId();
-  function nextOperationId() {
-    PMW++;
-    return PM_SESSION + "-" + PMW.toString(36);
-  }
+    MINE = {};
   // Session counters order local writes; snapshots order remote commits.
   function compareVersions(a, b) {
-    return window.FMCore.compareDocumentVersions(a, b, PM_SESSION);
+    return window.FMCore.compareDocumentVersions(
+      a,
+      b,
+      documentOperationClock.sessionId,
+    );
   }
   function sameSessionVersion(a, b) {
-    var prefix = PM_SESSION + "-";
-    return !!(
-      a &&
-      b &&
-      typeof a.operationId === "string" &&
-      a.operationId.indexOf(prefix) === 0 &&
-      typeof b.operationId === "string" &&
-      b.operationId.indexOf(prefix) === 0
-    );
+    return documentOperationClock.sameSessionVersion(a, b);
   }
   function sameServerDocument(a, b) {
     if (a === b) return true;
@@ -13468,8 +13440,9 @@
     if (remove && !PM[kind][id]) return;
     wsRecord(kind, id, patch, !!remove);
     var at = new Date().toISOString(),
-      operationId = nextOperationId(),
-      sequence = PMW;
+      operation = documentOperationClock.nextOperation(),
+      operationId = operation.operationId,
+      sequence = operation.sequence;
     var key = kind + "/" + id;
     var planned = window.FMCore.createDocumentOperation(
       PM[kind][id] || null,
@@ -13912,13 +13885,13 @@
       if (can === null && typeof collection.get === "function") {
         guestReads.push(async function () {
           if (PM.pending) return;
-          var operation = PMW;
+          var operation = documentOperationClock.currentSequence();
           try {
             var snap = await collection.get();
             if (
               PM.db === db &&
               !PM.pending &&
-              PMW === operation &&
+              documentOperationClock.currentSequence() === operation &&
               !(
                 snap.metadata &&
                 (snap.metadata.fromCache || snap.metadata.hasPendingWrites)

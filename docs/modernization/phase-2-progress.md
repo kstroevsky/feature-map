@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-12 — Document operation clock ownership
+
+- Extracted session ID generation, per-session operation sequencing, and same-session version detection into `createDocumentOperationClock` under `apps/panel/src/state`. The legacy panel now uses the clock for operation IDs, workspace cache invalidation, version comparison, and asynchronous guest-read invalidation.
+- Preserved 128-bit hexadecimal Web Crypto session IDs, the timestamp/random fallback, the `${sessionId}-${sequence.toString(36)}` operation ID format, and the original sequence-advance point. The separate recent-write attribution map remains in the panel for its overwrite-notification and rollback behavior.
+- Added seven focused tests for secure and fallback ID generation, sequence progression, independent clock instances, same-session detection, and asynchronous read revision stability.
+- Verification passed `pnpm build`, 375 unit tests across 73 files, `pnpm test:browser` (115 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm check:architecture` (252 modules and 683 dependencies), `pnpm format:check`, `pnpm check:template`, `pnpm check:budget` (492,989 raw and 136,587 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-11 — Design completion predicate and remaining panel helpers
 
 - Extracted the shared design-completion rule into `isDesignDone` in `packages/core/src/features/feature-assessment.ts`. The legacy panel now delegates `doneDesign` to core. Both `review` and `approved` remain completed design conditions, used by the feature-card approval action, overview count, and area completion rings.

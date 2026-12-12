@@ -10,8 +10,10 @@ import { createDocumentWriteScheduler } from "./write-scheduler";
 import { reconcileCollectionSnapshot } from "./snapshot-reconciliation";
 import { createDocumentWriteFailureStore } from "./document-write-failures";
 import { createWorkspaceHistoryController } from "./workspace-history-controller";
+import { createDocumentOperationClock } from "./document-operation-clock";
 
 const state = Object.freeze({
+  createDocumentOperationClock,
   createDocumentWriteFailureStore,
   createWorkspaceHistoryController,
   createWorkspaceSelection,
