@@ -13260,13 +13260,13 @@
     writeScheduler = window.FMState.createDocumentWriteScheduler(),
     pendingWrites = window.FMState.createPendingWriteQueue(),
     writeFailureStore = window.FMState.createDocumentWriteFailureStore(),
+    recentDocumentWrites = window.FMState.createRecentDocumentWriteStore(),
     localVersions = {},
     serverDocs = {},
     serverDocVersions = {},
     pendingSnapshotRefreshes = {},
     refreshInFlight = {},
-    refreshRequested = {},
-    MINE = {};
+    refreshRequested = {};
   // Session counters order local writes; snapshots order remote commits.
   function compareVersions(a, b) {
     return window.FMCore.compareDocumentVersions(
@@ -13457,7 +13457,11 @@
       prev = entry.prev,
       body = entry.body,
       fields = planned.fields;
-    MINE[key] = { at: at, operationId: operationId, by: PM.uid || null };
+    recentDocumentWrites.record(key, {
+      at: at,
+      operationId: operationId,
+      by: PM.uid || null,
+    });
     if (remove) pmDeleteRecord(kind, id);
     else pmSetRecord(kind, id, body);
     PM.pending++;
@@ -13529,12 +13533,8 @@
                 var alreadyDeleted =
                   remove && PM.loaded[kind] && !saved && !localVersions[key];
                 if (alreadyDeleted) {
-                  if (
-                    MINE[key] &&
-                    MINE[key].operationId === operationId &&
-                    !pendingSnapshotRefreshes[key]
-                  )
-                    delete MINE[key];
+                  if (!pendingSnapshotRefreshes[key])
+                    recentDocumentWrites.clearIfCurrent(key, operationId);
                   PM.ver++;
                   scheduleRender();
                   if (pendingSnapshotRefreshes[key]) {
@@ -13557,14 +13557,16 @@
                   latest[id] = saved;
                   noticeOverwrites(kind, latest);
                 }
-                if (MINE[key] && MINE[key].operationId === operationId) {
+                var mine = recentDocumentWrites.get(key);
+                if (mine && mine.operationId === operationId) {
                   if (localVersions[key])
-                    MINE[key] = {
-                      at: localVersions[key].at,
-                      operationId: localVersions[key].operationId,
-                      by: localVersions[key].by,
-                    };
-                  else if (!pendingSnapshotRefreshes[key]) delete MINE[key];
+                    recentDocumentWrites.restoreIfCurrent(
+                      key,
+                      operationId,
+                      localVersions[key],
+                    );
+                  else if (!pendingSnapshotRefreshes[key])
+                    recentDocumentWrites.clearIfCurrent(key, operationId);
                 }
                 PM.ver++;
                 scheduleRender();
@@ -13613,19 +13615,18 @@
                   ) {
                     var queued = pendingWrites.take(key);
                     PM.pending -= queued.length;
+                    var mine = recentDocumentWrites.get(key);
                     if (
-                      MINE[key] &&
+                      mine &&
                       queued.some(function (item) {
-                        return item.operationId === MINE[key].operationId;
+                        return item.operationId === mine.operationId;
                       })
                     ) {
-                      if (localVersions[key])
-                        MINE[key] = {
-                          at: localVersions[key].at,
-                          operationId: localVersions[key].operationId,
-                          by: localVersions[key].by,
-                        };
-                      else delete MINE[key];
+                      recentDocumentWrites.restoreIfCurrent(
+                        key,
+                        mine.operationId,
+                        localVersions[key],
+                      );
                     }
                   }
                   settleFailure();
@@ -13921,16 +13922,16 @@
   function noticeOverwrites(k, m, previous) {
     Object.keys(m).forEach(function (id) {
       var key = k + "/" + id,
-        mine = MINE[key],
+        mine = recentDocumentWrites.get(key),
         d = m[id];
       if (!mine || !d || pendingWrites.has(key)) return;
       if (Date.now() - Date.parse(mine.at) > 5 * 60000) {
-        delete MINE[key];
+        recentDocumentWrites.clear(key);
         return;
       }
       var changed = d.operationId !== mine.operationId;
       if (!changed) return;
-      delete MINE[key];
+      recentDocumentWrites.clear(key);
       if (d.by === PM.uid) return;
       var what = BYID[id]
         ? "“" + BYID[id].name + "”"
@@ -13947,7 +13948,7 @@
     Object.keys(previous || {}).forEach(function (id) {
       if (m[id]) return;
       var key = k + "/" + id,
-        mine = MINE[key];
+        mine = recentDocumentWrites.get(key);
       if (
         !mine ||
         pendingWrites.has(key) ||
@@ -13958,14 +13959,14 @@
         return failed.deleted && failed.operationId === mine.operationId;
       });
       if (failedDelete) {
-        delete MINE[key];
+        recentDocumentWrites.clear(key);
         return;
       }
       if (Date.now() - Date.parse(mine.at) > 5 * 60000) {
-        delete MINE[key];
+        recentDocumentWrites.clear(key);
         return;
       }
-      delete MINE[key];
+      recentDocumentWrites.clear(key);
       toast(
         (k === "idea" ? "A note" : "A record") +
           " you just changed was deleted. The saved version is now shown.",

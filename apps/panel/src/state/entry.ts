@@ -11,9 +11,11 @@ import { reconcileCollectionSnapshot } from "./snapshot-reconciliation";
 import { createDocumentWriteFailureStore } from "./document-write-failures";
 import { createWorkspaceHistoryController } from "./workspace-history-controller";
 import { createDocumentOperationClock } from "./document-operation-clock";
+import { createRecentDocumentWriteStore } from "./recent-document-writes";
 
 const state = Object.freeze({
   createDocumentOperationClock,
+  createRecentDocumentWriteStore,
   createDocumentWriteFailureStore,
   createWorkspaceHistoryController,
   createWorkspaceSelection,
