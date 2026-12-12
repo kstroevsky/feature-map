@@ -15,6 +15,7 @@ import { createRecentDocumentWriteStore } from "./recent-document-writes";
 import { createLocalDocumentVersionStore } from "./local-document-versions";
 import { createServerDocumentCacheStore } from "./server-document-cache";
 import { createDocumentSnapshotRefreshStore } from "./document-snapshot-refreshes";
+import { createDocumentSnapshotRefreshController } from "./document-snapshot-refresh-controller";
 import { createQueuedWriteBaseRefresher } from "./queued-write-base-refresh";
 import { createDocumentWriteCoordinator } from "./document-write-coordinator";
 import { createDocumentOverwriteNoticePlanner } from "./document-overwrite-notices";
@@ -26,6 +27,7 @@ const state = Object.freeze({
   createLocalDocumentVersionStore,
   createServerDocumentCacheStore,
   createDocumentSnapshotRefreshStore,
+  createDocumentSnapshotRefreshController,
   createQueuedWriteBaseRefresher,
   createDocumentWriteCoordinator,
   createDocumentOverwriteNoticePlanner,

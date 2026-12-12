@@ -13277,6 +13277,36 @@
       isServerConfirmedSnapshot: isServerConfirmedSnapshot,
       sameServerDocument: sameServerDocument,
     });
+  var refreshSavedDocument =
+    window.FMState.createDocumentSnapshotRefreshController({
+      documentSnapshotRefreshes: documentSnapshotRefreshes,
+      pendingWrites: pendingWrites,
+      serverDocumentCache: serverDocumentCache,
+      localVersions: localVersions,
+      isServerConfirmedSnapshot: isServerConfirmedSnapshot,
+      sameServerDocument: sameServerDocument,
+      noticeOverwrites: noticeOverwrites,
+      clearConfirmedWriteFailure: clearConfirmedWriteFailure,
+      applyDocument: function (kind, id, saved) {
+        if (saved) pmSetRecord(kind, id, saved);
+        else pmDeleteRecord(kind, id);
+      },
+      changePendingCount: function (delta) {
+        PM.pending += delta;
+      },
+      getPendingCount: function () {
+        return PM.pending;
+      },
+      canWrite: function () {
+        return PM.canWrite;
+      },
+      setSync: setSync,
+      updateWriteSync: updateWriteSync,
+      bumpVersionAndRender: function () {
+        PM.ver++;
+        scheduleRender();
+      },
+    });
   var planDocumentOverwriteNotices =
     window.FMState.createDocumentOverwriteNoticePlanner({
       recentDocumentWrites: recentDocumentWrites,
@@ -13654,95 +13684,6 @@
         );
       },
     );
-  }
-  function refreshSavedDocument(kind, id, doc) {
-    var key = kind + "/" + id;
-    if (
-      !documentSnapshotRefreshes.isPending(key) ||
-      pendingWrites.has(key)
-    )
-      return Promise.resolve(true);
-    var inFlight = documentSnapshotRefreshes.getInFlight(key);
-    if (inFlight) {
-      documentSnapshotRefreshes.markRequested(key);
-      return inFlight;
-    }
-    if (!doc || typeof doc.get !== "function") return Promise.resolve(false);
-
-    PM.pending++;
-    setSync("saving");
-    var succeeded = false;
-    function readAndApply() {
-      documentSnapshotRefreshes.clearPending(key);
-      documentSnapshotRefreshes.clearRequested(key);
-      var version = serverDocumentCache.getVersion(key) || 0;
-      return Promise.resolve()
-        .then(function () {
-          return doc.get();
-        })
-        .then(function (snapshot) {
-          if (pendingWrites.has(key)) {
-            documentSnapshotRefreshes.markPending(key);
-            return true;
-          }
-          if (documentSnapshotRefreshes.isPending(key)) {
-            documentSnapshotRefreshes.markRequested(key);
-            return true;
-          }
-          if ((serverDocumentCache.getVersion(key) || 0) !== version) {
-            documentSnapshotRefreshes.markPending(key);
-            documentSnapshotRefreshes.markRequested(key);
-            return true;
-          }
-          if (!isServerConfirmedSnapshot(snapshot)) {
-            documentSnapshotRefreshes.markPending(key);
-            return false;
-          }
-          var previous = serverDocumentCache.getDocumentsForKind(kind);
-          var saved = snapshot && snapshot.exists ? snapshot.data() : null;
-          var next = Object.assign({}, previous);
-          if (saved) next[id] = saved;
-          else delete next[id];
-          if (!sameServerDocument(previous[id], saved))
-            serverDocumentCache.setVersion(key, version + 1);
-          serverDocumentCache.setDocumentsForKind(kind, next);
-          localVersions.clear(key);
-          noticeOverwrites(kind, next, previous);
-          clearConfirmedWriteFailure(key, saved, previous[id]);
-          if (saved) pmSetRecord(kind, id, saved);
-          else pmDeleteRecord(kind, id);
-          PM.ver++;
-          scheduleRender();
-          return true;
-        })
-        .catch(function () {
-          documentSnapshotRefreshes.markPending(key);
-          return false;
-        });
-    }
-    var wrapped;
-    function finish(ok) {
-      if (
-        documentSnapshotRefreshes.isRequested(key) &&
-        !pendingWrites.has(key) &&
-        documentSnapshotRefreshes.isPending(key)
-      ) {
-        return readAndApply().then(finish);
-      }
-      succeeded = ok;
-      documentSnapshotRefreshes.clearRequested(key);
-      documentSnapshotRefreshes.clearInFlightIfCurrent(key, wrapped);
-      PM.pending--;
-      if (!PM.pending) {
-        if (!PM.canWrite) setSync("readonly");
-        else if (succeeded) updateWriteSync();
-        else setSync("stale");
-      }
-      return ok;
-    }
-    wrapped = readAndApply().then(finish);
-    documentSnapshotRefreshes.setInFlight(key, wrapped);
-    return wrapped;
   }
   var asked = {};
   function resolveNames() {
