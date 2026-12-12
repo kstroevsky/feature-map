@@ -13333,69 +13333,6 @@
     PM.ver++;
     scheduleRender();
   }
-  function refreshQueuedWriteBase(kind, id, doc, attempt) {
-    var key = kind + "/" + id;
-    attempt = attempt || 0;
-    if (!documentSnapshotRefreshes.isPending(key)) return Promise.resolve(true);
-    if (!doc || typeof doc.get !== "function") return Promise.resolve(false);
-    var inFlight = documentSnapshotRefreshes.getInFlight(key);
-    if (inFlight) {
-      return inFlight.then(function () {
-        return refreshQueuedWriteBase(kind, id, doc, attempt);
-      });
-    }
-
-    documentSnapshotRefreshes.clearPending(key);
-    var version = serverDocumentCache.getVersion(key) || 0;
-    return Promise.resolve()
-      .then(function () {
-        return doc.get();
-      })
-      .then(function (snapshot) {
-        if (!isServerConfirmedSnapshot(snapshot)) {
-          documentSnapshotRefreshes.markPending(key);
-          if (attempt < 3) {
-            return new Promise(function (resolve) {
-              setTimeout(resolve, 250 * Math.pow(2, attempt));
-            }).then(function () {
-              return refreshQueuedWriteBase(kind, id, doc, attempt + 1);
-            });
-          }
-          return false;
-        }
-        if (
-          (serverDocumentCache.getVersion(key) || 0) !== version ||
-          documentSnapshotRefreshes.isPending(key)
-        ) {
-          documentSnapshotRefreshes.markPending(key);
-          if (attempt < 2)
-            return refreshQueuedWriteBase(kind, id, doc, attempt + 1);
-          return false;
-        }
-        var previous = serverDocumentCache.getDocumentsForKind(kind);
-        var saved = snapshot && snapshot.exists ? snapshot.data() : null;
-        var next = Object.assign({}, previous);
-        if (saved) next[id] = saved;
-        else delete next[id];
-        if (!sameServerDocument(previous[id], saved))
-          serverDocumentCache.setVersion(key, version + 1);
-        serverDocumentCache.setDocumentsForKind(kind, next);
-        localVersions.clear(key);
-        documentSnapshotRefreshes.clearPending(key);
-        return true;
-      })
-      .catch(function (e) {
-        documentSnapshotRefreshes.markPending(key);
-        if (e && e.code === "unavailable" && attempt < 3) {
-          return new Promise(function (resolve) {
-            setTimeout(resolve, 250 * Math.pow(2, attempt));
-          }).then(function () {
-            return refreshQueuedWriteBase(kind, id, doc, attempt + 1);
-          });
-        }
-        return false;
-      });
-  }
   function clearConfirmedWriteFailure(key, saved, previous) {
     var failures = writeFailureList(key);
     if (!failures.length) return;
@@ -13431,6 +13368,14 @@
     var metadata = snapshot && snapshot.metadata;
     return !(metadata && (metadata.fromCache || metadata.hasPendingWrites));
   }
+  var refreshQueuedWriteBase =
+    window.FMState.createQueuedWriteBaseRefresher({
+      documentSnapshotRefreshes: documentSnapshotRefreshes,
+      serverDocumentCache: serverDocumentCache,
+      localVersions: localVersions,
+      isServerConfirmedSnapshot: isServerConfirmedSnapshot,
+      sameServerDocument: sameServerDocument,
+    });
   function write(kind, id, patch, remove) {
     if (!PM.db || !PM.canWrite) return;
     if (remove && !PM[kind][id]) return;
