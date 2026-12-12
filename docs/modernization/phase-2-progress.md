@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-12 — Canonical document snapshot refresh controller
+
+- Extracted the asynchronous canonical-document refresh lifecycle into `createDocumentSnapshotRefreshController` under `apps/panel/src/state`. The controller owns per-document read coalescing, follow-up reads after invalidation, cache-version checks, confirmed-snapshot validation, cache and local-version reconciliation, deletion handling, overwrite/failure reconciliation, and synchronization-count settlement. The legacy panel supplies the host, cache, rendering, and status adapters.
+- Preserved the rule that refreshes run only when requested and no write is pending. A read is discarded if a write starts or the server-cache version changes while it is in flight. Cache-backed and pending-write snapshots remain rejected, failed reads leave refresh work pending, and concurrent invalidations are drained before the refresh promise settles whenever no write is pending.
+- Added 13 focused test cases covering idle and queued-write behavior, unavailable readers, coalesced and repeated requests, cache-version changes, unconfirmed snapshots, writes beginning during reads, confirmed updates, remote deletion, failed-read recovery state, concurrent pending work, and read-only settlement.
+- Verification passed `pnpm build`, `pnpm test:unit` (455 tests across 82 files), `pnpm test:browser` (115 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (270 modules and 728 dependencies), `pnpm check:template`, the page-size budget (502,287 raw and 138,913 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-12 — Ordered document-operation rebasing
 
 - Extracted FIFO rebasing of queued document operations into `rebaseDocumentOperations` in shared core. Each operation is rebased against the result of its predecessor, and the helper returns the final optimistic document while preserving the original queue-entry identities.
