@@ -16,6 +16,7 @@ import { createLocalDocumentVersionStore } from "./local-document-versions";
 import { createServerDocumentCacheStore } from "./server-document-cache";
 import { createDocumentSnapshotRefreshStore } from "./document-snapshot-refreshes";
 import { createQueuedWriteBaseRefresher } from "./queued-write-base-refresh";
+import { createWorkspaceSceneController } from "./workspace-scene-controller";
 
 const state = Object.freeze({
   createDocumentOperationClock,
@@ -24,6 +25,7 @@ const state = Object.freeze({
   createServerDocumentCacheStore,
   createDocumentSnapshotRefreshStore,
   createQueuedWriteBaseRefresher,
+  createWorkspaceSceneController,
   createDocumentWriteFailureStore,
   createWorkspaceHistoryController,
   createWorkspaceSelection,

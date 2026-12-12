@@ -5680,12 +5680,74 @@
     graph: null,
     undo: [],
     redo: [],
-    busy: null,
-    again: false,
-    sig: "",
     lasso: null,
     overviewHits: [],
   };
+  var workspaceScene = window.FMState.createWorkspaceSceneController({
+    getGraph: function () {
+      return WS.graph;
+    },
+    getSceneKey: wsSceneKey,
+    buildScene: wsBuild,
+    placeScene: wsPlace,
+    fit: wsFit,
+    isActive: function () {
+      return st.view === "features" && st.mode === "ws";
+    },
+    nodeStateStyles: wsNodeStateStyles,
+    afterDraw: function (phase) {
+      if (phase === "unchanged") {
+        wsStates();
+        return;
+      }
+      wsTerr();
+      wsLevelCheck();
+      wsStates();
+      wsPlaceCards();
+      if (phase === "scene") wsZoomLabel();
+    },
+    onError: function (error, phase) {
+      console.warn(phase === "theme" ? "workspace theme" : "workspace", error);
+    },
+  });
+  Object.defineProperties(WS, {
+    busy: {
+      enumerable: true,
+      get: function () {
+        return workspaceScene.getState().busy;
+      },
+    },
+    again: {
+      enumerable: true,
+      get: function () {
+        return workspaceScene.getState().again;
+      },
+    },
+    drawn: {
+      enumerable: true,
+      get: function () {
+        return workspaceScene.getState().drawn;
+      },
+    },
+    sig: {
+      enumerable: true,
+      get: function () {
+        return workspaceScene.getState().signature;
+      },
+    },
+    fitted: {
+      enumerable: true,
+      get: function () {
+        return workspaceScene.getState().fitted;
+      },
+    },
+    themeDirty: {
+      enumerable: true,
+      get: function () {
+        return workspaceScene.getState().themeDirty;
+      },
+    },
+  });
   stores.push(window.FMState.bindWorkspaceSession(WS));
   // Keep the historical WS.sel interface while Zustand owns selection.
   // The legacy event handlers remain responsible for their existing rerenders.
@@ -6931,142 +6993,17 @@
       WS.sel,
     ]);
   }
-  // G6 5.1.1 compares nested data values by reference. Reusing unchanged
-  // payloads avoids updates to every feature and its incident edges.
-  function wsStablePayloads(D, g) {
-    var beforeNodes = new Map(
-      g.getNodeData().map(function (n) {
-        return [n.id, n];
-      }),
-    );
-    var beforeEdges = new Map(
-      g.getEdgeData().map(function (e) {
-        return [e.id, e];
-      }),
-    );
-    var reuse = function (next, previous, key) {
-      if (
-        previous &&
-        previous.data &&
-        JSON.stringify(next.data[key]) === JSON.stringify(previous.data[key])
-      ) {
-        next.data[key] = previous.data[key];
-      }
-    };
-    var preserveStyle = function (next, previous) {
-      if (!previous || !previous.style) return;
-      ["zIndex", "visibility"].forEach(function (key) {
-        if (
-          previous.style[key] !== undefined &&
-          (!next.style || next.style[key] === undefined)
-        ) {
-          next.style = next.style || {};
-          next.style[key] = previous.style[key];
-        }
-      });
-    };
-    D.nodes.forEach(function (n) {
-      var previous = beforeNodes.get(n.id);
-      if (n.data.kind === "feat") reuse(n, previous, "flowSteps");
-      if (n.data.kind === "glyph") reuse(n, previous, "mix");
-      preserveStyle(n, previous);
-    });
-    D.edges.forEach(function (e) {
-      var previous = beforeEdges.get(e.id);
-      reuse(e, previous, "why");
-      preserveStyle(e, previous);
-    });
-  }
   // Brings the graph to the store's data; layout positions come from wsPlace.
   function wsSync() {
-    if (WS.busy) {
-      WS.again = true;
-      return WS.busy;
-    }
-    var g = WS.graph;
-    if (!g) return Promise.resolve();
-    var key = wsSceneKey();
-    if (WS.drawn && key === WS.sig) {
-      wsStates();
-      return wsRefreshTheme() || Promise.resolve();
-    }
-    var D = wsBuild();
-    wsPlace(D);
-    wsStablePayloads(D, g);
-    g.setData({ nodes: D.nodes, edges: D.edges, combos: D.combos });
-    var first = !WS.drawn;
-    WS.busy = (first ? g.render() : g.draw())
-      .then(function () {
-        WS.drawn = true;
-        WS.sig = key;
-        if (!WS.fitted) {
-          WS.fitted = true;
-          return wsFit();
-        }
-      })
-      .then(
-        function () {
-          WS.busy = null;
-          wsTerr();
-          wsLevelCheck();
-          wsStates();
-          wsPlaceCards();
-          wsZoomLabel();
-          if (WS.again) {
-            WS.again = false;
-            return wsSync();
-          }
-          return wsRefreshTheme();
-        },
-        function (err) {
-          WS.busy = null;
-          console.warn("workspace", err);
-        },
-      );
-    return WS.busy;
+    return workspaceScene.sync();
   }
   function wsRefreshTheme() {
-    if (
-      !WS.themeDirty ||
-      !WS.graph ||
-      st.view !== "features" ||
-      st.mode !== "ws"
-    )
-      return;
-    // Both scene and theme draws drain pending theme changes when they finish.
-    if (WS.busy) return WS.busy;
-    WS.themeDirty = false;
-    var g = WS.graph;
-    // G6 5.1.1's setNode queues a refresh of the whole graph. A bare draw with no pending changes does nothing.
-    g.setNode(
-      Object.assign({}, g.getOptions().node, { state: wsNodeStateStyles() }),
-    );
-    WS.busy = g.draw().then(
-      function () {
-        WS.busy = null;
-        wsTerr();
-        wsLevelCheck();
-        wsStates();
-        wsPlaceCards();
-        if (WS.again) {
-          WS.again = false;
-          return wsSync();
-        }
-        if (WS.themeDirty) return wsRefreshTheme();
-      },
-      function (err) {
-        WS.busy = null;
-        WS.themeDirty = true;
-        console.warn("workspace theme", err);
-      },
-    );
-    return WS.busy;
+    return workspaceScene.refreshTheme();
   }
   function wsRelayout() {
     WSV.apos[WSV.layout] = {};
     WSV.mpos[WSV.layout] = {};
-    WS.fitted = false;
-    WS.sig = "";
+    workspaceScene.invalidate();
     WS.forceLayout = null;
     wsSave();
     wsSync();
@@ -9038,7 +8975,7 @@
   function wsSetLayout(k) {
     if (WSV.layout === k) return;
     WSV.layout = k;
-    WS.fitted = false;
+    workspaceScene.resetFit();
     wsSave();
     renderWork();
   }
@@ -9543,7 +9480,7 @@
       .matchMedia("(prefers-color-scheme: dark)")
       .addEventListener("change", function () {
         if (!WS.graph) return;
-        WS.themeDirty = true;
+        workspaceScene.markThemeDirty();
         wsRefreshTheme();
       });
   } catch (x) {
