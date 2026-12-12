@@ -1,5 +1,12 @@
 # Phase 2 progress
 
+## 2026-12-12 — Server document cache ownership
+
+- Moved confirmed server document snapshots and per-document server revisions into `createServerDocumentCacheStore` under `apps/panel/src/state`. The legacy panel now uses the store for document lookup, per-kind snapshots, revision reads and updates, and revision projections for collection reconciliation. The panel retains decisions about conflict reconciliation, pending refreshes, retry timing, and applying confirmed snapshots.
+- Preserved independent snapshots and revisions across document kinds, document-body identity, and the exact `kind/` prefix when projecting revisions. Prototype-like document IDs remain safe in revision projections.
+- Added five focused tests for document lookup, kind snapshot replacement, per-document revision isolation, kind-scoped revision projection with prototype-like IDs, and independent panel instances.
+- Verification passed `pnpm build`, 390 unit tests across 76 files, `pnpm test:browser` (115 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (258 modules and 692 dependencies), `pnpm check:template`, the page-size budget (494,213 raw and 136,914 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+
 ## 2026-12-12 — Local document version ownership
 
 - Moved locally acknowledged document bodies into `createLocalDocumentVersionStore` under `apps/panel/src/state`. The store owns per-document overlays and projects the records for one kind when collection snapshots are reconciled. The panel retains decisions about rebasing, rollback, snapshot refresh, and when a local version is superseded.
