@@ -13,11 +13,13 @@ import { createWorkspaceHistoryController } from "./workspace-history-controller
 import { createDocumentOperationClock } from "./document-operation-clock";
 import { createRecentDocumentWriteStore } from "./recent-document-writes";
 import { createLocalDocumentVersionStore } from "./local-document-versions";
+import { createServerDocumentCacheStore } from "./server-document-cache";
 
 const state = Object.freeze({
   createDocumentOperationClock,
   createRecentDocumentWriteStore,
   createLocalDocumentVersionStore,
+  createServerDocumentCacheStore,
   createDocumentWriteFailureStore,
   createWorkspaceHistoryController,
   createWorkspaceSelection,

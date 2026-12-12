@@ -13262,8 +13262,7 @@
     writeFailureStore = window.FMState.createDocumentWriteFailureStore(),
     recentDocumentWrites = window.FMState.createRecentDocumentWriteStore(),
     localVersions = window.FMState.createLocalDocumentVersionStore(),
-    serverDocs = {},
-    serverDocVersions = {},
+    serverDocumentCache = window.FMState.createServerDocumentCacheStore(),
     pendingSnapshotRefreshes = {},
     refreshInFlight = {},
     refreshRequested = {};
@@ -13321,7 +13320,7 @@
       ? localVersion._deleted
         ? null
         : localVersion
-      : (serverDocs[kind] || {})[id] || null;
+      : serverDocumentCache.getDocument(kind, id) || null;
     (pendingWrites.get(key) || []).forEach(function (entry) {
       pendingWrites.update(
         key,
@@ -13329,7 +13328,7 @@
         window.FMCore.rebaseDocumentOperation(
           entry,
           saved,
-          serverDocVersions[key] || 0,
+          serverDocumentCache.getVersion(key) || 0,
         ),
       );
       saved = entry.remove ? null : entry.body;
@@ -13351,7 +13350,7 @@
     }
 
     delete pendingSnapshotRefreshes[key];
-    var version = serverDocVersions[key] || 0;
+    var version = serverDocumentCache.getVersion(key) || 0;
     return Promise.resolve()
       .then(function () {
         return doc.get();
@@ -13369,7 +13368,7 @@
           return false;
         }
         if (
-          (serverDocVersions[key] || 0) !== version ||
+          (serverDocumentCache.getVersion(key) || 0) !== version ||
           pendingSnapshotRefreshes[key]
         ) {
           pendingSnapshotRefreshes[key] = true;
@@ -13377,14 +13376,14 @@
             return refreshQueuedWriteBase(kind, id, doc, attempt + 1);
           return false;
         }
-        var previous = serverDocs[kind] || {};
+        var previous = serverDocumentCache.getDocumentsForKind(kind);
         var saved = snapshot && snapshot.exists ? snapshot.data() : null;
         var next = Object.assign({}, previous);
         if (saved) next[id] = saved;
         else delete next[id];
         if (!sameServerDocument(previous[id], saved))
-          serverDocVersions[key] = version + 1;
-        serverDocs[kind] = next;
+          serverDocumentCache.setVersion(key, version + 1);
+        serverDocumentCache.setDocumentsForKind(kind, next);
         localVersions.clear(key);
         delete pendingSnapshotRefreshes[key];
         return true;
@@ -13452,7 +13451,7 @@
       PM.uid || null,
       at,
       operationId,
-      serverDocVersions[key] || 0,
+      serverDocumentCache.getVersion(key) || 0,
     );
     var entry = planned.entry,
       prev = entry.prev,
@@ -13493,7 +13492,8 @@
           function (sent) {
             if (!sent) return;
             var serverChanged =
-              (serverDocVersions[key] || 0) !== entry.serverDocVersion;
+              (serverDocumentCache.getVersion(key) || 0) !==
+              entry.serverDocVersion;
             if (
               serverChanged ||
               (entry.usedUpdate && typeof doc.get === "function") ||
@@ -13520,7 +13520,10 @@
           function (e) {
             var deletionRace =
               entry.usedUpdate && e && e.code === "invalid_argument";
-            if ((serverDocVersions[key] || 0) !== entry.serverDocVersion)
+            if (
+              (serverDocumentCache.getVersion(key) || 0) !==
+              entry.serverDocVersion
+            )
               pendingSnapshotRefreshes[key] = true;
             finishWrite();
             // An invalid update can indicate a deletion, but the error alone
@@ -13530,7 +13533,7 @@
               if (pendingWrites.has(key)) {
                 rebasePendingWrites(kind, id);
               } else {
-                var saved = serverDocs[kind] && serverDocs[kind][id],
+                var saved = serverDocumentCache.getDocument(kind, id),
                   localVersion = localVersions.get(key);
                 var alreadyDeleted =
                   remove && PM.loaded[kind] && !saved && !localVersion;
@@ -13609,8 +13612,9 @@
                 function (refreshed) {
                   var hasConfirmedBase =
                     refreshed ||
-                    (serverDocVersions[key] || 0) !== entry.serverDocVersion;
-                  var saved = (serverDocs[kind] || {})[id];
+                    (serverDocumentCache.getVersion(key) || 0) !==
+                    entry.serverDocVersion;
+                  var saved = serverDocumentCache.getDocument(kind, id);
                   if (
                     pendingWrites.has(key) &&
                     (!hasConfirmedBase || !saved)
@@ -13786,7 +13790,8 @@
         var pendingDocumentIds = [];
         var pendingWriteBodies = {};
         var localVersionBodies = localVersions.snapshotForKind(k);
-        var serverDocumentVersionsById = {};
+        var serverDocumentVersionsById =
+          serverDocumentCache.versionsForKind(k);
         var refreshInFlightDocumentIds = [];
         pendingWrites.keys().forEach(function (key) {
           if (key.slice(0, prefix.length) !== prefix) return;
@@ -13797,16 +13802,11 @@
             pendingWriteBodies[id] = queued[queued.length - 1].body;
           }
         });
-        Object.keys(serverDocVersions).forEach(function (key) {
-          if (key.slice(0, prefix.length) === prefix)
-            serverDocumentVersionsById[key.slice(prefix.length)] =
-              serverDocVersions[key];
-        });
         Object.keys(refreshInFlight).forEach(function (key) {
           if (key.slice(0, prefix.length) === prefix && refreshInFlight[key])
             refreshInFlightDocumentIds.push(key.slice(prefix.length));
         });
-        var previous = serverDocs[k] || {};
+        var previous = serverDocumentCache.getDocumentsForKind(k);
         var reconciliation = window.FMState.reconcileCollectionSnapshot({
           documents: m,
           fromCache: fromCache,
@@ -13825,8 +13825,10 @@
         if (reconciliation.ignored) return;
         Object.keys(reconciliation.serverDocumentVersionUpdates).forEach(
           function (id) {
-            serverDocVersions[prefix + id] =
-              reconciliation.serverDocumentVersionUpdates[id];
+            serverDocumentCache.setVersion(
+              prefix + id,
+              reconciliation.serverDocumentVersionUpdates[id],
+            );
           },
         );
         reconciliation.markPendingSnapshotRefreshIds.forEach(function (id) {
@@ -13847,7 +13849,10 @@
         m = reconciliation.documents;
         if (!fromCache) {
           noticeOverwrites(k, reconciliation.snapshotDocuments, previous);
-          serverDocs[k] = Object.assign({}, reconciliation.snapshotDocuments);
+          serverDocumentCache.setDocumentsForKind(
+            k,
+            Object.assign({}, reconciliation.snapshotDocuments),
+          );
           PM.loaded = Object.assign({}, PM.loaded, { [k]: true });
           if (isServerConfirmedSnapshot(snap)) {
             writeFailureStore.getState().documentKeys().forEach(function (key) {
@@ -13988,7 +13993,7 @@
     function readAndApply() {
       delete pendingSnapshotRefreshes[key];
       delete refreshRequested[key];
-      var version = serverDocVersions[key] || 0;
+      var version = serverDocumentCache.getVersion(key) || 0;
       return Promise.resolve()
         .then(function () {
           return doc.get();
@@ -14002,7 +14007,7 @@
             refreshRequested[key] = true;
             return true;
           }
-          if ((serverDocVersions[key] || 0) !== version) {
+          if ((serverDocumentCache.getVersion(key) || 0) !== version) {
             pendingSnapshotRefreshes[key] = true;
             refreshRequested[key] = true;
             return true;
@@ -14011,14 +14016,14 @@
             pendingSnapshotRefreshes[key] = true;
             return false;
           }
-          var previous = serverDocs[kind] || {};
+          var previous = serverDocumentCache.getDocumentsForKind(kind);
           var saved = snapshot && snapshot.exists ? snapshot.data() : null;
           var next = Object.assign({}, previous);
           if (saved) next[id] = saved;
           else delete next[id];
           if (!sameServerDocument(previous[id], saved))
-            serverDocVersions[key] = version + 1;
-          serverDocs[kind] = next;
+            serverDocumentCache.setVersion(key, version + 1);
+          serverDocumentCache.setDocumentsForKind(kind, next);
           localVersions.clear(key);
           noticeOverwrites(kind, next, previous);
           clearConfirmedWriteFailure(key, saved, previous[id]);
