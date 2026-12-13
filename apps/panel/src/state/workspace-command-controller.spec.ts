@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { WorkspaceReplay } from "../../../../packages/core/src/commands/workspace-history";
 import type { WorkspaceFeatureReference } from "../../../../packages/core/src/commands/workspace-feature-commands";
 import type { WorkspaceVariantFeatureReference } from "../../../../packages/core/src/commands/workspace-variant-commands";
+import { planQueueRankChanges } from "../../../../packages/core/src/features/feature-queue";
 import { createWorkspaceCommandController } from "./workspace-command-controller";
 
 function createHarness() {
@@ -32,6 +33,15 @@ function createHarness() {
   const getIdea = vi.fn((id: string) =>
     id === "idea-1" ? { f: "export", text: "Ship it" } : undefined,
   );
+  const getQueueContext = vi.fn(() => ({
+    queueIds: ["import", "export"],
+    navigationIds: ["import", "export"],
+    rankOf: (id: string) => {
+      if (id === "import") return 10;
+      if (id === "export") return 20;
+      return null;
+    },
+  }));
 
   return {
     applyCommand,
@@ -39,12 +49,15 @@ function createHarness() {
     getVariantFeature,
     isFeature,
     getIdea,
+    getQueueContext,
     controller: createWorkspaceCommandController({
       history: { applyCommand },
       getFeature,
       getVariantFeature,
       isFeature,
       getIdea,
+      getQueueContext,
+      planQueueRankChanges,
     }),
   };
 }
@@ -114,6 +127,32 @@ describe("workspace command controller", () => {
         },
       },
     ]);
+  });
+
+  it("plans queue commands from current queue context and records validated rank changes", () => {
+    const harness = createHarness();
+
+    const plan = harness.controller.planQueueCommand({
+      type: "moveToTop",
+      featureIds: ["export"],
+    });
+
+    expect(harness.getQueueContext).toHaveBeenCalledWith({
+      type: "moveToTop",
+      featureIds: ["export"],
+    });
+    expect(plan).toEqual({
+      featureIds: ["export"],
+      ranks: { export: 9 },
+    });
+
+    harness.controller.applyQueuePlan("Move export to the top", plan);
+
+    expect(harness.getFeature).toHaveBeenCalledWith("export");
+    expect(harness.applyCommand).toHaveBeenCalledWith(
+      "Move export to the top",
+      [{ kind: "feat", id: "export", patch: { rank: 9 } }],
+    );
   });
 
   it("does not record a command when its planner rejects an unknown feature", () => {

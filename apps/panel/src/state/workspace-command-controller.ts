@@ -12,6 +12,11 @@ import {
   type WorkspaceVariantCommand,
   type WorkspaceVariantFeatureReference,
 } from "../../../../packages/core/src/commands/workspace-variant-commands";
+import type {
+  QueueRankCommand,
+  QueueRankPlan,
+  QueueRankPlanningContext,
+} from "../../../../packages/core/src/features/feature-queue";
 import type { WorkspaceReplay } from "../../../../packages/core/src/commands/workspace-history";
 
 export interface WorkspaceCommandControllerOptions {
@@ -22,25 +27,37 @@ export interface WorkspaceCommandControllerOptions {
   getVariantFeature(id: string): WorkspaceVariantFeatureReference | undefined;
   isFeature(id: string): boolean;
   getIdea(id: string): Record<string, unknown> | null | undefined;
+  getQueueContext(command: QueueRankCommand): QueueRankPlanningContext;
+  planQueueRankChanges(
+    command: QueueRankCommand,
+    context: QueueRankPlanningContext,
+  ): QueueRankPlan;
 }
 
 export interface WorkspaceCommandController {
   applyFeatureCommand(label: string, command: WorkspaceFeatureCommand): void;
   applyVariantCommand(label: string, command: WorkspaceVariantCommand): void;
   applyIdeaCommand(label: string, command: WorkspaceIdeaCommand): void;
+  planQueueCommand(command: QueueRankCommand): QueueRankPlan;
+  applyQueuePlan(label: string, plan: QueueRankPlan): void;
 }
 
 /** Plan typed product commands and send their writes through workspace history. */
 export function createWorkspaceCommandController(
   options: WorkspaceCommandControllerOptions,
 ): WorkspaceCommandController {
+  function applyFeatureCommand(
+    label: string,
+    command: WorkspaceFeatureCommand,
+  ) {
+    options.history.applyCommand(
+      label,
+      planWorkspaceFeatureCommand(command, options.getFeature),
+    );
+  }
+
   return {
-    applyFeatureCommand(label, command) {
-      options.history.applyCommand(
-        label,
-        planWorkspaceFeatureCommand(command, options.getFeature),
-      );
-    },
+    applyFeatureCommand,
     applyVariantCommand(label, command) {
       options.history.applyCommand(
         label,
@@ -55,6 +72,18 @@ export function createWorkspaceCommandController(
           getIdea: options.getIdea,
         }),
       );
+    },
+    planQueueCommand(command) {
+      return options.planQueueRankChanges(
+        command,
+        options.getQueueContext(command),
+      );
+    },
+    applyQueuePlan(label, plan) {
+      applyFeatureCommand(label, {
+        type: "feature.moveInQueue",
+        ranks: plan.ranks,
+      });
     },
   };
 }

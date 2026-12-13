@@ -3163,24 +3163,15 @@
   function queuePos(id) {
     return window.FMCore.queuePos(id, queue());
   }
-  function planQueueRanks(command) {
-    return window.FMCore.planQueueRankChanges(command, {
-      queueIds:
-        command.type === "remove"
-          ? []
-          : queue().map(function (r) {
-              return r.id;
-            }),
-      navigationIds: st.nav,
-      rankOf: rankOf,
-    });
-  }
   function toTop(ids) {
     if (!ids.length || !canAct()) return;
-    var plan = planQueueRanks({ type: "moveToTop", featureIds: ids });
-    wsQueueRanks(
+    var plan = workspaceCommandController.planQueueCommand({
+      type: "moveToTop",
+      featureIds: ids,
+    });
+    workspaceCommandController.applyQueuePlan(
       "Move " + wsCount(plan.featureIds.length) + " to the top of the queue",
-      plan.ranks,
+      plan,
     );
     toast(
       plan.featureIds.length === 1
@@ -3189,53 +3180,55 @@
     );
   }
   function toQueueEnd(ids) {
-    var plan = planQueueRanks({ type: "addToEnd", featureIds: ids });
+    var plan = workspaceCommandController.planQueueCommand({
+      type: "addToEnd",
+      featureIds: ids,
+    });
     if (!plan.featureIds.length || !canAct()) return;
-    wsQueueRanks(
+    workspaceCommandController.applyQueuePlan(
       "Add " + wsCount(plan.featureIds.length) + " to the end of the queue",
-      plan.ranks,
+      plan,
     );
   }
   function moveInQueue(id, d) {
-    var plan = planQueueRanks({
+    var plan = workspaceCommandController.planQueueCommand({
       type: "move",
       featureId: id,
       direction: d,
     });
     if (!plan.featureIds.length || !canAct()) return;
-    wsQueueRanks(
+    workspaceCommandController.applyQueuePlan(
       "Move “" +
         BYID[id].name +
         "” " +
         (d < 0 ? "up" : "down") +
         " in the queue",
-      plan.ranks,
+      plan,
     );
   }
   function placeBefore(id, beforeId) {
     if (!canAct() || id === beforeId) return;
-    var plan = planQueueRanks({
+    var plan = workspaceCommandController.planQueueCommand({
       type: "placeBefore",
       featureId: id,
       beforeId: beforeId,
     });
-    wsQueueRanks("Move “" + BYID[id].name + "” in the queue", plan.ranks);
+    workspaceCommandController.applyQueuePlan(
+      "Move “" + BYID[id].name + "” in the queue",
+      plan,
+    );
   }
   function dropFromQueue(ids) {
     if (!canAct()) return;
-    var plan = planQueueRanks({ type: "remove", featureIds: ids });
-    if (!Object.keys(plan.ranks).length) return;
-    wsQueueRanks(
-      "Remove " + wsCount(Object.keys(plan.ranks).length) + " from the queue",
-      plan.ranks,
-    );
-  }
-
-  function wsQueueRanks(label, ranks) {
-    workspaceCommandController.applyFeatureCommand(label, {
-      type: "feature.moveInQueue",
-      ranks: ranks,
+    var plan = workspaceCommandController.planQueueCommand({
+      type: "remove",
+      featureIds: ids,
     });
+    if (!Object.keys(plan.ranks).length) return;
+    workspaceCommandController.applyQueuePlan(
+      "Remove " + wsCount(Object.keys(plan.ranks).length) + " from the queue",
+      plan,
+    );
   }
 
   // Lists: the PM's own (saved for everyone with edit access), and ones the map builds.
@@ -5921,6 +5914,19 @@
       getIdea: function (id) {
         return PM.idea[id];
       },
+      getQueueContext: function (command) {
+        return {
+          queueIds:
+            command.type === "remove"
+              ? []
+              : queue().map(function (r) {
+                  return r.id;
+                }),
+          navigationIds: st.nav,
+          rankOf: rankOf,
+        };
+      },
+      planQueueRankChanges: window.FMCore.planQueueRankChanges,
     });
   var workspaceListCommandController =
     window.FMState.createWorkspaceListCommandController({
