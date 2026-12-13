@@ -90,15 +90,14 @@ test(
       assert.ok(
         await until(() =>
           page.eval(
-            "window.FeatureMapPanel?.stores?.length === 5 && !!window.FeatureMapPanel?.state?.rendered",
+            "window.FeatureMapPanel?.stores?.length === 6 && !!window.FeatureMapPanel?.state?.rendered",
           ),
         ),
       );
 
       const result = await page.eval(`(() => {
         const { state, ws, stores, pm, databaseStore } = window.FeatureMapPanel;
-        const [navigationStore, featureFilters, workspaceSession, workspaceGraphRuntime] = stores;
-        const { workspaceGraphLibrary } = window.FeatureMapPanel;
+        const [navigationStore, featureFilters, panelViewState, workspaceSession, workspaceGraphRuntime, workspaceGraphLibrary] = stores;
         const fields = ["view", "mode", "drawer", "sel", "q", "source", "sort", "dir", "group", "rphase"];
         const legacyValues = {
           view: "decisions", mode: "graph", drawer: "export", sel: "settings",
@@ -132,6 +131,23 @@ test(
           only: state.only,
           sugg: state.sugg,
           sugFilter: state.sugFilter
+        };
+        state.fold = { flow: 1, area: 1 };
+        state.collapsed = { "area:Share": 1 };
+        state.flowsOff = { onboarding: 1 };
+        const panelViewStoreValues = {
+          fold: panelViewState.getState().fold,
+          collapsed: panelViewState.getState().collapsed,
+          flowsOff: panelViewState.getState().flowsOff
+        };
+        panelViewState.toggleFacetSection("flow");
+        panelViewState.toggleFeatureGroup("area:Share");
+        panelViewState.setFlowEnabled("onboarding", true);
+        panelViewState.setFlowEnabled("sharing", false);
+        const panelViewStateValues = {
+          fold: state.fold,
+          collapsed: state.collapsed,
+          flowsOff: state.flowsOff
         };
         const legacySessionValues = {
           peek: "legacy-peek", focus: "legacy-focus", list: "legacy-list",
@@ -189,6 +205,8 @@ test(
           stateValues: Object.fromEntries(fields.map((field) => [field, state[field]])),
           featureFilterStoreValues,
           featureFilterStateValues,
+          panelViewStoreValues,
+          panelViewStateValues,
           sessionStoreValues,
           sessionStateValues: Object.fromEntries(Object.keys(nextSessionValues).map((field) => [field, ws[field]])),
           graphStoreValues,
@@ -199,7 +217,7 @@ test(
           },
           graphLibraryStoreValue,
           graphLibraryLegacyValue: ws.lib,
-          graphLibraryStoreRegistered: stores[4] === workspaceGraphLibrary,
+          graphLibraryStoreRegistered: stores[5] === workspaceGraphLibrary,
           databaseStoreValues,
           databaseStateValues: {
             mode: pm.mode, canWrite: pm.canWrite, pending: pm.pending, feat: pm.feat
@@ -244,6 +262,16 @@ test(
         only: { t: "store-only", ids: ["settings"] },
         sugg: false,
         sugFilter: "accepted",
+      });
+      assert.deepEqual(result.panelViewStoreValues, {
+        fold: { flow: 1, area: 1 },
+        collapsed: { "area:Share": 1 },
+        flowsOff: { onboarding: 1 },
+      });
+      assert.deepEqual(result.panelViewStateValues, {
+        fold: { area: 1 },
+        collapsed: {},
+        flowsOff: { sharing: 1 },
       });
       assert.deepEqual(result.sessionStoreValues, {
         peek: "legacy-peek",

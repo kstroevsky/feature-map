@@ -652,7 +652,12 @@
       if (Array.isArray(saved.f[k])) st.f[k] = saved.f[k].slice();
     });
   var featureFilters = window.FMState.bindFeatureFilters(st);
-  var stores = [window.FMState.bindPanelNavigation(st), featureFilters];
+  var panelViewState = window.FMState.bindPanelViewState(st);
+  var stores = [
+    window.FMState.bindPanelNavigation(st),
+    featureFilters,
+    panelViewState,
+  ];
   function persist() {
     store(STORE_KEY, {
       f: st.f,
@@ -1772,8 +1777,7 @@
             "data-fkey": "fh:" + fc.k,
             onclick: function () {
               var k = focusKey();
-              if (st.fold[fc.k]) delete st.fold[fc.k];
-              else st.fold[fc.k] = 1;
+              panelViewState.toggleFacetSection(fc.k);
               persist();
               renderFacets();
               restoreFocus(k);
@@ -2019,8 +2023,7 @@
             "data-fkey": "g:" + st.group + ":" + g.key,
             onclick: function () {
               var k = st.group + ":" + g.key;
-              if (st.collapsed[k]) delete st.collapsed[k];
-              else st.collapsed[k] = 1;
+              panelViewState.toggleFeatureGroup(k);
               persist();
               renderList();
             },
@@ -4206,7 +4209,12 @@
               class: "linkbtn",
               text: "All",
               onclick: function () {
-                st.flowsOff = {};
+                panelViewState.setAllFlowsEnabled(
+                  FLOWS.map(function (flow) {
+                    return flow.id;
+                  }),
+                  true,
+                );
                 st.layers.flows = true;
                 persist();
                 renderWork();
@@ -4217,9 +4225,12 @@
               class: "linkbtn",
               text: "None",
               onclick: function () {
-                FLOWS.forEach(function (fl) {
-                  st.flowsOff[fl.id] = 1;
-                });
+                panelViewState.setAllFlowsEnabled(
+                  FLOWS.map(function (flow) {
+                    return flow.id;
+                  }),
+                  false,
+                );
                 persist();
                 renderWork();
               },
@@ -4233,8 +4244,7 @@
       var cb = el("input", { type: "checkbox", "data-fkey": "gf:" + fl.id });
       cb.checked = !st.flowsOff[fl.id];
       cb.addEventListener("change", function () {
-        if (cb.checked) delete st.flowsOff[fl.id];
-        else st.flowsOff[fl.id] = 1;
+        panelViewState.setFlowEnabled(fl.id, cb.checked);
         st.layers.flows = true;
         persist();
         renderWork();

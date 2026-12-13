@@ -1107,7 +1107,8 @@ uiTest(
       await page.eval(`(() => {
       const key = ${JSON.stringify(key)};
       localStorage.setItem(key, JSON.stringify({ group: "phase", sort: "name",
-        f: { area: ["Share"], prio: [] }, collapsed: { Nav: true } }));
+        f: { area: ["Share"], prio: [] }, collapsed: { Nav: true },
+        fold: { flow: 1, area: 1 }, flowsOff: { archived: 1 } }));
       localStorage.setItem(key + "-ws", JSON.stringify({ layout: "hierarchy", rail: false,
         apos: { Share: [150, 200] }, mpos: { export: [125, 180] }, screenLines: true }));
     })()`);
@@ -1115,7 +1116,8 @@ uiTest(
       const restored = await page.eval(`(() => {
       const { state, wsView } = FeatureMapPanel;
       return { group: state.group, sort: state.sort, areas: state.f.area,
-        collapsed: state.collapsed.Nav, layout: wsView.layout, rail: wsView.rail,
+        collapsed: state.collapsed.Nav, fold: state.fold, flowsOff: state.flowsOff,
+        layout: wsView.layout, rail: wsView.rail,
         apos: wsView.apos.Share, mpos: wsView.mpos.export, screenLines: wsView.screenLines };
     })()`);
       assert.deepEqual(restored, {
@@ -1123,6 +1125,8 @@ uiTest(
         sort: "name",
         areas: ["Share"],
         collapsed: true,
+        fold: { flow: 1, area: 1 },
+        flowsOff: { archived: 1 },
         layout: "hierarchy",
         rail: false,
         apos: [150, 200],
