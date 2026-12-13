@@ -5708,7 +5708,6 @@
     list: "",
     menu: "",
     confirmDeleteList: "",
-    lib: "idle",
     graph: null,
     undo: [],
     redo: [],
@@ -5716,7 +5715,23 @@
   // Hit targets are derived from the current overview SVG and rebuilt on each render.
   var wsOverviewHits = [];
   var workspaceGraphRuntime = window.FMState.createWorkspaceGraphRuntime();
+  var workspaceGraphLibrary = window.FMState.createWorkspaceGraphLibrary();
+  var workspaceGraphLibraryController =
+    window.FMState.createWorkspaceGraphLibraryController({
+      library: workspaceGraphLibrary,
+      load: loadG6,
+    });
   Object.defineProperties(WS, {
+    lib: {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        return workspaceGraphLibrary.getState().status;
+      },
+      set: function (status) {
+        workspaceGraphLibrary.getState().setStatus(status);
+      },
+    },
     edge: {
       configurable: true,
       enumerable: true,
@@ -5815,6 +5830,7 @@
   });
   stores.push(window.FMState.bindWorkspaceSession(WS));
   stores.push(workspaceGraphRuntime);
+  stores.push(workspaceGraphLibrary);
   // Keep the historical WS.sel interface while Zustand owns selection.
   // The legacy event handlers remain responsible for their existing rerenders.
   var wsSelection = window.FMState.createWorkspaceSelection();
@@ -9507,7 +9523,7 @@
           class: "linkbtn",
           text: "Try again",
           onclick: function () {
-            WS.lib = "idle";
+            workspaceGraphLibraryController.retry();
             renderWork();
           },
         }),
@@ -9521,22 +9537,17 @@
     if (!WS.graph) {
       sEl.hidden = false;
       sEl.textContent = "Loading the graph…";
-      if (WS.lib !== "loading") {
-        WS.lib = "loading";
-        loadG6().then(
-          function (G) {
-            WS.lib = "ready";
-            WS.graph = wsCreate(G);
-            sEl.hidden = true;
-            wsWatchSize();
-            wsSync();
-          },
-          function () {
-            WS.lib = "failed";
-            renderWork();
-          },
-        );
-      }
+      workspaceGraphLibraryController.load({
+        onLoaded: function (G) {
+          WS.graph = wsCreate(G);
+          sEl.hidden = true;
+          wsWatchSize();
+          wsSync();
+        },
+        onFailed: function () {
+          renderWork();
+        },
+      });
       return;
     }
     sEl.hidden = true;
@@ -14266,6 +14277,7 @@
     workspaceSelection: wsSelection,
     workspaceViewer: wsViewer,
     workspaceGraphRuntime: workspaceGraphRuntime,
+    workspaceGraphLibrary: workspaceGraphLibrary,
     workspaceHistory: historyStore,
     writeForTest: function (kind, id, patch, remove) {
       write(kind, id, patch, remove);

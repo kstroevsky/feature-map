@@ -90,7 +90,7 @@ test(
       assert.ok(
         await until(() =>
           page.eval(
-            "window.FeatureMapPanel?.stores?.length === 3 && !!window.FeatureMapPanel?.state?.rendered",
+            "window.FeatureMapPanel?.stores?.length === 4 && !!window.FeatureMapPanel?.state?.rendered",
           ),
         ),
       );
@@ -98,6 +98,7 @@ test(
       const result = await page.eval(`(() => {
         const { state, ws, stores, pm, databaseStore } = window.FeatureMapPanel;
         const [navigationStore, workspaceSession, workspaceGraphRuntime] = stores;
+        const { workspaceGraphLibrary } = window.FeatureMapPanel;
         const fields = ["view", "mode", "drawer", "sel", "q", "source", "sort", "dir", "group", "rphase"];
         const legacyValues = {
           view: "decisions", mode: "graph", drawer: "export", sel: "settings",
@@ -143,6 +144,9 @@ test(
           lasso: false
         };
         workspaceGraphRuntime.setState(nextGraphValues);
+        ws.lib = "loading";
+        const graphLibraryStoreValue = workspaceGraphLibrary.getState().status;
+        workspaceGraphLibrary.getState().setStatus("failed");
         const legacyDatabaseValues = {
           mode: "live", canWrite: true, pending: 3,
           feat: { legacy: { note: "legacy update" } }
@@ -170,11 +174,14 @@ test(
             edge: ws.edge,
             lasso: ws.lasso
           },
+          graphLibraryStoreValue,
+          graphLibraryLegacyValue: ws.lib,
+          graphLibraryStoreRegistered: stores[3] === workspaceGraphLibrary,
           databaseStoreValues,
           databaseStateValues: {
             mode: pm.mode, canWrite: pm.canWrite, pending: pm.pending, feat: pm.feat
           },
-          enumerable: fields.every((field) => Object.keys(state).includes(field)) && Object.keys(legacySessionValues).every((field) => Object.keys(ws).includes(field))
+          enumerable: fields.every((field) => Object.keys(state).includes(field)) && Object.keys(legacySessionValues).every((field) => Object.keys(ws).includes(field)) && Object.keys(ws).includes("lib")
         };
       })()`);
 
@@ -236,6 +243,9 @@ test(
         edge: { source: "store-source", target: "store-target" },
         lasso: false,
       });
+      assert.equal(result.graphLibraryStoreValue, "loading");
+      assert.equal(result.graphLibraryLegacyValue, "failed");
+      assert.equal(result.graphLibraryStoreRegistered, true);
       assert.deepEqual(result.databaseStoreValues, {
         mode: "live",
         canWrite: true,

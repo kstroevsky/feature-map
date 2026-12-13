@@ -24,6 +24,8 @@ import { createWorkspaceSceneController } from "./workspace-scene-controller";
 import { createCollectionSnapshotApplier } from "./collection-snapshot-applier";
 import { createCollectionSubscriptionController } from "./collection-subscription-controller";
 import { createWorkspaceGraphRuntime } from "./workspace-graph-runtime";
+import { createWorkspaceGraphLibrary } from "./workspace-graph-library";
+import { createWorkspaceGraphLibraryController } from "./workspace-graph-library-controller";
 
 const state = Object.freeze({
   createDocumentOperationClock,
@@ -37,6 +39,8 @@ const state = Object.freeze({
   createDocumentOverwriteNoticePlanner,
   createWorkspaceSceneController,
   createWorkspaceGraphRuntime,
+  createWorkspaceGraphLibrary,
+  createWorkspaceGraphLibraryController,
   createCollectionSnapshotApplier,
   createCollectionSubscriptionController,
   createDocumentWriteFailureStore,
