@@ -3212,11 +3212,7 @@
       type: "feature.moveInQueue",
       ranks: ranks,
     });
-    wsDo(label, function () {
-      changes.forEach(function (change) {
-        setFeat(change.id, change.patch);
-      });
-    });
+    workspaceHistoryController.applyCommand(label, changes);
   }
 
   // Lists: the PM's own (saved for everyone with edit access), and ones the map builds.
@@ -3251,11 +3247,7 @@
       title: title,
       featureIds: ids,
     });
-    wsDo("New list “" + title + "”", function () {
-      changes.forEach(function (change) {
-        write(change.kind, change.id, change.patch);
-      });
-    });
+    workspaceHistoryController.applyCommand("New list “" + title + "”", changes);
     return id;
   }
   function wsDeleteList(id, title, afterDelete) {
@@ -3265,12 +3257,11 @@
         return PM.list[listId];
       },
     );
-    wsDo("Delete the list “" + title + "”", function () {
-      changes.forEach(function (change) {
-        write(change.kind, change.id, change.patch);
-      });
-      if (afterDelete) afterDelete();
-    });
+    workspaceHistoryController.applyCommand(
+      "Delete the list “" + title + "”",
+      changes,
+      afterDelete,
+    );
   }
 
   // Selection: what bulk actions and keys act on. One click reads a feature (the card); Shift-click, a drag or a list
@@ -6025,7 +6016,8 @@
     );
   }
   // Moves `ids` (in their current order) to `pos` (1-based) in the list; members only, except the queue and own lists, which take them in.
-  function moveTo(L, ids, pos) {
+  function wsMoveTo(label, L, ids, pos) {
+    if (!canAct()) return;
     var result = window.FMCore.planWorkspaceListMove(
       {
         type: "list.moveMembers",
@@ -6040,30 +6032,20 @@
         },
       },
     );
-    if (!result.moved) {
-      toast("Only features already in “" + L.t + "” can be ordered there.");
-      return false;
-    }
-    result.changes.forEach(function (change) {
-      write(change.kind, change.id, change.patch);
+    workspaceHistoryController.applyCommand(label, result.changes, function () {
+      if (!result.moved)
+        toast("Only features already in “" + L.t + "” can be ordered there.");
     });
-    return result.moved;
   }
 
   // ---- commands: every change of calls from the workspace can be undone ----
-  function wsRecord(kind, id, patch, remove) {
-    workspaceHistoryController.recordChange(kind, id, patch, !!remove);
-  }
-  function wsDo(label, fn) {
-    workspaceHistoryController.runCommand(label, fn);
-  }
-  function wsWrite(label, kind, id, patch, remove) {
-    wsDo(label, function () {
-      write(kind, id, patch, remove);
-    });
-  }
   function wsHistory(direction) {
     workspaceHistoryController.replay(direction);
+  }
+  function wsWrite(label, kind, id, patch, remove) {
+    workspaceHistoryController.applyCommand(label, [
+      { kind: kind, id: id, patch: patch, remove: !!remove },
+    ]);
   }
   function wsUndo() {
     wsHistory("undo");
@@ -6097,19 +6079,11 @@
   }
   function wsVariantCommand(label, command) {
     var changes = planVariantChanges(command);
-    wsDo(label, function () {
-      changes.forEach(function (change) {
-        write(change.kind, change.id, change.patch);
-      });
-    });
+    workspaceHistoryController.applyCommand(label, changes);
   }
   function wsFeatureCommand(label, command) {
     var changes = planFeatureChanges(command);
-    wsDo(label, function () {
-      changes.forEach(function (x) {
-        setFeat(x.id, x.patch);
-      });
-    });
+    workspaceHistoryController.applyCommand(label, changes);
   }
   function wsSetStatus(ids, k) {
     wsFeatureCommand(
@@ -6167,19 +6141,15 @@
         },
       },
     );
-    wsDo(label, function () {
-      changes.forEach(function (change) {
-        write(change.kind, change.id, change.patch);
-      });
-    });
+    workspaceHistoryController.applyCommand(label, changes);
   }
   function wsMove(ids, pos) {
     var L = wsList(WS.list) || wsList("smart:queue");
-    wsDo(
+    wsMoveTo(
       "Move " + wsCount(ids.length) + " to #" + pos + " in “" + L.t + "”",
-      function () {
-        moveTo(L, ids, pos);
-      },
+      L,
+      ids,
+      pos,
     );
   }
   function wsNudge(id, d) {
@@ -6190,7 +6160,7 @@
       return;
     }
     if (i + d < 0 || i + d >= L.ids.length) return;
-    wsDo(
+    wsMoveTo(
       "Move “" +
         BYID[id].name +
         "” " +
@@ -6198,9 +6168,9 @@
         " in “" +
         L.t +
         "”",
-      function () {
-        moveTo(L, [id], i + d + 1);
-      },
+      L,
+      [id],
+      i + d + 1,
     );
   }
   function wsNewList(title, ids) {
@@ -6214,22 +6184,22 @@
     });
   }
   function wsComment(ids, kind, text) {
-    wsDo((IK[kind] || IK.idea).t + " on " + wsCount(ids.length), function () {
-      var entries = ids.map(function (id) {
-        return {
-          id: newId(),
-          featureId: id,
-          createdAt: new Date().toISOString(),
-        };
-      });
-      var changes = window.FMCore.planWorkspaceCommentCreate(
-        { type: "comment.add", kind: kind, text: text, entries: entries },
-        isFeat,
-      );
-      changes.forEach(function (change) {
-        write(change.kind, change.id, change.patch);
-      });
+    if (!canAct()) return;
+    var entries = ids.map(function (id) {
+      return {
+        id: newId(),
+        featureId: id,
+        createdAt: new Date().toISOString(),
+      };
     });
+    var changes = window.FMCore.planWorkspaceCommentCreate(
+      { type: "comment.add", kind: kind, text: text, entries: entries },
+      isFeat,
+    );
+    workspaceHistoryController.applyCommand(
+      (IK[kind] || IK.idea).t + " on " + wsCount(ids.length),
+      changes,
+    );
   }
   function wsLink(a, b, kind) {
     wsFeatureCommand(
@@ -8924,11 +8894,11 @@
                 return x !== mv;
               })
               .indexOf(id) + 1;
-          wsDo(
+          wsMoveTo(
             "Move “" + BYID[mv].name + "” to #" + at + " in “" + L.t + "”",
-            function () {
-              moveTo(L, [mv], at);
-            },
+            L,
+            [mv],
+            at,
           );
         });
         ol.appendChild(li);
@@ -13543,7 +13513,7 @@
       scheduleRender();
     },
     updateWriteSync: updateWriteSync,
-    recordWorkspaceChange: wsRecord,
+    recordWorkspaceChange: workspaceHistoryController.recordChange,
     logChange: logChange,
     noticeOverwrites: noticeOverwrites,
     refreshSavedDocument: refreshSavedDocument,
@@ -13551,10 +13521,6 @@
   function write(kind, id, patch, remove) {
     writeCoordinator.write(kind, id, patch, !!remove);
   }
-  function setFeat(id, patch) {
-    write("feat", id, patch);
-  }
-
   // ---------- sync status ----------
   var SYNC_TEXT = {
     local: "Not connected",

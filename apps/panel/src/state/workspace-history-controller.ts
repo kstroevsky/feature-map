@@ -42,7 +42,11 @@ export interface WorkspaceHistoryController {
     patch: Record<string, unknown>,
     remove?: boolean,
   ): void;
-  runCommand(label: string, action: () => void): void;
+  applyCommand(
+    label: string,
+    changes: readonly WorkspaceReplay[],
+    afterApply?: () => void,
+  ): void;
   replay(direction: WorkspaceHistoryDirection): void;
   undo(): void;
   redo(): void;
@@ -93,6 +97,17 @@ export function createWorkspaceHistoryController(
     options.render();
   }
 
+  function applyCommand(
+    label: string,
+    changes: readonly WorkspaceReplay[],
+    afterApply?: () => void,
+  ) {
+    runCommand(label, () => {
+      changes.forEach((change) => options.write(change));
+      afterApply?.();
+    });
+  }
+
   function replay(direction: WorkspaceHistoryDirection) {
     const step = stepWorkspaceHistory(options.history.getState(), direction);
     if (!step || !options.canAct()) return;
@@ -115,7 +130,7 @@ export function createWorkspaceHistoryController(
 
   return {
     recordChange,
-    runCommand,
+    applyCommand,
     replay,
     undo() {
       replay("undo");

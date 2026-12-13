@@ -18,6 +18,12 @@ function createHarness() {
   const renders: number[] = [];
   let allowed = true;
   let workspaceActive = true;
+  let recordChange: (
+    kind: string,
+    id: string,
+    patch: Record<string, unknown>,
+    remove?: boolean,
+  ) => void = () => {};
 
   const controller = createWorkspaceHistoryController({
     history,
@@ -26,6 +32,7 @@ function createHarness() {
     getDocument: (kind, id) => documents[`${kind}/${id}`],
     write(change) {
       writes.push(change);
+      recordChange(change.kind, change.id, change.patch, !!change.remove);
       const key = `${change.kind}/${change.id}`;
       if (change.remove) delete documents[key];
       else documents[key] = { ...(documents[key] ?? {}), ...change.patch };
@@ -40,6 +47,7 @@ function createHarness() {
       renders.push(renders.length + 1);
     },
   });
+  recordChange = controller.recordChange;
 
   return {
     history,
@@ -59,16 +67,17 @@ function createHarness() {
 }
 
 describe("workspace history controller", () => {
-  it("records the previous document values for one workspace command", () => {
+  it("applies planned changes and records their previous values as one command", () => {
     const harness = createHarness();
+    const afterApply = vi.fn();
 
-    harness.controller.runCommand("Set priority", () => {
-      harness.controller.recordChange("feat", "export", {
-        priority: "must",
-      });
-      harness.documents["feat/export"] = { priority: "must" };
-    });
+    harness.controller.applyCommand(
+      "Set priority",
+      [{ kind: "feat", id: "export", patch: { priority: "must" } }],
+      afterApply,
+    );
 
+    expect(harness.documents["feat/export"]).toEqual({ priority: "must" });
     expect(harness.history.getState().undo).toEqual([
       {
         label: "Set priority",
@@ -84,44 +93,127 @@ describe("workspace history controller", () => {
         ],
       },
     ]);
+    expect(harness.writes).toEqual([
+      { kind: "feat", id: "export", patch: { priority: "must" } },
+    ]);
+    expect(afterApply).toHaveBeenCalledOnce();
     expect(harness.renders).toEqual([1]);
   });
 
-  it("runs actions without recording when the workspace is inactive", () => {
+  it("replays multiple changes to the same document in reverse order", () => {
+    const harness = createHarness();
+
+    harness.controller.applyCommand("Set priority twice", [
+      { kind: "feat", id: "export", patch: { priority: "must" } },
+      { kind: "feat", id: "export", patch: { priority: "should" } },
+    ]);
+
+    expect(harness.documents["feat/export"]).toEqual({ priority: "should" });
+    expect(harness.history.getState().undo[0]?.rec).toEqual([
+      {
+        kind: "feat",
+        id: "export",
+        before: { priority: "could" },
+        after: { priority: "must" },
+        beforeExists: true,
+        afterExists: true,
+      },
+      {
+        kind: "feat",
+        id: "export",
+        before: { priority: "must" },
+        after: { priority: "should" },
+        beforeExists: true,
+        afterExists: true,
+      },
+    ]);
+
+    harness.controller.undo();
+    expect(harness.documents["feat/export"]).toEqual({ priority: "could" });
+
+    harness.controller.redo();
+    expect(harness.documents["feat/export"]).toEqual({ priority: "should" });
+    expect(harness.writes.map(({ patch }) => patch)).toEqual([
+      { priority: "must" },
+      { priority: "should" },
+      { priority: "must" },
+      { priority: "could" },
+      { priority: "must" },
+      { priority: "should" },
+    ]);
+  });
+
+  it("records document deletion and restores it through undo and redo", () => {
+    const harness = createHarness();
+
+    harness.controller.applyCommand("Delete feature", [
+      { kind: "feat", id: "export", patch: {}, remove: true },
+    ]);
+
+    expect(harness.documents["feat/export"]).toBeUndefined();
+    expect(harness.history.getState().undo[0]?.rec).toEqual([
+      {
+        kind: "feat",
+        id: "export",
+        before: { priority: "could" },
+        after: {},
+        beforeExists: true,
+        afterExists: false,
+      },
+    ]);
+
+    harness.controller.undo();
+    expect(harness.documents["feat/export"]).toEqual({ priority: "could" });
+
+    harness.controller.redo();
+    expect(harness.documents["feat/export"]).toBeUndefined();
+    expect(harness.writes).toEqual([
+      { kind: "feat", id: "export", patch: {}, remove: true },
+      { kind: "feat", id: "export", patch: { priority: "could" } },
+      { kind: "feat", id: "export", patch: {}, remove: true },
+    ]);
+  });
+
+  it("applies changes without recording when the workspace is inactive", () => {
     const harness = createHarness();
     harness.setWorkspaceActive(false);
-    const action = vi.fn(() => {
-      harness.controller.recordChange("feat", "export", {
-        priority: "must",
-      });
-    });
+    const afterApply = vi.fn();
 
-    harness.controller.runCommand("Set priority", action);
+    harness.controller.applyCommand(
+      "Set priority",
+      [{ kind: "feat", id: "export", patch: { priority: "must" } }],
+      afterApply,
+    );
 
-    expect(action).toHaveBeenCalledOnce();
+    expect(harness.documents["feat/export"]).toEqual({ priority: "must" });
+    expect(harness.writes).toHaveLength(1);
+    expect(afterApply).toHaveBeenCalledOnce();
     expect(harness.history.getState().undo).toEqual([]);
     expect(harness.renders).toEqual([]);
   });
 
-  it("does not run a command without write permission", () => {
+  it("does not apply a command without write permission", () => {
     const harness = createHarness();
     harness.setAllowed(false);
-    const action = vi.fn();
+    const afterApply = vi.fn();
 
-    harness.controller.runCommand("Set priority", action);
+    harness.controller.applyCommand(
+      "Set priority",
+      [{ kind: "feat", id: "export", patch: { priority: "must" } }],
+      afterApply,
+    );
 
-    expect(action).not.toHaveBeenCalled();
+    expect(harness.writes).toEqual([]);
+    expect(afterApply).not.toHaveBeenCalled();
     expect(harness.history.getState().undo).toEqual([]);
   });
 
   it("undoes and redoes through the existing history and write paths", () => {
     const harness = createHarness();
-    harness.controller.runCommand("Set priority", () => {
-      harness.controller.recordChange("feat", "export", {
-        priority: "must",
-      });
-      harness.documents["feat/export"] = { priority: "must" };
-    });
+    harness.controller.applyCommand("Set priority", [
+      { kind: "feat", id: "export", patch: { priority: "must" } },
+    ]);
+    harness.writes.length = 0;
 
     harness.controller.undo();
 
@@ -151,12 +243,10 @@ describe("workspace history controller", () => {
 
   it("refuses to replay over a newer remote decision", () => {
     const harness = createHarness();
-    harness.controller.runCommand("Set priority", () => {
-      harness.controller.recordChange("feat", "export", {
-        priority: "must",
-      });
-      harness.documents["feat/export"] = { priority: "must" };
-    });
+    harness.controller.applyCommand("Set priority", [
+      { kind: "feat", id: "export", patch: { priority: "must" } },
+    ]);
+    harness.writes.length = 0;
     harness.documents["feat/export"] = { priority: "should" };
 
     harness.controller.undo();
