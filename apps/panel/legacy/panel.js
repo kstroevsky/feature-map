@@ -9237,7 +9237,9 @@
           "aria-expanded": String(open),
           "data-fkey": "wks:" + id,
           onclick: function () {
-            WS.keyFlip[id] = !WS.keyFlip[id];
+            WS.keyFlip = Object.assign({}, WS.keyFlip, {
+              [id]: !WS.keyFlip[id],
+            });
             wsKeyRefresh();
           },
         },

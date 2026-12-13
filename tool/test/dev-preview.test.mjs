@@ -114,14 +114,16 @@ test(
         const legacySessionValues = {
           peek: "legacy-peek", focus: "legacy-focus", list: "legacy-list",
           menu: "legacy-menu", confirmDeleteList: "legacy-delete",
-          listQuery: "legacy-query", menuFocus: true, afocus: "legacy-area"
+          listQuery: "legacy-query", menuFocus: true, afocus: "legacy-area",
+          level: "macro", keyFlip: { areas: true }
         };
         for (const [field, value] of Object.entries(legacySessionValues)) ws[field] = value;
         const sessionStoreValues = Object.fromEntries(Object.keys(legacySessionValues).map((field) => [field, workspaceSession.getState()[field]]));
         const nextSessionValues = {
           peek: "store-peek", focus: "store-focus", list: "store-list",
           menu: "store-menu", confirmDeleteList: "store-delete",
-          listQuery: "store-query", menuFocus: false, afocus: "store-area"
+          listQuery: "store-query", menuFocus: false, afocus: "store-area",
+          level: "micro", keyFlip: { features: false }
         };
         workspaceSession.setState(nextSessionValues);
         const legacyGraphValues = {
@@ -209,6 +211,8 @@ test(
         listQuery: "legacy-query",
         menuFocus: true,
         afocus: "legacy-area",
+        level: "macro",
+        keyFlip: { areas: true },
       });
       assert.deepEqual(result.sessionStateValues, {
         peek: "store-peek",
@@ -219,6 +223,8 @@ test(
         listQuery: "store-query",
         menuFocus: false,
         afocus: "store-area",
+        level: "micro",
+        keyFlip: { features: false },
       });
       assert.deepEqual(result.graphStoreValues, {
         hover: "legacy-hover",
