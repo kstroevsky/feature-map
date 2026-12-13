@@ -8,6 +8,10 @@ describe("workspace viewer preferences", () => {
       layers: { flow: true, needs: true },
       rail: true,
       flow: undefined,
+      lines: false,
+      areaLinks: false,
+      screenLines: false,
+      key: true,
     };
     const viewer = createWorkspaceViewer(saved);
     const changes: string[] = [];
@@ -22,6 +26,10 @@ describe("workspace viewer preferences", () => {
       layout: "hierarchy",
       layers: { flow: true, needs: false },
       rail: false,
+      lines: false,
+      areaLinks: false,
+      screenLines: false,
+      key: true,
     });
     expect(changes).toEqual(["force", "hierarchy", "hierarchy"]);
     expect(Object.isFrozen(viewer.getState().layers)).toBe(true);
@@ -33,6 +41,10 @@ describe("workspace viewer preferences", () => {
       layers: { flow: false, needs: true },
       rail: true,
       flow: undefined,
+      lines: false,
+      areaLinks: false,
+      screenLines: false,
+      key: true,
     });
     const observations: Array<{ flow: string | undefined; layer: boolean }> =
       [];
@@ -49,5 +61,44 @@ describe("workspace viewer preferences", () => {
     viewer.getState().setFlow(undefined);
     expect(viewer.getState().layers.flow).toBe(false);
     expect(viewer.getState().flow).toBeUndefined();
+  });
+
+  it("owns persisted relationship and legend visibility preferences", () => {
+    const viewer = createWorkspaceViewer({
+      layout: "force",
+      layers: { flow: true },
+      rail: true,
+      flow: undefined,
+      lines: false,
+      areaLinks: false,
+      screenLines: false,
+      key: true,
+    });
+    const snapshots: Array<{
+      lines: boolean;
+      areaLinks: boolean;
+      screenLines: boolean;
+      key: boolean;
+    }> = [];
+    viewer.subscribe((state) =>
+      snapshots.push({
+        lines: state.lines,
+        areaLinks: state.areaLinks,
+        screenLines: state.screenLines,
+        key: state.key,
+      }),
+    );
+
+    viewer.getState().setLines(true);
+    viewer.getState().setAreaLinks(true);
+    viewer.getState().setScreenLines(true);
+    viewer.getState().setKey(false);
+
+    expect(snapshots).toEqual([
+      { lines: true, areaLinks: false, screenLines: false, key: true },
+      { lines: true, areaLinks: true, screenLines: false, key: true },
+      { lines: true, areaLinks: true, screenLines: true, key: true },
+      { lines: true, areaLinks: true, screenLines: true, key: false },
+    ]);
   });
 });

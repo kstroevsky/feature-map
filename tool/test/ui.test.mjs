@@ -7654,6 +7654,90 @@ wsTest("a search dims the rest; filters wait behind their button", async () => {
   );
 });
 
+wsTest(
+  "workspace viewer preferences default, normalize and persist independently",
+  async () => {
+    await wsOpen("workspace", true);
+    const preferences = () =>
+      page.eval(`(() => {
+        const { layout, rail, lines, areaLinks, screenLines, key } = FeatureMapPanel.workspaceViewer.getState();
+        return { layout, rail, lines, areaLinks, screenLines, key };
+      })()`);
+
+    assert.deepEqual(await preferences(), {
+      layout: "force",
+      rail: true,
+      lines: false,
+      areaLinks: false,
+      screenLines: false,
+      key: true,
+    });
+
+    await page.eval(`localStorage.setItem("fmap-ui-acme-v2-ws", JSON.stringify({
+      layout: "hierarchy", rail: false, lines: null, screenLines: null, key: null
+    }))`);
+    await open("?g6=local&l=" + ++loads, "workspace");
+    assert.ok(
+      await settled(),
+      "the graph restores the saved viewer preferences",
+    );
+    assert.deepEqual(await preferences(), {
+      layout: "hierarchy",
+      rail: false,
+      lines: false,
+      areaLinks: false,
+      screenLines: false,
+      key: true,
+    });
+
+    await press("6");
+    await press("7");
+    await press("3");
+    await page.eval(
+      "document.querySelectorAll('input[data-fkey]').forEach(e => { if (e.dataset.fkey === 'wsw:screenLines') e.click(); })",
+    );
+    await page.eval(
+      "document.querySelectorAll('button[data-fkey]').forEach(e => { if (e.dataset.fkey === 'wkey') e.click(); })",
+    );
+
+    assert.deepEqual(await preferences(), {
+      layout: "hierarchy",
+      rail: false,
+      lines: true,
+      areaLinks: true,
+      screenLines: true,
+      key: false,
+    });
+    assert.deepEqual(
+      await page.eval(`(() => {
+        const { layout, rail, lines, areaLinks, screenLines, key } =
+          JSON.parse(localStorage.getItem("fmap-ui-acme-v2-ws"));
+        return { layout, rail, lines, areaLinks, screenLines, key };
+      })()`),
+      {
+        layout: "hierarchy",
+        rail: false,
+        lines: true,
+        areaLinks: true,
+        screenLines: true,
+        key: false,
+      },
+      "each viewer preference is saved without overwriting existing preferences",
+    );
+
+    await open("?g6=local&l=" + ++loads, "workspace");
+    assert.ok(await settled(), "the graph reloads with the saved preferences");
+    assert.deepEqual(await preferences(), {
+      layout: "hierarchy",
+      rail: false,
+      lines: true,
+      areaLinks: true,
+      screenLines: true,
+      key: false,
+    });
+  },
+);
+
 wsTest("the hierarchy layout gives each area a lane", async () => {
   await wsOpen("workspace", true);
   await page.eval(

@@ -5618,6 +5618,10 @@
         related: true,
       },
       rail: true,
+      lines: false,
+      areaLinks: false,
+      screenLines: false,
+      key: true,
       apos: {},
       mpos: {},
     },
@@ -5626,12 +5630,20 @@
   ["apos", "mpos"].forEach(function (k) {
     if (!WSV[k] || typeof WSV[k] !== "object") WSV[k] = {};
   });
+  if (WSV.lines == null) WSV.lines = false;
+  if (WSV.areaLinks == null) WSV.areaLinks = false;
+  if (WSV.screenLines == null) WSV.screenLines = false;
+  if (WSV.key == null) WSV.key = true;
   if (!store(WSK) && window.innerWidth < 900) WSV.rail = false;
   var wsViewer = window.FMState.createWorkspaceViewer({
     layout: WSV.layout,
     layers: WSV.layers,
     rail: WSV.rail,
     flow: WSV.flow,
+    lines: WSV.lines,
+    areaLinks: WSV.areaLinks,
+    screenLines: WSV.screenLines,
+    key: WSV.key,
   });
   // The legacy WSV object is a facade over the canonical viewer preferences.
   // Mutable graph positions and live interactions retain their own lifecycle.
@@ -5640,6 +5652,10 @@
     layers: "setLayers",
     rail: "setRail",
     flow: "setFlow",
+    lines: "setLines",
+    areaLinks: "setAreaLinks",
+    screenLines: "setScreenLines",
+    key: "setKey",
   };
   Object.keys(viewerSetters).forEach(function (key) {
     Object.defineProperty(WSV, key, {
@@ -6166,8 +6182,6 @@
     { k: "needs", t: "Needs", s: "Your link: one needs the other", key: "4" },
     { k: "related", t: "Related", s: "Your link: related", key: "5" },
   ];
-  if (WSV.lines == null) WSV.lines = false;
-  if (WSV.areaLinks == null) WSV.areaLinks = false;
   function featOf(gid) {
     return gid && gid.slice(0, 2) === "f:" ? gid.slice(2) : "";
   }
@@ -8982,7 +8996,6 @@
   // The key: every mark drawn as the graph draws it, for areas (zoomed out) and features (zoomed in); the relationship
   // chips above the graph are the key to its lines. The section for the level on screen is open; a status in it is
   // also a filter (click to show only those).
-  if (WSV.key == null) WSV.key = true;
   function km(kids, w) {
     var g = sv("svg", {
       class: "ws-km",

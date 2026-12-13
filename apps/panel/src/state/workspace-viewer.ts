@@ -5,6 +5,10 @@ export interface WorkspaceViewerPreferences {
   layers: Readonly<Record<string, boolean>>;
   rail: boolean;
   flow: string | undefined;
+  lines: boolean;
+  areaLinks: boolean;
+  screenLines: boolean;
+  key: boolean;
 }
 
 export interface WorkspaceViewerState extends WorkspaceViewerPreferences {
@@ -14,6 +18,10 @@ export interface WorkspaceViewerState extends WorkspaceViewerPreferences {
   setRail(rail: boolean): void;
   setFlow(flow: string | undefined): void;
   chooseFlow(flow: string): void;
+  setLines(lines: boolean): void;
+  setAreaLinks(areaLinks: boolean): void;
+  setScreenLines(screenLines: boolean): void;
+  setKey(key: boolean): void;
 }
 
 export function createWorkspaceViewer(initial: WorkspaceViewerPreferences) {
@@ -39,6 +47,18 @@ export function createWorkspaceViewer(initial: WorkspaceViewerPreferences) {
     },
     setFlow(flow) {
       set({ flow });
+    },
+    setLines(lines) {
+      set({ lines });
+    },
+    setAreaLinks(areaLinks) {
+      set({ areaLinks });
+    },
+    setScreenLines(screenLines) {
+      set({ screenLines });
+    },
+    setKey(key) {
+      set({ key });
     },
     chooseFlow(flow) {
       set((state) => ({
