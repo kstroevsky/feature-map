@@ -5704,9 +5704,7 @@
   var WS = {
     sel: [],
     peek: "",
-    edge: null,
     focus: "",
-    hover: "",
     list: "",
     menu: "",
     confirmDeleteList: "",
@@ -5714,9 +5712,42 @@
     graph: null,
     undo: [],
     redo: [],
-    lasso: null,
-    overviewHits: [],
   };
+  // Hit targets are derived from the current overview SVG and rebuilt on each render.
+  var wsOverviewHits = [];
+  var workspaceGraphRuntime = window.FMState.createWorkspaceGraphRuntime();
+  Object.defineProperties(WS, {
+    edge: {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        return workspaceGraphRuntime.getState().edge;
+      },
+      set: function (edge) {
+        workspaceGraphRuntime.getState().setEdge(edge);
+      },
+    },
+    hover: {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        return workspaceGraphRuntime.getState().hover;
+      },
+      set: function (id) {
+        workspaceGraphRuntime.getState().setHover(id);
+      },
+    },
+    lasso: {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        return workspaceGraphRuntime.getState().lasso;
+      },
+      set: function (active) {
+        workspaceGraphRuntime.getState().setLasso(!!active);
+      },
+    },
+  });
   var workspaceScene = window.FMState.createWorkspaceSceneController({
     getGraph: function () {
       return WS.graph;
@@ -5783,6 +5814,7 @@
     },
   });
   stores.push(window.FMState.bindWorkspaceSession(WS));
+  stores.push(workspaceGraphRuntime);
   // Keep the historical WS.sel interface while Zustand owns selection.
   // The legacy event handlers remain responsible for their existing rerenders.
   var wsSelection = window.FMState.createWorkspaceSelection();
@@ -7061,12 +7093,12 @@
     return { left: x - 1, top: y - 1, width: 2, height: 2, bottom: y + 1 };
   }
   function wsOverviewHit(e) {
-    if (WS.level !== "macro" || !WS.overviewHits.length) return "";
+    if (WS.level !== "macro" || !wsOverviewHits.length) return "";
     var at = wsAt(e),
       rect = wsStage().getBoundingClientRect(),
       x = at.left + 1 - rect.left,
       y = at.top + 1 - rect.top;
-    return window.FMCore.findWorkspaceOverviewHit(x, y, WS.overviewHits);
+    return window.FMCore.findWorkspaceOverviewHit(x, y, wsOverviewHits);
   }
   function wsKeep(ids) {
     var g = WS.graph,
@@ -7164,7 +7196,7 @@
         point = grid[i];
       var cls =
         d.st === "approved" ? (d.by ? "k-okby" : "k-ok") : classes[d.st];
-      WS.overviewHits.push(point);
+      wsOverviewHits.push(point);
       group.appendChild(
         sv("circle", {
           class: "ws-feature-mark " + cls,
@@ -7188,6 +7220,7 @@
     var g = WS.graph,
       svg = document.getElementById("wsTerr"),
       stg = wsStage();
+    wsOverviewHits = [];
     if (!g || !svg || !stg || !WS.boxes) return;
     var z;
     try {
@@ -7197,7 +7230,6 @@
     }
     var r = stg.getBoundingClientRect(),
       micro = window.FMCore.workspaceLevelForZoom(z) === "micro";
-    WS.overviewHits = [];
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     WS.boxes.forEach(function (b) {
       var p = g.getClientByCanvas([b.x1, b.y1]),
@@ -7541,7 +7573,7 @@
     if (!svg) return;
     var pts = [],
       start = wsAt(e);
-    WS.lasso = pts;
+    WS.lasso = true;
     var path = sv("path", { class: "ws-lasso-p" });
     svg.appendChild(path);
     var rect = stg.getBoundingClientRect();
@@ -7570,7 +7602,7 @@
       window.removeEventListener("pointermove", mv, true);
       window.removeEventListener("pointerup", up, true);
       path.remove();
-      WS.lasso = null;
+      WS.lasso = false;
       if (pts.length < 3) return;
       var g = WS.graph,
         hit = [];
@@ -14231,6 +14263,7 @@
     workspacePositions: workspacePositions,
     workspaceSelection: wsSelection,
     workspaceViewer: wsViewer,
+    workspaceGraphRuntime: workspaceGraphRuntime,
     workspaceHistory: historyStore,
     writeForTest: function (kind, id, patch, remove) {
       write(kind, id, patch, remove);

@@ -16,7 +16,7 @@ const sessionFields =
     " ",
   ) as (keyof WorkspaceSessionFields)[];
 
-/** Keep the legacy workspace session object compatible while the store owns these fields. */
+/** Keep the legacy workspace session object compatible while the store owns its UI state. */
 export function bindWorkspaceSession<T extends WorkspaceSessionFields>(
   target: T,
 ) {

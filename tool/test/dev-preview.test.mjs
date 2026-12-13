@@ -90,14 +90,14 @@ test(
       assert.ok(
         await until(() =>
           page.eval(
-            "window.FeatureMapPanel?.stores?.length === 2 && !!window.FeatureMapPanel?.state?.rendered",
+            "window.FeatureMapPanel?.stores?.length === 3 && !!window.FeatureMapPanel?.state?.rendered",
           ),
         ),
       );
 
       const result = await page.eval(`(() => {
         const { state, ws, stores, pm, databaseStore } = window.FeatureMapPanel;
-        const [navigationStore, workspaceSession] = stores;
+        const [navigationStore, workspaceSession, workspaceGraphRuntime] = stores;
         const fields = ["view", "mode", "drawer", "sel", "q", "source", "sort", "dir", "group", "rphase"];
         const legacyValues = {
           view: "decisions", mode: "graph", drawer: "export", sel: "settings",
@@ -124,6 +124,23 @@ test(
           listQuery: "store-query", menuFocus: false, afocus: "store-area"
         };
         workspaceSession.setState(nextSessionValues);
+        const legacyGraphValues = {
+          hover: "legacy-hover",
+          edge: { source: "legacy-source", target: "legacy-target" },
+          lasso: true
+        };
+        for (const [field, value] of Object.entries(legacyGraphValues)) ws[field] = value;
+        const graphStoreValues = {
+          hover: workspaceGraphRuntime.getState().hover,
+          edge: workspaceGraphRuntime.getState().edge,
+          lasso: workspaceGraphRuntime.getState().lasso
+        };
+        const nextGraphValues = {
+          hover: "store-hover",
+          edge: { source: "store-source", target: "store-target" },
+          lasso: false
+        };
+        workspaceGraphRuntime.setState(nextGraphValues);
         const legacyDatabaseValues = {
           mode: "live", canWrite: true, pending: 3,
           feat: { legacy: { note: "legacy update" } }
@@ -145,6 +162,12 @@ test(
           stateValues: Object.fromEntries(fields.map((field) => [field, state[field]])),
           sessionStoreValues,
           sessionStateValues: Object.fromEntries(Object.keys(nextSessionValues).map((field) => [field, ws[field]])),
+          graphStoreValues,
+          graphStateValues: {
+            hover: ws.hover,
+            edge: ws.edge,
+            lasso: ws.lasso
+          },
           databaseStoreValues,
           databaseStateValues: {
             mode: pm.mode, canWrite: pm.canWrite, pending: pm.pending, feat: pm.feat
@@ -196,6 +219,16 @@ test(
         listQuery: "store-query",
         menuFocus: false,
         afocus: "store-area",
+      });
+      assert.deepEqual(result.graphStoreValues, {
+        hover: "legacy-hover",
+        edge: { source: "legacy-source", target: "legacy-target" },
+        lasso: true,
+      });
+      assert.deepEqual(result.graphStateValues, {
+        hover: "store-hover",
+        edge: { source: "store-source", target: "store-target" },
+        lasso: false,
       });
       assert.deepEqual(result.databaseStoreValues, {
         mode: "live",
