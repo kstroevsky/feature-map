@@ -6,7 +6,7 @@
 - Removed the legacy panel's separate queue-planning and rank-application wrappers. The panel retains permission checks, command labels, notifications, and interaction flow. The adapter preserves the previous empty `queueIds` context for removal commands.
 - Preserved sparse rank updates, queue/navigation ordering, no-op boundaries, persistence, and undo/redo. Added controller coverage for context-driven planning and validated rank application.
 - Verification passed `pnpm test:unit` (524 tests across 96 files), `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (298 modules and 793 dependencies, zero violations), `pnpm check:template`, `pnpm check:budget` (524,349 raw and 144,624 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`. The complete `pnpm test:browser` run passed 117 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests. After the final queue-context compatibility adjustment, the two affected queue/list persistence browser regressions passed again.
-- Next, continue the Phase 2 extraction inventory and select the next independently testable legacy-owned responsibility. Workspace rendering remains scheduled for Phase 7.
+- Next, continue the Phase 3 command/store audit and close remaining write-path gaps. The Phase 2 calculation extraction is complete. Workspace rendering remains scheduled for Phase 7.
 
 ## 2026-12-13 — Workspace position ownership and feature dragging
 
