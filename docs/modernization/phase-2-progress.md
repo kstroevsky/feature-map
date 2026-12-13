@@ -362,3 +362,21 @@ The Workspace graph projection and layout audit is recorded below.
 - Kept membership-key construction, force and hierarchy layout calculation, saved area-position updates, placement projection, and G6 integration in the legacy panel. `WS.forceLayout` remains an enumerable compatibility getter/setter backed by the new store. Hierarchy layout continues to leave the force cache untouched, and Re-arrange clears it as before.
 - Added focused store tests for empty state, matching and changed membership keys, replacement, invalidation, and defensive copies. Extended the workspace browser regression to cover the legacy accessor, hierarchy switching, and Re-arrange invalidation.
 - Regenerated the classic-script state and panel bundles. Verification passed `pnpm build`, 484 unit tests across 89 files, the focused workspace browser regression (1 passed), historical fixture parity (4 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (284 modules and 759 dependencies), `pnpm check:template`, the page-size budget (508,796 raw and 140,723 gzip bytes), and `git diff --check`.
+
+## 2026-12-13 — Phase 2 extraction reconciliation
+
+- Extracted the remaining pure variant-title lookup into `variantTitle` in `packages/core/src/features/feature-state.ts`. The legacy `vTitle` adapter now delegates to core. Tests preserve first-match ordering, empty titles, and the fallback to the variant name when no match exists.
+- Reconciled the Phase 2 plan against the current implementation. All listed calculation groups now have shared-core implementations:
+  - Project vocabularies and source/design catalogues — `project/vocabularies.ts`, `project/sources.ts`, `project/design-catalogue.ts`.
+  - Feature rows, effective phase, design status, and conditions — `features/feature-rows.ts`, `features/feature-state.ts`, `features/feature-design-status.ts`, `features/feature-assessment.ts`.
+  - Readiness, KPI and pending-work counts — `features/feature-assessment.ts`.
+  - Facets, filtering, search and sorting — `features/feature-filter.ts`.
+  - Lists, ordering and queue ranks — `features/feature-queue.ts`, `lists/list-order.ts`, `lists/workspace-lists.ts`, and `commands/lists/`.
+  - Relationship layers, aggregation and graph connections — `graph/relationships.ts`, `graph/relationships/workspace.ts`, `graph/workspace/area-edges.ts`, `graph/feature-connections.ts`.
+  - Flow resolution, phases, playback, related items, summaries and Markdown — `flows/`.
+  - Variant choice, rejection, playback, commands and display titles — `features/feature-state.ts`, `commands/workspace-variant-commands.ts`.
+  - Activity and new-since-last-visit projections — `news/`.
+  - Force packing, hierarchy ranks, ring clusters, overview grids, placement and geometry — `graph/force-layout.ts` and `graph/workspace/`.
+- The remaining legacy panel code in these paths prepares host-specific inputs, applies commands and persistence, manages caches, and renders or interacts with G6, SVG and DOM. No further Phase 2 product calculation with a second legacy implementation was found in this reconciliation.
+- Phase 2 exit criteria are satisfied. The legacy golden-state browser test passes, all 13 reproducibility fixtures are deterministic, and the complete legacy browser suites pass.
+- Fresh verification passed `pnpm build`, `pnpm test:unit` (485 tests across 89 files), `pnpm test:browser` (117 UI, 1 development-host, 3 development-preview and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (284 modules and 759 dependencies), `pnpm check:template`, `pnpm check:budget` (508,929 raw and 140,751 gzip bytes), all 13 `pnpm check:reproducibility` fixtures, and `git diff --check`.
