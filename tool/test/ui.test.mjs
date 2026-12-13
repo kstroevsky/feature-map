@@ -5433,7 +5433,30 @@ async function wsOpen(hash = "workspace", fresh = false) {
     await page.eval("localStorage.clear()");
   }
   await open("?g6=local&l=" + ++loads, hash);
-  assert.ok(await settled(), "the graph is drawn");
+  const graphReady = await settled();
+  if (!graphReady) {
+    console.log(
+      "workspace init diagnostics",
+      JSON.stringify(
+        await page.eval(`(() => ({
+          lib: FeatureMapPanel.ws.lib,
+          graph: !!FeatureMapPanel.ws.graph,
+          busy: FeatureMapPanel.ws.busy,
+          level: FeatureMapPanel.ws.level,
+          g6: !!window.G6,
+          g6Graph: !!window.G6?.Graph,
+          scripts: [...document.scripts].map(s => ({ src: s.src, integrity: s.integrity })),
+          resources: performance.getEntriesByType('resource').filter(r => /g6|min\.js/.test(r.name)).map(r => ({ name: r.name, duration: r.duration, size: r.transferSize, state: r.responseStatus })),
+          stateText: document.getElementById('wsState')?.textContent,
+        }))()`),
+        null,
+        2,
+      ),
+      "page errors",
+      JSON.stringify(page.errors, null, 2),
+    );
+  }
+  assert.ok(graphReady, "the graph is drawn");
 }
 async function wsOpenWithSystemTheme() {
   // The builder pins generated pages to dark. Remove that override before the Workspace graph is created.
@@ -5791,6 +5814,156 @@ wsTest(
       "zooming out restores area glyphs",
     );
     assert.ok(await isRetained());
+  },
+);
+
+wsTest(
+  "workspace positions persist dragged features per layout and reset independently",
+  async () => {
+    await wsOpen("workspace", true);
+
+    const setLayout = async (layout) => {
+      await page.eval(
+        `document.querySelector('[data-fkey="wly:${layout}"]').click()`,
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(
+            `FeatureMapPanel.wsView.layout === ${JSON.stringify(layout)} && !FeatureMapPanel.ws.busy`,
+          ),
+        ),
+        `the ${layout} layout is active`,
+      );
+    };
+
+    const dragFeature = async (layout) => {
+      await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+      assert.ok(
+        await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")),
+        "feature nodes are available for dragging",
+      );
+      await page.eval(
+        "FeatureMapPanel.wsGraph().focusElement('f:export', false)",
+      );
+      const before = await page.eval(
+        "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
+      );
+      const point = await at("f:export");
+      await page.drag([
+        point,
+        [point[0] + 5, point[1] + 5],
+        [point[0] + 10, point[1] + 10],
+        [point[0] + 15, point[1] + 15],
+      ]);
+
+      const saved = await page.eval(`(() => {
+          const value = JSON.parse(localStorage.getItem('fmap-ui-acme-v2-ws'));
+          return value?.mpos?.[${JSON.stringify(layout)}]?.['f:export'] || null;
+        })()`);
+      assert.ok(saved, `the ${layout} drag is persisted`);
+      assert.notDeepEqual(
+        saved,
+        before,
+        `the ${layout} drag changes the saved position`,
+      );
+      assert.deepEqual(
+        saved,
+        await page.eval(
+          "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
+        ),
+        `the ${layout} map records the graph's final feature position`,
+      );
+      return saved;
+    };
+
+    const forcePosition = await dragFeature("force");
+
+    await setLayout("hierarchy");
+    const hierarchyPosition = await dragFeature("hierarchy");
+
+    await open("?g6=local&l=" + ++loads, "workspace");
+    assert.ok(
+      await settled(),
+      "the workspace restores after saving both layouts",
+    );
+    assert.deepEqual(
+      await page.eval(
+        "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
+      ),
+      hierarchyPosition,
+      "the hierarchy position survives a full reload",
+    );
+
+    await setLayout("force");
+    assert.deepEqual(
+      await page.eval(
+        "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
+      ),
+      forcePosition,
+      "the force position survives the same reload independently",
+    );
+    const forceAreaPositions = await page.eval(
+      "JSON.parse(JSON.stringify(FeatureMapPanel.workspacePositions.getState().apos.force))",
+    );
+
+    await setLayout("hierarchy");
+    await page.eval("document.querySelector('[data-fkey=\"wre\"]').click()");
+    assert.ok(
+      await until(() => page.eval("!FeatureMapPanel.ws.busy")),
+      "the hierarchy layout is rearranged",
+    );
+    assert.deepEqual(
+      await page.eval(
+        "FeatureMapPanel.workspacePositions.getState().mpos.hierarchy",
+      ),
+      {},
+      "Re-arrange clears manual positions for the active layout",
+    );
+    assert.deepEqual(
+      await page.eval(
+        "FeatureMapPanel.workspacePositions.getState().mpos.force['f:export']",
+      ),
+      forcePosition,
+      "Re-arrange preserves manual positions for the other layout",
+    );
+    assert.deepEqual(
+      await page.eval(
+        "FeatureMapPanel.workspacePositions.getState().apos.force",
+      ),
+      forceAreaPositions,
+      "Re-arrange preserves area positions for the other layout",
+    );
+
+    await setLayout("force");
+    assert.deepEqual(
+      await page.eval(
+        "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
+      ),
+      forcePosition,
+      "the preserved force position remains active after the reset",
+    );
+
+    await open("?g6=local&l=" + ++loads, "workspace");
+    assert.ok(await settled(), "the workspace restores after reload");
+    assert.deepEqual(
+      await page.eval(
+        "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
+      ),
+      forcePosition,
+      "the force position survives a full reload",
+    );
+    assert.deepEqual(
+      await page.eval("FeatureMapPanel.wsView.mpos.force['f:export']"),
+      forcePosition,
+      "the legacy workspace facade exposes the restored position map",
+    );
+    assert.deepEqual(
+      await page.eval(
+        "FeatureMapPanel.workspacePositions.getState().mpos.hierarchy",
+      ),
+      {},
+      "the hierarchy reset survives a full reload",
+    );
   },
 );
 

@@ -4,6 +4,7 @@ import { bindWorkspaceSession } from "./workspace-session";
 import { createWorkspaceHistory } from "./workspace-history";
 import { createWorkspaceSelection } from "./workspace-selection";
 import { createWorkspaceViewer } from "./workspace-viewer";
+import { createWorkspacePositions } from "./workspace-positions";
 import { createPendingWriteQueue } from "./pending-writes";
 import { createWriteRetrier } from "./write-retry";
 import { createDocumentWriteScheduler } from "./write-scheduler";
@@ -40,6 +41,7 @@ const state = Object.freeze({
   createWorkspaceHistoryController,
   createWorkspaceSelection,
   createWorkspaceViewer,
+  createWorkspacePositions,
   createWorkspaceHistory,
   createPendingWriteQueue,
   createWriteRetrier,

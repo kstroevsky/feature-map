@@ -5635,6 +5635,32 @@
   if (WSV.screenLines == null) WSV.screenLines = false;
   if (WSV.key == null) WSV.key = true;
   if (!store(WSK) && window.innerWidth < 900) WSV.rail = false;
+  var workspacePositions = window.FMState.createWorkspacePositions({
+    apos: WSV.apos,
+    mpos: WSV.mpos,
+  });
+  Object.defineProperties(WSV, {
+    apos: {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        return workspacePositions.getState().apos;
+      },
+      set: function (positions) {
+        workspacePositions.getState().replaceAreaPositions(positions);
+      },
+    },
+    mpos: {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        return workspacePositions.getState().mpos;
+      },
+      set: function (positions) {
+        workspacePositions.getState().replaceManualPositions(positions);
+      },
+    },
+  });
   var wsViewer = window.FMState.createWorkspaceViewer({
     layout: WSV.layout,
     layers: WSV.layers,
@@ -6350,8 +6376,9 @@
   }
   function wsPlace(D) {
     var lay = WSV.layout,
-      man = (WSV.mpos[lay] = WSV.mpos[lay] || {}),
-      apos = (WSV.apos[lay] = WSV.apos[lay] || {}),
+      positionState = workspacePositions.getState(),
+      man = positionState.manualPositionsFor(lay),
+      apos = positionState.areaPositionsFor(lay),
       layout;
     var forceKey =
       lay !== "hierarchy" &&
@@ -6411,9 +6438,13 @@
         labelWidth: WS_LABEL_WIDTH,
       });
       if (forceKey) {
+        var savedPositions = Object.assign({}, apos);
         layout.boxes.forEach(function (b) {
-          apos[b.area] = [Math.round(b.x), Math.round(b.y)];
+          savedPositions[b.area] = [Math.round(b.x), Math.round(b.y)];
         });
+        workspacePositions
+          .getState()
+          .setAreaPositionsForLayout(lay, savedPositions);
         // List and layer changes leave feature membership unchanged, so reuse these positions.
         WS.forceLayout = {
           key: forceKey,
@@ -6786,18 +6817,6 @@
           },
         },
         { type: "zoom-canvas", key: "zoom", sensitivity: 1.1 },
-        {
-          type: "drag-element",
-          key: "move",
-          enable: function (e) {
-            return (
-              !(e && e.shiftKey) &&
-              WS.level === "micro" &&
-              !!(e && e.targetType === "node") &&
-              !!featOf(e.target && e.target.id)
-            );
-          },
-        },
         { type: "auto-adapt-label", key: "labels", padding: 2, throttle: 120 },
       ],
       // Inside a frame pinned by CSS: G6 places a minimap once, from the canvas size at creation, so it stayed behind
@@ -6946,9 +6965,95 @@
     g.on("canvas:pointerdown", function (e) {
       if (e.shiftKey) wsLassoStart(e);
     });
-    g.on("node:dragend", function (e) {
-      wsKeep([e.target.id]);
+    // G6 5.1.1's drag-element behavior relies on DOM drag events. With the Canvas
+    // renderer, the DOM target is the shared canvas, so node drag events never fire.
+    // Move feature nodes from G6's hit-tested pointer events instead.
+    var featureDrag = null;
+    g.on("node:pointerdown", function (e) {
+      var native = e.nativeEvent || {},
+        id = e.target && e.target.id;
+      if (
+        WS.level !== "micro" ||
+        WS.lasso ||
+        e.shiftKey ||
+        native.shiftKey ||
+        e.targetType !== "node" ||
+        !featOf(id) ||
+        (native.button != null && native.button !== 0) ||
+        native.clientX == null ||
+        native.clientY == null
+      ) {
+        featureDrag = null;
+        return;
+      }
+      var point = g.getCanvasByClient([native.clientX, native.clientY]);
+      if (!point) {
+        featureDrag = null;
+        return;
+      }
+      featureDrag = {
+        id: id,
+        pointerId: native.pointerId,
+        startX: native.clientX,
+        startY: native.clientY,
+        x: point[0],
+        y: point[1],
+        moved: false,
+      };
     });
+    g.on("pointermove", function (e) {
+      if (!featureDrag) return;
+      var native = e.nativeEvent || {};
+      if (
+        featureDrag.pointerId != null &&
+        native.pointerId != null &&
+        native.pointerId !== featureDrag.pointerId
+      ) {
+        return;
+      }
+      if (
+        !(native.buttons & 1) ||
+        native.clientX == null ||
+        native.clientY == null
+      ) {
+        return;
+      }
+      var point = g.getCanvasByClient([native.clientX, native.clientY]);
+      if (!point) return;
+      var clientX = native.clientX,
+        clientY = native.clientY;
+      if (clientX == null || clientY == null) return;
+      if (
+        !featureDrag.moved &&
+        Math.hypot(clientX - featureDrag.startX, clientY - featureDrag.startY) < 4
+      ) {
+        return;
+      }
+      featureDrag.moved = true;
+      var dx = point[0] - featureDrag.x,
+        dy = point[1] - featureDrag.y;
+      featureDrag.x = point[0];
+      featureDrag.y = point[1];
+      if (dx || dy) {
+        g.translateElementBy({ [featureDrag.id]: [dx, dy] }, false);
+      }
+    });
+    var finishFeatureDrag = function (e) {
+      if (!featureDrag) return;
+      var drag = featureDrag;
+      featureDrag = null;
+      if (!drag.moved) return;
+      if (e && e.detail && typeof e.detail === "object") {
+        e.detail.preventClick = true;
+      }
+      wsKeep([drag.id]);
+    };
+    var cancelFeatureDrag = function () {
+      featureDrag = null;
+    };
+    g.on("pointerup", finishFeatureDrag);
+    document.addEventListener("pointerup", finishFeatureDrag);
+    document.addEventListener("pointercancel", cancelFeatureDrag);
     g.on(G.GraphEvent.AFTER_TRANSFORM, function () {
       wsTerr();
       wsLevelCheck();
@@ -6973,17 +7078,22 @@
   }
   function wsKeep(ids) {
     var g = WS.graph,
-      m = (WSV.mpos[WSV.layout] = WSV.mpos[WSV.layout] || {});
+      layout = WSV.layout,
+      m = workspacePositions.getState().manualPositionsFor(layout),
+      savedPositions = Object.assign({}, m);
     ids.forEach(function (id) {
       if (!featOf(id)) return;
       try {
         var p = g.getElementPosition(id);
-        m[id] = [Math.round(p[0]), Math.round(p[1])];
+        savedPositions[id] = [Math.round(p[0]), Math.round(p[1])];
         WS.pos[id] = p;
       } catch (x) {
         /* gone */
       }
     });
+    workspacePositions
+      .getState()
+      .setManualPositionsForLayout(layout, savedPositions);
     wsSave();
   }
   // Only scene inputs belong here. Panels, hover and the All lines toggle update their own UI or element states.
@@ -7015,8 +7125,7 @@
     return workspaceScene.refreshTheme();
   }
   function wsRelayout() {
-    WSV.apos[WSV.layout] = {};
-    WSV.mpos[WSV.layout] = {};
+    workspacePositions.getState().resetLayout(WSV.layout);
     workspaceScene.invalidate();
     WS.forceLayout = null;
     wsSave();
@@ -14127,6 +14236,7 @@
     stores: stores,
     ws: WS,
     wsView: WSV,
+    workspacePositions: workspacePositions,
     workspaceSelection: wsSelection,
     workspaceViewer: wsViewer,
     workspaceHistory: historyStore,
