@@ -3264,25 +3264,16 @@
   function createSavedList(title, ids) {
     var id =
       "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    var changes = window.FMCore.planWorkspaceListCreate({
-      type: "list.create",
-      id: id,
-      title: title,
-      featureIds: ids,
-    });
-    workspaceHistoryController.applyCommand("New list “" + title + "”", changes);
+    workspaceListCommandController.applyCreateCommand(
+      "New list “" + title + "”",
+      { type: "list.create", id: id, title: title, featureIds: ids },
+    );
     return id;
   }
   function wsDeleteList(id, title, afterDelete) {
-    var changes = window.FMCore.planWorkspaceListDelete(
-      { type: "list.delete", listId: id },
-      function (listId) {
-        return PM.list[listId];
-      },
-    );
-    workspaceHistoryController.applyCommand(
+    workspaceListCommandController.applyDeleteCommand(
       "Delete the list “" + title + "”",
-      changes,
+      { type: "list.delete", listId: id },
       afterDelete,
     );
   }
@@ -5931,6 +5922,32 @@
         return PM.idea[id];
       },
     });
+  var workspaceListCommandController =
+    window.FMState.createWorkspaceListCommandController({
+      history: workspaceHistoryController,
+      getList: function (id) {
+        return PM.list[id];
+      },
+      getMoveContext: function () {
+        return {
+          navigationIds: st.nav,
+          featureRank: function (id) {
+            return isFeat(id) ? rankOf(id) : undefined;
+          },
+        };
+      },
+      getMembershipContext: function () {
+        return {
+          queueIds: queue().map(function (r) {
+            return r.id;
+          }),
+          navigationIds: st.nav,
+          featureRank: function (id) {
+            return isFeat(id) ? rankOf(id) : undefined;
+          },
+        };
+      },
+    });
   ["undo", "redo"].forEach(function (key) {
     Object.defineProperty(WS, key, {
       configurable: true,
@@ -6070,24 +6087,19 @@
   // Moves `ids` (in their current order) to `pos` (1-based) in the list; members only, except the queue and own lists, which take them in.
   function wsMoveTo(label, L, ids, pos) {
     if (!canAct()) return;
-    var result = window.FMCore.planWorkspaceListMove(
+    workspaceListCommandController.applyMoveCommand(
+      label,
       {
         type: "list.moveMembers",
         list: { id: L.id, kind: L.kind, ids: L.ids },
         featureIds: ids,
         position: pos,
       },
-      {
-        navigationIds: st.nav,
-        featureRank: function (id) {
-          return isFeat(id) ? rankOf(id) : undefined;
-        },
+      function (moved) {
+        if (!moved)
+          toast("Only features already in “" + L.t + "” can be ordered there.");
       },
     );
-    workspaceHistoryController.applyCommand(label, result.changes, function () {
-      if (!result.moved)
-        toast("Only features already in “" + L.t + "” can be ordered there.");
-    });
   }
 
   // ---- commands: every change of calls from the workspace can be undone ----
@@ -6154,23 +6166,11 @@
     );
   }
   function wsListMembership(label, type, list, featureIds) {
-    var changes = window.FMCore.planWorkspaceListMembership(
-      {
-        type: type,
-        list: { id: list.id, kind: list.kind, ids: list.ids },
-        featureIds: featureIds,
-      },
-      {
-        queueIds: queue().map(function (r) {
-          return r.id;
-        }),
-        navigationIds: st.nav,
-        featureRank: function (id) {
-          return isFeat(id) ? rankOf(id) : undefined;
-        },
-      },
-    );
-    workspaceHistoryController.applyCommand(label, changes);
+    workspaceListCommandController.applyMembershipCommand(label, {
+      type: type,
+      list: { id: list.id, kind: list.kind, ids: list.ids },
+      featureIds: featureIds,
+    });
   }
   function wsMove(ids, pos) {
     var L = wsList(WS.list) || wsList("smart:queue");

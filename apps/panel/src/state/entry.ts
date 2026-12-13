@@ -17,6 +17,7 @@ import { reconcileCollectionSnapshot } from "./snapshot-reconciliation";
 import { createDocumentWriteFailureStore } from "./document-write-failures";
 import { createWorkspaceHistoryController } from "./workspace-history-controller";
 import { createWorkspaceCommandController } from "./workspace-command-controller";
+import { createWorkspaceListCommandController } from "./workspace-list-command-controller";
 import { createDocumentOperationClock } from "./document-operation-clock";
 import { createRecentDocumentWriteStore } from "./recent-document-writes";
 import { createLocalDocumentVersionStore } from "./local-document-versions";
@@ -54,6 +55,7 @@ const state = Object.freeze({
   createDocumentWriteFailureStore,
   createWorkspaceHistoryController,
   createWorkspaceCommandController,
+  createWorkspaceListCommandController,
   createWorkspaceSelection,
   createWorkspaceViewer,
   createWorkspacePositions,
