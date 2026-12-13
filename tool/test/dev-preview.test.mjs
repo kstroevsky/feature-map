@@ -98,17 +98,23 @@ test(
       const result = await page.eval(`(() => {
         const { state, ws, stores, pm, databaseStore } = window.FeatureMapPanel;
         const [navigationStore, featureFilters, panelViewState, workspaceSession, workspaceGraphRuntime, workspaceGraphLibrary] = stores;
-        const fields = ["view", "mode", "drawer", "sel", "q", "source", "sort", "dir", "group", "rphase"];
+        const fields = ["view", "mode", "drawer", "drTab", "sel", "q", "source", "sort", "dir", "group", "rphase", "flow", "flowStep"];
+        const initialNavigationValues = {
+          drTab: state.drTab,
+          flow: state.flow,
+          flowStep: state.flowStep
+        };
         const legacyValues = {
-          view: "decisions", mode: "graph", drawer: "export", sel: "settings",
+          view: "decisions", mode: "graph", drawer: "export", drTab: "work", sel: "settings",
           q: "legacy-query", source: "legacy-board", sort: "name", dir: -1,
-          group: "none", rphase: "legacy-phase"
+          group: "none", rphase: "legacy-phase", flow: "legacy-flow", flowStep: "legacy-flow-2"
         };
         for (const [field, value] of Object.entries(legacyValues)) state[field] = value;
         const storeValues = Object.fromEntries(fields.map((field) => [field, navigationStore.getState()[field]]));
         const nextValues = {
-          view: "boards", mode: "table", drawer: "", sel: "", q: "store-query",
-          source: "", sort: "priority", dir: 1, group: "area", rphase: "next-phase"
+          view: "boards", mode: "table", drawer: "", drTab: "overview", sel: "", q: "store-query",
+          source: "", sort: "priority", dir: 1, group: "area", rphase: "next-phase",
+          flow: "store-flow", flowStep: 0
         };
         navigationStore.setState(nextValues);
         state.f = { ...state.f, area: ["legacy-area"] };
@@ -218,6 +224,7 @@ test(
         };
         databaseStore.setState(nextDatabaseValues);
         return {
+          initialNavigationValues,
           storeValues,
           stateValues: Object.fromEntries(fields.map((field) => [field, state[field]])),
           featureFilterStoreValues,
@@ -243,10 +250,14 @@ test(
         };
       })()`);
 
+      assert.equal(result.initialNavigationValues.drTab, "");
+      assert.equal(typeof result.initialNavigationValues.flow, "string");
+      assert.equal(result.initialNavigationValues.flowStep, 0);
       assert.deepEqual(result.storeValues, {
         view: "decisions",
         mode: "graph",
         drawer: "export",
+        drTab: "work",
         sel: "settings",
         q: "legacy-query",
         source: "legacy-board",
@@ -254,11 +265,14 @@ test(
         dir: -1,
         group: "none",
         rphase: "legacy-phase",
+        flow: "legacy-flow",
+        flowStep: "legacy-flow-2",
       });
       assert.deepEqual(result.stateValues, {
         view: "boards",
         mode: "table",
         drawer: "",
+        drTab: "overview",
         sel: "",
         q: "store-query",
         source: "",
@@ -266,6 +280,8 @@ test(
         dir: 1,
         group: "area",
         rphase: "next-phase",
+        flow: "store-flow",
+        flowStep: 0,
       });
       assert.deepEqual(result.featureFilterStoreValues, {
         area: ["legacy-area"],

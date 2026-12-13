@@ -8,6 +8,7 @@ const initial: PanelNavigationFields = {
   view: "features",
   mode: "ws",
   drawer: "",
+  drTab: "",
   sel: "",
   q: "",
   source: "",
@@ -15,6 +16,8 @@ const initial: PanelNavigationFields = {
   dir: 1,
   group: "area",
   rphase: "mvp",
+  flow: "",
+  flowStep: 0,
 };
 
 describe("panel navigation", () => {
@@ -45,9 +48,27 @@ describe("panel navigation", () => {
   it("isolates independent panels", () => {
     const first = bindPanelNavigation({ ...initial });
     const second = bindPanelNavigation({ ...initial });
-    first.setState({ dir: -1, sel: "export" });
-    expect(first.getState()).toMatchObject({ dir: -1, sel: "export" });
-    expect(second.getState()).toMatchObject({ dir: 1, sel: "" });
+    first.setState({
+      dir: -1,
+      sel: "export",
+      drTab: "work",
+      flow: "onboarding",
+      flowStep: "onboarding-2",
+    });
+    expect(first.getState()).toMatchObject({
+      dir: -1,
+      sel: "export",
+      drTab: "work",
+      flow: "onboarding",
+      flowStep: "onboarding-2",
+    });
+    expect(second.getState()).toMatchObject({
+      dir: 1,
+      sel: "",
+      drTab: "",
+      flow: "",
+      flowStep: 0,
+    });
   });
 
   it("keeps legacy state properties bidirectionally linked to the store", () => {
@@ -67,5 +88,32 @@ describe("panel navigation", () => {
       other: "preserved",
     });
     expect(Object.keys(legacyState)).toContain("view");
+  });
+
+  it("owns drawer tabs and flow routing state through legacy accessors", () => {
+    const legacyState = { ...initial };
+    const navigation = bindPanelNavigation(legacyState);
+
+    legacyState.drTab = "work";
+    legacyState.flow = "onboarding";
+    legacyState.flowStep = "onboarding-2";
+
+    expect(navigation.getState()).toMatchObject({
+      drTab: "work",
+      flow: "onboarding",
+      flowStep: "onboarding-2",
+    });
+
+    navigation.setState({
+      drTab: "overview",
+      flow: "sharing",
+      flowStep: 0,
+    });
+
+    expect(legacyState).toMatchObject({
+      drTab: "overview",
+      flow: "sharing",
+      flowStep: 0,
+    });
   });
 });
