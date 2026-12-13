@@ -649,6 +649,7 @@
     openTA: {},
     allEls: {},
     actAll: false,
+    ws: {},
   };
   if (saved.f)
     Object.keys(st.f).forEach(function (k) {
@@ -658,6 +659,7 @@
   var panelViewState = window.FMState.bindPanelViewState(st);
   var panelGraphInteraction = window.FMState.bindPanelGraphInteraction(st);
   var panelDisclosureState = window.FMState.bindPanelDisclosureState(st);
+  var panelAssistantState = window.FMState.bindPanelAssistantState(st);
   var stores = [
     window.FMState.bindPanelNavigation(st),
     featureFilters,
@@ -5860,6 +5862,7 @@
   stores.push(window.FMState.bindWorkspaceSession(WS));
   stores.push(workspaceGraphRuntime);
   stores.push(workspaceGraphLibrary);
+  stores.push(panelAssistantState);
   // Keep the historical WS.sel interface while Zustand owns selection.
   // The legacy event handlers remain responsible for their existing rerenders.
   var wsSelection = window.FMState.createWorkspaceSelection();
@@ -12549,7 +12552,6 @@
       q: "Describe the smallest version of this feature worth shipping in its phase, and what to leave for later.",
     },
   ];
-  st.ws = {};
   var VARIANT_PRESET = {
     t: "Compare the ways it is drawn",
     kind: "idea",
@@ -12560,22 +12562,8 @@
       ? PRESETS.concat([VARIANT_PRESET])
       : PRESETS;
   }
-  function ws(id) {
-    return (
-      st.ws[id] ||
-      (st.ws[id] = {
-        kind: "idea",
-        answer: "",
-        title: "",
-        saveKind: "idea",
-        busy: false,
-        err: "",
-        can: "",
-        sending: false,
-        sent: "",
-        err2: "",
-      })
-    );
+  function assistantFeatureState(id) {
+    return panelAssistantState.getFeature(id);
   }
   function ideasOf(id) {
     return window.FMCore.projectFeatureIdeas(PM.idea, id);
@@ -12715,13 +12703,13 @@
     });
   }
   async function askClaude(r, q, preset) {
-    var w = ws(r.id);
+    var w = assistantFeatureState(r.id);
     if (!q || w.busy || !PM.sample) return;
-    w.busy = true;
-    w.err = "";
-    w.answer = "";
-    w.title = preset ? preset.t : q;
-    w.saveKind = preset ? preset.kind : "idea";
+    panelAssistantState.beginAnswer(
+      r.id,
+      preset ? preset.t : q,
+      preset ? preset.kind : "idea",
+    );
     renderDrawer();
     try {
       var prompt =
@@ -12732,31 +12720,33 @@
         (PROJECT.askRules ? " " + PROJECT.askRules : "");
       var res = await PM.sample([{ role: "user", content: prompt }], {
         onText: function (u) {
-          w.answer = u.text;
+          panelAssistantState.setAnswer(r.id, u.text);
           var a = document.getElementById("ws-answer");
           if (a && st.drawer === r.id) a.textContent = u.text;
         },
       });
-      w.answer = (res && res.text) || w.answer;
+      var answer = (res && res.text) || assistantFeatureState(r.id).answer;
+      panelAssistantState.completeAnswer(r.id, answer);
     } catch (e) {
-      w.err =
+      var error =
         e && e.code === "not_granted"
           ? "Asking Claude is turned off for this page."
           : e && e.code === "rate_limited"
             ? "Claude is busy. Try again in a minute."
             : "Claude did not answer. Try again.";
-      if (e && e.text) w.answer = e.text;
+      panelAssistantState.failAnswer(
+        r.id,
+        error,
+        e && e.text ? e.text : undefined,
+      );
     }
-    w.busy = false;
     if (st.drawer === r.id) renderDrawer();
   }
   async function handToClaude(r, ta) {
-    var w = ws(r.id),
+    var w = assistantFeatureState(r.id),
       text = ta.value.trim();
     if (!text || !PM.comments || w.sending) return;
-    w.sending = true;
-    w.err2 = "";
-    w.sent = "";
+    panelAssistantState.beginSend(r.id);
     try {
       var anchor = await PM.comments.anchorFor(
         drawer.querySelector(".dr-title") || drawer,
@@ -12777,10 +12767,10 @@
         text: msg.slice(0, 3900),
       });
       ta.value = "";
-      w.sent = new Date().toISOString();
+      panelAssistantState.completeSend(r.id, new Date().toISOString());
       addIdea(r.id, "sent", text);
     } catch (e) {
-      w.err2 =
+      var error =
         e && e.code === "consent_required"
           ? "Not sent: allow this page to comment as you, then send again. Your text is kept."
           : e && e.code === "claude_unavailable"
@@ -12788,12 +12778,12 @@
             : e && e.code === "forbidden"
               ? "You can't send comments from this page."
               : "Not sent. Your text is kept; try again.";
+      panelAssistantState.failSend(r.id, error);
     }
-    w.sending = false;
     if (st.drawer === r.id) renderDrawer();
   }
   function renderWorkspace(r) {
-    var w = ws(r.id),
+    var w = assistantFeatureState(r.id),
       list = ideasOf(r.id);
     // Ideas and notes
     var sec = el(
@@ -12812,7 +12802,7 @@
         "aria-label": "Kind of note",
         "data-fkey": "ws-kind",
         onchange: function (e) {
-          w.kind = e.target.value;
+          panelAssistantState.setKind(r.id, e.target.value);
         },
       });
       IDEA_KINDS.forEach(function (x) {
@@ -12830,7 +12820,7 @@
         var v = ta.value.trim();
         if (!v) return;
         ta.value = "";
-        addIdea(r.id, w.kind, v);
+        addIdea(r.id, assistantFeatureState(r.id).kind, v);
       };
       ta.onkeydown = function (e) {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -13015,14 +13005,15 @@
                   class: "btn",
                   "data-fkey": "ws-save",
                   onclick: function () {
+                    var current = assistantFeatureState(r.id);
                     addIdea(
                       r.id,
-                      w.saveKind,
-                      (w.title && w.title !== w.answer ? w.title + ":\n" : "") +
-                        w.answer,
+                      current.saveKind,
+                      (current.title && current.title !== current.answer
+                        ? current.title + ":\n"
+                        : "") + current.answer,
                     );
-                    w.answer = "";
-                    w.title = "";
+                    panelAssistantState.clearAnswer(r.id);
                     renderDrawer();
                   },
                 },
@@ -13034,8 +13025,7 @@
                   type: "button",
                   class: "linkbtn",
                   onclick: function () {
-                    w.answer = "";
-                    w.title = "";
+                    panelAssistantState.clearAnswer(r.id);
                     renderDrawer();
                   },
                 },
@@ -13118,14 +13108,14 @@
       ]);
       PM.comments.canSendToClaude().then(
         function (v) {
-          if (w.can !== v) {
-            w.can = v;
+          if (assistantFeatureState(r.id).can !== v) {
+            panelAssistantState.setPermissionStatus(r.id, v);
             if (st.drawer === r.id && st.drTab === "work") renderDrawer();
           }
         },
         function () {
-          if (w.can !== "off") {
-            w.can = "off";
+          if (assistantFeatureState(r.id).can !== "off") {
+            panelAssistantState.setPermissionStatus(r.id, "off");
             if (st.drawer === r.id && st.drTab === "work") renderDrawer();
           }
         },

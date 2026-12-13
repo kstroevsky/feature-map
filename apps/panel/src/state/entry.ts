@@ -3,6 +3,7 @@ import { bindFeatureFilters } from "./feature-filters";
 import { bindPanelViewState } from "./panel-view-state";
 import { bindPanelGraphInteraction } from "./panel-graph-interaction";
 import { bindPanelDisclosureState } from "./panel-disclosure-state";
+import { bindPanelAssistantState } from "./panel-assistant-state";
 import { bindPmDatabase, createPmDatabaseState } from "./pm-database";
 import { bindWorkspaceSession } from "./workspace-session";
 import { createWorkspaceHistory } from "./workspace-history";
@@ -64,6 +65,7 @@ const state = Object.freeze({
   bindPanelViewState,
   bindPanelGraphInteraction,
   bindPanelDisclosureState,
+  bindPanelAssistantState,
   bindPmDatabase,
   createPmDatabaseState,
   bindWorkspaceSession,

@@ -90,14 +90,14 @@ test(
       assert.ok(
         await until(() =>
           page.eval(
-            "window.FeatureMapPanel?.stores?.length === 8 && !!window.FeatureMapPanel?.state?.rendered",
+            "window.FeatureMapPanel?.stores?.length === 9 && !!window.FeatureMapPanel?.state?.rendered",
           ),
         ),
       );
 
       const result = await page.eval(`(() => {
         const { state, ws, stores, pm, databaseStore, workspaceGraphRuntime: exposedWorkspaceGraphRuntime, workspaceGraphLibrary: exposedWorkspaceGraphLibrary } = window.FeatureMapPanel;
-        const [navigationStore, featureFilters, panelViewState, panelGraphInteraction, panelDisclosureState, workspaceSession, workspaceGraphRuntime, workspaceGraphLibrary] = stores;
+        const [navigationStore, featureFilters, panelViewState, panelGraphInteraction, panelDisclosureState, workspaceSession, workspaceGraphRuntime, workspaceGraphLibrary, panelAssistantState] = stores;
         const fields = ["view", "mode", "drawer", "drTab", "sel", "q", "source", "sort", "dir", "group", "rphase", "flow", "flowStep"];
         const initialNavigationValues = {
           drTab: state.drTab,
@@ -201,6 +201,22 @@ test(
         };
         panelDisclosureState.setState(nextDisclosureValues);
         const disclosureStateValues = Object.fromEntries(disclosureFields.map((field) => [field, state[field]]));
+        state.ws = {
+          "legacy-feature": {
+            kind: "risk", answer: "legacy answer", title: "Legacy title", saveKind: "risk",
+            busy: true, err: "legacy error", can: "available", sending: false, sent: "", err2: ""
+          }
+        };
+        const assistantStoreLegacyValues = panelAssistantState.getState().ws["legacy-feature"];
+        panelAssistantState.setKind("legacy-feature", "question");
+        panelAssistantState.beginAnswer("legacy-feature", "Store title", "criterion");
+        panelAssistantState.setAnswer("legacy-feature", "Streamed answer");
+        panelAssistantState.completeAnswer("legacy-feature", "Final answer");
+        panelAssistantState.setPermissionStatus("legacy-feature", "available");
+        panelAssistantState.beginSend("legacy-feature");
+        panelAssistantState.completeSend("legacy-feature", "2026-12-13T18:00:00.000Z");
+        const assistantStateValues = state.ws["legacy-feature"];
+        const assistantDefaultValues = panelAssistantState.getFeature("new-feature");
         const legacySessionValues = {
           peek: "legacy-peek", focus: "legacy-focus", list: "legacy-list",
           menu: "legacy-menu", confirmDeleteList: "legacy-delete",
@@ -264,6 +280,9 @@ test(
           graphInteractionStateValues,
           disclosureStoreValues,
           disclosureStateValues,
+          assistantStoreLegacyValues,
+          assistantStateValues,
+          assistantDefaultValues,
           sessionStoreValues,
           sessionStateValues: Object.fromEntries(Object.keys(nextSessionValues).map((field) => [field, ws[field]])),
           graphStoreValues,
@@ -276,11 +295,12 @@ test(
           graphLibraryLegacyValue: ws.lib,
           graphRuntimeStoreRegistered: stores[6] === exposedWorkspaceGraphRuntime,
           graphLibraryStoreRegistered: stores[7] === exposedWorkspaceGraphLibrary,
+          assistantStoreRegistered: stores[8] === panelAssistantState,
           databaseStoreValues,
           databaseStateValues: {
             mode: pm.mode, canWrite: pm.canWrite, pending: pm.pending, feat: pm.feat
           },
-          enumerable: [...fields, "ovPick", ...Object.keys(legacyGraphInteractionValues), ...Object.keys(legacyDisclosureValues)].every((field) => Object.keys(state).includes(field)) && Object.keys(legacySessionValues).every((field) => Object.keys(ws).includes(field)) && Object.keys(ws).includes("lib")
+          enumerable: [...fields, "ovPick", "ws", ...Object.keys(legacyGraphInteractionValues), ...Object.keys(legacyDisclosureValues)].every((field) => Object.keys(state).includes(field)) && Object.keys(legacySessionValues).every((field) => Object.keys(ws).includes(field)) && Object.keys(ws).includes("lib")
         };
       })()`);
 
@@ -380,6 +400,43 @@ test(
         allEls: { "store-feature": false },
         actAll: false,
       });
+      assert.deepEqual(result.assistantStoreLegacyValues, {
+        kind: "risk",
+        answer: "legacy answer",
+        title: "Legacy title",
+        saveKind: "risk",
+        busy: true,
+        err: "legacy error",
+        can: "available",
+        sending: false,
+        sent: "",
+        err2: "",
+      });
+      assert.deepEqual(result.assistantStateValues, {
+        kind: "question",
+        answer: "Final answer",
+        title: "Store title",
+        saveKind: "criterion",
+        busy: false,
+        err: "",
+        can: "available",
+        sending: false,
+        sent: "2026-12-13T18:00:00.000Z",
+        err2: "",
+      });
+      assert.deepEqual(result.assistantDefaultValues, {
+        kind: "idea",
+        answer: "",
+        title: "",
+        saveKind: "idea",
+        busy: false,
+        err: "",
+        can: "",
+        sending: false,
+        sent: "",
+        err2: "",
+      });
+      assert.equal(result.assistantStoreRegistered, true);
       assert.deepEqual(result.sessionStoreValues, {
         peek: "legacy-peek",
         focus: "legacy-focus",
