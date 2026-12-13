@@ -135,19 +135,36 @@ test(
         state.fold = { flow: 1, area: 1 };
         state.collapsed = { "area:Share": 1 };
         state.flowsOff = { onboarding: 1 };
+        state.layers = { flows: true, decisions: false, screens: false, links: true };
+        state.ovColor = "design";
+        state.ovNames = false;
+        state.qOpen = true;
         const panelViewStoreValues = {
           fold: panelViewState.getState().fold,
           collapsed: panelViewState.getState().collapsed,
-          flowsOff: panelViewState.getState().flowsOff
+          flowsOff: panelViewState.getState().flowsOff,
+          layers: panelViewState.getState().layers,
+          ovColor: panelViewState.getState().ovColor,
+          ovNames: panelViewState.getState().ovNames,
+          qOpen: panelViewState.getState().qOpen
         };
         panelViewState.toggleFacetSection("flow");
         panelViewState.toggleFeatureGroup("area:Share");
         panelViewState.setFlowEnabled("onboarding", true);
         panelViewState.setFlowEnabled("sharing", false);
+        panelViewState.toggleLayer("decisions");
+        panelViewState.setLayerEnabled("flows", false);
+        panelViewState.setOverviewColor("ready");
+        panelViewState.setOverviewNames(true);
+        panelViewState.toggleQueue();
         const panelViewStateValues = {
           fold: state.fold,
           collapsed: state.collapsed,
-          flowsOff: state.flowsOff
+          flowsOff: state.flowsOff,
+          layers: state.layers,
+          ovColor: state.ovColor,
+          ovNames: state.ovNames,
+          qOpen: state.qOpen
         };
         const legacySessionValues = {
           peek: "legacy-peek", focus: "legacy-focus", list: "legacy-list",
@@ -267,11 +284,19 @@ test(
         fold: { flow: 1, area: 1 },
         collapsed: { "area:Share": 1 },
         flowsOff: { onboarding: 1 },
+        layers: { flows: true, decisions: false, screens: false, links: true },
+        ovColor: "design",
+        ovNames: false,
+        qOpen: true,
       });
       assert.deepEqual(result.panelViewStateValues, {
         fold: { area: 1 },
         collapsed: {},
         flowsOff: { sharing: 1 },
+        layers: { flows: false, decisions: true, screens: false, links: true },
+        ovColor: "ready",
+        ovNames: true,
+        qOpen: false,
       });
       assert.deepEqual(result.sessionStoreValues, {
         peek: "legacy-peek",

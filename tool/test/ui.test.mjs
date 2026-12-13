@@ -1043,7 +1043,10 @@ uiTest(
     workspace: localStorage.getItem(${JSON.stringify(key + "-ws")}) })`);
     const seed = `(() => {
     localStorage.setItem(${JSON.stringify(key)}, JSON.stringify({
-      group: "phase", sort: "name", f: { area: ["Share"], prio: [] }, collapsed: { Nav: true }
+      group: "phase", sort: "name", f: { area: ["Share"], prio: [] },
+      collapsed: { Nav: true }, fold: { flow: 1, area: 1 }, flowsOff: { archived: 1 },
+      ovColor: "ready", ovNames: true,
+      layers: { flows: false, decisions: true, screens: true, links: false }, qOpen: false
     }));
     localStorage.setItem(${JSON.stringify(key + "-ws")}, JSON.stringify({
       layout: "hierarchy", rail: false, apos: { Share: [150, 200] },
@@ -1062,7 +1065,9 @@ uiTest(
         return page.eval(`(() => {
         const { state, wsView } = FeatureMapPanel;
         return { group: state.group, sort: state.sort, areas: state.f.area,
-          collapsed: state.collapsed.Nav, layout: wsView.layout, rail: wsView.rail,
+          collapsed: state.collapsed.Nav, fold: state.fold, flowsOff: state.flowsOff,
+          ovColor: state.ovColor, ovNames: state.ovNames, layers: state.layers, qOpen: state.qOpen,
+          layout: wsView.layout, rail: wsView.rail,
           apos: wsView.apos.Share, mpos: wsView.mpos.export,
           screenLines: wsView.screenLines, visible: FeatureMapPanel.exportBaseline().filtered };
       })()`);
@@ -1074,6 +1079,12 @@ uiTest(
         sort: "name",
         areas: ["Share"],
         collapsed: true,
+        fold: { flow: 1, area: 1 },
+        flowsOff: { archived: 1 },
+        ovColor: "ready",
+        ovNames: true,
+        layers: { flows: false, decisions: true, screens: true, links: false },
+        qOpen: false,
         layout: "hierarchy",
         rail: false,
         apos: [150, 200],
@@ -5076,7 +5087,14 @@ uiTest(
   "connections are layers: each key switches one; a feature's own lines show when it is in focus",
   async () => {
     await open("", "graph");
-    await page.eval("FeatureMapPanel.state.layers.screens = false");
+    await page.eval(`(() => {
+      const store = FeatureMapPanel.stores.find(candidate => {
+        const state = candidate.getState?.();
+        return state && Object.hasOwn(state, "layers") && Object.hasOwn(state, "ovColor");
+      });
+      if (!store) throw new Error("panel view state store is unavailable");
+      store.setLayerEnabled("screens", false);
+    })()`);
     await page.eval(KEY("w"));
     assert.equal(
       await page.eval(

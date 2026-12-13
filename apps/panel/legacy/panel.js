@@ -2538,7 +2538,7 @@
           queue().length,
           "q",
           function () {
-            st.qOpen = !st.qOpen;
+            panelViewState.toggleQueue();
             persist();
             renderWork();
           },
@@ -2560,7 +2560,7 @@
           "data-fkey": "ovc:" + k,
           text: OVC[k].t,
           onclick: function () {
-            st.ovColor = k;
+            panelViewState.setOverviewColor(k);
             st.ovPick = null;
             persist();
             renderWork();
@@ -2571,7 +2571,7 @@
     var names = el("input", { type: "checkbox", "data-fkey": "ov-names" });
     names.checked = !!st.ovNames;
     names.addEventListener("change", function () {
-      st.ovNames = names.checked;
+      panelViewState.setOverviewNames(names.checked);
       persist();
       renderWork();
     });
@@ -2634,7 +2634,7 @@
           class: "ov-calls",
           "data-fkey": "ov-ready",
           onclick: function () {
-            st.ovColor = "ready";
+            panelViewState.setOverviewColor("ready");
             st.ovPick = "ready";
             persist();
             renderWork();
@@ -4215,7 +4215,7 @@
                   }),
                   true,
                 );
-                st.layers.flows = true;
+                panelViewState.setLayerEnabled("flows", true);
                 persist();
                 renderWork();
               },
@@ -4245,7 +4245,7 @@
       cb.checked = !st.flowsOff[fl.id];
       cb.addEventListener("change", function () {
         panelViewState.setFlowEnabled(fl.id, cb.checked);
-        st.layers.flows = true;
+        panelViewState.setLayerEnabled("flows", true);
         persist();
         renderWork();
       });
@@ -4702,7 +4702,7 @@
     return null;
   }
   function toggleLayer(k) {
-    st.layers[k] = !st.layers[k];
+    panelViewState.toggleLayer(k);
     persist();
     renderWork();
   }
@@ -5495,7 +5495,7 @@
         renderWork();
       },
       q: function () {
-        st.qOpen = !st.qOpen;
+        panelViewState.toggleQueue();
         persist();
         renderWork();
       },
