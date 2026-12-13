@@ -24,6 +24,7 @@ import { createWorkspaceSceneController } from "./workspace-scene-controller";
 import { createCollectionSnapshotApplier } from "./collection-snapshot-applier";
 import { createCollectionSubscriptionController } from "./collection-subscription-controller";
 import { createWorkspaceGraphRuntime } from "./workspace-graph-runtime";
+import { createWorkspaceForceLayoutCache } from "./workspace-force-layout-cache";
 import { createWorkspaceGraphLibrary } from "./workspace-graph-library";
 import { createWorkspaceGraphLibraryController } from "./workspace-graph-library-controller";
 
@@ -38,6 +39,7 @@ const state = Object.freeze({
   createDocumentWriteCoordinator,
   createDocumentOverwriteNoticePlanner,
   createWorkspaceSceneController,
+  createWorkspaceForceLayoutCache,
   createWorkspaceGraphRuntime,
   createWorkspaceGraphLibrary,
   createWorkspaceGraphLibraryController,

@@ -5877,8 +5877,47 @@ wsTest(
     };
 
     const forcePosition = await dragFeature("force");
+    const forceLayoutCache = await page.eval(
+      "JSON.parse(JSON.stringify(FeatureMapPanel.ws.forceLayout))",
+    );
+    assert.ok(
+      forceLayoutCache?.key &&
+        Object.keys(forceLayoutCache.positions).length > 0 &&
+        forceLayoutCache.boxes.length > 0,
+      "the legacy workspace state exposes the populated force-layout cache",
+    );
+    assert.equal(
+      await page.eval(
+        "Object.prototype.propertyIsEnumerable.call(FeatureMapPanel.ws, 'forceLayout')",
+      ),
+      true,
+      "the legacy forceLayout property remains enumerable",
+    );
+    await page.eval("FeatureMapPanel.ws.forceLayout = null");
+    assert.equal(
+      await page.eval("FeatureMapPanel.ws.forceLayout"),
+      null,
+      "the legacy forceLayout setter clears the owned cache",
+    );
+    await page.eval(
+      `FeatureMapPanel.ws.forceLayout = ${JSON.stringify(forceLayoutCache)}`,
+    );
+    assert.deepEqual(
+      await page.eval(
+        "JSON.parse(JSON.stringify(FeatureMapPanel.ws.forceLayout))",
+      ),
+      forceLayoutCache,
+      "the legacy forceLayout setter restores the cached value",
+    );
 
     await setLayout("hierarchy");
+    assert.deepEqual(
+      await page.eval(
+        "JSON.parse(JSON.stringify(FeatureMapPanel.ws.forceLayout))",
+      ),
+      forceLayoutCache,
+      "switching to hierarchy leaves the force-layout cache intact",
+    );
     const hierarchyPosition = await dragFeature("hierarchy");
 
     await open("?g6=local&l=" + ++loads, "workspace");
@@ -5932,6 +5971,11 @@ wsTest(
       ),
       forceAreaPositions,
       "Re-arrange preserves area positions for the other layout",
+    );
+    assert.equal(
+      await page.eval("FeatureMapPanel.ws.forceLayout"),
+      null,
+      "Re-arrange invalidates the force-layout cache even from hierarchy",
     );
 
     await setLayout("force");

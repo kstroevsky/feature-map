@@ -5715,6 +5715,8 @@
   // Hit targets are derived from the current overview SVG and rebuilt on each render.
   var wsOverviewHits = [];
   var workspaceGraphRuntime = window.FMState.createWorkspaceGraphRuntime();
+  var workspaceForceLayoutCache =
+    window.FMState.createWorkspaceForceLayoutCache();
   var workspaceGraphLibrary = window.FMState.createWorkspaceGraphLibrary();
   var workspaceGraphLibraryController =
     window.FMState.createWorkspaceGraphLibraryController({
@@ -5722,6 +5724,20 @@
       load: loadG6,
     });
   Object.defineProperties(WS, {
+    forceLayout: {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        return workspaceForceLayoutCache.getState().getEntry();
+      },
+      set: function (entry) {
+        if (entry == null) {
+          workspaceForceLayoutCache.getState().clear();
+        } else {
+          workspaceForceLayoutCache.getState().replace(entry);
+        }
+      },
+    },
     lib: {
       configurable: true,
       enumerable: true,
@@ -6433,10 +6449,7 @@
         }),
       );
     var cached =
-      forceKey &&
-      WS.forceLayout &&
-      WS.forceLayout.key === forceKey &&
-      WS.forceLayout;
+      forceKey && workspaceForceLayoutCache.getState().getForKey(forceKey);
     if (cached) {
       layout = {
         boxes: cached.boxes.map(function (b) {
@@ -6486,13 +6499,13 @@
           .getState()
           .setAreaPositionsForLayout(lay, savedPositions);
         // List and layer changes leave feature membership unchanged, so reuse these positions.
-        WS.forceLayout = {
+        workspaceForceLayoutCache.getState().replace({
           key: forceKey,
-          positions: Object.fromEntries(Object.entries(layout.positions)),
+          positions: layout.positions,
           boxes: layout.boxes.map(function (b) {
             return { a: b.area, x: b.x, y: b.y, w: b.width, h: b.height };
           }),
-        };
+        });
       }
     }
     var placement = window.FMCore.projectWorkspacePlacement({
@@ -7167,7 +7180,7 @@
   function wsRelayout() {
     workspacePositions.getState().resetLayout(WSV.layout);
     workspaceScene.invalidate();
-    WS.forceLayout = null;
+    workspaceForceLayoutCache.getState().clear();
     wsSave();
     wsSync();
   }
