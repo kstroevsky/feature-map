@@ -17,6 +17,7 @@ export type PmSyncMode =
 
 export type PmRecordMap = Record<string, Record<string, unknown>>;
 
+/** Full legacy PM snapshot, including provider-neutral host ports and profile metadata. */
 export interface PmDatabaseFields {
   mode: PmSyncMode;
   canWrite: boolean;
@@ -61,7 +62,88 @@ const databaseFields = [
   "ver",
 ] as const satisfies readonly (keyof PmDatabaseFields)[];
 
+export type PmCollectionKind =
+  | "feat"
+  | "sugg"
+  | "dec"
+  | "flow"
+  | "idea"
+  | "heal"
+  | "vari"
+  | "list";
+
 /** Keep the legacy PM object compatible while Zustand owns its top-level state. */
 export function bindPmDatabase<T extends PmDatabaseFields>(target: T) {
   return bindLegacyFields(target, databaseFields);
+}
+
+/** Own PM mutations while preserving the legacy object and databaseStore contract. */
+export function createPmDatabaseState<T extends PmDatabaseFields>(target: T) {
+  const store = bindPmDatabase(target);
+
+  return {
+    store,
+    setConnection(db: PmDatabaseFields["db"], user: PmDatabaseFields["user"]) {
+      store.setState({
+        db,
+        user,
+      } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
+    setUserId(uid: PmDatabaseFields["uid"]) {
+      store.setState({ uid } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
+    setInference(sample: PmDatabaseFields["sample"]) {
+      store.setState({ sample } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
+    setComments(comments: PmDatabaseFields["comments"]) {
+      store.setState({ comments } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
+    mergeNames(names: Record<string, string>) {
+      store.setState({
+        names: { ...store.getState().names, ...names },
+      } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
+    setRecord(
+      kind: PmCollectionKind,
+      id: string,
+      record: Record<string, unknown>,
+    ) {
+      store.setState({
+        [kind]: { ...store.getState()[kind], [id]: record },
+      } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
+    replaceRecords(kind: PmCollectionKind, records: PmRecordMap) {
+      store.setState({
+        [kind]: records,
+      } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
+    deleteRecord(kind: PmCollectionKind, id: string) {
+      const records = { ...store.getState()[kind] };
+      delete records[id];
+      store.setState({
+        [kind]: records,
+      } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
+    changePendingCount(delta: number) {
+      const pending = store.getState().pending + delta;
+      store.setState({ pending } as Partial<Pick<T, keyof PmDatabaseFields>>);
+      return pending;
+    },
+    bumpVersion() {
+      const ver = store.getState().ver + 1;
+      store.setState({ ver } as Partial<Pick<T, keyof PmDatabaseFields>>);
+      return ver;
+    },
+    setCanWrite(canWrite: boolean) {
+      store.setState({ canWrite } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
+    setMode(mode: PmSyncMode) {
+      store.setState({ mode } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
+    markCollectionLoaded(kind: PmCollectionKind) {
+      store.setState({
+        loaded: { ...store.getState().loaded, [kind]: true },
+      } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
+  };
 }

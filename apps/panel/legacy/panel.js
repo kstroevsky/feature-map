@@ -467,15 +467,7 @@
     pending: 0,
     ver: 0,
   };
-  var pmStore = window.FMState.bindPmDatabase(PM);
-  function pmSetRecord(kind, id, record) {
-    PM[kind] = Object.assign({}, PM[kind], { [id]: record });
-  }
-  function pmDeleteRecord(kind, id) {
-    var records = Object.assign({}, PM[kind]);
-    delete records[id];
-    PM[kind] = records;
-  }
+  var pmDatabase = window.FMState.createPmDatabaseState(PM);
   function pmF(id) {
     return PM.feat[id] || {};
   }
@@ -13410,11 +13402,11 @@
       noticeOverwrites: noticeOverwrites,
       clearConfirmedWriteFailure: clearConfirmedWriteFailure,
       applyDocument: function (kind, id, saved) {
-        if (saved) pmSetRecord(kind, id, saved);
-        else pmDeleteRecord(kind, id);
+        if (saved) pmDatabase.setRecord(kind, id, saved);
+        else pmDatabase.deleteRecord(kind, id);
       },
       changePendingCount: function (delta) {
-        PM.pending += delta;
+        pmDatabase.changePendingCount(delta);
       },
       getPendingCount: function () {
         return PM.pending;
@@ -13425,7 +13417,7 @@
       setSync: setSync,
       updateWriteSync: updateWriteSync,
       bumpVersionAndRender: function () {
-        PM.ver++;
+        pmDatabase.bumpVersion();
         scheduleRender();
       },
     });
@@ -13478,21 +13470,21 @@
       return PM.pending;
     },
     changePendingCount: function (delta) {
-      PM.pending += delta;
+      pmDatabase.changePendingCount(delta);
     },
     applyDocument: function (kind, id, saved) {
-      if (saved) pmSetRecord(kind, id, saved);
-      else pmDeleteRecord(kind, id);
+      if (saved) pmDatabase.setRecord(kind, id, saved);
+      else pmDatabase.deleteRecord(kind, id);
     },
     setCanWrite: function (canWrite) {
-      PM.canWrite = canWrite;
+      pmDatabase.setCanWrite(canWrite);
     },
     setSync: function (status) {
       setSync(status);
     },
     scheduleRender: scheduleRender,
     bumpVersionAndRender: function () {
-      PM.ver++;
+      pmDatabase.bumpVersion();
       scheduleRender();
     },
     updateWriteSync: updateWriteSync,
@@ -13527,7 +13519,7 @@
       "The saved decisions have not loaded yet; what you see may be out of date.",
   };
   function setSync(s, text) {
-    PM.mode = s === "saving" || s === "error" ? PM.mode : s;
+    if (s !== "saving" && s !== "error") pmDatabase.setMode(s);
     var n = document.getElementById("sync");
     n.dataset.s = s;
     n.title = SYNC_TITLE[s] || "";
@@ -13583,16 +13575,15 @@
     } catch (e) {
       user = null;
     }
-    PM.db = db;
-    PM.user = user;
+    pmDatabase.setConnection(db, user);
     var can = false,
       isOwner = false,
       canEdit = false;
     if (user) {
       try {
-        PM.uid = await user.id();
+        pmDatabase.setUserId(await user.id());
       } catch (e) {
-        PM.uid = null;
+        pmDatabase.setUserId(null);
       }
       try {
         can = await user.can("data.write");
@@ -13614,19 +13605,20 @@
     }
     // Invited roles can all receive null. Only an explicit Editor role grants
     // controls in that case, and the host still authorizes each write.
-    PM.canWrite =
-      (can === true && (isOwner || canEdit)) || (can === null && canEdit);
+    pmDatabase.setCanWrite(
+      (can === true && (isOwner || canEdit)) || (can === null && canEdit),
+    );
     loadSeen();
     host.inference().then(
       function (x) {
-        PM.sample = x || null;
+        pmDatabase.setInference(x || null);
         scheduleRender();
       },
       function () {},
     );
     host.comments().then(
       function (x) {
-        PM.comments = x || null;
+        pmDatabase.setComments(x || null);
         scheduleRender();
       },
       function () {},
@@ -13644,7 +13636,7 @@
           return !!PM.loaded[kind];
         },
         markCollectionLoaded: function (kind) {
-          PM.loaded = Object.assign({}, PM.loaded, { [kind]: true });
+          pmDatabase.markCollectionLoaded(kind);
         },
         sameSessionVersion: sameSessionVersion,
         compareVersions: compareVersions,
@@ -13660,8 +13652,8 @@
           });
         },
         onSnapshotApplied: function (kind, documents) {
-          PM[kind] = documents;
-          PM.ver++;
+          pmDatabase.replaceRecords(kind, documents);
+          pmDatabase.bumpVersion();
           if (kind === "vari") registerFlows();
           if (Object.keys(PM.loaded).length === KINDS.length) {
             clearTimeout(timer);
@@ -13674,7 +13666,7 @@
     function reportReadError(e) {
       clearTimeout(timer);
       if (e && e.code === "revoked") {
-        PM.canWrite = false;
+        pmDatabase.setCanWrite(false);
         setSync("readonly");
       } else setSync("stale");
       scheduleRender();
@@ -13741,11 +13733,11 @@
     PM.user.profiles(ids).then(
       function (ps) {
         if (ps) {
-          var names = Object.assign({}, PM.names);
+          var names = {};
           ids.forEach(function (id) {
             if (ps[id]) names[id] = ps[id].name || "";
           });
-          PM.names = names;
+          pmDatabase.mergeNames(names);
         }
         scheduleRender();
       },
@@ -14231,7 +14223,7 @@
   window.FeatureMapPanel = {
     state: st,
     pm: PM,
-    databaseStore: pmStore,
+    databaseStore: pmDatabase.store,
     documentWriteFailures: writeFailureStore,
     stores: stores,
     ws: WS,

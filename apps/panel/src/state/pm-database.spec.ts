@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { bindPmDatabase, type PmDatabaseFields } from "./pm-database";
+import {
+  bindPmDatabase,
+  createPmDatabaseState,
+  type PmDatabaseFields,
+} from "./pm-database";
 
 const initial: PmDatabaseFields = {
   mode: "local",
@@ -62,6 +66,91 @@ describe("PM database state", () => {
     expect(Object.getOwnPropertyDescriptor(legacyState, "feat")).toMatchObject({
       configurable: true,
       enumerable: true,
+    });
+  });
+
+  it("owns record, permission, load, and synchronization mutations", () => {
+    const legacyState = { ...initial, loaded: { sugg: true } };
+    const database = createPmDatabaseState(legacyState);
+    const originalRecords = legacyState.feat;
+    const feature = { priority: "high" };
+
+    database.setRecord("feat", "feature-1", feature);
+    expect(legacyState.feat).not.toBe(originalRecords);
+    expect(legacyState.feat).toEqual({ "feature-1": feature });
+
+    database.setRecord("feat", "feature-2", { note: "temporary" });
+    database.deleteRecord("feat", "feature-2");
+    expect(database.store.getState().feat).toEqual({ "feature-1": feature });
+
+    const snapshot = { "feature-3": { note: "from snapshot" } };
+    database.replaceRecords("feat", snapshot);
+    expect(legacyState.feat).toBe(snapshot);
+
+    expect(database.changePendingCount(2)).toBe(2);
+    expect(database.changePendingCount(-1)).toBe(1);
+    expect(database.bumpVersion()).toBe(1);
+    database.setCanWrite(true);
+    database.setMode("live");
+    database.markCollectionLoaded("feat");
+
+    expect(database.store.getState()).toMatchObject({
+      canWrite: true,
+      mode: "live",
+      loaded: { feat: true, sugg: true },
+      pending: 1,
+      ver: 1,
+    });
+    expect(legacyState).toMatchObject({
+      canWrite: true,
+      mode: "live",
+      loaded: { feat: true, sugg: true },
+      pending: 1,
+      ver: 1,
+    });
+  });
+
+  it("owns host connection, service, identity, and profile updates", () => {
+    const legacyState = { ...initial };
+    const database = createPmDatabaseState(legacyState);
+    const db = {} as NonNullable<PmDatabaseFields["db"]>;
+    const user = {} as NonNullable<PmDatabaseFields["user"]>;
+    const inference = (() =>
+      Promise.resolve({ text: "answer" })) as NonNullable<
+      PmDatabaseFields["sample"]
+    >;
+    const comments = {} as NonNullable<PmDatabaseFields["comments"]>;
+
+    database.setConnection(db, user);
+    database.setUserId("user-1");
+    database.setInference(inference);
+    database.setComments(comments);
+    database.mergeNames({ "user-1": "Ada", "user-2": "Grace" });
+    database.mergeNames({ "user-2": "Grace Hopper", "user-3": "Linus" });
+
+    expect(database.store.getState()).toMatchObject({
+      db,
+      user,
+      uid: "user-1",
+      sample: inference,
+      comments,
+      names: {
+        "user-1": "Ada",
+        "user-2": "Grace Hopper",
+        "user-3": "Linus",
+      },
+    });
+    expect(legacyState).toMatchObject({
+      db,
+      user,
+      uid: "user-1",
+      sample: inference,
+      comments,
+      names: {
+        "user-1": "Ada",
+        "user-2": "Grace Hopper",
+        "user-3": "Linus",
+      },
     });
   });
 });

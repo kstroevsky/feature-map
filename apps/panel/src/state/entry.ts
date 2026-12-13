@@ -1,5 +1,5 @@
 import { bindPanelNavigation } from "./panel-navigation";
-import { bindPmDatabase } from "./pm-database";
+import { bindPmDatabase, createPmDatabaseState } from "./pm-database";
 import { bindWorkspaceSession } from "./workspace-session";
 import { createWorkspaceHistory } from "./workspace-history";
 import { createWorkspaceSelection } from "./workspace-selection";
@@ -49,6 +49,7 @@ const state = Object.freeze({
   reconcileCollectionSnapshot,
   bindPanelNavigation,
   bindPmDatabase,
+  createPmDatabaseState,
   bindWorkspaceSession,
 });
 
