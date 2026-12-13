@@ -921,6 +921,26 @@ uiTest(
         );
         assert.deepEqual(page.errors, [], `no errors at #${hash}`);
       }
+      const stateKey = "fmap-ui-acme-v2";
+      await page.goto(`${draftServer.url}/index.html?l=${++loads}#table`);
+      assert.equal(
+        await until(() => page.eval("!!document.getElementById('showSugg')")),
+        true,
+        "the suggestion visibility control is available",
+      );
+      await page.eval("document.getElementById('showSugg').click()");
+      assert.equal(
+        await until(() => page.eval("FeatureMapPanel.state.sugg")),
+        true,
+        "the visibility control updates the feature-filter store",
+      );
+      assert.equal(
+        await page.eval(
+          `JSON.parse(localStorage.getItem(${JSON.stringify(stateKey)})).sugg`,
+        ),
+        true,
+        "the visibility control persists its state",
+      );
       await page.goto(`${draftServer.url}/index.html?l=${++loads}#decisions`);
       await until(() =>
         page.eval("document.body.textContent.includes('Which format?')"),
@@ -930,6 +950,39 @@ uiTest(
         return ["Which format?", "Two share buttons"].filter((s) => t.includes(s));
       })()`);
       assert.deepEqual(shown, ["Which format?", "Two share buttons"]);
+      await page.eval(
+        `document.querySelector('[data-fkey="sf:accepted"]').click()`,
+      );
+      assert.equal(
+        await until(() => page.eval("FeatureMapPanel.state.sugFilter")),
+        "accepted",
+        "the suggestion status control updates the feature-filter store",
+      );
+      await page.eval(`document.querySelector('[data-fkey="sf:all"]').click()`);
+      assert.equal(
+        await until(() =>
+          page.eval("FeatureMapPanel.state.sugFilter === 'all'"),
+        ),
+        true,
+        "the all-suggestions filter is selectable",
+      );
+      assert.deepEqual(
+        await page.eval(
+          `(({ sugg, sugFilter }) => ({ sugg, sugFilter }))(JSON.parse(localStorage.getItem(${JSON.stringify(stateKey)})))`,
+        ),
+        { sugg: true, sugFilter: "all" },
+        "both suggestion controls persist their values",
+      );
+      await page.goto(`${draftServer.url}/index.html?l=${++loads}#decisions`);
+      assert.deepEqual(
+        await until(() =>
+          page.eval(
+            `({ sugg: FeatureMapPanel.state.sugg, sugFilter: FeatureMapPanel.state.sugFilter })`,
+          ),
+        ),
+        { sugg: true, sugFilter: "all" },
+        "both suggestion settings restore after a page reload",
+      );
       await connectDb();
       const historyBefore = await seedWorkspaceHistory();
       await page.eval(

@@ -24,6 +24,8 @@ function emptyFacets(): FeatureFacetSelections {
 const initial: FeatureFilterFields = {
   f: emptyFacets(),
   only: null,
+  sugg: false,
+  sugFilter: "untriaged",
 };
 
 describe("feature filters", () => {
@@ -93,5 +95,28 @@ describe("feature filters", () => {
       only: { ids: ["export"] },
     });
     expect(second.getState()).toMatchObject({ f: emptyFacets(), only: null });
+  });
+
+  it("synchronizes suggestion visibility and status through legacy fields", () => {
+    const legacyState = { ...initial, f: emptyFacets() };
+    const filters = bindFeatureFilters(legacyState);
+    const updates: Array<[boolean, string]> = [];
+    const unsubscribe = filters.subscribe((state) => {
+      updates.push([state.sugg, state.sugFilter]);
+    });
+
+    legacyState.sugg = true;
+    legacyState.sugFilter = "all";
+    filters.setSuggestionsIncluded(false);
+    filters.setSuggestionFilter("accepted");
+    unsubscribe();
+
+    expect(updates).toEqual([
+      [true, "untriaged"],
+      [true, "all"],
+      [false, "all"],
+      [false, "accepted"],
+    ]);
+    expect(legacyState).toMatchObject({ sugg: false, sugFilter: "accepted" });
   });
 });

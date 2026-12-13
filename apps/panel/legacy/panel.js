@@ -1717,7 +1717,7 @@
         };
       else if (action.type === "suggestion")
         go = function () {
-          st.sugFilter = "all";
+          featureFilters.setSuggestionFilter("all");
           persist();
           renderDecisions();
           var n = document.getElementById("s-" + action.id);
@@ -11485,7 +11485,7 @@
               type: "button",
               class: "linkbtn",
               onclick: function () {
-                st.sugFilter = "all";
+                featureFilters.setSuggestionFilter("all");
                 renderDecisions();
                 var n = document.getElementById("s-" + sq.id);
                 if (n) {
@@ -11744,7 +11744,7 @@
             "aria-pressed": String(st.sugFilter === o.k),
             "data-fkey": "sf:" + o.k,
             onclick: function () {
-              st.sugFilter = o.k;
+              featureFilters.setSuggestionFilter(o.k);
               persist();
               renderDecisions();
             },
@@ -11777,7 +11777,7 @@
                 text: s.title,
                 onclick: function () {
                   if (!st.sugg) {
-                    st.sugg = true;
+                    featureFilters.setSuggestionsIncluded(true);
                     document.getElementById("showSugg").checked = true;
                     persist();
                   }
@@ -12427,7 +12427,7 @@
           t: item.title,
           k: "Suggestion",
           go: function () {
-            st.sugFilter = "all";
+            featureFilters.setSuggestionFilter("all");
             go("decisions");
             requestAnimationFrame(function () {
               var n = document.getElementById("s-" + item.id);
@@ -13920,7 +13920,7 @@
   var sugSw = document.getElementById("showSugg");
   sugSw.checked = st.sugg;
   sugSw.addEventListener("change", function () {
-    st.sugg = sugSw.checked;
+    featureFilters.setSuggestionsIncluded(sugSw.checked);
     persist();
     renderWork();
   });

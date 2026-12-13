@@ -114,16 +114,24 @@ test(
         navigationStore.setState(nextValues);
         state.f = { ...state.f, area: ["legacy-area"] };
         state.only = { t: "legacy-only", ids: ["export"] };
+        state.sugg = true;
+        state.sugFilter = "all";
         const featureFilterStoreValues = {
           area: featureFilters.getState().f.area,
-          only: featureFilters.getState().only
+          only: featureFilters.getState().only,
+          sugg: featureFilters.getState().sugg,
+          sugFilter: featureFilters.getState().sugFilter
         };
         featureFilters.setFacet("phase", ["store-phase"]);
         featureFilters.setState({ only: { t: "store-only", ids: ["settings"] } });
+        featureFilters.setSuggestionsIncluded(false);
+        featureFilters.setSuggestionFilter("accepted");
         const featureFilterStateValues = {
           area: state.f.area,
           phase: state.f.phase,
-          only: state.only
+          only: state.only,
+          sugg: state.sugg,
+          sugFilter: state.sugFilter
         };
         const legacySessionValues = {
           peek: "legacy-peek", focus: "legacy-focus", list: "legacy-list",
@@ -227,11 +235,15 @@ test(
       assert.deepEqual(result.featureFilterStoreValues, {
         area: ["legacy-area"],
         only: { t: "legacy-only", ids: ["export"] },
+        sugg: true,
+        sugFilter: "all",
       });
       assert.deepEqual(result.featureFilterStateValues, {
         area: ["legacy-area"],
         phase: ["store-phase"],
         only: { t: "store-only", ids: ["settings"] },
+        sugg: false,
+        sugFilter: "accepted",
       });
       assert.deepEqual(result.sessionStoreValues, {
         peek: "legacy-peek",

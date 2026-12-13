@@ -26,9 +26,11 @@ export interface FeatureOnlyFilter {
 export interface FeatureFilterFields {
   f: FeatureFacetSelections;
   only: FeatureOnlyFilter | null;
+  sugg: boolean;
+  sugFilter: string;
 }
 
-const featureFilterFields = ["f", "only"] as const;
+const featureFilterFields = ["f", "only", "sugg", "sugFilter"] as const;
 
 function copyFacetSelections(
   facets: Partial<FeatureFacetSelections>,
@@ -63,6 +65,12 @@ export function bindFeatureFilters<T extends FeatureFilterFields>(target: T) {
     },
     clearFacets() {
       store.setState({ f: copyFacetSelections({}) });
+    },
+    setSuggestionsIncluded(sugg: boolean) {
+      store.setState({ sugg });
+    },
+    setSuggestionFilter(sugFilter: string) {
+      store.setState({ sugFilter });
     },
   });
 }
