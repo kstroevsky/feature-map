@@ -451,6 +451,7 @@ Do not replace the current global variables with one giant reactive store.
 | Workspace store       | Selection, filters, active layers         |
 | Preferences store     | Theme, density and view preferences       |
 | Inspector store       | Drawer state and selected tabs            |
+| Assistant runtime     | Per-feature prompts, streamed answers, and handoff status |
 | Command history       | Undo/redo                                 |
 | Synchronization state | Pending operations and conflicts          |
 | Graph runtime         | Camera and transient pointer interactions |
