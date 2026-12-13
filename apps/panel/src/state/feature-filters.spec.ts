@@ -24,6 +24,7 @@ function emptyFacets(): FeatureFacetSelections {
 const initial: FeatureFilterFields = {
   f: emptyFacets(),
   only: null,
+  ovPick: null,
   sugg: false,
   sugFilter: "untriaged",
 };
@@ -59,6 +60,27 @@ describe("feature filters", () => {
     });
     expect(Object.keys(legacyState)).toContain("f");
     expect(Object.keys(legacyState)).toContain("only");
+  });
+
+  it("owns overview category picks and copies temporary only-filter selections", () => {
+    const legacyState = { ...initial, f: emptyFacets() };
+    const filters = bindFeatureFilters(legacyState);
+    const ids = ["feature-a", "feature-b"];
+
+    filters.setOverviewPick("ready");
+    filters.setOnlyFilter({ t: "Selected on the overview", ids });
+    ids.push("feature-c");
+
+    expect(filters.getState()).toMatchObject({
+      ovPick: "ready",
+      only: { t: "Selected on the overview", ids: ["feature-a", "feature-b"] },
+    });
+    expect(legacyState.ovPick).toBe("ready");
+    expect(legacyState.only?.ids).toEqual(["feature-a", "feature-b"]);
+
+    filters.clearOnlyFilter();
+    filters.setOverviewPick(null);
+    expect(filters.getState()).toMatchObject({ ovPick: null, only: null });
   });
 
   it("replaces facet selections and clears omitted values without mutating prior state", () => {

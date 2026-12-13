@@ -90,14 +90,14 @@ test(
       assert.ok(
         await until(() =>
           page.eval(
-            "window.FeatureMapPanel?.stores?.length === 6 && !!window.FeatureMapPanel?.state?.rendered",
+            "window.FeatureMapPanel?.stores?.length === 8 && !!window.FeatureMapPanel?.state?.rendered",
           ),
         ),
       );
 
       const result = await page.eval(`(() => {
-        const { state, ws, stores, pm, databaseStore } = window.FeatureMapPanel;
-        const [navigationStore, featureFilters, panelViewState, workspaceSession, workspaceGraphRuntime, workspaceGraphLibrary] = stores;
+        const { state, ws, stores, pm, databaseStore, workspaceGraphRuntime: exposedWorkspaceGraphRuntime, workspaceGraphLibrary: exposedWorkspaceGraphLibrary } = window.FeatureMapPanel;
+        const [navigationStore, featureFilters, panelViewState, panelGraphInteraction, panelDisclosureState, workspaceSession, workspaceGraphRuntime, workspaceGraphLibrary] = stores;
         const fields = ["view", "mode", "drawer", "drTab", "sel", "q", "source", "sort", "dir", "group", "rphase", "flow", "flowStep"];
         const initialNavigationValues = {
           drTab: state.drTab,
@@ -119,22 +119,26 @@ test(
         navigationStore.setState(nextValues);
         state.f = { ...state.f, area: ["legacy-area"] };
         state.only = { t: "legacy-only", ids: ["export"] };
+        state.ovPick = "legacy-overview-pick";
         state.sugg = true;
         state.sugFilter = "all";
         const featureFilterStoreValues = {
           area: featureFilters.getState().f.area,
           only: featureFilters.getState().only,
+          ovPick: featureFilters.getState().ovPick,
           sugg: featureFilters.getState().sugg,
           sugFilter: featureFilters.getState().sugFilter
         };
         featureFilters.setFacet("phase", ["store-phase"]);
         featureFilters.setState({ only: { t: "store-only", ids: ["settings"] } });
+        featureFilters.setOverviewPick("store-overview-pick");
         featureFilters.setSuggestionsIncluded(false);
         featureFilters.setSuggestionFilter("accepted");
         const featureFilterStateValues = {
           area: state.f.area,
           phase: state.f.phase,
           only: state.only,
+          ovPick: state.ovPick,
           sugg: state.sugg,
           sugFilter: state.sugFilter
         };
@@ -172,6 +176,31 @@ test(
           ovNames: state.ovNames,
           qOpen: state.qOpen
         };
+        const graphInteractionFields = ["gsel", "peek", "gpop", "listNew", "popFocus", "listDel", "qDrag", "linkKind"];
+        const legacyGraphInteractionValues = {
+          gsel: ["legacy-a", "legacy-b"], peek: "legacy-peek", gpop: "lists",
+          listNew: true, popFocus: "lists", listDel: "legacy-list",
+          qDrag: "legacy-drag", linkKind: "related"
+        };
+        for (const [field, value] of Object.entries(legacyGraphInteractionValues)) state[field] = value;
+        const graphInteractionStoreValues = Object.fromEntries(graphInteractionFields.map((field) => [field, panelGraphInteraction.getState()[field]]));
+        const nextGraphInteractionValues = {
+          gsel: ["store-a"], peek: "store-peek", gpop: "filters", listNew: false,
+          popFocus: "filters", listDel: "store-list", qDrag: "", linkKind: "needs"
+        };
+        panelGraphInteraction.setState(nextGraphInteractionValues);
+        const graphInteractionStateValues = Object.fromEntries(graphInteractionFields.map((field) => [field, state[field]]));
+        const disclosureFields = ["openTA", "allEls", "actAll"];
+        const legacyDisclosureValues = {
+          openTA: { "legacy-note": 1 }, allEls: { "legacy-feature": true }, actAll: true
+        };
+        for (const [field, value] of Object.entries(legacyDisclosureValues)) state[field] = value;
+        const disclosureStoreValues = Object.fromEntries(disclosureFields.map((field) => [field, panelDisclosureState.getState()[field]]));
+        const nextDisclosureValues = {
+          openTA: { "store-note": 1 }, allEls: { "store-feature": false }, actAll: false
+        };
+        panelDisclosureState.setState(nextDisclosureValues);
+        const disclosureStateValues = Object.fromEntries(disclosureFields.map((field) => [field, state[field]]));
         const legacySessionValues = {
           peek: "legacy-peek", focus: "legacy-focus", list: "legacy-list",
           menu: "legacy-menu", confirmDeleteList: "legacy-delete",
@@ -231,6 +260,10 @@ test(
           featureFilterStateValues,
           panelViewStoreValues,
           panelViewStateValues,
+          graphInteractionStoreValues,
+          graphInteractionStateValues,
+          disclosureStoreValues,
+          disclosureStateValues,
           sessionStoreValues,
           sessionStateValues: Object.fromEntries(Object.keys(nextSessionValues).map((field) => [field, ws[field]])),
           graphStoreValues,
@@ -241,12 +274,13 @@ test(
           },
           graphLibraryStoreValue,
           graphLibraryLegacyValue: ws.lib,
-          graphLibraryStoreRegistered: stores[5] === workspaceGraphLibrary,
+          graphRuntimeStoreRegistered: stores[6] === exposedWorkspaceGraphRuntime,
+          graphLibraryStoreRegistered: stores[7] === exposedWorkspaceGraphLibrary,
           databaseStoreValues,
           databaseStateValues: {
             mode: pm.mode, canWrite: pm.canWrite, pending: pm.pending, feat: pm.feat
           },
-          enumerable: fields.every((field) => Object.keys(state).includes(field)) && Object.keys(legacySessionValues).every((field) => Object.keys(ws).includes(field)) && Object.keys(ws).includes("lib")
+          enumerable: [...fields, "ovPick", ...Object.keys(legacyGraphInteractionValues), ...Object.keys(legacyDisclosureValues)].every((field) => Object.keys(state).includes(field)) && Object.keys(legacySessionValues).every((field) => Object.keys(ws).includes(field)) && Object.keys(ws).includes("lib")
         };
       })()`);
 
@@ -286,6 +320,7 @@ test(
       assert.deepEqual(result.featureFilterStoreValues, {
         area: ["legacy-area"],
         only: { t: "legacy-only", ids: ["export"] },
+        ovPick: "legacy-overview-pick",
         sugg: true,
         sugFilter: "all",
       });
@@ -293,6 +328,7 @@ test(
         area: ["legacy-area"],
         phase: ["store-phase"],
         only: { t: "store-only", ids: ["settings"] },
+        ovPick: "store-overview-pick",
         sugg: false,
         sugFilter: "accepted",
       });
@@ -313,6 +349,36 @@ test(
         ovColor: "ready",
         ovNames: true,
         qOpen: false,
+      });
+      assert.deepEqual(result.graphInteractionStoreValues, {
+        gsel: ["legacy-a", "legacy-b"],
+        peek: "legacy-peek",
+        gpop: "lists",
+        listNew: true,
+        popFocus: "lists",
+        listDel: "legacy-list",
+        qDrag: "legacy-drag",
+        linkKind: "related",
+      });
+      assert.deepEqual(result.graphInteractionStateValues, {
+        gsel: ["store-a"],
+        peek: "store-peek",
+        gpop: "filters",
+        listNew: false,
+        popFocus: "filters",
+        listDel: "store-list",
+        qDrag: "",
+        linkKind: "needs",
+      });
+      assert.deepEqual(result.disclosureStoreValues, {
+        openTA: { "legacy-note": 1 },
+        allEls: { "legacy-feature": true },
+        actAll: true,
+      });
+      assert.deepEqual(result.disclosureStateValues, {
+        openTA: { "store-note": 1 },
+        allEls: { "store-feature": false },
+        actAll: false,
       });
       assert.deepEqual(result.sessionStoreValues, {
         peek: "legacy-peek",
@@ -350,6 +416,7 @@ test(
       });
       assert.equal(result.graphLibraryStoreValue, "loading");
       assert.equal(result.graphLibraryLegacyValue, "failed");
+      assert.equal(result.graphRuntimeStoreRegistered, true);
       assert.equal(result.graphLibraryStoreRegistered, true);
       assert.deepEqual(result.databaseStoreValues, {
         mode: "live",

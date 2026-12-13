@@ -656,10 +656,14 @@
     });
   var featureFilters = window.FMState.bindFeatureFilters(st);
   var panelViewState = window.FMState.bindPanelViewState(st);
+  var panelGraphInteraction = window.FMState.bindPanelGraphInteraction(st);
+  var panelDisclosureState = window.FMState.bindPanelDisclosureState(st);
   var stores = [
     window.FMState.bindPanelNavigation(st),
     featureFilters,
     panelViewState,
+    panelGraphInteraction,
+    panelDisclosureState,
   ];
   function persist() {
     store(STORE_KEY, {
@@ -1443,7 +1447,7 @@
     featureFilters.setFacets(p);
     st.source = "";
     st.q = "";
-    st.only = null;
+    featureFilters.clearOnlyFilter();
     document.getElementById("q").value = "";
     if (st.view !== "features" && st.view !== "roadmap") go("table");
     renderWork();
@@ -1681,7 +1685,7 @@
       text: cta || "Add a note",
     });
     btn.addEventListener("click", function () {
-      st.openTA[key] = 1;
+      panelDisclosureState.markTextAreaOpen(key);
       var ta = noteArea(key, value, placeholder, label, save);
       btn.replaceWith(ta);
       ta.focus();
@@ -1910,7 +1914,7 @@
             st.only.ids.length +
             ")",
           function () {
-            st.only = null;
+            featureFilters.clearOnlyFilter();
             renderWork();
           },
         ),
@@ -1938,7 +1942,7 @@
     featureFilters.clearFacets();
     st.source = "";
     st.q = "";
-    st.only = null;
+    featureFilters.clearOnlyFilter();
     document.getElementById("q").value = "";
     persist();
     renderWork();
@@ -2564,7 +2568,7 @@
           text: OVC[k].t,
           onclick: function () {
             panelViewState.setOverviewColor(k);
-            st.ovPick = null;
+            featureFilters.setOverviewPick(null);
             persist();
             renderWork();
           },
@@ -2638,7 +2642,7 @@
           "data-fkey": "ov-ready",
           onclick: function () {
             panelViewState.setOverviewColor("ready");
-            st.ovPick = "ready";
+            featureFilters.setOverviewPick("ready");
             persist();
             renderWork();
           },
@@ -2705,7 +2709,7 @@
             "data-fkey": "ovk:" + c.k,
             title: c.s || null,
             onclick: function () {
-              st.ovPick = pressed ? null : c.k;
+              featureFilters.setOverviewPick(pressed ? null : c.k);
               renderWork();
             },
           },
@@ -2747,13 +2751,13 @@
             text: "Show them in the table",
             onclick: function () {
               if (picked)
-                st.only = {
+                featureFilters.setOnlyFilter({
                   t: CAT[st.ovPick] ? CAT[st.ovPick].t : st.ovPick,
                   ids: overview.highlightedRows.map(function (r) {
                     return r.id;
                   }),
-                };
-              st.ovPick = null;
+                });
+              featureFilters.setOverviewPick(null);
               go("table");
             },
           }),
@@ -2763,7 +2767,7 @@
             "data-fkey": "ov-clear",
             text: "Clear",
             onclick: function () {
-              st.ovPick = null;
+              featureFilters.setOverviewPick(null);
               clearAll();
             },
           }),
@@ -3292,10 +3296,10 @@
     ids.forEach(function (id) {
       if (BYID[id] && base.indexOf(id) < 0) base.push(id);
     });
-    st.gsel = base;
-    st.peek = "";
-    st.gpop = "";
-    st.listNew = false;
+    panelGraphInteraction.setGraphSelection(base);
+    panelGraphInteraction.setPeek("");
+    panelGraphInteraction.setGraphPopup("");
+    panelGraphInteraction.setListCreationOpen(false);
     renderWork();
   }
   function setCond(ids, v) {
@@ -3641,7 +3645,7 @@
             title: "Close (Esc)",
             "data-fkey": "pk-close",
             onclick: function () {
-              st.peek = "";
+              panelGraphInteraction.setPeek("");
               renderWork();
             },
           },
@@ -3787,7 +3791,7 @@
               class: "who-l",
               text: BYID[id].name,
               onclick: function () {
-                st.peek = id;
+                panelGraphInteraction.setPeek(id);
                 st.sel = id;
                 renderWork();
               },
@@ -3932,9 +3936,7 @@
 
   // ---------- menus and panels ----------
   function togglePop(name) {
-    st.gpop = st.gpop === name ? "" : name;
-    if (name !== "lists" || !st.gpop) st.listNew = false;
-    st.popFocus = st.gpop;
+    panelGraphInteraction.toggleGraphPopup(name);
     renderWork();
   }
   function popHead(title, extra) {
@@ -3950,8 +3952,8 @@
             "aria-label": "Close (Esc)",
             title: "Close (Esc)",
             onclick: function () {
-              st.gpop = "";
-              st.listNew = false;
+              panelGraphInteraction.setGraphPopup("");
+              panelGraphInteraction.setListCreationOpen(false);
               renderWork();
             },
           },
@@ -4030,8 +4032,8 @@
           return;
         }
         newList(v, tg);
-        st.gpop = "";
-        st.listNew = false;
+        panelGraphInteraction.setGraphPopup("");
+        panelGraphInteraction.setListCreationOpen(false);
         renderWork();
       };
       name.addEventListener("keydown", function (e) {
@@ -4129,8 +4131,8 @@
                     onclick: function () {
                       if (st.listDel === l.id) {
                         wsDeleteList(l.id, l.title);
-                        st.listDel = "";
-                      } else st.listDel = l.id;
+                        panelGraphInteraction.setListDeleteConfirmation("");
+                      } else panelGraphInteraction.setListDeleteConfirmation(l.id);
                       renderWork();
                     },
                   },
@@ -4285,7 +4287,7 @@
               type: "button",
               "data-fkey": "gm:" + i,
               onclick: function () {
-                st.gpop = "";
+                panelGraphInteraction.setGraphPopup("");
                 it.fn();
                 renderWork();
               },
@@ -4343,7 +4345,6 @@
       ],
     );
     if (!src) return pop;
-    st.linkKind = st.linkKind || "needs";
     var kinds = el("div", {
       class: "seg",
       role: "group",
@@ -4359,7 +4360,7 @@
           "aria-pressed": String(st.linkKind === k[0]),
           text: k[1],
           onclick: function () {
-            st.linkKind = k[0];
+            panelGraphInteraction.setLinkKind(k[0]);
             renderWork();
           },
         }),
@@ -4383,7 +4384,7 @@
               class: "pick",
               onclick: function () {
                 linkTo(src, r.id, st.linkKind);
-                st.gpop = "";
+                panelGraphInteraction.setGraphPopup("");
                 renderWork();
               },
             },
@@ -4439,9 +4440,9 @@
               class: "nm",
               "data-fkey": "q:" + r.id,
               onclick: function () {
-                st.peek = r.id;
+                panelGraphInteraction.setPeek(r.id);
                 st.sel = r.id;
-                st.gsel = [];
+                panelGraphInteraction.setGraphSelection([]);
                 renderWork();
               },
             },
@@ -4496,7 +4497,7 @@
         ],
       );
       li.addEventListener("dragstart", function (e) {
-        st.qDrag = r.id;
+        panelGraphInteraction.setQueueDrag(r.id);
         li.classList.add("dragging");
         try {
           e.dataTransfer.setData("text/plain", r.id);
@@ -4506,7 +4507,7 @@
         }
       });
       li.addEventListener("dragend", function () {
-        st.qDrag = "";
+        panelGraphInteraction.setQueueDrag("");
         li.classList.remove("dragging");
         ol.querySelectorAll(".drop").forEach(function (x) {
           x.classList.remove("drop");
@@ -4525,7 +4526,7 @@
         e.stopPropagation();
         li.classList.remove("drop");
         var id = st.qDrag;
-        st.qDrag = "";
+        panelGraphInteraction.setQueueDrag("");
         if (id) placeBefore(id, r.id);
       });
       ol.appendChild(li);
@@ -4536,7 +4537,7 @@
     ol.addEventListener("drop", function (e) {
       e.preventDefault();
       var id = st.qDrag;
-      st.qDrag = "";
+      panelGraphInteraction.setQueueDrag("");
       if (id) placeBefore(id, "");
     });
     box.appendChild(ol);
@@ -4612,9 +4613,7 @@
           "New list",
           "n",
           function () {
-            st.listNew = true;
-            st.gpop = "lists";
-            st.popFocus = "lists";
+            panelGraphInteraction.openListCreation();
             renderWork();
           },
           { pop: "lists" },
@@ -4628,7 +4627,10 @@
           { pop: "link", disabled: ids.length !== 2 },
         ),
         b("Show in the table", "", function () {
-          st.only = { t: "Selected on the graph", ids: ids.slice() };
+          featureFilters.setOnlyFilter({
+            t: "Selected on the graph",
+            ids: ids.slice(),
+          });
           go("table");
         }),
         el("span", { class: "sep" }),
@@ -4640,8 +4642,8 @@
             title: "Clear (Esc)",
             "data-fkey": "gb-clear",
             onclick: function () {
-              st.gsel = [];
-              st.gpop = "";
+              panelGraphInteraction.setGraphSelection([]);
+              panelGraphInteraction.setGraphPopup("");
               renderWork();
             },
           },
@@ -4722,10 +4724,10 @@
       box.appendChild(el("p", { class: "g-empty", text: "No features yet." }));
       return;
     }
-    if (st.peek && !BYID[st.peek]) st.peek = "";
-    st.gsel = st.gsel.filter(function (id) {
+    if (st.peek && !BYID[st.peek]) panelGraphInteraction.setPeek("");
+    panelGraphInteraction.setGraphSelection(st.gsel.filter(function (id) {
       return BYID[id];
-    });
+    }));
     var on = filtersOn(),
       lit = function (r) {
         return !on || match(r);
@@ -5109,7 +5111,7 @@
     wireGraph(svg, edges, lit, bl);
     unfocus(svg);
     if (pop && st.popFocus) {
-      st.popFocus = "";
+      panelGraphInteraction.setPopupFocus("");
       var first = pop.querySelector(
         "input:not([disabled]), button.pick, .g-menu button",
       );
@@ -5171,14 +5173,14 @@
       var i = s.indexOf(id);
       if (i >= 0) s.splice(i, 1);
       else s.push(id);
-      st.gsel = s;
-      st.peek = "";
+      panelGraphInteraction.setGraphSelection(s);
+      panelGraphInteraction.setPeek("");
     } else {
-      st.gsel = [];
-      st.peek = st.peek === id ? "" : id;
+      panelGraphInteraction.setGraphSelection([]);
+      panelGraphInteraction.setPeek(st.peek === id ? "" : id);
     }
     st.sel = id;
-    st.gpop = "";
+    panelGraphInteraction.setGraphPopup("");
     renderWork();
   }
   function nearestInDir(id, key) {
@@ -5296,9 +5298,9 @@
         return;
       }
       if (!d.add && (st.peek || st.gsel.length || st.gpop)) {
-        st.peek = "";
-        st.gsel = [];
-        st.gpop = "";
+        panelGraphInteraction.setPeek("");
+        panelGraphInteraction.setGraphSelection([]);
+        panelGraphInteraction.setGraphPopup("");
         renderWork();
       }
     });
@@ -5380,9 +5382,9 @@
         e.stopPropagation();
         if (st.peek === id) openDrawer(id, true);
         else {
-          st.peek = id;
+          panelGraphInteraction.setPeek(id);
           st.sel = id;
-          st.gsel = [];
+          panelGraphInteraction.setGraphSelection([]);
           renderWork();
         }
         return;
@@ -5431,21 +5433,21 @@
     }
     if (k === "Escape") {
       if (st.gpop) {
-        st.gpop = "";
-        st.listNew = false;
+        panelGraphInteraction.setGraphPopup("");
+        panelGraphInteraction.setListCreationOpen(false);
         renderWork();
         return true;
       }
       if (st.peek) {
         var was = st.peek;
-        st.peek = "";
+        panelGraphInteraction.setPeek("");
         renderWork();
         var nd = document.querySelector('.g-n[data-id="' + was + '"]');
         if (nd) nd.focus({ preventScroll: true });
         return true;
       }
       if (st.gsel.length) {
-        st.gsel = [];
+        panelGraphInteraction.setGraphSelection([]);
         renderWork();
         return true;
       }
@@ -5492,9 +5494,7 @@
         togglePop("lists");
       },
       n: function () {
-        st.listNew = true;
-        st.gpop = "lists";
-        st.popFocus = "lists";
+        panelGraphInteraction.openListCreation();
         renderWork();
       },
       q: function () {
@@ -5532,7 +5532,7 @@
       var i = st.nav.indexOf(st.peek),
         to = st.nav[i + (low === "j" ? 1 : -1)];
       if (to) {
-        st.peek = to;
+        panelGraphInteraction.setPeek(to);
         st.sel = to;
         renderWork();
       }
@@ -5559,8 +5559,8 @@
       if (!st.gpop || st.view !== "features" || st.mode !== "graph") return;
       if (e.target.closest && e.target.closest(".g-pop, [data-pop], .g-bar"))
         return;
-      st.gpop = "";
-      st.listNew = false;
+      panelGraphInteraction.setGraphPopup("");
+      panelGraphInteraction.setListCreationOpen(false);
       renderWork();
     },
     true,
@@ -8769,7 +8769,10 @@
           disabled: ids.length !== 2,
         }),
         b("Table", "", function () {
-          st.only = { t: "Selected in the workspace", ids: ids.slice() };
+          featureFilters.setOnlyFilter({
+            t: "Selected in the workspace",
+            ids: ids.slice(),
+          });
           go("table");
         }),
         el("span", { class: "sep" }),
@@ -10053,7 +10056,7 @@
             "data-fkey": "dr-ev",
             text: all ? "Show fewer" : "Show all " + e.d.length + " places",
             onclick: function () {
-              st.allEls["ev:" + r.id] = !all;
+              panelDisclosureState.toggleExpanded("ev:" + r.id);
               renderDrawer();
             },
           }),
@@ -10209,7 +10212,7 @@
             "data-fkey": "dr-app",
             text: all ? "Show fewer" : "Show all " + places.length + " places",
             onclick: function () {
-              st.allEls["app:" + r.id] = !all;
+              panelDisclosureState.toggleExpanded("app:" + r.id);
               renderDrawer();
             },
           }),
@@ -10808,7 +10811,7 @@
               ? "Show fewer"
               : "Show all " + lis.length + " elements",
             onclick: function () {
-              st.allEls[r.id] = !allEls;
+              panelDisclosureState.toggleExpanded(r.id);
               renderDrawer();
             },
           }),
@@ -11539,7 +11542,8 @@
             ],
             stt,
             function (v) {
-              if (v && v !== "open") st.openTA["dec:" + x.id] = 1;
+              if (v && v !== "open")
+                panelDisclosureState.markTextAreaOpen("dec:" + x.id);
               wsWrite(
                 "Update status of “" + (x.question || x.title) + "”",
                 "dec",
@@ -11681,7 +11685,7 @@
             "data-fkey": "act-all",
             text: st.actAll ? "Show fewer" : "Show all " + items.length,
             onclick: function () {
-              st.actAll = !st.actAll;
+              panelDisclosureState.toggleActivityExpanded();
               renderDecisions();
             },
           }),
@@ -11989,7 +11993,7 @@
               featureFilters.clearFacets();
               st.source = b.id;
               st.q = "";
-              st.only = null;
+              featureFilters.clearOnlyFilter();
               document.getElementById("q").value = "";
               go("table");
             },
@@ -12303,7 +12307,8 @@
             FLOW_ST,
             stt,
             function (v) {
-              if (v === "changes") st.openTA["flow:" + fl.id] = 1;
+              if (v === "changes")
+                panelDisclosureState.markTextAreaOpen("flow:" + fl.id);
               wsWrite("Review flow “" + fl.title + "”", "flow", fl.id, {
                 status: v === "proposed" ? "" : v,
               });
