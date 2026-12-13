@@ -173,6 +173,19 @@ export interface Variant {
   name: string;
 }
 
+export interface TitledVariant extends Variant {
+  title: string;
+}
+
+/** Resolve a display title by variant name, preserving source order and fallback behavior. */
+export function variantTitle(
+  variants: readonly TitledVariant[],
+  name: string,
+): string {
+  const variant = variants.find((candidate) => candidate.name === name);
+  return variant ? variant.title : name;
+}
+
 export interface VariantChoice {
   chosen: string;
   rejected: string[];

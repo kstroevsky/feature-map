@@ -495,10 +495,7 @@
     return window.FMCore.playVariant(variantsOf(id), choiceOf(id));
   }
   function vTitle(id, name) {
-    var v = variantsOf(id).filter(function (x) {
-      return x.name === name;
-    })[0];
-    return v ? v.title : name;
+    return window.FMCore.variantTitle(variantsOf(id), name);
   }
   registerFlows();
   (function () {

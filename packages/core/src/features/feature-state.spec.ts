@@ -15,6 +15,7 @@ import {
   resolveVariantChoice,
   strongerDesignStatus,
   variantState,
+  variantTitle,
   type FeatureRow,
 } from "./feature-state";
 
@@ -265,6 +266,21 @@ describe("core feature selectors", () => {
     expect(playVariant(variants, { chosen: "", rejected: ["A", "B"] })).toBe(
       "A",
     );
+  });
+
+  it("resolves variant titles with the legacy first-match and fallback rules", () => {
+    const variants = [
+      { name: "compact", title: "Compact layout" },
+      { name: "duplicate", title: "First title" },
+      { name: "duplicate", title: "Second title" },
+      { name: "empty", title: "" },
+    ];
+
+    expect(variantTitle(variants, "compact")).toBe("Compact layout");
+    expect(variantTitle(variants, "duplicate")).toBe("First title");
+    expect(variantTitle(variants, "empty")).toBe("");
+    expect(variantTitle(variants, "missing")).toBe("missing");
+    expect(variantTitle([], "missing")).toBe("missing");
   });
 
   it("resolves partial workspace decisions over binding defaults", () => {
