@@ -651,7 +651,8 @@
     Object.keys(st.f).forEach(function (k) {
       if (Array.isArray(saved.f[k])) st.f[k] = saved.f[k].slice();
     });
-  var stores = [window.FMState.bindPanelNavigation(st)];
+  var featureFilters = window.FMState.bindFeatureFilters(st);
+  var stores = [window.FMState.bindPanelNavigation(st), featureFilters];
   function persist() {
     store(STORE_KEY, {
       f: st.f,
@@ -776,9 +777,12 @@
     newsMemo.key = null;
     saveSeen();
     if (st.f.flags.indexOf("new") >= 0) {
-      st.f.flags = st.f.flags.filter(function (x) {
-        return x !== "new";
-      });
+      featureFilters.setFacet(
+        "flags",
+        st.f.flags.filter(function (x) {
+          return x !== "new";
+        }),
+      );
       persist();
     }
     scheduleRender();
@@ -1041,17 +1045,21 @@
     FAC[f.k] = f;
   });
   // Saved filters that no longer exist are dropped; status and list values are checked once the workspace's data is known.
+  var validatedFacets = {};
   Object.keys(st.f).forEach(function (k) {
-    if (k === "cond" || k === "list") return;
-    st.f[k] = st.f[k].filter(function (v) {
-      return (
-        FAC[k] &&
-        FAC[k].vals.some(function (x) {
-          return x.k === v;
-        })
-      );
-    });
+    validatedFacets[k] =
+      k === "cond" || k === "list"
+        ? st.f[k]
+        : st.f[k].filter(function (v) {
+            return (
+              FAC[k] &&
+              FAC[k].vals.some(function (x) {
+                return x.k === v;
+              })
+            );
+          });
   });
+  featureFilters.setFacets(validatedFacets);
 
   function match(r, skip) {
     return window.FMCore.matchesRow(
@@ -1424,9 +1432,7 @@
     return !st.source && !st.q && !st.only;
   }
   function applyPreset(p) {
-    Object.keys(st.f).forEach(function (k) {
-      st.f[k] = (p[k] || []).slice();
-    });
+    featureFilters.setFacets(p);
     st.source = "";
     st.q = "";
     st.only = null;
@@ -1817,9 +1823,14 @@
         cb.checked = on;
         cb.addEventListener("change", function () {
           var a = st.f[fc.k],
-            i = a.indexOf(v.k);
-          if (cb.checked && i < 0) a.push(v.k);
-          else if (!cb.checked && i >= 0) a.splice(i, 1);
+            i = a.indexOf(v.k),
+            next = a;
+          if (cb.checked && i < 0) next = a.concat(v.k);
+          else if (!cb.checked && i >= 0)
+            next = a.filter(function (x) {
+              return x !== v.k;
+            });
+          if (next !== a) featureFilters.setFacet(fc.k, next);
           persist();
           renderWork();
         });
@@ -1871,9 +1882,12 @@
             : fc.t + ": " + (val ? val.t : v);
         box.appendChild(
           chip(label, function () {
-            st.f[fc.k] = st.f[fc.k].filter(function (x) {
-              return x !== v;
-            });
+            featureFilters.setFacet(
+              fc.k,
+              st.f[fc.k].filter(function (x) {
+                return x !== v;
+              }),
+            );
             persist();
             renderWork();
           }),
@@ -1914,9 +1928,7 @@
       );
   }
   function clearAll() {
-    Object.keys(st.f).forEach(function (k) {
-      st.f[k] = [];
-    });
+    featureFilters.clearFacets();
     st.source = "";
     st.q = "";
     st.only = null;
@@ -9212,8 +9224,14 @@
           onclick: function () {
             var a = st.f.cond,
               i = a.indexOf(o.filter);
-            if (i >= 0) a.splice(i, 1);
-            else a.push(o.filter);
+            featureFilters.setFacet(
+              "cond",
+              i >= 0
+                ? a.filter(function (value) {
+                    return value !== o.filter;
+                  })
+                : a.concat(o.filter),
+            );
             persist();
             renderWork();
           },
@@ -9373,7 +9391,7 @@
           class: "linkbtn ws-key-clear",
           text: "Show every status again",
           onclick: function () {
-            st.f.cond = [];
+            featureFilters.setFacet("cond", []);
             persist();
             renderWork();
           },
@@ -11955,9 +11973,7 @@
             "aria-label":
               "Show the " + from.length + " features drawn on " + b.title,
             onclick: function () {
-              Object.keys(st.f).forEach(function (k) {
-                st.f[k] = [];
-              });
+              featureFilters.clearFacets();
               st.source = b.id;
               st.q = "";
               st.only = null;

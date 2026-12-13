@@ -553,6 +553,14 @@ uiTest(
         "1",
         "the area facet count ignores its own selected value",
       );
+      const filterStore = await page.eval(`(() => {
+        const store = FeatureMapPanel.stores.find(candidate => {
+          const state = candidate.getState?.();
+          return state && Object.hasOwn(state, "f") && Object.hasOwn(state, "only");
+        });
+        return store ? { area: [...store.getState().f.area], only: store.getState().only } : null;
+      })()`);
+      assert.deepEqual(filterStore, { area: ["Core"], only: null });
     } finally {
       await page.eval(`document.getElementById("clearAll")?.click()`);
     }
@@ -4389,6 +4397,14 @@ uiTest(
       lit,
     );
     assert.match(await text("#active"), /Picked on the overview/);
+    const onlyIds = await page.eval(`(() => {
+      const store = FeatureMapPanel.stores.find(candidate => {
+        const state = candidate.getState?.();
+        return state && Object.hasOwn(state, "f") && Object.hasOwn(state, "only");
+      });
+      return store?.getState().only?.ids ?? null;
+    })()`);
+    assert.deepEqual(onlyIds.sort(), lit);
   },
 );
 
@@ -7782,6 +7798,16 @@ wsTest(
       true,
       "under the lists, not over the graph",
     );
+    await page.eval(`(() => {
+      const store = FeatureMapPanel.stores.find(candidate => {
+        const state = candidate.getState?.();
+        return state && Object.hasOwn(state, "f") && Object.hasOwn(state, "only");
+      });
+      window.__featureFilterUpdates = [];
+      window.__featureFilterUnsubscribe = store.subscribe(state => {
+        window.__featureFilterUpdates.push([...state.f.cond]);
+      });
+    })()`);
     if (lv !== "micro") {
       await page.eval(
         "document.querySelector('[data-fkey=\"wks:feats\"]').click()",
@@ -7798,6 +7824,11 @@ wsTest(
       ),
       true,
       "only features that need a decision stay lit",
+    );
+    assert.deepEqual(
+      await page.eval("window.__featureFilterUpdates"),
+      [["decision"]],
+      "the filter store publishes the status selection",
     );
     assert.equal(
       await page.eval(
@@ -7817,6 +7848,12 @@ wsTest(
       true,
       "a second click shows every feature again",
     );
+    assert.deepEqual(
+      await page.eval("window.__featureFilterUpdates"),
+      [["decision"], []],
+      "the filter store publishes the cleared status selection",
+    );
+    await page.eval("window.__featureFilterUnsubscribe?.()");
     await page.eval("document.querySelector('[data-fkey=\"wkey\"]').click()");
     assert.equal(
       await until(() =>

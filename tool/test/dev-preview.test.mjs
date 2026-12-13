@@ -90,14 +90,14 @@ test(
       assert.ok(
         await until(() =>
           page.eval(
-            "window.FeatureMapPanel?.stores?.length === 4 && !!window.FeatureMapPanel?.state?.rendered",
+            "window.FeatureMapPanel?.stores?.length === 5 && !!window.FeatureMapPanel?.state?.rendered",
           ),
         ),
       );
 
       const result = await page.eval(`(() => {
         const { state, ws, stores, pm, databaseStore } = window.FeatureMapPanel;
-        const [navigationStore, workspaceSession, workspaceGraphRuntime] = stores;
+        const [navigationStore, featureFilters, workspaceSession, workspaceGraphRuntime] = stores;
         const { workspaceGraphLibrary } = window.FeatureMapPanel;
         const fields = ["view", "mode", "drawer", "sel", "q", "source", "sort", "dir", "group", "rphase"];
         const legacyValues = {
@@ -112,6 +112,19 @@ test(
           source: "", sort: "priority", dir: 1, group: "area", rphase: "next-phase"
         };
         navigationStore.setState(nextValues);
+        state.f = { ...state.f, area: ["legacy-area"] };
+        state.only = { t: "legacy-only", ids: ["export"] };
+        const featureFilterStoreValues = {
+          area: featureFilters.getState().f.area,
+          only: featureFilters.getState().only
+        };
+        featureFilters.setFacet("phase", ["store-phase"]);
+        featureFilters.setState({ only: { t: "store-only", ids: ["settings"] } });
+        const featureFilterStateValues = {
+          area: state.f.area,
+          phase: state.f.phase,
+          only: state.only
+        };
         const legacySessionValues = {
           peek: "legacy-peek", focus: "legacy-focus", list: "legacy-list",
           menu: "legacy-menu", confirmDeleteList: "legacy-delete",
@@ -166,6 +179,8 @@ test(
         return {
           storeValues,
           stateValues: Object.fromEntries(fields.map((field) => [field, state[field]])),
+          featureFilterStoreValues,
+          featureFilterStateValues,
           sessionStoreValues,
           sessionStateValues: Object.fromEntries(Object.keys(nextSessionValues).map((field) => [field, ws[field]])),
           graphStoreValues,
@@ -176,7 +191,7 @@ test(
           },
           graphLibraryStoreValue,
           graphLibraryLegacyValue: ws.lib,
-          graphLibraryStoreRegistered: stores[3] === workspaceGraphLibrary,
+          graphLibraryStoreRegistered: stores[4] === workspaceGraphLibrary,
           databaseStoreValues,
           databaseStateValues: {
             mode: pm.mode, canWrite: pm.canWrite, pending: pm.pending, feat: pm.feat
@@ -208,6 +223,15 @@ test(
         dir: 1,
         group: "area",
         rphase: "next-phase",
+      });
+      assert.deepEqual(result.featureFilterStoreValues, {
+        area: ["legacy-area"],
+        only: { t: "legacy-only", ids: ["export"] },
+      });
+      assert.deepEqual(result.featureFilterStateValues, {
+        area: ["legacy-area"],
+        phase: ["store-phase"],
+        only: { t: "store-only", ids: ["settings"] },
       });
       assert.deepEqual(result.sessionStoreValues, {
         peek: "legacy-peek",

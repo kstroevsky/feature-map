@@ -1,4 +1,5 @@
 import { bindPanelNavigation } from "./panel-navigation";
+import { bindFeatureFilters } from "./feature-filters";
 import { bindPmDatabase, createPmDatabaseState } from "./pm-database";
 import { bindWorkspaceSession } from "./workspace-session";
 import { createWorkspaceHistory } from "./workspace-history";
@@ -56,6 +57,7 @@ const state = Object.freeze({
   createDocumentWriteScheduler,
   reconcileCollectionSnapshot,
   bindPanelNavigation,
+  bindFeatureFilters,
   bindPmDatabase,
   createPmDatabaseState,
   bindWorkspaceSession,
