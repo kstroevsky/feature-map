@@ -3232,11 +3232,10 @@
   }
 
   function wsQueueRanks(label, ranks) {
-    var changes = planFeatureChanges({
+    workspaceCommandController.applyFeatureCommand(label, {
       type: "feature.moveInQueue",
       ranks: ranks,
     });
-    workspaceHistoryController.applyCommand(label, changes);
   }
 
   // Lists: the PM's own (saved for everyone with edit access), and ones the map builds.
@@ -5907,6 +5906,31 @@
       },
       render: renderWork,
     });
+  var workspaceCommandController =
+    window.FMState.createWorkspaceCommandController({
+      history: workspaceHistoryController,
+      getFeature: function (id) {
+        var r = BYID[id];
+        return r
+          ? {
+              kind: r.kind,
+              phase: r.phase,
+              note: pmF(id).note,
+              links: pmF(id).links,
+            }
+          : undefined;
+      },
+      getVariantFeature: function (id) {
+        var r = BYID[id];
+        return r
+          ? { kind: r.kind, variants: variantsOf(id), choice: choiceOf(id) }
+          : undefined;
+      },
+      isFeature: isFeat,
+      getIdea: function (id) {
+        return PM.idea[id];
+      },
+    });
   ["undo", "redo"].forEach(function (key) {
     Object.defineProperty(WS, key, {
       configurable: true,
@@ -6084,34 +6108,11 @@
   function wsCount(n) {
     return T(plural(n, "feature"));
   }
-  function planFeatureChanges(command) {
-    return window.FMCore.planWorkspaceFeatureCommand(command, function (id) {
-      var r = BYID[id];
-      return r
-        ? {
-            kind: r.kind,
-            phase: r.phase,
-            note: pmF(id).note,
-            links: pmF(id).links,
-          }
-        : undefined;
-    });
-  }
-  function planVariantChanges(command) {
-    return window.FMCore.planWorkspaceVariantCommand(command, function (id) {
-      var r = BYID[id];
-      return r
-        ? { kind: r.kind, variants: variantsOf(id), choice: choiceOf(id) }
-        : undefined;
-    });
-  }
   function wsVariantCommand(label, command) {
-    var changes = planVariantChanges(command);
-    workspaceHistoryController.applyCommand(label, changes);
+    workspaceCommandController.applyVariantCommand(label, command);
   }
   function wsFeatureCommand(label, command) {
-    var changes = planFeatureChanges(command);
-    workspaceHistoryController.applyCommand(label, changes);
+    workspaceCommandController.applyFeatureCommand(label, command);
   }
   function wsSetStatus(ids, k) {
     wsFeatureCommand(
@@ -6222,19 +6223,10 @@
         createdAt: new Date().toISOString(),
       };
     });
-    var changes = planIdeaChanges({ type: "idea.create", entries: entries });
-    workspaceHistoryController.applyCommand(
+    workspaceCommandController.applyIdeaCommand(
       (IK[kind] || IK.idea).t + " on " + wsCount(ids.length),
-      changes,
+      { type: "idea.create", entries: entries },
     );
-  }
-  function planIdeaChanges(command) {
-    return window.FMCore.planWorkspaceIdeaCommand(command, {
-      isFeature: isFeat,
-      getIdea: function (id) {
-        return PM.idea[id];
-      },
-    });
   }
   function wsLink(a, b, kind) {
     wsFeatureCommand(
@@ -12580,7 +12572,7 @@
   }
   function addIdea(fid, kind, text) {
     if (!text) return;
-    var changes = planIdeaChanges({
+    workspaceCommandController.applyIdeaCommand("Add idea", {
       type: "idea.create",
       entries: [
         {
@@ -12592,21 +12584,21 @@
         },
       ],
     });
-    workspaceHistoryController.applyCommand("Add idea", changes);
   }
   function removeIdea(id) {
-    var changes = planIdeaChanges({ type: "idea.delete", id: id });
-    workspaceHistoryController.applyCommand("Delete idea", changes);
+    workspaceCommandController.applyIdeaCommand("Delete idea", {
+      type: "idea.delete",
+      id: id,
+    });
   }
   function setIdeaDone(id, done) {
-    var changes = planIdeaChanges({
-      type: "idea.setDone",
-      id: id,
-      done: done,
-    });
-    workspaceHistoryController.applyCommand(
+    workspaceCommandController.applyIdeaCommand(
       done ? "Mark idea done" : "Reopen idea",
-      changes,
+      {
+        type: "idea.setDone",
+        id: id,
+        done: done,
+      },
     );
   }
   function keptArea(key, placeholder, label, rows) {
