@@ -6070,9 +6070,9 @@
   function wsHistory(direction) {
     workspaceHistoryController.replay(direction);
   }
-  function wsWrite(label, kind, id, patch, remove) {
+  function wsPatch(label, kind, id, patch) {
     workspaceHistoryController.applyCommand(label, [
-      { kind: kind, id: id, patch: patch, remove: !!remove },
+      { kind: kind, id: id, patch: patch },
     ]);
   }
   function wsUndo() {
@@ -6217,17 +6217,24 @@
       return {
         id: newId(),
         featureId: id,
+        kind: kind,
+        text: text,
         createdAt: new Date().toISOString(),
       };
     });
-    var changes = window.FMCore.planWorkspaceCommentCreate(
-      { type: "comment.add", kind: kind, text: text, entries: entries },
-      isFeat,
-    );
+    var changes = planIdeaChanges({ type: "idea.create", entries: entries });
     workspaceHistoryController.applyCommand(
       (IK[kind] || IK.idea).t + " on " + wsCount(ids.length),
       changes,
     );
+  }
+  function planIdeaChanges(command) {
+    return window.FMCore.planWorkspaceIdeaCommand(command, {
+      isFeature: isFeat,
+      getIdea: function (id) {
+        return PM.idea[id];
+      },
+    });
   }
   function wsLink(a, b, kind) {
     wsFeatureCommand(
@@ -11399,7 +11406,7 @@
       TRIAGE,
       suggStatus(s.id),
       function (v) {
-        wsWrite("Set suggestion “" + s.title + "” to " + v, "sugg", s.id, {
+        wsPatch("Set suggestion “" + s.title + "” to " + v, "sugg", s.id, {
           status: v,
         });
       },
@@ -11547,7 +11554,7 @@
             function (v) {
               if (v && v !== "open")
                 panelDisclosureState.markTextAreaOpen("dec:" + x.id);
-              wsWrite(
+              wsPatch(
                 "Update status of “" + (x.question || x.title) + "”",
                 "dec",
                 x.id,
@@ -11571,7 +11578,7 @@
           kind === "dec" ? "What was decided, and why" : "How it was resolved",
           "Decision on " + (x.question || x.title),
           function (v) {
-            wsWrite(
+            wsPatch(
               "Update note on “" + (x.question || x.title) + "”",
               "dec",
               x.id,
@@ -12312,7 +12319,7 @@
             function (v) {
               if (v === "changes")
                 panelDisclosureState.markTextAreaOpen("flow:" + fl.id);
-              wsWrite("Review flow “" + fl.title + "”", "flow", fl.id, {
+              wsPatch("Review flow “" + fl.title + "”", "flow", fl.id, {
                 status: v === "proposed" ? "" : v,
               });
             },
@@ -12326,7 +12333,7 @@
           "What is missing or wrong in this flow",
           "Your note on " + fl.title,
           function (v) {
-            wsWrite("Note on flow “" + fl.title + "”", "flow", fl.id, {
+            wsPatch("Note on flow “" + fl.title + "”", "flow", fl.id, {
               note: v,
             });
           },
@@ -12572,17 +12579,35 @@
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   }
   function addIdea(fid, kind, text) {
-    if (text)
-      wsWrite("Add idea", "idea", newId(), {
-        f: fid,
-        kind: kind,
-        text: text.slice(0, 4000),
-        done: false,
-        created: new Date().toISOString(),
-      });
+    if (!text) return;
+    var changes = planIdeaChanges({
+      type: "idea.create",
+      entries: [
+        {
+          id: newId(),
+          featureId: fid,
+          kind: kind,
+          text: text,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+    workspaceHistoryController.applyCommand("Add idea", changes);
   }
   function removeIdea(id) {
-    wsWrite("Delete idea", "idea", id, { deleted: true }, true);
+    var changes = planIdeaChanges({ type: "idea.delete", id: id });
+    workspaceHistoryController.applyCommand("Delete idea", changes);
+  }
+  function setIdeaDone(id, done) {
+    var changes = planIdeaChanges({
+      type: "idea.setDone",
+      id: id,
+      done: done,
+    });
+    workspaceHistoryController.applyCommand(
+      done ? "Mark idea done" : "Reopen idea",
+      changes,
+    );
   }
   function keptArea(key, placeholder, label, rows) {
     var t = TA["ws:" + key];
@@ -12888,12 +12913,7 @@
                           "data-fkey": "id:" + d.id,
                           text: d.done ? "Reopen" : "Mark done",
                           onclick: function () {
-                            wsWrite(
-                              d.done ? "Reopen idea" : "Mark idea done",
-                              "idea",
-                              d.id,
-                              { done: !d.done },
-                            );
+                            setIdeaDone(d.id, !d.done);
                           },
                         }),
                     del,
@@ -13155,7 +13175,7 @@
               disabled: !PM.canWrite,
               "data-fkey": "heal:" + x.key,
               onclick: function () {
-                wsWrite("Accept design match", "heal", x.key, {
+                wsPatch("Accept design match", "heal", x.key, {
                   accepted: true,
                   feature: x.feature,
                 });
