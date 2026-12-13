@@ -1,12 +1,20 @@
 # Phase 2 progress
 
+## 2026-12-13 — Workspace position ownership and feature dragging
+
+- Extracted persisted workspace area positions (`apos`) and manual feature positions (`mpos`) into `createWorkspacePositions` under `apps/panel/src/state`. The legacy panel retains enumerable `WSV.apos` and `WSV.mpos` compatibility accessors, preserving the existing `-ws` storage schema, hydration, `wsSave`, and workspace export behavior.
+- Preserved independent position maps per layout. Automatic area placement updates only the active layout, feature dragging persists only the active layout, and Re-arrange resets both maps for the active layout while leaving every other layout untouched.
+- Fixed feature dragging with G6 5.1.1's Canvas renderer. Its built-in `drag-element` behavior did not receive the expected node drag events because the DOM target is the shared canvas. The panel now handles G6 hit-tested pointer events for micro-level feature nodes, preserving Shift/lasso interaction, primary-pointer tracking, a movement threshold, and persisted positions.
+- Added focused state tests and a browser regression covering force and hierarchy dragging, full-reload restoration, layout-independent reset behavior, automatic area-position preservation, and the legacy compatibility facade.
+- Verification passed `pnpm build`, `pnpm test:unit` (471 tests across 85 files), `pnpm test:browser` (117 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (276 modules and 743 dependencies), `pnpm check:template`, `pnpm check:budget` (506,074 raw and 139,948 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
+- Next, inventory the remaining legacy-owned state against the Phase 2 extraction list before choosing another module. Workspace rendering remains scheduled for Phase 7.
+
 ## 2026-12-13 — Workspace viewer preference ownership
 
 - Extended `createWorkspaceViewer` to own the four remaining persisted viewer preferences: `lines`, `areaLinks`, `screenLines`, and `key`. The legacy panel now exposes them through the same compatibility facade as layout, layers, rail, and flow; storage hydration, normalization, and `wsSave` remain in the panel orchestration layer.
 - Preserved the historical `-ws` storage key and existing saved values. New installations default to lines/area links/screen lines off and the key on. Older or partially saved records retain their existing layout and rail values while missing or `null` new fields receive defaults.
 - Added focused state coverage for independent preference updates and a browser regression covering new-install defaults, partial legacy-state normalization, independent toggles, persistence, and reload restoration.
 - Verification passed `pnpm build`, `pnpm test:unit` (467 tests across 84 files), `pnpm test:browser` (116 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (110 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (274 modules and 739 dependencies), `pnpm check:template`, the page-size budget (504,036 raw and 139,274 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
-- Next state-ownership candidate: workspace position maps `apos` and `mpos`. They are still mutated directly by `wsPlace`, `wsKeep`, and `wsRelayout`, then persisted by `wsSave`; trace drag, cache, layout-reset, and compatibility behavior before extracting them. Do not fold the apparently unused `expanded` default into the new store without finding a live consumer.
 
 ## 2026-12-12 — Canonical document snapshot refresh controller
 
