@@ -475,9 +475,108 @@ test(
           configurable: true,
           get() {
             const failure = new URL(location.href).searchParams.get("hostFailure");
+            const permissionCases = {
+              "permission-owner": { can: true, isOwner: true, canEdit: false },
+              "permission-editor": { can: true, isOwner: false, canEdit: true },
+              "permission-no-role": { can: true, isOwner: false, canEdit: false },
+              "permission-null-editor": { can: null, isOwner: false, canEdit: true },
+              "permission-null-owner": { can: null, isOwner: true, canEdit: false },
+              "permission-null-viewer": { can: null, isOwner: false, canEdit: false },
+              "permission-false-editor": { can: false, isOwner: false, canEdit: true },
+              "permission-error-editor": { canError: true, isOwner: false, canEdit: true },
+              "permission-missing-can": { missingCan: true, isOwner: true, canEdit: true },
+            };
+            const permission = permissionCases[failure];
             if (failure === "detect") throw new Error("host detection failed");
             return {
               use(name) {
+                if ((permission || failure === "optional-failures") && name === "db")
+                  return Promise.resolve({
+                    collection() {
+                      const snapshot = {
+                        docs: [],
+                        metadata: {
+                          fromCache: false,
+                          hasPendingWrites: false,
+                        },
+                      };
+                      return {
+                        get: async () => snapshot,
+                        onSnapshot(next) {
+                          next(snapshot);
+                          return () => {};
+                        },
+                        doc() {
+                          return { set: async () => {}, delete: async () => {} };
+                        },
+                      };
+                    },
+                  });
+                if (permission && name === "user")
+                  return Promise.resolve({
+                    id: async () => "permission-user",
+                    ...(permission.missingCan
+                      ? {}
+                      : {
+                          can: async () => {
+                            if (permission.canError) {
+                              throw new Error("permission lookup failed");
+                            }
+                            return permission.can;
+                          },
+                        }),
+                    isOwner: async () => permission.isOwner,
+                    canEdit: async () => permission.canEdit,
+                  });
+                if (failure === "optional-failures" && name === "user")
+                  return Promise.resolve({
+                    id: async () => "optional-failure-user",
+                    can: async () => true,
+                    isOwner: async () => true,
+                  });
+                if (
+                  failure === "optional-failures" &&
+                  (name === "sample" || name === "comments")
+                ) {
+                  return Promise.reject(
+                    new Error(name + " service unavailable"),
+                  );
+                }
+                if (failure === "missing-profiles" && name === "db")
+                  return Promise.resolve({
+                    collection(collectionName) {
+                      return {
+                        onSnapshot(next) {
+                          next({
+                            docs: collectionName === "pmFeatures"
+                              ? [{
+                                  id: "profileless",
+                                  exists: true,
+                                  data: () => ({
+                                    title: "Profileless feature",
+                                    by: "profileless-user",
+                                  }),
+                                }]
+                              : [],
+                            metadata: {
+                              fromCache: false,
+                              hasPendingWrites: false,
+                            },
+                          });
+                          return () => {};
+                        },
+                        doc() {
+                          return { set: async () => {}, delete: async () => {} };
+                        },
+                      };
+                    },
+                  });
+                if (failure === "missing-profiles" && name === "user")
+                  return Promise.resolve({
+                    id: async () => "profileless-user",
+                    can: async () => true,
+                    isOwner: async () => true,
+                  });
                 if (failure === "service" && name === "db")
                   return Promise.reject(new Error("database service unavailable"));
                 if (failure === "missing" && name === "db")
@@ -513,6 +612,17 @@ test(
         ["detect", "local"],
         ["service", "local"],
         ["missing", "local"],
+        ["missing-profiles", "live"],
+        ["optional-failures", "live"],
+        ["permission-owner", "live"],
+        ["permission-editor", "live"],
+        ["permission-no-role", "readonly"],
+        ["permission-null-editor", "live"],
+        ["permission-null-owner", "readonly"],
+        ["permission-null-viewer", "readonly"],
+        ["permission-false-editor", "readonly"],
+        ["permission-error-editor", "readonly"],
+        ["permission-missing-can", "readonly"],
         ["database-pending", "stale"],
         ["database", "stale"],
       ]) {
@@ -527,13 +637,61 @@ test(
           ),
           `${failure} failure should settle into ${expectedSync} mode`,
         );
-        if (failure !== "detect") {
+        if (failure !== "detect" && failure !== "optional-failures") {
           assert.ok(
             await until(() =>
               page.eval(`typeof window.FeatureMapPanel?.pm?.sample === "function"
                 && typeof window.FeatureMapPanel?.pm?.comments?.sendToClaude === "function"`),
             ),
             `${failure} database failure should not disable independent AI and comment capabilities`,
+          );
+        }
+        if (failure === "missing-profiles") {
+          assert.equal(
+            await page.eval("window.FeatureMapPanel.pm.uid"),
+            "profileless-user",
+          );
+          assert.equal(
+            await page.eval("window.FeatureMapPanel.pm.canWrite"),
+            true,
+          );
+          assert.equal(
+            await page.eval(
+              'window.FeatureMapPanel.pm.feat["profileless"]?.title',
+            ),
+            "Profileless feature",
+          );
+        }
+        const expectedWriteAccess = {
+          "permission-owner": true,
+          "permission-editor": true,
+          "permission-no-role": false,
+          "permission-null-editor": true,
+          "permission-null-owner": false,
+          "permission-null-viewer": false,
+          "permission-false-editor": false,
+          "permission-error-editor": false,
+          "permission-missing-can": false,
+        };
+        if (Object.hasOwn(expectedWriteAccess, failure)) {
+          assert.equal(
+            await page.eval("window.FeatureMapPanel.pm.canWrite"),
+            expectedWriteAccess[failure],
+            `${failure} permission result`,
+          );
+        }
+        if (failure === "optional-failures") {
+          assert.equal(
+            await page.eval("window.FeatureMapPanel.pm.db !== null"),
+            true,
+          );
+          assert.equal(
+            await page.eval("window.FeatureMapPanel.pm.sample === null"),
+            true,
+          );
+          assert.equal(
+            await page.eval("window.FeatureMapPanel.pm.comments === null"),
+            true,
           );
         }
         assert.deepEqual(page.errors, [], `${failure} failure page errors`);

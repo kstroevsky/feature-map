@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDevelopmentHost, detectClaudeHost } from "./claude";
-import type { CollectionSnapshot, DatabasePort } from "./ports";
+import type {
+  CollectionSnapshot,
+  CommentsPort,
+  DatabasePort,
+  IdentityPort,
+} from "./ports";
 
 describe("page host boundary", () => {
   it("detects only a supported native entry point", async () => {
@@ -9,6 +14,50 @@ describe("page host boundary", () => {
     expect(await createDevelopmentHost({}).database()).toBeNull();
     expect(await createDevelopmentHost({}).inference()).toBeNull();
     expect(await createDevelopmentHost({}).comments()).toBeNull();
+  });
+
+  it("rejects identity services without the required permission method", async () => {
+    const host = detectClaudeHost({
+      claude: {
+        async use(name: string) {
+          return name === "user" ? { id: async () => "viewer" } : null;
+        },
+      },
+    })!;
+
+    expect(await host.identity()).toBeNull();
+  });
+
+  it("omits malformed optional methods from adapted services", async () => {
+    const host = createDevelopmentHost({
+      db: {
+        collection: () => ({
+          doc: () => ({
+            get: "not a function",
+            set: async () => undefined,
+            delete: async () => undefined,
+          }),
+          onSnapshot: () => undefined,
+        }),
+      } as unknown as DatabasePort,
+      user: {
+        id: async () => "viewer",
+        can: async () => false,
+        profiles: "not a function",
+      } as unknown as IdentityPort,
+      comments: {
+        anchorFor: async () => null,
+        sendToClaude: async () => undefined,
+        canSendToClaude: async () => "available",
+        openComposer: "not a function",
+      } as unknown as CommentsPort,
+    });
+
+    expect(
+      (await host.database())?.collection("pmFeatures").doc("one").get,
+    ).toBeUndefined();
+    expect((await host.identity())?.profiles).toBeUndefined();
+    expect((await host.comments())?.openComposer).toBeUndefined();
   });
 
   it("retains the native Claude receiver when requesting services", async () => {

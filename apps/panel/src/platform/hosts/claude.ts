@@ -26,7 +26,9 @@ function databasePort(native: DatabasePort): DatabasePort {
             set: (value) => document.set(value),
             delete: () => document.delete(),
           };
-          if (document.get) port.get = () => document.get!();
+          if (typeof document.get === "function") {
+            port.get = () => document.get!();
+          }
           if (typeof document.update === "function") {
             port.update = (patch) => document.update!(patch);
           }
@@ -52,7 +54,9 @@ function identityPort(native: IdentityPort): IdentityPort {
   if (typeof native.canEdit === "function") {
     port.canEdit = () => native.canEdit!();
   }
-  if (native.profiles) port.profiles = (ids) => native.profiles!(ids);
+  if (typeof native.profiles === "function") {
+    port.profiles = (ids) => native.profiles!(ids);
+  }
   return port;
 }
 
@@ -62,7 +66,7 @@ function commentsPort(native: CommentsPort): CommentsPort {
     sendToClaude: (request) => native.sendToClaude(request),
     canSendToClaude: () => native.canSendToClaude(),
   };
-  if (native.openComposer) {
+  if (typeof native.openComposer === "function") {
     port.openComposer = (options) => native.openComposer!(options);
   }
   return port;
@@ -78,7 +82,9 @@ function createHost(provider: Provider): PageHost {
     },
     async identity() {
       const service = (await provider("user")) as IdentityPort | null;
-      return service && typeof service.id === "function"
+      return service &&
+        typeof service.id === "function" &&
+        typeof service.can === "function"
         ? identityPort(service)
         : null;
     },
