@@ -11885,6 +11885,15 @@
   }
 
   // ---------- boards view ----------
+  var boardTableIsland = null;
+  function showBoardFeatures(id) {
+    featureFilters.clearFacets();
+    st.source = id;
+    st.q = "";
+    featureFilters.clearOnlyFilter();
+    document.getElementById("q").value = "";
+    go("table");
+  }
   function renderBoards() {
     renderMirror();
     var cov = document.querySelector("#covTable tbody");
@@ -11996,38 +12005,40 @@
         });
       });
     var bt = document.querySelector("#boardTable tbody");
-    bt.textContent = "";
-    BOARDS.forEach(function (b) {
-      var from = feats.filter(function (r) {
-        return r.boardIds.indexOf(b.id) >= 0;
+    var boardRows = window.FMCore.projectBoardSummaries({
+      boards: BOARDS,
+      features: feats,
+      bindings: (hasFB && FBD.bindings) || {},
+      links: LINKS,
+      primaryTier: TIERS[0],
+    });
+    var island = window.FeatureMapIslands;
+    if (island && typeof island.mountBoardTable === "function") {
+      if (boardTableIsland && boardTableIsland !== island)
+        boardTableIsland.unmountIsland(bt);
+      if (!boardTableIsland) bt.textContent = "";
+      boardTableIsland = island;
+      island.mountBoardTable(bt, {
+        rows: boardRows,
+        onSelectBoard: showBoardFeatures,
       });
-      var onD = b.canvas
-        ? feats.filter(function (r) {
-            return (
-              FBD &&
-              (FBD.bindings[r.id] || []).some(function (x) {
-                return x.canvas === b.canvas;
-              })
-            );
-          })
-        : [];
-      var walk = onD.filter(function (r) {
-        return r.steps;
-      }).length;
-      var fbtn = from.length
+      return;
+    }
+    if (boardTableIsland) {
+      boardTableIsland.unmountIsland(bt);
+      boardTableIsland = null;
+    }
+    bt.textContent = "";
+    boardRows.forEach(function (b) {
+      var fbtn = b.featureCount
         ? el("button", {
             type: "button",
             class: "linkbtn num",
-            text: String(from.length),
+            text: String(b.featureCount),
             "aria-label":
-              "Show the " + from.length + " features drawn on " + b.title,
+              "Show the " + b.featureCount + " features drawn on " + b.title,
             onclick: function () {
-              featureFilters.clearFacets();
-              st.source = b.id;
-              st.q = "";
-              featureFilters.clearOnlyFilter();
-              document.getElementById("q").value = "";
-              go("table");
+              showBoardFeatures(b.id);
             },
           })
         : el("span", { class: "muted", text: "0" });
@@ -12038,45 +12049,47 @@
               el("span", { class: "tt", text: b.title }),
               b.tier
                 ? el("span", {
-                    class: "tier" + (tierTop(b.tier) ? " t1" : ""),
+                    class: "tier" + (b.primaryTier ? " t1" : ""),
                     text: b.tier,
                   })
                 : null,
             ]),
             el("span", {
               class: "sub mono",
-              text:
-                (b.files || []).join(", ") || (b.auto ? "Mirrored design" : ""),
+              text: b.subtitle,
             }),
           ]),
           el("td", { class: "t" }, [
-            b.use || "",
+            b.use,
             b.note ? el("span", { class: "sub", text: b.note }) : null,
           ]),
           el("td", {
             class: "mono t",
-            text: (b.screens || []).join(" ") || "—",
+            text: b.screens,
           }),
           el("td", { class: "r" }, [fbtn]),
           el(
             "td",
             null,
-            onD.length
+            b.boundCount
               ? [
                   el("span", { class: "cov" }, [
-                    el("span", { class: "num", text: onD.length + " bound" }),
-                    el("span", { class: "who", text: walk + " walkthroughs" }),
+                    el("span", { class: "num", text: b.boundCount + " bound" }),
+                    el("span", {
+                      class: "who",
+                      text: b.walkthroughCount + " walkthroughs",
+                    }),
                   ]),
                 ]
               : [el("span", { class: "muted", text: "Not bound" })],
           ),
           el("td", null, [
-            LINKS[b.url]
+            b.externalUrl
               ? el(
                   "a",
                   {
                     class: "ext",
-                    href: LINKS[b.url],
+                    href: b.externalUrl,
                     target: "_blank",
                     rel: "noopener",
                   },
