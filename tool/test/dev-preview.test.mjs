@@ -21,7 +21,7 @@ async function until(read, timeout = 12000) {
 async function withPreview(
   scenario,
   check,
-  { reactBoards = false, language } = {},
+  { reactBoards = false, reactDecisions = false, language } = {},
 ) {
   const fixture = developmentFixture(scenario);
   if (language) {
@@ -56,6 +56,7 @@ async function withPreview(
   const originalConfig = process.env.FEATURE_MAP_DEV_CONFIG;
   const originalMode = process.env.FEATURE_MAP_DEV_HOST_MODE;
   const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
+  const originalReactDecisions = process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
   let server;
   let page;
   try {
@@ -63,6 +64,8 @@ async function withPreview(
     delete process.env.FEATURE_MAP_DEV_HOST_MODE;
     if (reactBoards) process.env.FEATURE_MAP_DEV_REACT_BOARDS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
+    if (reactDecisions) process.env.FEATURE_MAP_DEV_REACT_DECISIONS = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
     server = await createServer({
       configFile: path.resolve("apps/panel/vite.config.ts"),
       logLevel: "silent",
@@ -83,6 +86,9 @@ async function withPreview(
     if (originalReactBoards === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     else process.env.FEATURE_MAP_DEV_REACT_BOARDS = originalReactBoards;
+    if (originalReactDecisions === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
+    else process.env.FEATURE_MAP_DEV_REACT_DECISIONS = originalReactDecisions;
     fixture.dispose();
   }
 }
@@ -195,6 +201,155 @@ test(
         assert.deepEqual(page.errors, []);
       },
       { reactBoards: true, language: "ru" },
+    );
+  },
+);
+
+test(
+  "React Decisions island preserves activity, navigation and legacy fallback",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#decisions"));
+        const ready = await until(() =>
+          page.eval(`(() =>
+            !!window.FeatureMapIslands?.mountDecisionsOverview &&
+            !window.FeatureMapIslands?.mountBoardTable &&
+            document.querySelectorAll("#dtiles .kpi").length >= 3 &&
+            document.querySelector("#activity li.who")?.textContent.includes("Open this page in Claude")
+          )()`),
+        );
+        assert.ok(ready, "the opt-in Decisions island mounts independently");
+        const labels = await page.eval(`Array.from(
+          document.querySelectorAll("#dtiles .kpi .k"),
+          (node) => node.textContent,
+        )`);
+        assert.ok(labels.includes("Предложения ждут решения"));
+        assert.ok(labels.includes("Открытые вопросы"));
+        assert.ok(labels.includes("Открытые противоречия"));
+        assert.ok(
+          await page.eval(
+            '!!document.querySelector("#dtiles .k[data-i18n-skip]")',
+          ),
+          "React-rendered labels use the host translation function",
+        );
+
+        await page.eval(`(() => {
+          const pm = window.FeatureMapPanel.pm;
+          pm.names.teammate = "Teammate";
+          pm.idea = Object.fromEntries(Array.from({ length: 7 }, (_, index) => [
+            "decisions-island-" + index,
+            {
+              f: "report-export",
+              kind: "idea",
+              text: "Review export workflow " + (index + 1),
+              at: "2099-01-01T00:00:" + String(index).padStart(2, "0") + ".000Z",
+              by: "teammate",
+            },
+          ]));
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelectorAll("#activity li button").length === 6',
+            ),
+          ),
+          "the collapsed feed shows five entries and its expansion control",
+        );
+        const collapsed = await page.eval(`({
+          text: document.getElementById("activity").textContent,
+          entries: Array.from(document.querySelectorAll("#activity li button"))
+            .filter((button) => !button.matches("[data-fkey='act-all']")).length,
+          toggle: document.querySelector("#activity [data-fkey='act-all']")?.textContent,
+          reactMarkup: !!document.querySelector("#activity li button span[data-i18n-skip]"),
+          byline: document.querySelector("#activity li button .who")?.textContent,
+          isNew: !!document.querySelector("#activity li button .tag.new"),
+        })`);
+        assert.equal(collapsed.entries, 5);
+        assert.equal(collapsed.toggle, "Показать все 7");
+        assert.ok(collapsed.text.includes("Review export workflow 7"));
+        assert.ok(!collapsed.text.includes("Review export workflow 1"));
+        assert.equal(collapsed.reactMarkup, true);
+        assert.ok(collapsed.byline.includes("Teammate"));
+        assert.ok(collapsed.byline.includes("2099"));
+        assert.equal(collapsed.isNew, true);
+
+        await page.eval(
+          'document.querySelector("#activity [data-fkey=\\"act-all\\"]").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelector("#activity [data-fkey=\\"act-all\\"]")?.textContent === "Показать меньше"',
+            ),
+          ),
+          "the activity feed expands through the owning disclosure state",
+        );
+        const expandedCount = await page.eval(
+          'Array.from(document.querySelectorAll("#activity li button")).filter((button) => !button.matches("[data-fkey=\\"act-all\\"]")).length',
+        );
+        assert.equal(expandedCount, 7);
+
+        await page.eval(`(() => {
+          window.dispatchEvent(new Event("hashchange"));
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        assert.equal(
+          await page.eval('document.querySelectorAll("#activity li").length'),
+          8,
+          "repeated renders keep a single copy of each activity row",
+        );
+
+        const fallback = await page.eval(`(() => {
+          const islands = window.FeatureMapIslands;
+          window.FeatureMapIslands = null;
+          window.dispatchEvent(new Event("hashchange"));
+          const result = {
+            entries: document.querySelectorAll("#activity li button").length,
+            legacyMarkup: !document.querySelector("#dtiles .k[data-i18n-skip]") &&
+              !document.querySelector("#activity li button span[data-i18n-skip]"),
+          };
+          window.FeatureMapIslands = islands;
+          window.dispatchEvent(new Event("hashchange"));
+          return result;
+        })()`);
+        assert.equal(fallback.entries, 8);
+        assert.equal(fallback.legacyMarkup, true);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#activity li button span[data-i18n-skip]")',
+            ),
+          ),
+          "the React island remounts after the legacy fallback",
+        );
+
+        const scrollCalls = await page.eval(`(() => {
+          const target = document.getElementById("sec-suggestions");
+          let calls = 0;
+          let options;
+          target.scrollIntoView = (value) => { calls += 1; options = value; };
+          const button = Array.from(document.querySelectorAll("#dtiles .kpi"))
+            .find((item) => item.querySelector(".k")?.textContent === "Предложения ждут решения");
+          button.click();
+          return { calls, block: options?.block };
+        })()`);
+        assert.deepEqual(scrollCalls, { calls: 1, block: "start" });
+        assert.equal(
+          await page.eval(`(() => {
+            document.querySelector("#activity li button").click();
+            return window.FeatureMapPanel.state.drawer;
+          })()`),
+          "report-export",
+          "activity items delegate navigation to the owning panel",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactDecisions: true, language: "ru" },
     );
   },
 );

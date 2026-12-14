@@ -100,14 +100,23 @@ export function legacyPreview(configFile, hostMode = null) {
               ? contents.toString("utf8") +
                 `\n<script>window.__FEATURE_MAP_DEV_HOST_MODE__ = ${JSON.stringify(hostMode)};</script>\n<script>${fs.readFileSync(hostFile, "utf8").replace(/<\/script/gi, "<\\/script")}</script>`
               : contents.toString("utf8");
-            // Opt-in React table preview, loaded by Vite. Production continues
-            // to ship the self-contained legacy template while migration proceeds.
+            // Opt-in React islands are loaded by Vite. Production continues to
+            // ship the self-contained legacy template while migration proceeds.
+            const islandExports = [
+              ...(process.env.FEATURE_MAP_DEV_REACT_BOARDS === "1"
+                ? ["mountBoardTable"]
+                : []),
+              ...(process.env.FEATURE_MAP_DEV_REACT_DECISIONS === "1"
+                ? ["mountDecisionsOverview"]
+                : []),
+              "unmountIsland",
+            ];
             const html =
-              process.env.FEATURE_MAP_DEV_REACT_BOARDS === "1"
+              islandExports.length > 1
                 ? htmlWithHost +
                   `\n<script type="module">
-import { mountBoardTable, unmountIsland } from "/src/entries/artifact.tsx";
-window.FeatureMapIslands = { mountBoardTable, unmountIsland };
+import { ${islandExports.join(", ")} } from "/src/entries/artifact.tsx";
+window.FeatureMapIslands = { ${islandExports.join(", ")} };
 window.dispatchEvent(new Event("hashchange"));
 </script>`
                 : htmlWithHost;

@@ -11614,15 +11614,15 @@
     ]);
     return card;
   }
+  var decisionsOverviewIsland = null;
   function renderDecisions() {
     var f = focusKey();
     var nc = needCall();
     var tiles = document.getElementById("dtiles");
-    tiles.textContent = "";
     var vfeats = feats.filter(function (r) {
       return variantsOf(r.id).length > 1;
     });
-    (vfeats.length
+    var tileItems = (vfeats.length
       ? [
           {
             k: "Ways to choose",
@@ -11652,8 +11652,43 @@
           s: CONF.length + " in all",
           to: "sec-conflicts",
         },
-      ])
-      .forEach(function (t) {
+      ]);
+    var act = document.getElementById("activity");
+    var items = activity();
+    var islands = window.FeatureMapIslands;
+    if (islands && typeof islands.mountDecisionsOverview === "function") {
+      if (decisionsOverviewIsland && decisionsOverviewIsland !== islands) {
+        decisionsOverviewIsland.unmountIsland(tiles);
+        decisionsOverviewIsland.unmountIsland(act);
+      }
+      if (decisionsOverviewIsland !== islands) {
+        tiles.textContent = "";
+        act.textContent = "";
+      }
+      decisionsOverviewIsland = islands;
+      islands.mountDecisionsOverview(tiles, act, {
+        tiles: tileItems,
+        activity: items,
+        names: PM.names,
+        uid: PM.uid,
+        seenBase: SEEN.base,
+        formatDate: fmtDate,
+        localMode: PM.mode === "local",
+        expanded: !!st.actAll,
+        onToggleActivityExpanded: function () {
+          panelDisclosureState.toggleActivityExpanded();
+          renderDecisions();
+        },
+        t: T,
+      });
+    } else {
+      if (decisionsOverviewIsland) {
+        decisionsOverviewIsland.unmountIsland(tiles);
+        decisionsOverviewIsland.unmountIsland(act);
+        decisionsOverviewIsland = null;
+      }
+      tiles.textContent = "";
+      tileItems.forEach(function (t) {
         tiles.appendChild(
           el(
             "button",
@@ -11674,55 +11709,54 @@
           ),
         );
       });
-    var act = document.getElementById("activity");
-    act.textContent = "";
-    var items = activity();
-    if (!items.length)
-      act.appendChild(
-        el("li", {
-          class: "who",
-          text:
-            PM.mode === "local"
-              ? "Open this page in Claude to see the calls recorded on it."
-              : "Nothing recorded yet.",
-        }),
-      );
-    items.slice(0, st.actAll ? 40 : 5).forEach(function (a) {
-      var fresh = a.at > SEEN.base && a.by && a.by !== PM.uid;
-      act.appendChild(
-        el("li", null, [
-          el("button", { type: "button", onclick: a.go }, [
-            el("span", null, [
-              a.t,
-              fresh ? " " : null,
-              fresh ? el("span", { class: "tag new", text: "New" }) : null,
-              el("small", { text: a.s }),
+      act.textContent = "";
+      if (!items.length)
+        act.appendChild(
+          el("li", {
+            class: "who",
+            text:
+              PM.mode === "local"
+                ? "Open this page in Claude to see the calls recorded on it."
+                : "Nothing recorded yet.",
+          }),
+        );
+      items.slice(0, st.actAll ? 40 : 5).forEach(function (a) {
+        var fresh = a.at > SEEN.base && a.by && a.by !== PM.uid;
+        act.appendChild(
+          el("li", null, [
+            el("button", { type: "button", onclick: a.go }, [
+              el("span", null, [
+                a.t,
+                fresh ? " " : null,
+                fresh ? el("span", { class: "tag new", text: "New" }) : null,
+                el("small", { text: a.s }),
+              ]),
+              el("span", {
+                class: "who",
+                text:
+                  (a.by && PM.names[a.by] ? PM.names[a.by] + " · " : "") +
+                  fmtDate(a.at),
+              }),
             ]),
-            el("span", {
-              class: "who",
-              text:
-                (a.by && PM.names[a.by] ? PM.names[a.by] + " · " : "") +
-                fmtDate(a.at),
+          ]),
+        );
+      });
+      if (items.length > 5)
+        act.appendChild(
+          el("li", null, [
+            el("button", {
+              type: "button",
+              class: "linkbtn",
+              "data-fkey": "act-all",
+              text: st.actAll ? "Show fewer" : "Show all " + items.length,
+              onclick: function () {
+                panelDisclosureState.toggleActivityExpanded();
+                renderDecisions();
+              },
             }),
           ]),
-        ]),
-      );
-    });
-    if (items.length > 5)
-      act.appendChild(
-        el("li", null, [
-          el("button", {
-            type: "button",
-            class: "linkbtn",
-            "data-fkey": "act-all",
-            text: st.actAll ? "Show fewer" : "Show all " + items.length,
-            onclick: function () {
-              panelDisclosureState.toggleActivityExpanded();
-              renderDecisions();
-            },
-          }),
-        ]),
-      );
+        );
+    }
     var vl = document.getElementById("varList");
     vl.textContent = "";
     document.getElementById("sec-variants").hidden = !vfeats.length;
