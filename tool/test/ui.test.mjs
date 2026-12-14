@@ -9024,6 +9024,31 @@ uiTest(
         await page.eval("FeatureMapI18n.tr('5 features')"),
         "5 функций",
       );
+      assert.deepEqual(
+        await page.eval(`({
+          bound: [1, 2, 5, 21].map((n) => FeatureMapI18n.tr(n + " bound")),
+          walkthrough: [1, 2, 5].map((n) => FeatureMapI18n.tr(n + " walkthrough" + (n === 1 ? "" : "s"))),
+          notBound: FeatureMapI18n.tr("Not bound"),
+          openInClaude: FeatureMapI18n.tr("Open in Claude"),
+          featureButton: FeatureMapI18n.tr("Show the 2 features drawn on Home"),
+        })`),
+        {
+          bound: [
+            "1 привязанный элемент",
+            "2 привязанных элемента",
+            "5 привязанных элементов",
+            "21 привязанный элемент",
+          ],
+          walkthrough: [
+            "1 проход по шагам",
+            "2 прохода по шагам",
+            "5 проходов по шагам",
+          ],
+          notBound: "Нет привязки",
+          openInClaude: "Открыть в Claude",
+          featureButton: "Показать 2 функции на макете Home",
+        },
+      );
       // Interface text only: group headers carry the project's own area names, and brand names stay as they are.
       const left = await page.eval(
         "[...document.querySelectorAll('header .nav a, .bar button, .bar label, th button:not(.gbtn), .rd-chip, #sync')].map(e => e.textContent.replace(/Markdown|Sheets|Excel|Claude/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))",

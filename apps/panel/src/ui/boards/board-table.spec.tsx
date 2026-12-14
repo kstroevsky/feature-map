@@ -9,6 +9,7 @@ describe("BoardTableBody", () => {
         <tbody>
           <BoardTableBody
             onSelectBoard={() => {}}
+            t={(text) => text}
             rows={[
               {
                 id: "primary",
@@ -49,10 +50,14 @@ describe("BoardTableBody", () => {
       'aria-label="Show the 3 features drawn on Account"',
     );
     expect(markup).toContain("2 bound");
-    expect(markup).toContain("1 walkthroughs");
+    expect(markup).toContain("1 walkthrough");
     expect(markup).toContain("Not bound");
+    expect(markup).toContain(
+      'aria-label="Show the 3 features drawn on Account"',
+    );
     expect(markup).toContain('rel="noopener"');
     expect(markup).toContain("account.html");
+    expect(markup).toContain('data-i18n-skip=""');
     expect(markup.match(/<tr/g)).toHaveLength(2);
   });
 
@@ -62,6 +67,7 @@ describe("BoardTableBody", () => {
         <tbody>
           <BoardTableBody
             onSelectBoard={() => {}}
+            t={(text) => text}
             rows={[
               {
                 id: "unsafe",

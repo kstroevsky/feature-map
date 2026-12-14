@@ -12021,6 +12021,7 @@
       island.mountBoardTable(bt, {
         rows: boardRows,
         onSelectBoard: showBoardFeatures,
+        t: T,
       });
       return;
     }
@@ -12035,8 +12036,13 @@
             type: "button",
             class: "linkbtn num",
             text: String(b.featureCount),
-            "aria-label":
-              "Show the " + b.featureCount + " features drawn on " + b.title,
+            "aria-label": T(
+              "Show the " +
+                plural(b.featureCount, "feature") +
+                " drawn on " +
+                b.title,
+            ),
+            "data-i18n-skip": "",
             onclick: function () {
               showBoardFeatures(b.id);
             },
@@ -12044,7 +12050,7 @@
         : el("span", { class: "muted", text: "0" });
       bt.appendChild(
         el("tr", null, [
-          el("td", null, [
+          el("td", { "data-i18n-skip": "" }, [
             el("span", { class: "cellrow" }, [
               el("span", { class: "tt", text: b.title }),
               b.tier
@@ -12059,12 +12065,13 @@
               text: b.subtitle,
             }),
           ]),
-          el("td", { class: "t" }, [
+          el("td", { class: "t", "data-i18n-skip": "" }, [
             b.use,
             b.note ? el("span", { class: "sub", text: b.note }) : null,
           ]),
           el("td", {
             class: "mono t",
+            "data-i18n-skip": "",
             text: b.screens,
           }),
           el("td", { class: "r" }, [fbtn]),
@@ -12074,14 +12081,17 @@
             b.boundCount
               ? [
                   el("span", { class: "cov" }, [
-                    el("span", { class: "num", text: b.boundCount + " bound" }),
+                    el("span", {
+                      class: "num",
+                      text: T(b.boundCount + " bound"),
+                    }),
                     el("span", {
                       class: "who",
-                      text: b.walkthroughCount + " walkthroughs",
+                      text: T(plural(b.walkthroughCount, "walkthrough")),
                     }),
                   ]),
                 ]
-              : [el("span", { class: "muted", text: "Not bound" })],
+              : [el("span", { class: "muted", text: T("Not bound") })],
           ),
           el("td", null, [
             b.externalUrl
@@ -12093,7 +12103,7 @@
                     target: "_blank",
                     rel: "noopener",
                   },
-                  ["Open in Claude", icon("i-ext")],
+                  [T("Open in Claude"), icon("i-ext")],
                 )
               : null,
           ]),

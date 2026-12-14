@@ -35,6 +35,19 @@ export interface BoardSummaryOptions {
   primaryTier?: string;
 }
 
+function safeExternalUrl(value: unknown): string {
+  if (typeof value !== "string") return "";
+
+  try {
+    const url = new URL(value);
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password
+      ? url.href
+      : "";
+  } catch {
+    return "";
+  }
+}
+
 /** Prepare read-only board table rows for the legacy and React renderers. */
 export function projectBoardSummaries({
   boards,
@@ -72,7 +85,7 @@ export function projectBoardSummaries({
       externalUrl:
         typeof board.url === "string" &&
         Object.prototype.hasOwnProperty.call(links, board.url)
-          ? links[board.url] || ""
+          ? safeExternalUrl(links[board.url])
           : "",
     };
   });

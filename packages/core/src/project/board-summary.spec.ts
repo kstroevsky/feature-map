@@ -88,4 +88,27 @@ describe("projectBoardSummaries", () => {
       })[0],
     ).toMatchObject({ featureCount: 1, boundCount: 0 });
   });
+
+  it("only exposes absolute HTTP and HTTPS external links", () => {
+    const rows = projectBoardSummaries({
+      boards: [
+        { id: "unsafe", title: "Unsafe", url: "unsafe" },
+        { id: "relative", title: "Relative", url: "relative" },
+        { id: "valid", title: "Valid", url: "valid" },
+      ],
+      features: [],
+      bindings: {},
+      links: {
+        unsafe: "javascript:alert(1)",
+        relative: "//example.test/design",
+        valid: "https://example.test/design?view=full",
+      },
+    });
+
+    expect(rows.map((row) => row.externalUrl)).toEqual([
+      "",
+      "",
+      "https://example.test/design?view=full",
+    ]);
+  });
 });

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { test } from "node:test";
 import path from "node:path";
 import { createServer } from "vite";
@@ -17,8 +18,41 @@ async function until(read, timeout = 12000) {
   return null;
 }
 
-async function withPreview(scenario, check, { reactBoards = false } = {}) {
+async function withPreview(
+  scenario,
+  check,
+  { reactBoards = false, language } = {},
+) {
   const fixture = developmentFixture(scenario);
+  if (language) {
+    const config = JSON.parse(fs.readFileSync(fixture.configFile, "utf8"));
+    const projectFile = path.resolve(
+      path.dirname(fixture.configFile),
+      config.project,
+    );
+    const project = JSON.parse(fs.readFileSync(projectFile, "utf8"));
+    project.language = language;
+    fs.writeFileSync(projectFile, JSON.stringify(project, null, 2));
+    if (scenario === "conflicting-designs" && language === "ru") {
+      const planDir = path.resolve(
+        path.dirname(fixture.configFile),
+        config.plan,
+      );
+      const boardsFile = path.join(planDir, "boards.json");
+      const linksFile = path.join(planDir, "links.json");
+      const boards = JSON.parse(fs.readFileSync(boardsFile, "utf8"));
+      boards.push({
+        id: "unbound-board",
+        title: "Unbound board",
+        canvas: "unbound",
+        url: "external-board",
+      });
+      fs.writeFileSync(boardsFile, JSON.stringify(boards, null, 2));
+      const links = JSON.parse(fs.readFileSync(linksFile, "utf8"));
+      links["external-board"] = "https://example.test/unbound";
+      fs.writeFileSync(linksFile, JSON.stringify(links, null, 2));
+    }
+  }
   const originalConfig = process.env.FEATURE_MAP_DEV_CONFIG;
   const originalMode = process.env.FEATURE_MAP_DEV_HOST_MODE;
   const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
@@ -80,6 +114,68 @@ test(
           loaded,
           `React board table has rendered in the legacy page ${JSON.stringify(diagnostics)} errors=${JSON.stringify(page.errors)}`,
         );
+        const labels = await page.eval(`(() => {
+          const rows = [...document.querySelectorAll("#boardTable tbody tr")];
+          const featureRow = rows.find((row) => row.querySelector("button.linkbtn"));
+          const unboundRow = rows.find((row) => row.querySelector(".tt")?.textContent === "Unbound board");
+          return {
+            ariaLabel: featureRow?.querySelector("button.linkbtn")?.getAttribute("aria-label"),
+            bound: featureRow?.querySelector(".cov .num")?.textContent,
+            walkthrough: featureRow?.querySelector(".cov .who")?.textContent,
+            unbound: unboundRow?.querySelector("td:nth-child(5)")?.textContent.trim(),
+            link: unboundRow?.querySelector("a.ext")?.textContent.trim(),
+            linkHref: unboundRow?.querySelector("a.ext")?.href,
+            boardTitle: unboundRow?.querySelector(".tt")?.textContent,
+          };
+        })()`);
+        assert.match(
+          labels.ariaLabel,
+          /^Показать \d+ функц(?:ию|ии|ий) на макете /,
+        );
+        assert.match(labels.bound, /^\d+ привязанных элемента$/);
+        assert.match(
+          labels.walkthrough,
+          /^\d+ проход(?: по шагам|а по шагам|ов по шагам)$/,
+        );
+        assert.equal(labels.unbound, "Нет привязки");
+        assert.equal(labels.link, "Открыть в Claude");
+        assert.equal(labels.linkHref, "https://example.test/unbound");
+        assert.equal(labels.boardTitle, "Unbound board");
+
+        const rowCount = await page.eval(
+          'document.querySelectorAll("#boardTable tbody tr").length',
+        );
+        await page.eval(
+          '(() => { window.dispatchEvent(new Event("hashchange")); window.dispatchEvent(new Event("hashchange")); return true; })()',
+        );
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        assert.equal(
+          await page.eval(
+            'document.querySelectorAll("#boardTable tbody tr").length',
+          ),
+          rowCount,
+          "repeated React renders do not duplicate board rows",
+        );
+        const fallbackRows = await page.eval(`(() => {
+          const islands = window.FeatureMapIslands;
+          window.FeatureMapIslands = null;
+          window.dispatchEvent(new Event("hashchange"));
+          const rows = document.querySelectorAll("#boardTable tbody tr").length;
+          const usesLegacyMarkup = !document.querySelector("#boardTable tbody .cellrow[data-i18n-skip]");
+          window.FeatureMapIslands = islands;
+          window.dispatchEvent(new Event("hashchange"));
+          return { rows, usesLegacyMarkup };
+        })()`);
+        assert.equal(fallbackRows.rows, rowCount);
+        assert.equal(fallbackRows.usesLegacyMarkup, true);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#boardTable tbody .cellrow[data-i18n-skip]")',
+            ),
+          ),
+          "the React island remounts after the legacy fallback",
+        );
         const result = await page.eval(`(() => {
           const button = document.querySelector("#boardTable tbody button.linkbtn");
           const row = button.closest("tr");
@@ -98,7 +194,7 @@ test(
         );
         assert.deepEqual(page.errors, []);
       },
-      { reactBoards: true },
+      { reactBoards: true, language: "ru" },
     );
   },
 );
