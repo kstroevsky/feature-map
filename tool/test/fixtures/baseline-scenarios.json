@@ -6873,6 +6873,193 @@
     "search": "Export",
     "searched": []
   },
+  "flow-preview": {
+    "initial": {
+      "features": [
+        {
+          "id": "report-export",
+          "name": "Export report",
+          "area": "Reports",
+          "phase": "ready",
+          "status": "drawn",
+          "design": "unbound",
+          "condition": "review",
+          "priority": "",
+          "ready": [
+            "noprio"
+          ],
+          "lists": [
+            "smart:approved",
+            "smart:phase",
+            "smart:unbound",
+            "smart:flow:export-report"
+          ]
+        },
+        {
+          "id": "share-report",
+          "name": "Share report",
+          "area": "Reports",
+          "phase": "later",
+          "status": "planned",
+          "design": "unbound",
+          "condition": "review",
+          "priority": "",
+          "ready": [
+            "noprio"
+          ],
+          "lists": [
+            "smart:approved",
+            "smart:unbound",
+            "smart:flow:export-report",
+            "smart:flow:share-report"
+          ]
+        }
+      ],
+      "lists": [
+        {
+          "id": "smart:queue",
+          "kind": "queue",
+          "ids": []
+        },
+        {
+          "id": "smart:approved",
+          "kind": "smart",
+          "ids": [
+            "report-export",
+            "share-report"
+          ]
+        },
+        {
+          "id": "smart:decision",
+          "kind": "smart",
+          "ids": []
+        },
+        {
+          "id": "smart:refine",
+          "kind": "smart",
+          "ids": []
+        },
+        {
+          "id": "smart:experimental",
+          "kind": "smart",
+          "ids": []
+        },
+        {
+          "id": "smart:phase",
+          "kind": "smart",
+          "ids": [
+            "report-export"
+          ]
+        },
+        {
+          "id": "smart:notes",
+          "kind": "smart",
+          "ids": []
+        },
+        {
+          "id": "smart:unbound",
+          "kind": "smart",
+          "ids": [
+            "report-export",
+            "share-report"
+          ]
+        },
+        {
+          "id": "smart:flow:export-report",
+          "kind": "flow",
+          "ids": [
+            "report-export",
+            "share-report"
+          ]
+        },
+        {
+          "id": "smart:flow:share-report",
+          "kind": "flow",
+          "ids": [
+            "share-report"
+          ]
+        }
+      ],
+      "relations": {
+        "flows": [
+          {
+            "a": "report-export",
+            "b": "share-report",
+            "layer": "flows",
+            "group": "export-report",
+            "s": "Step 1 → 2",
+            "dir": true
+          }
+        ],
+        "decisions": [],
+        "screens": [],
+        "links": []
+      },
+      "flows": [
+        {
+          "id": "export-report",
+          "featureIds": [
+            "report-export",
+            "share-report"
+          ],
+          "steps": [
+            {
+              "n": 1,
+              "title": "Open Reports",
+              "features": [
+                "report-export"
+              ],
+              "state": "drawn"
+            },
+            {
+              "n": 2,
+              "title": "Choose a format",
+              "features": [
+                "share-report"
+              ],
+              "state": "none"
+            }
+          ]
+        },
+        {
+          "id": "share-report",
+          "featureIds": [
+            "share-report"
+          ],
+          "steps": [
+            {
+              "n": 1,
+              "title": "Open sharing",
+              "features": [
+                "share-report"
+              ],
+              "state": "drawn"
+            }
+          ]
+        }
+      ],
+      "variants": [],
+      "filtered": [
+        "report-export",
+        "share-report"
+      ],
+      "workspace": {
+        "layout": "force",
+        "layers": {
+          "flow": true,
+          "decision": false,
+          "screen": false,
+          "needs": true,
+          "related": true
+        },
+        "apos": {},
+        "mpos": {}
+      }
+    },
+    "bindings": {},
+    "search": "Export",
+    "searched": []
+  },
   "broken-preview": {
     "initial": {
       "features": [

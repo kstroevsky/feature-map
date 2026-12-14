@@ -91,6 +91,15 @@ export function developmentFixture(scenario = "sample") {
       }
       const configuration = JSON.parse(fs.readFileSync(configFile, "utf8"));
       configuration.canvases[0].boards = boards;
+      if (selected.plan) {
+        const planDir = path.join(dir, configuration.plan);
+        for (const [kind, value] of Object.entries(selected.plan)) {
+          fs.writeFileSync(
+            path.join(planDir, `${kind}.json`),
+            JSON.stringify(value, null, 2) + "\n",
+          );
+        }
+      }
       const rules = [
         ...(scenario === "conflicting-designs"
           ? boards.flatMap((board) => [

@@ -151,6 +151,77 @@ export const scenarios = {
       },
     ],
   },
+  "flow-preview": {
+    name: "User flow preview",
+    phases: ["Ready", "Later"],
+    boards: [{ file: "Summary.html", title: "Report summary", w: 800, h: 500 }],
+    features: [
+      {
+        id: "report-export",
+        name: "Export report",
+        area: "Reports",
+        phase: "ready",
+        status: "drawn",
+      },
+      {
+        id: "share-report",
+        name: "Share report",
+        area: "Reports",
+        phase: "later",
+        status: "planned",
+      },
+    ],
+    plan: {
+      boards: [
+        {
+          id: "report-summary",
+          title: "Report summary",
+          canvas: "sample",
+          files: ["Summary.html"],
+        },
+      ],
+      screens: {
+        reportSummary: ["report-summary", "Report summary"],
+      },
+      flows: [
+        {
+          id: "export-report",
+          title: "Export a report",
+          persona: "Workspace admin",
+          goal: "Download a report and share it with teammates.",
+          steps: [
+            {
+              title: "Open Reports",
+              does: "Find the report to export.",
+              screen: "reportSummary",
+              features: ["report-export"],
+            },
+            {
+              title: "Choose a format",
+              does: "Select PDF or CSV.",
+              screen: "missing-screen",
+              features: ["share-report"],
+              gap: "The export format is not connected to a design yet.",
+            },
+          ],
+        },
+        {
+          id: "share-report",
+          title: "Share the report",
+          persona: "Team member",
+          goal: "Send a report to the rest of the team.",
+          steps: [
+            {
+              title: "Open sharing",
+              does: "Choose teammates who should receive the report.",
+              screen: "reportSummary",
+              features: ["share-report"],
+            },
+          ],
+        },
+      ],
+    },
+  },
   "broken-preview": {
     name: "Design with missing runtime content",
     phases: ["Ready", "Later"],

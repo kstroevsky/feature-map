@@ -21,7 +21,12 @@ async function until(read, timeout = 12000) {
 async function withPreview(
   scenario,
   check,
-  { reactBoards = false, reactDecisions = false, language } = {},
+  {
+    reactBoards = false,
+    reactDecisions = false,
+    reactFlows = false,
+    language,
+  } = {},
 ) {
   const fixture = developmentFixture(scenario);
   if (language) {
@@ -57,6 +62,7 @@ async function withPreview(
   const originalMode = process.env.FEATURE_MAP_DEV_HOST_MODE;
   const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
   const originalReactDecisions = process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
+  const originalReactFlows = process.env.FEATURE_MAP_DEV_REACT_FLOWS;
   let server;
   let page;
   try {
@@ -66,6 +72,8 @@ async function withPreview(
     else delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     if (reactDecisions) process.env.FEATURE_MAP_DEV_REACT_DECISIONS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
+    if (reactFlows) process.env.FEATURE_MAP_DEV_REACT_FLOWS = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_FLOWS;
     server = await createServer({
       configFile: path.resolve("apps/panel/vite.config.ts"),
       logLevel: "silent",
@@ -89,6 +97,9 @@ async function withPreview(
     if (originalReactDecisions === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
     else process.env.FEATURE_MAP_DEV_REACT_DECISIONS = originalReactDecisions;
+    if (originalReactFlows === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_FLOWS;
+    else process.env.FEATURE_MAP_DEV_REACT_FLOWS = originalReactFlows;
     fixture.dispose();
   }
 }
@@ -350,6 +361,124 @@ test(
         assert.deepEqual(page.errors, []);
       },
       { reactDecisions: true, language: "ru" },
+    );
+  },
+);
+
+test(
+  "React Flows island renders steps and delegates navigation with legacy fallback",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "flow-preview",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#flows"));
+        const ready = await until(() =>
+          page.eval(`(() =>
+            !!window.FeatureMapIslands?.mountFlowOverview &&
+            !window.FeatureMapIslands?.mountBoardTable &&
+            !window.FeatureMapIslands?.mountDecisionsOverview &&
+            document.querySelectorAll("#flowList .fl-item").length === 2 &&
+            document.querySelector("#flowDetail h2")?.textContent === "Export a report"
+          )()`),
+        );
+        assert.ok(ready, "the opt-in Flows island mounts independently");
+
+        const rendered = await page.eval(`(() => ({
+          legend: document.getElementById("flowLegend").textContent,
+          selected: document.querySelector("#flowList [data-fkey='fl:export-report']")?.getAttribute("aria-current"),
+          stepTitles: Array.from(document.querySelectorAll("#flowDetail .fstep h3"), (node) => node.textContent),
+          stepStates: Array.from(document.querySelectorAll("#flowDetail .fstep > .sn"), (node) => node.className),
+          goal: document.querySelector("#flowDetail .goal")?.textContent,
+          readOnly: document.querySelector("#flowDetail .ro-note")?.textContent,
+          reviewControlsDisabled: Array.from(
+            document.querySelectorAll("#flowDetail .seg button"),
+          ).every((button) => button.disabled),
+          addNoteVisible: !!document.querySelector("#flowDetail .addnote"),
+          userContentSkipsTranslation: !!document.querySelector("#flowDetail h2[data-i18n-skip]")
+        }))()`);
+        assert.ok(rendered.legend.includes("1"));
+        assert.equal(rendered.selected, "true");
+        assert.deepEqual(rendered.stepTitles, [
+          "Open Reports",
+          "Choose a format",
+        ]);
+        assert.ok(rendered.stepStates[0].includes("drawn"));
+        assert.ok(rendered.stepStates[1].includes("none"));
+        assert.equal(
+          rendered.goal,
+          "Download a report and share it with teammates.",
+        );
+        assert.ok(rendered.readOnly.includes("Open this page in Claude"));
+        assert.equal(rendered.reviewControlsDisabled, true);
+        assert.equal(rendered.addNoteVisible, false);
+        assert.equal(rendered.userContentSkipsTranslation, true);
+
+        await page.eval(
+          'document.querySelector("#flowList [data-fkey=\\"fl:share-report\\"]").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(`(() =>
+              window.FeatureMapPanel.state.flow === "share-report" &&
+              document.querySelector("#flowDetail h2")?.textContent === "Share the report"
+            )()`),
+          ),
+          "flow selection is delegated to the legacy navigation state",
+        );
+
+        await page.eval(
+          'document.querySelector("#flowList [data-fkey=\\"fl:export-report\\"]").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(`(() =>
+              document.querySelector("#flowDetail h2")?.textContent === "Export a report" &&
+              document.querySelectorAll("#flowDetail .stepper button").length === 2
+            )()`),
+          ),
+          "the selected flow detail follows legacy navigation state",
+        );
+        const scroll = await page.eval(`(() => {
+          const target = document.getElementById("fs-export-report-2");
+          let calls = 0;
+          let options;
+          target.scrollIntoView = (value) => { calls += 1; options = value; };
+          document.querySelector("#flowDetail .stepper li:nth-child(2) button").click();
+          return { calls, block: options?.block };
+        })()`);
+        assert.deepEqual(scroll, { calls: 1, block: "center" });
+
+        const fallback = await page.eval(`(() => {
+          const islands = window.FeatureMapIslands;
+          window.FeatureMapIslands = null;
+          window.dispatchEvent(new Event("hashchange"));
+          const result = {
+            count: document.querySelectorAll("#flowList .fl-item").length,
+            reactMarkup: !!document.querySelector("#flowList .fl-item b[data-i18n-skip]"),
+            title: document.querySelector("#flowDetail h2")?.textContent,
+            view: window.FeatureMapPanel.state.view,
+          };
+          window.FeatureMapIslands = islands;
+          window.dispatchEvent(new Event("hashchange"));
+          return result;
+        })()`);
+        assert.equal(fallback.count, 2);
+        assert.equal(fallback.reactMarkup, false);
+        assert.equal(fallback.title, "Export a report");
+        assert.equal(fallback.view, "flows");
+
+        await page.eval(
+          'document.querySelector("#flowDetail .fsteps li:nth-child(2) .fchip").click()',
+        );
+        assert.equal(
+          await page.eval("window.FeatureMapPanel.state.drawer"),
+          "share-report",
+          "feature chips delegate to the owning panel drawer",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactFlows: true },
     );
   },
 );

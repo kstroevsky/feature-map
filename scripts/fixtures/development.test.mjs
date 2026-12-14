@@ -25,6 +25,7 @@ describe("disposable development fixtures", () => {
       "missing-bindings": 2,
       "multi-platform": 2,
       "conflicting-designs": 2,
+      "flow-preview": 2,
       "broken-preview": 1,
       offline: 2,
       "read-only": 2,
