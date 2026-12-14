@@ -1,4 +1,12 @@
-# Phase 2 progress
+# Phase 2 and Phase 3 progress
+
+## 2026-12-14 — Phase 3 write-path audit
+
+- Traced production product-document mutations from command entry points to persistence. Workspace feature, variant, idea, review, queue, and saved-list changes flow through their command controllers and `WorkspaceHistoryController`, then through the legacy write adapter into `createDocumentWriteCoordinator`. The coordinator is the only production path that calls document `set`, `update`, or `delete` for PM product records. `FeatureMapPanel.writeForTest` remains a test-only hook.
+- Classified the remaining direct database writes. `pmLog` is a best-effort audit side effect after a successful product write and retains the stable operation ID. `data/users/<uid>/seen` stores private per-user visit metadata for cross-device history through `loadSeen` and `saveSeen`. These records are outside the product-command model. Collection subscriptions remain read-only. No additional direct product-document mutation paths were found.
+- Reviewed operation sequencing, optimistic application, stable operation identity, retry payloads, partial updates, deletion races, queued-write rebasing, snapshot refresh, rollback, failure reconciliation, and synchronization status. Existing unit and browser regressions cover refused, unavailable, quota, revoked, and concurrent-write scenarios, plus undo/redo and reload persistence.
+- Phase 3 exit criteria are satisfied. Every production product-changing write enters through a command, fake-host failure scenarios pass, and historical compatibility checks pass for 0.11.0 and `fold`. The next phase is the Page Host Ports integration audit. Workspace rendering remains scheduled for Phase 7.
+- Verification passed `pnpm test:unit` (543 tests across 99 files), `pnpm test:browser` (119 UI, 1 development-host, 3 development-preview, and 4 historical-parity tests), `pnpm test:cli` (119 passed, 1 skipped), `pnpm test:cdp` (1 passed), `pnpm build`, `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (304 modules and 806 dependencies, zero violations), `pnpm check:template`, `pnpm check:budget` (527,564 raw and 145,359 gzip bytes), all 13 reproducibility fixtures, and `git diff --check`.
 
 ## 2026-12-13 — Workspace queue command ownership
 
