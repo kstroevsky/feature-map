@@ -96,10 +96,21 @@ export function legacyPreview(configFile, hostMode = null) {
           );
           const contents = fs.readFileSync(filename);
           if (extension === ".html") {
-            const html = hostMode
+            const htmlWithHost = hostMode
               ? contents.toString("utf8") +
                 `\n<script>window.__FEATURE_MAP_DEV_HOST_MODE__ = ${JSON.stringify(hostMode)};</script>\n<script>${fs.readFileSync(hostFile, "utf8").replace(/<\/script/gi, "<\\/script")}</script>`
               : contents.toString("utf8");
+            // Opt-in React table preview, loaded by Vite. Production continues
+            // to ship the self-contained legacy template while migration proceeds.
+            const html =
+              process.env.FEATURE_MAP_DEV_REACT_BOARDS === "1"
+                ? htmlWithHost +
+                  `\n<script type="module">
+import { mountBoardTable, unmountIsland } from "/src/entries/artifact.tsx";
+window.FeatureMapIslands = { mountBoardTable, unmountIsland };
+window.dispatchEvent(new Event("hashchange"));
+</script>`
+                : htmlWithHost;
             response.end(
               await server.transformIndexHtml("/legacy/index.html", html),
             );

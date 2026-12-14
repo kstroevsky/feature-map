@@ -17,15 +17,18 @@ async function until(read, timeout = 12000) {
   return null;
 }
 
-async function withPreview(scenario, check) {
+async function withPreview(scenario, check, { reactBoards = false } = {}) {
   const fixture = developmentFixture(scenario);
   const originalConfig = process.env.FEATURE_MAP_DEV_CONFIG;
   const originalMode = process.env.FEATURE_MAP_DEV_HOST_MODE;
+  const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
   let server;
   let page;
   try {
     process.env.FEATURE_MAP_DEV_CONFIG = fixture.configFile;
     delete process.env.FEATURE_MAP_DEV_HOST_MODE;
+    if (reactBoards) process.env.FEATURE_MAP_DEV_REACT_BOARDS = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     server = await createServer({
       configFile: path.resolve("apps/panel/vite.config.ts"),
       logLevel: "silent",
@@ -43,9 +46,62 @@ async function withPreview(scenario, check) {
     if (originalMode === undefined)
       delete process.env.FEATURE_MAP_DEV_HOST_MODE;
     else process.env.FEATURE_MAP_DEV_HOST_MODE = originalMode;
+    if (originalReactBoards === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
+    else process.env.FEATURE_MAP_DEV_REACT_BOARDS = originalReactBoards;
     fixture.dispose();
   }
 }
+
+test(
+  "React Boards island renders and delegates navigation in the legacy preview",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#boards"));
+        const loaded = await until(() =>
+          page.eval(`(() => {
+            const table = document.querySelector("#boardTable tbody");
+            return !!window.FeatureMapIslands?.mountBoardTable &&
+              table?.querySelectorAll("tr").length > 0 &&
+              !!table.querySelector("button.linkbtn")
+          })()`),
+        );
+        const diagnostics = await page.eval(`({
+          island: !!window.FeatureMapIslands,
+          rows: document.querySelectorAll("#boardTable tbody tr").length,
+          buttons: document.querySelectorAll("#boardTable tbody button.linkbtn").length,
+          hash: location.hash,
+          panel: !!window.FeatureMapPanel
+        })`);
+        assert.ok(
+          loaded,
+          `React board table has rendered in the legacy page ${JSON.stringify(diagnostics)} errors=${JSON.stringify(page.errors)}`,
+        );
+        const result = await page.eval(`(() => {
+          const button = document.querySelector("#boardTable tbody button.linkbtn");
+          const row = button.closest("tr");
+          const title = row.querySelector("span.tt").textContent;
+          button.click();
+          return { title, view: location.hash, source: window.FeatureMapPanel.state.source };
+        })()`);
+        assert.equal(result.view, "#table");
+        assert.ok(
+          result.source,
+          "the owning controller updated the board filter",
+        );
+        assert.ok(
+          result.title,
+          "the React row contains the expected board title",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactBoards: true },
+    );
+  },
+);
 
 test(
   "failed design runtime exposes the original viewer fallback",
