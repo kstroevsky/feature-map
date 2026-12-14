@@ -26,9 +26,23 @@ async function withPreview(
     reactDecisions = false,
     reactFlows = false,
     language,
+    referenceHtml,
   } = {},
 ) {
   const fixture = developmentFixture(scenario);
+  if (referenceHtml !== undefined) {
+    const config = JSON.parse(fs.readFileSync(fixture.configFile, "utf8"));
+    const referenceFile = path.resolve(
+      path.dirname(fixture.configFile),
+      config.reference ?? "product/reference.html",
+    );
+    if (referenceHtml === null) {
+      fs.rmSync(referenceFile, { force: true });
+    } else {
+      fs.mkdirSync(path.dirname(referenceFile), { recursive: true });
+      fs.writeFileSync(referenceFile, referenceHtml);
+    }
+  }
   if (language) {
     const config = JSON.parse(fs.readFileSync(fixture.configFile, "utf8"));
     const projectFile = path.resolve(
@@ -956,5 +970,138 @@ test(
       );
       assert.deepEqual(page.errors, []);
     });
+  },
+);
+
+test(
+  "Reference preserves project HTML, both sections, route aliases and themes",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    const referenceHtml = `
+      <section class="view" id="v-product" hidden aria-labelledby="prod-h">
+        <div class="vhead"><h1 id="prod-h">Reference fixture</h1></div>
+        <div class="prose-sec" data-reference-marker="preserved">
+          <p>Custom project reference content.</p>
+          <svg viewBox="0 0 10 10" aria-label="Reference mark"><circle cx="5" cy="5" r="4"></circle></svg>
+        </div>
+      </section>
+      <section class="view" id="v-about" hidden aria-labelledby="about-h">
+        <h2 id="about-h" class="ref-h">About this map</h2>
+        <p data-about-marker>Custom project background.</p>
+      </section>
+    `;
+
+    await withPreview(
+      "sample",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#reference"));
+        const readReferenceState = () =>
+          page.eval(`(() => {
+            const product = document.getElementById("v-product");
+            const about = document.getElementById("v-about");
+            const nav = document.querySelector('#nav a[data-view="reference"]');
+            return window.FeatureMapPanel?.state?.view === "reference" &&
+              product && about && !product.hidden && !about.hidden &&
+              nav?.getAttribute("aria-current") === "page"
+              ? {
+                  hash: location.hash,
+                  productTitle: product.querySelector("h1")?.textContent,
+                  productText: product.querySelector("[data-reference-marker]")?.textContent.trim(),
+                  marker: product.querySelector("[data-reference-marker]")?.getAttribute("data-reference-marker"),
+                  svg: !!product.querySelector('svg[aria-label="Reference mark"]'),
+                  aboutTitle: about.querySelector("h2")?.textContent,
+                  aboutText: about.querySelector("[data-about-marker]")?.textContent.trim(),
+                  navCurrent: nav.getAttribute("aria-current"),
+                }
+              : null;
+          })()`);
+
+        const canonical = await until(readReferenceState);
+        assert.ok(
+          canonical,
+          "the canonical Reference route shows both sections",
+        );
+        assert.equal(canonical.hash, "#reference");
+        assert.equal(canonical.productTitle, "Reference fixture");
+        assert.equal(
+          canonical.productText,
+          "Custom project reference content.",
+        );
+        assert.equal(canonical.marker, "preserved");
+        assert.equal(canonical.svg, true);
+        assert.equal(canonical.aboutTitle, "About this map");
+        assert.equal(canonical.aboutText, "Custom project background.");
+        assert.equal(canonical.navCurrent, "page");
+
+        for (const alias of ["product", "about"]) {
+          await page.eval(`location.hash = ${JSON.stringify(`#${alias}`)}`);
+          const aliased = await until(async () => {
+            const state = await readReferenceState();
+            return state?.hash === `#${alias}` ? state : null;
+          });
+          assert.ok(aliased, `#${alias} remains an alias for Reference`);
+          assert.equal(aliased.productTitle, "Reference fixture");
+          assert.equal(aliased.aboutTitle, "About this map");
+        }
+
+        const themeState = await page.eval(`(() => {
+          const root = document.documentElement;
+          root.dataset.theme = "light";
+          const light = getComputedStyle(root).getPropertyValue("--bg").trim();
+          root.dataset.theme = "dark";
+          const dark = getComputedStyle(root).getPropertyValue("--bg").trim();
+          return {
+            light,
+            dark,
+            productVisible: !document.getElementById("v-product").hidden,
+            aboutVisible: !document.getElementById("v-about").hidden,
+          };
+        })()`);
+        assert.notEqual(themeState.light, themeState.dark);
+        assert.equal(themeState.productVisible, true);
+        assert.equal(themeState.aboutVisible, true);
+        assert.deepEqual(page.errors, []);
+      },
+      { referenceHtml },
+    );
+  },
+);
+
+test(
+  "Reference fallback renders and remains reachable when project HTML is absent",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "sample",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#reference"));
+        const fallback = await until(() =>
+          page.eval(`(() => {
+            const product = document.getElementById("v-product");
+            return window.FeatureMapPanel?.state?.view === "reference" &&
+              product && !product.hidden &&
+              product.textContent.includes("Product rules and notes go in reference.html")
+              ? { title: product.querySelector("h1")?.textContent, about: !!document.getElementById("v-about") }
+              : null;
+          })()`),
+        );
+        assert.ok(fallback, "the generic Reference section is rendered");
+        assert.equal(fallback.title, "Reference");
+        assert.equal(fallback.about, false);
+
+        await page.eval('location.hash = "#about"');
+        const alias = await until(() =>
+          page.eval(`(() => {
+            const product = document.getElementById("v-product");
+            return location.hash === "#about" &&
+              window.FeatureMapPanel?.state?.view === "reference" &&
+              product && !product.hidden;
+          })()`),
+        );
+        assert.ok(alias, "the #about alias works with the fallback section");
+        assert.deepEqual(page.errors, []);
+      },
+      { referenceHtml: null },
+    );
   },
 );

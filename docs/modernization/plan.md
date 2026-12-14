@@ -1412,9 +1412,11 @@ Wrap existing Claude functionality rather than rewriting it.
 
 **Goal:** The new presentation architecture, on low-risk views.
 
-Mount React islands inside the legacy shell for Decisions, Boards, User flows and Reference, then the drawer's sections (details, relationships, variants with their side-by-side compare, the feature workspace: ideas, asking Claude, sending to Claude). Islands carry `data-i18n-skip` (they translate at render time), keep their `data-fkey` hooks, and read and write only through the stores and commands. The legacy renderers rebuild their DOM on each render, so an island gets a container the legacy code never clears, and a legacy render only updates the stores. Design tokens, Base UI primitives, resizable panels and the shared patterns (12.1) arrive with them. The shell, navigation and routing move last (Phase 8), and the graph workspace after these views (Phase 7).
+Mount React islands inside the legacy shell for Decisions, Boards and User flows, then the drawer's sections (details, relationships, variants with their side-by-side compare, the feature workspace: ideas, asking Claude, sending to Claude). Islands carry `data-i18n-skip` (they translate at render time), keep their `data-fkey` hooks, and read and write only through the stores and commands. The legacy renderers rebuild their DOM on each render, so an island gets a container the legacy code never clears, and a legacy render only updates the stores. Design tokens, Base UI primitives, resizable panels and the shared patterns (12.1) arrive with them.
 
-**Exit criteria:** those surfaces are React; page tests and golden files green; Psyght released.
+The Reference view remains build-time project HTML. Projects can supply multiple top-level sections and custom markup, so preserve the injected DOM, its IDs and its existing browser behavior. Add regression coverage for the canonical route, the `#product` and `#about` aliases, section visibility, missing-content fallback and theme variables. React routing takes responsibility for showing these sections when the shell moves in Phase 8. The graph workspace follows these views in Phase 7.
+
+**Exit criteria:** app-owned surfaces are React, the project-owned Reference markup remains intact with its compatibility tests green, page tests and golden files pass, and Psyght is released.
 
 ## Phase 6 — Table, Roadmap, Overview, Graph and the rest
 

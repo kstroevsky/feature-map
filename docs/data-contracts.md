@@ -24,7 +24,7 @@ The C3 historical vendor regression additionally executes both independently ins
 
 ## C4 — Existing routes
 
-Keep `#workspace`, `#graph`, `#overview`, `#table`, `#features`, `#roadmap`, `#flows`, `#decisions`, `#boards`, `#reference`, aliases `#product` and `#about`, and deep links `#f-<id>`, `#flow-<id>`, and `#design-<id>`. The panel's `route`, `MODEH`, and viewer own the behavior. Existing UI tests exercise navigation and deep links.
+Keep `#workspace`, `#graph`, `#overview`, `#table`, `#features`, `#roadmap`, `#flows`, `#decisions`, `#boards`, `#reference`, aliases `#product` and `#about`, and deep links `#f-<id>`, `#flow-<id>`, and `#design-<id>`. The panel's `route`, `MODEH`, and viewer own the behavior. Existing UI tests exercise navigation and deep links. The configured `product/reference.html` is trusted project-owned HTML inserted at build time. It may contain multiple top-level view sections, including `#v-product` and `#v-about`. When Reference is active, show every section present and preserve its markup and IDs.
 
 ## C5 — Local browser storage
 
