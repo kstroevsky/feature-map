@@ -12221,63 +12221,276 @@
       pageUrl: SELF_URL,
     });
   }
+  var flowOverviewIsland = null;
+  function flowListItemView(fl) {
+    var phase = flowPhase(fl);
+    var counts = window.FMCore.countFlowStepStates(fl.steps);
+    var status = flowState(fl.id);
+    var review = FLOW_ST.filter(function (item) {
+      return item.k === status;
+    })[0];
+    return {
+      id: fl.id,
+      title: fl.title,
+      persona: fl.persona,
+      phaseClass: phCls(phase.phase),
+      phaseShort: phShort(phase.phase),
+      playCount: counts.play,
+      stepCount: fl.steps.length,
+      reviewStatus: status,
+      reviewLabel: review.t,
+      hasNote: !!(PM.flow[fl.id] || {}).note,
+      steps: fl.steps.map(function (step) {
+        return { title: step.title, state: step.state };
+      }),
+    };
+  }
+  function flowDetailView(fl) {
+    if (!fl) return null;
+    var phase = flowPhase(fl);
+    var status = flowState(fl.id);
+    var review = FLOW_ST.filter(function (item) {
+      return item.k === status;
+    })[0];
+    var counts = window.FMCore.countFlowStepStates(fl.steps);
+    var record = PM.flow[fl.id] || {};
+    var byline = whoLine(record);
+    var relatedItems = window.FMCore.projectFlowRelatedItems(
+      fl.related,
+      DEC,
+      CONF,
+      SUG,
+      function (id) {
+        return !window.FMCore.isDecisionReviewOpen(decState(id));
+      },
+      function (id) {
+        return !!suggStatus(id);
+      },
+    ).map(function (item) {
+      if (item.kind === "suggestion")
+        return {
+          id: item.id,
+          title: item.title,
+          kindLabel: "Suggestion",
+          done: item.done,
+          onActivate: function () {
+            featureFilters.setSuggestionFilter("all");
+            go("decisions");
+            requestAnimationFrame(function () {
+              var node = document.getElementById("s-" + item.id);
+              if (node) node.scrollIntoView({ block: "center" });
+            });
+          },
+        };
+      return {
+        id: item.id,
+        title: item.title,
+        kindLabel:
+          item.kind === "decision"
+            ? "Open question"
+            : "Conflict · " + item.where,
+        done: item.done,
+        onActivate: function () {
+          showDecision(item.id);
+        },
+      };
+    });
+    return {
+      id: fl.id,
+      title: fl.title,
+      persona: fl.persona,
+      goal: fl.goal,
+      phaseClass: phCls(phase.phase),
+      phaseLabel:
+        phase.phase === "-"
+          ? "Not phased"
+          : "Possible from " + PH[phase.phase].t,
+      becauseLabel:
+        phase.by.length &&
+        phase.by.length < fl.featureIds.length - phase.unphased.length
+          ? "because of " + names(phase.by, 2)
+          : "",
+      unphasedMessage: phase.unphased.length
+        ? "Also needs " +
+          plural(phase.unphased.length, "feature") +
+          " with no phase yet: " +
+          names(phase.unphased, 3) +
+          "."
+        : "",
+      reviewStatus: status,
+      reviewLabel: review.t,
+      canWrite: !!PM.canWrite,
+      note: record.note || "",
+      noteOpen: !!st.openTA["flow:" + fl.id],
+      reviewByline: byline ? byline.textContent || "" : "",
+      readOnlyMessage: PM.canWrite
+        ? ""
+        : PM.mode === "local"
+          ? "Open this page in Claude to record priorities, notes and decisions."
+          : PM.mode === "connecting"
+            ? "Connecting to saved decisions…"
+            : "Recording decisions needs edit access to this page.",
+      playable: !!fl.playable,
+      playCount: counts.play,
+      stepCount: fl.steps.length,
+      partCount: fl.parts,
+      steps: fl.steps.map(function (step) {
+        var board = BMAP[step.board];
+        return {
+          n: step.n,
+          state: step.state,
+          title: step.title,
+          does: step.does,
+          screenLabel: step.screen + " · " + step.screenName,
+          boardTitle: board ? board.title : "",
+          boardUrl: board && LINKS[board.url] ? LINKS[board.url] : "",
+          stateLabel:
+            step.state === "play"
+              ? STATE_TEXT.play + " · " + plural(step.refs.length, "part")
+              : step.state === "drawn" && board
+                ? "Drawn on " + board.title + ", not bound yet"
+                : STATE_TEXT[step.state],
+          gap: step.gap,
+          features: step.features.map(function (id) {
+            var feature = BYID[id];
+            var featurePhase = effPhase(feature);
+            return {
+              id: id,
+              name: feature.name,
+              status: feature.status,
+              statusTitle:
+                STAT[feature.status].t + " · " + phaseTitle(featurePhase),
+              phaseLabel: featurePhase === "-" ? "—" : "P" + featurePhase,
+            };
+          }),
+        };
+      }),
+      relatedItems: relatedItems,
+    };
+  }
   function renderFlows() {
     var f = focusKey();
     if (!FLOWBY[st.flow]) st.flow = FLOWS.length ? FLOWS[0].id : "";
     var lg = document.getElementById("flowLegend");
-    lg.textContent = "";
+    var list = document.getElementById("flowList");
+    var detail = document.getElementById("flowDetail");
+    var islands = window.FeatureMapIslands;
     var allSteps = FLOWS.reduce(function (steps, fl) {
       return steps.concat(fl.steps);
     }, []);
-    var tot = window.FMCore.countFlowStepStates(allSteps);
-    ["play", "drawn", "none"].forEach(function (k) {
-      lg.appendChild(
-        el("span", null, [
-          el("i", { class: k }),
-          STATE_TEXT[k] + " · " + tot[k],
-        ]),
-      );
-    });
-    var list = document.getElementById("flowList");
-    list.textContent = "";
-    FLOWS.forEach(function (fl) {
-      var ph = flowPhase(fl);
-      var counts = window.FMCore.countFlowStepStates(fl.steps);
-      list.appendChild(
-        el(
-          "button",
-          {
-            type: "button",
-            class: "fl-item",
-            "aria-current": String(st.flow === fl.id),
-            "data-fkey": "fl:" + fl.id,
-            onclick: function () {
-              selectFlow(fl.id);
+    var totals = window.FMCore.countFlowStepStates(allSteps);
+    if (islands && typeof islands.mountFlowOverview === "function") {
+      if (flowOverviewIsland && flowOverviewIsland !== islands) {
+        flowOverviewIsland.unmountIsland(lg);
+        flowOverviewIsland.unmountIsland(list);
+        flowOverviewIsland.unmountIsland(detail);
+      }
+      if (flowOverviewIsland !== islands) {
+        lg.textContent = "";
+        list.textContent = "";
+        detail.textContent = "";
+      }
+      flowOverviewIsland = islands;
+      islands.mountFlowOverview(lg, list, detail, {
+        counts: totals,
+        flows: FLOWS.map(flowListItemView),
+        selectedId: st.flow,
+        flow: flowDetailView(FLOWBY[st.flow]),
+        onSelectFlow: selectFlow,
+        onPlayFlow: function (id) {
+          if (FLOWBY[id]) FB.open(id);
+        },
+        onCopyMarkdown: function (id) {
+          var flow = FLOWBY[id];
+          if (flow) copyText(flowMarkdown(flow), "Flow copied as Markdown");
+        },
+        onCopyLink: function (id) {
+          copyText(SELF_URL + "#" + id, "Link copied");
+        },
+        onSetReviewStatus: function (id, status) {
+          var flow = FLOWBY[id];
+          if (!flow) return;
+          workspaceCommandController.applyReviewCommand(
+            "Review flow “" + flow.title + "”",
+            { type: "review.setFlowStatus", id: id, status: status },
+          );
+        },
+        onSetReviewNote: function (id, note) {
+          var flow = FLOWBY[id];
+          if (!flow) return;
+          workspaceCommandController.applyReviewCommand(
+            "Note on flow “" + flow.title + "”",
+            { type: "review.setFlowNote", id: id, note: note },
+          );
+        },
+        onOpenNote: function (id) {
+          panelDisclosureState.markTextAreaOpen("flow:" + id);
+        },
+        onSelectStep: function (id, stepNumber) {
+          var node = document.getElementById("fs-" + id + "-" + stepNumber);
+          if (node) node.scrollIntoView({ block: "center" });
+        },
+        onOpenFeature: function (id) {
+          openDrawer(id, true);
+        },
+        t: T,
+      });
+    } else {
+      if (flowOverviewIsland) {
+        flowOverviewIsland.unmountIsland(lg);
+        flowOverviewIsland.unmountIsland(list);
+        flowOverviewIsland.unmountIsland(detail);
+        flowOverviewIsland = null;
+      }
+      lg.textContent = "";
+      ["play", "drawn", "none"].forEach(function (k) {
+        lg.appendChild(
+          el("span", null, [
+            el("i", { class: k }),
+            STATE_TEXT[k] + " · " + totals[k],
+          ]),
+        );
+      });
+      list.textContent = "";
+      FLOWS.forEach(function (fl) {
+        var ph = flowPhase(fl);
+        var counts = window.FMCore.countFlowStepStates(fl.steps);
+        list.appendChild(
+          el(
+            "button",
+            {
+              type: "button",
+              class: "fl-item",
+              "aria-current": String(st.flow === fl.id),
+              "data-fkey": "fl:" + fl.id,
+              onclick: function () {
+                selectFlow(fl.id);
+              },
             },
-          },
-          [
-            el("span", { class: "fl-top" }, [
-              el("b", { text: fl.title }),
-              el("span", { class: phCls(ph.phase), text: phShort(ph.phase) }),
-            ]),
-            el("span", { class: "meta" }, [
-              el("span", { text: fl.persona }),
-              el("span", {
-                text: counts.play + " of " + fl.steps.length + " steps play",
-              }),
-              flowStateEl(fl.id),
-              (PM.flow[fl.id] || {}).note
-                ? el("span", { class: "flag", title: "Has a note" }, [
-                    icon("i-note"),
-                  ])
-                : null,
-            ]),
-            cbar(fl),
-          ],
-        ),
-      );
-    });
-    renderFlowDetail(FLOWBY[st.flow]);
+            [
+              el("span", { class: "fl-top" }, [
+                el("b", { text: fl.title }),
+                el("span", { class: phCls(ph.phase), text: phShort(ph.phase) }),
+              ]),
+              el("span", { class: "meta" }, [
+                el("span", { text: fl.persona }),
+                el("span", {
+                  text: counts.play + " of " + fl.steps.length + " steps play",
+                }),
+                flowStateEl(fl.id),
+                (PM.flow[fl.id] || {}).note
+                  ? el("span", { class: "flag", title: "Has a note" }, [
+                      icon("i-note"),
+                    ])
+                  : null,
+              ]),
+              cbar(fl),
+            ],
+          ),
+        );
+      });
+      renderFlowDetail(FLOWBY[st.flow]);
+    }
     if (hasFB)
       FB.sequence(
         FLOWS.filter(function (fl) {
@@ -14066,7 +14279,7 @@
       if (BYID[id]) openDrawer(id, false);
       return;
     }
-    if (h.indexOf("flow-") === 0 && FLOWBY[h]) {
+    if (FLOWBY[h]) {
       st.flow = h;
       if (st.drawer) closeDrawer(false);
       showView("flows");

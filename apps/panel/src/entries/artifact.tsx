@@ -8,6 +8,16 @@ import {
   type DecisionsActivityItem,
   type DecisionsOverviewTile,
 } from "../ui/decisions/decisions-overview";
+import {
+  FlowDetailBottom,
+  FlowDetailTop,
+  FlowLegend,
+  FlowList,
+  type FlowDetailActions,
+  type FlowDetailView,
+  type FlowListItemView,
+} from "../ui/flows/flows-overview";
+import type { FlowStepStateCounts } from "../../../../packages/core/src/flows/flow-summary";
 
 // Used by the incremental island migration. The old panel remains the entry
 // point until these mounts are introduced in the compiled Artifact template.
@@ -30,6 +40,41 @@ export function unmountIsland(host: Element): void {
 /** The board table island receives prepared rows and delegates all actions. */
 export function mountBoardTable(host: Element, props: BoardTableProps): void {
   mountIsland(host, <BoardTableBody {...props} />);
+}
+
+interface FlowOverviewMountProps extends FlowDetailActions {
+  counts: FlowStepStateCounts;
+  flows: readonly FlowListItemView[];
+  selectedId: string;
+  flow: FlowDetailView | null;
+  onSelectFlow: (flowId: string) => void;
+  t: (text: string) => string;
+}
+
+/** The User Flows view keeps its three existing DOM containers as island roots. */
+export function mountFlowOverview(
+  legendHost: Element,
+  listHost: Element,
+  detailHost: Element,
+  props: FlowOverviewMountProps,
+): void {
+  mountIsland(legendHost, <FlowLegend counts={props.counts} t={props.t} />);
+  mountIsland(
+    listHost,
+    <FlowList
+      flows={props.flows}
+      selectedId={props.selectedId}
+      onSelectFlow={props.onSelectFlow}
+      t={props.t}
+    />,
+  );
+  mountIsland(
+    detailHost,
+    <>
+      <FlowDetailTop {...props} />
+      <FlowDetailBottom {...props} />
+    </>,
+  );
 }
 
 interface LegacyDecisionsTile {

@@ -109,6 +109,9 @@ export function legacyPreview(configFile, hostMode = null) {
               ...(process.env.FEATURE_MAP_DEV_REACT_DECISIONS === "1"
                 ? ["mountDecisionsOverview"]
                 : []),
+              ...(process.env.FEATURE_MAP_DEV_REACT_FLOWS === "1"
+                ? ["mountFlowOverview"]
+                : []),
               "unmountIsland",
             ];
             const html =
