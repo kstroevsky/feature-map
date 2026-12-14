@@ -18,7 +18,7 @@ Only Claude can list and read the designs in Claude; the Node tool does the comp
 4. **Record.** `node tools/feature-bind/bind.mjs status $CFG --live <live file> --record` writes `sync.json`.
 5. **Rebuild.** `node tools/feature-bind/bind.mjs build $CFG`. Lines starting with `✗ binding lost` or `! binding may point elsewhere` are drift: the design changed under a rule. `~ fix offered` means the tool found the closest match; `bind.mjs heal $CFG` lists the offers.
 6. **Publish.** Publish `dist/index.html` to `MAP` with the files map the build prints. Keep the stored capabilities (omit `capabilities`).
-7. **Tell the user** what changed (boards pulled, new boards, element changes) and any drift, with the feature names. Apply an offered fix with `bind.mjs heal $CFG --accept <key>`, or fix the rule by hand (below), or ask the user if the element is truly gone.
+7. **Tell the user** what changed (boards pulled, new boards, element changes) and any drift, with the feature names. Apply a user-approved offered fix only with its exact fingerprint, `bind.mjs heal $CFG --accept <key>=<proposalHash>`. A key-only approval is rejected, and a changed proposal must be reviewed again. Otherwise fix the rule by hand (below), or ask the user if the element is truly gone.
 
 ## Fixing a rule
 

@@ -380,7 +380,7 @@ async function sync($: any, reason: string): Promise<string> {
       ],
       b.stdout,
       read,
-      "Fix or flag any lost binding: an offered fix can be applied with `bind.mjs heal --accept <key>`. ",
+      "Fix or flag any lost binding: an offered fix can be applied with `bind.mjs heal --accept <key>=<proposalHash>`. ",
     );
     last =
       `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt, handed to ${handedTo(who)} to publish.` +

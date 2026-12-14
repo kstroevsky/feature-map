@@ -3,6 +3,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import {
   decode,
   labelOf,
@@ -291,6 +292,43 @@ export function ruleKey(r) {
     .slice(0, 180);
 }
 
+/** @param {unknown} value @returns {unknown} */
+function canonicalFingerprintValue(value) {
+  if (Array.isArray(value)) return value.map(canonicalFingerprintValue);
+  if (value && typeof value === "object") {
+    const record = /** @type {Record<string, unknown>} */ (value);
+    return Object.fromEntries(
+      Object.keys(record)
+        .sort()
+        .filter((key) => record[key] !== undefined)
+        .map((key) => [key, canonicalFingerprintValue(record[key])]),
+    );
+  }
+  return value;
+}
+
+/** @param {Omit<HealProposal, "proposalHash">} proposal */
+function proposalFingerprint(proposal) {
+  const reviewed = {
+    version: 1,
+    key: proposal.key,
+    canvas: proposal.canvas,
+    file: proposal.file,
+    feature: proposal.feature,
+    label: proposal.label,
+    old: proposal.old,
+    find: proposal.find,
+    to: proposal.to,
+    tag: proposal.tag,
+    score: proposal.score,
+    margin: proposal.margin,
+    auto: proposal.auto,
+  };
+  return createHash("sha256")
+    .update(JSON.stringify(canonicalFingerprintValue(reviewed)))
+    .digest("hex");
+}
+
 /** For each broken element rule, the most similar element of the same kind that no working rule already uses. */
 /** When a fix for a lost binding is applied by the rule alone: same kind of element, near-identical words, no close second. */
 export const AUTO_FIX = { score: 0.95, margin: 0.1 };
@@ -356,7 +394,7 @@ export function healProposals(cfg, gone = null) {
           const score = Math.round(best.score * 100) / 100,
             margin = Math.round((best.score - second) * 100) / 100;
           // Safe to apply without anyone looking: an element of the same kind, nearly the same words, and no close second.
-          out.push({
+          const proposal = {
             key: ruleKey(r),
             canvas: c.id,
             file: b.file,
@@ -369,6 +407,10 @@ export function healProposals(cfg, gone = null) {
             score,
             margin,
             auto: score >= AUTO_FIX.score && margin >= AUTO_FIX.margin,
+          };
+          out.push({
+            ...proposal,
+            proposalHash: proposalFingerprint(proposal),
           });
         }
       }
@@ -471,26 +513,64 @@ export function impactOf(cfg, file, draftSrc) {
   return { board: b.file, breaks, changes: elementChanges(curSrc, draftSrc) };
 }
 
-/** @param {WorkspaceConfig} cfg @param {"all" | string[]} keys @returns {{ applied: HealProposal[] }} */
-export function applyHeal(cfg, keys) {
-  const props = healProposals(cfg).filter(
-    (x) => keys === "all" || keys.includes(x.key),
-  );
+/** Applies exact proposal approvals or all current proposals to bindings.json. */
+/**
+ * @param {WorkspaceConfig} cfg
+ * @param {"all" | Array<{ key: string, proposalHash: string }>} approvals
+ * @returns {{ applied: HealProposal[] }}
+ */
+export function applyHeal(cfg, approvals) {
+  const available = healProposals(cfg);
+  /** @type {HealProposal[]} */
+  const props = [];
+  if (approvals === "all") props.push(...available);
+  else {
+    const selected = new Map();
+    for (const approval of approvals) {
+      if (
+        !approval ||
+        typeof approval !== "object" ||
+        typeof approval.key !== "string" ||
+        !approval.key ||
+        !/^[a-f0-9]{64}$/.test(approval.proposalHash)
+      ) {
+        throw new Error("invalid exact heal proposal approval");
+      }
+      const proposal = available.find(
+        (x) =>
+          x.key === approval.key && x.proposalHash === approval.proposalHash,
+      );
+      if (!proposal)
+        throw new Error(`stale or missing heal proposal: ${approval.key}`);
+      selected.set(`${proposal.key}\0${proposal.proposalHash}`, proposal);
+    }
+    props.push(...selected.values());
+  }
   if (!props.length) return { applied: [] };
   const file_ = rel(cfg, cfg.rules || "bindings.json");
   const all = /** @type {BindingFile} */ (
     JSON.parse(fs.readFileSync(file_, "utf8"))
   );
+  /** @type {Array<{ rule: StoredHtmlBindingRule, find: HealProposal["find"] }>} */
+  const updates = [];
+  const usedRules = new Set();
   for (const x of props) {
-    const r = all.rules.find(
+    const index = all.rules.findIndex(
       (y) =>
         isHtmlBindingRule(y) &&
         y.find &&
         ruleKey(y) === x.key &&
         JSON.stringify(y.find) === JSON.stringify(x.old),
     );
-    if (r && isHtmlBindingRule(r)) r.find = x.find;
+    if (index < 0 || usedRules.has(index))
+      throw new Error(`binding changed while applying heal proposal: ${x.key}`);
+    usedRules.add(index);
+    const rule = all.rules[index];
+    if (!isHtmlBindingRule(rule))
+      throw new Error(`binding changed while applying heal proposal: ${x.key}`);
+    updates.push({ rule, find: x.find });
   }
+  for (const update of updates) update.rule.find = update.find;
   fs.mkdirSync(path.dirname(file_), { recursive: true });
   fs.writeFileSync(file_, JSON.stringify(all, null, 1) + "\n");
   return { applied: props };

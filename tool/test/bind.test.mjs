@@ -779,7 +779,12 @@ test("heal offers the closest element for a lost binding and applies it", () => 
   assert.equal(props[0].feature, "export:1");
   assert.equal(props[0].find.text, "Transcript with time codes");
   assert.ok(props[0].score >= 0.5);
-  assert.equal(B.applyHeal(load(), [props[0].key]).applied.length, 1);
+  assert.equal(
+    B.applyHeal(load(), [
+      { key: props[0].key, proposalHash: props[0].proposalHash },
+    ]).applied.length,
+    1,
+  );
   assert.deepEqual(
     B.check(load()).drift.filter((d) => d.status !== "ok"),
     [],
@@ -796,6 +801,190 @@ test("heal offers the closest element for a lost binding and applies it", () => 
     [],
     "no guess when nothing similar is left",
   );
+});
+
+test("heal applies only the exact proposal that was approved", () => {
+  const { dir, load } = project();
+  const board = path.join(dir, "design", "Board.html");
+  fs.writeFileSync(board, BOARD.replace("with timestamps", "with time codes"));
+  const cfg = load();
+  const approved = B.healProposals(cfg)[0];
+  assert.match(approved.proposalHash, /^[a-f0-9]{64}$/);
+  B.build(cfg);
+  const persisted = JSON.parse(
+    fs.readFileSync(path.join(dir, "heal.json"), "utf8"),
+  );
+  assert.equal(persisted[0].proposalHash, approved.proposalHash);
+
+  fs.writeFileSync(board, BOARD.replace("with timestamps", "with timestampz"));
+  const changedTarget = B.healProposals(cfg)[0];
+  assert.ok(changedTarget);
+  assert.notEqual(changedTarget.proposalHash, approved.proposalHash);
+  const before = fs.readFileSync(path.join(dir, "bindings.json"), "utf8");
+  assert.throws(
+    () =>
+      B.applyHeal(cfg, [
+        { key: approved.key, proposalHash: approved.proposalHash },
+      ]),
+    /stale or missing heal proposal/,
+  );
+  assert.equal(
+    fs.readFileSync(path.join(dir, "bindings.json"), "utf8"),
+    before,
+    "a stale approval leaves every binding unchanged",
+  );
+});
+
+test("heal proposal fingerprints include the original locator", () => {
+  const { dir, load } = project();
+  fs.writeFileSync(
+    path.join(dir, "design", "Board.html"),
+    BOARD.replace("with timestamps", "with time codes"),
+  );
+  const cfg = load();
+  const approved = B.healProposals(cfg)[0];
+  const rulesFile = path.join(dir, "bindings.json");
+  const bindings = JSON.parse(fs.readFileSync(rulesFile, "utf8"));
+  bindings.rules[0].find.nth = 2;
+  fs.writeFileSync(rulesFile, JSON.stringify(bindings));
+
+  const changedLocator = B.healProposals(cfg)[0];
+  assert.ok(changedLocator);
+  assert.notEqual(changedLocator.proposalHash, approved.proposalHash);
+  assert.throws(
+    () =>
+      B.applyHeal(cfg, [
+        { key: approved.key, proposalHash: approved.proposalHash },
+      ]),
+    /stale or missing heal proposal/,
+  );
+});
+
+test("heal applies multiple independently fingerprinted proposals", () => {
+  const { dir, load } = project();
+  fs.writeFileSync(
+    path.join(dir, "design", "Board.html"),
+    BOARD.replace("with timestamps", "with time codes").replace(
+      "Library / Session",
+      "Library / Sessions",
+    ),
+  );
+  const cfg = load();
+  const proposals = B.healProposals(cfg);
+  assert.equal(proposals.length, 2);
+  assert.notEqual(proposals[0].proposalHash, proposals[1].proposalHash);
+  const applied = B.applyHeal(
+    cfg,
+    proposals.map(({ key, proposalHash }) => ({ key, proposalHash })),
+  );
+  assert.equal(applied.applied.length, 2);
+  assert.deepEqual(
+    B.check(cfg).drift.filter((x) => x.status !== "ok"),
+    [],
+  );
+});
+
+test("heal rejects approvals without proposal fingerprints", () => {
+  const { dir, load } = project();
+  fs.writeFileSync(
+    path.join(dir, "design", "Board.html"),
+    BOARD.replace("with timestamps", "with time codes"),
+  );
+  const cfg = load();
+  const proposal = B.healProposals(cfg)[0];
+  const rulesFile = path.join(dir, "bindings.json");
+  const before = fs.readFileSync(rulesFile, "utf8");
+
+  assert.throws(
+    () => B.applyHeal(cfg, [proposal.key]),
+    /invalid exact heal proposal approval/,
+  );
+  assert.equal(fs.readFileSync(rulesFile, "utf8"), before);
+});
+
+test("heal CLI accepts exact proposal fingerprints and rejects key-only approvals", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const cli = path.join(here, "../bind.mjs");
+  const { dir, load } = project();
+  fs.writeFileSync(
+    path.join(dir, "design", "Board.html"),
+    BOARD.replace("with timestamps", "with time codes"),
+  );
+  const proposal = B.healProposals(load())[0];
+  const configPath = path.join(dir, "config.json");
+  const listed = spawnSync(process.execPath, [cli, "heal", configPath], {
+    cwd: dir,
+    encoding: "utf8",
+  });
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.match(listed.stdout, new RegExp(proposal.proposalHash));
+
+  const exact = spawnSync(
+    process.execPath,
+    [
+      cli,
+      "heal",
+      configPath,
+      "--accept",
+      `${proposal.key}=${proposal.proposalHash}`,
+    ],
+    { cwd: dir, encoding: "utf8" },
+  );
+  assert.equal(exact.status, 0, exact.stderr);
+  assert.match(exact.stdout, /1 rule\(s\) updated/);
+  assert.deepEqual(
+    B.check(load()).drift.filter((x) => x.status !== "ok"),
+    [],
+  );
+
+  const rejectedProject = project();
+  fs.writeFileSync(
+    path.join(rejectedProject.dir, "design", "Board.html"),
+    BOARD.replace("with timestamps", "with time codes"),
+  );
+  const keyOnlyProposal = B.healProposals(rejectedProject.load())[0];
+  const rejectedRules = path.join(rejectedProject.dir, "bindings.json");
+  const before = fs.readFileSync(rejectedRules, "utf8");
+  const keyOnly = spawnSync(
+    process.execPath,
+    [
+      cli,
+      "heal",
+      path.join(rejectedProject.dir, "config.json"),
+      "--accept",
+      keyOnlyProposal.key,
+    ],
+    { cwd: rejectedProject.dir, encoding: "utf8" },
+  );
+  assert.equal(keyOnly.status, 1);
+  assert.match(keyOnly.stderr, /exact heal approval required/);
+  assert.equal(fs.readFileSync(rejectedRules, "utf8"), before);
+});
+
+test("heal CLI rejects a stale proposal hash without changing bindings", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const cli = path.join(here, "../bind.mjs");
+  const { dir, load } = project();
+  const board = path.join(dir, "design", "Board.html");
+  fs.writeFileSync(board, BOARD.replace("with timestamps", "with time codes"));
+  const proposal = B.healProposals(load())[0];
+  fs.writeFileSync(board, BOARD.replace("with timestamps", "with timestampz"));
+  const rulesFile = path.join(dir, "bindings.json");
+  const before = fs.readFileSync(rulesFile, "utf8");
+  const result = spawnSync(
+    process.execPath,
+    [
+      cli,
+      "heal",
+      path.join(dir, "config.json"),
+      "--accept",
+      `${proposal.key}=${proposal.proposalHash}`,
+    ],
+    { cwd: dir, encoding: "utf8" },
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /stale or missing heal proposal/);
+  assert.equal(fs.readFileSync(rulesFile, "utf8"), before);
 });
 
 // ---------- variants: several ways of drawing one feature ----------

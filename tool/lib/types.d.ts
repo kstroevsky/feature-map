@@ -456,6 +456,7 @@ export interface CanvasSyncStatus {
 
 export interface HealProposal {
   key: string;
+  proposalHash: string;
   canvas: string;
   file: string;
   feature: string;

@@ -358,7 +358,7 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs variants <config> --mark <feature> (--canvas <id> | --board <file>) --as <name> [--title "..."]
                                                 Marks that feature's bindings on one design as a variant.
   node bind.mjs variants <config> --prune       Removes rules of rejected variants that have left the design.
-  node bind.mjs heal <config> [--accept <key,...> | --all | --auto]
+  node bind.mjs heal <config> [--accept <key=proposalHash,...> | --all | --auto]
                                                 Lists, or applies, the closest-match fixes offered for lost bindings.
   node bind.mjs unbind <config> <feature> [--board <file>] [--variant <name>]
   node bind.mjs fold <config> --pm <export.json> [--write]
@@ -1263,10 +1263,10 @@ async function main() {
           `  moved by rule  ${n} rule(s) from ${x.from} to ${x.to} (${x.found} of ${x.rules} found there)`,
         );
       }
-      const keys = healProposals(cfg)
+      const approvals = healProposals(cfg)
         .filter((x) => x.auto)
-        .map((x) => x.key);
-      const r = keys.length ? applyHeal(cfg, keys) : { applied: [] };
+        .map(({ key, proposalHash }) => ({ key, proposalHash }));
+      const r = approvals.length ? applyHeal(cfg, approvals) : { applied: [] };
       for (const x of r.applied)
         console.log(
           `  fixed by rule  ${x.feature} on ${x.file}: now <${x.tag}> “${x.to}”`,
@@ -1277,13 +1277,25 @@ async function main() {
           : "no fix met the rule",
       );
     } else if (opts.accept || opts.all) {
-      const keys = opts.all
+      const approvals = opts.all
         ? "all"
         : String(opts.accept)
             .split(",")
             .map((k) => k.trim())
-            .filter(Boolean);
-      const r = applyHeal(cfg, keys);
+            .filter(Boolean)
+            .map((value) => {
+              const separator = value.lastIndexOf("=");
+              if (separator < 0)
+                throw new Error(
+                  `exact heal approval required (KEY=PROPOSAL_HASH): ${value}`,
+                );
+              const key = value.slice(0, separator);
+              const proposalHash = value.slice(separator + 1);
+              if (!key || !/^[a-f0-9]{64}$/.test(proposalHash))
+                throw new Error(`invalid exact heal approval: ${value}`);
+              return { key, proposalHash };
+            });
+      const r = applyHeal(cfg, approvals);
       for (const x of r.applied)
         console.log(
           `  fixed  ${x.feature} on ${x.file}: now <${x.tag}> “${x.to}”`,
@@ -1296,7 +1308,7 @@ async function main() {
     } else
       for (const x of healProposals(cfg))
         console.log(
-          `${x.key}\n  “${x.label}” → <${x.tag}> “${x.to}” (${x.score})`,
+          `${x.key}\n  “${x.label}” → <${x.tag}> “${x.to}” (${x.score})\n  proposal hash: ${x.proposalHash}`,
         );
     return;
   }

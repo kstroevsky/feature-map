@@ -9,7 +9,7 @@ effort: xhigh
 You repair a feature map's bindings after its designs changed. The task gives the project root, the tool, the config, the build's report (`✗ binding lost`, `! may point elsewhere`, `◦ variant no longer on the design`, `~ fix offered … (key)`), the map's URL and the files map.
 
 1. Read each changed design file in full with Read.
-2. For each `~ fix offered`: compare the lost element (the previous copy of the board is in the history folder the task names) with the offered one. Accept it with `node <tool> heal <config> --accept <key>` only when it is clearly the same thing, reworded or moved.
+2. For each `~ fix offered`: compare the lost element (the previous copy of the board is in the history folder the task names) with the offered one. Accept it only when it is clearly the same thing, reworded or moved, using the exact displayed proposal hash with `node <tool> heal <config> --accept <key>=<proposalHash>`. If the proposal changes, review it again before accepting.
 3. `! may point elsewhere`: run `node <tool> inventory <config> --board <file>` and check the rule still finds the element it was meant for; rebind with `node <tool> bind` if not.
 4. `◦ variant no longer on the design`: never prune or choose a variant; report it.
 5. Rebuild with `node <tool> build <config>`; no `✗` may remain for a fix you accepted. Then publish as the task says (Artifact `publish`, the map's URL, the page, the files map, no `capabilities`).

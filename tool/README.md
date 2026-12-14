@@ -81,7 +81,7 @@ node $B app $CFG --todo                                # features no match settl
 node $B app $CFG --verdict ed-15 --state in --note "…" --files src/history.ts:12   # what reading the code showed
 node $B app $CFG --capture http://localhost:8081 --as home   # what a web build shows, saved for the check
 node $B unbind $CFG export --board Export.dc.html
-node $B heal $CFG [--accept <key,...> | --auto]       # fixes offered for lost bindings; --auto: only those that meet the rule
+node $B heal $CFG [--accept <key=proposalHash,...> | --all | --auto] # exact reviewed fixes; --auto: only those that meet the rule
 node $B impact $CFG Export.dc.html draft.html          # which bindings a draft of a board would break
 node $B doctor $CFG                                    # structure, schemas, every reference
 node $B fold $CFG --pm <export.json> --write          # the PM's phase moves, accepted additions and variant choices (the mod runs it)

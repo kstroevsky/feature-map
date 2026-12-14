@@ -2,7 +2,7 @@ import { context, featuresFile, MARKER, node, readCollection } from "./project";
 import type { Ctx } from "./project";
 import { handOff, handedTo } from "./agents";
 
-/** Accepted fixes waiting in heal.json and the map's database: apply them and rebuild. */
+/** Apply only the exact heal proposals accepted from the current map build. */
 export async function applyAcceptedFixes(
   $: any,
   c: Ctx,
@@ -10,26 +10,106 @@ export async function applyAcceptedFixes(
 ): Promise<string | null> {
   const healFile = `${c.cfgDir}/${c.cfg.heal || "heal.json"}`;
   if (!(await $.fs.exists(healFile))) return null;
-  const offered: { key: string }[] = JSON.parse(await $.fs.read(healFile));
+  const offered: {
+    key: string;
+    feature: string;
+    proposalHash: string;
+  }[] = JSON.parse(await $.fs.read(healFile));
   const accepted = await readCollection($, c, "pmHeal");
-  const keys = offered
-    .map((x) => x.key)
-    .filter((k) => accepted[k] && accepted[k].accepted);
-  if (!keys.length) return null;
-  const h = await node($, c, ["heal", c.cfgPath, "--accept", keys.join(",")]);
-  const b = await node($, c, ["build", c.cfgPath], 180000);
+  const approvals = new Map<string, { key: string; proposalHash: string }>();
+  for (const proposal of offered) {
+    const decision = accepted[proposal.key];
+    if (
+      !proposal.key ||
+      !/^[a-f0-9]{64}$/.test(proposal.proposalHash || "") ||
+      !decision ||
+      !decision.accepted ||
+      decision.proposalHash !== proposal.proposalHash ||
+      decision.feature !== proposal.feature
+    )
+      continue;
+    approvals.set(proposal.key, {
+      key: proposal.key,
+      proposalHash: proposal.proposalHash,
+    });
+  }
+  if (!approvals.size) return null;
+
+  const bindingsFile = `${c.cfgDir}/${c.cfg.rules || "bindings.json"}`;
+  if (!(await $.fs.exists(bindingsFile)))
+    throw new Error(
+      `cannot apply accepted design matches: ${bindingsFile} is missing`,
+    );
+  const originalBindings = await $.fs.read(bindingsFile);
+  const originalHeal = await $.fs.read(healFile);
+  const restore = async () => {
+    await $.fs.write(bindingsFile, originalBindings);
+    await $.fs.write(healFile, originalHeal);
+  };
+  const exact = [...approvals.values()]
+    .map((x) => `${x.key}=${x.proposalHash}`)
+    .join(",");
+  let healOutput: string;
+  let buildOutput: string;
+  try {
+    const h = await node($, c, ["heal", c.cfgPath, "--accept", exact]);
+    healOutput = h.stdout || "";
+    if (h.exitCode !== 0)
+      throw new Error(
+        "accepted design matches could not be applied: " +
+          (h.stderr || h.stdout).trim().slice(0, 400),
+      );
+    const applied = /^([0-9]+) rule\(s\) updated\b/m.exec(h.stdout || "");
+    if (!applied || Number(applied[1]) !== approvals.size)
+      throw new Error(
+        `accepted design matches were not all applied (expected ${approvals.size}, received ${applied?.[1] || "no confirmation"})`,
+      );
+
+    const b = await node($, c, ["build", c.cfgPath], 180000);
+    buildOutput = b.stdout || "";
+    if (b.exitCode !== 0)
+      throw new Error(
+        "build after accepted design matches failed: " +
+          (b.stderr || b.stdout).trim().slice(0, 400),
+      );
+    const remaining = (await $.fs.exists(healFile))
+      ? JSON.parse(await $.fs.read(healFile))
+      : [];
+    const stillPending = [...approvals.values()].filter((approval) =>
+      remaining.some(
+        (proposal: any) =>
+          proposal.key === approval.key &&
+          proposal.proposalHash === approval.proposalHash,
+      ),
+    );
+    if (stillPending.length)
+      throw new Error(
+        `accepted design matches remain pending after rebuild: ${stillPending.map((x) => x.key).join(", ")}`,
+      );
+  } catch (error) {
+    try {
+      await restore();
+    } catch (restoreError: any) {
+      throw new Error(
+        `${error instanceof Error ? error.message : String(error)}. Rollback failed: ${restoreError?.message || String(restoreError)}`,
+        { cause: restoreError },
+      );
+    }
+    throw error;
+  }
+
   const who = await handOff(
     $,
     c,
     [
       "[feature-map] Fixes accepted in the map were applied to the binding rules:",
-      h.stdout.trim(),
+      healOutput.trim(),
       ...alsoHead,
     ],
-    b.stdout,
+    buildOutput,
     [],
   );
-  return `${keys.length} accepted fix(es) applied; handed to ${handedTo(who)} to publish.`;
+  return `${approvals.size} accepted fix(es) applied; handed to ${handedTo(who)} to publish.`;
 }
 
 export type Folded = { lines: string[]; added: number; snapshot?: boolean };
