@@ -17,6 +17,10 @@ export interface WorkspaceHistoryStore {
   getState(): WorkspaceHistoryState;
 }
 
+export interface WorkspaceHistoryCommandOptions {
+  recordWhenInactive?: boolean;
+}
+
 export interface WorkspaceHistoryControllerOptions {
   history: WorkspaceHistoryStore;
   canAct(): boolean;
@@ -46,6 +50,7 @@ export interface WorkspaceHistoryController {
     label: string,
     changes: readonly WorkspaceReplay[],
     afterApply?: () => void,
+    commandOptions?: WorkspaceHistoryCommandOptions,
   ): void;
   replay(direction: WorkspaceHistoryDirection): void;
   undo(): void;
@@ -76,9 +81,14 @@ export function createWorkspaceHistoryController(
     );
   }
 
-  function runCommand(label: string, action: () => void) {
+  function runCommand(
+    label: string,
+    action: () => void,
+    recordWhenInactive = false,
+  ) {
     if (!options.canAct()) return;
-    if (!options.isWorkspaceActive()) {
+    const workspaceActive = options.isWorkspaceActive();
+    if (!workspaceActive && !recordWhenInactive) {
       action();
       return;
     }
@@ -94,18 +104,23 @@ export function createWorkspaceHistoryController(
         appendWorkspaceCommand(current, label, changes ?? []),
       );
     }
-    options.render();
+    if (workspaceActive) options.render();
   }
 
   function applyCommand(
     label: string,
     changes: readonly WorkspaceReplay[],
     afterApply?: () => void,
+    commandOptions?: WorkspaceHistoryCommandOptions,
   ) {
-    runCommand(label, () => {
-      changes.forEach((change) => options.write(change));
-      afterApply?.();
-    });
+    runCommand(
+      label,
+      () => {
+        changes.forEach((change) => options.write(change));
+        afterApply?.();
+      },
+      commandOptions?.recordWhenInactive,
+    );
   }
 
   function replay(direction: WorkspaceHistoryDirection) {

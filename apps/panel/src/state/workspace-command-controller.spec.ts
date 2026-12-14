@@ -7,7 +7,14 @@ import { createWorkspaceCommandController } from "./workspace-command-controller
 
 function createHarness() {
   const applyCommand =
-    vi.fn<(label: string, changes: readonly WorkspaceReplay[]) => void>();
+    vi.fn<
+      (
+        label: string,
+        changes: readonly WorkspaceReplay[],
+        afterApply?: () => void,
+        commandOptions?: { recordWhenInactive?: boolean },
+      ) => void
+    >();
   const getFeature = vi.fn(
     (id: string): WorkspaceFeatureReference | undefined =>
       id === "export"
@@ -33,6 +40,11 @@ function createHarness() {
   const getIdea = vi.fn((id: string) =>
     id === "idea-1" ? { f: "export", text: "Ship it" } : undefined,
   );
+  const isSuggestion = vi.fn((id: string) => id === "suggestion-1");
+  const isDecision = vi.fn(
+    (id: string) => id === "decision-1" || id === "conflict-1",
+  );
+  const isFlow = vi.fn((id: string) => id === "flow-1");
   const getQueueContext = vi.fn(() => ({
     queueIds: ["import", "export"],
     navigationIds: ["import", "export"],
@@ -49,6 +61,9 @@ function createHarness() {
     getVariantFeature,
     isFeature,
     getIdea,
+    isSuggestion,
+    isDecision,
+    isFlow,
     getQueueContext,
     controller: createWorkspaceCommandController({
       history: { applyCommand },
@@ -56,6 +71,9 @@ function createHarness() {
       getVariantFeature,
       isFeature,
       getIdea,
+      isSuggestion,
+      isDecision,
+      isFlow,
       getQueueContext,
       planQueueRankChanges,
     }),
@@ -177,6 +195,51 @@ describe("workspace command controller", () => {
         id: "missing",
       }),
     ).toThrow("Unknown workspace idea: missing");
+    expect(harness.applyCommand).not.toHaveBeenCalled();
+  });
+
+  it("plans review commands and applies them through workspace history", () => {
+    const harness = createHarness();
+
+    harness.controller.applyReviewCommand("Accept suggestion", {
+      type: "review.setSuggestionStatus",
+      id: "suggestion-1",
+      status: "accepted",
+    });
+    harness.controller.applyReviewCommand("Agree with flow", {
+      type: "review.setFlowStatus",
+      id: "flow-1",
+      status: "agreed",
+    });
+
+    expect(harness.isSuggestion).toHaveBeenCalledWith("suggestion-1");
+    expect(harness.isFlow).toHaveBeenCalledWith("flow-1");
+    expect(harness.applyCommand).toHaveBeenNthCalledWith(
+      1,
+      "Accept suggestion",
+      [{ kind: "sugg", id: "suggestion-1", patch: { status: "accepted" } }],
+      undefined,
+      { recordWhenInactive: true },
+    );
+    expect(harness.applyCommand).toHaveBeenNthCalledWith(
+      2,
+      "Agree with flow",
+      [{ kind: "flow", id: "flow-1", patch: { status: "agreed" } }],
+      undefined,
+      { recordWhenInactive: true },
+    );
+  });
+
+  it("does not record a review command when its source record is missing", () => {
+    const harness = createHarness();
+
+    expect(() =>
+      harness.controller.applyReviewCommand("Resolve conflict", {
+        type: "review.setConflictStatus",
+        id: "missing",
+        status: "resolved",
+      }),
+    ).toThrow("Unknown workspace decision: missing");
     expect(harness.applyCommand).not.toHaveBeenCalled();
   });
 });

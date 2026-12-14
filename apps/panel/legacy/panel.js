@@ -387,12 +387,9 @@
   var DRIFT = {};
   ((hasFB && FBD.problems) || []).forEach(function (pr) {
     if (pr.kind !== "broken" && pr.kind !== "shifted") return;
-    String(pr.id)
-      .split(/\s+/)
-      .forEach(function (t) {
-        var id = t.split(/[:~]/)[0];
-        if (id) (DRIFT[id] = DRIFT[id] || []).push(pr);
-      });
+    window.FMCore.featureIdsFromReference(String(pr.id)).forEach(function (id) {
+      if (id) (DRIFT[id] = DRIFT[id] || []).push(pr);
+    });
   });
   var GONE = {};
   ((hasFB && FBD.variantsGone) || []).forEach(function (x) {
@@ -5911,6 +5908,24 @@
           : undefined;
       },
       isFeature: isFeat,
+      isSuggestion: function (id) {
+        return SUG.some(function (suggestion) {
+          return suggestion.id === id;
+        });
+      },
+      isDecision: function (id) {
+        return (
+          DEC.some(function (decision) {
+            return decision.id === id;
+          }) ||
+          CONF.some(function (conflict) {
+            return conflict.id === id;
+          })
+        );
+      },
+      isFlow: function (id) {
+        return !!FLOWBY[id];
+      },
       getIdea: function (id) {
         return PM.idea[id];
       },
@@ -6111,11 +6126,6 @@
   // ---- commands: every change of calls from the workspace can be undone ----
   function wsHistory(direction) {
     workspaceHistoryController.replay(direction);
-  }
-  function wsPatch(label, kind, id, patch) {
-    workspaceHistoryController.applyCommand(label, [
-      { kind: kind, id: id, patch: patch },
-    ]);
   }
   function wsUndo() {
     wsHistory("undo");
@@ -10589,11 +10599,7 @@
     }
     ((hasFB && FBD.heal) || [])
       .filter(function (x) {
-        return String(x.feature)
-          .split(/\s+/)
-          .some(function (t) {
-            return t.split(/[:~]/)[0] === r.id;
-          });
+        return window.FMCore.featureIdsFromReference(x.feature).includes(r.id);
       })
       .forEach(function (x) {
         drawer.appendChild(healItem(x));
@@ -11404,9 +11410,14 @@
       TRIAGE,
       suggStatus(s.id),
       function (v) {
-        wsPatch("Set suggestion “" + s.title + "” to " + v, "sugg", s.id, {
-          status: v,
-        });
+        workspaceCommandController.applyReviewCommand(
+          "Set suggestion “" + s.title + "” to " + v,
+          {
+            type: "review.setSuggestionStatus",
+            id: s.id,
+            status: v,
+          },
+        );
       },
       ctx + ":" + s.id,
     );
@@ -11552,11 +11563,19 @@
             function (v) {
               if (v && v !== "open")
                 panelDisclosureState.markTextAreaOpen("dec:" + x.id);
-              wsPatch(
+              workspaceCommandController.applyReviewCommand(
                 "Update status of “" + (x.question || x.title) + "”",
-                "dec",
-                x.id,
-                { status: v || "open" },
+                kind === "dec"
+                  ? {
+                      type: "review.setQuestionStatus",
+                      id: x.id,
+                      status: v || "open",
+                    }
+                  : {
+                      type: "review.setConflictStatus",
+                      id: x.id,
+                      status: v || "open",
+                    },
               );
             },
             "ds:" + x.id,
@@ -11576,11 +11595,13 @@
           kind === "dec" ? "What was decided, and why" : "How it was resolved",
           "Decision on " + (x.question || x.title),
           function (v) {
-            wsPatch(
+            workspaceCommandController.applyReviewCommand(
               "Update note on “" + (x.question || x.title) + "”",
-              "dec",
-              x.id,
-              { text: v },
+              {
+                type: "review.setDecisionText",
+                id: x.id,
+                text: v,
+              },
             );
           },
           kind === "dec" ? "Write the decision" : "Write how it was resolved",
@@ -12317,9 +12338,14 @@
             function (v) {
               if (v === "changes")
                 panelDisclosureState.markTextAreaOpen("flow:" + fl.id);
-              wsPatch("Review flow “" + fl.title + "”", "flow", fl.id, {
-                status: v === "proposed" ? "" : v,
-              });
+              workspaceCommandController.applyReviewCommand(
+                "Review flow “" + fl.title + "”",
+                {
+                  type: "review.setFlowStatus",
+                  id: fl.id,
+                  status: v,
+                },
+              );
             },
             "fs:" + fl.id,
           ),
@@ -12331,9 +12357,14 @@
           "What is missing or wrong in this flow",
           "Your note on " + fl.title,
           function (v) {
-            wsPatch("Note on flow “" + fl.title + "”", "flow", fl.id, {
-              note: v,
-            });
+            workspaceCommandController.applyReviewCommand(
+              "Note on flow “" + fl.title + "”",
+              {
+                type: "review.setFlowNote",
+                id: fl.id,
+                note: v,
+              },
+            );
           },
           "Add a note on this flow",
         ),
@@ -13144,7 +13175,12 @@
 
   // A lost binding with a close match left in the design: accepting it is saved here, and the mod applies it at the next check.
   function healItem(x) {
-    var done = PM.heal[x.key] && PM.heal[x.key].accepted;
+    var accepted = PM.heal[x.key];
+    var done =
+      accepted &&
+      accepted.accepted &&
+      accepted.feature === x.feature &&
+      accepted.proposalHash === x.proposalHash;
     return el("div", { class: "heal" }, [
       el("span", null, [
         el("b", { text: "Fix offered: " }),
@@ -13163,20 +13199,26 @@
       done
         ? el("span", {
             class: "sts done",
-            text: "Accepted · applied at the next design check",
+            text: "Accepted · queued for the next design check",
           })
         : el(
             "button",
             {
               type: "button",
               class: "btn",
-              disabled: !PM.canWrite,
+              disabled:
+                !PM.canWrite || !/^[a-f0-9]{64}$/.test(x.proposalHash || ""),
               "data-fkey": "heal:" + x.key,
               onclick: function () {
-                wsPatch("Accept design match", "heal", x.key, {
-                  accepted: true,
-                  feature: x.feature,
-                });
+                workspaceCommandController.applyReviewCommand(
+                  "Accept design match",
+                  {
+                    type: "review.acceptDesignMatch",
+                    key: x.key,
+                    feature: x.feature,
+                    proposalHash: x.proposalHash,
+                  },
+                );
               },
             },
             ["Use this match"],
@@ -13331,14 +13373,11 @@
       return;
     }
     probs.forEach(function (x) {
-      var ids = String(x.id)
-        .split(/\s+/)
-        .map(function (t) {
-          return t.split(/[:~]/)[0];
-        })
-        .filter(function (id) {
+      var ids = window.FMCore.featureIdsFromReference(x.id).filter(
+        function (id) {
           return BYID[id];
-        });
+        },
+      );
       dl.appendChild(
         el("li", null, [
           el(
@@ -13452,12 +13491,12 @@
   }
   var refreshQueuedWriteBase =
     window.FMState.createQueuedWriteBaseRefresher({
-      documentSnapshotRefreshes: documentSnapshotRefreshes,
-      serverDocumentCache: serverDocumentCache,
-      localVersions: localVersions,
-      isServerConfirmedSnapshot: isServerConfirmedSnapshot,
-      sameServerDocument: sameServerDocument,
-    });
+    documentSnapshotRefreshes: documentSnapshotRefreshes,
+    serverDocumentCache: serverDocumentCache,
+    localVersions: localVersions,
+    isServerConfirmedSnapshot: isServerConfirmedSnapshot,
+    sameServerDocument: sameServerDocument,
+  });
   var refreshSavedDocument =
     window.FMState.createDocumentSnapshotRefreshController({
       documentSnapshotRefreshes: documentSnapshotRefreshes,
@@ -13599,11 +13638,11 @@
     }
     var latestFailure = null;
     writeFailureStore.getState().documentKeys().forEach(function (key) {
-      writeFailureList(key).forEach(function (failed) {
-        if (!latestFailure || failed.sequence > latestFailure.sequence)
-          latestFailure = failed;
+        writeFailureList(key).forEach(function (failed) {
+          if (!latestFailure || failed.sequence > latestFailure.sequence)
+            latestFailure = failed;
+        });
       });
-    });
     if (latestFailure) {
       setSync("error", latestFailure.message);
       return;
@@ -13709,10 +13748,10 @@
         clearConfirmedWriteFailures: function (kind, documents, previous) {
           var prefix = kind + "/";
           writeFailureStore.getState().documentKeys().forEach(function (key) {
-            if (key.slice(0, prefix.length) !== prefix) return;
-            var id = key.slice(prefix.length);
-            clearConfirmedWriteFailure(key, documents[id], previous[id]);
-          });
+              if (key.slice(0, prefix.length) !== prefix) return;
+              var id = key.slice(prefix.length);
+              clearConfirmedWriteFailure(key, documents[id], previous[id]);
+            });
         },
         onSnapshotApplied: function (kind, documents) {
           pmDatabase.replaceRecords(kind, documents);

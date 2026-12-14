@@ -192,6 +192,32 @@ describe("workspace history controller", () => {
     expect(harness.renders).toEqual([]);
   });
 
+  it("can record review commands while the workspace view is inactive", () => {
+    const harness = createHarness();
+    harness.setWorkspaceActive(false);
+
+    harness.controller.applyCommand(
+      "Accept suggestion",
+      [{ kind: "sugg", id: "suggestion-1", patch: { status: "accepted" } }],
+      undefined,
+      { recordWhenInactive: true },
+    );
+
+    expect(harness.documents["sugg/suggestion-1"]).toEqual({
+      status: "accepted",
+    });
+    expect(harness.history.getState().undo).toHaveLength(1);
+    expect(harness.history.getState().undo[0]?.label).toBe("Accept suggestion");
+    expect(harness.renders).toEqual([]);
+
+    harness.controller.undo();
+    expect(harness.documents["sugg/suggestion-1"]).toBeUndefined();
+    harness.controller.redo();
+    expect(harness.documents["sugg/suggestion-1"]).toEqual({
+      status: "accepted",
+    });
+  });
+
   it("does not apply a command without write permission", () => {
     const harness = createHarness();
     harness.setAllowed(false);

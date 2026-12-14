@@ -1016,10 +1016,26 @@ uiTest(
         { decision: "decided", suggestion: "accepted" },
         "decision and suggestion updates persist",
       );
+      const historyAfter = await readWorkspaceHistory();
       assert.deepEqual(
-        await readWorkspaceHistory(),
-        historyBefore,
-        "decision and suggestion updates outside Workspace preserve both history stacks",
+        historyAfter.undo.slice(0, historyBefore.undo.length),
+        historyBefore.undo,
+        "review updates outside Workspace preserve earlier undo entries",
+      );
+      assert.deepEqual(
+        historyAfter.undo
+          .slice(historyBefore.undo.length)
+          .map((entry) => entry.label),
+        [
+          "Update status of “Which format?”",
+          "Set suggestion “Sharper export” to accepted",
+        ],
+        "review updates outside Workspace append to the shared history",
+      );
+      assert.deepEqual(
+        historyAfter.redo,
+        [],
+        "a new review command clears the previous redo stack",
       );
     } finally {
       draftServer?.close();
@@ -6951,6 +6967,400 @@ wsTest(
       0,
       "history is scoped to the page session",
     );
+  },
+);
+
+wsTest(
+  "review commands from decisions and flows support undo, redo and reload persistence",
+  async () => {
+    const planDir = path.resolve(LOAD().__dir, LOAD().plan);
+    const drafts = {
+      "suggestions.json": [
+        {
+          id: "review-suggestion",
+          kind: "improve",
+          title: "Add a quick export",
+          problem: "Export takes too many steps.",
+          proposal: "Add a shortcut.",
+          area: "Share",
+          phase: "mvp",
+          features: ["export"],
+        },
+      ],
+      "decisions.json": [
+        {
+          id: "review-question",
+          question: "Which export format should be the default?",
+          features: ["export"],
+        },
+      ],
+      "conflicts.json": [
+        {
+          id: "review-conflict",
+          title: "Two export actions overlap",
+          where: "Export screen",
+          features: ["export"],
+        },
+      ],
+      "flows.json": [
+        {
+          id: "review-flow",
+          title: "Export a session",
+          persona: "Editor",
+          goal: "Save a session as a file.",
+          steps: [
+            {
+              title: "Open export",
+              screen: "export",
+              features: ["export"],
+              play: ["export:1"],
+            },
+          ],
+        },
+      ],
+    };
+    const files = Object.keys(drafts).map((name) => path.join(planDir, name));
+    const originals = files.map((file) =>
+      fs.existsSync(file) ? fs.readFileSync(file) : null,
+    );
+    const outDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "feature-map-review-commands-"),
+    );
+    let draftServer;
+
+    try {
+      Object.entries(drafts).forEach(([name, value]) =>
+        fs.writeFileSync(path.join(planDir, name), JSON.stringify(value)),
+      );
+      B.build(LOAD(), { out: outDir, dry: true });
+      assert.ok(await g6Copy(outDir), "the pinned G6 library is available");
+      draftServer = await serve(outDir);
+      await page.goto(
+        `${draftServer.url}/index.html?g6=local&l=${++loads}#workspace`,
+      );
+      assert.ok(await settled(), "the Workspace graph is ready");
+      await connectDb();
+
+      const gotoView = async (view) => {
+        await page.eval(`location.hash = ${JSON.stringify(view)}`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              `!document.getElementById(${JSON.stringify("v-" + view)}).hidden`,
+            ),
+          ),
+          `the ${view} view is visible`,
+        );
+      };
+      const expectValue = async (expression, expected, message) => {
+        const result = await until(async () => {
+          const value = await page.eval(expression);
+          return Object.is(value, expected) ? { value } : null;
+        });
+        assert.deepEqual(result, { value: expected }, message);
+      };
+      const undoRedo = async (view, expression, before, after, label) => {
+        await page.eval("location.hash = 'workspace'");
+        assert.ok(await settled(), "Workspace is ready for history replay");
+        await until(() =>
+          page.eval(
+            "!document.querySelector('[data-fkey=\\\"wt:undo\\\"]').disabled",
+          ),
+        );
+        const historyBeforeUndo = await page.eval(`(() => ({
+          value: ${expression},
+          undo: FeatureMapPanel.workspaceHistory.getState().undo.map(command => command.label),
+          redo: FeatureMapPanel.workspaceHistory.getState().redo.map(command => command.label),
+          canWrite: FeatureMapPanel.pm.canWrite,
+          pending: FeatureMapPanel.pm.pending,
+          toast: document.querySelector(".toast")?.textContent || "",
+        }))()`);
+        await page.eval(
+          "document.querySelector('[data-fkey=\\\"wt:undo\\\"]').click()",
+        );
+        const historyAfterUndo = await page.eval(`(() => ({
+          value: ${expression},
+          undo: FeatureMapPanel.workspaceHistory.getState().undo.map(command => command.label),
+          redo: FeatureMapPanel.workspaceHistory.getState().redo.map(command => command.label),
+          canWrite: FeatureMapPanel.pm.canWrite,
+          pending: FeatureMapPanel.pm.pending,
+          toast: document.querySelector(".toast")?.textContent || "",
+        }))()`);
+        console.log(
+          label,
+          "history before undo",
+          JSON.stringify(historyBeforeUndo),
+        );
+        console.log(
+          label,
+          "history after undo",
+          JSON.stringify(historyAfterUndo),
+        );
+        await expectValue(expression, before, `${label} can be undone`);
+        await until(() =>
+          page.eval(
+            "!document.querySelector('[data-fkey=\\\"wt:redo\\\"]').disabled",
+          ),
+        );
+        await page.eval(
+          "document.querySelector('[data-fkey=\\\"wt:redo\\\"]').click()",
+        );
+        await expectValue(expression, after, `${label} can be redone`);
+        await gotoView(view);
+      };
+      const setNote = async (key, value) => {
+        await page.eval(`(() => {
+          const add = document.querySelector(${JSON.stringify(`[data-fkey="an:${key}"]`)});
+          if (add) add.click();
+          const field = document.querySelector(${JSON.stringify(`[data-fkey="ta:${key}"]`)});
+          if (!field) throw new Error("Missing note field ${key}");
+          field.value = ${JSON.stringify(value)};
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          field.blur();
+        })()`);
+      };
+
+      await gotoView("decisions");
+      await page.eval(
+        "document.querySelector('[data-fkey=\"st:review-suggestion:accepted\"]').click()",
+      );
+      const suggestionStatus =
+        "FeatureMapPanel.pm.sugg['review-suggestion']?.status || ''";
+      await expectValue(suggestionStatus, "accepted", "suggestion accepted");
+      await undoRedo(
+        "decisions",
+        suggestionStatus,
+        "",
+        "accepted",
+        "suggestion triage",
+      );
+
+      await page.eval(
+        "document.querySelector('[data-fkey=\"ds:review-question:decided\"]').click()",
+      );
+      const questionStatus =
+        "FeatureMapPanel.pm.dec['review-question']?.status || 'open'";
+      await expectValue(questionStatus, "decided", "question marked decided");
+      await undoRedo(
+        "decisions",
+        questionStatus,
+        "open",
+        "decided",
+        "question status",
+      );
+
+      await page.eval(
+        "document.querySelector('[data-fkey=\"ds:review-conflict:resolved\"]').click()",
+      );
+      const conflictStatus =
+        "FeatureMapPanel.pm.dec['review-conflict']?.status || 'open'";
+      await expectValue(conflictStatus, "resolved", "conflict resolved");
+      await undoRedo(
+        "decisions",
+        conflictStatus,
+        "open",
+        "resolved",
+        "conflict status",
+      );
+
+      await setNote("dec:review-question", "Use CSV by default.");
+      const decisionText =
+        "FeatureMapPanel.pm.dec['review-question']?.text || ''";
+      await expectValue(
+        decisionText,
+        "Use CSV by default.",
+        "decision text saved",
+      );
+      await undoRedo(
+        "decisions",
+        decisionText,
+        "",
+        "Use CSV by default.",
+        "decision text",
+      );
+
+      await gotoView("flows");
+      await page.eval(
+        "document.querySelector('[data-fkey=\"fs:review-flow:agreed\"]').click()",
+      );
+      const flowStatus =
+        "window.FMCore.resolveFlowReviewStatus(FeatureMapPanel.pm.flow['review-flow']?.status)";
+      await expectValue(flowStatus, "agreed", "flow marked agreed");
+      await undoRedo("flows", flowStatus, "proposed", "agreed", "flow status");
+
+      await setNote("flow:review-flow", "The export step is clear.");
+      const flowNote = "FeatureMapPanel.pm.flow['review-flow']?.note || ''";
+      await expectValue(
+        flowNote,
+        "The export step is clear.",
+        "flow note saved",
+      );
+      await undoRedo(
+        "flows",
+        flowNote,
+        "",
+        "The export step is clear.",
+        "flow note",
+      );
+
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.pm.pending === 0 && window.__docs.pmSuggestions?.['review-suggestion']?.status === 'accepted' && window.__docs.pmDecisions?.['review-question']?.text === 'Use CSV by default.' && window.__docs.pmFlows?.['review-flow']?.note === 'The export step is clear.'",
+        ),
+      );
+      const savedDocuments = await page.eval(
+        "JSON.parse(JSON.stringify(window.__docs))",
+      );
+
+      await page.goto(
+        `${draftServer.url}/index.html?g6=local&l=${++loads}#decisions`,
+      );
+      await until(() =>
+        page.eval("!!document.getElementById('count').textContent"),
+      );
+      await page.eval(FAKE_DB("u1", true, "", savedDocuments));
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= 8",
+        ),
+      );
+      assert.equal(await page.eval(suggestionStatus), "accepted");
+      assert.equal(await page.eval(questionStatus), "decided");
+      assert.equal(await page.eval(conflictStatus), "resolved");
+      assert.equal(await page.eval(decisionText), "Use CSV by default.");
+      await gotoView("flows");
+      assert.equal(await page.eval(flowStatus), "agreed");
+      assert.equal(await page.eval(flowNote), "The export step is clear.");
+    } finally {
+      draftServer?.close();
+      files.forEach((file, index) =>
+        originals[index] === null
+          ? fs.rmSync(file, { force: true })
+          : fs.writeFileSync(file, originals[index]),
+      );
+      fs.rmSync(outDir, { recursive: true, force: true });
+    }
+  },
+);
+
+wsTest(
+  "accepting a recovered design match supports undo, redo and reload persistence",
+  async () => {
+    const config = LOAD();
+    const bindingsFile = path.resolve(
+      config.__dir,
+      config.rules || "bindings/bindings.json",
+    );
+    const boardFile = path.resolve(
+      config.__dir,
+      config.canvases[0].dir,
+      "Board.html",
+    );
+    const originalBoard = fs.readFileSync(boardFile);
+    const originalBindings = fs.readFileSync(bindingsFile);
+    const outDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "feature-map-design-match-review-"),
+    );
+    let draftServer;
+
+    try {
+      const changedBoard = originalBoard
+        .toString()
+        .replace(">Export now</button>", ">Export</button>");
+      assert.notEqual(changedBoard, originalBoard.toString());
+      fs.writeFileSync(boardFile, changedBoard);
+      const bindings = JSON.parse(originalBindings.toString("utf8"));
+      const exportRule = bindings.rules.find(
+        (rule) => rule.feature === "export:1",
+      );
+      assert.ok(exportRule, "the fixture has an export binding to recover");
+      exportRule.feature = "export:1 settings:2~compact";
+      exportRule.find = {
+        tag: "button",
+        text: "Export now",
+        nth: 1,
+        of: 1,
+      };
+      fs.writeFileSync(bindingsFile, JSON.stringify(bindings, null, 1) + "\n");
+      const build = B.build(LOAD(), { out: outDir, dry: true });
+      const proposal = build.heal.find(
+        (item) => item.feature === exportRule.feature,
+      );
+      assert.ok(proposal, "the changed design produces a recoverable binding");
+      assert.ok(await g6Copy(outDir), "the pinned G6 library is available");
+      draftServer = await serve(outDir);
+      await page.goto(
+        `${draftServer.url}/index.html?g6=local&l=${++loads}#workspace`,
+      );
+      assert.ok(await settled(), "the Workspace graph is ready");
+      await connectDb();
+      await clickNode("f:export");
+      await press("Enter");
+      assert.equal(
+        await until(() =>
+          page.eval(
+            "!document.getElementById('drawer').hidden && location.hash",
+          ),
+        ),
+        "#f-export",
+      );
+      const selector = `[data-fkey="heal:${proposal.key}"]`;
+      await until(() =>
+        page.eval(`!!document.querySelector(${JSON.stringify(selector)})`),
+      );
+      await page.eval(
+        `document.querySelector(${JSON.stringify(selector)}).click()`,
+      );
+      const accepted = `FeatureMapPanel.pm.heal[${JSON.stringify(proposal.key)}]?.accepted === true`;
+      assert.equal(await until(() => page.eval(accepted)), true);
+      assert.equal(
+        await page.eval(
+          "FeatureMapPanel.workspaceHistory.getState().undo.length",
+        ),
+        1,
+      );
+
+      await page.eval(
+        "document.querySelector('[data-fkey=\\\"wt:undo\\\"]').click()",
+      );
+      assert.equal(
+        await until(() =>
+          page.eval(
+            `FeatureMapPanel.pm.heal[${JSON.stringify(proposal.key)}]?.accepted !== true`,
+          ),
+        ),
+        true,
+      );
+      await page.eval(
+        "document.querySelector('[data-fkey=\\\"wt:redo\\\"]').click()",
+      );
+      assert.equal(await until(() => page.eval(accepted)), true);
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && window.__docs.pmHeal?.[${JSON.stringify(proposal.key)}]?.accepted === true`,
+        ),
+      );
+      const savedDocuments = await page.eval(
+        "JSON.parse(JSON.stringify(window.__docs))",
+      );
+
+      await page.goto(
+        `${draftServer.url}/index.html?g6=local&l=${++loads}#workspace`,
+      );
+      assert.ok(await settled(), "the Workspace graph reloads");
+      await page.eval(FAKE_DB("u1", true, "", savedDocuments));
+      await until(() =>
+        page.eval(
+          "FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= 8",
+        ),
+      );
+      assert.equal(await page.eval(accepted), true);
+    } finally {
+      draftServer?.close();
+      fs.writeFileSync(boardFile, originalBoard);
+      fs.writeFileSync(bindingsFile, originalBindings);
+      fs.rmSync(outDir, { recursive: true, force: true });
+    }
   },
 );
 
