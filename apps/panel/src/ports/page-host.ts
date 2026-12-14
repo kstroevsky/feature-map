@@ -38,10 +38,27 @@ export interface IdentityPort {
   profiles?(ids: readonly string[]): Promise<Record<string, { name?: string }>>;
 }
 
+export type InferenceModelTier = "default" | "complex" | "quick" | "inherit";
+
+export interface InferenceOptions {
+  onText?: (chunk: { text: string }) => void;
+  /** Native JSON response schema, passed through without host-specific changes. */
+  json?: unknown;
+  /** Page tools supplied by the shared query registry. */
+  tools?: unknown;
+  modelTier?: InferenceModelTier;
+  signal?: AbortSignal;
+}
+
+export interface InferenceResult {
+  text?: string;
+  json?: unknown;
+}
+
 export type InferencePort = (
   messages: readonly { role: string; content: string }[],
-  options: { onText?: (chunk: { text: string }) => void },
-) => Promise<{ text?: string }>;
+  options?: InferenceOptions,
+) => Promise<InferenceResult>;
 
 /** Native comment transport exposed by supported page hosts. */
 export interface CommentsPort {

@@ -153,13 +153,19 @@ function claudeAgentTaskPort(comments: CommentsPort): AgentTaskPort {
 function createHost(
   provider: Provider,
   agentTaskProvider?: () => Promise<unknown>,
+  fallbackToClaudeAgentTasks = true,
 ): PageHost {
   let commentsPromise: Promise<CommentsPort | null> | undefined;
   const getComments = () => {
     if (!commentsPromise) {
-      commentsPromise = provider("comments").then((service) =>
-        isCommentsPort(service) ? commentsPort(service) : null,
-      );
+      commentsPromise = provider("comments")
+        .then((service) =>
+          isCommentsPort(service) ? commentsPort(service) : null,
+        )
+        .catch((error) => {
+          commentsPromise = undefined;
+          throw error;
+        });
     }
     return commentsPromise;
   };
@@ -191,6 +197,7 @@ function createHost(
       if (agentTaskProvider) {
         const service = await agentTaskProvider();
         if (service != null) return isAgentTaskPort(service) ? service : null;
+        if (!fallbackToClaudeAgentTasks) return null;
       }
 
       const comments = await getComments();
@@ -219,5 +226,6 @@ export function createDevelopmentHost(services: {
   return createHost(
     async (name) => (services as Record<string, unknown>)[name] ?? null,
     async () => services.agentTasks ?? null,
+    false,
   );
 }

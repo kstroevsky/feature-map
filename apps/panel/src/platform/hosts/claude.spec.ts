@@ -90,6 +90,16 @@ describe("page host boundary", () => {
     ).toBeNull();
   });
 
+  it("does not infer a Claude task destination for a development host", async () => {
+    const comments = {
+      anchorFor: async () => ({ id: "local-anchor" }),
+      sendToClaude: async () => undefined,
+      canSendToClaude: async () => "available",
+    };
+
+    expect(await createDevelopmentHost({ comments }).agentTasks()).toBeNull();
+  });
+
   it("retains the native Claude receiver when requesting services", async () => {
     const claude = {
       async use(name: string) {
@@ -100,6 +110,30 @@ describe("page host boundary", () => {
     const host = detectClaudeHost({ claude })!;
     expect(await host.database()).not.toBeNull();
     expect(await host.identity()).toBeNull();
+  });
+
+  it("retries comment discovery after a transient provider failure", async () => {
+    const failure = new Error("Temporary comments failure");
+    let attempts = 0;
+    const comments = {
+      anchorFor: async () => ({ id: "anchor" }),
+      sendToClaude: async () => undefined,
+      canSendToClaude: async () => "available",
+    };
+    const host = detectClaudeHost({
+      claude: {
+        async use(name: string) {
+          if (name !== "comments") return null;
+          attempts += 1;
+          if (attempts === 1) throw failure;
+          return comments;
+        },
+      },
+    })!;
+
+    await expect(host.comments()).rejects.toBe(failure);
+    expect(await host.comments()).not.toBeNull();
+    expect(attempts).toBe(2);
   });
 
   it("passes through collection writes, subscriptions, snapshots, and native errors", async () => {
@@ -229,10 +263,16 @@ describe("page host boundary", () => {
     const sample = vi.fn(
       async (
         _messages: unknown,
-        options: { onText: (x: { text: string }) => void },
+        options: {
+          onText?: (x: { text: string }) => void;
+          json?: unknown;
+          tools?: unknown;
+          modelTier?: "default" | "complex" | "quick" | "inherit";
+          signal?: AbortSignal;
+        },
       ) => {
-        options.onText({ text: "streamed" });
-        return { text: "completed" };
+        options.onText?.({ text: "streamed" });
+        return { text: "completed", json: { feature: "f1" } };
       },
     );
     const native = {
@@ -261,12 +301,21 @@ describe("page host boundary", () => {
       await tasks?.submit({ source: sourceElement, text: "Do it" }),
     ).toEqual({ anchor, text: "Do it" });
     const onText = vi.fn();
+    const messages = [{ role: "user", content: "Hi" }];
+    const inferenceOptions = {
+      onText,
+      json: { type: "object" },
+      tools: [{ name: "get_feature" }],
+      modelTier: "quick" as const,
+      signal: new AbortController().signal,
+    };
     expect(
       await (
         await host.inference()
-      )?.([{ role: "user", content: "Hi" }], { onText }),
-    ).toEqual({ text: "completed" });
+      )?.(messages, inferenceOptions),
+    ).toEqual({ text: "completed", json: { feature: "f1" } });
     expect(onText).toHaveBeenCalledWith({ text: "streamed" });
+    expect(sample).toHaveBeenCalledWith(messages, inferenceOptions);
     expect(calls).toEqual(["user", "comments", "sample"]);
   });
 
