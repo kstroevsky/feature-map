@@ -34,7 +34,7 @@ function createFeatureState(): PanelAssistantFeatureState {
   };
 }
 
-/** Own per-feature assistant requests, answers, and comment handoff state. */
+/** Own per-feature assistant requests, answers, and agent task handoff state. */
 export function bindPanelAssistantState<T extends PanelAssistantStateFields>(
   target: T,
 ) {

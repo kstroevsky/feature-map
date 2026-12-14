@@ -28,6 +28,11 @@ function pageState(page) {
       hostAvailable: typeof window.FMHost?.detect === "function",
       injectedWithoutGlobal: window.claude === undefined,
       canWrite: panel?.pm?.canWrite,
+      comments: Boolean(panel?.pm?.comments),
+      commentComposer: typeof panel?.pm?.comments?.openComposer === "function",
+      agentTasks: Boolean(panel?.pm?.agentTasks),
+      agentTaskLabel: panel?.pm?.agentTasks?.label ?? null,
+      inference: Boolean(panel?.pm?.sample),
       loaded: Object.keys(panel?.pm?.loaded || {}).length,
       sync: document.getElementById("sync")?.dataset.s,
       rendered: document.body.textContent.includes("Edit profile")
@@ -87,9 +92,32 @@ test(
           }
           assert.equal(state.userId, "dev-user", mode);
           assert.equal(state.canWrite, mode !== "read-only", mode);
+          assert.equal(state.comments, true, mode);
+          assert.equal(state.commentComposer, true, mode);
+          assert.equal(state.agentTasks, true, mode);
+          assert.equal(state.agentTaskLabel, "the local task log", mode);
+          assert.equal(state.inference, true, mode);
           assert.equal(state.loaded, mode === "offline" ? 0 : 8, mode);
 
           if (mode === "concurrent-modification") {
+            const task = await page.eval(`(async () => {
+              const panel = window.FeatureMapPanel;
+              const result = await panel.pm.agentTasks.submit({
+                source: document.body,
+                text: "Verify the local task handoff"
+              });
+              return {
+                result,
+                recorded: window.__featureMapDevHost.sentTasks.length,
+                comments: window.__featureMapDevHost.sentComments.length
+              };
+            })()`);
+            assert.equal(task.recorded, 1);
+            assert.equal(task.comments, 1);
+            assert.equal(task.result.status, "submitted");
+            assert.equal(task.result.text, "Verify the local task handoff");
+            assert.equal(task.result.anchor.kind, "local-preview-anchor");
+
             await page.eval(`window.__featureMapDevHost.push("pmFeatures", {
               "profile-edit": {
                 priority: "should", by: "teammate",
@@ -641,9 +669,9 @@ test(
           assert.ok(
             await until(() =>
               page.eval(`typeof window.FeatureMapPanel?.pm?.sample === "function"
-                && typeof window.FeatureMapPanel?.pm?.comments?.sendToClaude === "function"`),
+                && typeof window.FeatureMapPanel?.pm?.agentTasks?.submit === "function"`),
             ),
-            `${failure} database failure should not disable independent AI and comment capabilities`,
+            `${failure} database failure should not disable independent AI and agent-task capabilities`,
           );
         }
         if (failure === "missing-profiles") {
@@ -690,7 +718,7 @@ test(
             true,
           );
           assert.equal(
-            await page.eval("window.FeatureMapPanel.pm.comments === null"),
+            await page.eval("window.FeatureMapPanel.pm.agentTasks === null"),
             true,
           );
         }

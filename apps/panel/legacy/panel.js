@@ -459,11 +459,13 @@
     list: {},
     sample: null,
     comments: null,
+    agentTasks: null,
     names: {},
     loaded: {},
     pending: 0,
     ver: 0,
   };
+  var agentTaskAvailabilitySequence = 0;
   var pmDatabase = window.FMState.createPmDatabaseState(PM);
   function pmF(id) {
     return PM.feat[id] || {};
@@ -12555,14 +12557,14 @@
     location.hash = id;
   }
 
-  // ---------- feature workspace: ideas, thinking with Claude, handing work to Claude ----------
+  // ---------- feature workspace: ideas, thinking with Claude, agent task handoff ----------
   var IDEA_KINDS = [
     { k: "idea", t: "Idea" },
     { k: "question", t: "Question" },
     { k: "risk", t: "Risk" },
     { k: "criterion", t: "Acceptance criterion" },
   ];
-  var IK = { sent: { k: "sent", t: "Sent to Claude" } };
+  var IK = { sent: { k: "sent", t: "Sent request" } };
   IDEA_KINDS.forEach(function (x) {
     IK[x.k] = x;
   });
@@ -12797,15 +12799,13 @@
     }
     if (st.drawer === r.id) renderDrawer();
   }
-  async function handToClaude(r, ta) {
+  async function handToAgent(r, ta) {
     var w = assistantFeatureState(r.id),
+      taskPort = PM.agentTasks,
       text = ta.value.trim();
-    if (!text || !PM.comments || w.sending) return;
+    if (!text || !taskPort || w.sending) return;
     panelAssistantState.beginSend(r.id);
     try {
-      var anchor = await PM.comments.anchorFor(
-        drawer.querySelector(".dr-title") || drawer,
-      );
       var msg =
         "Feature: " +
         r.name +
@@ -12817,8 +12817,8 @@
         r.id +
         "\n\n" +
         text;
-      await PM.comments.sendToClaude({
-        anchor: anchor,
+      await taskPort.submit({
+        source: drawer.querySelector(".dr-title") || drawer,
         text: msg.slice(0, 3900),
       });
       ta.value = "";
@@ -12826,12 +12826,12 @@
       addIdea(r.id, "sent", text);
     } catch (e) {
       var error =
-        e && e.code === "consent_required"
-          ? "Not sent: allow this page to comment as you, then send again. Your text is kept."
-          : e && e.code === "claude_unavailable"
-            ? "Not sent: no Claude session could take it right now. Your text is kept."
-            : e && e.code === "forbidden"
-              ? "You can't send comments from this page."
+        e && e.code === "authorization_required"
+          ? "Not sent: allow this page to submit tasks, then send again. Your text is kept."
+          : e && e.code === "temporarily_unavailable"
+            ? "Not sent: the task destination is temporarily unavailable. Your text is kept."
+            : e && e.code === "permission_denied"
+              ? "You can't submit tasks through this destination. Your text is kept."
               : "Not sent. Your text is kept; try again.";
       panelAssistantState.failSend(r.id, error);
     }
@@ -13091,7 +13091,7 @@
     }
     drawer.appendChild(think);
 
-    // Hand it to Claude: a comment thread a Claude Code session with the project picks up
+    // Hand the request to the configured agent task destination.
     var hand = el(
       "section",
       { class: "dr-sec", "aria-labelledby": "ws-hand" },
@@ -13099,39 +13099,37 @@
         el("h3", {
           class: "eyebrow",
           id: "ws-hand",
-          text: "Hand it to Claude",
+          text: PM.agentTasks
+            ? "Hand it to " + PM.agentTasks.label
+            : "Agent task handoff",
         }),
       ],
     );
-    if (!PM.comments)
+    if (!PM.agentTasks)
       hand.appendChild(
         el("p", {
           class: "who",
           text:
             PM.mode === "local"
-              ? "Open this page in Claude to send work on this feature to Claude."
-              : "Sending to Claude is not available in this view.",
+              ? "Open this page in a supported host to send a task."
+              : "Task handoff is unavailable here.",
         }),
       );
     else {
       var ht = keptArea(
         "hand:" + r.id,
-        "What should Claude change, check or design for this feature?",
-        "Request to Claude about " + r.name,
+        "What should " +
+          PM.agentTasks.label +
+          " change, check or design for this feature?",
+        "Request for " + r.name,
         3,
       );
       var can = w.can || "";
       var why = w.sent
-        ? "Sent. Claude replies in this page's comments, and the request is kept under Ideas and notes."
-        : can === "no_session"
-          ? "No Claude session is listening right now. Open Claude Code on the " +
-            (PROJECT.name || "") +
-            " project; it takes requests while it runs."
-          : can === "writers_only"
-            ? "Only people who can edit this page can send to Claude."
-            : can === "off"
-              ? "Sending to Claude is not offered here."
-              : "";
+        ? "Sent to " + PM.agentTasks.label + "."
+        : can && can !== "available"
+          ? can
+          : "";
       add(hand, [
         ht,
         el("div", { class: "cellrow" }, [
@@ -13143,29 +13141,40 @@
               disabled: can !== "available" || w.sending,
               "data-fkey": "ws-send",
               onclick: function () {
-                handToClaude(r, ht);
+                handToAgent(r, ht);
               },
             },
-            [icon("i-send"), w.sending ? "Sending…" : "Send to Claude"],
+            [
+              icon("i-send"),
+              w.sending ? "Sending…" : "Send to " + PM.agentTasks.label,
+            ],
           ),
         ]),
         why ? el("p", { class: "who", text: why }) : null,
         w.err2 ? el("p", { class: "ro-note", text: w.err2 }) : null,
         el("p", {
           class: "who",
-          text: "Goes to a Claude Code session that has the project and its designs, as a comment thread on this page. Claude answers there and can update the feature list, the flows and the bindings.",
+          text: PM.agentTasks.description,
         }),
       ]);
-      PM.comments.canSendToClaude().then(
-        function (v) {
-          if (assistantFeatureState(r.id).can !== v) {
-            panelAssistantState.setPermissionStatus(r.id, v);
+      var taskPort = PM.agentTasks;
+      var check = ++agentTaskAvailabilitySequence;
+      taskPort.availability().then(
+        function (availability) {
+          if (PM.agentTasks !== taskPort || agentTaskAvailabilitySequence !== check)
+            return;
+          var status = availability || "available";
+          if (assistantFeatureState(r.id).can !== status) {
+            panelAssistantState.setPermissionStatus(r.id, status);
             if (st.drawer === r.id && st.drTab === "work") renderDrawer();
           }
         },
         function () {
-          if (assistantFeatureState(r.id).can !== "off") {
-            panelAssistantState.setPermissionStatus(r.id, "off");
+          if (PM.agentTasks !== taskPort || agentTaskAvailabilitySequence !== check)
+            return;
+          var status = "Sending is not available in this view.";
+          if (assistantFeatureState(r.id).can !== status) {
+            panelAssistantState.setPermissionStatus(r.id, status);
             if (st.drawer === r.id && st.drTab === "work") renderDrawer();
           }
         },
@@ -13719,6 +13728,8 @@
     pmDatabase.setCanWrite(false);
     pmDatabase.setInference(null);
     pmDatabase.setComments(null);
+    pmDatabase.setAgentTasks(null);
+    agentTaskAvailabilitySequence++;
     setSync("connecting");
     var host = injectedHost;
     if (!host) {
@@ -13762,6 +13773,7 @@
     }
     loadOptionalPort(host.inference(), pmDatabase.setInference);
     loadOptionalPort(host.comments(), pmDatabase.setComments);
+    loadOptionalPort(host.agentTasks(), pmDatabase.setAgentTasks);
     var resolved = await Promise.all([
       host.database().catch(function () {
         return null;
@@ -14425,8 +14437,10 @@
       return wsFlyArea(a);
     },
     exportBaseline: exportBaseline,
-    connectWith: function (db, user) {
-      injectedHost = window.FMHost.fromServices({ db: db, user: user });
+    connectWith: function (db, user, services) {
+      injectedHost = window.FMHost.fromServices(
+        Object.assign({}, services || {}, { db: db, user: user }),
+      );
       return connect();
     },
   };

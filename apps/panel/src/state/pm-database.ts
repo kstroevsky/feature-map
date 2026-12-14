@@ -1,4 +1,5 @@
 import type {
+  AgentTaskPort,
   CommentsPort,
   DatabasePort,
   IdentityPort,
@@ -34,6 +35,7 @@ export interface PmDatabaseFields {
   list: PmRecordMap;
   sample: InferencePort | null;
   comments: CommentsPort | null;
+  agentTasks: AgentTaskPort | null;
   names: Record<string, string>;
   loaded: Record<string, boolean>;
   pending: number;
@@ -56,6 +58,7 @@ const databaseFields = [
   "list",
   "sample",
   "comments",
+  "agentTasks",
   "names",
   "loaded",
   "pending",
@@ -104,6 +107,7 @@ export function createPmDatabaseState<T extends PmDatabaseFields>(target: T) {
         list: {},
         sample: null,
         comments: null,
+        agentTasks: null,
         names: {},
         loaded: {},
         pending: 0,
@@ -124,6 +128,11 @@ export function createPmDatabaseState<T extends PmDatabaseFields>(target: T) {
     },
     setComments(comments: PmDatabaseFields["comments"]) {
       store.setState({ comments } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
+    setAgentTasks(agentTasks: PmDatabaseFields["agentTasks"]) {
+      store.setState({ agentTasks } as Partial<
+        Pick<T, keyof PmDatabaseFields>
+      >);
     },
     mergeNames(names: Record<string, string>) {
       store.setState({

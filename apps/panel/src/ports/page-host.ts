@@ -43,11 +43,23 @@ export type InferencePort = (
   options: { onText?: (chunk: { text: string }) => void },
 ) => Promise<{ text?: string }>;
 
+/** Native comment transport exposed by supported page hosts. */
 export interface CommentsPort {
   anchorFor(element: Element): Promise<unknown>;
   sendToClaude(request: { anchor: unknown; text: string }): Promise<unknown>;
   canSendToClaude(): Promise<string>;
   openComposer?(options: unknown): Promise<unknown>;
+}
+
+/** Transport for handing a feature request to an external or local agent. */
+export interface AgentTaskPort {
+  /** Destination label used by the existing handoff controls. */
+  label: string;
+  /** Explains where the request goes and how the recipient can respond. */
+  description: string;
+  /** Null means available. A string explains why submission is unavailable. */
+  availability(): Promise<string | null>;
+  submit(request: { source: Element; text: string }): Promise<unknown>;
 }
 
 /** Application-owned contract implemented by each supported page host. */
@@ -56,6 +68,7 @@ export interface PageHost {
   identity(): Promise<IdentityPort | null>;
   inference(): Promise<InferencePort | null>;
   comments(): Promise<CommentsPort | null>;
+  agentTasks(): Promise<AgentTaskPort | null>;
   resolveWriteAccess(
     identity: IdentityPort | null,
     isCurrent: () => boolean,

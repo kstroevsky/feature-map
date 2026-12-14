@@ -21,6 +21,7 @@ const initial: PmDatabaseFields = {
   list: {},
   sample: null,
   comments: null,
+  agentTasks: null,
   names: {},
   loaded: {},
   pending: 0,
@@ -120,11 +121,13 @@ describe("PM database state", () => {
       PmDatabaseFields["sample"]
     >;
     const comments = {} as NonNullable<PmDatabaseFields["comments"]>;
+    const agentTasks = {} as NonNullable<PmDatabaseFields["agentTasks"]>;
 
     database.setConnection(db, user);
     database.setUserId("user-1");
     database.setInference(inference);
     database.setComments(comments);
+    database.setAgentTasks(agentTasks);
     database.mergeNames({ "user-1": "Ada", "user-2": "Grace" });
     database.mergeNames({ "user-2": "Grace Hopper", "user-3": "Linus" });
 
@@ -134,6 +137,7 @@ describe("PM database state", () => {
       uid: "user-1",
       sample: inference,
       comments,
+      agentTasks,
       names: {
         "user-1": "Ada",
         "user-2": "Grace Hopper",
@@ -146,6 +150,7 @@ describe("PM database state", () => {
       uid: "user-1",
       sample: inference,
       comments,
+      agentTasks,
       names: {
         "user-1": "Ada",
         "user-2": "Grace Hopper",
@@ -162,6 +167,8 @@ describe("PM database state", () => {
       uid: "old-user",
       db: {} as NonNullable<PmDatabaseFields["db"]>,
       user: {} as NonNullable<PmDatabaseFields["user"]>,
+      comments: {} as NonNullable<PmDatabaseFields["comments"]>,
+      agentTasks: {} as NonNullable<PmDatabaseFields["agentTasks"]>,
       feat: { old: { title: "Old host" } },
       sugg: { old: { title: "Old suggestion" } },
       names: { "old-user": "Old user" },
@@ -178,6 +185,8 @@ describe("PM database state", () => {
       uid: null,
       db: null,
       user: null,
+      comments: null,
+      agentTasks: null,
       feat: {},
       sugg: {},
       names: {},

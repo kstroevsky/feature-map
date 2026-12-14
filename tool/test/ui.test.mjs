@@ -252,6 +252,7 @@ const FAKE_DB = (
   holdGets = false,
 ) => `(() => {
   window.__writes = []; window.__failedWrites = []; window.__deletes = []; window.__cbs = {}; window.__docs = ${JSON.stringify(docs)};
+  window.__subscriptionStops = []; const subscriptionStops = window.__subscriptionStops;
   window.__holdWrites = false; window.__heldWrites = []; window.__failNextWriteCode = null; window.__failWriteCodes = []; window.__failNextDeleteCode = null;
   window.__failGetCount = 0; window.__failGetCode = "unavailable"; window.__holdGets = ${JSON.stringify(holdGets)}; window.__heldGets = [];
   window.__docGetMetadata = { fromCache: false, hasPendingWrites: false };
@@ -268,7 +269,7 @@ const FAKE_DB = (
   };
   const db = { collection(name) { return {
     async get() { return { docs: Object.entries(window.__docs[name] || {}).map(([id, d]) => ({ id, exists: true, data: () => d })), metadata: { fromCache: false, hasPendingWrites: false } }; },
-    onSnapshot(cb) { (window.__cbs[name] = window.__cbs[name] || []).push(cb); setTimeout(() => cb({ docs: Object.entries(window.__docs[name] || {}).map(([id, d]) => ({ id, exists: true, data: () => d })), metadata: { fromCache: false, hasPendingWrites: false } }), 5); return () => {}; },
+    onSnapshot(cb) { (window.__cbs[name] = window.__cbs[name] || []).push(cb); setTimeout(() => cb({ docs: Object.entries(window.__docs[name] || {}).map(([id, d]) => ({ id, exists: true, data: () => d })), metadata: { fromCache: false, hasPendingWrites: false } }), 5); return () => subscriptionStops.push(name); },
     doc(id) {
       function writeDocument(method, v, apply) {
         window.__writes.push({ name, id, v, method });
@@ -339,6 +340,41 @@ const FAKE_DB = (
     user.canEdit = async () => ${JSON.stringify(role)} === "owner" || ${JSON.stringify(role)} === "editor";
   }
   return window.FeatureMapPanel.connectWith(db, user);
+})()`;
+
+const CONNECTION_DB_SETUP = `(() => {
+  window.__makeConnectionDb = function (collections = {}) {
+    const callbacks = {};
+    const unsubscribed = [];
+    return {
+      callbacks,
+      unsubscribed,
+      collection(name) {
+        return {
+          onSnapshot(callback) {
+            callbacks[name] = callback;
+            queueMicrotask(() => callback({
+              docs: Object.entries(collections[name] || {}).map(([id, value]) => ({
+                id,
+                exists: true,
+                data: () => value,
+              })),
+              metadata: { fromCache: false, hasPendingWrites: false },
+            }));
+            return () => unsubscribed.push(name);
+          },
+          doc() {
+            return {
+              get: async () => ({ exists: false, data: () => undefined }),
+              set: async () => {},
+              update: async () => {},
+              delete: async () => {},
+            };
+          },
+        };
+      },
+    };
+  };
 })()`;
 /** Plays a snapshot of one collection into the page, as if someone else had changed it. */
 const PUSH = (
@@ -3339,6 +3375,77 @@ uiTest(
 );
 
 uiTest(
+  "agent task handoff uses the destination description for non-Claude providers",
+  async () => {
+    await open("", "f-export");
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval("Object.keys(FeatureMapPanel.pm.loaded).length === 8"),
+    );
+    await page.eval(`(() => {
+      window.__submittedAgentTask = null;
+      FeatureMapPanel.pm.agentTasks = {
+        label: "Local task log",
+        description: "Requests are recorded in the local task log.",
+        availability: async () => null,
+        submit: async request => {
+          window.__submittedAgentTask = request;
+          return { status: "submitted" };
+        }
+      };
+      document.querySelector('.dr-tabs [data-fkey="dt:work"]').click();
+    })()`);
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `!!document.querySelector('section[aria-labelledby="ws-hand"] [data-fkey="ws-send"]:not(:disabled)')`,
+        ),
+      ),
+      true,
+      "the task destination becomes available",
+    );
+    await page.eval(`(() => {
+      const section = document.querySelector('section[aria-labelledby="ws-hand"]');
+      section.querySelector("textarea").value = "Check this task";
+      section.querySelector('[data-fkey="ws-send"]').click();
+    })()`);
+    const sent = await until(() =>
+      page.eval(
+        `!!window.__submittedAgentTask && [...document.querySelectorAll('section[aria-labelledby="ws-hand"] .who')].some(node => node.textContent === "Sent to Local task log.")`,
+      ),
+    );
+    const observed = await page.eval(`({
+      submitted: window.__submittedAgentTask,
+      state: FeatureMapPanel.state.ws.export,
+      messages: [...document.querySelectorAll('section[aria-labelledby="ws-hand"] .who')].map(node => node.textContent)
+    })`);
+    assert.equal(
+      sent,
+      true,
+      `the success message names the configured destination: ${JSON.stringify(observed)}`,
+    );
+    const result = await page.eval(`({
+      submittedText: window.__submittedAgentTask.text,
+      messages: [...document.querySelectorAll('section[aria-labelledby="ws-hand"] .who')].map(node => node.textContent)
+    })`);
+    assert.equal(
+      result.submittedText,
+      "Feature: Export (export)\n#f-export\n\nCheck this task",
+    );
+    assert.deepEqual(result.messages, [
+      "Sent to Local task log.",
+      "Requests are recorded in the local task log.",
+    ]);
+    const sentLabel = await until(() =>
+      page.eval(
+        `document.querySelector('section[aria-labelledby="ws-ideas"] .ideas .ik-sent')?.textContent || ""`,
+      ),
+    );
+    assert.equal(sentLabel, "Sent request");
+  },
+);
+
+uiTest(
   "idea deletions roll back on failure and ignore delayed same-session snapshots",
   async () => {
     await open();
@@ -4127,6 +4234,327 @@ uiTest("a failed permission lookup keeps the panel read-only", async () => {
     0,
   );
 });
+
+uiTest(
+  "a superseded host cannot replace the active database or optional capabilities",
+  async () => {
+    await open();
+    await page.eval(CONNECTION_DB_SETUP);
+    await page.eval(`(() => {
+      const deferred = () => {
+        let resolve;
+        let requested = false;
+        let settled = false;
+        const pending = new Promise(done => { resolve = done; });
+        return {
+          value: {
+            then(onFulfilled, onRejected) {
+              requested = true;
+              return pending.then(value => {
+                settled = true;
+                return onFulfilled(value);
+              }, onRejected);
+            },
+          },
+          resolve,
+          get requested() { return requested; },
+          get settled() { return settled; },
+        };
+      };
+      const oldDb = deferred();
+      const oldSample = deferred();
+      const oldAgentTasks = deferred();
+      const oldUser = {
+        id: async () => { window.__oldIdentityWasRead = true; return "old-user"; },
+        can: async () => true,
+        isOwner: async () => true,
+        canEdit: async () => true,
+        profiles: async () => ({}),
+      };
+      window.__connectionRace = { oldDb, oldSample, oldAgentTasks };
+      window.__connectionRace.connection = FeatureMapPanel.connectWith(
+        oldDb.value,
+        oldUser,
+        { sample: oldSample.value, agentTasks: oldAgentTasks.value },
+      );
+    })()`);
+    assert.equal(
+      await until(() =>
+        page.eval(`window.__connectionRace.oldDb.requested &&
+          window.__connectionRace.oldSample.requested &&
+          window.__connectionRace.oldAgentTasks.requested`),
+      ),
+      true,
+      "the first host has entered all asynchronous service lookups",
+    );
+
+    await page.eval(`(() => {
+      const db = window.__makeConnectionDb({
+        pmFeatures: { current: { name: "Current host record" } },
+      });
+      const sample = async () => ({ text: "current inference" });
+      const agentTasks = {
+        label: "Current task host",
+        description: "Current task host description",
+        availability: async () => null,
+        submit: async () => ({}),
+      };
+      const user = {
+        id: async () => "current-user",
+        can: async () => true,
+        isOwner: async () => true,
+        canEdit: async () => true,
+        profiles: async () => ({}),
+      };
+      window.__currentHost = { db, sample, agentTasks };
+      window.__currentConnection = FeatureMapPanel.connectWith(db, user, {
+        sample,
+        agentTasks,
+      });
+    })()`);
+    assert.equal(
+      await until(() =>
+        page.eval(`FeatureMapPanel.pm.uid === "current-user" &&
+          FeatureMapPanel.pm.canWrite &&
+          Object.keys(FeatureMapPanel.pm.loaded).length >= 8 &&
+          FeatureMapPanel.pm.feat.current?.name === "Current host record" &&
+          FeatureMapPanel.pm.sample === window.__currentHost.sample &&
+          FeatureMapPanel.pm.agentTasks === window.__currentHost.agentTasks`),
+      ),
+      true,
+      "the newer host has fully connected",
+    );
+
+    await page.eval(`(() => {
+      const staleDb = window.__makeConnectionDb({
+        pmFeatures: { stale: { name: "Stale host record" } },
+      });
+      window.__connectionRace.staleDb = staleDb;
+      window.__connectionRace.oldDb.resolve(staleDb);
+      window.__connectionRace.oldSample.resolve(async () => ({ text: "stale" }));
+      window.__connectionRace.oldAgentTasks.resolve({
+        label: "Stale task host",
+        description: "Stale task host description",
+        availability: async () => null,
+        submit: async () => ({}),
+      });
+    })()`);
+    await page.eval("window.__connectionRace.connection.then(() => true)");
+    assert.equal(
+      await until(() =>
+        page.eval(`window.__connectionRace.oldDb.settled &&
+          window.__connectionRace.oldSample.settled &&
+          window.__connectionRace.oldAgentTasks.settled`),
+      ),
+      true,
+      "all delayed results from the superseded host have settled",
+    );
+
+    assert.deepEqual(
+      await page.eval(`({
+        uid: FeatureMapPanel.pm.uid,
+        canWrite: FeatureMapPanel.pm.canWrite,
+        currentRecord: FeatureMapPanel.pm.feat.current?.name,
+        staleRecord: !!FeatureMapPanel.pm.feat.stale,
+        currentInference: FeatureMapPanel.pm.sample === window.__currentHost.sample,
+        currentTasks: FeatureMapPanel.pm.agentTasks === window.__currentHost.agentTasks,
+        staleSubscriptions: Object.keys(window.__connectionRace.staleDb.callbacks).length,
+        oldIdentityWasRead: !!window.__oldIdentityWasRead,
+      })`),
+      {
+        uid: "current-user",
+        canWrite: true,
+        currentRecord: "Current host record",
+        staleRecord: false,
+        currentInference: true,
+        currentTasks: true,
+        staleSubscriptions: 0,
+        oldIdentityWasRead: false,
+      },
+    );
+  },
+);
+
+uiTest("a superseded permission check cannot grant write access", async () => {
+  await open();
+  await page.eval(CONNECTION_DB_SETUP);
+  await page.eval(`(() => {
+    let resolvePermission;
+    const permission = new Promise(resolve => { resolvePermission = resolve; });
+    const user = {
+      id: async () => "old-user",
+      can: () => {
+        window.__oldPermissionStarted = true;
+        return permission;
+      },
+      isOwner: async () => {
+        window.__oldRoleCheckStarted = true;
+        return true;
+      },
+      canEdit: async () => true,
+      profiles: async () => ({}),
+    };
+    window.__permissionRace = {
+      resolvePermission,
+      connection: FeatureMapPanel.connectWith(window.__makeConnectionDb(), user),
+    };
+  })()`);
+  assert.equal(
+    await until(() => page.eval("!!window.__oldPermissionStarted")),
+    true,
+    "the old connection is waiting on its permission check",
+  );
+
+  await page.eval(`(() => {
+    const db = window.__makeConnectionDb({
+      pmFeatures: { current: { name: "Current read-only record" } },
+    });
+    const user = {
+      id: async () => "current-user",
+      can: async () => false,
+      isOwner: async () => false,
+      canEdit: async () => false,
+      profiles: async () => ({}),
+    };
+    window.__currentConnection = FeatureMapPanel.connectWith(db, user);
+  })()`);
+  assert.equal(
+    await until(() =>
+      page.eval(`FeatureMapPanel.pm.uid === "current-user" &&
+        !FeatureMapPanel.pm.canWrite &&
+        Object.keys(FeatureMapPanel.pm.loaded).length >= 8 &&
+        FeatureMapPanel.pm.feat.current?.name === "Current read-only record"`),
+    ),
+    true,
+    "the newer read-only host has connected",
+  );
+
+  await page.eval("window.__permissionRace.resolvePermission(true)");
+  await page.eval("window.__permissionRace.connection.then(() => true)");
+  assert.deepEqual(
+    await page.eval(`({
+      uid: FeatureMapPanel.pm.uid,
+      canWrite: FeatureMapPanel.pm.canWrite,
+      record: FeatureMapPanel.pm.feat.current?.name,
+      oldRoleCheckStarted: !!window.__oldRoleCheckStarted,
+    })`),
+    {
+      uid: "current-user",
+      canWrite: false,
+      record: "Current read-only record",
+      oldRoleCheckStarted: false,
+    },
+  );
+});
+
+uiTest(
+  "a superseded connection ignores late snapshots, profile names and seen reads",
+  async () => {
+    await open();
+    const oldSeen = {
+      base: "stale-connection-base",
+      entryBase: "stale-connection-entry",
+      shown: "",
+      active: Date.now() + 24 * 60 * 60 * 1000,
+    };
+    await page.eval(
+      FAKE_DB(
+        "old-user",
+        true,
+        "",
+        { "data/users/old-user": { seen: oldSeen } },
+        false,
+        "owner",
+        true,
+        true,
+      ),
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(`FeatureMapPanel.pm.uid === "old-user" &&
+          Object.keys(FeatureMapPanel.pm.loaded).length >= 8 &&
+          window.__heldGets.length === 1`),
+      ),
+      true,
+      "the old connection has loaded and its cross-device seen read is pending",
+    );
+
+    await page.eval(`(() => {
+      window.__oldCallbacks = window.__cbs;
+      window.__oldSeenRead = window.__heldGets[0];
+      window.__oldSubscriptionStops = window.__subscriptionStops;
+      FeatureMapPanel.pm.user.profiles = () => new Promise(resolve => {
+        window.__resolveOldProfiles = resolve;
+      });
+      window.__oldCallbacks.pmFeatures[0]({
+        docs: [{
+          id: "old-feature",
+          exists: true,
+          data: () => ({ name: "Old feature", by: "stale-author" }),
+        }],
+        metadata: { fromCache: false, hasPendingWrites: false },
+      });
+      window.__seenKey = Object.keys(localStorage).find(key => key.endsWith("-seen"));
+      window.__seenBefore = localStorage.getItem(window.__seenKey);
+    })()`);
+    assert.equal(
+      await until(() =>
+        page.eval("typeof window.__resolveOldProfiles === 'function'"),
+      ),
+      true,
+      "the old connection has a pending profile-name lookup",
+    );
+    const seenBefore = await page.eval("window.__seenBefore");
+    assert.ok(seenBefore, "the page has a persisted seen state");
+
+    await page.eval(
+      FAKE_DB("current-user", true, "", {
+        pmFeatures: { current: { name: "Current feature" } },
+      }),
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(`FeatureMapPanel.pm.uid === "current-user" &&
+          Object.keys(FeatureMapPanel.pm.loaded).length >= 8 &&
+          FeatureMapPanel.pm.feat.current?.name === "Current feature"`),
+      ),
+      true,
+      "the newer connection has replaced the old state",
+    );
+
+    await page.eval(`(() => {
+      window.__resolveOldProfiles({ "stale-author": { name: "Stale Author" } });
+      window.__oldSeenRead(null);
+      window.__oldCallbacks.pmFeatures[0]({
+        docs: [{
+          id: "late-old-feature",
+          exists: true,
+          data: () => ({ name: "Late old feature" }),
+        }],
+        metadata: { fromCache: false, hasPendingWrites: false },
+      });
+    })()`);
+
+    assert.deepEqual(
+      await page.eval(`({
+        uid: FeatureMapPanel.pm.uid,
+        featureIds: Object.keys(FeatureMapPanel.pm.feat).sort(),
+        staleName: FeatureMapPanel.pm.names["stale-author"] || null,
+        seenBefore: window.__seenBefore,
+        seenAfter: localStorage.getItem(window.__seenKey),
+        stoppedSubscriptions: window.__oldSubscriptionStops.length,
+      })`),
+      {
+        uid: "current-user",
+        featureIds: ["current"],
+        staleName: null,
+        seenBefore,
+        seenAfter: seenBefore,
+        stoppedSubscriptions: 8,
+      },
+    );
+  },
+);
 
 uiTest(
   "what changed since the last visit shows until marked as seen; a reload in the same half hour keeps it",

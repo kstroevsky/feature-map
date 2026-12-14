@@ -1,4 +1,5 @@
 import type {
+  AgentTaskPort,
   CollectionPort,
   CommentsPort,
   DatabasePort,
@@ -61,6 +62,16 @@ function identityPort(native: IdentityPort): IdentityPort {
   return port;
 }
 
+function isCommentsPort(service: unknown): service is CommentsPort {
+  if (!service || typeof service !== "object") return false;
+  const comments = service as Partial<CommentsPort>;
+  return (
+    typeof comments.anchorFor === "function" &&
+    typeof comments.sendToClaude === "function" &&
+    typeof comments.canSendToClaude === "function"
+  );
+}
+
 function commentsPort(native: CommentsPort): CommentsPort {
   const port: CommentsPort = {
     anchorFor: (element) => native.anchorFor(element),
@@ -73,7 +84,86 @@ function commentsPort(native: CommentsPort): CommentsPort {
   return port;
 }
 
-function createHost(provider: Provider): PageHost {
+function isAgentTaskPort(service: unknown): service is AgentTaskPort {
+  if (!service || typeof service !== "object") return false;
+  const tasks = service as Partial<AgentTaskPort>;
+  return (
+    typeof tasks.label === "string" &&
+    typeof tasks.description === "string" &&
+    typeof tasks.availability === "function" &&
+    typeof tasks.submit === "function"
+  );
+}
+
+function normalizeTaskSubmissionError(error: unknown): unknown {
+  if (!error || typeof error !== "object") return error;
+  const nativeError = error as { code?: string; message?: string };
+  const code = nativeError.code;
+  let normalizedCode: string | undefined;
+  switch (code) {
+    case "consent_required":
+      normalizedCode = "authorization_required";
+      break;
+    case "claude_unavailable":
+      normalizedCode = "temporarily_unavailable";
+      break;
+    case "forbidden":
+      normalizedCode = "permission_denied";
+      break;
+    default:
+      return error;
+  }
+
+  return Object.assign(
+    new Error(nativeError.message || "Task submission failed"),
+    {
+      code: normalizedCode,
+      originalCode: code,
+      cause: error,
+    },
+  );
+}
+
+function claudeAgentTaskPort(comments: CommentsPort): AgentTaskPort {
+  return {
+    label: "Claude",
+    description:
+      "Claude Code receives the anchored request in this page's comment thread and can inspect the project and designs.",
+    async availability() {
+      const status = await comments.canSendToClaude();
+      if (status === "available") return null;
+      if (status === "no_session")
+        return "No Claude session. Open Claude Code on this project.";
+      if (status === "writers_only") return "Only page editors can send tasks.";
+      return status === "off"
+        ? "Task handoff is disabled here."
+        : "Task handoff is unavailable in this view.";
+    },
+    async submit(request) {
+      try {
+        const anchor = await comments.anchorFor(request.source);
+        return await comments.sendToClaude({ anchor, text: request.text });
+      } catch (error) {
+        throw normalizeTaskSubmissionError(error);
+      }
+    },
+  };
+}
+
+function createHost(
+  provider: Provider,
+  agentTaskProvider?: () => Promise<unknown>,
+): PageHost {
+  let commentsPromise: Promise<CommentsPort | null> | undefined;
+  const getComments = () => {
+    if (!commentsPromise) {
+      commentsPromise = provider("comments").then((service) =>
+        isCommentsPort(service) ? commentsPort(service) : null,
+      );
+    }
+    return commentsPromise;
+  };
+
   return {
     resolveWriteAccess,
     async database() {
@@ -95,13 +185,16 @@ function createHost(provider: Provider): PageHost {
       return typeof service === "function" ? (service as InferencePort) : null;
     },
     async comments() {
-      const service = (await provider("comments")) as CommentsPort | null;
-      return service &&
-        typeof service.anchorFor === "function" &&
-        typeof service.sendToClaude === "function" &&
-        typeof service.canSendToClaude === "function"
-        ? commentsPort(service)
-        : null;
+      return getComments();
+    },
+    async agentTasks() {
+      if (agentTaskProvider) {
+        const service = await agentTaskProvider();
+        if (service != null) return isAgentTaskPort(service) ? service : null;
+      }
+
+      const comments = await getComments();
+      return comments ? claudeAgentTaskPort(comments) : null;
     },
   };
 }
@@ -121,6 +214,10 @@ export function createDevelopmentHost(services: {
   user?: IdentityPort | null;
   sample?: InferencePort | null;
   comments?: CommentsPort | null;
+  agentTasks?: AgentTaskPort | null;
 }): PageHost {
-  return createHost(async (name) => services[name] ?? null);
+  return createHost(
+    async (name) => (services as Record<string, unknown>)[name] ?? null,
+    async () => services.agentTasks ?? null,
+  );
 }

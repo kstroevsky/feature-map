@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDevelopmentHost, detectClaudeHost } from "./claude";
 import type {
+  AgentTaskPort,
   CollectionSnapshot,
-  CommentsPort,
   DatabasePort,
   IdentityPort,
 } from "../../ports/page-host";
@@ -13,7 +13,7 @@ describe("page host boundary", () => {
     expect(detectClaudeHost({ claude: {} })).toBeNull();
     expect(await createDevelopmentHost({}).database()).toBeNull();
     expect(await createDevelopmentHost({}).inference()).toBeNull();
-    expect(await createDevelopmentHost({}).comments()).toBeNull();
+    expect(await createDevelopmentHost({}).agentTasks()).toBeNull();
   });
 
   it("rejects identity services without the required permission method", async () => {
@@ -45,19 +45,49 @@ describe("page host boundary", () => {
         can: async () => false,
         profiles: "not a function",
       } as unknown as IdentityPort,
-      comments: {
-        anchorFor: async () => null,
-        sendToClaude: async () => undefined,
-        canSendToClaude: async () => "available",
-        openComposer: "not a function",
-      } as unknown as CommentsPort,
     });
 
     expect(
       (await host.database())?.collection("pmFeatures").doc("one").get,
     ).toBeUndefined();
     expect((await host.identity())?.profiles).toBeUndefined();
-    expect((await host.comments())?.openComposer).toBeUndefined();
+  });
+
+  it("validates development task services and preserves their receivers", async () => {
+    const element = {} as Element;
+    const service: AgentTaskPort = {
+      label: "Local agent",
+      description: "Records tasks locally.",
+      availability() {
+        expect(this).toBe(service);
+        return Promise.resolve(null);
+      },
+      submit(request) {
+        expect(this).toBe(service);
+        return Promise.resolve(request);
+      },
+    };
+    const host = createDevelopmentHost({ agentTasks: service });
+    const port = await host.agentTasks();
+
+    expect(port?.label).toBe("Local agent");
+    expect(await port?.availability()).toBeNull();
+    expect(await port?.submit({ source: element, text: "Check this" })).toEqual(
+      {
+        source: element,
+        text: "Check this",
+      },
+    );
+
+    const malformed = {
+      label: "Broken agent",
+      description: "Incomplete service.",
+      availability: async () => ({ state: "available" as const }),
+      submit: "not a function",
+    } as unknown as AgentTaskPort;
+    expect(
+      await createDevelopmentHost({ agentTasks: malformed }).agentTasks(),
+    ).toBeNull();
   });
 
   it("retains the native Claude receiver when requesting services", async () => {
@@ -155,8 +185,10 @@ describe("page host boundary", () => {
     expect(document.update).toBeUndefined();
   });
 
-  it("uses native service method receivers, including identity and comments", async () => {
+  it("keeps native receivers and separates comment anchoring from task submission", async () => {
     const calls: string[] = [];
+    const sourceElement = {} as Element;
+    const anchor = { id: "native-anchor" };
     const user = {
       id() {
         expect(this).toBe(user);
@@ -182,7 +214,8 @@ describe("page host boundary", () => {
     const comments = {
       anchorFor(element: Element) {
         expect(this).toBe(comments);
-        return Promise.resolve(element);
+        expect(element).toBe(sourceElement);
+        return Promise.resolve(anchor);
       },
       sendToClaude(request: { anchor: unknown; text: string }) {
         expect(this).toBe(comments);
@@ -221,13 +254,12 @@ describe("page host boundary", () => {
     expect(await identity?.profiles?.(["owner"])).toEqual({
       owner: { name: "Owner" },
     });
-    const chat = await host.comments();
-    const element = {} as Element;
-    expect(await chat?.anchorFor(element)).toBe(element);
-    expect(await chat?.canSendToClaude()).toBe("available");
+    const tasks = await host.agentTasks();
+    expect(tasks?.label).toBe("Claude");
+    expect(await tasks?.availability()).toBeNull();
     expect(
-      await chat?.sendToClaude({ anchor: element, text: "Do it" }),
-    ).toEqual({ anchor: element, text: "Do it" });
+      await tasks?.submit({ source: sourceElement, text: "Do it" }),
+    ).toEqual({ anchor, text: "Do it" });
     const onText = vi.fn();
     expect(
       await (
@@ -238,7 +270,118 @@ describe("page host boundary", () => {
     expect(calls).toEqual(["user", "comments", "sample"]);
   });
 
-  it("retains provider errors and disables incomplete optional services", async () => {
+  it.each([
+    {
+      nativeStatus: "available",
+      expected: null,
+    },
+    {
+      nativeStatus: "no_session",
+      expected: "No Claude session. Open Claude Code on this project.",
+    },
+    {
+      nativeStatus: "writers_only",
+      expected: "Only page editors can send tasks.",
+    },
+    {
+      nativeStatus: "off",
+      expected: "Task handoff is disabled here.",
+    },
+    {
+      nativeStatus: "unknown_status",
+      expected: "Task handoff is unavailable in this view.",
+    },
+  ])(
+    "maps Claude availability status $nativeStatus",
+    async ({ nativeStatus, expected }) => {
+      const comments = {
+        anchorFor: async () => null,
+        sendToClaude: async () => undefined,
+        canSendToClaude() {
+          expect(this).toBe(comments);
+          return Promise.resolve(nativeStatus);
+        },
+      };
+      const host = detectClaudeHost({
+        claude: {
+          async use(name) {
+            return name === "comments" ? comments : null;
+          },
+        },
+      })!;
+
+      expect(await (await host.agentTasks())?.availability()).toBe(expected);
+    },
+  );
+
+  it.each([
+    ["consent_required", "authorization_required"],
+    ["claude_unavailable", "temporarily_unavailable"],
+    ["forbidden", "permission_denied"],
+  ])(
+    "normalizes Claude submission error %s",
+    async (nativeCode, expectedCode) => {
+      const failure = Object.assign(new Error("Native submission failure"), {
+        code: nativeCode,
+      });
+      const comments = {
+        anchorFor: async () => ({ id: "anchor" }),
+        sendToClaude() {
+          expect(this).toBe(comments);
+          return Promise.reject(failure);
+        },
+        canSendToClaude: async () => "available",
+      };
+      const host = detectClaudeHost({
+        claude: {
+          async use(name) {
+            return name === "comments" ? comments : null;
+          },
+        },
+      })!;
+      const tasks = await host.agentTasks();
+
+      await expect(
+        tasks?.submit({ source: {} as Element, text: "Do it" }),
+      ).rejects.toMatchObject({
+        message: "Native submission failure",
+        code: expectedCode,
+        originalCode: nativeCode,
+        cause: failure,
+      });
+    },
+  );
+
+  it("normalizes failures while creating the native comment anchor", async () => {
+    const failure = Object.assign(new Error("Anchor creation failed"), {
+      code: "consent_required",
+    });
+    const comments = {
+      anchorFor: () => Promise.reject(failure),
+      sendToClaude: async () => undefined,
+      canSendToClaude: async () => "available",
+    };
+    const host = detectClaudeHost({
+      claude: {
+        async use(name) {
+          return name === "comments" ? comments : null;
+        },
+      },
+    })!;
+
+    await expect(
+      (await host.agentTasks())?.submit({
+        source: {} as Element,
+        text: "Do it",
+      }),
+    ).rejects.toMatchObject({
+      message: "Anchor creation failed",
+      code: "authorization_required",
+      cause: failure,
+    });
+  });
+
+  it("passes through unknown task errors and retains incomplete optional services", async () => {
     const failure = { code: "revoked" };
     const host = detectClaudeHost({
       claude: {
@@ -252,6 +395,67 @@ describe("page host boundary", () => {
     await expect(host.database()).rejects.toBe(failure);
     expect(await host.identity()).toBeNull();
     expect(await host.inference()).toBeNull();
-    expect(await host.comments()).toBeNull();
+    expect(await host.agentTasks()).toBeNull();
+
+    const malformedComments = {
+      anchorFor: async () => null,
+      sendToClaude: "not a function",
+      canSendToClaude: async () => "available",
+    };
+    const malformedHost = detectClaudeHost({
+      claude: {
+        async use(name) {
+          return name === "comments" ? malformedComments : null;
+        },
+      },
+    })!;
+    expect(await malformedHost.agentTasks()).toBeNull();
+
+    const unknownFailure = Object.assign(new Error("Unknown native failure"), {
+      code: "custom_failure",
+    });
+    const comments = {
+      anchorFor: async () => ({ id: "anchor" }),
+      sendToClaude: async () => Promise.reject(unknownFailure),
+      canSendToClaude: async () => "available",
+    };
+    const taskHost = detectClaudeHost({
+      claude: {
+        async use(name) {
+          return name === "comments" ? comments : null;
+        },
+      },
+    })!;
+    await expect(
+      (await taskHost.agentTasks())?.submit({
+        source: {} as Element,
+        text: "Do it",
+      }),
+    ).rejects.toBe(unknownFailure);
+  });
+
+  it("passes through inherited error-code properties", async () => {
+    const failure = Object.assign(new Error("Unknown native failure"), {
+      code: "toString",
+    });
+    const comments = {
+      anchorFor: async () => ({ id: "anchor" }),
+      sendToClaude: async () => Promise.reject(failure),
+      canSendToClaude: async () => "available",
+    };
+    const host = detectClaudeHost({
+      claude: {
+        async use(name) {
+          return name === "comments" ? comments : null;
+        },
+      },
+    })!;
+
+    await expect(
+      (await host.agentTasks())?.submit({
+        source: {} as Element,
+        text: "Do it",
+      }),
+    ).rejects.toBe(failure);
   });
 });

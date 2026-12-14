@@ -19,7 +19,7 @@ export function generateHost({ check = false, output = destination } = {}) {
     target: "es2018",
     write: false,
     legalComments: "none",
-    minifyWhitespace: true,
+    minify: true,
     sourcemap: false,
     charset: "utf8",
     logLevel: "silent",

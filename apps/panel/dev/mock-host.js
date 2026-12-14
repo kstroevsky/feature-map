@@ -105,11 +105,59 @@
       teammate: { name: "Teammate" },
     }),
   };
+  const sample = async (_messages, options = {}) => {
+    const text =
+      "This is a simulated response from the local development host.";
+    options.onText?.({ text });
+    return { text };
+  };
+  const sentTasks = [];
+  const sentComments = [];
+  const comments = {
+    async anchorFor(source) {
+      return {
+        kind: "local-preview-anchor",
+        title: source?.textContent?.trim().slice(0, 120) || "Feature",
+      };
+    },
+    async sendToClaude(request) {
+      const comment = { ...request, status: "sent" };
+      sentComments.push(comment);
+      return comment;
+    },
+    async canSendToClaude() {
+      return "available";
+    },
+    async openComposer(options) {
+      return { status: "opened", options };
+    },
+  };
+  const agentTasks = {
+    label: "the local task log",
+    description:
+      "Requests are recorded in the local development preview. The mock comment service records the anchored handoff, and no external service is contacted.",
+    availability: async () => null,
+    async submit({ source, text }) {
+      const anchor = await comments.anchorFor(source);
+      await comments.sendToClaude({ anchor, text });
+      const task = {
+        id: `local-task-${sentTasks.length + 1}`,
+        anchor,
+        text,
+        status: "submitted",
+        createdAt: new Date().toISOString(),
+      };
+      sentTasks.push(task);
+      return task;
+    },
+  };
 
   window.__featureMapDevHost = {
     mode,
     writes,
     documents,
+    sentTasks,
+    sentComments,
     // Simulate a remote update, for example:
     // __featureMapDevHost.push('pmFeatures', { 'profile-edit': { priority: 'high', by: 'teammate' } })
     push(name, values, fromCache = false) {
@@ -117,5 +165,9 @@
       publish(name, fromCache);
     },
   };
-  window.FeatureMapPanel.connectWith(db, user);
+  window.FeatureMapPanel.connectWith(db, user, {
+    sample,
+    comments,
+    agentTasks,
+  });
 })();
