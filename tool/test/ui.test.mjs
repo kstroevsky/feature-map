@@ -986,6 +986,24 @@ uiTest(
         return ["Which format?", "Two share buttons"].filter((s) => t.includes(s));
       })()`);
       assert.deepEqual(shown, ["Which format?", "Two share buttons"]);
+      const decisionTiles = await page.eval(
+        "Array.from(document.querySelectorAll('#dtiles .kpi')).map((tile) => ({ label: tile.querySelector('.k')?.textContent, count: tile.querySelector('b')?.textContent }))",
+      );
+      assert.deepEqual(
+        decisionTiles.filter(({ label }) =>
+          [
+            "Suggestions to triage",
+            "Open questions",
+            "Open conflicts",
+          ].includes(label),
+        ),
+        [
+          { label: "Suggestions to triage", count: "1" },
+          { label: "Open questions", count: "1" },
+          { label: "Open conflicts", count: "1" },
+        ],
+        "decision summary tiles display the core pending-work counts",
+      );
       await page.eval(
         `document.querySelector('[data-fkey="sf:accepted"]').click()`,
       );

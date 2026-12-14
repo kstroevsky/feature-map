@@ -11626,7 +11626,7 @@
       ? [
           {
             k: "Ways to choose",
-            n: nc.v,
+            n: nc.variants,
             s: vfeats.length + " in all",
             to: "sec-variants",
           },
@@ -11636,19 +11636,19 @@
       .concat([
         {
           k: "Suggestions to triage",
-          n: nc.s,
+          n: nc.suggestions,
           s: SUG.length + " in all",
           to: "sec-suggestions",
         },
         {
           k: "Open questions",
-          n: nc.d,
+          n: nc.decisions,
           s: DEC.length + " in all",
           to: "sec-decisions",
         },
         {
           k: "Open conflicts",
-          n: nc.c,
+          n: nc.conflicts,
           s: CONF.length + " in all",
           to: "sec-conflicts",
         },
