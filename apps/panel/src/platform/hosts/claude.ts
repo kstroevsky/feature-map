@@ -7,6 +7,7 @@ import type {
   InferencePort,
   PageHost,
 } from "./ports";
+import { resolveWriteAccess } from "./capabilities";
 
 type ServiceName = "db" | "user" | "sample" | "comments";
 type Provider = (name: ServiceName) => Promise<unknown>;
@@ -74,6 +75,7 @@ function commentsPort(native: CommentsPort): CommentsPort {
 
 function createHost(provider: Provider): PageHost {
   return {
+    resolveWriteAccess,
     async database() {
       const service = (await provider("db")) as DatabasePort | null;
       return service && typeof service.collection === "function"

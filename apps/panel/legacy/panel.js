@@ -13792,38 +13792,11 @@
       scheduleRender();
       return;
     }
-    var can = false,
-      isOwner = false,
-      canEdit = false;
-    if (user) {
-      try {
-        can = await user.can("data.write");
-      } catch (e) {
-        can = false;
-      }
-      if (!isCurrentConnection()) return;
-      try {
-        isOwner =
-          typeof user.isOwner === "function" && (await user.isOwner()) === true;
-      } catch (e) {
-        isOwner = false;
-      }
-      if (!isCurrentConnection()) return;
-      try {
-        canEdit =
-          typeof user.canEdit === "function" && (await user.canEdit()) === true;
-      } catch (e) {
-        canEdit = false;
-      }
-      if (!isCurrentConnection()) return;
-    }
+    var writeAccess = await host.resolveWriteAccess(user, isCurrentConnection);
+    if (!writeAccess || !isCurrentConnection()) return;
     pmDatabase.setConnection(db, user);
     pmDatabase.setUserId(userId);
-    // Invited roles can all receive null. Only an explicit Editor role grants
-    // controls in that case, and the host still authorizes each write.
-    pmDatabase.setCanWrite(
-      (can === true && (isOwner || canEdit)) || (can === null && canEdit),
-    );
+    pmDatabase.setCanWrite(writeAccess.canWrite);
     loadSeen(isCurrentConnection).catch(function () {});
     var applyCollectionSnapshot =
       window.FMState.createCollectionSnapshotApplier({
@@ -13889,7 +13862,7 @@
           applyCollectionSnapshot(kind, snap);
         },
         reportReadError: reportReadError,
-      })(db, KINDS, COL, can);
+      })(db, KINDS, COL, writeAccess.permission);
     } catch (e) {
       reportReadError(e);
     }

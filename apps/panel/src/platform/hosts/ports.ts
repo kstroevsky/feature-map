@@ -55,4 +55,26 @@ export interface PageHost {
   identity(): Promise<IdentityPort | null>;
   inference(): Promise<InferencePort | null>;
   comments(): Promise<CommentsPort | null>;
+  resolveWriteAccess(
+    identity: IdentityPort | null,
+    isCurrent: () => boolean,
+  ): Promise<WriteAccessResolution | null>;
 }
+
+export type WriteAccessResolution =
+  | {
+      state: "available";
+      canWrite: true;
+      role: "owner" | "editor";
+      permission: boolean | null;
+    }
+  | {
+      state: "read-only";
+      canWrite: false;
+      permission: boolean | null;
+      reason:
+        | "identity-unavailable"
+        | "permission-check-failed"
+        | "permission-denied"
+        | "role-unverified";
+    };
