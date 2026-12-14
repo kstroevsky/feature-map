@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { IdentityPort } from "./ports";
+import type { IdentityPort } from "../../ports/page-host";
 import { resolveWriteAccess } from "./capabilities";
 
 function identity(overrides: Partial<IdentityPort> = {}): IdentityPort {

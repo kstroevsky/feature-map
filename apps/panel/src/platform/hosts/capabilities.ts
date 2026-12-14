@@ -1,4 +1,7 @@
-import type { IdentityPort, WriteAccessResolution } from "./ports";
+import type {
+  IdentityPort,
+  WriteAccessResolution,
+} from "../../ports/page-host";
 
 /** Resolve write access using explicit permission and role evidence. */
 export async function resolveWriteAccess(

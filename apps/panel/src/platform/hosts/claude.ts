@@ -6,7 +6,7 @@ import type {
   IdentityPort,
   InferencePort,
   PageHost,
-} from "./ports";
+} from "../../ports/page-host";
 import { resolveWriteAccess } from "./capabilities";
 
 type ServiceName = "db" | "user" | "sample" | "comments";

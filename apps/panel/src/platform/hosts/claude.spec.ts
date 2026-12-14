@@ -5,7 +5,7 @@ import type {
   CommentsPort,
   DatabasePort,
   IdentityPort,
-} from "./ports";
+} from "../../ports/page-host";
 
 describe("page host boundary", () => {
   it("detects only a supported native entry point", async () => {

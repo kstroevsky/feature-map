@@ -1,5 +1,5 @@
 import type { DocumentFields } from "../../../../packages/core/src/persistence/document-operation";
-import type { CollectionSnapshot } from "../platform/hosts/ports";
+import type { CollectionSnapshot } from "../ports/page-host";
 import type { DocumentSnapshotRefreshStore } from "./document-snapshot-refreshes";
 import type { LocalDocumentVersionStore } from "./local-document-versions";
 import type { PendingWriteQueue } from "./pending-writes";

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import type { DocumentOperation } from "../../../../packages/core/src/persistence/document-operation";
-import type { CollectionSnapshot } from "../platform/hosts/ports";
+import type { CollectionSnapshot } from "../ports/page-host";
 import { createDocumentSnapshotRefreshStore } from "./document-snapshot-refreshes";
 import { createLocalDocumentVersionStore } from "./local-document-versions";
 import { createPendingWriteQueue } from "./pending-writes";

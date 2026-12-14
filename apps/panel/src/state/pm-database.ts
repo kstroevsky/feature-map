@@ -3,7 +3,7 @@ import type {
   DatabasePort,
   IdentityPort,
   InferencePort,
-} from "../platform/hosts/ports";
+} from "../ports/page-host";
 import { bindLegacyFields } from "./legacy-fields";
 
 export type PmSyncMode =

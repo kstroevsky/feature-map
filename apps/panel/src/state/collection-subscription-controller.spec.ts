@@ -3,7 +3,7 @@ import type {
   CollectionPort,
   CollectionSnapshot,
   DatabasePort,
-} from "../platform/hosts/ports";
+} from "../ports/page-host";
 import { createCollectionSubscriptionController } from "./collection-subscription-controller";
 
 function snapshot(

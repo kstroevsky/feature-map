@@ -17,6 +17,12 @@ module.exports = {
       },
     },
     {
+      name: "application-state-depends-on-ports-not-platform-adapters",
+      severity: "error",
+      from: { path: "^apps/panel/src/state/" },
+      to: { path: "^apps/panel/src/platform/" },
+    },
+    {
       name: "shared-packages-do-not-depend-on-app-or-host-infrastructure",
       severity: "error",
       from: { path: "^packages/(?!fixtures/)[^/]+/" },

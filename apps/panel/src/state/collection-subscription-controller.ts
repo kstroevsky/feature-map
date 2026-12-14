@@ -1,4 +1,4 @@
-import type { CollectionSnapshot, DatabasePort } from "../platform/hosts/ports";
+import type { CollectionSnapshot, DatabasePort } from "../ports/page-host";
 
 export interface CollectionSubscriptionControllerDependencies {
   isCurrentDatabase(database: DatabasePort): boolean;

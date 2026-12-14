@@ -50,6 +50,7 @@ export interface CommentsPort {
   openComposer?(options: unknown): Promise<unknown>;
 }
 
+/** Application-owned contract implemented by each supported page host. */
 export interface PageHost {
   database(): Promise<DatabasePort | null>;
   identity(): Promise<IdentityPort | null>;
