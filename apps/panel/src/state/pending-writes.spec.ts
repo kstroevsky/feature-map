@@ -95,6 +95,18 @@ describe("pending document writes", () => {
     expect(entry.body).toEqual({ operationId: "settled" });
   });
 
+  it("clears every document queue when the host changes", () => {
+    const queue = createPendingWriteQueue();
+    queue.enqueue("feat/export", operation("first"));
+    queue.enqueue("idea/notes", operation("second"));
+
+    queue.clearAll();
+
+    expect(queue.keys()).toEqual([]);
+    expect(queue.has("feat/export")).toBe(false);
+    expect(queue.has("idea/notes")).toBe(false);
+  });
+
   it("isolates pending writes between panel instances", () => {
     const first = createPendingWriteQueue();
     const second = createPendingWriteQueue();

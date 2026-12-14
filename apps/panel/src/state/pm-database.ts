@@ -83,6 +83,33 @@ export function createPmDatabaseState<T extends PmDatabaseFields>(target: T) {
 
   return {
     store,
+    resetForConnection() {
+      const current = store.getState();
+      if (current.pending !== 0) {
+        throw new Error("Cannot reset PM state while operations are pending");
+      }
+      store.setState({
+        mode: "connecting",
+        canWrite: false,
+        uid: null,
+        db: null,
+        user: null,
+        feat: {},
+        sugg: {},
+        dec: {},
+        flow: {},
+        idea: {},
+        heal: {},
+        vari: {},
+        list: {},
+        sample: null,
+        comments: null,
+        names: {},
+        loaded: {},
+        pending: 0,
+        ver: current.ver + 1,
+      } as Partial<Pick<T, keyof PmDatabaseFields>>);
+    },
     setConnection(db: PmDatabaseFields["db"], user: PmDatabaseFields["user"]) {
       store.setState({
         db,

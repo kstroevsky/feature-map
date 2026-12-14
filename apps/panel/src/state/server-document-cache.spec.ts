@@ -47,6 +47,18 @@ describe("server document cache store", () => {
     expect(store.getVersion("feat/two")).toBe(7);
   });
 
+  it("clears server documents and revisions when the host changes", () => {
+    const store = createServerDocumentCacheStore();
+    store.setDocumentsForKind("feat", { item: { title: "Feature" } });
+    store.setVersion("feat/item", 3);
+
+    store.clearAll();
+
+    expect(store.getDocument("feat", "item")).toBeUndefined();
+    expect(store.getDocumentsForKind("feat")).toEqual({});
+    expect(store.getVersion("feat/item")).toBeUndefined();
+  });
+
   it("projects only the requested kind and safely handles prototype-like IDs", () => {
     const store = createServerDocumentCacheStore();
 

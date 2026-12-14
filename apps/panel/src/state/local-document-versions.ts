@@ -4,6 +4,7 @@ export interface LocalDocumentVersionStore {
   get(key: string): DocumentFields | undefined;
   set(key: string, version: DocumentFields): void;
   clear(key: string): void;
+  clearAll(): void;
   snapshotForKind(kind: string): Record<string, DocumentFields>;
 }
 
@@ -20,6 +21,9 @@ export function createLocalDocumentVersionStore(): LocalDocumentVersionStore {
     },
     clear(key) {
       byDocument.delete(key);
+    },
+    clearAll() {
+      byDocument.clear();
     },
     snapshotForKind(kind) {
       const prefix = `${kind}/`;

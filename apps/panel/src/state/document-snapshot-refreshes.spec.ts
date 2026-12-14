@@ -50,6 +50,20 @@ describe("document snapshot refresh store", () => {
     expect(store.inFlightDocumentIdsForKind("idea")).toEqual(["one"]);
   });
 
+  it("clears pending, requested, and in-flight refreshes when the host changes", () => {
+    const store = createDocumentSnapshotRefreshStore();
+    store.markPending("feat/one");
+    store.markRequested("feat/one");
+    store.setInFlight("feat/one", Promise.resolve(true));
+
+    store.clearAll();
+
+    expect(store.isPending("feat/one")).toBe(false);
+    expect(store.isRequested("feat/one")).toBe(false);
+    expect(store.getInFlight("feat/one")).toBeUndefined();
+    expect(store.inFlightDocumentIdsForKind("feat")).toEqual([]);
+  });
+
   it("isolates independent panel instances", () => {
     const first = createDocumentSnapshotRefreshStore();
     const second = createDocumentSnapshotRefreshStore();

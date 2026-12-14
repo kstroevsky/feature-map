@@ -65,6 +65,18 @@ describe("local document version store", () => {
     expect(snapshot["__proto__"]).toBe(version);
   });
 
+  it("clears all acknowledged bodies when the host changes", () => {
+    const store = createLocalDocumentVersionStore();
+    store.set("feat/export", { operationId: "session-1" });
+    store.set("idea/notes", { operationId: "session-2" });
+
+    store.clearAll();
+
+    expect(store.get("feat/export")).toBeUndefined();
+    expect(store.get("idea/notes")).toBeUndefined();
+    expect(store.snapshotForKind("feat")).toEqual({});
+  });
+
   it("isolates independent panel instances", () => {
     const first = createLocalDocumentVersionStore();
     const second = createLocalDocumentVersionStore();

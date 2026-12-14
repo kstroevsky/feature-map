@@ -1,4 +1,5 @@
 export interface DocumentSnapshotRefreshStore {
+  clearAll(): void;
   isPending(key: string): boolean;
   markPending(key: string): void;
   clearPending(key: string): void;
@@ -18,6 +19,11 @@ export function createDocumentSnapshotRefreshStore(): DocumentSnapshotRefreshSto
   const inFlight = new Map<string, Promise<boolean>>();
 
   return {
+    clearAll() {
+      pending.clear();
+      requested.clear();
+      inFlight.clear();
+    },
     isPending(key) {
       return pending.has(key);
     },

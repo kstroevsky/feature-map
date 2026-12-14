@@ -153,4 +153,47 @@ describe("PM database state", () => {
       },
     });
   });
+
+  it("clears host-owned records and metadata after pending operations settle", () => {
+    const legacyState: PmDatabaseFields = {
+      ...initial,
+      mode: "live",
+      canWrite: true,
+      uid: "old-user",
+      db: {} as NonNullable<PmDatabaseFields["db"]>,
+      user: {} as NonNullable<PmDatabaseFields["user"]>,
+      feat: { old: { title: "Old host" } },
+      sugg: { old: { title: "Old suggestion" } },
+      names: { "old-user": "Old user" },
+      loaded: { feat: true, sugg: true },
+      ver: 4,
+    };
+    const database = createPmDatabaseState(legacyState);
+
+    database.resetForConnection();
+
+    expect(database.store.getState()).toMatchObject({
+      mode: "connecting",
+      canWrite: false,
+      uid: null,
+      db: null,
+      user: null,
+      feat: {},
+      sugg: {},
+      names: {},
+      loaded: {},
+      pending: 0,
+      ver: 5,
+    });
+  });
+
+  it("refuses to clear host-owned state while writes are pending", () => {
+    const legacyState = { ...initial, pending: 1 };
+    const database = createPmDatabaseState(legacyState);
+
+    expect(() => database.resetForConnection()).toThrow(
+      "Cannot reset PM state while operations are pending",
+    );
+    expect(database.store.getState().pending).toBe(1);
+  });
 });

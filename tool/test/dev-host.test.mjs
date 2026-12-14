@@ -139,3 +139,415 @@ test(
     }
   },
 );
+
+test(
+  "a late detected host cannot replace the injected preview host",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    const fixture = developmentFixture("concurrent-modification");
+    const originalConfig = process.env.FEATURE_MAP_DEV_CONFIG;
+    const originalMode = process.env.FEATURE_MAP_DEV_HOST_MODE;
+    const page = await launch(chrome);
+    let server;
+
+    try {
+      process.env.FEATURE_MAP_DEV_CONFIG = fixture.configFile;
+      process.env.FEATURE_MAP_DEV_HOST_MODE = fixture.hostMode;
+      await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(() => {
+          let resolveDatabase;
+          const pendingDatabase = new Promise((resolve) => { resolveDatabase = resolve; });
+          window.__nativeDatabase = {
+            collection() {
+              return {
+                onSnapshot() { return () => {}; },
+                doc() { return { set: async () => {}, delete: async () => {} }; },
+              };
+            },
+          };
+          window.__releaseNativeDatabase = () => resolveDatabase(window.__nativeDatabase);
+          window.claude = {
+            use(name) {
+              if (name === "db") return pendingDatabase;
+              if (name === "user") return Promise.resolve({
+                id: async () => "native-user",
+                can: async () => true,
+                isOwner: async () => true,
+                canEdit: async () => true,
+              });
+              return Promise.resolve(null);
+            },
+          };
+        })();`,
+      });
+      server = await createServer({
+        configFile: path.resolve("apps/panel/vite.config.ts"),
+        logLevel: "silent",
+        server: { host: "127.0.0.1", port: 0 },
+      });
+      await server.listen();
+      const port = server.httpServer.address().port;
+      await page.goto(`http://127.0.0.1:${port}/legacy/index.html#table`);
+
+      assert.ok(
+        await until(() =>
+          page.eval(`window.FeatureMapPanel?.pm?.uid === "dev-user"
+          && Boolean(window.FeatureMapPanel.pm.db)`),
+        ),
+        "the injected host connects while native database acquisition is pending",
+      );
+      await page.eval(`(() => {
+        window.__injectedDatabase = window.FeatureMapPanel.pm.db;
+        window.__releaseNativeDatabase();
+      })()`);
+      await page.eval("new Promise((resolve) => setTimeout(resolve, 150))");
+
+      assert.equal(
+        await page.eval("window.FeatureMapPanel.pm.uid"),
+        "dev-user",
+      );
+      assert.equal(
+        await page.eval(
+          "window.FeatureMapPanel.pm.db === window.__injectedDatabase",
+        ),
+        true,
+      );
+      assert.deepEqual(page.errors, []);
+    } finally {
+      if (server) await server.close();
+      await page.close();
+      fixture.dispose();
+      if (originalConfig === undefined)
+        delete process.env.FEATURE_MAP_DEV_CONFIG;
+      else process.env.FEATURE_MAP_DEV_CONFIG = originalConfig;
+      if (originalMode === undefined)
+        delete process.env.FEATURE_MAP_DEV_HOST_MODE;
+      else process.env.FEATURE_MAP_DEV_HOST_MODE = originalMode;
+    }
+  },
+);
+
+test(
+  "replacing a host drains writes, clears old state, and releases subscriptions",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    const fixture = developmentFixture("sample");
+    const originalConfig = process.env.FEATURE_MAP_DEV_CONFIG;
+    const originalMode = process.env.FEATURE_MAP_DEV_HOST_MODE;
+    const page = await launch(chrome);
+    let server;
+
+    try {
+      process.env.FEATURE_MAP_DEV_CONFIG = fixture.configFile;
+      delete process.env.FEATURE_MAP_DEV_HOST_MODE;
+      await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(() => {
+          const nativeSetTimeout = window.setTimeout.bind(window);
+          window.__connectionTimeoutCallbacks = [];
+          window.setTimeout = (callback, delay, ...args) => {
+            if (delay === 10000) {
+              window.__connectionTimeoutCallbacks.push(() => callback(...args));
+              return nativeSetTimeout(() => {}, 60000);
+            }
+            return nativeSetTimeout(callback, delay, ...args);
+          };
+          let subscribed = 0;
+          let unsubscribed = 0;
+          let writeStarted = 0;
+          const writeResolvers = [];
+          const subscriptions = [];
+          const database = {
+            collection(name) {
+              return {
+                onSnapshot(next) {
+                  subscribed += 1;
+                  subscriptions.push({ name, next });
+                  return () => { unsubscribed += 1; };
+                },
+                doc() {
+                  return {
+                    set() {
+                      writeStarted += 1;
+                      return new Promise((resolve) => writeResolvers.push(resolve));
+                    },
+                    delete: async () => {},
+                  };
+                },
+              };
+            },
+          };
+          const user = {
+            id: async () => "native-user",
+            can: async () => true,
+            isOwner: async () => true,
+            canEdit: async () => true,
+            profiles: async () => ({ "native-user": { name: "Native User" } }),
+          };
+          window.__nativeHostCounts = () => ({ subscribed, unsubscribed, writeStarted });
+          window.__emitNativeSnapshots = () => {
+            subscriptions.forEach(({ name, next }) => {
+              const docs = name === "pmFeatures"
+                ? [{ id: "native-feature", exists: true, data: () => ({ title: "Native feature", by: "native-user" }) }]
+                : [];
+              next({ docs, metadata: { fromCache: false, hasPendingWrites: false } });
+            });
+          };
+          window.__resolveNativeWrite = (index) => writeResolvers[index]();
+          window.claude = {
+            use(name) {
+              if (name === "db") return Promise.resolve(database);
+              if (name === "user") return Promise.resolve(user);
+              return Promise.resolve(null);
+            },
+          };
+        })();`,
+      });
+      server = await createServer({
+        configFile: path.resolve("apps/panel/vite.config.ts"),
+        logLevel: "silent",
+        server: { host: "127.0.0.1", port: 0 },
+      });
+      await server.listen();
+      const port = server.httpServer.address().port;
+      await page.goto(`http://127.0.0.1:${port}/legacy/index.html#table`);
+
+      assert.ok(
+        await until(() =>
+          page.eval(`window.FeatureMapPanel?.pm?.uid === "native-user"
+            && window.__nativeHostCounts?.().subscribed === 8`),
+        ),
+        "the native host establishes its collection subscriptions",
+      );
+
+      await page.eval("window.__emitNativeSnapshots()");
+      assert.ok(
+        await until(() =>
+          page.eval(`Object.keys(window.FeatureMapPanel.pm.loaded).length === 8
+            && window.FeatureMapPanel.pm.feat["native-feature"]?.title === "Native feature"
+            && window.FeatureMapPanel.pm.names["native-user"] === "Native User"`),
+        ),
+        "the native host loads records and profile metadata",
+      );
+
+      await page.eval(`window.FeatureMapPanel.writeForTest(
+        "feat", "native-feature", { note: "pending old-host write" }, false,
+      )`);
+      await page.eval(`window.FeatureMapPanel.writeForTest(
+        "feat", "native-feature", { rationale: "queued old-host write" }, false,
+      )`);
+      assert.ok(
+        await until(() =>
+          page.eval(`window.__nativeHostCounts().writeStarted === 1
+            && window.FeatureMapPanel.pm.pending === 2`),
+        ),
+        "the old host has one in-flight write and one queued write before replacement",
+      );
+
+      await page.eval(`(() => {
+        const db = {
+          collection() {
+            return {
+              onSnapshot() { window.__replacementSubscriptions += 1; return () => {}; },
+              doc() { return { set: async () => {}, delete: async () => {} }; },
+            };
+          },
+        };
+        window.__replacementSubscriptions = 0;
+        window.__replacementConnected = false;
+        window.FeatureMapPanel.connectWith(db, {
+          id: async () => "dev-user",
+          can: async () => true,
+          isOwner: async () => true,
+          canEdit: async () => true,
+        }).then(() => { window.__replacementConnected = true; });
+      })()`);
+
+      assert.ok(
+        await until(() =>
+          page.eval(`window.FeatureMapPanel.pm.db === null
+            && window.FeatureMapPanel.pm.canWrite === false
+            && window.FeatureMapPanel.pm.pending === 2`),
+        ),
+        "the old connection is disabled while its write settles",
+      );
+      assert.equal(
+        await page.eval("window.__replacementSubscriptions"),
+        0,
+        "the replacement host waits for the old write",
+      );
+      assert.equal(
+        await page.eval(
+          'window.FeatureMapPanel.pm.feat["native-feature"]?.title',
+        ),
+        "Native feature",
+        "the previous snapshot remains available until the write settles",
+      );
+
+      await page.eval("window.__resolveNativeWrite(0)");
+
+      assert.ok(
+        await until(() =>
+          page.eval(`window.__nativeHostCounts().writeStarted === 2
+            && window.FeatureMapPanel.pm.pending === 1`),
+        ),
+        "the queued old-host write is allowed to start and finish its own request",
+      );
+      assert.equal(
+        await page.eval("window.__replacementSubscriptions"),
+        0,
+        "the replacement host continues waiting for the queued write",
+      );
+
+      await page.eval("window.__resolveNativeWrite(1)");
+
+      assert.ok(
+        await until(() =>
+          page.eval(`window.__replacementConnected
+            && window.FeatureMapPanel?.pm?.uid === "dev-user"
+            && window.FeatureMapPanel.pm.pending === 0`),
+        ),
+        "the replacement host connects after the old write settles",
+      );
+      assert.deepEqual(
+        await page.eval(`({
+          features: window.FeatureMapPanel.pm.feat,
+          loaded: window.FeatureMapPanel.pm.loaded,
+          names: window.FeatureMapPanel.pm.names,
+        })`),
+        { features: {}, loaded: {}, names: {} },
+        "records, load flags, and profile names do not leak across hosts",
+      );
+      assert.equal(
+        await page.eval("window.__replacementSubscriptions"),
+        8,
+        "the replacement host establishes its own collection subscriptions",
+      );
+      assert.deepEqual(await page.eval("window.__nativeHostCounts()"), {
+        subscribed: 8,
+        unsubscribed: 8,
+        writeStarted: 2,
+      });
+      assert.equal(
+        await page.eval("document.getElementById('sync')?.dataset.s"),
+        "connecting",
+        "the replacement host remains in its initial loading state",
+      );
+      await page.eval("window.__connectionTimeoutCallbacks[0]()");
+      assert.equal(
+        await page.eval("document.getElementById('sync')?.dataset.s"),
+        "connecting",
+        "an obsolete host timeout cannot change the replacement sync state",
+      );
+      assert.deepEqual(page.errors, []);
+    } finally {
+      if (server) await server.close();
+      await page.close();
+      fixture.dispose();
+      if (originalConfig === undefined)
+        delete process.env.FEATURE_MAP_DEV_CONFIG;
+      else process.env.FEATURE_MAP_DEV_CONFIG = originalConfig;
+      if (originalMode === undefined)
+        delete process.env.FEATURE_MAP_DEV_HOST_MODE;
+      else process.env.FEATURE_MAP_DEV_HOST_MODE = originalMode;
+    }
+  },
+);
+
+test(
+  "host bootstrap failures settle into safe sync states",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    const fixture = developmentFixture("sample");
+    const originalConfig = process.env.FEATURE_MAP_DEV_CONFIG;
+    const originalMode = process.env.FEATURE_MAP_DEV_HOST_MODE;
+    const page = await launch(chrome);
+    let server;
+
+    try {
+      process.env.FEATURE_MAP_DEV_CONFIG = fixture.configFile;
+      delete process.env.FEATURE_MAP_DEV_HOST_MODE;
+      await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(() => {
+          const nativeSetTimeout = window.setTimeout.bind(window);
+          window.setTimeout = (callback, delay, ...args) =>
+            nativeSetTimeout(callback, delay === 10000 ? 75 : delay, ...args);
+          Object.defineProperty(window, "claude", {
+          configurable: true,
+          get() {
+            const failure = new URL(location.href).searchParams.get("hostFailure");
+            if (failure === "detect") throw new Error("host detection failed");
+            return {
+              use(name) {
+                if (failure === "service" && name === "db")
+                  return Promise.reject(new Error("database service unavailable"));
+                if (failure === "missing" && name === "db")
+                  return Promise.resolve(null);
+                if (failure === "database-pending" && name === "db")
+                  return new Promise(() => {});
+                if (failure === "database" && name === "db")
+                  return Promise.resolve({ collection: () => ({}) });
+                if (name === "sample")
+                  return Promise.resolve(async () => ({ text: "optional sample" }));
+                if (name === "comments")
+                  return Promise.resolve({
+                    anchorFor: async () => null,
+                    sendToClaude: async () => {},
+                    canSendToClaude: async () => "available",
+                  });
+                return Promise.resolve(null);
+              },
+            };
+          },
+          });
+        })();`,
+      });
+      server = await createServer({
+        configFile: path.resolve("apps/panel/vite.config.ts"),
+        logLevel: "silent",
+        server: { host: "127.0.0.1", port: 0 },
+      });
+      await server.listen();
+      const port = server.httpServer.address().port;
+
+      for (const [failure, expectedSync] of [
+        ["detect", "local"],
+        ["service", "local"],
+        ["missing", "local"],
+        ["database-pending", "stale"],
+        ["database", "stale"],
+      ]) {
+        page.errors.length = 0;
+        await page.goto(
+          `http://127.0.0.1:${port}/legacy/index.html?hostFailure=${failure}#table`,
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(`document.getElementById("sync")?.dataset.s === "${expectedSync}"
+              && window.FeatureMapPanel?.state?.rendered`),
+          ),
+          `${failure} failure should settle into ${expectedSync} mode`,
+        );
+        if (failure !== "detect") {
+          assert.ok(
+            await until(() =>
+              page.eval(`typeof window.FeatureMapPanel?.pm?.sample === "function"
+                && typeof window.FeatureMapPanel?.pm?.comments?.sendToClaude === "function"`),
+            ),
+            `${failure} database failure should not disable independent AI and comment capabilities`,
+          );
+        }
+        assert.deepEqual(page.errors, [], `${failure} failure page errors`);
+      }
+    } finally {
+      if (server) await server.close();
+      await page.close();
+      fixture.dispose();
+      if (originalConfig === undefined)
+        delete process.env.FEATURE_MAP_DEV_CONFIG;
+      else process.env.FEATURE_MAP_DEV_CONFIG = originalConfig;
+      if (originalMode === undefined)
+        delete process.env.FEATURE_MAP_DEV_HOST_MODE;
+      else process.env.FEATURE_MAP_DEV_HOST_MODE = originalMode;
+    }
+  },
+);

@@ -5,6 +5,7 @@ export interface DocumentWriteFailureState {
   byDocument: ReadonlyMap<string, readonly DocumentWriteFailure[]>;
   getDocumentFailures(key: string): readonly DocumentWriteFailure[];
   documentKeys(): string[];
+  clearAll(): void;
   setDocumentFailures(
     key: string,
     failures: readonly DocumentWriteFailure[],
@@ -20,6 +21,9 @@ export function createDocumentWriteFailureStore() {
     },
     documentKeys() {
       return [...get().byDocument.keys()];
+    },
+    clearAll() {
+      if (get().byDocument.size) set({ byDocument: new Map() });
     },
     setDocumentFailures(key, failures) {
       const current = get().byDocument;

@@ -8,6 +8,7 @@ export interface RecentDocumentWriteStore {
   get(key: string): Readonly<RecentDocumentWrite> | undefined;
   record(key: string, write: RecentDocumentWrite): void;
   clear(key: string): void;
+  clearAll(): void;
   clearIfCurrent(key: string, operationId: string): boolean;
   restoreIfCurrent(
     key: string,
@@ -37,6 +38,9 @@ export function createRecentDocumentWriteStore(): RecentDocumentWriteStore {
     },
     clear(key) {
       byDocument.delete(key);
+    },
+    clearAll() {
+      byDocument.clear();
     },
     clearIfCurrent(key, operationId) {
       if (byDocument.get(key)?.operationId !== operationId) return false;

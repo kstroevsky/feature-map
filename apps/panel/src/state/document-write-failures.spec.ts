@@ -59,6 +59,18 @@ describe("document write failure state", () => {
     expect(changes).toEqual([]);
   });
 
+  it("clears failures from the previous host", () => {
+    const store = createDocumentWriteFailureStore();
+    store.getState().setDocumentFailures("feat/export", [firstFailure]);
+    store.getState().setDocumentFailures("idea/notes", [secondFailure]);
+
+    store.getState().clearAll();
+
+    expect(store.getState().documentKeys()).toEqual([]);
+    expect(store.getState().getDocumentFailures("feat/export")).toEqual([]);
+    expect(store.getState().getDocumentFailures("idea/notes")).toEqual([]);
+  });
+
   it("isolates independent panel instances", () => {
     const first = createDocumentWriteFailureStore();
     const second = createDocumentWriteFailureStore();

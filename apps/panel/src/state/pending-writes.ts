@@ -7,6 +7,7 @@ export interface PendingWriteQueue {
   get(key: string): readonly DocumentOperation[] | undefined;
   has(key: string): boolean;
   keys(): string[];
+  clearAll(): void;
   enqueue(key: string, entry: DocumentOperation): void;
   shift(key: string): DocumentOperation | undefined;
   take(key: string): readonly DocumentOperation[];
@@ -35,6 +36,9 @@ export function createPendingWriteQueue(): PendingWriteQueue {
     },
     keys() {
       return [...byDocument.keys()];
+    },
+    clearAll() {
+      byDocument.clear();
     },
     enqueue(key, entry) {
       replace(key, [...(byDocument.get(key) || []), entry]);

@@ -86,6 +86,25 @@ describe("recent document write store", () => {
     expect(store.get("feat/export")).toBeUndefined();
   });
 
+  it("clears all recent write stamps when the host changes", () => {
+    const store = createRecentDocumentWriteStore();
+    store.record("feat/export", {
+      at: "2026-12-12T08:00:00.000Z",
+      operationId: "session-1",
+      by: "user-1",
+    });
+    store.record("idea/notes", {
+      at: "2026-12-12T08:01:00.000Z",
+      operationId: "session-2",
+      by: "user-2",
+    });
+
+    store.clearAll();
+
+    expect(store.get("feat/export")).toBeUndefined();
+    expect(store.get("idea/notes")).toBeUndefined();
+  });
+
   it("isolates independent panel instances", () => {
     const first = createRecentDocumentWriteStore();
     const second = createRecentDocumentWriteStore();

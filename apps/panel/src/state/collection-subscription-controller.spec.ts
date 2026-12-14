@@ -27,6 +27,7 @@ function collection(
 ) {
   let next: ((value: CollectionSnapshot) => void) | undefined;
   let error: ((value: unknown) => void) | undefined;
+  const unsubscribe = vi.fn();
   const port: CollectionPort = {
     doc: () => ({
       set: async () => undefined,
@@ -36,10 +37,12 @@ function collection(
     onSnapshot: vi.fn((onNext, onError) => {
       next = onNext;
       error = onError;
+      return unsubscribe;
     }),
   };
   return {
     port,
+    unsubscribe,
     emit(value: CollectionSnapshot) {
       next?.(value);
     },
@@ -54,13 +57,17 @@ function createHarness(database: DatabasePort) {
   let pending = false;
   let sequence = 0;
   let scheduledRefresh: (() => void) | undefined;
+  const cancelScheduledRefresh = vi.fn(() => {
+    scheduledRefresh = undefined;
+  });
   const applySnapshot =
     vi.fn<(kind: string, value: CollectionSnapshot) => void>();
   const reportReadError = vi.fn<(error: unknown) => void>();
   const scheduleRefresh = vi.fn<
-    (callback: () => void, delayMs: number) => void
+    (callback: () => void, delayMs: number) => (() => void) | void
   >((callback) => {
     scheduledRefresh = callback;
+    return cancelScheduledRefresh;
   });
   const subscribe = createCollectionSubscriptionController({
     isCurrentDatabase: (value) => currentDatabase === value,
@@ -76,6 +83,7 @@ function createHarness(database: DatabasePort) {
     applySnapshot,
     reportReadError,
     scheduleRefresh,
+    cancelScheduledRefresh,
     setCurrentDatabase(value: DatabasePort | null) {
       currentDatabase = value;
     },
@@ -85,8 +93,10 @@ function createHarness(database: DatabasePort) {
     advanceOperation() {
       sequence += 1;
     },
-    runScheduledRefresh() {
-      scheduledRefresh?.();
+    async runScheduledRefresh() {
+      const callback = scheduledRefresh;
+      scheduledRefresh = undefined;
+      await callback?.();
     },
   };
 }
@@ -141,6 +151,30 @@ describe("collection subscription controller", () => {
     expect(harness.reportReadError).not.toHaveBeenCalled();
   });
 
+  it("releases live subscriptions and ignores events after disposal", () => {
+    const features = collection();
+    const database: DatabasePort = { collection: () => features.port };
+    const harness = createHarness(database);
+    const dispose = harness.subscribe(
+      database,
+      ["feat"],
+      { feat: "pmFeatures" },
+      true,
+    );
+
+    features.emit(snapshot());
+    expect(harness.applySnapshot).toHaveBeenCalledOnce();
+
+    dispose();
+    dispose();
+    expect(features.unsubscribe).toHaveBeenCalledOnce();
+    features.emit(snapshot());
+    features.fail(new Error("late listener error"));
+
+    expect(harness.applySnapshot).toHaveBeenCalledOnce();
+    expect(harness.reportReadError).not.toHaveBeenCalled();
+  });
+
   it("serializes guest reads and schedules the next poll after all collections", async () => {
     const firstRead = deferred<CollectionSnapshot>();
     const first = collection({ get: vi.fn(() => firstRead.promise) });
@@ -152,7 +186,7 @@ describe("collection subscription controller", () => {
     };
     const harness = createHarness(database);
 
-    harness.subscribe(
+    const dispose = harness.subscribe(
       database,
       ["feat", "dec"],
       {
@@ -186,8 +220,60 @@ describe("collection subscription controller", () => {
       expect.any(Object),
     );
 
-    harness.runScheduledRefresh();
+    await harness.runScheduledRefresh();
     await vi.waitFor(() => expect(first.port.get).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(harness.scheduleRefresh).toHaveBeenCalledTimes(2),
+    );
+    dispose();
+    await harness.runScheduledRefresh();
+    expect(first.port.get).toHaveBeenCalledTimes(2);
+    expect(second.port.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels the scheduled guest poll when disposed", async () => {
+    const guest = collection({ get: vi.fn(async () => snapshot()) });
+    const database: DatabasePort = { collection: () => guest.port };
+    const harness = createHarness(database);
+
+    const dispose = harness.subscribe(
+      database,
+      ["feat"],
+      { feat: "pmFeatures" },
+      null,
+    );
+    await vi.waitFor(() =>
+      expect(harness.scheduleRefresh).toHaveBeenCalledOnce(),
+    );
+
+    dispose();
+
+    expect(harness.cancelScheduledRefresh).toHaveBeenCalledOnce();
+    await harness.runScheduledRefresh();
+    expect(guest.port.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores an in-flight guest read after disposal", async () => {
+    const read = deferred<CollectionSnapshot>();
+    const guest = collection({ get: vi.fn(() => read.promise) });
+    const database: DatabasePort = { collection: () => guest.port };
+    const harness = createHarness(database);
+
+    const dispose = harness.subscribe(
+      database,
+      ["feat"],
+      { feat: "pmFeatures" },
+      null,
+    );
+    expect(guest.port.get).toHaveBeenCalledOnce();
+
+    dispose();
+    read.resolve(snapshot());
+    await Promise.resolve();
+
+    expect(harness.applySnapshot).not.toHaveBeenCalled();
+    expect(harness.reportReadError).not.toHaveBeenCalled();
+    expect(harness.scheduleRefresh).not.toHaveBeenCalled();
   });
 
   it("rejects guest snapshots after a write, operation change, or unconfirmed read", async () => {

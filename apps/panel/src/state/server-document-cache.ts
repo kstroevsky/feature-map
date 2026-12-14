@@ -7,6 +7,7 @@ export interface ServerDocumentCacheStore {
     kind: string,
     documents: Record<string, DocumentFields>,
   ): void;
+  clearAll(): void;
   getVersion(key: string): number | undefined;
   setVersion(key: string, version: number): void;
   versionsForKind(kind: string): Record<string, number>;
@@ -26,6 +27,10 @@ export function createServerDocumentCacheStore(): ServerDocumentCacheStore {
     },
     setDocumentsForKind(kind, documents) {
       documentsByKind.set(kind, documents);
+    },
+    clearAll() {
+      documentsByKind.clear();
+      versionsByDocument.clear();
     },
     getVersion(key) {
       return versionsByDocument.get(key);

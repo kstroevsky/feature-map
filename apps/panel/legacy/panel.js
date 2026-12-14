@@ -742,7 +742,7 @@
       /* optional */
     }
   }
-  async function loadSeen() {
+  async function loadSeen(isCurrentConnection) {
     var d = seenDoc();
     if (!d || typeof d.get !== "function") return;
     // A delayed cross-device read must not undo an explicit local Mark as seen action.
@@ -753,6 +753,7 @@
     } catch (e) {
       return;
     }
+    if (!isCurrentConnection()) return;
     var r = snap && snap.exists ? snap.data() : null;
     if (
       revision === SEEN_MARK_REVISION &&
@@ -13534,6 +13535,7 @@
       localVersions: localVersions,
       getWriteFailures: writeFailureList,
     });
+  var connectionDrainAllowsRetries = false;
   var writeCoordinator = window.FMState.createDocumentWriteCoordinator({
     operationClock: documentOperationClock,
     recentDocumentWrites: recentDocumentWrites,
@@ -13551,14 +13553,14 @@
       },
     },
     retry: window.FMState.createWriteRetrier(function () {
-      return PM.canWrite;
+      return PM.canWrite || connectionDrainAllowsRetries;
     }),
     refreshQueuedWriteBase: refreshQueuedWriteBase,
     canStartWrite: function () {
       return !!PM.db && PM.canWrite;
     },
     canRetryWrite: function () {
-      return PM.canWrite;
+      return PM.canWrite || connectionDrainAllowsRetries;
     },
     getCurrentDocument: function (kind, id) {
       return PM[kind][id] || null;
@@ -13652,82 +13654,177 @@
 
   // ---------- connect to the artifact database ----------
   var injectedHost = null;
+  var connectionSequence = 0;
+  var connectionTimeout = null;
+  var stopCollectionSubscriptions = null;
+  function waitForPendingOperations(isCurrentConnection) {
+    return new Promise(function (resolve) {
+      var unsubscribe = null;
+      var settleTimer = null;
+      function finish(drained) {
+        if (settleTimer !== null) clearTimeout(settleTimer);
+        if (unsubscribe) unsubscribe();
+        resolve(drained);
+      }
+      function check() {
+        if (!isCurrentConnection()) {
+          finish(false);
+          return;
+        }
+        if (PM.pending || settleTimer !== null) return;
+        // Let the current write callback finish scheduling any canonical refresh.
+        settleTimer = setTimeout(function () {
+          settleTimer = null;
+          if (!isCurrentConnection()) {
+            finish(false);
+            return;
+          }
+          if (PM.pending) {
+            check();
+            return;
+          }
+          finish(true);
+        }, 0);
+      }
+      unsubscribe = pmDatabase.store.subscribe(check);
+      check();
+    });
+  }
+  function resetConnectionScopedState() {
+    pmDatabase.resetForConnection();
+    pendingWrites.clearAll();
+    localVersions.clearAll();
+    serverDocumentCache.clearAll();
+    documentSnapshotRefreshes.clearAll();
+    recentDocumentWrites.clearAll();
+    writeFailureStore.getState().clearAll();
+    asked = {};
+  }
   async function connect() {
-    var host = injectedHost || window.FMHost.detect();
+    var sequence = ++connectionSequence;
+    if (connectionTimeout !== null) {
+      clearTimeout(connectionTimeout);
+      connectionTimeout = null;
+    }
+    if (stopCollectionSubscriptions) {
+      stopCollectionSubscriptions();
+      stopCollectionSubscriptions = null;
+    }
+    function isCurrentConnection() {
+      return sequence === connectionSequence;
+    }
+    connectionDrainAllowsRetries = connectionDrainAllowsRetries || PM.canWrite;
+    pmDatabase.setConnection(null, null);
+    pmDatabase.setUserId(null);
+    pmDatabase.setCanWrite(false);
+    pmDatabase.setInference(null);
+    pmDatabase.setComments(null);
+    setSync("connecting");
+    var host = injectedHost;
     if (!host) {
+      try {
+        host = window.FMHost && window.FMHost.detect();
+      } catch (e) {
+        host = null;
+      }
+    }
+    var pendingOperationsDrained = await waitForPendingOperations(
+      isCurrentConnection,
+    );
+    if (!pendingOperationsDrained || !isCurrentConnection()) return;
+    connectionDrainAllowsRetries = false;
+    resetConnectionScopedState();
+    if (!host) {
+      if (!isCurrentConnection()) return;
       setSync("local");
       scheduleRender();
       return;
     }
     setSync("connecting");
-    var db = null,
-      user = null;
-    try {
-      db = await host.database();
-    } catch (e) {
-      db = null;
+    var timer = setTimeout(function () {
+      if (connectionTimeout === timer) connectionTimeout = null;
+      if (
+        isCurrentConnection() &&
+        Object.keys(PM.loaded).length < KINDS.length
+      )
+        setSync("stale");
+    }, 10000);
+    connectionTimeout = timer;
+    function loadOptionalPort(promise, apply) {
+      promise.then(
+        function (value) {
+          if (!isCurrentConnection()) return;
+          apply(value || null);
+          scheduleRender();
+        },
+        function () {},
+      );
+    }
+    loadOptionalPort(host.inference(), pmDatabase.setInference);
+    loadOptionalPort(host.comments(), pmDatabase.setComments);
+    var resolved = await Promise.all([
+      host.database().catch(function () {
+        return null;
+      }),
+      host.identity().catch(function () {
+        return null;
+      }),
+    ]);
+    if (!isCurrentConnection()) return;
+    var db = resolved[0],
+      user = resolved[1],
+      userId = null;
+    if (user) {
+      try {
+        userId = await user.id();
+      } catch (e) {
+        userId = null;
+      }
+      if (!isCurrentConnection()) return;
     }
     if (!db) {
+      clearTimeout(timer);
+      if (connectionTimeout === timer) connectionTimeout = null;
+      pmDatabase.setConnection(null, user);
+      pmDatabase.setUserId(userId);
+      pmDatabase.setCanWrite(false);
       setSync("local");
       scheduleRender();
       return;
     }
-    try {
-      user = await host.identity();
-    } catch (e) {
-      user = null;
-    }
-    pmDatabase.setConnection(db, user);
     var can = false,
       isOwner = false,
       canEdit = false;
     if (user) {
       try {
-        pmDatabase.setUserId(await user.id());
-      } catch (e) {
-        pmDatabase.setUserId(null);
-      }
-      try {
         can = await user.can("data.write");
       } catch (e) {
         can = false;
       }
+      if (!isCurrentConnection()) return;
       try {
         isOwner =
           typeof user.isOwner === "function" && (await user.isOwner()) === true;
       } catch (e) {
         isOwner = false;
       }
+      if (!isCurrentConnection()) return;
       try {
         canEdit =
           typeof user.canEdit === "function" && (await user.canEdit()) === true;
       } catch (e) {
         canEdit = false;
       }
+      if (!isCurrentConnection()) return;
     }
+    pmDatabase.setConnection(db, user);
+    pmDatabase.setUserId(userId);
     // Invited roles can all receive null. Only an explicit Editor role grants
     // controls in that case, and the host still authorizes each write.
     pmDatabase.setCanWrite(
       (can === true && (isOwner || canEdit)) || (can === null && canEdit),
     );
-    loadSeen();
-    host.inference().then(
-      function (x) {
-        pmDatabase.setInference(x || null);
-        scheduleRender();
-      },
-      function () {},
-    );
-    host.comments().then(
-      function (x) {
-        pmDatabase.setComments(x || null);
-        scheduleRender();
-      },
-      function () {},
-    );
-    var timer = setTimeout(function () {
-      if (Object.keys(PM.loaded).length < KINDS.length) setSync("stale");
-    }, 10000);
+    loadSeen(isCurrentConnection).catch(function () {});
     var applyCollectionSnapshot =
       window.FMState.createCollectionSnapshotApplier({
         pendingWrites: pendingWrites,
@@ -13754,40 +13851,48 @@
             });
         },
         onSnapshotApplied: function (kind, documents) {
+          if (!isCurrentConnection()) return;
           pmDatabase.replaceRecords(kind, documents);
           pmDatabase.bumpVersion();
           if (kind === "vari") registerFlows();
           if (Object.keys(PM.loaded).length === KINDS.length) {
             clearTimeout(timer);
+            if (connectionTimeout === timer) connectionTimeout = null;
             if (!PM.pending) updateWriteSync("Decisions saved");
           }
-          resolveNames();
+          resolveNames(isCurrentConnection);
           scheduleRender();
         },
       });
     function reportReadError(e) {
+      if (!isCurrentConnection()) return;
       clearTimeout(timer);
+      if (connectionTimeout === timer) connectionTimeout = null;
       if (e && e.code === "revoked") {
         pmDatabase.setCanWrite(false);
         setSync("readonly");
       } else setSync("stale");
       scheduleRender();
     }
-    window.FMState.createCollectionSubscriptionController({
-      isCurrentDatabase: function (candidate) {
-        return PM.db === candidate;
-      },
-      isPending: function () {
-        return !!PM.pending;
-      },
-      currentOperationSequence: function () {
-        return documentOperationClock.currentSequence();
-      },
-      applySnapshot: function (kind, snap) {
-        applyCollectionSnapshot(kind, snap);
-      },
-      reportReadError: reportReadError,
-    })(db, KINDS, COL, can);
+    try {
+      stopCollectionSubscriptions = window.FMState.createCollectionSubscriptionController({
+        isCurrentDatabase: function (candidate) {
+          return isCurrentConnection() && PM.db === candidate;
+        },
+        isPending: function () {
+          return !!PM.pending;
+        },
+        currentOperationSequence: function () {
+          return documentOperationClock.currentSequence();
+        },
+        applySnapshot: function (kind, snap) {
+          applyCollectionSnapshot(kind, snap);
+        },
+        reportReadError: reportReadError,
+      })(db, KINDS, COL, can);
+    } catch (e) {
+      reportReadError(e);
+    }
   }
   // Someone else changed a record this viewer changed in the last few minutes: say so, since the map now shows theirs.
   function noticeOverwrites(k, m, previous) {
@@ -13819,7 +13924,7 @@
     );
   }
   var asked = {};
-  function resolveNames() {
+  function resolveNames(isCurrentConnection) {
     if (!PM.user || typeof PM.user.profiles !== "function") return;
     var ids = [];
     KINDS.forEach(function (k) {
@@ -13834,6 +13939,7 @@
     if (!ids.length) return;
     PM.user.profiles(ids).then(
       function (ps) {
+        if (!isCurrentConnection()) return;
         if (ps) {
           var names = {};
           ids.forEach(function (id) {
