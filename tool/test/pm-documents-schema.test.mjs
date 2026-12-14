@@ -43,20 +43,12 @@ test("PM flow schema describes persisted review notes", () => {
 test("PM design-match schema describes accepted matches and their feature", () => {
   const definition = schema.definitions.pmHeal;
   assert.deepEqual(
-    validate(
-      definition,
-      { accepted: true, feature: "feature-1" },
-      "pmHeal",
-    ),
+    validate(definition, { accepted: true, feature: "feature-1" }, "pmHeal"),
     [],
   );
   assert.deepEqual(validate(definition, {}, "pmHeal"), []);
   assert.match(
-    validate(
-      definition,
-      { accepted: "yes", feature: 42 },
-      "pmHeal",
-    ).join("\n"),
+    validate(definition, { accepted: "yes", feature: 42 }, "pmHeal").join("\n"),
     /pmHeal\.accepted: expected boolean, found string/,
   );
   assert.match(
