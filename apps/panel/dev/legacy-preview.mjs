@@ -115,6 +115,7 @@ export function legacyPreview(configFile, hostMode = null) {
               ...(process.env.FEATURE_MAP_DEV_REACT_DRAWER === "1"
                 ? [
                     "mountFeaturePlanControls",
+                    "mountFeatureNoteEditor",
                     "mountFeatureRelationships",
                     "mountFeatureVariants",
                     "mountFeatureComparison",

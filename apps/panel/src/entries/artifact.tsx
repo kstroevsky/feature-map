@@ -19,6 +19,10 @@ import {
   type FlowListItemView,
 } from "../ui/flows/flows-overview";
 import {
+  FeatureNoteEditor,
+  type FeatureNoteEditorProps,
+} from "../ui/drawer/feature-note-editor";
+import {
   FeaturePlanControls,
   type FeaturePlanControlsProps,
 } from "../ui/drawer/feature-plan-controls";
@@ -74,6 +78,15 @@ export function mountFeaturePlanControls(
   props: FeaturePlanControlsProps,
 ): () => void {
   flushSync(() => mountIsland(host, <FeaturePlanControls {...props} />));
+  return () => unmountIsland(host);
+}
+
+/** The legacy host retains feature-note drafts and their save debounce. */
+export function mountFeatureNoteEditor(
+  host: Element,
+  props: FeatureNoteEditorProps,
+): () => void {
+  flushSync(() => mountIsland(host, <FeatureNoteEditor {...props} />));
   return () => unmountIsland(host);
 }
 

@@ -28,6 +28,7 @@ async function withPreview(
     reactDecisions = false,
     reactFlows = false,
     reactDrawer = false,
+    hostMode,
     variantChoices = false,
     language,
     referenceHtml,
@@ -99,7 +100,8 @@ async function withPreview(
   let page;
   try {
     process.env.FEATURE_MAP_DEV_CONFIG = fixture.configFile;
-    delete process.env.FEATURE_MAP_DEV_HOST_MODE;
+    if (hostMode) process.env.FEATURE_MAP_DEV_HOST_MODE = hostMode;
+    else delete process.env.FEATURE_MAP_DEV_HOST_MODE;
     if (reactBoards) process.env.FEATURE_MAP_DEV_REACT_BOARDS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     if (reactDecisions) process.env.FEATURE_MAP_DEV_REACT_DECISIONS = "1";
@@ -1232,6 +1234,157 @@ test(
         assert.deepEqual(page.errors, []);
       },
       { reactDrawer: true, language: "ru" },
+    );
+  },
+);
+
+test(
+  "React feature note editor preserves drafts across drawer lifecycle and saves pending input",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              `!!window.FeatureMapIslands?.mountFeatureNoteEditor && window.FeatureMapPanel?.pm?.db && window.FeatureMapPanel.pm.canWrite === true && window.__featureMapDevHost && document.querySelector('tr.fr[data-id="report-export"] .fname')`,
+            ),
+          ),
+          "the feature note editor and writable mock database are ready",
+        );
+        const originalNote = "Persisted starting note";
+        await page.eval(`window.__featureMapDevHost.push("pmFeatures", {
+          "report-export": {
+            note: ${JSON.stringify(originalNote)},
+            by: "dev-user",
+            at: "2026-12-15T20:00:00.000Z",
+            operationId: "seed-note"
+          }
+        })`);
+        assert.equal(
+          await until(() =>
+            page.eval(
+              `window.FeatureMapPanel.pm.feat["report-export"]?.note === ${JSON.stringify(originalNote)}`,
+            ),
+          ),
+          true,
+          "the initial note is loaded from the mock database",
+        );
+        await page.eval(
+          `document.querySelector('tr.fr[data-id="report-export"] .fname').click()`,
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              `!!document.querySelector('#drawer textarea[data-fkey="ta:feat:report-export"]')`,
+            ),
+          ),
+          "the feature note editor mounts in the plan section",
+        );
+
+        const draft = "Draft survives drawer remounts";
+        await page.eval(`(() => {
+          const input = document.querySelector('#drawer textarea[data-fkey="ta:feat:report-export"]');
+          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+          setter.call(input, ${JSON.stringify(draft)});
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        })()`);
+
+        await page.eval("window.dispatchEvent(new Event('hashchange'))");
+        assert.equal(
+          await until(() =>
+            page.eval(
+              `document.querySelector('#drawer textarea[data-fkey="ta:feat:report-export"]')?.value === ${JSON.stringify(draft)}`,
+            ),
+          ),
+          true,
+          "an ordinary drawer rerender restores the unsaved draft",
+        );
+        assert.equal(
+          await page.eval(
+            `window.__featureMapDevHost.documents.pmFeatures["report-export"]?.note || ""`,
+          ),
+          originalNote,
+          "the database retains its saved value while the debounce is pending",
+        );
+        assert.equal(
+          await page.eval(`window.__featureMapDevHost.writes.some(write =>
+            write.name === "pmFeatures" && write.id === "report-export"
+            && write.value.note === ${JSON.stringify(draft)}
+          )`),
+          false,
+          "no database write occurs before the debounce expires",
+        );
+
+        await page.eval(
+          `document.querySelector('#drawer [data-fkey="dt:work"]').click()`,
+        );
+        await page.eval(
+          `document.querySelector('#drawer [data-fkey="dt:overview"]').click()`,
+        );
+        assert.equal(
+          await until(() =>
+            page.eval(
+              `document.querySelector('#drawer textarea[data-fkey="ta:feat:report-export"]')?.value === ${JSON.stringify(draft)}`,
+            ),
+          ),
+          true,
+          "switching drawer tabs restores the draft when Overview is reopened",
+        );
+
+        await page.eval(
+          `document.querySelector('#drawer [data-fkey="dr-close"]').click()`,
+        );
+        assert.equal(
+          await page.eval(`document.getElementById("drawer").hidden`),
+          true,
+          "the drawer closes while the save remains pending",
+        );
+        await page.eval(
+          `document.querySelector('tr.fr[data-id="report-export"] .fname').click()`,
+        );
+        assert.equal(
+          await until(() =>
+            page.eval(
+              `document.querySelector('#drawer textarea[data-fkey="ta:feat:report-export"]')?.value === ${JSON.stringify(draft)}`,
+            ),
+          ),
+          true,
+          "closing and reopening the drawer restores the pending draft",
+        );
+
+        await page.eval(
+          `document.querySelector('#drawer [data-fkey="dr-close"]').click()`,
+        );
+        assert.equal(
+          await until(
+            () =>
+              page.eval(
+                `window.__featureMapDevHost.documents.pmFeatures["report-export"]?.note === ${JSON.stringify(draft)} && window.__featureMapDevHost.writes.some(write => write.kind === "update" && write.name === "pmFeatures" && write.id === "report-export" && write.value.note === ${JSON.stringify(draft)})`,
+              ),
+            5000,
+          ),
+          true,
+          "the host-owned debounce persists the note after the editor unmounts",
+        );
+
+        await page.eval(
+          `document.querySelector('tr.fr[data-id="report-export"] .fname').click()`,
+        );
+        assert.equal(
+          await until(() =>
+            page.eval(
+              `document.querySelector('#drawer textarea[data-fkey="ta:feat:report-export"]')?.value === ${JSON.stringify(draft)}`,
+            ),
+          ),
+          true,
+          "the saved note is restored when the feature is reopened",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactDrawer: true, hostMode: "concurrent-modification" },
     );
   },
 );

@@ -9937,6 +9937,39 @@
 
   // ---------- reusable text areas (kept while typing) ----------
   var TA = {};
+  var featureNoteDrafts = Object.create(null);
+  function featureNoteDraft(id, persistedValue, save) {
+    var draft = featureNoteDrafts[id];
+    if (!draft) {
+      draft = {
+        value: persistedValue || "",
+        dirty: false,
+        timer: 0,
+        save: save,
+      };
+      featureNoteDrafts[id] = draft;
+    }
+    if (!draft.dirty) draft.value = persistedValue || "";
+    draft.save = save;
+    return draft;
+  }
+  function flushFeatureNoteDraft(id) {
+    var draft = featureNoteDrafts[id];
+    if (!draft || !draft.dirty) return;
+    draft.dirty = false;
+    clearTimeout(draft.timer);
+    draft.timer = 0;
+    if (draft.save) draft.save(draft.value.trim());
+  }
+  function updateFeatureNoteDraft(id, value, save) {
+    var draft = featureNoteDraft(id, "", save);
+    draft.value = value;
+    draft.dirty = true;
+    clearTimeout(draft.timer);
+    draft.timer = setTimeout(function () {
+      flushFeatureNoteDraft(id);
+    }, 900);
+  }
   function noteArea(key, value, placeholder, label, save) {
     var t = TA[key];
     if (!t) {
@@ -10816,21 +10849,18 @@
       );
     };
     var planControls = el("div", { class: "pmgrid" });
+    var noteKey = "feat:" + r.id;
+    var noteSave = function (v) {
+      wsFeatureCommand("Note on “" + r.name + "”", {
+        type: "feature.setNote",
+        featureIds: [r.id],
+        note: v,
+      });
+    };
+    var noteHost = el("div");
     var noteGrid = el("div", { class: "pmgrid" }, [
       el("span", { class: "l", text: "Note" }),
-      noteArea(
-        "feat:" + r.id,
-        pmF(r.id).note,
-        "Scope, open questions, links to issues",
-        "Your note on " + r.name,
-        function (v) {
-          wsFeatureCommand("Note on “" + r.name + "”", {
-            type: "feature.setNote",
-            featureIds: [r.id],
-            note: v,
-          });
-        },
-      ),
+      noteHost,
     ]);
     var plan = el(
       "section",
@@ -10846,6 +10876,36 @@
     );
     drawer.appendChild(plan);
     var islands = window.FeatureMapIslands;
+    if (islands && typeof islands.mountFeatureNoteEditor === "function") {
+      noteHost.setAttribute("data-i18n-skip", "");
+      var noteDraft = featureNoteDraft(r.id, pmF(r.id).note, noteSave);
+      trackDrawerIsland(
+        islands.mountFeatureNoteEditor(noteHost, {
+          value: noteDraft.value,
+          placeholder: T("Scope, open questions, links to issues"),
+          label: T("Your note on " + r.name),
+          dataFkey: "ta:" + noteKey,
+          canWrite: PM.canWrite,
+          onChange: function (value) {
+            updateFeatureNoteDraft(r.id, value, noteSave);
+          },
+          onBlur: function () {
+            flushFeatureNoteDraft(r.id);
+          },
+        }),
+      );
+    } else {
+      noteHost.parentNode.replaceChild(
+        noteArea(
+          noteKey,
+          pmF(r.id).note,
+          "Scope, open questions, links to issues",
+          "Your note on " + r.name,
+          noteSave,
+        ),
+        noteHost,
+      );
+    }
     if (islands && islands.mountFeaturePlanControls) {
       planControls.setAttribute("data-i18n-skip", "");
       trackDrawerIsland(
