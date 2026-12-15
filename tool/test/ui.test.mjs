@@ -406,6 +406,64 @@ async function open(query = "", hash = "table") {
     page.eval("!!document.getElementById('count').textContent"),
   );
 }
+async function trackViewerMessageListeners() {
+  await page.eval(`(() => {
+    const listeners = new Set();
+    const add = window.addEventListener.bind(window);
+    const remove = window.removeEventListener.bind(window);
+    window.addEventListener = (type, listener, options) => {
+      if (type === 'message') listeners.add(listener);
+      return add(type, listener, options);
+    };
+    window.removeEventListener = (type, listener, options) => {
+      if (type === 'message') listeners.delete(listener);
+      return remove(type, listener, options);
+    };
+    window.__fbMessageListeners = listeners;
+  })()`);
+}
+async function holdViewerFetches() {
+  await page.eval(`(() => {
+    const nativeFetch = window.fetch.bind(window);
+    const pending = [];
+    window.__fbPendingFetches = pending;
+    window.__fbFetchBodiesRead = 0;
+    window.__fbExpectedFetchBodies = 0;
+    window.__fbReleaseFetches = async () => {
+      const requests = pending.splice(0);
+      window.__fbExpectedFetchBodies = requests.length;
+      await Promise.all(requests.map(async request => {
+        try {
+          const response = await nativeFetch(...request.args);
+          ['json', 'text'].forEach(method => {
+            const read = response[method].bind(response);
+            response[method] = async (...args) => {
+              const body = await read(...args);
+              window.__fbFetchBodiesRead++;
+              return body;
+            };
+          });
+          request.resolve(response);
+        } catch (error) {
+          request.reject(error);
+        }
+      }));
+    };
+    window.fetch = (...args) => new Promise((resolve, reject) => {
+      pending.push({ args, resolve, reject });
+    });
+  })()`);
+}
+async function releaseViewerFetches() {
+  await page.eval("window.__fbReleaseFetches()");
+  const expected = await page.eval("window.__fbExpectedFetchBodies");
+  assert.ok(expected > 0, "at least one viewer fetch was held");
+  assert.equal(
+    await until(() => page.eval(`window.__fbFetchBodiesRead === ${expected}`)),
+    true,
+    "all held viewer responses were consumed",
+  );
+}
 const text = (sel) =>
   page.eval(
     `(document.querySelector(${JSON.stringify(sel)}) || {}).textContent || ""`,
@@ -1290,13 +1348,307 @@ uiTest("on a big board, a walkthrough zooms to each step", async () => {
 uiTest("two ways of drawing a feature show side by side", async () => {
   await open();
   await page.eval("FeatureBind.open('share-link', { compare: true })");
-  assert.equal(
-    await until(() =>
-      page.eval("document.querySelectorAll('.fb-pane').length === 2"),
+  const rendered = await until(() =>
+    page.eval(`(() => {
+      const panes = [...document.querySelectorAll('.fb-pane')];
+      if (panes.length !== 2) return null;
+      const result = panes.map(pane => {
+        const frame = pane.querySelector('iframe');
+        const board = pane.querySelector('.fb-board');
+        return {
+          title: pane.querySelector('.fb-phead b')?.textContent || '',
+          content: frame?.contentDocument?.body?.textContent || '',
+          outlined: !!pane.querySelector('.fb-ov .fb-box'),
+          transform: board?.style.transform || '',
+        };
+      });
+      return result.every(x => x.content && x.outlined && x.transform) ? result : null;
+    })()`),
+  );
+  assert.ok(
+    rendered,
+    "both design frames loaded and their bound elements were outlined",
+  );
+  assert.deepEqual(
+    rendered.map((pane) => pane.title),
+    ["Copy a link", "Share sheet"],
+  );
+  assert.match(rendered[0].content, /Copy link/);
+  assert.match(rendered[1].content, /Share/);
+
+  await page.eval("document.querySelector('.fb-zoom button').click()");
+  await until(() =>
+    page.eval(
+      "document.querySelector('.fb-zoom button').getAttribute('aria-pressed') === 'true'",
     ),
-    true,
+  );
+  const wholeScales = await page.eval(`
+    [...document.querySelectorAll('.fb-pane .fb-board')].map(board =>
+      Number(board.style.transform.match(/scale\\(([^)]+)\\)/)[1]))
+  `);
+  assert.ok(wholeScales.every(Number.isFinite));
+  assert.ok(Math.abs(wholeScales[0] - wholeScales[1]) < 0.001);
+
+  await page.eval(
+    "document.querySelector('.fb-zoom button:last-child').click()",
+  );
+  await until(() =>
+    page.eval(
+      "document.querySelector('.fb-zoom button:last-child').getAttribute('aria-pressed') === 'true'",
+    ),
+  );
+  const featureScales = await page.eval(`
+    [...document.querySelectorAll('.fb-pane .fb-board')].map(board =>
+      Number(board.style.transform.match(/scale\\(([^)]+)\\)/)[1]))
+  `);
+  assert.ok(featureScales.every((scale, i) => scale > wholeScales[i]));
+
+  const beforePan = await page.eval(
+    "[...document.querySelectorAll('.fb-pane .fb-board')].map(board => board.style.transform)",
+  );
+  await page.eval(`document.querySelectorAll('.fb-panlayer')[0].dispatchEvent(
+    new WheelEvent('wheel', { deltaX: 32, bubbles: true, cancelable: true }))`);
+  const afterFirstPan = await page.eval(
+    "[...document.querySelectorAll('.fb-pane .fb-board')].map(board => board.style.transform)",
+  );
+  assert.notEqual(afterFirstPan[0], beforePan[0]);
+  assert.equal(afterFirstPan[1], beforePan[1]);
+
+  await page.eval(`document.querySelectorAll('.fb-panlayer')[1].dispatchEvent(
+    new WheelEvent('wheel', { deltaX: 32, bubbles: true, cancelable: true }))`);
+  const afterSecondPan = await page.eval(
+    "[...document.querySelectorAll('.fb-pane .fb-board')].map(board => board.style.transform)",
+  );
+  assert.equal(afterSecondPan[0], afterFirstPan[0]);
+  assert.notEqual(afterSecondPan[1], afterFirstPan[1]);
+
+  await page.key("0");
+  await until(() =>
+    page.eval(
+      "document.querySelector('.fb-zoom button').getAttribute('aria-pressed') === 'true'",
+    ),
+  );
+  await page.key("f");
+  await until(() =>
+    page.eval(
+      "document.querySelector('.fb-zoom button:last-child').getAttribute('aria-pressed') === 'true'",
+    ),
   );
 });
+
+uiTest(
+  "comparison switches variants, exits cleanly and restores the host hash",
+  async () => {
+    await open();
+    await trackViewerMessageListeners();
+    await holdViewerFetches();
+    await page.eval(
+      "FeatureBind.open('share-link', { compare: ['copy', 'missing'] })",
+    );
+    assert.equal(
+      await until(() =>
+        page.eval("document.querySelectorAll('.fb-pane').length === 2"),
+      ),
+      true,
+      "an invalid requested pair falls back to the feature's available variants",
+    );
+    assert.equal(
+      await page.eval(`(() => {
+        window.__fbCompareFrames = [...document.querySelectorAll('.fb-pane iframe')];
+        return window.__fbCompareFrames.length;
+      })()`),
+      2,
+    );
+    assert.equal(await page.eval("window.__fbMessageListeners.size"), 2);
+    assert.ok(
+      await until(() => page.eval("window.__fbPendingFetches.length > 0")),
+      "comparison board data is waiting on the controlled fetch",
+    );
+
+    await page.eval(
+      "document.querySelectorAll('.fb-pane .fb-ghost')[1].click()",
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "FeatureBind.state()?.board === 'Board2.html' && !FeatureBind.state()?.compare",
+        ),
+      ),
+      true,
+      "Play this one opens the selected variant in the regular viewer",
+    );
+    assert.equal(
+      await page.eval("window.__fbMessageListeners.size"),
+      1,
+      "only the new regular viewer retains a message listener",
+    );
+    await releaseViewerFetches();
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "FeatureBind.state()?.ready && !FeatureBind.state()?.compare",
+        ),
+      ),
+      true,
+    );
+    assert.equal(await page.eval("window.__fbMessageListeners.size"), 0);
+    assert.equal(
+      await page.eval(
+        "window.__fbCompareFrames.every(frame => !frame.getAttribute('srcdoc'))",
+      ),
+      true,
+      "switching variants cancels the two in-flight comparison board loads",
+    );
+    assert.match(
+      await page.eval(
+        "document.querySelector('.fb-vchip[aria-pressed=true]').textContent",
+      ),
+      /^Share sheet/,
+    );
+
+    await page.eval("document.querySelector('.fb-cmp').click()");
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "FeatureBind.state()?.compare && document.querySelectorAll('.fb-pane').length === 2",
+        ),
+      ),
+      true,
+    );
+    await page.eval("document.querySelector('.fb-cmp').click()");
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "!FeatureBind.state()?.compare && FeatureBind.state()?.board === 'Board.html' && FeatureBind.state()?.ready",
+        ),
+      ),
+      true,
+      "Show one returns to the first comparison variant",
+    );
+
+    await page.key("Escape");
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "document.querySelector('.fb').hidden && location.hash === '#table'",
+        ),
+      ),
+      true,
+    );
+    assert.equal(
+      await page.eval("document.querySelectorAll('.fb iframe').length"),
+      0,
+    );
+  },
+);
+
+uiTest("closing an in-flight comparison cancels both board loads", async () => {
+  await open();
+  await trackViewerMessageListeners();
+  await holdViewerFetches();
+  await page.eval("FeatureBind.open('share-link', { compare: true })");
+  assert.ok(
+    await until(() => page.eval("window.__fbPendingFetches.length > 0")),
+    "comparison board data is waiting on the controlled fetch",
+  );
+  assert.equal(await page.eval("window.__fbMessageListeners.size"), 2);
+  await page.eval(
+    "window.__fbFrames = [...document.querySelectorAll('.fb-pane iframe')]",
+  );
+  await page.eval("FeatureBind.close()");
+  assert.equal(await page.eval("window.__fbMessageListeners.size"), 0);
+  assert.equal(
+    await page.eval("document.querySelectorAll('.fb iframe').length"),
+    0,
+  );
+
+  await releaseViewerFetches();
+  assert.equal(
+    await page.eval(
+      "window.__fbFrames.every(frame => !frame.getAttribute('srcdoc'))",
+    ),
+    true,
+    "a late fetch cannot start a frame after the comparison has closed",
+  );
+});
+
+uiTest(
+  "navigating away while a comparison is loading cancels both board loads",
+  async () => {
+    await open();
+    await trackViewerMessageListeners();
+    await holdViewerFetches();
+    await page.eval("FeatureBind.open('share-link', { compare: true })");
+    assert.ok(
+      await until(() => page.eval("window.__fbPendingFetches.length > 0")),
+      "comparison board data is waiting on the controlled fetch",
+    );
+    assert.equal(await page.eval("window.__fbMessageListeners.size"), 2);
+    await page.eval(
+      "window.__fbFrames = [...document.querySelectorAll('.fb-pane iframe')]",
+    );
+
+    await page.eval("location.hash = '#roadmap'");
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "document.querySelector('.fb').hidden && location.hash === '#roadmap'",
+        ),
+      ),
+      true,
+    );
+    assert.equal(await page.eval("window.__fbMessageListeners.size"), 0);
+    assert.equal(
+      await page.eval("document.querySelectorAll('.fb iframe').length"),
+      0,
+    );
+
+    await releaseViewerFetches();
+    assert.equal(
+      await page.eval(
+        "window.__fbFrames.every(frame => !frame.getAttribute('srcdoc'))",
+      ),
+      true,
+      "a late fetch cannot start a frame after host navigation",
+    );
+  },
+);
+
+uiTest(
+  "comparison panes switch from columns to rows on narrow screens",
+  async () => {
+    await page.viewport(1440, 900);
+    await open();
+    await page.eval("FeatureBind.open('share-link', { compare: true })");
+    await until(() =>
+      page.eval("document.querySelectorAll('.fb-pane').length === 2"),
+    );
+    const desktop = await page.eval(`
+    [...document.querySelectorAll('.fb-pane')].map(pane => {
+      const r = pane.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    })
+  `);
+    assert.ok(desktop[0].right <= desktop[1].left);
+
+    await page.viewport(390, 844);
+    const mobile = await until(() =>
+      page.eval(`
+    (() => {
+      const panes = [...document.querySelectorAll('.fb-pane')];
+      if (panes.length !== 2) return null;
+      const rects = panes.map(pane => pane.getBoundingClientRect());
+      return rects[0].bottom <= rects[1].top + 1 ? rects.map(r => ({ top: r.top, bottom: r.bottom })) : null;
+    })()
+  `),
+    );
+    assert.ok(
+      mobile,
+      "the two panes are vertically stacked on a narrow viewport",
+    );
+    await page.viewport(1280, 800);
+  },
+);
 
 uiTest(
   "a call is saved with who and when, and the change trail keeps what it replaced",

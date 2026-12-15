@@ -169,23 +169,31 @@
     cur.frames[key] = fr;
     fr.ready = new Promise(function (resolve) {
       var done = false;
+      var pollTimer = null;
+      var polling = false;
       function finish(ok) {
         if (done) return;
         done = true;
         fr.failed = !ok;
+        if (pollTimer) clearTimeout(pollTimer);
         window.removeEventListener("message", onMsg);
+        ifr.removeEventListener("load", waitForElements);
         resolve(ok);
       }
+      fr.cancelReady = function () { finish(false); };
       function onMsg(e) { if (e.source === ifr.contentWindow && e.data && e.data.type === "__dc_booted") waitForElements(); }
       function waitForElements() {
+        if (done || polling) return;
+        polling = true;
         var t0 = Date.now();
         (function poll() {
-          if (done || !cur || cur.frames[key] !== fr) return;
+          if (done) return;
+          if (!cur || cur.frames[key] !== fr) { finish(false); return; }
           try { fr.doc = ifr.contentDocument; } catch (err) { finish(false); return; }
           // Loaded once a bound element is visible; on a board with views, once one exists (it may wait on a closed tab).
           if (fr.doc && (visibleBound(fr.doc) || (b && b.views && b.views.length && fr.doc.querySelector("[data-fb-key]")))) { hookDoc(fr); finish(true); return; }
           if (Date.now() - t0 > 9000) { finish(false); return; }
-          setTimeout(poll, 120);
+          pollTimer = setTimeout(poll, 120);
         })();
       }
       window.addEventListener("message", onMsg);
@@ -193,6 +201,7 @@
       // Boards share this page's storage; clear what a board remembers so every run starts the same.
       (c.clearStorage || []).forEach(function (k) { try { window.localStorage.removeItem(k); } catch (err) { /* storage blocked */ } });
       Promise.all([getCanvas(cid), c.kind === "html" ? Promise.resolve("") : getRuntime()]).then(function (res) {
+        if (done || !cur || cur.frames[key] !== fr) return;
         var entry = res[0].boards.filter(function (x) { return x.file === file; })[0];
         if (!entry) throw new Error("board missing");
         ifr.srcdoc = withRuntime(entry.html, res[1], c.runtimeRef);
@@ -639,6 +648,7 @@
     return first ? showBoard(first.canvas, first.board) : Promise.resolve();
   }
   function destroyFrame(fr) {
+    if (fr.cancelReady) fr.cancelReady();
     fr.timers.forEach(clearTimeout);
     if (fr.wrap.parentNode) fr.wrap.parentNode.removeChild(fr.wrap);
     if (fr.prevWrap && fr.prevWrap.parentNode) fr.prevWrap.parentNode.removeChild(fr.prevWrap);
@@ -741,8 +751,9 @@
         h("div", { class: "fb-phead" }, [h("b", { text: variantTitle(cur.fid, name) }), stt ? h("span", { class: "fb-vst " + stt, text: stt === "chosen" ? "chosen" : "not chosen" }) : null, playBtn]),
         h("div", { class: "fb-pstage" }, [fitEl])]);
       ui.split.appendChild(pane);
-      var b0 = boardsFor(cur.fid, name).filter(function (x) { return itemsFor(cur.fid, name).some(function (it) { return it.variant === name && it.canvas === x.canvas && it.board === x.board; }); })[0] || boardsFor(cur.fid, name)[0];
-      if (!b0) return;
+      var boards = boardsFor(cur.fid, name), variantItems = itemsFor(cur.fid, name);
+      var b0 = boards.filter(function (x) { return variantItems.some(function (it) { return it.variant === name && it.canvas === x.canvas && it.board === x.board; }); })[0] || boards[0];
+      if (!b0) { pane.appendChild(h("p", { class: "fb-pfail", text: "No design board is bound to this way." })); return; }
       var fr = makeFrame(b0.canvas, b0.board, fitEl, "v" + k + ":");
       fr.variant = name; fr.fitEl = fitEl; fr.wrap.hidden = false;
       fitEl.appendChild(panLayer(fr));
@@ -897,8 +908,10 @@
     var variant = vs.length ? (o.variant && names.indexOf(o.variant) >= 0 ? o.variant : defaultVariant(id)) : "";
     var cmp = null;
     if (o.compare && vs.length >= 2) {
-      var pair = Array.isArray(o.compare) ? o.compare : [variant, names.filter(function (n) { return n !== variant && variantState(id, n) !== "rejected"; })[0] || names.filter(function (n) { return n !== variant; })[0]];
-      cmp = { a: pair[0], b: pair[1], frames: [], t: keep && keep.zoom != null ? keep.zoom : 1 };
+      var other = names.filter(function (n) { return n !== variant && variantState(id, n) !== "rejected"; })[0] || names.filter(function (n) { return n !== variant; })[0];
+      var pair = Array.isArray(o.compare) ? o.compare.slice(0, 2) : [variant, other];
+      if (pair.length !== 2 || names.indexOf(pair[0]) < 0 || names.indexOf(pair[1]) < 0 || pair[0] === pair[1]) pair = [variant, other];
+      if (pair[1]) cmp = { a: pair[0], b: pair[1], frames: [], t: keep && keep.zoom != null ? keep.zoom : 1 };
     }
     var items = cmp ? itemsFor(id, "").filter(function (it) { return !it.variant || it.variant === cmp.a || it.variant === cmp.b; }) : itemsFor(id, variant);
     items.forEach(function (it, k) { it.i = k; });
