@@ -652,6 +652,7 @@
     fr.timers.forEach(clearTimeout);
     if (fr.wrap.parentNode) fr.wrap.parentNode.removeChild(fr.wrap);
     if (fr.prevWrap && fr.prevWrap.parentNode) fr.prevWrap.parentNode.removeChild(fr.prevWrap);
+    if (fr.panLayer && fr.panLayer.parentNode) fr.panLayer.parentNode.removeChild(fr.panLayer);
   }
 
   // ---------- before the last design change ----------
@@ -756,7 +757,8 @@
       if (!b0) { pane.appendChild(h("p", { class: "fb-pfail", text: "No design board is bound to this way." })); return; }
       var fr = makeFrame(b0.canvas, b0.board, fitEl, "v" + k + ":");
       fr.variant = name; fr.fitEl = fitEl; fr.wrap.hidden = false;
-      fitEl.appendChild(panLayer(fr));
+      fr.panLayer = panLayer(fr);
+      fitEl.appendChild(fr.panLayer);
       cur.cmp.frames.push(fr);
       fr.ready.then(function (ok) {
         if (!cur || !cur.cmp || cur.cmp.frames.indexOf(fr) < 0) return;
@@ -945,6 +947,7 @@
   function teardown() {
     runId++;
     Object.keys(cur.frames).forEach(function (k) { destroyFrame(cur.frames[k]); });
+    ui.split.textContent = "";
     cur = null;
   }
   function seqGo(d, btn) {

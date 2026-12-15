@@ -1561,6 +1561,14 @@ uiTest("closing an in-flight comparison cancels both board loads", async () => {
     await page.eval("document.querySelectorAll('.fb iframe').length"),
     0,
   );
+  assert.equal(
+    await page.eval("document.querySelectorAll('.fb-panlayer').length"),
+    0,
+  );
+  assert.equal(
+    await page.eval("document.querySelectorAll('.fb-pane').length"),
+    0,
+  );
 
   await releaseViewerFetches();
   assert.equal(
@@ -1600,6 +1608,14 @@ uiTest(
     assert.equal(await page.eval("window.__fbMessageListeners.size"), 0);
     assert.equal(
       await page.eval("document.querySelectorAll('.fb iframe').length"),
+      0,
+    );
+    assert.equal(
+      await page.eval("document.querySelectorAll('.fb-panlayer').length"),
+      0,
+    );
+    assert.equal(
+      await page.eval("document.querySelectorAll('.fb-pane').length"),
       0,
     );
 
