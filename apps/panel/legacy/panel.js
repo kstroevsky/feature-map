@@ -2006,11 +2006,241 @@
     ]);
     return tr;
   }
+  function featureTableRow(r) {
+    var phaseKey = effPhase(r),
+      hasMoved = moved(r),
+      phase = {
+        className: phCls(phaseKey) + (hasMoved ? " moved" : ""),
+        title: hasMoved
+          ? "Moved by you from " + (PH[r.phase] ? PH[r.phase].t : r.phase)
+          : PH[phaseKey]
+            ? PH[phaseKey].t + (PH[phaseKey].s ? " · " + PH[phaseKey].s : "")
+            : phaseKey,
+        text: phShort(phaseKey),
+      },
+      status,
+      design,
+      priority,
+      flags = [];
+
+    if (r.inf && !hasMoved) {
+      phase.inferredTitle =
+        r.phaseFrom === "app"
+          ? "Placed here because the app already has it; the roadmap does not name it"
+          : "Phase inferred by Claude; the roadmap does not name it";
+    }
+
+    if (r.kind === "add") {
+      status = { kind: "suggested", className: "st sugg", text: "Suggested" };
+    } else if (r.quality && r.status === "none") {
+      status = {
+        kind: "quality",
+        className: "st quality",
+        title:
+          "A quality of the product, not a screen: it is checked in the build, not on the design",
+        text: "Quality",
+      };
+    } else {
+      status = {
+        kind: "status",
+        className: "st " + r.status,
+        title:
+          STAT[r.status].s + (r.statusFrom ? " · from " + r.statusFrom : ""),
+        text: STAT[r.status].t,
+        platforms: PLATS.map(function (p) {
+          var check = checkOf(r.id, p.k),
+            description = checkLine(p, check);
+          return {
+            id: p.k,
+            className: "plat " + (check ? check.v : "none"),
+            title: description,
+            ariaLabel: description,
+            text: p.t + " " + (check ? CHECK_T[check.v].m : "—"),
+          };
+        }),
+      };
+      if (r.gap) {
+        status.gap = {
+          title: WORDS.liveNote + r.pnote,
+          ariaLabel: "Gap: " + r.pnote,
+        };
+      }
+    }
+
+    if (r.quality && !r.bound) {
+      design = {
+        kind: "not-screen",
+        text: "Not a screen",
+        title: "A quality: nothing on the design to outline",
+      };
+    } else if (!r.bound || !hasFB) {
+      design = {
+        kind: "unbound",
+        text: "—",
+        ariaLabel: "Not on the design",
+      };
+    } else {
+      design = {
+        kind: "bound",
+        className: "dbtn" + (r.steps ? "" : " outl"),
+        dataFkey: "d:" + r.id,
+        ariaLabel:
+          "Show " +
+          r.name +
+          " on the design: " +
+          plural(r.bound, "element") +
+          (r.steps ? ", " + r.steps + "-step walkthrough" : ""),
+        icon: r.steps ? "i-play" : "i-frame",
+        text: r.steps ? plural(r.steps, "step") : r.bound + " outlined",
+      };
+    }
+
+    var priorityValue = prio(r);
+    if (r.kind !== "feature") {
+      priority = { kind: "muted", value: "", text: "—" };
+    } else if (!PM.canWrite) {
+      priority = {
+        kind: "text",
+        value: priorityValue,
+        className: "prio-t " + priorityValue,
+        text: priorityLabel(priorityValue),
+        title: priorityValue ? "" : "No priority set",
+      };
+    } else {
+      priority = {
+        kind: "select",
+        value: priorityValue,
+        text: "",
+        ariaLabel: "Priority for " + r.name,
+        dataFkey: "p:" + r.id,
+        options: PRIO.map(function (p) {
+          return { value: p.k, label: p.k ? p.t : "—" };
+        }),
+      };
+    }
+
+    var news = NEWS().ids[r.id];
+    if (news) {
+      flags.push({
+        id: "new",
+        className: "flag new",
+        title: "Since your last visit: " + news.what.join("; "),
+        ariaLabel: "New since your last visit: " + news.what.join("; "),
+        text: "New",
+      });
+    }
+    if (readyKeys(r)[0] === "ready") {
+      flags.push({
+        id: "ready",
+        className: "flag ok",
+        title: "Ready to build",
+        icon: "i-check",
+      });
+    }
+    var suggestionCount = r.kind === "feature" ? r.sugg.length : 0,
+      pendingSuggestions = suggestionCount ? pendingSugg(r) : 0;
+    if (suggestionCount) {
+      flags.push({
+        id: "suggestions",
+        className: "flag" + (pendingSuggestions ? " hot" : ""),
+        title:
+          plural(suggestionCount, "suggestion") +
+          (pendingSuggestions
+            ? ", " + pendingSuggestions + " waiting for your call"
+            : ""),
+        icon: "i-bulb",
+        text: String(suggestionCount),
+      });
+    }
+    var issueCount =
+      r.kind === "feature"
+        ? window.FMCore.countOpenFeatureIssues(ISSUES[r.id])
+        : 0;
+    if (issueCount) {
+      flags.push({
+        id: "issues",
+        className: "flag hot",
+        title: plural(issueCount, "open issue"),
+        ariaLabel: plural(issueCount, "open issue"),
+        icon: "i-link",
+        text: String(issueCount),
+      });
+    }
+    var questionCount = openCount(r);
+    if (questionCount) {
+      flags.push({
+        id: "questions",
+        className: "flag hot",
+        title: plural(questionCount, "open question"),
+        icon: "i-help",
+        text: String(questionCount),
+      });
+    }
+    if (pmF(r.id).note) {
+      flags.push({
+        id: "note",
+        className: "flag",
+        title: "Your note: " + pmF(r.id).note,
+        icon: "i-note",
+      });
+    }
+    if (r.kind === "add") {
+      var suggestionStatus = suggStatus(r.id);
+      flags.push({
+        id: "suggestion-status",
+        className:
+          "sts" +
+          (suggestionStatus === "accepted"
+            ? " done"
+            : suggestionStatus
+              ? " off"
+              : ""),
+        text: suggestionStatus
+          ? suggestionStatus[0].toUpperCase() + suggestionStatus.slice(1)
+          : "Untriaged",
+      });
+    }
+
+    return {
+      id: r.id,
+      kind: r.kind,
+      name: r.name,
+      desc: r.desc,
+      area: r.area,
+      suggestedLabel: "Suggested",
+      retiredTitle: r.retired
+        ? "Removed from the checklist on " +
+          r.retired +
+          "; kept with what was decided about it"
+        : undefined,
+      phase: phase,
+      status: status,
+      design: design,
+      priority: priority,
+      flags: flags,
+    };
+  }
+  function featureTableGroup(g) {
+    var collapsed = !!(g.key && st.collapsed[st.group + ":" + g.key]),
+      G = g.key ? GROUPS[st.group] : null,
+      statusCounts = { live: 0, clickable: 0, drawn: 0 };
+    g.rows.forEach(function (r) {
+      if (Object.prototype.hasOwnProperty.call(statusCounts, r.status)) {
+        statusCounts[r.status] += 1;
+      }
+    });
+    return {
+      key: g.key,
+      label: G ? G.name(g.key) : "",
+      subtitle: G ? G.sub(g.key) : "",
+      collapsed: collapsed,
+      rows: g.rows.map(featureTableRow),
+      statusCounts: statusCounts,
+    };
+  }
+  var featureTableIsland = null;
   function renderList() {
     var table = document.getElementById("ft");
-    Array.prototype.slice.call(table.tBodies).forEach(function (b) {
-      b.remove();
-    });
     table.classList.toggle("by-area", st.group === "area");
     table.querySelectorAll("thead th").forEach(function (th) {
       var b = th.querySelector("button[data-s]");
@@ -2022,48 +2252,118 @@
     var list = visible();
     var groups = grouped(list);
     var nav = [];
-    groups.forEach(function (g) {
-      var tb = el("tbody");
-      var collapsed = !!(g.key && st.collapsed[st.group + ":" + g.key]);
-      if (g.key) {
-        var G = GROUPS[st.group];
-        var btn = el(
-          "button",
-          {
-            type: "button",
-            class: "gbtn",
-            "aria-expanded": String(!collapsed),
-            "data-fkey": "g:" + st.group + ":" + g.key,
-            onclick: function () {
-              var k = st.group + ":" + g.key;
-              panelViewState.toggleFeatureGroup(k);
-              persist();
-              renderList();
-            },
-          },
-          [
-            icon("i-chev", "chev"),
-            G.name(g.key),
-            el("span", { class: "n", text: String(g.rows.length) }),
-            G.sub(g.key)
-              ? el("span", { class: "gsub", text: G.sub(g.key) })
-              : null,
-            sbar(g.rows),
-          ],
-        );
-        tb.appendChild(
-          el("tr", { class: "gh" }, [
-            el("th", { colspan: "7", scope: "rowgroup" }, [btn]),
-          ]),
-        );
+    var islands = window.FeatureMapIslands;
+    if (islands && typeof islands.mountFeatureTable === "function") {
+      var tableGroups = groups.map(featureTableGroup),
+        body = table.querySelector("tbody[data-react-feature-table]");
+      if (featureTableIsland && featureTableIsland !== islands) {
+        if (body && typeof featureTableIsland.unmountIsland === "function")
+          featureTableIsland.unmountIsland(body);
+        featureTableIsland = null;
       }
-      if (!collapsed)
-        g.rows.forEach(function (r) {
-          tb.appendChild(rowEl(r));
-          nav.push(r.id);
+      tableGroups.forEach(function (g) {
+        if (!g.collapsed) {
+          g.rows.forEach(function (r) {
+            nav.push(r.id);
+          });
+        }
+      });
+      if (!body) {
+        Array.prototype.slice.call(table.tBodies).forEach(function (b) {
+          b.remove();
         });
-      table.appendChild(tb);
-    });
+        body = document.createElement("tbody");
+        body.setAttribute("data-react-feature-table", "");
+        table.appendChild(body);
+      } else {
+        Array.prototype.slice.call(table.tBodies).forEach(function (b) {
+          if (b !== body) b.remove();
+        });
+      }
+      featureTableIsland = islands;
+      islands.mountFeatureTable(body, {
+        groups: tableGroups,
+        groupBy: st.group,
+        selectedFeatureId: st.sel || null,
+        t: T,
+        onOpenFeature: function (featureId) {
+          openDrawer(featureId, true);
+        },
+        onOpenDesign: function (featureId) {
+          FB.open(featureId);
+        },
+        onSetPriority: function (featureId, priority) {
+          var feature = BYID[featureId];
+          if (!feature) return;
+          wsFeatureCommand("Set priority for “" + feature.name + "”", {
+            type: "feature.setPriority",
+            featureIds: [featureId],
+            priority: priority,
+          });
+        },
+        onToggleGroup: function (groupKey) {
+          panelViewState.toggleFeatureGroup(st.group + ":" + groupKey);
+          persist();
+          renderList();
+        },
+      });
+    } else {
+      if (featureTableIsland) {
+        var reactBody = table.querySelector("tbody[data-react-feature-table]");
+        if (
+          reactBody &&
+          typeof featureTableIsland.unmountIsland === "function"
+        ) {
+          featureTableIsland.unmountIsland(reactBody);
+        }
+        featureTableIsland = null;
+      }
+      Array.prototype.slice.call(table.tBodies).forEach(function (b) {
+        b.remove();
+      });
+      groups.forEach(function (g) {
+        var tb = el("tbody"),
+          collapsed = !!(g.key && st.collapsed[st.group + ":" + g.key]);
+        if (g.key) {
+          var G = GROUPS[st.group];
+          var btn = el(
+            "button",
+            {
+              type: "button",
+              class: "gbtn",
+              "aria-expanded": String(!collapsed),
+              "data-fkey": "g:" + st.group + ":" + g.key,
+              onclick: function () {
+                var k = st.group + ":" + g.key;
+                panelViewState.toggleFeatureGroup(k);
+                persist();
+                renderList();
+              },
+            },
+            [
+              icon("i-chev", "chev"),
+              G.name(g.key),
+              el("span", { class: "n", text: String(g.rows.length) }),
+              G.sub(g.key)
+                ? el("span", { class: "gsub", text: G.sub(g.key) })
+                : null,
+              sbar(g.rows),
+            ],
+          );
+          tb.appendChild(
+            el("tr", { class: "gh" }, [
+              el("th", { colspan: "7", scope: "rowgroup" }, [btn]),
+            ]),
+          );
+        }
+        if (!collapsed)
+          g.rows.forEach(function (r) {
+            tb.appendChild(rowEl(r));
+            nav.push(r.id);
+          });
+        table.appendChild(tb);
+      });
+    }
     st.nav = nav;
     var nf = list.filter(function (r) {
         return r.kind === "feature";

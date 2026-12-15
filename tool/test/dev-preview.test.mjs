@@ -24,6 +24,7 @@ async function withPreview(
   scenario,
   check,
   {
+    reactTable = false,
     reactBoards = false,
     reactOverview = false,
     reactDecisions = false,
@@ -93,6 +94,7 @@ async function withPreview(
   }
   const originalConfig = process.env.FEATURE_MAP_DEV_CONFIG;
   const originalMode = process.env.FEATURE_MAP_DEV_HOST_MODE;
+  const originalReactTable = process.env.FEATURE_MAP_DEV_REACT_TABLE;
   const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
   const originalReactOverview = process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
   const originalReactDecisions = process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
@@ -104,6 +106,8 @@ async function withPreview(
     process.env.FEATURE_MAP_DEV_CONFIG = fixture.configFile;
     if (hostMode) process.env.FEATURE_MAP_DEV_HOST_MODE = hostMode;
     else delete process.env.FEATURE_MAP_DEV_HOST_MODE;
+    if (reactTable) process.env.FEATURE_MAP_DEV_REACT_TABLE = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_TABLE;
     if (reactBoards) process.env.FEATURE_MAP_DEV_REACT_BOARDS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     if (reactOverview) process.env.FEATURE_MAP_DEV_REACT_OVERVIEW = "1";
@@ -131,6 +135,9 @@ async function withPreview(
     if (originalMode === undefined)
       delete process.env.FEATURE_MAP_DEV_HOST_MODE;
     else process.env.FEATURE_MAP_DEV_HOST_MODE = originalMode;
+    if (originalReactTable === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_TABLE;
+    else process.env.FEATURE_MAP_DEV_REACT_TABLE = originalReactTable;
     if (originalReactBoards === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     else process.env.FEATURE_MAP_DEV_REACT_BOARDS = originalReactBoards;
@@ -149,6 +156,229 @@ async function withPreview(
     fixture.dispose();
   }
 }
+
+test(
+  "Feature Table stays on the legacy renderer by default in the dev preview",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url);
+      const ready = await until(() =>
+        page.eval(
+          '!!window.FeatureMapPanel && document.querySelectorAll("#ft tbody tr.fr").length > 0',
+        ),
+      );
+      assert.ok(ready, "the default legacy feature table renders");
+      const renderer = await page.eval(`({
+        mount: typeof window.FeatureMapIslands?.mountFeatureTable,
+        reactBody: !!document.querySelector("#ft tbody[data-react-feature-table]"),
+        rows: document.querySelectorAll("#ft tbody tr.fr").length,
+      })`);
+      assert.equal(renderer.mount, "undefined");
+      assert.equal(renderer.reactBody, false);
+      assert.ok(renderer.rows > 0);
+    });
+  },
+);
+
+test(
+  "React Feature Table preserves row actions, grouping, priority writes and legacy fallback",
+  { skip: !chrome, timeout: 45000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        const mounted = await until(() =>
+          page.eval(`(() => {
+            const body = document.querySelector("#ft tbody[data-react-feature-table]");
+            const row = body?.querySelector('tr.fr[data-id="report-export"]');
+            return !!window.FeatureMapIslands?.mountFeatureTable &&
+              !window.FeatureMapIslands?.mountBoardTable &&
+              !!row && !!row.querySelector("button.dbtn") &&
+              !!row.querySelector('select[data-fkey="p:report-export"]');
+          })()`),
+        );
+        const diagnostics = await page.eval(`(() => ({
+          islands: Object.keys(window.FeatureMapIslands || {}),
+          bodyCount: document.querySelectorAll("#ft tbody").length,
+          reactBody: !!document.querySelector("#ft tbody[data-react-feature-table]"),
+          rows: [...document.querySelectorAll("#ft tbody tr")].map((row) => ({
+            id: row.dataset.id || null,
+            className: row.className,
+            text: row.textContent.trim().slice(0, 100),
+          })),
+          hostMode: window.__FEATURE_MAP_DEV_HOST_MODE__ || null,
+          panel: !!window.FeatureMapPanel,
+          permission: window.FeatureMapPanel?.pm?.canWrite ?? null,
+          scripts: [...document.scripts].map((script) => ({
+            type: script.type,
+            src: script.src || null,
+            inline: script.src ? null : script.textContent.slice(0, 100),
+          })),
+        }))()`);
+        assert.ok(
+          mounted,
+          `the opt-in Feature Table island mounts with editable rows; diagnostics=${JSON.stringify(diagnostics)} errors=${JSON.stringify(page.errors)}`,
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.uid === "dev-user" && window.FeatureMapPanel.pm.canWrite === true',
+            ),
+          ),
+          "the concurrent-modification host grants the editable permission state",
+        );
+
+        await page.eval(`(() => {
+          window.__tableDesignOpens = [];
+          FeatureBind.open = (...args) => {
+            window.__tableDesignOpens.push(args);
+            return true;
+          };
+          document.querySelector('#ft tbody[data-react-feature-table] tr.fr[data-id="report-export"] button.dbtn').click();
+        })()`);
+        assert.deepEqual(
+          await page.eval("window.__tableDesignOpens"),
+          [["report-export"]],
+          "the design control delegates to the existing FeatureBind API",
+        );
+        assert.equal(
+          await page.eval('document.getElementById("drawer").hidden'),
+          true,
+          "design activation does not also open the feature drawer",
+        );
+
+        const nextPriority = await page.eval(`(() => {
+          const select = document.querySelector('#ft tbody[data-react-feature-table] select[data-fkey="p:report-export"]');
+          const option = [...select.options].find((item) => item.value && item.value !== select.value);
+          if (!option) return null;
+          select.value = option.value;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          return option.value;
+        })()`);
+        assert.ok(nextPriority, "the feature has an alternate priority option");
+        assert.ok(
+          await until(() =>
+            page.eval(`window.FeatureMapPanel.exportBaseline().features.find(
+              (feature) => feature.id === "report-export"
+            )?.priority === ${JSON.stringify(nextPriority)}`),
+          ),
+          "priority changes are delegated through the existing feature command",
+        );
+
+        await page.eval(
+          `document.querySelector('#ft tbody[data-react-feature-table] tr.fr[data-id="report-export"]').click()`,
+        );
+        assert.ok(
+          await until(() =>
+            page.eval('document.getElementById("drawer").hidden === false'),
+          ),
+          "row activation opens the existing feature drawer",
+        );
+
+        const beforeCollapse = await page.eval(
+          'document.querySelectorAll("#ft tbody[data-react-feature-table] tr.fr").length',
+        );
+        await page.eval(
+          'document.querySelector("#ft tbody[data-react-feature-table] .gh .gbtn").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelector("#ft tbody[data-react-feature-table] .gh .gbtn")?.getAttribute("aria-expanded") === "false"',
+            ),
+          ),
+          "group collapse updates the React table",
+        );
+        assert.ok(
+          (await page.eval(
+            'document.querySelectorAll("#ft tbody[data-react-feature-table] tr.fr").length',
+          )) < beforeCollapse,
+          "collapsed groups hide their feature rows",
+        );
+        await page.eval(
+          'document.querySelector("#ft tbody[data-react-feature-table] .gh .gbtn").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelector("#ft tbody[data-react-feature-table] .gh .gbtn")?.getAttribute("aria-expanded") === "true"',
+            ),
+          ),
+          "group expansion restores its feature rows",
+        );
+
+        const fallback = await page.eval(`(() => {
+          const islands = window.FeatureMapIslands;
+          window.FeatureMapIslands = null;
+          document.querySelector("#ft tbody .gh .gbtn").click();
+          const result = {
+            reactBody: !!document.querySelector("#ft tbody[data-react-feature-table]"),
+            rows: document.querySelectorAll("#ft tbody tr.fr").length,
+          };
+          window.FeatureMapIslands = islands;
+          document.querySelector("#ft tbody .gh .gbtn").click();
+          return result;
+        })()`);
+        assert.equal(fallback.reactBody, false);
+        assert.ok(fallback.rows > 0, "the legacy table remains available");
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#ft tbody[data-react-feature-table] tr.fr[data-id=\\"report-export\\"]")',
+            ),
+          ),
+          "the React table remounts after the legacy fallback",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactTable: true, hostMode: "concurrent-modification" },
+    );
+  },
+);
+
+test(
+  "React Feature Table renders priorities as read-only when the host denies writes",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        const ready = await until(() =>
+          page.eval(`window.__featureMapDevHost?.mode === "read-only" &&
+              window.FeatureMapPanel?.pm?.uid === "dev-user" &&
+              window.FeatureMapPanel.pm.canWrite === false &&
+              !!document.querySelector("#ft tbody[data-react-feature-table]")`),
+        );
+        const priority = await page.eval(`(() => {
+          const row = document.querySelector('#ft tbody[data-react-feature-table] tr.fr[data-id="report-export"]');
+          return {
+            select: !!row?.querySelector("select[data-fkey^='p:']"),
+            text: row?.querySelector(".prio-t")?.textContent.trim() ?? null,
+          };
+        })()`);
+        const diagnostics = await page.eval(`({
+          islands: Object.keys(window.FeatureMapIslands || {}),
+          hostMode: window.__FEATURE_MAP_DEV_HOST_MODE__ || null,
+          panel: !!window.FeatureMapPanel,
+          permission: window.FeatureMapPanel?.pm?.canWrite ?? null,
+          reactBody: !!document.querySelector("#ft tbody[data-react-feature-table]"),
+          rows: document.querySelectorAll("#ft tbody tr").length,
+        })`);
+        assert.ok(
+          ready,
+          `the read-only host has connected before the table is checked; diagnostics=${JSON.stringify(diagnostics)} errors=${JSON.stringify(page.errors)}`,
+        );
+        assert.equal(priority.select, false);
+        assert.notEqual(priority.text, null);
+        assert.deepEqual(page.errors, []);
+      },
+      { reactTable: true, hostMode: "read-only" },
+    );
+  },
+);
 
 test(
   "React Boards island renders and delegates navigation in the legacy preview",

@@ -103,6 +103,9 @@ export function legacyPreview(configFile, hostMode = null) {
             // Opt-in React islands are loaded by Vite. Production continues to
             // ship the self-contained legacy template while migration proceeds.
             const islandExports = [
+              ...(process.env.FEATURE_MAP_DEV_REACT_TABLE === "1"
+                ? ["mountFeatureTable"]
+                : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_BOARDS === "1"
                 ? ["mountBoardTable"]
                 : []),

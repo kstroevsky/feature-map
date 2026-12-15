@@ -51,6 +51,10 @@ import {
   FeatureOverview,
   type FeatureOverviewProps,
 } from "../ui/overview/feature-overview";
+import {
+  FeatureTableBody,
+  type FeatureTableProps,
+} from "../ui/table/feature-table";
 import type { FeatureOverviewRow } from "../../../../packages/core/src/features/feature-overview";
 import type { FlowStepStateCounts } from "../../../../packages/core/src/flows/flow-summary";
 
@@ -75,6 +79,14 @@ export function unmountIsland(host: Element): void {
 /** The board table island receives prepared rows and delegates all actions. */
 export function mountBoardTable(host: Element, props: BoardTableProps): void {
   mountIsland(host, <BoardTableBody {...props} />);
+}
+
+/** The legacy feature list prepares its rows and retains ownership of commands. */
+export function mountFeatureTable(
+  host: Element,
+  props: FeatureTableProps,
+): void {
+  flushSync(() => mountIsland(host, <FeatureTableBody {...props} />));
 }
 
 /** The legacy panel prepares the feature overview projection and owns its actions. */
