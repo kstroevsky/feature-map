@@ -119,6 +119,7 @@ export function legacyPreview(configFile, hostMode = null) {
                     "mountFeatureVariants",
                     "mountFeatureComparison",
                     "mountFeatureDetails",
+                    "mountFeatureWorkspace",
                   ]
                 : []),
               "unmountIsland",

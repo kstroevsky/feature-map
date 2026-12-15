@@ -39,6 +39,10 @@ import {
   FeatureDrawerDetails,
   type FeatureDrawerDetailsProps,
 } from "../ui/drawer/feature-details";
+import {
+  FeatureWorkspace,
+  type FeatureWorkspaceProps,
+} from "../ui/drawer/feature-workspace";
 import type { FlowStepStateCounts } from "../../../../packages/core/src/flows/flow-summary";
 
 // Used by the incremental island migration. The old panel remains the entry
@@ -152,6 +156,15 @@ export function mountFeatureDetails(
   props: FeatureDrawerDetailsProps,
 ): () => void {
   flushSync(() => mountIsland(host, <FeatureDrawerDetails {...props} />));
+  return () => unmountIsland(host);
+}
+
+/** Mount the feature Workspace while the legacy panel keeps its command ownership. */
+export function mountFeatureWorkspace(
+  host: Element,
+  props: FeatureWorkspaceProps,
+): () => void {
+  flushSync(() => mountIsland(host, <FeatureWorkspace {...props} />));
   return () => unmountIsland(host);
 }
 

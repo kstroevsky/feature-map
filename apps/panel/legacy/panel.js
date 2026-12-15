@@ -13303,7 +13303,12 @@
         onText: function (u) {
           panelAssistantState.setAnswer(r.id, u.text);
           var a = document.getElementById("ws-answer");
-          if (a && st.drawer === r.id) a.textContent = u.text;
+          if (
+            a &&
+            st.drawer === r.id &&
+            !drawer.querySelector("[data-feature-workspace]")
+          )
+            a.textContent = u.text;
         },
       });
       var answer = (res && res.text) || assistantFeatureState(r.id).answer;
@@ -13323,10 +13328,10 @@
     }
     if (st.drawer === r.id) renderDrawer();
   }
-  async function handToAgent(r, ta) {
+  async function handToAgent(r, draft) {
     var w = assistantFeatureState(r.id),
       taskPort = PM.agentTasks,
-      text = ta.value.trim();
+      text = (typeof draft === "string" ? draft : draft.value).trim();
     if (!text || !taskPort || w.sending) return;
     panelAssistantState.beginSend(r.id);
     try {
@@ -13345,7 +13350,8 @@
         source: drawer.querySelector(".dr-title") || drawer,
         text: msg.slice(0, 3900),
       });
-      ta.value = "";
+      if (typeof draft === "string") setWorkspaceDraft(r.id, "handoff", "");
+      else draft.value = "";
       panelAssistantState.completeSend(r.id, new Date().toISOString());
       addIdea(r.id, "sent", text);
     } catch (e) {
@@ -13361,7 +13367,157 @@
     }
     if (st.drawer === r.id) renderDrawer();
   }
+  function refreshAgentTaskAvailability(r) {
+    var taskPort = PM.agentTasks;
+    if (!taskPort) return;
+    var check = ++agentTaskAvailabilitySequence;
+    taskPort.availability().then(
+      function (availability) {
+        if (
+          PM.agentTasks !== taskPort ||
+          agentTaskAvailabilitySequence !== check
+        )
+          return;
+        var status = availability || "available";
+        if (assistantFeatureState(r.id).can !== status) {
+          panelAssistantState.setPermissionStatus(r.id, status);
+          if (
+            st.drawer === r.id &&
+            st.drTab === "work" &&
+            !drawer.querySelector("[data-feature-workspace]")
+          )
+            renderDrawer();
+        }
+      },
+      function () {
+        if (
+          PM.agentTasks !== taskPort ||
+          agentTaskAvailabilitySequence !== check
+        )
+          return;
+        var status = "Sending is not available in this view.";
+        if (assistantFeatureState(r.id).can !== status) {
+          panelAssistantState.setPermissionStatus(r.id, status);
+          if (
+            st.drawer === r.id &&
+            st.drTab === "work" &&
+            !drawer.querySelector("[data-feature-workspace]")
+          )
+            renderDrawer();
+        }
+      },
+    );
+  }
+  var workspaceDraftsByFeature = Object.create(null);
+  function workspaceDraftsFor(id) {
+    if (!workspaceDraftsByFeature[id]) {
+      workspaceDraftsByFeature[id] = { idea: "", ask: "", handoff: "" };
+    }
+    return workspaceDraftsByFeature[id];
+  }
+  function setWorkspaceDraft(id, field, value) {
+    workspaceDraftsFor(id)[field] = value;
+  }
   function renderWorkspace(r) {
+    var islands = window.FeatureMapIslands;
+    if (islands && typeof islands.mountFeatureWorkspace === "function") {
+      var host = el("div", {
+        "data-feature-workspace": "",
+        "data-i18n-skip": "",
+      });
+      var drafts = workspaceDraftsFor(r.id);
+      var kindLabels = {};
+      Object.keys(IK).forEach(function (kind) {
+        kindLabels[kind] = IK[kind].t;
+      });
+      drawer.appendChild(host);
+      trackDrawerIsland(
+        islands.mountFeatureWorkspace(host, {
+          featureId: r.id,
+          featureName: r.name,
+          ideas: ideasOf(r.id).map(function (idea) {
+            return {
+              id: idea.id,
+              kind: idea.kind,
+              text: idea.text,
+              by: idea.by || null,
+              created: idea.created || idea.at || idea.createdAt || null,
+              at: idea.at || null,
+              done: !!idea.done,
+            };
+          }),
+          canWrite: !!PM.canWrite,
+          readOnlyMessage:
+            PM.mode === "local"
+              ? "Open this page in Claude to record priorities, notes and decisions."
+              : PM.mode === "connecting"
+                ? "Connecting to saved decisions…"
+                : "Recording decisions needs edit access to this page.",
+          mode: PM.mode,
+          canAskClaude: !!PM.sample,
+          kindOptions: IDEA_KINDS,
+          kindLabels: kindLabels,
+          presets: presetsFor(r),
+          names: PM.names || {},
+          drafts: {
+            idea: drafts.idea,
+            ask: drafts.ask,
+            handoff: drafts.handoff,
+          },
+          assistantStore: panelAssistantState,
+          taskDestination: PM.agentTasks
+            ? {
+                label: PM.agentTasks.label,
+                description: PM.agentTasks.description,
+              }
+            : null,
+          t: T,
+          formatDate: fmtDate,
+          onDraftChange: function (field, value) {
+            setWorkspaceDraft(r.id, field, value);
+          },
+          onChangeKind: function (kind) {
+            panelAssistantState.setKind(r.id, kind);
+          },
+          onAddIdea: function (kind, text) {
+            addIdea(r.id, kind, text);
+            renderDrawer();
+          },
+          onSetIdeaDone: function (id, done) {
+            setIdeaDone(id, done);
+            renderDrawer();
+          },
+          onDeleteIdea: function (id) {
+            removeIdea(id);
+            renderDrawer();
+          },
+          onAsk: function (question, preset) {
+            askClaude(r, question, preset);
+          },
+          onSaveAnswer: function () {
+            var current = assistantFeatureState(r.id);
+            addIdea(
+              r.id,
+              current.saveKind,
+              (current.title && current.title !== current.answer
+                ? current.title + ":\n"
+                : "") + current.answer,
+            );
+            panelAssistantState.clearAnswer(r.id);
+            renderDrawer();
+          },
+          onClearAnswer: function () {
+            panelAssistantState.clearAnswer(r.id);
+          },
+          onSendTask: function (text) {
+            handToAgent(r, text);
+          },
+        }),
+      );
+      refreshAgentTaskAvailability(r);
+      return;
+    }
+
     var w = assistantFeatureState(r.id),
       list = ideasOf(r.id);
     // Ideas and notes
@@ -13681,34 +13837,7 @@
           text: PM.agentTasks.description,
         }),
       ]);
-      var taskPort = PM.agentTasks;
-      var check = ++agentTaskAvailabilitySequence;
-      taskPort.availability().then(
-        function (availability) {
-          if (
-            PM.agentTasks !== taskPort ||
-            agentTaskAvailabilitySequence !== check
-          )
-            return;
-          var status = availability || "available";
-          if (assistantFeatureState(r.id).can !== status) {
-            panelAssistantState.setPermissionStatus(r.id, status);
-            if (st.drawer === r.id && st.drTab === "work") renderDrawer();
-          }
-        },
-        function () {
-          if (
-            PM.agentTasks !== taskPort ||
-            agentTaskAvailabilitySequence !== check
-          )
-            return;
-          var status = "Sending is not available in this view.";
-          if (assistantFeatureState(r.id).can !== status) {
-            panelAssistantState.setPermissionStatus(r.id, status);
-            if (st.drawer === r.id && st.drTab === "work") renderDrawer();
-          }
-        },
-      );
+      refreshAgentTaskAvailability(r);
     }
     drawer.appendChild(hand);
   }

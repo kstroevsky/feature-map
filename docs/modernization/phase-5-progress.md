@@ -21,16 +21,17 @@ Updated 2026-12-15
 - The island host carries `data-i18n-skip`. The legacy Priority and Phase controls are created only when the React mount is unavailable, so the two renderers never produce duplicate controls.
 - Added drawer preview coverage for relationship localization in Russian, translated accessibility labels, removal actions, tab changes, close and reopen. The legacy fallback is also tested with relationship data and remains localized when React is disabled.
 - Kept the Note editor in the legacy renderer for now. Its cached textarea owns dirty input and a debounce timer across full drawer rerenders. Moving it safely requires an explicit draft-state lifecycle.
+- Migrated the feature Workspace's ideas, Claude questions and agent-task handoff into `FeatureWorkspace`. The legacy host retains command execution, persistence, asynchronous Claude and task submission, availability checks, and per-feature drafts across island remounts. The React island subscribes to the existing assistant store and preserves the existing `data-fkey` hooks.
 
 ## Verification
 
-- Current slice — `pnpm test:unit` passed 612 tests, and `node --test tool/test/dev-preview.test.mjs` passed all 15 tests, including the comparison island lifecycle and attribute-restoration case.
-- Current full browser run — `pnpm test:browser` passed all 151 tests: 128 UI, 4 development-host, 15 development-preview and 4 historical-parity tests.
-- Current full checks — `pnpm test:cli` passed 119 tests with 1 skipped, and `pnpm test:cdp` passed 1 test. `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (328 modules and 875 dependencies), `pnpm build`, `pnpm check:budget` (470,306 raw / 139,475 gzip bytes), `pnpm check:reproducibility` (14 deterministic fixtures), `pnpm check:template` and `git diff --check` passed.
+- Current slice — `pnpm test:unit` passed 615 tests. The focused `FeatureWorkspace` component tests passed 3 tests, and the focused development-preview integration test passed.
+- Current full browser run — `pnpm test:browser` passed all 152 tests: 128 UI, 4 development-host, 16 development-preview and 4 historical-parity tests. The note append and replay test passed in this full run.
+- Current full checks — `pnpm test:cli` passed 119 tests with 1 skipped, and `pnpm test:cdp` passed 1 test. `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (330 modules and 883 dependencies), `pnpm build`, `pnpm check:budget` (472,131 raw / 139,957 gzip bytes), `pnpm check:reproducibility` (12 deterministic fixtures), `pnpm check:template` and `git diff --check` passed.
 - Previous broader checkpoint — `pnpm test:cli` passed 119 tests with 1 skipped, `pnpm test:cdp` passed 1 test, and `pnpm test:browser` passed 124 UI, 4 development-host, 11 development-preview and 4 historical-parity tests.
 - Previous broader checkpoint — `pnpm check:legacy-types`, `pnpm format:check`, `pnpm check:architecture` (322 modules and 855 dependencies), `pnpm check:template`, `pnpm check:budget` and all 14 `pnpm check:reproducibility` fixtures passed.
 - `git diff --check` passed.
 
 ## Remaining work
 
-Phase 5 remains in progress. The feature workspace sections for ideas and Claude handoff still need migration, so the Phase 5 exit criteria remain open. The Note editor remains in the legacy renderer pending an explicit draft-state lifecycle. The project-owned Reference markup remains build-time HTML and keeps its compatibility tests.
+Phase 5 remains in progress. The feature Workspace now uses React for ideas, Claude questions and task handoff. The feature detail's Note editor in "Your plan" remains in the legacy renderer because its cached textarea owns dirty input and a 900 ms save debounce across drawer rerenders. Move its draft and timer lifecycle into the host before migrating it. The project-owned Reference markup remains build-time HTML and keeps its compatibility tests.

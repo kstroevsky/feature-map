@@ -1518,6 +1518,431 @@ test(
 );
 
 test(
+  "React feature Workspace island preserves commands, drafts and asynchronous work",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "window.FeatureMapPanel && document.getElementById('sync')?.dataset.s === 'local'",
+            ),
+          ),
+          "the local panel connection finishes before Workspace setup",
+        );
+
+        await page.eval(`(() => {
+          const pm = window.FeatureMapPanel.pm;
+          const doc = {
+            set: async () => ({}),
+            delete: async () => ({}),
+          };
+          pm.db = { collection: () => ({ doc: () => doc }) };
+          pm.uid = "workspace-test";
+          pm.loaded.idea = true;
+          pm.canWrite = true;
+          pm.sample = (messages, options) => new Promise((resolve) => {
+            window.__workspaceSample = {
+              messages,
+              onText: options.onText,
+            };
+            window.__resolveWorkspaceSample = resolve;
+          });
+          window.__workspaceSubmittedTasks = [];
+          window.__workspaceTaskFailure = false;
+          pm.agentTasks = {
+            label: "Local task log",
+            description: "Requests are recorded in the local task log.",
+            availability: async () => "available",
+            submit: async (request) => {
+              window.__workspaceSubmittedTasks.push(request);
+              if (window.__workspaceTaskFailure) {
+                throw Object.assign(new Error("Authorization required"), {
+                  code: "authorization_required",
+                });
+              }
+              return { status: "submitted" };
+            },
+          };
+          document.querySelector('tr.fr[data-id="report-export"] .fname').click();
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]")',
+            ),
+          ),
+          "opening a feature exposes the Workspace tab",
+        );
+        await page.eval(
+          'document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]").click()',
+        );
+        const mounted = await until(() =>
+          page.eval(`(() => {
+            const host = document.querySelector("#drawer [data-feature-workspace]");
+            return host && {
+              export: typeof window.FeatureMapIslands?.mountFeatureWorkspace === "function",
+              sections: host.querySelectorAll(".dr-sec").length,
+              ideasHeading: host.querySelector("#ws-ideas")?.textContent.trim(),
+            };
+          })()`),
+        );
+        assert.deepEqual(mounted, {
+          export: true,
+          sections: 3,
+          ideasHeading: "Ideas and notes 0",
+        });
+
+        await page.eval(`(() => {
+          const fill = (selector, value) => {
+            const input = document.querySelector(selector);
+            const setter = Object.getOwnPropertyDescriptor(
+              HTMLTextAreaElement.prototype,
+              "value",
+            ).set;
+            setter.call(input, value);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          };
+          fill('[data-fkey="ws:new:report-export"]', "Track export duration");
+          document.querySelector('[data-fkey="ws-add"]').click();
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(`[...document.querySelectorAll("#drawer .ideas .itext")]
+              .some((node) => node.textContent === "Track export duration")`),
+          ),
+          "adding an idea delegates to the legacy command and refreshes the React list",
+        );
+        await page.eval(`(() => {
+          const row = [...document.querySelectorAll("#drawer .ideas li")]
+            .find((item) => item.querySelector(".itext")?.textContent === "Track export duration");
+          row.querySelector('[data-fkey^="id:"]').click();
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(`[...document.querySelectorAll("#drawer .ideas li")]
+              .some((row) => row.classList.contains("done") &&
+                row.querySelector(".itext")?.textContent === "Track export duration")`),
+          ),
+          "marking an idea done delegates to the legacy command",
+        );
+        await page.eval(`(() => {
+          const pm = window.FeatureMapPanel.pm;
+          pm.agentTasks.availability = async () => "unavailable";
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelector("[data-fkey=\\\"ws-send\\\"]")?.disabled',
+            ),
+          ),
+          "the test can move the task destination into an unavailable state",
+        );
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.agentTasks.availability = () =>
+            new Promise((resolve) => {
+              window.__resolveWorkspaceAvailability = resolve;
+            });
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'typeof window.__resolveWorkspaceAvailability === "function"',
+            ),
+          ),
+          "the next availability check remains pending during delete confirmation",
+        );
+        await page.eval(`(() => {
+          const row = [...document.querySelectorAll("#drawer .ideas li")]
+            .find((item) => item.querySelector(".itext")?.textContent === "Track export duration");
+          row.querySelector("button.danger").click();
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(`[...document.querySelectorAll("#drawer .ideas li")]
+              .some((row) => row.querySelector("button.danger")?.textContent === "Delete for good?")`),
+          ),
+          "deletion requires its existing confirmation step",
+        );
+        await page.eval('window.__resolveWorkspaceAvailability("available")');
+        assert.ok(
+          await until(() =>
+            page.eval(`[...document.querySelectorAll("#drawer .ideas li")]
+              .find((row) => row.querySelector(".itext")?.textContent === "Track export duration")
+              ?.querySelector("button.danger")?.textContent === "Delete for good?"`),
+          ),
+          "an asynchronous availability update preserves the pending delete confirmation",
+        );
+        await page.eval(`(() => {
+          const row = [...document.querySelectorAll("#drawer .ideas li")]
+            .find((item) => item.querySelector(".itext")?.textContent === "Track export duration");
+          row.querySelector("button.danger").click();
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(`![...document.querySelectorAll("#drawer .ideas .itext")]
+              .some((node) => node.textContent === "Track export duration")`),
+          ),
+          "confirmed deletion removes the idea",
+        );
+
+        await page.eval(`(() => {
+          const fill = (selector, value) => {
+            const input = document.querySelector(selector);
+            const setter = Object.getOwnPropertyDescriptor(
+              HTMLTextAreaElement.prototype,
+              "value",
+            ).set;
+            setter.call(input, value);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          };
+          fill('[data-fkey="ws:ask:report-export"]', "Which export format should we use?");
+          fill('[data-fkey="ws:hand:report-export"]', "Implement a progress indicator.");
+          document.querySelector('[data-fkey="dt:overview"]').click();
+          document.querySelector('[data-fkey="dt:work"]').click();
+        })()`);
+        const restoredDrafts = await until(() =>
+          page.eval(`(() => {
+            const ask = document.querySelector('[data-fkey="ws:ask:report-export"]');
+            const handoff = document.querySelector('[data-fkey="ws:hand:report-export"]');
+            return ask?.value === "Which export format should we use?" &&
+              handoff?.value === "Implement a progress indicator."
+              ? { ask: ask.value, handoff: handoff.value }
+              : null;
+          })()`),
+        );
+        assert.deepEqual(restoredDrafts, {
+          ask: "Which export format should we use?",
+          handoff: "Implement a progress indicator.",
+        });
+
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.agentTasks.availability = async () => {
+            throw new Error("Task destination unavailable");
+          };
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        const unavailable = await until(() =>
+          page.eval(`(() => {
+            const button = document.querySelector('[data-fkey="ws-send"]');
+            const status = [...document.querySelectorAll("#drawer .who")]
+              .find((node) => node.textContent === "Sending is not available in this view.");
+            return button && status
+              ? { disabled: button.disabled, status: status.textContent }
+              : null;
+          })()`),
+        );
+        assert.deepEqual(unavailable, {
+          disabled: true,
+          status: "Sending is not available in this view.",
+        });
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.agentTasks.availability = async () => "available";
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "!document.querySelector('[data-fkey=\"ws-send\"]')?.disabled",
+            ),
+          ),
+          "the handoff control becomes available again after the destination recovers",
+        );
+
+        await page.eval(
+          'document.querySelector("#drawer [data-fkey=\\\"ws-ask\\\"]").click()',
+        );
+        assert.ok(
+          await until(() => page.eval("!!window.__workspaceSample")),
+          "custom questions reach the existing Claude service",
+        );
+        await page.eval(
+          'window.__workspaceSample.onText({ text: "Streaming answer" })',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelector("#drawer .answer")?.textContent === "Streaming answer"',
+            ),
+          ),
+          "streamed Claude text updates through the assistant store",
+        );
+
+        await page.eval(
+          "document.querySelector('tr.fr[data-id=\"breadcrumbs\"] .fname').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.getElementById("drawer")?.getAttribute("aria-label") === "Details: Workspace navigation"',
+            ),
+          ),
+          "the user can switch features while a Claude response is pending",
+        );
+        await page.eval(
+          'window.__resolveWorkspaceSample({ text: "Final answer" })',
+        );
+        await page.eval(
+          "document.querySelector('tr.fr[data-id=\"report-export\"] .fname').click()",
+        );
+        await page.eval(
+          'document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelector("#drawer .answer")?.textContent === "Final answer"',
+            ),
+          ),
+          "the completed answer remains attached to its original feature",
+        );
+        assert.equal(
+          await page.eval(
+            "document.querySelector('[data-fkey=\"ws:ask:report-export\"]')?.value",
+          ),
+          "Which export format should we use?",
+          "the question draft survives the asynchronous feature switch",
+        );
+        await page.eval(
+          'document.querySelector("#drawer [data-fkey=\\\"ws-save\\\"]").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(`[...document.querySelectorAll("#drawer .ideas .itext")]
+              .some((node) => node.textContent.includes("Final answer"))`),
+          ),
+          "saving the answer creates an idea through the legacy command",
+        );
+
+        await page.eval(
+          'document.querySelector("#drawer [data-fkey=\\\"ws-send\\\"]").click()',
+        );
+        const submitted = await until(() =>
+          page.eval(`window.__workspaceSubmittedTasks.length === 1
+            ? window.__workspaceSubmittedTasks[0].text
+            : null`),
+        );
+        assert.ok(submitted.includes("Feature: Export report (report-export)"));
+        assert.ok(submitted.includes("#f-report-export"));
+        assert.ok(submitted.includes("Implement a progress indicator."));
+        assert.ok(submitted.length <= 3900);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelector(\'[data-fkey="ws:hand:report-export"]\')?.value === ""',
+            ),
+          ),
+          "successful handoff clears its draft",
+        );
+
+        await page.eval(`(() => {
+          window.__workspaceTaskFailure = true;
+          const input = document.querySelector('[data-fkey="ws:hand:report-export"]');
+          const setter = Object.getOwnPropertyDescriptor(
+            HTMLTextAreaElement.prototype,
+            "value",
+          ).set;
+          setter.call(input, "Keep this request if authorization fails.");
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          document.querySelector('[data-fkey="ws-send"]').click();
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(`(() => {
+              const input = document.querySelector('[data-fkey="ws:hand:report-export"]');
+              const error = document.querySelector("#drawer .ro-note");
+              return input?.value === "Keep this request if authorization fails." &&
+                error?.textContent.includes("Your text is kept.");
+            })()`),
+          ),
+          "failed handoff preserves the request and shows the authorization error",
+        );
+
+        await page.eval(`(() => {
+          const pm = window.FeatureMapPanel.pm;
+          pm.canWrite = false;
+          pm.sample = null;
+          pm.agentTasks = null;
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        const readOnly = await until(() =>
+          page.eval(`(() => {
+            const host = document.querySelector("#drawer [data-feature-workspace]");
+            const mode = window.FeatureMapPanel.pm.mode;
+            return host && {
+              mode,
+              textareas: host.querySelectorAll("textarea").length,
+              note: host.querySelector(".ro-note")?.textContent,
+              claudeMessage: [...host.querySelectorAll(".who")]
+                .map((node) => node.textContent)
+                .find((text) => text.includes("Claude")),
+              handoffMessage: [...host.querySelectorAll(".who")]
+                .map((node) => node.textContent)
+                .find((text) => text.toLowerCase().includes("task")),
+            };
+          })()`),
+        );
+        assert.equal(readOnly.textareas, 0);
+        assert.equal(
+          readOnly.note,
+          readOnly.mode === "local"
+            ? "Open this page in Claude to record priorities, notes and decisions."
+            : readOnly.mode === "connecting"
+              ? "Connecting to saved decisions…"
+              : "Recording decisions needs edit access to this page.",
+        );
+        assert.equal(
+          readOnly.claudeMessage,
+          readOnly.mode === "local"
+            ? "Open this page in Claude to ask Claude about this feature here."
+            : "Asking Claude is not available in this view.",
+        );
+        assert.equal(
+          readOnly.handoffMessage,
+          readOnly.mode === "local"
+            ? "Open this page in a supported host to send a task."
+            : "Task handoff is unavailable here.",
+        );
+
+        await page.eval(`(() => {
+          window.__currentWorkspaceHost = document.querySelector("#drawer [data-feature-workspace]");
+          document.querySelector('#drawer [data-fkey="dr-close"]').click();
+        })()`);
+        assert.deepEqual(
+          await page.eval(`({
+            hidden: document.getElementById("drawer").hidden,
+            unmounted: window.__currentWorkspaceHost.childElementCount === 0,
+          })`),
+          { hidden: true, unmounted: true },
+          "closing the drawer unmounts the Workspace root",
+        );
+        await page.eval(
+          "document.querySelector('tr.fr[data-id=\"report-export\"] .fname').click()",
+        );
+        await page.eval(
+          'document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#drawer [data-feature-workspace]")',
+            ),
+          ),
+          "the Workspace island mounts again when the drawer reopens",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactDrawer: true },
+    );
+  },
+);
+
+test(
   "React feature variants island preserves decisions, actions and rerender lifecycle",
   { skip: !chrome, timeout: 30000 },
   async () => {
