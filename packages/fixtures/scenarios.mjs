@@ -139,6 +139,7 @@ export const scenarios = {
         id: "report-export",
         name: "Export report",
         area: "Reports",
+        desc: "Export the report as a reusable file.",
         phase: "ready",
         status: "drawn",
       },

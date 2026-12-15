@@ -30,6 +30,10 @@ import {
   FeatureVariants,
   type FeatureVariantsProps,
 } from "../ui/drawer/feature-variants";
+import {
+  FeatureDrawerDetails,
+  type FeatureDrawerDetailsProps,
+} from "../ui/drawer/feature-details";
 import type { FlowStepStateCounts } from "../../../../packages/core/src/flows/flow-summary";
 
 // Used by the incremental island migration. The old panel remains the entry
@@ -79,6 +83,15 @@ export function mountFeatureVariants(
   props: FeatureVariantsProps,
 ): () => void {
   flushSync(() => mountIsland(host, <FeatureVariants {...props} />));
+  return () => unmountIsland(host);
+}
+
+/** The legacy feature drawer keeps confirmation writes in its command layer. */
+export function mountFeatureDetails(
+  host: Element,
+  props: FeatureDrawerDetailsProps,
+): () => void {
+  flushSync(() => mountIsland(host, <FeatureDrawerDetails {...props} />));
   return () => unmountIsland(host);
 }
 

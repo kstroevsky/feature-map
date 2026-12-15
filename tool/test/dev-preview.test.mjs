@@ -1359,6 +1359,165 @@ test(
 );
 
 test(
+  "React feature details island preserves confirmation commands and drawer lifecycle",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "window.FeatureMapPanel && document.getElementById('sync')?.dataset.s === 'local'",
+            ),
+          ),
+          "the local panel connection finishes initializing before details are prepared",
+        );
+        await page.eval(
+          `document.querySelector('tr.fr[data-id="report-export"] .fname').click()`,
+        );
+
+        const initial = await until(() =>
+          page.eval(`(() => {
+            const head = document.querySelector('#drawer .dr-head[data-i18n-skip]');
+            return head?.querySelector('.dr-title')
+              ? {
+                  title: head.querySelector('.dr-title').textContent,
+                  description: head.querySelector('.dr-desc')?.textContent,
+                  provenance: head.querySelector('.prov')?.textContent,
+                  confirm: !!head.querySelector('[data-fkey="confirm:report-export"]'),
+                  hasPhase: !!head.querySelector('.dr-pills .ph'),
+                  hasStatus: !!head.querySelector('.dr-pills .st'),
+                }
+              : null;
+          })()`),
+        );
+        assert.equal(initial.title, "Export report");
+        assert.ok(initial.description);
+        assert.ok(initial.provenance.includes("Черновик Claude"));
+        assert.ok(initial.provenance.includes("Статус из списка функций"));
+        assert.equal(initial.confirm, false);
+        assert.equal(initial.hasPhase, true);
+        assert.equal(initial.hasStatus, true);
+
+        await page.eval(`(() => {
+          const pm = window.FeatureMapPanel.pm;
+          const doc = { set: () => Promise.resolve() };
+          pm.db = { collection: () => ({ doc: () => doc }) };
+          pm.canWrite = true;
+          window.dispatchEvent(new Event('hashchange'));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#drawer [data-fkey=\\"confirm:report-export\\"]")',
+            ),
+          ),
+          "write access exposes the confirmation command through React",
+        );
+
+        await page.eval(
+          'document.querySelector("#drawer [data-fkey=\\"confirm:report-export\\"]").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.feat["report-export"]?.confirmed === true',
+            ),
+          ),
+          "confirm delegates to the existing feature command and updates saved state",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelector("#drawer .prov")?.textContent.includes("Подтверждено")',
+            ),
+          ),
+          "the confirmed provenance remains localized",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#drawer [data-fkey=\\"unconfirm:report-export\\"]")',
+            ),
+          ),
+          "confirmed details expose the existing undo action",
+        );
+
+        await page.eval(
+          'document.querySelector("#drawer [data-fkey=\\"unconfirm:report-export\\"]").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.feat["report-export"]?.confirmed === false',
+            ),
+          ),
+          "undo delegates to the existing feature command",
+        );
+
+        await page.eval(`(() => {
+          const pm = window.FeatureMapPanel.pm;
+          pm.canWrite = false;
+          window.dispatchEvent(new Event('hashchange'));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!document.querySelector("#drawer [data-fkey=\\"confirm:report-export\\"]") && !document.querySelector("#drawer [data-fkey=\\"unconfirm:report-export\\"]")',
+            ),
+          ),
+          "read-only details keep their content and hide confirmation actions",
+        );
+
+        await page.eval(`(() => {
+          window.__oldDetailsHost = document.querySelector('#drawer .dr-head[data-i18n-skip]');
+          window.dispatchEvent(new Event('hashchange'));
+        })()`);
+        assert.deepEqual(
+          await until(() =>
+            page.eval(`({
+              removed: !window.__oldDetailsHost.isConnected,
+              unmounted: window.__oldDetailsHost.childElementCount === 0,
+              remounted: !!document.querySelector('#drawer .dr-head[data-i18n-skip] .dr-title'),
+            })`),
+          ),
+          { removed: true, unmounted: true, remounted: true },
+          "rerendering the drawer unmounts the previous details root before mounting a new one",
+        );
+
+        await page.eval(`(() => {
+          window.__currentDetailsHost = document.querySelector('#drawer .dr-head[data-i18n-skip]');
+          document.querySelector('#drawer [data-fkey="dr-close"]').click();
+        })()`);
+        assert.deepEqual(
+          await page.eval(`({
+            hidden: document.getElementById('drawer').hidden,
+            unmounted: window.__currentDetailsHost.childElementCount === 0,
+          })`),
+          { hidden: true, unmounted: true },
+          "closing the drawer unmounts the details root",
+        );
+        await page.eval(
+          "document.querySelector('tr.fr[data-id=\"report-export\"] .fname').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#drawer .dr-head[data-i18n-skip] .dr-title")',
+            ),
+          ),
+          "the details island mounts again when the drawer reopens",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactDrawer: true, language: "ru" },
+    );
+  },
+);
+
+test(
   "React feature variants island preserves decisions, actions and rerender lifecycle",
   { skip: !chrome, timeout: 30000 },
   async () => {

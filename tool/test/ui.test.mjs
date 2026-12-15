@@ -694,6 +694,22 @@ uiTest(
     await check("local");
     await page.eval(BASELINE_OVERRIDES);
     await check("overrides");
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.priority"),
+      "high",
+    );
+    await page.eval(`(() => {
+      FeatureMapPanel.state.q = "";
+      document.querySelector("#ft thead button[data-s]").click();
+    })()`);
+    await until(() =>
+      page.eval(`(() => {
+        const priority = id => document.querySelector('tr.fr[data-id="' + id + '"] .prio-t')?.textContent.trim();
+        return priority("export") === "high" && priority("settings") === "medium";
+      })()`),
+    );
+    assert.equal(await text('tr.fr[data-id="export"] .prio-t'), "high");
+    assert.equal(await text('tr.fr[data-id="settings"] .prio-t'), "medium");
   },
 );
 
@@ -8177,6 +8193,14 @@ wsTest(
       await until(() => order().then((o) => o[0] === first[2] && o)),
       [first[2], first[0], first[1]],
       "undo restores the order before",
+    );
+    await until(() =>
+      page.eval(`FeatureMapPanel.pm.pending === 0 &&
+        !FeatureMapPanel.ws.busy && !FeatureMapPanel.ws.again &&
+        !FeatureMapPanel.ws.themeDirty`),
+    );
+    await page.eval(
+      "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
     );
     await settled();
     await page.eval(`(() => { const g = FeatureMapPanel.wsGraph(), draw = g.draw; window.__listRedraws = 0;

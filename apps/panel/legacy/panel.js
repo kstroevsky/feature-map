@@ -527,6 +527,10 @@
   function prio(r) {
     return window.FMCore.priority(r, pmF(r.id));
   }
+  function priorityLabel(value, emptyLabel) {
+    if (!value) return emptyLabel || "—";
+    return PRI[value] ? PRI[value].t : value;
+  }
   function suggStatus(id) {
     return (PM.sugg[id] && PM.sugg[id].status) || "";
   }
@@ -1177,7 +1181,7 @@
         });
       },
       name: function (k) {
-        return PRI[k].t;
+        return priorityLabel(k, "Not set");
       },
       sub: function () {
         return "";
@@ -1331,7 +1335,7 @@
     if (!PM.canWrite)
       return el("span", {
         class: "prio-t " + v,
-        text: v ? PRI[v].t : "—",
+        text: priorityLabel(v),
         title: v ? "" : "No priority set",
       });
     var s = el("select", {
@@ -2149,7 +2153,7 @@
         var pv = prio(r);
         if (pv)
           meta.appendChild(
-            el("span", { class: "prio-t " + pv, text: PRI[pv].t }),
+            el("span", { class: "prio-t " + pv, text: priorityLabel(pv) }),
           );
         var fl = flagsEl(r);
         if (fl.childNodes.length) meta.appendChild(fl);
@@ -2891,9 +2895,7 @@
                 r.name +
                 " · " +
                 T(c.t) +
-                (feature.isNew
-                  ? " · " + T("New since your last visit")
-                  : ""),
+                (feature.isNew ? " · " + T("New since your last visit") : ""),
             },
             st.ovNames ? [el("span", { text: r.name })] : null,
           );
@@ -2951,7 +2953,7 @@
       designCategoryKey: OVC.design.of(r),
       designCategories: OVC.design.cats(),
       phaseLabel: PH[p] ? PH[p].t : p,
-      priorityLabel: priority ? PRI[priority].t : undefined,
+      priorityLabel: priority ? priorityLabel(priority) : undefined,
       blockers: blockersOf(r),
       blockerLabels: READY.map(function (item) {
         return { k: item.k, t: T(item.t) };
@@ -2961,7 +2963,9 @@
     return [
       el("b", { text: tip.name }),
       el("span", { class: "m", text: tip.meta }),
-      tip.description ? el("span", { class: "d", text: tip.description }) : null,
+      tip.description
+        ? el("span", { class: "d", text: tip.description })
+        : null,
       el("span", { class: "k" }, [
         el("span", { class: "ov-sw sw-" + tip.category.swatch }),
         tip.category.title,
@@ -2977,10 +2981,7 @@
         ? el("span", { class: "m" }, ["Priority", ": ", tip.priorityLabel])
         : null,
       tip.blockers.length
-        ? el("span", { class: "m" }, [
-            "Waiting on: ",
-            tip.blockers.join(", "),
-          ])
+        ? el("span", { class: "m" }, ["Waiting on: ", tip.blockers.join(", ")])
         : null,
       tip.newReasons.length
         ? el("span", { class: "m" }, [
@@ -4117,7 +4118,8 @@
                       if (st.listDel === l.id) {
                         wsDeleteList(l.id, l.title);
                         panelGraphInteraction.setListDeleteConfirmation("");
-                      } else panelGraphInteraction.setListDeleteConfirmation(l.id);
+                      } else
+                        panelGraphInteraction.setListDeleteConfirmation(l.id);
                       renderWork();
                     },
                   },
@@ -4710,9 +4712,11 @@
       return;
     }
     if (st.peek && !BYID[st.peek]) panelGraphInteraction.setPeek("");
-    panelGraphInteraction.setGraphSelection(st.gsel.filter(function (id) {
-      return BYID[id];
-    }));
+    panelGraphInteraction.setGraphSelection(
+      st.gsel.filter(function (id) {
+        return BYID[id];
+      }),
+    );
     var on = filtersOn(),
       lit = function (r) {
         return !on || match(r);
@@ -7091,7 +7095,8 @@
       if (clientX == null || clientY == null) return;
       if (
         !featureDrag.moved &&
-        Math.hypot(clientX - featureDrag.startX, clientY - featureDrag.startY) < 4
+        Math.hypot(clientX - featureDrag.startX, clientY - featureDrag.startY) <
+          4
       ) {
         return;
       }
@@ -10315,6 +10320,116 @@
         : null,
     ]);
   }
+  function drawerDetailsProps(r) {
+    var phase = effPhase(r),
+      phaseMoved = moved(r),
+      phaseMeta = PH[phase],
+      phaseSource = PH[r.phase],
+      statusQuality = !!(r.quality && r.status === "none"),
+      statusMeta = STAT[r.status],
+      rec = pmF(r.id),
+      parity = PARITY[r.id];
+    return {
+      featureId: r.id,
+      featureName: r.name,
+      phase: {
+        className: phCls(phase) + (phaseMoved ? " moved" : ""),
+        title: phaseMoved
+          ? "Moved by you from " + (phaseSource ? phaseSource.t : r.phase)
+          : phaseMeta
+            ? phaseMeta.t + (phaseMeta.s ? " · " + phaseMeta.s : "")
+            : phase,
+        label: phShort(phase),
+        inferred: !!(r.inf && !phaseMoved),
+        inferredTitle:
+          r.phaseFrom === "app"
+            ? "Placed here because the app already has it; the roadmap does not name it"
+            : "Phase inferred by Claude; the roadmap does not name it",
+      },
+      status: {
+        className: statusQuality ? "quality" : r.status,
+        label: statusQuality ? "Quality" : statusMeta.t,
+        title: statusQuality
+          ? "A quality of the product, not a screen: it is checked in the build, not on the design"
+          : statusMeta.s + (r.statusFrom ? " · from " + r.statusFrom : ""),
+        platforms: PLATS.map(function (platform) {
+          var check = checkOf(r.id, platform.k);
+          return {
+            name: platform.t,
+            state: check ? check.v : "none",
+            marker: check ? CHECK_T[check.v].m : "—",
+            title: checkLine(platform, check),
+          };
+        }),
+        gap: r.gap
+          ? {
+              title: WORDS.liveNote + r.pnote,
+              label: "Gap: " + r.pnote,
+            }
+          : null,
+      },
+      priority: prio(r)
+        ? { className: prio(r), label: priorityLabel(prio(r)) }
+        : null,
+      description: r.desc,
+      provenance: {
+        confirmed: !!rec.confirmed,
+        source: r.statusFrom || "the feature list",
+        draftSource: r.src || "the project's materials",
+        confirmedBy:
+          rec.confirmedBy && PM.names[rec.confirmedBy]
+            ? PM.names[rec.confirmedBy]
+            : "",
+        confirmedAt: rec.confirmedAt ? fmtDate(rec.confirmedAt) : "",
+      },
+      checks: PLATS.map(function (platform) {
+        var check = checkOf(r.id, platform.k);
+        return {
+          platform: platform.t,
+          state: check ? check.v : "none",
+          marker: check ? CHECK_T[check.v].m : "—",
+          detail:
+            checkLine(platform, check).slice(platform.t.length + 2) +
+            (check && check.run ? " (" + check.run + ")" : ""),
+        };
+      }),
+      parity: parity
+        ? {
+            state: parity.state === "different" ? "different" : "same",
+            note: parity.note || "",
+            reference: parity.ref || "",
+          }
+        : null,
+      issues: (ISSUES[r.id] || []).map(function (issue) {
+        return {
+          number: issue.number,
+          title: issue.title,
+          state: issue.state === "open" ? "open" : "closed",
+          url: issue.url || null,
+        };
+      }),
+      canWrite: !!PM.canWrite,
+      onConfirm: function () {
+        wsFeatureCommand("Confirm “" + r.name + "”", {
+          type: "feature.setConfirmation",
+          featureIds: [r.id],
+          confirmed: true,
+          confirmedBy: PM.uid || null,
+          confirmedAt: new Date().toISOString(),
+        });
+      },
+      onUndoConfirmation: function () {
+        wsFeatureCommand("Unconfirm “" + r.name + "”", {
+          type: "feature.setConfirmation",
+          featureIds: [r.id],
+          confirmed: false,
+          confirmedBy: null,
+          confirmedAt: null,
+        });
+      },
+      t: T,
+    };
+  }
   function whoLine(rec, verb) {
     if (!rec || !rec.at) return null;
     var name = rec.by ? PM.names[rec.by] || "" : "";
@@ -10551,28 +10666,47 @@
     ]);
     drawer.appendChild(top);
 
-    var pills = el("div", { class: "dr-pills" }, [phasePill(r), statusEl(r)]);
-    if (r.kind === "feature" && prio(r))
-      pills.appendChild(
-        el("span", { class: "prio-t " + prio(r), text: PRI[prio(r)].t }),
+    var islands = window.FeatureMapIslands;
+    if (
+      r.kind === "feature" &&
+      islands &&
+      typeof islands.mountFeatureDetails === "function"
+    ) {
+      var detailsHost = el("div", {
+        class: "dr-head",
+        "data-i18n-skip": "",
+      });
+      drawer.appendChild(detailsHost);
+      trackDrawerIsland(
+        islands.mountFeatureDetails(detailsHost, drawerDetailsProps(r)),
       );
-    if (r.kind === "add")
-      pills.appendChild(
-        el("span", { class: "tag", text: "Suggested addition" }),
+    } else {
+      var pills = el("div", { class: "dr-pills" }, [phasePill(r), statusEl(r)]);
+      if (r.kind === "feature" && prio(r))
+        pills.appendChild(
+          el("span", {
+            class: "prio-t " + prio(r),
+            text: priorityLabel(prio(r)),
+          }),
+        );
+      if (r.kind === "add")
+        pills.appendChild(
+          el("span", { class: "tag", text: "Suggested addition" }),
+        );
+      drawer.appendChild(
+        el("div", { class: "dr-head" }, [
+          el("h2", { class: "dr-title", tabindex: "-1", text: r.name }),
+          pills,
+          r.kind === "feature"
+            ? el("p", { class: "dr-desc", text: r.desc })
+            : null,
+          r.kind === "feature" ? provenance(r) : null,
+          r.kind === "feature" ? checksBlock(r) : null,
+          r.kind === "feature" ? parityBlock(r) : null,
+          r.kind === "feature" ? issuesBlock(r) : null,
+        ]),
       );
-    drawer.appendChild(
-      el("div", { class: "dr-head" }, [
-        el("h2", { class: "dr-title", tabindex: "-1", text: r.name }),
-        pills,
-        r.kind === "feature"
-          ? el("p", { class: "dr-desc", text: r.desc })
-          : null,
-        r.kind === "feature" ? provenance(r) : null,
-        r.kind === "feature" ? checksBlock(r) : null,
-        r.kind === "feature" ? parityBlock(r) : null,
-        r.kind === "feature" ? issuesBlock(r) : null,
-      ]),
-    );
+    }
 
     if (r.kind === "add") {
       renderAddDrawer(r);
@@ -11095,7 +11229,8 @@
     if (rels.length) {
       var relationshipRows = rels.map(function (x, index) {
         return {
-          key: x.layer + ":" + (x.other || x.ids.join(",") || index) + ":" + index,
+          key:
+            x.layer + ":" + (x.other || x.ids.join(",") || index) + ":" + index,
           layer: x.layer,
           title: x.t,
           description:
@@ -11139,7 +11274,11 @@
                 row.onNavigate
                   ? el(
                       "button",
-                      { type: "button", class: "who-l", onclick: row.onNavigate },
+                      {
+                        type: "button",
+                        class: "who-l",
+                        onclick: row.onNavigate,
+                      },
                       [el("b", { text: row.title })],
                     )
                   : el("b", { text: row.title }),
@@ -11163,8 +11302,8 @@
         });
         relationshipSection.appendChild(
           el("h3", { class: "eyebrow" }, [
-              "Relationships ",
-              el("span", { class: "n", text: String(relationshipRows.length) }),
+            "Relationships ",
+            el("span", { class: "n", text: String(relationshipRows.length) }),
           ]),
         );
         relationshipSection.appendChild(rl);
@@ -11249,9 +11388,7 @@
     var islands = useReactIsland && window.FeatureMapIslands;
     var mountReact =
       islands && typeof islands.mountFeatureVariants === "function";
-    var variantHost = mountReact
-      ? el("div", { "data-i18n-skip": "" })
-      : null;
+    var variantHost = mountReact ? el("div", { "data-i18n-skip": "" }) : null;
     var ul = variantHost ? null : el("ul", { class: "vlist" });
     if (ul)
       vs.forEach(function (v) {
@@ -11273,8 +11410,7 @@
               }),
             ]),
             el("span", {
-              class:
-                "sts" + (stt === "chosen" ? " done" : stt ? " off" : ""),
+              class: "sts" + (stt === "chosen" ? " done" : stt ? " off" : ""),
               text:
                 stt === "chosen"
                   ? "Chosen"
@@ -11344,31 +11480,31 @@
       variantHost
         ? null
         : el("div", { class: "cellrow" }, [
-        el(
-          "button",
-          {
-            type: "button",
-            class: "btn",
-            "data-fkey": ctx + "vcmp:" + r.id,
-            onclick: function () {
-              FB.open(r.id, { compare: true });
-            },
-          },
-          [icon("i-frame"), "Compare side by side"],
-        ),
-        PM.canWrite && (c.chosen || c.rejected.length)
-          ? el(
+            el(
               "button",
               {
                 type: "button",
-                class: "linkbtn",
+                class: "btn",
+                "data-fkey": ctx + "vcmp:" + r.id,
                 onclick: function () {
-                  clearVariantChoice(r.id);
+                  FB.open(r.id, { compare: true });
                 },
               },
-              ["Clear the choice"],
-            )
-          : null,
+              [icon("i-frame"), "Compare side by side"],
+            ),
+            PM.canWrite && (c.chosen || c.rejected.length)
+              ? el(
+                  "button",
+                  {
+                    type: "button",
+                    class: "linkbtn",
+                    onclick: function () {
+                      clearVariantChoice(r.id);
+                    },
+                  },
+                  ["Clear the choice"],
+                )
+              : null,
           ]),
       noteSlot(
         "vari:" + r.id,
@@ -11429,9 +11565,7 @@
               " · " +
               plural(v.count, "element") +
               (v.steps ? " · " + plural(v.steps, "step") : "") +
-              (gone.indexOf(v.name) >= 0
-                ? " · no longer on the design"
-                : ""),
+              (gone.indexOf(v.name) >= 0 ? " · no longer on the design" : ""),
             state: vState(r.id, v.name),
             explicitlyRejected: c.rejected.indexOf(v.name) >= 0,
             hasSteps: !!v.steps,
@@ -11741,37 +11875,37 @@
     var vfeats = feats.filter(function (r) {
       return variantsOf(r.id).length > 1;
     });
-    var tileItems = (vfeats.length
-      ? [
-          {
-            k: "Ways to choose",
-            n: nc.variants,
-            s: vfeats.length + " in all",
-            to: "sec-variants",
-          },
-        ]
-      : []
-    )
-      .concat([
-        {
-          k: "Suggestions to triage",
-          n: nc.suggestions,
-          s: SUG.length + " in all",
-          to: "sec-suggestions",
-        },
-        {
-          k: "Open questions",
-          n: nc.decisions,
-          s: DEC.length + " in all",
-          to: "sec-decisions",
-        },
-        {
-          k: "Open conflicts",
-          n: nc.conflicts,
-          s: CONF.length + " in all",
-          to: "sec-conflicts",
-        },
-      ]);
+    var tileItems = (
+      vfeats.length
+        ? [
+            {
+              k: "Ways to choose",
+              n: nc.variants,
+              s: vfeats.length + " in all",
+              to: "sec-variants",
+            },
+          ]
+        : []
+    ).concat([
+      {
+        k: "Suggestions to triage",
+        n: nc.suggestions,
+        s: SUG.length + " in all",
+        to: "sec-suggestions",
+      },
+      {
+        k: "Open questions",
+        n: nc.decisions,
+        s: DEC.length + " in all",
+        to: "sec-decisions",
+      },
+      {
+        k: "Open conflicts",
+        n: nc.conflicts,
+        s: CONF.length + " in all",
+        to: "sec-conflicts",
+      },
+    ]);
     var act = document.getElementById("activity");
     var items = activity();
     var islands = window.FeatureMapIslands;
@@ -13087,7 +13221,7 @@
           moved: hasMoved,
           movedFrom: hasMoved ? PH[r.phase].t : undefined,
         },
-        priority: priority ? PRI[priority].t : "not set",
+        priority: priorityLabel(priority, "not set"),
         design: STAT[r.status].s,
         designNote: r.pnote,
       },
@@ -13551,7 +13685,10 @@
       var check = ++agentTaskAvailabilitySequence;
       taskPort.availability().then(
         function (availability) {
-          if (PM.agentTasks !== taskPort || agentTaskAvailabilitySequence !== check)
+          if (
+            PM.agentTasks !== taskPort ||
+            agentTaskAvailabilitySequence !== check
+          )
             return;
           var status = availability || "available";
           if (assistantFeatureState(r.id).can !== status) {
@@ -13560,7 +13697,10 @@
           }
         },
         function () {
-          if (PM.agentTasks !== taskPort || agentTaskAvailabilitySequence !== check)
+          if (
+            PM.agentTasks !== taskPort ||
+            agentTaskAvailabilitySequence !== check
+          )
             return;
           var status = "Sending is not available in this view.";
           if (assistantFeatureState(r.id).can !== status) {
@@ -13871,11 +14011,7 @@
     if (!failures.length) return;
     setWriteFailureList(
       key,
-      window.FMCore.reconcileDocumentWriteFailures(
-        failures,
-        saved,
-        previous,
-      ),
+      window.FMCore.reconcileDocumentWriteFailures(failures, saved, previous),
     );
   }
   // Keep unresolved failures per operation so later writes clear only superseded fields.
@@ -13889,8 +14025,7 @@
     var metadata = snapshot && snapshot.metadata;
     return !(metadata && (metadata.fromCache || metadata.hasPendingWrites));
   }
-  var refreshQueuedWriteBase =
-    window.FMState.createQueuedWriteBaseRefresher({
+  var refreshQueuedWriteBase = window.FMState.createQueuedWriteBaseRefresher({
     documentSnapshotRefreshes: documentSnapshotRefreshes,
     serverDocumentCache: serverDocumentCache,
     localVersions: localVersions,
@@ -14038,7 +14173,10 @@
       return;
     }
     var latestFailure = null;
-    writeFailureStore.getState().documentKeys().forEach(function (key) {
+    writeFailureStore
+      .getState()
+      .documentKeys()
+      .forEach(function (key) {
         writeFailureList(key).forEach(function (failed) {
           if (!latestFailure || failed.sequence > latestFailure.sequence)
             latestFailure = failed;
@@ -14129,9 +14267,8 @@
         host = null;
       }
     }
-    var pendingOperationsDrained = await waitForPendingOperations(
-      isCurrentConnection,
-    );
+    var pendingOperationsDrained =
+      await waitForPendingOperations(isCurrentConnection);
     if (!pendingOperationsDrained || !isCurrentConnection()) return;
     connectionDrainAllowsRetries = false;
     resetConnectionScopedState();
@@ -14144,10 +14281,7 @@
     setSync("connecting");
     var timer = setTimeout(function () {
       if (connectionTimeout === timer) connectionTimeout = null;
-      if (
-        isCurrentConnection() &&
-        Object.keys(PM.loaded).length < KINDS.length
-      )
+      if (isCurrentConnection() && Object.keys(PM.loaded).length < KINDS.length)
         setSync("stale");
     }, 10000);
     connectionTimeout = timer;
@@ -14219,7 +14353,10 @@
         noticeOverwrites: noticeOverwrites,
         clearConfirmedWriteFailures: function (kind, documents, previous) {
           var prefix = kind + "/";
-          writeFailureStore.getState().documentKeys().forEach(function (key) {
+          writeFailureStore
+            .getState()
+            .documentKeys()
+            .forEach(function (key) {
               if (key.slice(0, prefix.length) !== prefix) return;
               var id = key.slice(prefix.length);
               clearConfirmedWriteFailure(key, documents[id], previous[id]);
@@ -14250,21 +14387,22 @@
       scheduleRender();
     }
     try {
-      stopCollectionSubscriptions = window.FMState.createCollectionSubscriptionController({
-        isCurrentDatabase: function (candidate) {
-          return isCurrentConnection() && PM.db === candidate;
-        },
-        isPending: function () {
-          return !!PM.pending;
-        },
-        currentOperationSequence: function () {
-          return documentOperationClock.currentSequence();
-        },
-        applySnapshot: function (kind, snap) {
-          applyCollectionSnapshot(kind, snap);
-        },
-        reportReadError: reportReadError,
-      })(db, KINDS, COL, writeAccess.permission);
+      stopCollectionSubscriptions =
+        window.FMState.createCollectionSubscriptionController({
+          isCurrentDatabase: function (candidate) {
+            return isCurrentConnection() && PM.db === candidate;
+          },
+          isPending: function () {
+            return !!PM.pending;
+          },
+          currentOperationSequence: function () {
+            return documentOperationClock.currentSequence();
+          },
+          applySnapshot: function (kind, snap) {
+            applyCollectionSnapshot(kind, snap);
+          },
+          reportReadError: reportReadError,
+        })(db, KINDS, COL, writeAccess.permission);
     } catch (e) {
       reportReadError(e);
     }
@@ -14521,7 +14659,7 @@
             : r.bound
               ? r.bound + " outlined"
               : "",
-          prio(r) ? PRI[prio(r)].t : "",
+          prio(r) ? priorityLabel(prio(r)) : "",
           (pmF(r.id).note || "").replace(/\s+/g, " "),
           SELF_URL + "#f-" + r.id,
         ];
