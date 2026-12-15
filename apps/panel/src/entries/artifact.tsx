@@ -31,6 +31,11 @@ import {
   type FeatureVariantsProps,
 } from "../ui/drawer/feature-variants";
 import {
+  FeatureComparison,
+  type FeatureComparisonMount,
+  type FeatureComparisonProps,
+} from "../ui/drawer/feature-comparison";
+import {
   FeatureDrawerDetails,
   type FeatureDrawerDetailsProps,
 } from "../ui/drawer/feature-details";
@@ -84,6 +89,61 @@ export function mountFeatureVariants(
 ): () => void {
   flushSync(() => mountIsland(host, <FeatureVariants {...props} />));
   return () => unmountIsland(host);
+}
+
+/** Mount comparison chrome and return the frame hosts to the legacy viewer. */
+export function mountFeatureComparison(
+  host: Element,
+  props: FeatureComparisonProps,
+): FeatureComparisonMount {
+  const previousI18nSkip = host.getAttribute("data-i18n-skip");
+  const restoreI18nSkip = () => {
+    if (previousI18nSkip === null) {
+      host.removeAttribute("data-i18n-skip");
+    } else {
+      host.setAttribute("data-i18n-skip", previousI18nSkip);
+    }
+  };
+  host.setAttribute("data-i18n-skip", "");
+
+  try {
+    flushSync(() => mountIsland(host, <FeatureComparison {...props} />));
+    const panes = Array.from(
+      host.querySelectorAll<HTMLElement>(".fb-pane[data-fb-variant]"),
+    ).map((pane) => {
+      const fitHost = pane.querySelector<HTMLElement>("[data-fb-pane-host]");
+      const errorHost = pane.querySelector<HTMLElement>(
+        "[data-fb-pane-errors]",
+      );
+      if (!fitHost || !errorHost) {
+        throw new Error("Comparison pane is missing a viewer host");
+      }
+      return {
+        name: pane.dataset.fbVariant || "",
+        fitHost,
+        errorHost,
+      };
+    });
+
+    if (panes.length !== props.panes.length) {
+      throw new Error("Comparison island did not render both panes");
+    }
+
+    let mounted = true;
+    return {
+      panes,
+      unmount() {
+        if (!mounted) return;
+        mounted = false;
+        unmountIsland(host);
+        restoreI18nSkip();
+      },
+    };
+  } catch (error) {
+    unmountIsland(host);
+    restoreI18nSkip();
+    throw error;
+  }
 }
 
 /** The legacy feature drawer keeps confirmation writes in its command layer. */

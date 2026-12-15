@@ -743,18 +743,49 @@
     ui.fit.hidden = true; ui.loading.hidden = true; ui.failed.hidden = true;
     ui.split.hidden = false; ui.split.textContent = "";
     cur.cmp.frames = [];
-    [cur.cmp.a, cur.cmp.b].forEach(function (name, k) {
-      var stt = variantState(cur.fid, name);
-      var playBtn = h("button", { type: "button", class: "fb-btn fb-ghost", text: "Play this one" });
-      playBtn.addEventListener("click", function () { open(cur.fid, { variant: name }); });
-      var fitEl = h("div", { class: "fb-fit fb-vp" });
-      var pane = h("section", { class: "fb-pane", "aria-label": variantTitle(cur.fid, name) }, [
-        h("div", { class: "fb-phead" }, [h("b", { text: variantTitle(cur.fid, name) }), stt ? h("span", { class: "fb-vst " + stt, text: stt === "chosen" ? "chosen" : "not chosen" }) : null, playBtn]),
-        h("div", { class: "fb-pstage" }, [fitEl])]);
-      ui.split.appendChild(pane);
+    var names = [cur.cmp.a, cur.cmp.b];
+    var paneHosts = null;
+    var islands = window.FeatureMapIslands;
+    if (islands && typeof islands.mountFeatureComparison === "function") {
+      try {
+        var mounted = islands.mountFeatureComparison(ui.split, {
+          panes: names.map(function (name) {
+            return { name: name, title: variantTitle(cur.fid, name), state: variantState(cur.fid, name) };
+          }),
+          onPlay: function (name) { if (cur && cur.cmp) open(cur.fid, { variant: name }); }
+        });
+        if (mounted && Array.isArray(mounted.panes) && mounted.panes.length === 2 &&
+            mounted.panes.every(function (pane) { return pane && pane.fitHost && pane.errorHost; }) &&
+            typeof mounted.unmount === "function") {
+          cur.compareUnmount = mounted.unmount;
+          paneHosts = mounted.panes;
+        } else if (mounted && typeof mounted.unmount === "function") mounted.unmount();
+      } catch (err) {
+        console.warn("Could not mount React comparison panes; using the legacy renderer.", err);
+      }
+    }
+    if (!paneHosts) {
+      ui.split.textContent = "";
+      paneHosts = names.map(function (name) {
+        var stt = variantState(cur.fid, name);
+        var playBtn = h("button", { type: "button", class: "fb-btn fb-ghost", text: "Play this one" });
+        playBtn.addEventListener("click", function () { open(cur.fid, { variant: name }); });
+        var fitEl = h("div", { class: "fb-fit fb-vp" });
+        var errorHost = h("div", { class: "fb-pfail-host" });
+        var pane = h("section", { class: "fb-pane", "aria-label": variantTitle(cur.fid, name) }, [
+          h("div", { class: "fb-phead" }, [h("b", { text: variantTitle(cur.fid, name) }), stt ? h("span", { class: "fb-vst " + stt, text: stt === "chosen" ? "chosen" : "not chosen" }) : null, playBtn]),
+          h("div", { class: "fb-pstage" }, [fitEl, errorHost])]);
+        ui.split.appendChild(pane);
+        return { name: name, fitHost: fitEl, errorHost: errorHost };
+      });
+    }
+    paneHosts.forEach(function (pane, k) {
+      var name = pane.name || names[k];
+      var fitEl = pane.fitHost;
+      var errorHost = pane.errorHost;
       var boards = boardsFor(cur.fid, name), variantItems = itemsFor(cur.fid, name);
       var b0 = boards.filter(function (x) { return variantItems.some(function (it) { return it.variant === name && it.canvas === x.canvas && it.board === x.board; }); })[0] || boards[0];
-      if (!b0) { pane.appendChild(h("p", { class: "fb-pfail", text: "No design board is bound to this way." })); return; }
+      if (!b0) { errorHost.appendChild(h("p", { class: "fb-pfail", text: "No design board is bound to this way." })); return; }
       var fr = makeFrame(b0.canvas, b0.board, fitEl, "v" + k + ":");
       fr.variant = name; fr.fitEl = fitEl; fr.wrap.hidden = false;
       fr.panLayer = panLayer(fr);
@@ -762,7 +793,7 @@
       cur.cmp.frames.push(fr);
       fr.ready.then(function (ok) {
         if (!cur || !cur.cmp || cur.cmp.frames.indexOf(fr) < 0) return;
-        if (!ok) { pane.appendChild(h("p", { class: "fb-pfail", text: "This board did not render here." })); fit(); return; }
+        if (!ok) { errorHost.appendChild(h("p", { class: "fb-pfail", text: "This board did not render here." })); fit(); return; }
         measure(fr);
         // Bring this way's own first element into view, as a walkthrough step would.
         var first = cur.items.filter(function (it) { return it.variant === name && it.canvas === fr.cid && it.board === fr.file; })[0];
@@ -947,6 +978,7 @@
   function teardown() {
     runId++;
     Object.keys(cur.frames).forEach(function (k) { destroyFrame(cur.frames[k]); });
+    if (cur.compareUnmount) cur.compareUnmount();
     ui.split.textContent = "";
     cur = null;
   }

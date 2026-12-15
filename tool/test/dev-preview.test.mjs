@@ -1688,6 +1688,160 @@ test(
 );
 
 test(
+  "React comparison island hosts legacy frames and unmounts on variant changes and close",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#decisions"));
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "!!window.FeatureBind?.open && !!window.FeatureMapIslands?.mountFeatureComparison",
+            ),
+          ),
+          "the viewer and React comparison island are available",
+        );
+
+        await page.eval(`(() => {
+          FeatureBind.open("report-export", { variant: "summary" });
+          FeatureBind.close();
+          document.querySelector(".fb-split").setAttribute("data-i18n-skip", "preserve-me");
+        })()`);
+
+        assert.equal(
+          await page.eval(
+            'window.FeatureBind.open("report-export", { compare: ["summary", "archive"] })',
+          ),
+          true,
+        );
+        const comparison = await until(() =>
+          page.eval(`(() => {
+            const split = document.querySelector(".fb-split");
+            const panes = [...document.querySelectorAll(".fb-pane[data-fb-variant]")];
+            return panes.length === 2 && panes.every((pane) =>
+              pane.querySelector("[data-fb-pane-host]") &&
+              pane.querySelector("[data-fb-pane-errors]")
+            ) ? {
+              names: panes.map((pane) => pane.dataset.fbVariant),
+              frameCounts: panes.map((pane) => pane.querySelectorAll("[data-fb-pane-host] iframe").length),
+              i18nSkip: split.hasAttribute("data-i18n-skip"),
+              i18nSkipValue: split.getAttribute("data-i18n-skip"),
+              playButtons: panes.map((pane) => pane.querySelector(".fb-ghost")?.textContent.trim()),
+            } : null;
+          })()`),
+        );
+        assert.ok(
+          comparison,
+          "React rendered both comparison panes and viewer hosts",
+        );
+        assert.deepEqual(comparison.names, ["summary", "archive"]);
+        assert.deepEqual(comparison.playButtons, [
+          "Play this one",
+          "Play this one",
+        ]);
+        assert.ok(
+          comparison.i18nSkip,
+          "the comparison host skips legacy translation while mounted",
+        );
+        assert.equal(comparison.i18nSkipValue, "");
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '[...document.querySelectorAll(".fb-pane[data-fb-variant]")].every((pane) => pane.querySelectorAll("[data-fb-pane-host] iframe").length === 1)',
+            ),
+          ),
+          "the legacy viewer creates one board frame inside each React host",
+        );
+
+        await page.eval(
+          'document.querySelectorAll(".fb-pane .fb-ghost")[1].click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(`(() => {
+              const split = document.querySelector(".fb-split");
+              return FeatureBind.state()?.board === "Archive.html" &&
+                !FeatureBind.state()?.compare &&
+                !document.querySelector(".fb-pane") &&
+                split.getAttribute("data-i18n-skip") === "preserve-me";
+            })()`),
+          ),
+          "playing one variant unmounts the React comparison and restores the host attribute",
+        );
+
+        await page.eval(
+          'FeatureBind.open("report-export", { compare: ["summary", "archive"] })',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelectorAll(".fb-pane[data-fb-variant]").length === 2',
+            ),
+          ),
+          "the comparison can be mounted again after a variant switch",
+        );
+        await page.eval("FeatureBind.close()");
+        assert.ok(
+          await until(() =>
+            page.eval(`(() => {
+              const split = document.querySelector(".fb-split");
+              return !FeatureBind.state() &&
+                !document.querySelector(".fb-pane") &&
+                !document.querySelector(".fb-pane iframe") &&
+                split.getAttribute("data-i18n-skip") === "preserve-me";
+            })()`),
+          ),
+          "closing the viewer removes comparison frames and the React root",
+        );
+
+        await page.eval(`(() => {
+          const brokenCanvas = JSON.parse(
+            JSON.stringify(window.FEATURE_BIND.canvases[0]),
+          );
+          brokenCanvas.id = "broken-comparison-canvas";
+          brokenCanvas.src = "/missing-comparison-canvas.json";
+          window.FEATURE_BIND.canvases.push(brokenCanvas);
+          window.FEATURE_BIND.bindings["report-export"] =
+            window.FEATURE_BIND.bindings["report-export"].map((item) => ({
+              ...item,
+              canvas: brokenCanvas.id,
+            }));
+          FeatureBind.open("report-export", { compare: ["summary", "archive"] });
+        })()`);
+        assert.deepEqual(
+          await until(() =>
+            page.eval(`(() => {
+              const hosts = [...document.querySelectorAll(".fb-pane .fb-pfail-host")];
+              return hosts.length === 2 && hosts.every((host) =>
+                host.textContent.includes("This board did not render here.")
+              ) ? hosts.map((host) => host.textContent.trim()) : null;
+            })()`),
+          ),
+          [
+            "This board did not render here.",
+            "This board did not render here.",
+          ],
+          "legacy board errors render inside the dedicated React error hosts",
+        );
+        await page.eval("FeatureBind.close()");
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!FeatureBind.state() && !document.querySelector(".fb-pane") && document.querySelector(".fb-split").getAttribute("data-i18n-skip") === "preserve-me"',
+            ),
+          ),
+          "error-state comparison teardown also unmounts the React root",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactDrawer: true, variantChoices: true },
+    );
+  },
+);
+
+test(
   "legacy feature drawer fallback remains translated when React is disabled",
   { skip: !chrome, timeout: 30000 },
   async () => {
