@@ -525,8 +525,20 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   const res = check(cfg);
   const out = outDir || rel(cfg, cfg.out || "dist");
   fs.mkdirSync(path.join(out, "boards"), { recursive: true });
-  // The tool's code from an earlier build: only this build's files are written back.
-  fs.rmSync(path.join(out, APP_DIR), { recursive: true, force: true });
+  // Keep the previous build's generated assets until the replacement page is ready.
+  // This also lets a data-only rebuild leave unchanged code files untouched.
+  /** @type {string[]} */
+  let previousAppFiles = [];
+  try {
+    const previousBuild = JSON.parse(
+      fs.readFileSync(path.join(out, "build.json"), "utf8"),
+    );
+    previousAppFiles = Object.keys(previousBuild.files || {}).filter((file) =>
+      /^app\/[^/]+\.[0-9a-f]{10}\.(?:js|css)$/.test(file),
+    );
+  } catch {
+    // A first build or an unreadable prior manifest has no trusted asset list to prune.
+  }
   /** @type {Record<string, string>} */
   const files = {};
   /** @type {BuildChange[]} */
@@ -738,8 +750,10 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   const asset = (name, ext, body) => {
     const pub = `${APP_DIR}/${name}.${crypto.createHash("sha256").update(body).digest("hex").slice(0, 10)}.${ext}`;
     fs.mkdirSync(path.join(out, APP_DIR), { recursive: true });
-    fs.writeFileSync(path.join(out, pub), body);
-    files[pub] = path.relative(process.cwd(), path.join(out, pub));
+    const target = path.join(out, pub);
+    if (!fs.existsSync(target) || fs.readFileSync(target, "utf8") !== body)
+      fs.writeFileSync(target, body);
+    files[pub] = path.relative(process.cwd(), target);
     return ext === "css"
       ? `<link rel="stylesheet" href="${pub}">`
       : `<script src="${pub}"></script>`;
@@ -876,6 +890,14 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
       1,
     ) + "\n",
   );
+  // The new page and manifest now point at the replacement assets. Remove only
+  // generated assets recorded by the previous manifest, leaving unrelated files alone.
+  for (const previous of previousAppFiles) {
+    if (Object.hasOwn(files, previous)) continue;
+    const target = path.resolve(out, previous);
+    const appRoot = path.resolve(out, APP_DIR) + path.sep;
+    if (target.startsWith(appRoot)) fs.rmSync(target, { force: true });
+  }
   // Record only completed builds. Area advice remains optional, so its failure is reported without breaking the build.
   /** @type {ReturnType<typeof recordAreas> | null} */
   let areasNote = null;

@@ -612,6 +612,63 @@ test("each build records the score once per change; the command and the doctor a
       served + " intact",
     );
   }
+
+  // A data-only republish keeps the exact code files and leaves unrelated app assets alone.
+  const assetStats = new Map(
+    code.map((served) => [
+      served,
+      fs.statSync(path.resolve(process.cwd(), built.files[served]), {
+        bigint: true,
+      }),
+    ]),
+  );
+  const appDir = path.join(built.out, "app");
+  const unrelatedAsset = path.join(appDir, "project-owned.js");
+  fs.writeFileSync(unrelatedAsset, "window.projectOwned = true;\n");
+  const staleAsset = "app/stale.0123456789.js";
+  fs.writeFileSync(path.join(built.out, staleAsset), "stale generated code");
+  const manifestPath = path.join(built.out, "build.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  manifest.files[staleAsset] = "stale-hash";
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+  const projectFile = path.join(dir, load().project);
+  const projectData = JSON.parse(fs.readFileSync(projectFile, "utf8"));
+  projectData.name = "Acme after a data-only republish";
+  fs.writeFileSync(projectFile, JSON.stringify(projectData, null, 2));
+  const dataOnly = B.build(load());
+  assert.notEqual(
+    dataOnly.buildId,
+    built.buildId,
+    "project data changes the page",
+  );
+  assert.match(
+    fs.readFileSync(dataOnly.page, "utf8"),
+    /Acme after a data-only republish/,
+  );
+  assert.deepEqual(
+    Object.keys(dataOnly.files).filter((file) => file.startsWith("app/")),
+    code,
+  );
+  for (const served of code) {
+    const after = fs.statSync(
+      path.resolve(process.cwd(), dataOnly.files[served]),
+      { bigint: true },
+    );
+    assert.equal(
+      after.ino,
+      assetStats.get(served).ino,
+      served + " is left as the same file",
+    );
+  }
+  assert.ok(
+    fs.existsSync(unrelatedAsset),
+    "unrelated files in app/ are preserved",
+  );
+  assert.ok(
+    !fs.existsSync(path.join(built.out, staleAsset)),
+    "old generated assets are pruned",
+  );
+
   assert.equal(
     standaloneName({ name: "Spoko Drums / Beta" }),
     "Spoko-Drums-Beta-feature-map.html",
