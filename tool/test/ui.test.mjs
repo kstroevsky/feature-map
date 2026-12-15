@@ -3977,6 +3977,59 @@ uiTest("a revoked write immediately becomes read-only", async () => {
 });
 
 uiTest(
+  "drawer priority controls use the feature command and preserve the selected value",
+  async () => {
+    await open();
+    await page.eval(
+      FAKE_DB("u1", true, "", {
+        pmFeatures: { export: { priority: "could" } },
+      }),
+    );
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    await until(() =>
+      page.eval(
+        "!!document.querySelector('#drawer [data-fkey^=\"dr-prio:\"]')",
+      ),
+    );
+    const choice = await page.eval(`(() => {
+      const button = [...document.querySelectorAll('#drawer [data-fkey^="dr-prio:"]')]
+        .find(candidate => candidate.getAttribute('aria-pressed') !== 'true');
+      return button ? { key: button.dataset.fkey, value: button.dataset.fkey.slice('dr-prio:'.length) } : null;
+    })()`);
+    assert.ok(choice, "the drawer exposes an unselected priority choice");
+    await page.eval("window.__holdWrites = true");
+    await page.eval(
+      `document.querySelector('[data-fkey=${JSON.stringify(choice.key)}]').click()`,
+    );
+    const write = await until(() =>
+      page.eval(
+        `window.__writes.find(w => w.name === "pmFeatures" && w.id === "export")`,
+      ),
+    );
+    assert.equal(write.method, "update");
+    assert.equal(write.v.priority, choice.value);
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `document.querySelector('[data-fkey=${JSON.stringify(choice.key)}]')?.getAttribute('aria-pressed') === 'true' ? 'true' : null`,
+        ),
+      ),
+      "true",
+    );
+    await page.eval("window.__releaseNextWrite()");
+    assert.ok(
+      await until(() =>
+        page.eval(
+          `FeatureMapPanel.pm.pending === 0 && window.__docs.pmFeatures.export.priority === ${JSON.stringify(choice.value)}`,
+        ),
+      ),
+    );
+  },
+);
+
+uiTest(
   "when someone else changes what you just changed, the page says so",
   async () => {
     await open();

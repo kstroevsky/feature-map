@@ -25,6 +25,7 @@ async function withPreview(
     reactBoards = false,
     reactDecisions = false,
     reactFlows = false,
+    reactDrawer = false,
     language,
     referenceHtml,
   } = {},
@@ -77,6 +78,7 @@ async function withPreview(
   const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
   const originalReactDecisions = process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
   const originalReactFlows = process.env.FEATURE_MAP_DEV_REACT_FLOWS;
+  const originalReactDrawer = process.env.FEATURE_MAP_DEV_REACT_DRAWER;
   let server;
   let page;
   try {
@@ -88,6 +90,8 @@ async function withPreview(
     else delete process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
     if (reactFlows) process.env.FEATURE_MAP_DEV_REACT_FLOWS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_FLOWS;
+    if (reactDrawer) process.env.FEATURE_MAP_DEV_REACT_DRAWER = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_DRAWER;
     server = await createServer({
       configFile: path.resolve("apps/panel/vite.config.ts"),
       logLevel: "silent",
@@ -114,6 +118,9 @@ async function withPreview(
     if (originalReactFlows === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_FLOWS;
     else process.env.FEATURE_MAP_DEV_REACT_FLOWS = originalReactFlows;
+    if (originalReactDrawer === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_DRAWER;
+    else process.env.FEATURE_MAP_DEV_REACT_DRAWER = originalReactDrawer;
     fixture.dispose();
   }
 }
@@ -1102,6 +1109,156 @@ test(
         assert.deepEqual(page.errors, []);
       },
       { referenceHtml: null },
+    );
+  },
+);
+
+test(
+  "React feature drawer island renders plan controls in the legacy preview",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        const row = await until(() =>
+          page.eval(
+            `!!window.FeatureMapIslands?.mountFeaturePlanControls && document.querySelector('tr.fr[data-id="report-export"] .fname')`,
+          ),
+        );
+        assert.ok(
+          row,
+          "the drawer island is exposed and the feature is listed",
+        );
+        await page.eval(
+          `document.querySelector('tr.fr[data-id="report-export"] .fname').click()`,
+        );
+        const controls = await until(() =>
+          page.eval(`(() => {
+            const drawer = document.getElementById("drawer");
+            const phase = drawer.querySelector("#dr-phase");
+            const plan = drawer.querySelector(".dr-sec .pmgrid");
+            const priorities = drawer.querySelectorAll('[data-fkey^="dr-prio:"]');
+            return !drawer.hidden && phase && priorities.length
+              ? {
+                  phase: phase.value,
+                  phaseLabel: phase.selectedOptions[0]?.textContent,
+                  priorityLabel: plan.querySelector(".seg")?.getAttribute("aria-label"),
+                  priorityText: plan.querySelector(".l")?.textContent,
+                  phaseText: plan.querySelector('label[for="dr-phase"]')?.textContent,
+                  skipped: plan.hasAttribute("data-i18n-skip"),
+                  disabled: phase.disabled && [...priorities].every((item) => item.disabled),
+                }
+              : null;
+          })()`),
+        );
+        assert.ok(controls, "React renders the feature plan controls");
+        assert.equal(controls.phase, "ready");
+        assert.match(controls.phaseLabel, /по плану/);
+        assert.equal(controls.priorityLabel, "Приоритет для Export report");
+        assert.equal(controls.priorityText, "Приоритет");
+        assert.equal(controls.phaseText, "Этап");
+        assert.equal(controls.skipped, true);
+        assert.equal(controls.disabled, true);
+        assert.deepEqual(
+          await page.eval(`(() => {
+            const plan = document.querySelector('#drawer .dr-sec .pmgrid');
+            return {
+              priorityGroups: plan.querySelectorAll('.seg').length,
+              phaseControls: plan.querySelectorAll('#dr-phase').length,
+            };
+          })()`),
+          { priorityGroups: 1, phaseControls: 1 },
+          "React owns the plan controls without leaving duplicate legacy controls",
+        );
+
+        await page.eval(
+          "(() => { window.__initialPlanHost = document.querySelector('#drawer .dr-sec .pmgrid'); document.querySelector('#drawer [data-fkey=\"dt:work\"]').click(); })()",
+        );
+        assert.deepEqual(
+          await until(() =>
+            page.eval(`({
+              removed: !window.__initialPlanHost.isConnected,
+              unmounted: window.__initialPlanHost.childElementCount === 0,
+              workspaceSelected: document.querySelector('#drawer [data-fkey="dt:work"]')?.getAttribute('aria-selected') === 'true',
+            })`),
+          ),
+          { removed: true, unmounted: true, workspaceSelected: true },
+          "switching drawer tabs unmounts the React plan controls",
+        );
+
+        await page.eval(
+          "document.querySelector('#drawer [data-fkey=\"dt:overview\"]').click()",
+        );
+        await until(() => page.eval("!!document.getElementById('dr-phase')"));
+        await page.eval(
+          "(() => { window.__currentPlanHost = document.querySelector('#drawer .dr-sec .pmgrid'); document.querySelector('#drawer [data-fkey=dr-close]').click(); })()",
+        );
+        assert.deepEqual(
+          await page.eval(`({
+            hidden: document.getElementById('drawer').hidden,
+            unmounted: window.__currentPlanHost.childElementCount === 0,
+          })`),
+          { hidden: true, unmounted: true },
+          "closing the drawer unmounts the React plan controls",
+        );
+        await page.eval(
+          `document.querySelector('tr.fr[data-id="report-export"] .fname').click()`,
+        );
+        await until(() => page.eval("!!document.getElementById('dr-phase')"));
+        assert.equal(
+          await page.eval(
+            "document.querySelectorAll('#drawer .dr-sec .pmgrid .seg').length",
+          ),
+          1,
+          "the drawer can mount the React controls again after closing",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactDrawer: true, language: "ru" },
+    );
+  },
+);
+
+test(
+  "legacy feature drawer fallback remains translated when React is disabled",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "localized",
+      async (page, url) => {
+        await page.goto(url);
+        await page.eval(
+          `document.querySelector('tr.fr[data-id="profile-settings"] .fname').click()`,
+        );
+        const controls = await until(() =>
+          page.eval(`(() => {
+            const drawer = document.getElementById("drawer");
+            const plan = drawer.querySelector(".dr-sec .pmgrid");
+            const phase = drawer.querySelector("#dr-phase");
+            return !drawer.hidden && plan && phase
+              ? {
+                  priorityLabel: plan.querySelector(".seg")?.getAttribute("aria-label"),
+                  priorityText: plan.querySelector(".l")?.textContent,
+                  phaseText: plan.querySelector('label[for="dr-phase"]')?.textContent,
+                  phaseLabel: phase.selectedOptions[0]?.textContent,
+                  skipped: plan.hasAttribute("data-i18n-skip"),
+                }
+              : null;
+          })()`),
+        );
+        assert.ok(
+          controls,
+          "legacy fallback renders the feature plan controls",
+        );
+        assert.match(controls.priorityLabel, /^Приоритет для /);
+        assert.equal(controls.priorityText, "Приоритет");
+        assert.equal(controls.phaseText, "Этап");
+        assert.match(controls.phaseLabel, /по плану/);
+        assert.equal(controls.skipped, false);
+        assert.deepEqual(page.errors, []);
+      },
+      { language: "ru" },
     );
   },
 );

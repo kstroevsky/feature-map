@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { BoardTableBody, type BoardTableProps } from "../ui/boards/board-table";
 import {
   DecisionsActivity,
@@ -17,6 +18,10 @@ import {
   type FlowDetailView,
   type FlowListItemView,
 } from "../ui/flows/flows-overview";
+import {
+  FeaturePlanControls,
+  type FeaturePlanControlsProps,
+} from "../ui/drawer/feature-plan-controls";
 import type { FlowStepStateCounts } from "../../../../packages/core/src/flows/flow-summary";
 
 // Used by the incremental island migration. The old panel remains the entry
@@ -40,6 +45,15 @@ export function unmountIsland(host: Element): void {
 /** The board table island receives prepared rows and delegates all actions. */
 export function mountBoardTable(host: Element, props: BoardTableProps): void {
   mountIsland(host, <BoardTableBody {...props} />);
+}
+
+/** The legacy feature drawer keeps command ownership and mounts its plan controls here. */
+export function mountFeaturePlanControls(
+  host: Element,
+  props: FeaturePlanControlsProps,
+): () => void {
+  flushSync(() => mountIsland(host, <FeaturePlanControls {...props} />));
+  return () => unmountIsland(host);
 }
 
 interface FlowOverviewMountProps extends FlowDetailActions {

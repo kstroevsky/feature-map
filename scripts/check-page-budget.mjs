@@ -10,9 +10,9 @@ import { APP_DIR, build } from "../tool/lib/build.mjs";
 
 // Phase 0 baseline (2026-12-04): 503,218 raw and 129,834 gzip bytes.
 // Review commands and host lifecycle safeguards retain roughly 12.5% headroom over Phase 0.
-// Native comments, agent-task adapters and the Board, Decisions and Flows
-// migration bridges add a small amount of shipped code. The React bundle stays excluded.
-export const PAGE_BUDGET = { raw: 560_000, gzip: 148_100 };
+// Native comments, agent-task adapters and the Board, Decisions, Flows and
+// Drawer migration bridges add a small amount of shipped code. The React bundle stays excluded.
+export const PAGE_BUDGET = { raw: 560_000, gzip: 148_200 };
 
 export function checkPageBudget(configFile, out) {
   const config = JSON.parse(fs.readFileSync(configFile, "utf8"));

@@ -10361,6 +10361,11 @@
 
   // ---------- detail drawer ----------
   var drawer = document.getElementById("drawer");
+  var drawerIsland = null;
+  function unmountDrawerIsland() {
+    if (drawerIsland) drawerIsland();
+    drawerIsland = null;
+  }
   function openDrawer(id, focus) {
     if (!BYID[id]) return;
     st.sel = id;
@@ -10386,6 +10391,7 @@
   function closeDrawer(restoreHash) {
     if (!st.drawer) return;
     var id = st.drawer;
+    unmountDrawerIsland();
     st.drawer = "";
     drawer.hidden = true;
     if (PV.h) {
@@ -10465,10 +10471,12 @@
   function renderDrawer() {
     var r = BYID[st.drawer];
     if (!r) {
+      unmountDrawerIsland();
       drawer.hidden = true;
       return;
     }
     var f = focusKey();
+    unmountDrawerIsland();
     Array.prototype.slice.call(drawer.childNodes).forEach(function (c) {
       if (c !== PV.el) drawer.removeChild(c);
     });
@@ -10650,85 +10658,108 @@
 
     // Plan: the PM's own fields.
     var rec = PM.feat[r.id];
-    var phaseSel = el("select", {
-      class: "ctl",
-      id: "dr-phase",
-      "data-fkey": "dr-phase",
-      disabled: !PM.canWrite,
-      onchange: function (e) {
-        var phaseId = e.target.value;
-        wsFeatureCommand(
-          "Move “" +
-            r.name +
-            "” to " +
-            (PH[phaseId] ? PH[phaseId].t : "the original phase"),
-          {
-            type: "feature.moveToPhase",
+    var priorityOptions = PRIO.filter(function (p) {
+      return p.k;
+    });
+    var onChange = function (field, value) {
+      var priority = field === "priority";
+      wsFeatureCommand(
+        priority
+          ? "Set priority for “" + r.name + "”"
+          : "Move “" +
+              r.name +
+              "” to " +
+              (PH[value] ? PH[value].t : "the original phase"),
+        {
+          type: priority ? "feature.setPriority" : "feature.moveToPhase",
+          featureIds: [r.id],
+          [priority ? "priority" : "phaseId"]: value,
+        },
+      );
+    };
+    var planControls = el("div", { class: "pmgrid" });
+    var noteGrid = el("div", { class: "pmgrid" }, [
+      el("span", { class: "l", text: "Note" }),
+      noteArea(
+        "feat:" + r.id,
+        pmF(r.id).note,
+        "Scope, open questions, links to issues",
+        "Your note on " + r.name,
+        function (v) {
+          wsFeatureCommand("Note on “" + r.name + "”", {
+            type: "feature.setNote",
             featureIds: [r.id],
-            phaseId: phaseId,
-          },
-        );
-      },
-    });
-    PHASES.forEach(function (p) {
-      var o = el("option", {
-        value: p.k,
-        text:
-          p.t +
-          (p.k === r.phase
-            ? r.phaseFrom === "app"
-              ? " (in the app)"
-              : " (roadmap" + (r.inf ? ", inferred" : "") + ")"
-            : ""),
-      });
-      if (p.k === effPhase(r)) o.selected = true;
-      phaseSel.appendChild(o);
-    });
+            note: v,
+          });
+        },
+      ),
+    ]);
     var plan = el(
       "section",
       { class: "dr-sec", "aria-labelledby": "dr-plan" },
       [
         el("h3", { class: "eyebrow", id: "dr-plan", text: "Your plan" }),
-        el("div", { class: "pmgrid" }, [
-          el("span", { class: "l", text: "Priority" }),
-          seg(
-            "Priority for " + r.name,
-            PRIO.filter(function (p) {
-              return p.k;
-            }),
-            prio(r),
-            function (v) {
-              wsFeatureCommand("Set priority for “" + r.name + "”", {
-                type: "feature.setPriority",
-                featureIds: [r.id],
-                priority: v,
-              });
-            },
-            "dr-prio",
-          ),
-          el("label", { for: "dr-phase", text: "Phase" }),
-          phaseSel,
-          el("span", { class: "l", text: "Note" }),
-          noteArea(
-            "feat:" + r.id,
-            pmF(r.id).note,
-            "Scope, open questions, links to issues",
-            "Your note on " + r.name,
-            function (v) {
-              wsFeatureCommand("Note on “" + r.name + "”", {
-                type: "feature.setNote",
-                featureIds: [r.id],
-                note: v,
-              });
-            },
-          ),
-        ]),
+        planControls,
+        noteGrid,
         readyList(r),
         whoLine(rec),
         roNote(),
       ],
     );
     drawer.appendChild(plan);
+    var islands = window.FeatureMapIslands;
+    if (islands && islands.mountFeaturePlanControls) {
+      planControls.setAttribute("data-i18n-skip", "");
+      drawerIsland = islands.mountFeaturePlanControls(planControls, {
+        featureName: r.name,
+        priority: prio(r),
+        priorityOptions: priorityOptions,
+        phase: effPhase(r),
+        phaseOptions: PHASES,
+        phaseSource: r.phase,
+        phaseFrom: r.phaseFrom,
+        phaseInferred: !!r.inf,
+        canWrite: PM.canWrite,
+        onChange: onChange,
+        t: T,
+      });
+    } else {
+      var phaseSel = el("select", {
+        class: "ctl",
+        id: "dr-phase",
+        "data-fkey": "dr-phase",
+        disabled: !PM.canWrite,
+        onchange: function (e) {
+          onChange("phase", e.target.value);
+        },
+      });
+      PHASES.forEach(function (p) {
+        var o = el("option", {
+          value: p.k,
+          text:
+            p.t +
+            (p.k === r.phase
+              ? r.phaseFrom === "app"
+                ? " (in the app)"
+                : " (roadmap" + (r.inf ? ", inferred" : "") + ")"
+              : ""),
+        });
+        if (p.k === effPhase(r)) o.selected = true;
+        phaseSel.appendChild(o);
+      });
+      planControls.appendChild(el("span", { class: "l", text: "Priority" }));
+      planControls.appendChild(
+        seg(
+          "Priority for " + r.name,
+          priorityOptions,
+          prio(r),
+          onChange.bind(null, "priority"),
+          "dr-prio",
+        ),
+      );
+      planControls.appendChild(el("label", { for: "dr-phase", text: "Phase" }));
+      planControls.appendChild(phaseSel);
+    }
     var evs = evidenceSection(r);
     if (evs) drawer.appendChild(evs);
     var aps = appSection(r);
