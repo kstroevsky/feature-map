@@ -25,6 +25,7 @@ async function withPreview(
   check,
   {
     reactBoards = false,
+    reactOverview = false,
     reactDecisions = false,
     reactFlows = false,
     reactDrawer = false,
@@ -93,6 +94,7 @@ async function withPreview(
   const originalConfig = process.env.FEATURE_MAP_DEV_CONFIG;
   const originalMode = process.env.FEATURE_MAP_DEV_HOST_MODE;
   const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
+  const originalReactOverview = process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
   const originalReactDecisions = process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
   const originalReactFlows = process.env.FEATURE_MAP_DEV_REACT_FLOWS;
   const originalReactDrawer = process.env.FEATURE_MAP_DEV_REACT_DRAWER;
@@ -104,6 +106,8 @@ async function withPreview(
     else delete process.env.FEATURE_MAP_DEV_HOST_MODE;
     if (reactBoards) process.env.FEATURE_MAP_DEV_REACT_BOARDS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
+    if (reactOverview) process.env.FEATURE_MAP_DEV_REACT_OVERVIEW = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
     if (reactDecisions) process.env.FEATURE_MAP_DEV_REACT_DECISIONS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
     if (reactFlows) process.env.FEATURE_MAP_DEV_REACT_FLOWS = "1";
@@ -130,6 +134,9 @@ async function withPreview(
     if (originalReactBoards === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     else process.env.FEATURE_MAP_DEV_REACT_BOARDS = originalReactBoards;
+    if (originalReactOverview === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
+    else process.env.FEATURE_MAP_DEV_REACT_OVERVIEW = originalReactOverview;
     if (originalReactDecisions === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
     else process.env.FEATURE_MAP_DEV_REACT_DECISIONS = originalReactDecisions;
@@ -400,6 +407,211 @@ test(
         assert.deepEqual(page.errors, []);
       },
       { reactDecisions: true, language: "ru" },
+    );
+  },
+);
+
+test(
+  "React Overview island preserves matrix interactions and lifecycle in the legacy preview",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#overview"));
+        const mounted = await until(() =>
+          page.eval(`(() =>
+            !!window.FeatureMapIslands?.mountFeatureOverview &&
+            !window.FeatureMapIslands?.mountBoardTable &&
+            !window.FeatureMapIslands?.mountDecisionsOverview &&
+            !window.FeatureMapIslands?.mountFlowOverview &&
+            document.querySelectorAll("#ovGrid .ot").length === 2 &&
+            !!document.querySelector("#ovGrid [data-fkey='ova:Reports']")
+          )()`),
+        );
+        assert.ok(mounted, "the opt-in Overview island mounts independently");
+
+        const categoryKey = await page.eval(
+          `document.querySelector(".ov-key[data-fkey^='ovk:']:not([disabled])")?.dataset.fkey`,
+        );
+        assert.ok(categoryKey);
+        await page.eval(
+          `document.querySelector('[data-fkey="${categoryKey}"]').click()`,
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              `document.querySelector('[data-fkey="${categoryKey}"]')?.getAttribute("aria-pressed") === "true" && !!document.querySelector(".ov-note")`,
+            ),
+          ),
+          "category selection updates the React legend and highlight summary",
+        );
+
+        await page.eval(`document.querySelector('.ot[data-id="report-export"]').dispatchEvent(
+          new MouseEvent("mouseover", { bubbles: true })
+        )`);
+        assert.equal(
+          await until(() =>
+            page.eval(`document.querySelector(".ov-tip b")?.textContent`),
+          ),
+          "Export report",
+          "the feature tooltip is projected by FMCore and rendered by React",
+        );
+
+        const ids = await page.eval(
+          `Array.from(document.querySelectorAll("#ovGrid .ot"), (button) => button.dataset.id)`,
+        );
+        await page.eval(
+          `document.querySelector("#ovGrid .ot[tabindex='0']").focus()`,
+        );
+        await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(
+          "keydown", { key: "End", bubbles: true }
+        ))`);
+        assert.equal(
+          await page.eval("document.activeElement.dataset.id"),
+          ids.at(-1),
+          "End moves focus to the final feature",
+        );
+        await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(
+          "keydown", { key: "Home", bubbles: true }
+        ))`);
+        assert.equal(
+          await page.eval("document.activeElement.dataset.id"),
+          ids[0],
+          "Home moves focus to the first feature",
+        );
+        await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(
+          "keydown", { key: "ArrowDown", bubbles: true }
+        ))`);
+        assert.equal(
+          await page.eval("document.activeElement.dataset.id"),
+          ids[1],
+          "ArrowDown moves to the nearest feature in the next area row",
+        );
+        await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(
+          "keydown", { key: "ArrowLeft", bubbles: true }
+        ))`);
+        assert.equal(
+          await page.eval("document.activeElement.dataset.id"),
+          ids[0],
+          "ArrowLeft moves to the preceding feature",
+        );
+
+        await page.eval(
+          `document.querySelector('.ot[data-id="report-export"]').click()`,
+        );
+        assert.ok(
+          await until(() =>
+            page.eval("!document.getElementById('drawer').hidden"),
+          ),
+          "feature activation delegates to the existing drawer",
+        );
+        await page.eval(`document.dispatchEvent(new KeyboardEvent(
+          "keydown", { key: "Escape", bubbles: true }
+        ))`);
+        assert.ok(
+          await until(() =>
+            page.eval("document.getElementById('drawer').hidden"),
+          ),
+        );
+
+        await page.eval(`document.querySelector("#ovGrid .ov-ch").click()`);
+        assert.ok(
+          await until(() => page.eval("location.hash === '#table'")),
+          "phase navigation uses the legacy table route",
+        );
+        assert.equal(
+          await page.eval("document.querySelector('#ovGrid .ot') === null"),
+          true,
+          "leaving Overview unmounts its React root",
+        );
+        await page.eval(
+          `document.querySelector('#fhead [data-mode="map"]').click()`,
+        );
+        assert.ok(
+          await until(() =>
+            page.eval("document.querySelectorAll('#ovGrid .ot').length === 2"),
+          ),
+          "returning to Overview mounts a fresh island",
+        );
+
+        await page.eval('location.hash = "#flows"');
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "location.hash === '#flows' && document.querySelector('#ovGrid') === null",
+            ),
+          ),
+          "leaving Features unmounts the Overview island",
+        );
+        await page.eval('location.hash = "#overview"');
+        assert.ok(
+          await until(() =>
+            page.eval("document.querySelectorAll('#ovGrid .ot').length === 2"),
+          ),
+          "returning from another view mounts the Overview island again",
+        );
+
+        const fallback = await page.eval(`(() => {
+          const islands = window.FeatureMapIslands;
+          window.__overviewIslands = islands;
+          window.FeatureMapIslands = null;
+          window.dispatchEvent(new Event("hashchange"));
+          return {
+            count: document.querySelectorAll("#ovGrid .ot").length,
+            title: document.querySelector("#ovView .ov-title")?.textContent,
+          };
+        })()`);
+        assert.equal(
+          fallback.count,
+          2,
+          "the legacy renderer remains available",
+        );
+        assert.match(fallback.title, /2 features in 2 areas/);
+        await page.eval(`(() => {
+          window.FeatureMapIslands = window.__overviewIslands;
+          delete window.__overviewIslands;
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "!!window.FeatureMapIslands?.mountFeatureOverview && document.querySelectorAll('#ovGrid .ot').length === 2",
+            ),
+          ),
+          "the React island remounts after the legacy fallback",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactOverview: true },
+    );
+  },
+);
+
+test(
+  "React Overview island keeps localized phase and area labels",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "localized",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#overview"));
+        assert.ok(
+          await until(() =>
+            page.eval("document.querySelectorAll('#ovGrid .ot').length === 3"),
+          ),
+        );
+        const labels = await page.eval(`({
+          phase: document.querySelector("#ovGrid .ov-ch .ov-pn")?.textContent,
+          area: document.querySelector("#ovGrid .ov-rh .ov-an")?.textContent,
+          category: document.querySelector(".ov-key[data-fkey='ovk:drawn']")?.textContent,
+        })`);
+        assert.match(labels.phase, /Готово/);
+        assert.match(labels.area, /Профиль/);
+        assert.match(labels.category, /Нарисовано/);
+        assert.deepEqual(page.errors, []);
+      },
+      { reactOverview: true },
     );
   },
 );

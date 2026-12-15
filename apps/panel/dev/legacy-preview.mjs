@@ -106,6 +106,9 @@ export function legacyPreview(configFile, hostMode = null) {
               ...(process.env.FEATURE_MAP_DEV_REACT_BOARDS === "1"
                 ? ["mountBoardTable"]
                 : []),
+              ...(process.env.FEATURE_MAP_DEV_REACT_OVERVIEW === "1"
+                ? ["mountFeatureOverview"]
+                : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_DECISIONS === "1"
                 ? ["mountDecisionsOverview"]
                 : []),

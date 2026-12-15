@@ -2400,6 +2400,12 @@
     });
     return b;
   }
+  var overviewIsland = null;
+  function unmountOverviewIsland() {
+    if (!overviewIsland) return;
+    overviewIsland.unmountIsland(document.getElementById("ovView"));
+    overviewIsland = null;
+  }
   function renderOvCtl() {
     var box = document.getElementById("ovCtl");
     box.textContent = "";
@@ -2595,7 +2601,6 @@
   }
   function renderOverview() {
     var box = document.getElementById("ovView");
-    box.textContent = "";
     box.classList.toggle("names", !!st.ovNames);
     var ek = ovEnc(),
       enc = OVC[ek],
@@ -2624,6 +2629,120 @@
         return !!news.ids[r.id];
       },
     });
+    var islands = window.FeatureMapIslands;
+    if (islands && typeof islands.mountFeatureOverview === "function") {
+      if (overviewIsland && overviewIsland !== islands) {
+        overviewIsland.unmountIsland(box);
+      }
+      if (overviewIsland !== islands) box.textContent = "";
+      overviewIsland = islands;
+
+      var islandNav = [];
+      overview.areas.forEach(function (area) {
+        area.cells.forEach(function (cell) {
+          cell.features.forEach(function (feature) {
+            islandNav.push(feature.row.id);
+          });
+        });
+      });
+      var currentPhase = PH[CURRENT];
+      var islandCalls = needCall();
+      islands.mountFeatureOverview(box, {
+        projection: overview,
+        currentPhase: CURRENT,
+        currentPhaseTitle: currentPhase ? currentPhase.t : "",
+        currentPhaseSummary: currentPhase ? currentPhase.s || "" : "",
+        selectedCategory: st.ovPick == null ? null : st.ovPick,
+        selectedFeatureId: st.sel || null,
+        showNames: !!st.ovNames,
+        filtersActive: on,
+        readyText: READY_TEXT,
+        waitingCallsCount: islandCalls.all,
+        t: T,
+        plural: plural,
+        tooltipFor: function (feature) {
+          var r = feature.row;
+          var p = effPhase(r);
+          var priority = prio(r);
+          var newsForFeature = news.ids[r.id];
+          return window.FMCore.projectFeatureOverviewTooltip({
+            row: r,
+            encodingKey: ek,
+            categoryKey: feature.categoryKey,
+            categories: cats,
+            designCategoryKey: OVC.design.of(r),
+            designCategories: OVC.design.cats(),
+            phaseLabel: PH[p] ? PH[p].t : p,
+            priorityLabel: priority ? priorityLabel(priority) : undefined,
+            blockers: blockersOf(r),
+            blockerLabels: READY.map(function (item) {
+              return { k: item.k, t: T(item.t) };
+            }),
+            newReasons: newsForFeature ? newsForFeature.what : [],
+          });
+        },
+        onReadyClick: function () {
+          panelViewState.setOverviewColor("ready");
+          featureFilters.setOverviewPick("ready");
+          persist();
+          renderWork();
+        },
+        onCallsClick: function () {
+          go("decisions");
+        },
+        onToggleCategory: function (categoryKey) {
+          featureFilters.setOverviewPick(
+            st.ovPick === categoryKey ? null : categoryKey,
+          );
+          renderWork();
+        },
+        onShowHighlighted: function () {
+          if (picked)
+            featureFilters.setOnlyFilter({
+              t: CAT[st.ovPick] ? CAT[st.ovPick].t : st.ovPick,
+              ids: overview.highlightedRows.map(function (r) {
+                return r.id;
+              }),
+            });
+          featureFilters.setOverviewPick(null);
+          go("table");
+        },
+        onClear: function () {
+          featureFilters.setOverviewPick(null);
+          clearAll();
+        },
+        onSelectPhase: function (phaseKey) {
+          applyPreset({ phase: [phaseKey] });
+          go("table");
+        },
+        onSelectArea: function (area) {
+          applyPreset({ area: [area] });
+          go("table");
+        },
+        onOpenFeature: function (featureId) {
+          openDrawer(featureId, true);
+        },
+        onSelectFeature: function (featureId) {
+          st.sel = featureId;
+        },
+      });
+
+      st.nav = islandNav;
+      document.getElementById("count").textContent =
+        (on || picked ? overview.highlightedCount : feats.length) +
+        " of " +
+        feats.length +
+        " features";
+      if (hasFB)
+        FB.sequence(
+          islandNav.filter(function (id) {
+            return BYID[id].bound;
+          }),
+        );
+      return;
+    }
+    unmountOverviewIsland();
+    box.textContent = "";
     var nLit = overview.highlightedCount;
     var areas = overview.areas;
     var planned = overview.plannedPhaseCount;
@@ -9887,6 +10006,7 @@
     document.getElementById("kpis").hidden = map || graph || wsm;
     document.getElementById("workGrid").hidden = map || graph || wsm;
     document.getElementById("ovView").hidden = !map;
+    if (!map) unmountOverviewIsland();
     document.getElementById("gView").hidden = !graph;
     document.getElementById("wsView").hidden = !wsm;
     document.body.classList.toggle("ws-on", wsm);
@@ -14686,6 +14806,7 @@
   ];
   function showView(v) {
     st.view = v;
+    if (v !== "features") unmountOverviewIsland();
     document.getElementById("v-work").hidden = !(
       v === "features" || v === "roadmap"
     );

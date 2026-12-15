@@ -47,6 +47,11 @@ import {
   FeatureWorkspace,
   type FeatureWorkspaceProps,
 } from "../ui/drawer/feature-workspace";
+import {
+  FeatureOverview,
+  type FeatureOverviewProps,
+} from "../ui/overview/feature-overview";
+import type { FeatureOverviewRow } from "../../../../packages/core/src/features/feature-overview";
 import type { FlowStepStateCounts } from "../../../../packages/core/src/flows/flow-summary";
 
 // Used by the incremental island migration. The old panel remains the entry
@@ -70,6 +75,14 @@ export function unmountIsland(host: Element): void {
 /** The board table island receives prepared rows and delegates all actions. */
 export function mountBoardTable(host: Element, props: BoardTableProps): void {
   mountIsland(host, <BoardTableBody {...props} />);
+}
+
+/** The legacy panel prepares the feature overview projection and owns its actions. */
+export function mountFeatureOverview<T extends FeatureOverviewRow>(
+  host: Element,
+  props: FeatureOverviewProps<T>,
+): void {
+  flushSync(() => mountIsland(host, <FeatureOverview {...props} />));
 }
 
 /** The legacy feature drawer keeps command ownership and mounts its plan controls here. */
