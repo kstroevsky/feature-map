@@ -34,6 +34,9 @@ export default defineConfig(({ mode }) => ({
   ],
   ...(mode === "artifact"
     ? {
+        // Library builds keep process.env.NODE_ENV, which bundles React's development
+        // build and throws in the Artifact, where there is no process global.
+        define: { "process.env.NODE_ENV": JSON.stringify("production") },
         build: {
           outDir: path.join(root, "dist-artifact"),
           emptyOutDir: true,
