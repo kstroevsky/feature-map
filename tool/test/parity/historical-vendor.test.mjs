@@ -70,9 +70,26 @@ function consumerRun(tool, root) {
     "utf8",
   );
   assert.match(html, /Acme/);
+  // 0.11.0 inlines the tool's code; the current builder links it as files beside the page.
+  const dist = path.join(root, "feature-map/dist");
+  const linked = [
+    ...html.matchAll(/<(?:script src|link rel="stylesheet" href)="([^"]+)"/g),
+  ]
+    .map((m) => m[1])
+    .filter((file) => !/^[a-z]+:/i.test(file));
+  for (const file of linked)
+    assert.ok(
+      fs.statSync(path.join(dist, file)).isFile(),
+      `the page links ${file}, which the build wrote`,
+    );
   assert.ok(
-    html.length > 200_000,
-    "the vendored builder produces the complete standalone page",
+    html.length +
+      linked.reduce(
+        (sum, file) => sum + fs.statSync(path.join(dist, file)).size,
+        0,
+      ) >
+      200_000,
+    "the vendored builder produces the complete page",
   );
 
   const manifestPath = path.join(copied, ".feature-map-vendor.json");

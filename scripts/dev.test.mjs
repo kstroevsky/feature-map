@@ -119,8 +119,15 @@ describe("development preview", () => {
       const page = await legacy.text();
       expect(legacy.status).toBe(200);
       expect(page).toContain("<title>Sample product Feature Map</title>");
-      expect(page).toMatch(/window\.FeatureMapPanel\s*=/);
       expect(page).toContain("window.FEATURE_BIND =");
+      // The panel's code is served beside the page, under the name the page links.
+      const panelScript = /<script src="(app\/fm-panel\.[0-9a-f]+\.js)">/.exec(
+        page,
+      )?.[1];
+      expect(panelScript).toBeTruthy();
+      const panelCode = await fetch(`${base}/legacy/${panelScript}`);
+      expect(panelCode.status).toBe(200);
+      expect(await panelCode.text()).toMatch(/window\.FeatureMapPanel\s*=/);
       const board = await fetch(`${base}/legacy/boards/sample.json`);
       expect(board.status).toBe(200);
       expect((await board.json()).boards[0].html).toContain(

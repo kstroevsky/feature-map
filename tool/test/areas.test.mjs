@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import * as B from "../bind.mjs";
 import { gatherAreas, recordAreas, areasPath } from "../lib/areas.mjs";
@@ -551,6 +552,31 @@ test("each build records the score once per change; the command and the doctor a
   assert.ok(fs.existsSync(areasPath(cfg)), "and keeps it in log/");
   assert.equal(B.build(load()).areas?.changed, false, "a rebuild adds nothing");
 
+  // The tool's code and styles sit beside the page, named by their content, so only a tool change renames them.
+  const page = fs.readFileSync(built.page, "utf8");
+  const code = Object.keys(built.files).filter((k) => k.startsWith("app/"));
+  assert.ok(
+    code.some((k) => k.endsWith(".css")) && code.some((k) => k.endsWith(".js")),
+    "the page's scripts and styles are files of their own",
+  );
+  for (const served of code) {
+    const body = fs.readFileSync(
+      path.resolve(process.cwd(), built.files[served]),
+    );
+    assert.equal(
+      served.split(".").at(-2),
+      createHash("sha256").update(body).digest("hex").slice(0, 10),
+      served + " is named by its content",
+    );
+    assert.ok(
+      page.includes(`<script src="${served}"></script>`) ||
+        page.includes(`<link rel="stylesheet" href="${served}">`),
+      "the page links " + served,
+    );
+  }
+  assert.doesNotMatch(page, /<style>/, "no stylesheet is left in the page");
+  assert.match(page, /window\.FEATURE_BIND = /, "the data stays in the page");
+
   // The single file to share outside Claude: the page, dark by default, with every published text file inside it.
   assert.ok(built.standalone.endsWith("-feature-map.html"));
   const one = fs.readFileSync(built.standalone, "utf8");
@@ -559,7 +585,21 @@ test("each build records the score once per change; the command and the doctor a
     one.includes(`"buildId":"${built.buildId}"`),
     "the same build as index.html",
   );
+  assert.doesNotMatch(
+    one,
+    /<script src="app\/|<link rel="stylesheet" href="app\//,
+    "the single file links nothing beside it",
+  );
+  for (const served of code) {
+    const body = fs
+      .readFileSync(path.resolve(process.cwd(), built.files[served]), "utf8")
+      .replace(served.endsWith(".js") ? /<\/script/gi : /<\/style/gi, (m) =>
+        m.replace("/", "\\/"),
+      );
+    assert.ok(one.includes(body), served + " is inline in the single file");
+  }
   for (const [served, from] of Object.entries(built.files)) {
+    if (served.startsWith("app/")) continue;
     const tag = one.match(
       new RegExp(
         `<script type="application/json" data-fm-file="${served.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}">([\\s\\S]*?)</script>`,

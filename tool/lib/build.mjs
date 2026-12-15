@@ -321,6 +321,8 @@ export function newsLine(entry) {
 }
 
 export const BUILD_ID_SLOT = "__feature_map_build_id__";
+/** Where the tool's scripts and styles are published beside the page, one file each, named by their hash. */
+export const APP_DIR = "app";
 
 // ---------- views for reading outside the map: FEATURES.md and DESIGNS.md, generated at each build ----------
 
@@ -523,6 +525,8 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   const res = check(cfg);
   const out = outDir || rel(cfg, cfg.out || "dist");
   fs.mkdirSync(path.join(out, "boards"), { recursive: true });
+  // The tool's code from an earlier build: only this build's files are written back.
+  fs.rmSync(path.join(out, APP_DIR), { recursive: true, force: true });
   /** @type {Record<string, string>} */
   const files = {};
   /** @type {BuildChange[]} */
@@ -723,6 +727,27 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   }
   const page = rel(cfg, cfg.page);
   let html = fs.readFileSync(page, "utf8");
+  /**
+   * The tool's code and styles go beside the page under names that carry their hash, and the page links them. They
+   * change only with the tool, so a republish after a data change leaves them on the map as they are, and the page
+   * (all that is read again before each publish) holds the project's data and markup only.
+   * @param {string} name
+   * @param {"js" | "css"} ext
+   * @param {string} body
+   */
+  const asset = (name, ext, body) => {
+    const pub = `${APP_DIR}/${name}.${crypto.createHash("sha256").update(body).digest("hex").slice(0, 10)}.${ext}`;
+    fs.mkdirSync(path.join(out, APP_DIR), { recursive: true });
+    fs.writeFileSync(path.join(out, pub), body);
+    files[pub] = path.relative(process.cwd(), path.join(out, pub));
+    return ext === "css"
+      ? `<link rel="stylesheet" href="${pub}">`
+      : `<script src="${pub}"></script>`;
+  };
+  // The template's own stylesheet (the first in it) is the tool's too.
+  html = html.replace(/<style>([\s\S]*?)<\/style>/, (_, css) =>
+    asset("fm-page", "css", css.trim() + "\n"),
+  );
   // A shared panel template takes the project's name, logo and intro text, then its settings, rows and notes below.
   const project = loadProject(cfg) || {};
   /** @param {unknown} t @returns {string} */
@@ -750,11 +775,8 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     );
   html = html.replace(/<!--\s*@inline\s+(\S+)\s*-->/g, (_, p) => {
     const f = path.resolve(path.dirname(page), p);
-    const body = fs.readFileSync(f, "utf8");
-    if (f.endsWith(".css")) return "<style>\n" + body + "\n</style>";
-    return (
-      "<script>\n" + body.replace(/<\/script/gi, "<\\/script") + "\n</script>"
-    );
+    const ext = f.endsWith(".css") ? "css" : "js";
+    return asset(path.basename(f, "." + ext), ext, fs.readFileSync(f, "utf8"));
   });
   html = html.replace(
     /<!--\s*@feature-bind-data\s*-->/,
@@ -803,13 +825,17 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
       path.join(path.dirname(page), "i18n", project.language + ".json");
     if (!dict || !fs.existsSync(dict)) return "";
     return (
-      script(
+      asset(
+        "i18n-" + project.language,
+        "js",
         "window.FEATURE_MAP_I18N = " +
           json(JSON.parse(fs.readFileSync(dict, "utf8"))) +
-          ";",
+          ";\n",
       ) +
       "\n" +
-      script(
+      asset(
+        "translate",
+        "js",
         fs.readFileSync(
           path.join(path.dirname(page), "i18n", "translate.js"),
           "utf8",
@@ -902,22 +928,42 @@ export function standaloneName(project) {
 }
 
 /**
- * The map as one file to send outside Claude: the files published beside the page (boards, runtime, images) travel
- * inside it, and the page's own requests for them are answered from there. Text files only; anything else is left
- * to load from beside the file.
+ * The map as one file to send outside Claude. The tool's scripts and styles the page links go back inline; the other
+ * files published beside the page (boards, runtime, images) travel inside it, and the page's own requests for them
+ * are answered from there. Text files only; anything else is left to load from beside the file.
  * @param {string} html
  * @param {Record<string, string>} files served path → path from the working folder
  */
 export function standalonePage(html, files) {
+  /** @param {string} k */
+  const read = (k) =>
+    fs.readFileSync(path.resolve(process.cwd(), files[k]), "utf8");
+  /** @type {Set<string>} */
+  const linked = new Set();
+  const page = html
+    .replace(/<script src="([^"]+)"><\/script>/g, (tag, k) => {
+      if (!Object.hasOwn(files, k)) return tag;
+      linked.add(k);
+      return (
+        "<script>\n" +
+        read(k).replace(/<\/script/gi, "<\\/script") +
+        "\n</script>"
+      );
+    })
+    .replace(/<link rel="stylesheet" href="([^"]+)">/g, (tag, k) => {
+      if (!Object.hasOwn(files, k)) return tag;
+      linked.add(k);
+      return (
+        "<style>\n" + read(k).replace(/<\/style/gi, "<\\/style") + "\n</style>"
+      );
+    });
   const blobs = Object.keys(files)
     .sort()
-    .filter((k) => /\.(json|js|css|svg|html)$/i.test(k))
+    .filter((k) => !linked.has(k) && /\.(json|js|css|svg|html)$/i.test(k))
     .map(
       (k) =>
         `<script type="application/json" data-fm-file="${k.replace(/"/g, "&quot;")}">` +
-        JSON.stringify(
-          fs.readFileSync(path.resolve(process.cwd(), files[k]), "utf8"),
-        ).replace(/<\//g, "<\\/") +
+        JSON.stringify(read(k)).replace(/<\//g, "<\\/") +
         "</script>",
     );
   const shim =
@@ -926,7 +972,7 @@ export function standalonePage(html, files) {
     "if(k)return Promise.resolve(new Response(JSON.parse(k.textContent),{status:200}));" +
     "return f.apply(this,arguments);};})();</script>";
   return (
-    html.replace(/<meta charset="utf-8">/, (m) => m + "\n" + shim) +
+    page.replace(/<meta charset="utf-8">/, (m) => m + "\n" + shim) +
     "\n" +
     blobs.join("\n") +
     "\n"

@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { developmentFixture } from "../packages/fixtures/development.mjs";
-import { build } from "../tool/lib/build.mjs";
+import { APP_DIR, build } from "../tool/lib/build.mjs";
 
 // Phase 0 baseline (2026-12-04): 503,218 raw and 129,834 gzip bytes.
 // Review commands and host lifecycle safeguards retain roughly 12.5% headroom over Phase 0.
@@ -20,7 +20,15 @@ export function checkPageBudget(configFile, out) {
   config.__dir = path.dirname(configFile);
   config.page = path.resolve("tool/panel/panel.html");
   const result = build(config, { out, dry: true });
-  const contents = fs.readFileSync(result.page);
+  // The page links the tool's scripts and styles beside it; a first load fetches all of them, so they count together.
+  const page = fs.readFileSync(result.page);
+  const contents = Buffer.concat([
+    page,
+    ...Object.keys(result.files)
+      .filter((served) => served.startsWith(APP_DIR + "/"))
+      .sort()
+      .map((served) => fs.readFileSync(path.resolve(result.files[served]))),
+  ]);
   const size = {
     raw: contents.byteLength,
     gzip: gzipSync(contents).byteLength,
@@ -32,7 +40,7 @@ export function checkPageBudget(configFile, out) {
       );
     }
   }
-  return size;
+  return { ...size, page: page.byteLength };
 }
 
 if (
