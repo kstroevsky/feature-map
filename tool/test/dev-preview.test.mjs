@@ -4,6 +4,8 @@ import { test } from "node:test";
 import path from "node:path";
 import { createServer } from "vite";
 import { developmentFixture } from "../../packages/fixtures/development.mjs";
+import { markVariant } from "../lib/heal.mjs";
+import { loadConfig } from "../lib/project.mjs";
 import { findChrome, launch } from "../cdp.mjs";
 
 const chrome = findChrome();
@@ -26,11 +28,25 @@ async function withPreview(
     reactDecisions = false,
     reactFlows = false,
     reactDrawer = false,
+    variantChoices = false,
     language,
     referenceHtml,
   } = {},
 ) {
   const fixture = developmentFixture(scenario);
+  if (variantChoices) {
+    const config = loadConfig(fixture.configFile);
+    markVariant(config, "report-export", {
+      board: "Summary.html",
+      variant: "summary",
+      title: "Summary",
+    });
+    markVariant(config, "report-export", {
+      board: "Archive.html",
+      variant: "archive",
+      title: "Archive",
+    });
+  }
   if (referenceHtml !== undefined) {
     const config = JSON.parse(fs.readFileSync(fixture.configFile, "utf8"));
     const referenceFile = path.resolve(
@@ -1338,6 +1354,176 @@ test(
         assert.deepEqual(page.errors, []);
       },
       { reactDrawer: true, language: "ru" },
+    );
+  },
+);
+
+test(
+  "React feature variants island preserves decisions, actions and rerender lifecycle",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#decisions"));
+        const ready = await until(() =>
+          page.eval(`(() => {
+            const rows = [...document.querySelectorAll("#varList .vrow")];
+            return window.FeatureMapIslands?.mountFeatureVariants && rows.length === 2
+              ? rows.map((row) => row.querySelector(".vname b")?.textContent)
+              : null;
+          })()`),
+        );
+        assert.deepEqual(ready, ["Summary", "Archive"]);
+        assert.equal(
+          await page.eval(
+            'document.querySelectorAll("#varList [data-fkey^=\\"dvvc:\\"]").length',
+          ),
+          0,
+          "local mode keeps variant decisions read-only",
+        );
+        assert.ok(
+          await page.eval(
+            '!!document.querySelector("#varList [data-fkey=\\"dvvcmp:report-export\\"]")',
+          ),
+          "comparison remains available in read-only mode",
+        );
+
+        await page.eval(`(() => {
+          window.__variantOpens = [];
+          window.FeatureBind.open = (...args) => window.__variantOpens.push(args);
+          document.querySelector('#varList .vrow button.ib').click();
+        })()`);
+        assert.deepEqual(
+          await page.eval("window.__variantOpens"),
+          [["report-export", { variant: "summary" }]],
+          "preview delegates to the existing FeatureBind command",
+        );
+
+        await page.eval(`(() => {
+          const pm = window.FeatureMapPanel.pm;
+          const doc = { set: () => Promise.resolve() };
+          pm.db = { collection: () => ({ doc: () => doc }) };
+          pm.canWrite = true;
+          window.dispatchEvent(new Event('hashchange'));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#varList [data-fkey=\\"dvvr:report-export:summary\\"]")',
+            ),
+          ),
+          "write access exposes the legacy variant commands through React",
+        );
+
+        await page.eval(
+          'document.querySelector("#varList [data-fkey=\\"dvvr:report-export:summary\\"]").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.vari["report-export"]?.rejected?.includes("summary")',
+            ),
+          ),
+          "reject delegates to the existing variant command and updates saved state",
+        );
+
+        await page.eval(
+          'document.querySelector("#varList [data-fkey=\\"dvvc:report-export:archive\\"]").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.vari["report-export"]?.chosen === "archive"',
+            ),
+          ),
+          "choose delegates to the existing variant command and updates saved state",
+        );
+        const hasClearAction = await until(() =>
+          page.eval(`Array.from(
+            document.querySelectorAll("#v-report-export .vblock .linkbtn"),
+            (button) => button.textContent.trim(),
+          ).includes("Clear the choice")`),
+        );
+        assert.ok(
+          hasClearAction,
+          "the React variant island exposes its clear action after the saved choice rerenders",
+        );
+        await page.eval(`Array.from(
+          document.querySelectorAll("#v-report-export .vblock .linkbtn"),
+        ).find((button) => button.textContent.trim() === "Clear the choice")?.click()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!window.FeatureMapPanel.pm.vari["report-export"]?.chosen && !(window.FeatureMapPanel.pm.vari["report-export"]?.rejected || []).length',
+            ),
+          ),
+          "clear choice delegates to the existing variant command",
+        );
+
+        await page.eval(`(() => {
+          const pm = window.FeatureMapPanel.pm;
+          pm.canWrite = false;
+          window.dispatchEvent(new Event('hashchange'));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!document.querySelector("#varList [data-fkey^=\\"dvvc:\\"]") && !!document.querySelector("#varList [data-fkey=\\"dvvcmp:report-export\\"]")',
+            ),
+          ),
+          "the island returns to read-only presentation when write access is removed",
+        );
+
+        await page.eval(`(() => {
+          window.__oldVariantHost = document.querySelector('#varList .vblock [data-i18n-skip]');
+          window.dispatchEvent(new Event('hashchange'));
+        })()`);
+        assert.deepEqual(
+          await until(() =>
+            page.eval(`({
+              removed: !window.__oldVariantHost.isConnected,
+              unmounted: window.__oldVariantHost.childElementCount === 0,
+              remounted: document.querySelectorAll('#varList .vrow').length === 2,
+            })`),
+          ),
+          { removed: true, unmounted: true, remounted: true },
+          "rerendering Decisions unmounts old roots before mounting fresh variant rows",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactDrawer: true, variantChoices: true },
+    );
+  },
+);
+
+test(
+  "legacy Decisions variant list remains available when the React island is disabled",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#decisions"));
+        assert.deepEqual(
+          await until(() =>
+            page.eval(`(() => {
+              const rows = [...document.querySelectorAll("#varList .vrow")];
+              return rows.length === 2
+                ? rows.map((row) => row.querySelector(".vname b")?.textContent)
+                : null;
+            })()`),
+          ),
+          ["Summary", "Archive"],
+        );
+        assert.ok(
+          await page.eval(
+            'document.querySelector("#varList [data-fkey=\\"dvvcmp:report-export\\"]")',
+          ),
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { variantChoices: true },
     );
   },
 );

@@ -26,6 +26,10 @@ import {
   FeatureRelationships,
   type FeatureRelationshipsProps,
 } from "../ui/drawer/feature-relationships";
+import {
+  FeatureVariants,
+  type FeatureVariantsProps,
+} from "../ui/drawer/feature-variants";
 import type { FlowStepStateCounts } from "../../../../packages/core/src/flows/flow-summary";
 
 // Used by the incremental island migration. The old panel remains the entry
@@ -66,6 +70,15 @@ export function mountFeatureRelationships(
   props: FeatureRelationshipsProps,
 ): () => void {
   flushSync(() => mountIsland(host, <FeatureRelationships {...props} />));
+  return () => unmountIsland(host);
+}
+
+/** The legacy feature drawer keeps variant decisions and preview actions in its command layer. */
+export function mountFeatureVariants(
+  host: Element,
+  props: FeatureVariantsProps,
+): () => void {
+  flushSync(() => mountIsland(host, <FeatureVariants {...props} />));
   return () => unmountIsland(host);
 }
 

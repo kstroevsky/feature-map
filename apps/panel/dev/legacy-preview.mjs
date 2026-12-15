@@ -113,7 +113,11 @@ export function legacyPreview(configFile, hostMode = null) {
                 ? ["mountFlowOverview"]
                 : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_DRAWER === "1"
-                ? ["mountFeaturePlanControls", "mountFeatureRelationships"]
+                ? [
+                    "mountFeaturePlanControls",
+                    "mountFeatureRelationships",
+                    "mountFeatureVariants",
+                  ]
                 : []),
               "unmountIsland",
             ];

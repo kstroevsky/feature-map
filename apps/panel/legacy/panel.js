@@ -11224,6 +11224,12 @@
       why: why,
     });
   }
+  var decisionVariantUnmounts = [];
+  function unmountDecisionVariantIslands() {
+    var unmounts = decisionVariantUnmounts;
+    decisionVariantUnmounts = [];
+    for (var i = unmounts.length - 1; i >= 0; i--) unmounts[i]();
+  }
   function boardTitleOf(key) {
     var p = key.split("/"),
       c = FBD.canvases.filter(function (x) {
@@ -11236,96 +11242,108 @@
       })[0];
     return b ? b.title : key;
   }
-  function variantBlock(r, ctx) {
+  function variantBlock(r, ctx, useReactIsland) {
     var vs = variantsOf(r.id),
       c = choiceOf(r.id),
       gone = GONE[r.id] || [];
-    var ul = el("ul", { class: "vlist" });
-    vs.forEach(function (v) {
-      var stt = vState(r.id, v.name),
-        explicit = c.rejected.indexOf(v.name) >= 0;
-      ul.appendChild(
-        el("li", { class: "vrow" + (stt ? " " + stt : "") }, [
-          el("span", { class: "vname" }, [
-            el("b", { text: v.title }),
-            el("small", {
+    var islands = useReactIsland && window.FeatureMapIslands;
+    var mountReact =
+      islands && typeof islands.mountFeatureVariants === "function";
+    var variantHost = mountReact
+      ? el("div", { "data-i18n-skip": "" })
+      : null;
+    var ul = variantHost ? null : el("ul", { class: "vlist" });
+    if (ul)
+      vs.forEach(function (v) {
+        var stt = vState(r.id, v.name),
+          explicit = c.rejected.indexOf(v.name) >= 0;
+        ul.appendChild(
+          el("li", { class: "vrow" + (stt ? " " + stt : "") }, [
+            el("span", { class: "vname" }, [
+              el("b", { text: v.title }),
+              el("small", {
+                text:
+                  v.boards.map(boardTitleOf).join(", ") +
+                  " · " +
+                  plural(v.count, "element") +
+                  (v.steps ? " · " + plural(v.steps, "step") : "") +
+                  (gone.indexOf(v.name) >= 0
+                    ? " · no longer on the design"
+                    : ""),
+              }),
+            ]),
+            el("span", {
+              class:
+                "sts" + (stt === "chosen" ? " done" : stt ? " off" : ""),
               text:
-                v.boards.map(boardTitleOf).join(", ") +
-                " · " +
-                plural(v.count, "element") +
-                (v.steps ? " · " + plural(v.steps, "step") : "") +
-                (gone.indexOf(v.name) >= 0 ? " · no longer on the design" : ""),
-            }),
-          ]),
-          el("span", {
-            class: "sts" + (stt === "chosen" ? " done" : stt ? " off" : ""),
-            text:
-              stt === "chosen"
-                ? "Chosen"
-                : stt
-                  ? explicit
-                    ? "Rejected"
-                    : "Not chosen"
-                  : "Open",
-          }),
-          el(
-            "button",
-            {
-              type: "button",
-              class: "ib",
-              title: "Show " + v.title + " on the design",
-              "aria-label": "Show " + v.title + " on the design",
-              onclick: function () {
-                FB.open(r.id, { variant: v.name });
-              },
-            },
-            [icon(v.steps ? "i-play" : "i-frame")],
-          ),
-          PM.canWrite
-            ? el("span", { class: "vact" }, [
                 stt === "chosen"
-                  ? null
-                  : el(
-                      "button",
-                      {
-                        type: "button",
-                        class: "btn",
-                        "data-fkey": ctx + "vc:" + r.id + ":" + v.name,
-                        onclick: function () {
-                          chooseVariant(r.id, v.name);
-                          toast(r.name + ": " + v.title + " chosen");
+                  ? "Chosen"
+                  : stt
+                    ? explicit
+                      ? "Rejected"
+                      : "Not chosen"
+                    : "Open",
+            }),
+            el(
+              "button",
+              {
+                type: "button",
+                class: "ib",
+                title: "Show " + v.title + " on the design",
+                "aria-label": "Show " + v.title + " on the design",
+                onclick: function () {
+                  FB.open(r.id, { variant: v.name });
+                },
+              },
+              [icon(v.steps ? "i-play" : "i-frame")],
+            ),
+            PM.canWrite
+              ? el("span", { class: "vact" }, [
+                  stt === "chosen"
+                    ? null
+                    : el(
+                        "button",
+                        {
+                          type: "button",
+                          class: "btn",
+                          "data-fkey": ctx + "vc:" + r.id + ":" + v.name,
+                          onclick: function () {
+                            chooseVariant(r.id, v.name);
+                            toast(r.name + ": " + v.title + " chosen");
+                          },
                         },
-                      },
-                      ["Choose"],
-                    ),
-                stt === "chosen" || (c.chosen && !explicit)
-                  ? null
-                  : el(
-                      "button",
-                      {
-                        type: "button",
-                        class: "btn",
-                        "data-fkey": ctx + "vr:" + r.id + ":" + v.name,
-                        onclick: function () {
-                          rejectVariant(r.id, v.name);
+                        ["Choose"],
+                      ),
+                  stt === "chosen" || (c.chosen && !explicit)
+                    ? null
+                    : el(
+                        "button",
+                        {
+                          type: "button",
+                          class: "btn",
+                          "data-fkey": ctx + "vr:" + r.id + ":" + v.name,
+                          onclick: function () {
+                            rejectVariant(r.id, v.name);
+                          },
                         },
-                      },
-                      [explicit ? "Undo reject" : "Reject"],
-                    ),
-              ])
-            : null,
-        ]),
-      );
-    });
+                        [explicit ? "Undo reject" : "Reject"],
+                      ),
+                ])
+              : null,
+          ]),
+        );
+      });
     var gRej = gone.filter(function (n) {
         return vState(r.id, n) === "rejected";
       }),
       gOpen = gone.filter(function (n) {
         return vState(r.id, n) !== "rejected";
       });
-    return add(el("div", { class: "vblock" }), [
-      ul,
-      el("div", { class: "cellrow" }, [
+    var block = add(el("div", { class: "vblock" }), [
+      variantHost || ul,
+      variantHost
+        ? null
+        : el("div", { class: "cellrow" }, [
         el(
           "button",
           {
@@ -11351,7 +11369,7 @@
               ["Clear the choice"],
             )
           : null,
-      ]),
+          ]),
       noteSlot(
         "vari:" + r.id,
         c.why,
@@ -11398,6 +11416,51 @@
         : null,
       roNote(),
     ]);
+    if (variantHost) {
+      var unmount = islands.mountFeatureVariants(variantHost, {
+        featureId: r.id,
+        context: ctx,
+        rows: vs.map(function (v) {
+          return {
+            name: v.name,
+            title: v.title,
+            description:
+              v.boards.map(boardTitleOf).join(", ") +
+              " · " +
+              plural(v.count, "element") +
+              (v.steps ? " · " + plural(v.steps, "step") : "") +
+              (gone.indexOf(v.name) >= 0
+                ? " · no longer on the design"
+                : ""),
+            state: vState(r.id, v.name),
+            explicitlyRejected: c.rejected.indexOf(v.name) >= 0,
+            hasSteps: !!v.steps,
+          };
+        }),
+        chosenVariantName: c.chosen || "",
+        canClearChoice: !!(c.chosen || c.rejected.length),
+        canWrite: !!PM.canWrite,
+        onOpenVariant: function (name) {
+          FB.open(r.id, { variant: name });
+        },
+        onChooseVariant: function (name) {
+          chooseVariant(r.id, name);
+          toast(r.name + ": " + vTitle(r.id, name) + " chosen");
+        },
+        onToggleRejection: function (name) {
+          rejectVariant(r.id, name);
+        },
+        onCompare: function () {
+          FB.open(r.id, { compare: true });
+        },
+        onClearChoice: function () {
+          clearVariantChoice(r.id);
+        },
+        t: T,
+      });
+      if (typeof unmount === "function") decisionVariantUnmounts.push(unmount);
+    }
+    return block;
   }
   // How the feature looks, kept outside the drawer's re-rendered content: a re-render (every saved call) would reload
   // the board. It sits over a placeholder of the same size in the "On the design" section and scrolls with the drawer.
@@ -11814,6 +11877,7 @@
         );
     }
     var vl = document.getElementById("varList");
+    unmountDecisionVariantIslands();
     vl.textContent = "";
     document.getElementById("sec-variants").hidden = !vfeats.length;
     vfeats.forEach(function (r) {
@@ -11843,7 +11907,7 @@
               " · " +
               (PH[effPhase(r)] ? PH[effPhase(r)].t : effPhase(r)),
           }),
-          variantBlock(r, "dv"),
+          variantBlock(r, "dv", true),
         ]),
       );
     });
