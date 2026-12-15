@@ -198,7 +198,7 @@ Elements without a variant are shared by every way. In the map, the feature gets
 
 ## What the build does
 
-- Inlines `viewer.js`, `viewer.css`, the feature list and the bindings index into the page (`<!-- @inline path -->` and `<!-- @feature-bind-data -->` markers).
+- Inlines the viewer (minified as `panel/fm-viewer.js` and `panel/fm-viewer.css` from `viewer.js` and `viewer.css`), the feature list and the bindings index into the page (`<!-- @inline path -->` and `<!-- @feature-bind-data -->` markers).
 - Writes `boards/<canvas>.json` with each board's HTML, adding `data-fb-key` to bound elements (and to bindings inside scripts) so the viewer finds them at runtime. For plain HTML designs it inlines the local stylesheets and scripts, so the board is self-contained. The source boards are not changed.
 - Copies the Claude Design runtime (`runtime/dc-support.js`, or the one adopted for a canvas) as `dc-runtime.js`, and screenshots under `img/<canvas>/`.
 - Writes `dist/build.json`, `FEATURES.md`, `DESIGNS.md` and a change-log entry.

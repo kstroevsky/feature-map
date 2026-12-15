@@ -24,7 +24,8 @@ export function generateCore({
     target: "es2018",
     write: false,
     legalComments: "none",
-    minifyWhitespace: true,
+    // Export names survive minification; nothing in core depends on local or function names.
+    minify: true,
     sourcemap: false,
     charset: "utf8",
     logLevel: "silent",

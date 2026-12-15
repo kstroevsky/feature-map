@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// Keep the published panel byte-for-byte identical to its editable source until
-// React islands are introduced. Downstream projects only consume tool/panel/.
+// Publish the editable panel with its stylesheet minified and every script generated
+// beside it. Downstream projects only consume tool/panel/.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
 import { generateCore } from "./build-core.mjs";
 import { generateHost } from "./build-host.mjs";
 import { generatePanel } from "./build-panel.mjs";
 import { generateState } from "./build-state.mjs";
+import { generateViewer } from "./build-viewer.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const source = path.join(root, "apps/panel/legacy/panel.html");
@@ -20,7 +22,30 @@ export const MARKERS = [
   "<!-- @i18n -->",
   "<!-- @project-reference -->",
   "<!-- @inline ./fm-panel.js -->",
+  "<!-- @inline ./fm-viewer.css -->",
+  "<!-- @inline ./fm-viewer.js -->",
 ];
+
+/**
+ * Minify the page's one stylesheet, keeping the comments that silence the
+ * design scan (impeccable-disable) so both files read the same to it.
+ * @param {string} html
+ */
+export function compactTemplate(html) {
+  const styles = html.split("<style>").length - 1;
+  assert.equal(styles, 1, "template requires exactly one <style> block");
+  return html.replace(/<style>([\s\S]*?)<\/style>/, (_, css) => {
+    const kept = css.match(/\/\*\s*impeccable-disable[\s\S]*?\*\//g) || [];
+    const { code } = transformSync(css, {
+      loader: "css",
+      minify: true,
+      legalComments: "none",
+      charset: "utf8",
+      logLevel: "silent",
+    });
+    return `<style>\n${[...kept, code.trim()].join("\n")}\n</style>`;
+  });
+}
 
 export function generateTemplate({
   check = false,
@@ -31,19 +56,21 @@ export function generateTemplate({
   generateHost({ check });
   generatePanel({ check });
   generateState({ check });
-  const contents = fs.readFileSync(input, "utf8");
+  generateViewer({ check });
+  const editable = fs.readFileSync(input, "utf8");
   for (const marker of MARKERS) {
     assert.equal(
-      contents.split(marker).length,
+      editable.split(marker).length,
       2,
       `template requires exactly one ${marker}`,
     );
   }
   assert.match(
-    contents,
+    editable,
     /<!--\s*@inline\s+/,
     "legacy inline asset markers must be present",
   );
+  const contents = compactTemplate(editable);
 
   if (check) {
     assert.equal(

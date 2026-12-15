@@ -4,7 +4,7 @@ This document freezes the interfaces in [modernization/plan.md](modernization/pl
 
 ## C1 — Generated HTML template
 
-`tool/panel/panel.html` is the project-specific build template. `tool/lib/build.mjs` consumes `<!-- @project -->`, `<!-- @i18n -->`, `<!-- @feature-bind-data -->`, `<!-- @inline PATH -->`, and `<!-- @project-reference -->`. It replaces `__PROJECT_NAME__`, `__PROJECT_LOGO__`, and `__BOARDS_INTRO__`, stamps the build ID, and inlines `viewer.js`, `viewer.css`, and the language engine. Keep `window.PROJECT`, `FEATURE_ROWS`, `PM_DATA`, `FEATURE_BIND`, and `FEATURE_MAP_I18N` (when translated). Projects use `config.page`, often `../tools/feature-bind/panel/panel.html`.
+`tool/panel/panel.html` is the project-specific build template. `tool/lib/build.mjs` consumes `<!-- @project -->`, `<!-- @i18n -->`, `<!-- @feature-bind-data -->`, `<!-- @inline PATH -->`, and `<!-- @project-reference -->`. It replaces `__PROJECT_NAME__`, `__PROJECT_LOGO__`, and `__BOARDS_INTRO__`, stamps the build ID, and inlines the generated scripts and styles next to the template (`fm-viewer.js` and `fm-viewer.css` are minified from `tool/viewer.js` and `tool/viewer.css`) and the language engine. Keep `window.PROJECT`, `FEATURE_ROWS`, `PM_DATA`, `FEATURE_BIND`, and `FEATURE_MAP_I18N` (when translated). Projects use `config.page`, often `../tools/feature-bind/panel/panel.html`.
 
 Embedded JSON escapes literal `<` as `\\u003c`. Legacy `project.js` and `pm-data.js` remain executable JavaScript and are trusted project code. `boardsIntro` and `reference.html` are also trusted project HTML. Regression tests exercise the JSON escaping and real build paths. A future generated template must be byte-reproducible from committed sources.
 

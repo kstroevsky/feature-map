@@ -7,7 +7,8 @@ import { generateCore } from "./build-core.mjs";
 import { generateHost } from "./build-host.mjs";
 import { generatePanel } from "./build-panel.mjs";
 import { generateState } from "./build-state.mjs";
-import { generateTemplate } from "./build-template.mjs";
+import { compactTemplate, generateTemplate } from "./build-template.mjs";
+import { generateViewer } from "./build-viewer.mjs";
 
 const source = path.resolve("apps/panel/legacy/panel.html");
 const compiled = path.resolve("tool/panel/panel.html");
@@ -15,7 +16,56 @@ const compiled = path.resolve("tool/panel/panel.html");
 describe("generated Artifact template", () => {
   it("reproduces the committed template byte for byte", () => {
     expect(generateTemplate({ check: true })).toEqual({ changed: false });
-    expect(fs.readFileSync(source)).toEqual(fs.readFileSync(compiled));
+    expect(fs.readFileSync(compiled, "utf8")).toBe(
+      compactTemplate(fs.readFileSync(source, "utf8")),
+    );
+  });
+
+  it("minifies only the stylesheet and keeps the design-scan comments", () => {
+    const editable = fs.readFileSync(source, "utf8");
+    const published = fs.readFileSync(compiled, "utf8");
+    const outside = (html) => html.replace(/<style>[\s\S]*?<\/style>/, "");
+    expect(outside(published)).toBe(outside(editable));
+    expect(published.length).toBeLessThan(editable.length);
+    for (const note of editable.match(
+      /\/\*\s*impeccable-disable[\s\S]*?\*\//g,
+    )) {
+      expect(published).toContain(note);
+    }
+    expect(compactTemplate(published)).toBe(published);
+  });
+
+  it("generates a minified viewer that keeps the FeatureBind API", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-viewer-"));
+    try {
+      const output = {
+        js: path.join(root, "fm-viewer.js"),
+        css: path.join(root, "fm-viewer.css"),
+      };
+      generateViewer({ output });
+      const script = fs.readFileSync(output.js, "utf8");
+      expect(script.length).toBeLessThan(
+        fs.readFileSync(path.resolve("tool/viewer.js"), "utf8").length,
+      );
+      expect(fs.readFileSync(output.css, "utf8").length).toBeLessThan(
+        fs.readFileSync(path.resolve("tool/viewer.css"), "utf8").length,
+      );
+      const context = { window: {}, document: {} };
+      vm.runInNewContext(script, context);
+      for (const name of ["init", "open", "register", "configure", "isOpen"]) {
+        expect(context.window.FeatureBind[name]).toBeTypeOf("function");
+      }
+      const editable = fs.readFileSync(source, "utf8");
+      expect(editable).toContain("<!-- @inline ./fm-viewer.js -->");
+      expect(editable).toContain("<!-- @inline ./fm-viewer.css -->");
+      expect(() => generateViewer({ check: true, output })).not.toThrow();
+      fs.appendFileSync(output.css, "/* modified */\n");
+      expect(() => generateViewer({ check: true, output })).toThrow(
+        /generated viewer css differs/,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("embeds a generated classic script with the same core selectors", () => {
