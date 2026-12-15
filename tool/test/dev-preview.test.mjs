@@ -1221,6 +1221,128 @@ test(
 );
 
 test(
+  "React feature relationship island preserves actions and drawer lifecycle",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "window.FeatureMapPanel && document.getElementById('sync')?.dataset.s === 'local'",
+            ),
+          ),
+          "the local panel connection finishes initializing before relationship data is prepared",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              `!!window.FeatureMapIslands?.mountFeatureRelationships && document.querySelector('tr.fr[data-id="report-export"] .fname')`,
+            ),
+          ),
+          "the relationship island is available for the legacy drawer",
+        );
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.feat["report-export"] = {
+            links: [{ kind: "needs", to: "breadcrumbs" }],
+          };
+          document.querySelector('tr.fr[data-id="report-export"] .fname').click();
+        })()`);
+
+        const relationship = await until(() =>
+          page.eval(`(() => {
+            const drawer = document.getElementById("drawer");
+            const section = drawer.querySelector('section.dr-sec[data-i18n-skip]');
+            const items = [...(section?.querySelectorAll(".g-conn li") || [])];
+            const item = items.find((row) => row.querySelector(".g-ln.l-links"));
+            const remove = item?.querySelector("button.ib");
+            return !drawer.hidden && item && remove
+              ? {
+                  heading: section.querySelector("h3")?.childNodes[0]?.textContent.trim(),
+                  title: item.querySelector("b")?.textContent,
+                  description: item.querySelector("small")?.textContent,
+                  count: section.querySelector("h3 .n")?.textContent,
+                  rowCount: items.length,
+                  removeLabel: remove.getAttribute("aria-label"),
+                }
+              : null;
+          })()`),
+        );
+        assert.deepEqual(relationship, {
+          heading: "Связи",
+          title: "Нужна Workspace navigation",
+          description: "Ваша связь",
+          count: "3",
+          rowCount: 3,
+          removeLabel: "Убрать связь",
+        });
+
+        await page.eval(`(() => {
+          window.__initialRelationshipHost = document.querySelector('#drawer section.dr-sec[data-i18n-skip]');
+          document.querySelector('#drawer [data-fkey="dt:work"]').click();
+        })()`);
+        assert.deepEqual(
+          await until(() =>
+            page.eval(`({
+              removed: !window.__initialRelationshipHost.isConnected,
+              unmounted: window.__initialRelationshipHost.childElementCount === 0,
+            })`),
+          ),
+          { removed: true, unmounted: true },
+          "switching drawer tabs unmounts the previous relationship root",
+        );
+
+        await page.eval(
+          "document.querySelector('#drawer [data-fkey=\"dt:overview\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval('!!document.querySelector("#drawer .g-conn li")'),
+          ),
+          "the relationship presentation mounts again after switching tabs",
+        );
+        await page.eval(
+          "document.querySelector('#drawer .g-ln.l-links')?.parentElement.querySelector('button.ib').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval('!!document.querySelector(".toast")?.textContent.trim()'),
+          ),
+          "the React remove action delegates to the legacy workspace command",
+        );
+
+        await page.eval(`(() => {
+          window.__currentRelationshipHost = document.querySelector('#drawer section.dr-sec[data-i18n-skip]');
+          document.querySelector('#drawer [data-fkey="dr-close"]').click();
+        })()`);
+        assert.deepEqual(
+          await page.eval(`({
+            hidden: document.getElementById("drawer").hidden,
+            unmounted: window.__currentRelationshipHost.childElementCount === 0,
+          })`),
+          { hidden: true, unmounted: true },
+          "closing the drawer unmounts the relationship root",
+        );
+
+        await page.eval(
+          "document.querySelector('tr.fr[data-id=\"report-export\"] .fname').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval('!!document.querySelector("#drawer .g-conn li")'),
+          ),
+          "the relationship island mounts again when the drawer reopens",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactDrawer: true, language: "ru" },
+    );
+  },
+);
+
+test(
   "legacy feature drawer fallback remains translated when React is disabled",
   { skip: !chrome, timeout: 30000 },
   async () => {
@@ -1228,8 +1350,21 @@ test(
       "localized",
       async (page, url) => {
         await page.goto(url);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "window.FeatureMapPanel && document.getElementById('sync')?.dataset.s === 'local'",
+            ),
+          ),
+          "the local panel connection finishes initializing before relationship data is prepared",
+        );
         await page.eval(
-          `document.querySelector('tr.fr[data-id="profile-settings"] .fname').click()`,
+          `(() => {
+            window.FeatureMapPanel.pm.feat["profile-settings"] = {
+              links: [{ kind: "needs", to: "small-screen-search" }],
+            };
+            document.querySelector('tr.fr[data-id="profile-settings"] .fname').click();
+          })()`,
         );
         const controls = await until(() =>
           page.eval(`(() => {
@@ -1256,6 +1391,35 @@ test(
         assert.equal(controls.phaseText, "Этап");
         assert.match(controls.phaseLabel, /по плану/);
         assert.equal(controls.skipped, false);
+
+        const relationship = await until(() =>
+          page.eval(`(() => {
+            const section = document.querySelector("#drawer .g-conn")?.closest(".dr-sec");
+            const item = section?.querySelector(".g-conn li");
+            const remove = item?.querySelector("button.ib");
+            return section && item && remove
+              ? {
+                  headingCount: section.querySelectorAll("h3").length,
+                  heading: section.querySelector("h3")?.childNodes[0]?.textContent.trim(),
+                  count: section.querySelector("h3 .n")?.textContent,
+                  title: item.querySelector("b")?.textContent,
+                  description: item.querySelector("small")?.textContent,
+                  removeLabel: remove.getAttribute("aria-label"),
+                  skipped: section.hasAttribute("data-i18n-skip"),
+                }
+              : null;
+          })()`),
+        );
+        assert.deepEqual(relationship, {
+          headingCount: 1,
+          heading: "Связи",
+          count: "1",
+          title:
+            "Нужна Поиск и фильтрация пользовательских сценариев на маленьких экранах",
+          description: "Ваша связь",
+          removeLabel: "Убрать связь",
+          skipped: false,
+        });
         assert.deepEqual(page.errors, []);
       },
       { language: "ru" },

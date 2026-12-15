@@ -10361,10 +10361,14 @@
 
   // ---------- detail drawer ----------
   var drawer = document.getElementById("drawer");
-  var drawerIsland = null;
+  var drawerIslandUnmounts = [];
+  function trackDrawerIsland(unmount) {
+    if (typeof unmount === "function") drawerIslandUnmounts.push(unmount);
+  }
   function unmountDrawerIsland() {
-    if (drawerIsland) drawerIsland();
-    drawerIsland = null;
+    var unmounts = drawerIslandUnmounts;
+    drawerIslandUnmounts = [];
+    for (var i = unmounts.length - 1; i >= 0; i--) unmounts[i]();
   }
   function openDrawer(id, focus) {
     if (!BYID[id]) return;
@@ -10710,19 +10714,21 @@
     var islands = window.FeatureMapIslands;
     if (islands && islands.mountFeaturePlanControls) {
       planControls.setAttribute("data-i18n-skip", "");
-      drawerIsland = islands.mountFeaturePlanControls(planControls, {
-        featureName: r.name,
-        priority: prio(r),
-        priorityOptions: priorityOptions,
-        phase: effPhase(r),
-        phaseOptions: PHASES,
-        phaseSource: r.phase,
-        phaseFrom: r.phaseFrom,
-        phaseInferred: !!r.inf,
-        canWrite: PM.canWrite,
-        onChange: onChange,
-        t: T,
-      });
+      trackDrawerIsland(
+        islands.mountFeaturePlanControls(planControls, {
+          featureName: r.name,
+          priority: prio(r),
+          priorityOptions: priorityOptions,
+          phase: effPhase(r),
+          phaseOptions: PHASES,
+          phaseSource: r.phase,
+          phaseFrom: r.phaseFrom,
+          phaseInferred: !!r.inf,
+          canWrite: PM.canWrite,
+          onChange: onChange,
+          t: T,
+        }),
+      );
     } else {
       var phaseSel = el("select", {
         class: "ctl",
@@ -11087,63 +11093,82 @@
       return x.layer !== "flows";
     });
     if (rels.length) {
-      var rl = el("ul", { class: "g-conn" });
-      rels.forEach(function (x) {
-        rl.appendChild(
-          el("li", null, [
-            el("span", { class: "g-ln l-" + x.layer }),
-            el("span", null, [
-              x.go
+      var relationshipRows = rels.map(function (x, index) {
+        return {
+          key: x.layer + ":" + (x.other || x.ids.join(",") || index) + ":" + index,
+          layer: x.layer,
+          title: x.t,
+          description:
+            x.s +
+            (x.ids.length && x.layer !== "links"
+              ? " · with " +
+                x.ids
+                  .slice(0, 4)
+                  .map(function (id) {
+                    return BYID[id].name;
+                  })
+                  .join(", ") +
+                (x.ids.length > 4 ? " and " + (x.ids.length - 4) + " more" : "")
+              : ""),
+          onNavigate: x.go || null,
+          onRemove: x.other
+            ? function () {
+                unlinkPair(r.id, x.other);
+              }
+            : null,
+        };
+      });
+      var relationshipSection = el("section", { class: "dr-sec" });
+      drawer.appendChild(relationshipSection);
+      var islands = window.FeatureMapIslands;
+      if (islands && islands.mountFeatureRelationships) {
+        relationshipSection.setAttribute("data-i18n-skip", "");
+        trackDrawerIsland(
+          islands.mountFeatureRelationships(relationshipSection, {
+            rows: relationshipRows,
+            t: T,
+          }),
+        );
+      } else {
+        var rl = el("ul", { class: "g-conn" });
+        relationshipRows.forEach(function (row) {
+          rl.appendChild(
+            el("li", null, [
+              el("span", { class: "g-ln l-" + row.layer }),
+              el("span", null, [
+                row.onNavigate
+                  ? el(
+                      "button",
+                      { type: "button", class: "who-l", onclick: row.onNavigate },
+                      [el("b", { text: row.title })],
+                    )
+                  : el("b", { text: row.title }),
+                el("small", { text: row.description }),
+              ]),
+              row.onRemove
                 ? el(
                     "button",
-                    { type: "button", class: "who-l", onclick: x.go },
-                    [el("b", { text: x.t })],
-                  )
-                : el("b", { text: x.t }),
-              el("small", {
-                text:
-                  x.s +
-                  (x.ids.length && x.layer !== "links"
-                    ? " · with " +
-                      x.ids
-                        .slice(0, 4)
-                        .map(function (id) {
-                          return BYID[id].name;
-                        })
-                        .join(", ") +
-                      (x.ids.length > 4
-                        ? " and " + (x.ids.length - 4) + " more"
-                        : "")
-                    : ""),
-              }),
-            ]),
-            x.other
-              ? el(
-                  "button",
-                  {
-                    type: "button",
-                    class: "ib",
-                    "aria-label": "Remove this link",
-                    title: "Remove this link",
-                    onclick: function () {
-                      unlinkPair(r.id, x.other);
+                    {
+                      type: "button",
+                      class: "ib",
+                      "aria-label": "Remove this link",
+                      title: "Remove this link",
+                      onclick: row.onRemove,
                     },
-                  },
-                  [icon("i-x")],
-                )
-              : el("span"),
+                    [icon("i-x")],
+                  )
+                : el("span"),
+            ]),
+          );
+        });
+        relationshipSection.appendChild(
+          el("h3", { class: "eyebrow" }, [
+              "Relationships ",
+              el("span", { class: "n", text: String(relationshipRows.length) }),
           ]),
         );
-      });
-      drawer.appendChild(
-        el("section", { class: "dr-sec" }, [
-          el("h3", { class: "eyebrow" }, [
-            "Relationships ",
-            el("span", { class: "n", text: String(rels.length) }),
-          ]),
-          rl,
-        ]),
-      );
+        relationshipSection.appendChild(rl);
+      }
     }
     drawer.appendChild(
       el("p", { class: "dr-nav" }, [

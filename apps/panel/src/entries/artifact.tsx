@@ -22,6 +22,10 @@ import {
   FeaturePlanControls,
   type FeaturePlanControlsProps,
 } from "../ui/drawer/feature-plan-controls";
+import {
+  FeatureRelationships,
+  type FeatureRelationshipsProps,
+} from "../ui/drawer/feature-relationships";
 import type { FlowStepStateCounts } from "../../../../packages/core/src/flows/flow-summary";
 
 // Used by the incremental island migration. The old panel remains the entry
@@ -53,6 +57,15 @@ export function mountFeaturePlanControls(
   props: FeaturePlanControlsProps,
 ): () => void {
   flushSync(() => mountIsland(host, <FeaturePlanControls {...props} />));
+  return () => unmountIsland(host);
+}
+
+/** The legacy feature drawer keeps relationship actions in its command layer. */
+export function mountFeatureRelationships(
+  host: Element,
+  props: FeatureRelationshipsProps,
+): () => void {
+  flushSync(() => mountIsland(host, <FeatureRelationships {...props} />));
   return () => unmountIsland(host);
 }
 
