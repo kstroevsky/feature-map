@@ -55,6 +55,10 @@ import {
   FeatureTableBody,
   type FeatureTableProps,
 } from "../ui/table/feature-table";
+import {
+  FeatureRoadmap,
+  type FeatureRoadmapProps,
+} from "../ui/roadmap/feature-roadmap";
 import type { FeatureOverviewRow } from "../../../../packages/core/src/features/feature-overview";
 import type { FlowStepStateCounts } from "../../../../packages/core/src/flows/flow-summary";
 
@@ -87,6 +91,14 @@ export function mountFeatureTable(
   props: FeatureTableProps,
 ): void {
   flushSync(() => mountIsland(host, <FeatureTableBody {...props} />));
+}
+
+/** The legacy roadmap prepares feature cards and retains ownership of commands. */
+export function mountFeatureRoadmap(
+  host: Element,
+  props: FeatureRoadmapProps,
+): void {
+  flushSync(() => mountIsland(host, <FeatureRoadmap {...props} />));
 }
 
 /** The legacy panel prepares the feature overview projection and owns its actions. */

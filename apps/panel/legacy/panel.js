@@ -2386,9 +2386,9 @@
 
   // ---------- roadmap ----------
   var dragId = "";
+  var featureRoadmapIsland = null;
   function renderRoad() {
     var box = document.getElementById("rm");
-    box.textContent = "";
     var list = window.FMCore.sorted(
       sorted(visible()),
       function (r) {
@@ -2396,7 +2396,9 @@
       },
       1,
     );
-    var nav = [];
+    var nav = list.map(function (r) {
+      return r.id;
+    });
     var columns = window.FMCore.groupRowsByOrder(
       list,
       PHASES.map(function (p) {
@@ -2405,122 +2407,208 @@
       effPhase,
       true,
     );
-    PHASES.forEach(function (p, index) {
-      var rows = columns[index].rows;
-      var col = el("section", {
-        class: "col",
-        "aria-label": p.t + ", " + plural(rows.length, "feature"),
-      });
-      col.appendChild(
-        el("div", { class: "colh" }, [
-          el("div", { class: "colh-top" }, [
-            el("b", { text: p.t }),
-            el("span", { class: "cnt", text: String(rows.length) }),
-          ]),
-          el("span", { class: "s", text: p.s }),
-          sbar(rows),
-        ]),
-      );
-      rows.forEach(function (r) {
-        nav.push(r.id);
-        var canDrag = PM.canWrite && r.kind === "feature";
-        var card = el("article", {
-          class: "rc" + (r.kind === "add" ? " sugg" : ""),
-          "aria-current": st.sel === r.id ? "true" : null,
-          draggable: canDrag ? "true" : null,
-          "data-id": r.id,
+
+    var islands = window.FeatureMapIslands;
+    if (islands && typeof islands.mountFeatureRoadmap === "function") {
+      if (featureRoadmapIsland && featureRoadmapIsland !== islands) {
+        if (typeof featureRoadmapIsland.unmountIsland === "function")
+          featureRoadmapIsland.unmountIsland(box);
+        featureRoadmapIsland = null;
+      }
+      if (!featureRoadmapIsland) box.textContent = "";
+
+      var roadmapColumns = PHASES.map(function (p, index) {
+        var rows = columns[index].rows;
+        var statusCounts = { live: 0, clickable: 0, drawn: 0 };
+        var projectedRows = rows.map(function (r) {
+          var row = featureTableRow(r);
+          var priorityValue = prio(r);
+          if (Object.prototype.hasOwnProperty.call(statusCounts, r.status))
+            statusCounts[r.status] += 1;
+          return {
+            id: row.id,
+            kind: row.kind,
+            name: row.name,
+            area: row.area,
+            inferredTitle: row.phase.inferredTitle,
+            movedTitle: moved(r)
+              ? "Moved by you from " + (PH[r.phase] ? PH[r.phase].t : r.phase)
+              : undefined,
+            status: row.status,
+            design: row.design,
+            priority: priorityValue
+              ? {
+                  className: "prio-t " + priorityValue,
+                  text: priorityLabel(priorityValue),
+                }
+              : undefined,
+            flags: row.flags,
+          };
         });
-        var meta = el("div", { class: "rmeta" }, [
-          el("span", { text: r.area }),
-          r.inf && !moved(r)
-            ? el("span", {
-                class: "mk",
-                title:
-                  r.phaseFrom === "app"
-                    ? "Placed here because the app already has it"
-                    : "Phase inferred by Claude",
-              })
-            : null,
-          moved(r)
-            ? el("span", {
-                title: "Moved by you from " + PH[r.phase].t,
-                text: "moved",
-              })
-            : null,
-          statusEl(r),
-        ]);
-        if (r.bound && hasFB) meta.appendChild(designBtn(r, true));
-        var pv = prio(r);
-        if (pv)
-          meta.appendChild(
-            el("span", { class: "prio-t " + pv, text: priorityLabel(pv) }),
-          );
-        var fl = flagsEl(r);
-        if (fl.childNodes.length) meta.appendChild(fl);
-        add(card, [
-          el("button", {
-            type: "button",
-            class: "rname",
-            "data-fkey": "r:" + r.id,
-            text: r.name,
-            onclick: function () {
-              openDrawer(r.id, true);
-            },
-          }),
-          meta,
-        ]);
-        if (canDrag) {
-          card.addEventListener("dragstart", function (e) {
-            dragId = r.id;
-            card.classList.add("dragging");
-            try {
-              e.dataTransfer.setData("text/plain", r.id);
-              e.dataTransfer.effectAllowed = "move";
-            } catch (x) {
-              /* ignore */
-            }
-          });
-          card.addEventListener("dragend", function () {
-            dragId = "";
-            card.classList.remove("dragging");
-            document.querySelectorAll(".col.drop").forEach(function (c) {
-              c.classList.remove("drop");
-            });
-          });
-        }
-        col.appendChild(card);
+        return {
+          id: p.k,
+          title: p.t,
+          summary: p.s,
+          ariaLabel: p.t + ", " + plural(rows.length, "feature"),
+          emptyText: "Nothing here with these filters.",
+          rows: projectedRows,
+          statusCounts: statusCounts,
+        };
       });
-      if (!rows.length)
+
+      featureRoadmapIsland = islands;
+      islands.mountFeatureRoadmap(box, {
+        columns: roadmapColumns,
+        selectedFeatureId: st.sel || null,
+        canWrite: !!PM.canWrite,
+        onOpenFeature: function (featureId) {
+          openDrawer(featureId, true);
+        },
+        onOpenDesign: function (featureId) {
+          FB.open(featureId);
+        },
+        onMoveFeature: function (featureId, phaseId) {
+          var feature = BYID[featureId];
+          var phase = PH[phaseId];
+          if (
+            !PM.canWrite ||
+            !feature ||
+            !phase ||
+            effPhase(feature) === phaseId
+          )
+            return;
+          wsFeatureCommand("Move “" + feature.name + "” to " + phase.t, {
+            type: "feature.moveToPhase",
+            featureIds: [featureId],
+            phaseId: phaseId,
+          });
+          toast(feature.name + " → " + phase.t);
+        },
+      });
+    } else {
+      if (featureRoadmapIsland) {
+        if (typeof featureRoadmapIsland.unmountIsland === "function")
+          featureRoadmapIsland.unmountIsland(box);
+        featureRoadmapIsland = null;
+      }
+      box.textContent = "";
+
+      PHASES.forEach(function (p, index) {
+        var rows = columns[index].rows;
+        var col = el("section", {
+          class: "col",
+          "aria-label": p.t + ", " + plural(rows.length, "feature"),
+        });
         col.appendChild(
-          el("p", {
-            class: "col-empty",
-            text: "Nothing here with these filters.",
-          }),
+          el("div", { class: "colh" }, [
+            el("div", { class: "colh-top" }, [
+              el("b", { text: p.t }),
+              el("span", { class: "cnt", text: String(rows.length) }),
+            ]),
+            el("span", { class: "s", text: p.s }),
+            sbar(rows),
+          ]),
         );
-      col.addEventListener("dragover", function (e) {
-        if (!dragId) return;
-        e.preventDefault();
-        col.classList.add("drop");
-      });
-      col.addEventListener("dragleave", function (e) {
-        if (!col.contains(e.relatedTarget)) col.classList.remove("drop");
-      });
-      col.addEventListener("drop", function (e) {
-        e.preventDefault();
-        col.classList.remove("drop");
-        var id = dragId;
-        dragId = "";
-        var r = BYID[id];
-        if (!r || effPhase(r) === p.k) return;
-        wsFeatureCommand("Move “" + r.name + "” to " + p.t, {
-          type: "feature.moveToPhase",
-          featureIds: [id],
-          phaseId: p.k,
+        rows.forEach(function (r) {
+          var canDrag = PM.canWrite && r.kind === "feature";
+          var card = el("article", {
+            class: "rc" + (r.kind === "add" ? " sugg" : ""),
+            "aria-current": st.sel === r.id ? "true" : null,
+            draggable: canDrag ? "true" : null,
+            "data-id": r.id,
+          });
+          var meta = el("div", { class: "rmeta" }, [
+            el("span", { text: r.area }),
+            r.inf && !moved(r)
+              ? el("span", {
+                  class: "mk",
+                  title:
+                    r.phaseFrom === "app"
+                      ? "Placed here because the app already has it"
+                      : "Phase inferred by Claude",
+                })
+              : null,
+            moved(r)
+              ? el("span", {
+                  title: "Moved by you from " + PH[r.phase].t,
+                  text: "moved",
+                })
+              : null,
+            statusEl(r),
+          ]);
+          if (r.bound && hasFB) meta.appendChild(designBtn(r, true));
+          var pv = prio(r);
+          if (pv)
+            meta.appendChild(
+              el("span", { class: "prio-t " + pv, text: priorityLabel(pv) }),
+            );
+          var fl = flagsEl(r);
+          if (fl.childNodes.length) meta.appendChild(fl);
+          add(card, [
+            el("button", {
+              type: "button",
+              class: "rname",
+              "data-fkey": "r:" + r.id,
+              text: r.name,
+              onclick: function () {
+                openDrawer(r.id, true);
+              },
+            }),
+            meta,
+          ]);
+          if (canDrag) {
+            card.addEventListener("dragstart", function (e) {
+              dragId = r.id;
+              card.classList.add("dragging");
+              try {
+                e.dataTransfer.setData("text/plain", r.id);
+                e.dataTransfer.effectAllowed = "move";
+              } catch (x) {
+                /* ignore */
+              }
+            });
+            card.addEventListener("dragend", function () {
+              dragId = "";
+              card.classList.remove("dragging");
+              document.querySelectorAll(".col.drop").forEach(function (c) {
+                c.classList.remove("drop");
+              });
+            });
+          }
+          col.appendChild(card);
         });
-        toast(r.name + " → " + p.t);
+        if (!rows.length)
+          col.appendChild(
+            el("p", {
+              class: "col-empty",
+              text: "Nothing here with these filters.",
+            }),
+          );
+        col.addEventListener("dragover", function (e) {
+          if (!dragId) return;
+          e.preventDefault();
+          col.classList.add("drop");
+        });
+        col.addEventListener("dragleave", function (e) {
+          if (!col.contains(e.relatedTarget)) col.classList.remove("drop");
+        });
+        col.addEventListener("drop", function (e) {
+          e.preventDefault();
+          col.classList.remove("drop");
+          var id = dragId;
+          dragId = "";
+          var r = BYID[id];
+          if (!r || effPhase(r) === p.k) return;
+          wsFeatureCommand("Move “" + r.name + "” to " + p.t, {
+            type: "feature.moveToPhase",
+            featureIds: [id],
+            phaseId: p.k,
+          });
+          toast(r.name + " → " + p.t);
+        });
+        box.appendChild(col);
       });
-      box.appendChild(col);
-    });
+    }
     st.nav = nav;
     var nf = list.filter(function (r) {
       return r.kind === "feature";

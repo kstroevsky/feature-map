@@ -25,6 +25,7 @@ async function withPreview(
   check,
   {
     reactTable = false,
+    reactRoadmap = false,
     reactBoards = false,
     reactOverview = false,
     reactDecisions = false,
@@ -95,6 +96,7 @@ async function withPreview(
   const originalConfig = process.env.FEATURE_MAP_DEV_CONFIG;
   const originalMode = process.env.FEATURE_MAP_DEV_HOST_MODE;
   const originalReactTable = process.env.FEATURE_MAP_DEV_REACT_TABLE;
+  const originalReactRoadmap = process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
   const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
   const originalReactOverview = process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
   const originalReactDecisions = process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
@@ -108,6 +110,8 @@ async function withPreview(
     else delete process.env.FEATURE_MAP_DEV_HOST_MODE;
     if (reactTable) process.env.FEATURE_MAP_DEV_REACT_TABLE = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_TABLE;
+    if (reactRoadmap) process.env.FEATURE_MAP_DEV_REACT_ROADMAP = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
     if (reactBoards) process.env.FEATURE_MAP_DEV_REACT_BOARDS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     if (reactOverview) process.env.FEATURE_MAP_DEV_REACT_OVERVIEW = "1";
@@ -138,6 +142,9 @@ async function withPreview(
     if (originalReactTable === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_TABLE;
     else process.env.FEATURE_MAP_DEV_REACT_TABLE = originalReactTable;
+    if (originalReactRoadmap === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
+    else process.env.FEATURE_MAP_DEV_REACT_ROADMAP = originalReactRoadmap;
     if (originalReactBoards === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     else process.env.FEATURE_MAP_DEV_REACT_BOARDS = originalReactBoards;
@@ -376,6 +383,182 @@ test(
         assert.deepEqual(page.errors, []);
       },
       { reactTable: true, hostMode: "read-only" },
+    );
+  },
+);
+
+test(
+  "React Roadmap delegates actions, supports pointer and keyboard moves, and unmounts to the legacy fallback",
+  { skip: !chrome, timeout: 60000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#roadmap"));
+        const mounted = await until(() =>
+          page.eval(`(() => {
+            const ready = document.querySelector('#rm [data-phase-id="ready"]');
+            const later = document.querySelector('#rm [data-phase-id="later"]');
+            return !!window.FeatureMapIslands?.mountFeatureRoadmap &&
+              !!ready?.querySelector('[data-id="report-export"]') && !!later;
+          })()`),
+        );
+        assert.ok(mounted, "the React roadmap mounts with both phase columns");
+        assert.equal(
+          await page.eval("window.FeatureMapPanel.pm.canWrite"),
+          true,
+          "the fixture grants write access",
+        );
+        const dragPoints = await page.eval(`(() => {
+          const source = document.querySelector('#rm [data-phase-id="ready"] [data-id="report-export"]');
+          const target = document.querySelector('#rm [data-phase-id="later"]');
+          const a = source.getBoundingClientRect();
+          const b = target.getBoundingClientRect();
+          return [
+            [a.left + a.width / 2, a.top + a.height / 2],
+            [a.left + a.width / 2 + 4, a.top + a.height / 2 + 4],
+            [b.left + b.width / 2, b.top + b.height / 2],
+          ];
+        })()`);
+        await page.mouse("down", dragPoints[0][0], dragPoints[0][1]);
+        for (const point of dragPoints.slice(1))
+          await page.mouse("move", point[0], point[1]);
+        // Give the browser time to dispatch dragover after entering the target.
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        await page.mouse("move", dragPoints[2][0] + 2, dragPoints[2][1] + 2);
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        await page.mouse("up", dragPoints[2][0] + 2, dragPoints[2][1] + 2);
+        const pointerMoved = await until(() =>
+          page.eval(`window.FeatureMapPanel.exportBaseline().features.find(
+            (feature) => feature.id === "report-export"
+          )?.phase === "later"`),
+        );
+        assert.ok(
+          pointerMoved,
+          "pointer drag persists the feature move through the workspace command",
+        );
+
+        await page.eval(`(() => {
+          const name = document.querySelector('#rm [data-id="report-export"] .rname');
+          name.focus();
+        })()`);
+        await page.key(" ", { code: "Space" });
+        await page.key("ArrowLeft");
+        await page.key("Enter");
+        assert.ok(
+          await until(() =>
+            page.eval(`window.FeatureMapPanel.exportBaseline().features.find(
+              (feature) => feature.id === "report-export"
+            )?.phase === "ready"`),
+          ),
+          "keyboard movement returns the feature to its original phase",
+        );
+
+        assert.ok(
+          await page.eval(
+            "!!document.querySelector('#rm [data-id=\"report-export\"] button.dbtn')",
+          ),
+          "the bound design control is rendered",
+        );
+        await page.eval(`(() => {
+          window.__roadmapDesignOpens = [];
+          FeatureBind.open = (...args) => {
+            window.__roadmapDesignOpens.push(args);
+            return true;
+          };
+          document.querySelector('#rm [data-id="report-export"] button.dbtn').click();
+        })()`);
+        assert.deepEqual(
+          await page.eval("window.__roadmapDesignOpens"),
+          [["report-export"]],
+          "the design control delegates to FeatureBind",
+        );
+        assert.equal(
+          await page.eval('document.getElementById("drawer").hidden'),
+          true,
+          "opening a design does not also open the feature drawer",
+        );
+
+        await page.eval(
+          `document.querySelector('#rm [data-id="report-export"] .rname').click()`,
+        );
+        assert.ok(
+          await until(() =>
+            page.eval('document.getElementById("drawer").hidden === false'),
+          ),
+          "feature activation opens the existing drawer",
+        );
+
+        await page.eval(`(() => {
+          window.FeatureMapIslands = null;
+          window.location.hash = "#table";
+        })()`);
+        await until(() => page.eval('window.location.hash === "#table"'));
+        await page.eval('window.location.hash = "#roadmap"');
+        assert.ok(
+          await until(() =>
+            page.eval(`!!document.querySelector('#rm .rc[data-id="report-export"]') &&
+              !document.querySelector('#rm [data-react-feature-roadmap]')`),
+          ),
+          "the legacy renderer resumes after the React island is unmounted",
+        );
+      },
+      { reactRoadmap: true, hostMode: "concurrent-modification" },
+    );
+  },
+);
+
+test(
+  "React Roadmap respects read-only access and localized phase labels",
+  { skip: !chrome, timeout: 45000 },
+  async () => {
+    await withPreview(
+      "flow-preview",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#roadmap"));
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#rm [data-react-feature-roadmap]")',
+            ),
+          ),
+          "the read-only React roadmap mounts",
+        );
+        const readOnly = await page.eval(`(() => {
+          const card = document.querySelector('#rm [data-id="report-export"]');
+          const name = card.querySelector('.rname');
+          return {
+            canWrite: window.FeatureMapPanel.pm.canWrite,
+            draggable: card.getAttribute("draggable"),
+            keyboardShortcuts: name.getAttribute("aria-keyshortcuts"),
+          };
+        })()`);
+        assert.equal(readOnly.canWrite, false);
+        assert.equal(readOnly.draggable, null);
+        assert.equal(readOnly.keyboardShortcuts, null);
+      },
+      { reactRoadmap: true, hostMode: "read-only" },
+    );
+
+    await withPreview(
+      "localized",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#roadmap"));
+        const localizedMounted = await until(() =>
+          page.eval(
+            'document.querySelectorAll("#rm [data-react-feature-roadmap]").length === 3',
+          ),
+        );
+        assert.ok(
+          localizedMounted,
+          "the localized React roadmap mounts with its unassigned phase",
+        );
+        const labels = await page.eval(
+          'Array.from(document.querySelectorAll("#rm .colh b"), (node) => node.textContent)',
+        );
+        assert.deepEqual(labels, ["Готово", "Позже", "Без этапа"]);
+      },
+      { reactRoadmap: true },
     );
   },
 );
