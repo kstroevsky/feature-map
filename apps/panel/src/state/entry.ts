@@ -28,6 +28,7 @@ import { createQueuedWriteBaseRefresher } from "./queued-write-base-refresh";
 import { createDocumentWriteCoordinator } from "./document-write-coordinator";
 import { createDocumentOverwriteNoticePlanner } from "./document-overwrite-notices";
 import { createWorkspaceSceneController } from "./workspace-scene-controller";
+import { createWorkspaceGraphAdapter } from "./workspace-graph-adapter";
 import { createCollectionSnapshotApplier } from "./collection-snapshot-applier";
 import { createCollectionSubscriptionController } from "./collection-subscription-controller";
 import { createWorkspaceGraphRuntime } from "./workspace-graph-runtime";
@@ -46,6 +47,7 @@ const state = Object.freeze({
   createDocumentWriteCoordinator,
   createDocumentOverwriteNoticePlanner,
   createWorkspaceSceneController,
+  createWorkspaceGraphAdapter,
   createWorkspaceForceLayoutCache,
   createWorkspaceGraphRuntime,
   createWorkspaceGraphLibrary,

@@ -6839,12 +6839,24 @@ wsTest(
         "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
       );
       const point = await at("f:export");
+      const clickStateBefore = await page.eval(`({
+        peek: FeatureMapPanel.ws.peek,
+        selected: FeatureMapPanel.state.sel,
+      })`);
       await page.drag([
         point,
         [point[0] + 5, point[1] + 5],
         [point[0] + 10, point[1] + 10],
         [point[0] + 15, point[1] + 15],
       ]);
+      assert.deepEqual(
+        await page.eval(`({
+          peek: FeatureMapPanel.ws.peek,
+          selected: FeatureMapPanel.state.sel,
+        })`),
+        clickStateBefore,
+        "finishing a drag does not trigger a node click",
+      );
 
       const saved = await page.eval(`(() => {
           const value = JSON.parse(localStorage.getItem('fmap-ui-acme-v2-ws'));

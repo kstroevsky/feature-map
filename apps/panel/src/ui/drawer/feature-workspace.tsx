@@ -46,6 +46,7 @@ export interface FeatureWorkspaceProps {
   featureId: string;
   featureName: string;
   ideas: readonly FeatureWorkspaceIdea[];
+  confirmDeleteIdeaId: string;
   canWrite: boolean;
   readOnlyMessage: string;
   mode: string;
@@ -63,6 +64,7 @@ export interface FeatureWorkspaceProps {
   onChangeKind: (kind: string) => void;
   onAddIdea: (kind: string, text: string) => void;
   onSetIdeaDone: (id: string, done: boolean) => void;
+  onArmDeleteIdea: (id: string) => void;
   onDeleteIdea: (id: string) => void;
   onAsk: (question: string, preset: FeatureWorkspacePreset | null) => void;
   onSaveAnswer: () => void;
@@ -85,26 +87,29 @@ const emptyAssistantState: PanelAssistantFeatureState = {
 
 interface FeatureWorkspaceIdeaRowProps {
   idea: FeatureWorkspaceIdea;
+  deleteArmed: boolean;
   canWrite: boolean;
   kindLabels: Readonly<Record<string, string>>;
   names: Readonly<Record<string, string>>;
   formatDate: (date: string) => string;
   t: (text: string) => string;
   onSetIdeaDone: (id: string, done: boolean) => void;
+  onArmDeleteIdea: (id: string) => void;
   onDeleteIdea: (id: string) => void;
 }
 
 function FeatureWorkspaceIdeaRow({
   idea,
+  deleteArmed,
   canWrite,
   kindLabels,
   names,
   formatDate,
   t,
   onSetIdeaDone,
+  onArmDeleteIdea,
   onDeleteIdea,
 }: FeatureWorkspaceIdeaRowProps) {
-  const [deleteArmed, setDeleteArmed] = useState(false);
   const author = idea.by && names[idea.by] ? names[idea.by] + " · " : "";
   const createdAt = idea.created || idea.at || "";
 
@@ -132,7 +137,7 @@ function FeatureWorkspaceIdeaRow({
             className="linkbtn danger"
             onClick={() => {
               if (deleteArmed) onDeleteIdea(idea.id);
-              else setDeleteArmed(true);
+              else onArmDeleteIdea(idea.id);
             }}
           >
             {t(deleteArmed ? "Delete for good?" : "Delete")}
@@ -148,6 +153,7 @@ export function FeatureWorkspace({
   featureId,
   featureName,
   ideas,
+  confirmDeleteIdeaId,
   canWrite,
   readOnlyMessage,
   mode,
@@ -165,6 +171,7 @@ export function FeatureWorkspace({
   onChangeKind,
   onAddIdea,
   onSetIdeaDone,
+  onArmDeleteIdea,
   onDeleteIdea,
   onAsk,
   onSaveAnswer,
@@ -181,6 +188,8 @@ export function FeatureWorkspace({
     [assistantStore, featureId],
   );
   const assistant = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const [armedDeleteIdeaId, setArmedDeleteIdeaId] =
+    useState(confirmDeleteIdeaId);
   const ideaInput = useRef<HTMLTextAreaElement>(null);
   const questionInput = useRef<HTMLTextAreaElement>(null);
   const handoffInput = useRef<HTMLTextAreaElement>(null);
@@ -201,6 +210,16 @@ export function FeatureWorkspace({
   const sendTask = () => {
     const text = handoffInput.current?.value.trim() || "";
     if (text) onSendTask(text);
+  };
+
+  const armDeleteIdea = (id: string) => {
+    setArmedDeleteIdeaId(id);
+    onArmDeleteIdea(id);
+  };
+
+  const deleteIdea = (id: string) => {
+    setArmedDeleteIdeaId("");
+    onDeleteIdea(id);
   };
 
   const ideaList = ideas.slice().reverse();
@@ -272,13 +291,15 @@ export function FeatureWorkspace({
               <FeatureWorkspaceIdeaRow
                 key={idea.id}
                 idea={idea}
+                deleteArmed={armedDeleteIdeaId === idea.id}
                 canWrite={canWrite}
                 kindLabels={kindLabels}
                 names={names}
                 formatDate={formatDate}
                 t={t}
                 onSetIdeaDone={onSetIdeaDone}
-                onDeleteIdea={onDeleteIdea}
+                onArmDeleteIdea={armDeleteIdea}
+                onDeleteIdea={deleteIdea}
               />
             ))}
           </ul>

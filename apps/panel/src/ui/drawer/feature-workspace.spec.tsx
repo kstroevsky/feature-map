@@ -27,6 +27,7 @@ const assistantStore = createStore<PanelAssistantStateFields>(() => ({
 const baseProps: FeatureWorkspaceProps = {
   featureId: "report-export",
   featureName: "Report export",
+  confirmDeleteIdeaId: "",
   ideas: [
     {
       id: "idea-1",
@@ -76,6 +77,7 @@ const baseProps: FeatureWorkspaceProps = {
   onChangeKind: vi.fn(),
   onAddIdea: vi.fn(),
   onSetIdeaDone: vi.fn(),
+  onArmDeleteIdea: vi.fn(),
   onDeleteIdea: vi.fn(),
   onAsk: vi.fn(),
   onSaveAnswer: vi.fn(),
@@ -117,6 +119,14 @@ describe("FeatureWorkspace", () => {
     expect(markup).not.toContain('data-fkey="ws-add"');
     expect(markup).not.toContain('data-fkey="ws-save"');
     expect(markup).not.toContain('data-fkey="ws-send"');
+  });
+
+  it("restores the pending delete confirmation from workspace state", () => {
+    const markup = renderToStaticMarkup(
+      <FeatureWorkspace {...baseProps} confirmDeleteIdeaId="idea-1" />,
+    );
+
+    expect(markup).toContain("Delete for good?");
   });
 
   it("translates visible and accessible labels at render time", () => {

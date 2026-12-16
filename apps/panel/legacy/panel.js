@@ -6713,6 +6713,7 @@
       library: workspaceGraphLibrary,
       load: loadG6,
     });
+  var workspaceGraphAdapter = null;
   Object.defineProperties(WS, {
     forceLayout: {
       configurable: true,
@@ -7842,67 +7843,7 @@
     return document.getElementById("wsStage");
   }
   function wsCreate(G) {
-    var host = document.getElementById("wsCanvas"),
-      r = host.getBoundingClientRect();
-    var g = new G.Graph({
-      container: host,
-      width: Math.max(320, r.width),
-      height: Math.max(320, r.height),
-      animation: false,
-      data: { nodes: [], edges: [], combos: [] },
-      node: {
-        type: wsNodeType,
-        style: wsNodeStyle,
-        state: wsNodeStateStyles(),
-      },
-      edge: {
-        type: "quadratic",
-        style: wsEdgeStyle,
-        state: {
-          shown: { visibility: "visible", labelOpacity: 1 },
-          preview: { visibility: "visible", opacity: 0.6, labelOpacity: 1 },
-          trail: { visibility: "visible", opacity: 0.65 },
-          faint: { visibility: "visible", opacity: 0.16, labelOpacity: 0 },
-          lod: { visibility: "visible" },
-        },
-      },
-      behaviors: [
-        {
-          type: "drag-canvas",
-          key: "pan",
-          enable: function (e) {
-            return !(e && e.shiftKey) && !WS.lasso;
-          },
-        },
-        { type: "zoom-canvas", key: "zoom", sensitivity: 1.1 },
-        { type: "auto-adapt-label", key: "labels", padding: 2, throttle: 120 },
-      ],
-      // Inside a frame pinned by CSS: G6 places a minimap once, from the canvas size at creation, so it stayed behind
-      // when the stage widened (the lists hidden, the drawer closed). The renderer makes its own container relative.
-      plugins: [
-        {
-          type: "minimap",
-          key: "minimap",
-          size: [150, 96],
-          container: document.getElementById("wsMini"),
-          filter: function (id, type) {
-            return type === "node" && !!featOf(id);
-          },
-          maskStyle: {
-            border: "1.5px solid " + tok("--accent"),
-            background: "transparent",
-            borderRadius: "3px",
-          },
-        },
-      ],
-    });
-    g.on("node:click", function (e) {
-      wsClick(wsOverviewHit(e) || e.target.id, e);
-    });
-    g.on("node:dblclick", function (e) {
-      var id = featOf(e.target.id);
-      if (id) openDrawer(id, true);
-    });
+    var lastTerr = "";
     // Zoomed out, the whole territory is the area: a click anywhere on it flies in (a large target). Territories take no
     // pointer events, so dragging on them pans and the features above them get every click.
     var terrAt = function (e) {
@@ -7915,34 +7856,6 @@
         ) || ""
       );
     };
-    g.on("canvas:click", function (e) {
-      var hit = wsOverviewHit(e);
-      if (hit) {
-        wsClick(hit, e);
-        return;
-      }
-      var a = WS.level !== "micro" ? terrAt(e) : "";
-      if (a && (e.shiftKey || e.metaKey || e.ctrlKey)) {
-        wsSelect(
-          wsShown()
-            .filter(function (r) {
-              return r.area === a && (!filtersOn() || match(r));
-            })
-            .map(function (r) {
-              return r.id;
-            }),
-          true,
-        );
-        return;
-      }
-      if (a) {
-        hideTip();
-        wsFlyArea(a);
-        return;
-      }
-      wsCanvasClick();
-    });
-    var lastTerr = "";
     var overviewTip = function (e, area) {
       var id = wsOverviewHit(e) || area;
       if (id === lastTerr) return;
@@ -7950,42 +7863,7 @@
       hideTip();
       if (id) wsTipNode(id, e);
     };
-    g.on("canvas:pointermove", function (e) {
-      if (WS.level === "macro") {
-        var a = terrAt(e);
-        overviewTip(e, a ? "a:" + a : "");
-      } else if (lastTerr) {
-        lastTerr = "";
-        hideTip();
-      }
-    });
-    g.on("canvas:pointerleave", function () {
-      lastTerr = "";
-      hideTip();
-    });
-    g.on("node:pointerenter", function (e) {
-      var id = e.target.id;
-      if (WS.level === "macro") {
-        overviewTip(e, id);
-        return;
-      }
-      if (!wsCanHover(id)) {
-        wsHover("");
-        hideTip();
-        return;
-      }
-      wsHover(id);
-      wsTipNode(id, e);
-    });
-    g.on("node:pointermove", function (e) {
-      if (WS.level === "macro") overviewTip(e, e.target.id);
-    });
-    g.on("node:pointerleave", function () {
-      lastTerr = "";
-      wsHover("");
-      hideTip();
-    });
-    var edgeTip = function (e) {
+    var edgeTip = function (e, g) {
       var hit = wsOverviewHit(e);
       if (hit) {
         overviewTip(e, "");
@@ -7998,128 +7876,153 @@
         tipAt(wsAt(e), wsEdgeTip(d));
       }
     };
-    g.on("edge:pointerenter", edgeTip);
-    g.on("edge:pointermove", function (e) {
-      if (WS.level === "macro" && (lastTerr || wsOverviewHit(e))) edgeTip(e);
+    workspaceGraphAdapter = window.FMState.createWorkspaceGraphAdapter({
+      library: G,
+      host: document.getElementById("wsCanvas"),
+      minimap: document.getElementById("wsMini"),
+      minimapBorder: tok("--accent"),
+      node: {
+        type: wsNodeType,
+        style: wsNodeStyle,
+        state: wsNodeStateStyles(),
+      },
+      edge: {
+        style: wsEdgeStyle,
+        state: {
+          shown: { visibility: "visible", labelOpacity: 1 },
+          preview: { visibility: "visible", opacity: 0.6, labelOpacity: 1 },
+          trail: { visibility: "visible", opacity: 0.65 },
+          faint: { visibility: "visible", opacity: 0.16, labelOpacity: 0 },
+          lod: { visibility: "visible" },
+        },
+      },
+      callbacks: {
+        canPan: function (e) {
+          return !(e && e.shiftKey) && !WS.lasso;
+        },
+        isFeatureNode: function (id) {
+          return !!featOf(id);
+        },
+        canStartFeatureDrag: function (e, id) {
+          var native = e.nativeEvent || {};
+          return (
+            WS.level === "micro" &&
+            !WS.lasso &&
+            !e.shiftKey &&
+            !native.shiftKey &&
+            e.targetType === "node" &&
+            !!featOf(id)
+          );
+        },
+        onFeatureDragEnd: function (id) {
+          wsKeep([id]);
+        },
+        onNodeClick: function (e) {
+          wsClick(wsOverviewHit(e) || e.target.id, e);
+        },
+        onNodeDoubleClick: function (e) {
+          var id = featOf(e.target.id);
+          if (id) openDrawer(id, true);
+        },
+        onCanvasClick: function (e) {
+          var hit = wsOverviewHit(e);
+          if (hit) {
+            wsClick(hit, e);
+            return;
+          }
+          var a = WS.level !== "micro" ? terrAt(e) : "";
+          if (a && (e.shiftKey || e.metaKey || e.ctrlKey)) {
+            wsSelect(
+              wsShown()
+                .filter(function (r) {
+                  return r.area === a && (!filtersOn() || match(r));
+                })
+                .map(function (r) {
+                  return r.id;
+                }),
+              true,
+            );
+            return;
+          }
+          if (a) {
+            hideTip();
+            wsFlyArea(a);
+            return;
+          }
+          wsCanvasClick();
+        },
+        onCanvasPointerMove: function (e) {
+          if (WS.level === "macro") {
+            var a = terrAt(e);
+            overviewTip(e, a ? "a:" + a : "");
+          } else if (lastTerr) {
+            lastTerr = "";
+            hideTip();
+          }
+        },
+        onCanvasPointerLeave: function () {
+          lastTerr = "";
+          hideTip();
+        },
+        onNodePointerEnter: function (e) {
+          var id = e.target.id;
+          if (WS.level === "macro") {
+            overviewTip(e, id);
+            return;
+          }
+          if (!wsCanHover(id)) {
+            wsHover("");
+            hideTip();
+            return;
+          }
+          wsHover(id);
+          wsTipNode(id, e);
+        },
+        onNodePointerMove: function (e) {
+          if (WS.level === "macro") overviewTip(e, e.target.id);
+        },
+        onNodePointerLeave: function () {
+          lastTerr = "";
+          wsHover("");
+          hideTip();
+        },
+        onEdgePointerEnter: function (e, g) {
+          edgeTip(e, g);
+        },
+        onEdgePointerMove: function (e, g) {
+          if (WS.level === "macro" && (lastTerr || wsOverviewHit(e)))
+            edgeTip(e, g);
+        },
+        onEdgePointerLeave: function () {
+          lastTerr = "";
+          wsHover("");
+          hideTip();
+        },
+        onEdgeClick: function (e, g) {
+          var hit = wsOverviewHit(e);
+          if (hit) {
+            wsClick(hit, e);
+            return;
+          }
+          var d = g.getEdgeData(e.target.id);
+          if (d) {
+            WS.edge = d;
+            hideTip();
+            wsChrome();
+          }
+        },
+        onCanvasPointerDown: function (e) {
+          if (e.shiftKey) wsLassoStart(e);
+        },
+        onAfterTransform: function () {
+          wsTerr();
+          wsLevelCheck();
+          wsPlaceCards();
+          wsZoomLabel();
+        },
+      },
     });
-    g.on("edge:pointerleave", function () {
-      lastTerr = "";
-      wsHover("");
-      hideTip();
-    });
-    g.on("edge:click", function (e) {
-      var hit = wsOverviewHit(e);
-      if (hit) {
-        wsClick(hit, e);
-        return;
-      }
-      var d = g.getEdgeData(e.target.id);
-      if (d) {
-        WS.edge = d;
-        hideTip();
-        wsChrome();
-      }
-    });
-    g.on("canvas:pointerdown", function (e) {
-      if (e.shiftKey) wsLassoStart(e);
-    });
-    // G6 5.1.1's drag-element behavior relies on DOM drag events. With the Canvas
-    // renderer, the DOM target is the shared canvas, so node drag events never fire.
-    // Move feature nodes from G6's hit-tested pointer events instead.
-    var featureDrag = null;
-    g.on("node:pointerdown", function (e) {
-      var native = e.nativeEvent || {},
-        id = e.target && e.target.id;
-      if (
-        WS.level !== "micro" ||
-        WS.lasso ||
-        e.shiftKey ||
-        native.shiftKey ||
-        e.targetType !== "node" ||
-        !featOf(id) ||
-        (native.button != null && native.button !== 0) ||
-        native.clientX == null ||
-        native.clientY == null
-      ) {
-        featureDrag = null;
-        return;
-      }
-      var point = g.getCanvasByClient([native.clientX, native.clientY]);
-      if (!point) {
-        featureDrag = null;
-        return;
-      }
-      featureDrag = {
-        id: id,
-        pointerId: native.pointerId,
-        startX: native.clientX,
-        startY: native.clientY,
-        x: point[0],
-        y: point[1],
-        moved: false,
-      };
-    });
-    g.on("pointermove", function (e) {
-      if (!featureDrag) return;
-      var native = e.nativeEvent || {};
-      if (
-        featureDrag.pointerId != null &&
-        native.pointerId != null &&
-        native.pointerId !== featureDrag.pointerId
-      ) {
-        return;
-      }
-      if (
-        !(native.buttons & 1) ||
-        native.clientX == null ||
-        native.clientY == null
-      ) {
-        return;
-      }
-      var point = g.getCanvasByClient([native.clientX, native.clientY]);
-      if (!point) return;
-      var clientX = native.clientX,
-        clientY = native.clientY;
-      if (clientX == null || clientY == null) return;
-      if (
-        !featureDrag.moved &&
-        Math.hypot(clientX - featureDrag.startX, clientY - featureDrag.startY) <
-          4
-      ) {
-        return;
-      }
-      featureDrag.moved = true;
-      var dx = point[0] - featureDrag.x,
-        dy = point[1] - featureDrag.y;
-      featureDrag.x = point[0];
-      featureDrag.y = point[1];
-      if (dx || dy) {
-        g.translateElementBy({ [featureDrag.id]: [dx, dy] }, false);
-      }
-    });
-    var finishFeatureDrag = function (e) {
-      if (!featureDrag) return;
-      var drag = featureDrag;
-      featureDrag = null;
-      if (!drag.moved) return;
-      if (e && e.detail && typeof e.detail === "object") {
-        e.detail.preventClick = true;
-      }
-      wsKeep([drag.id]);
-    };
-    var cancelFeatureDrag = function () {
-      featureDrag = null;
-    };
-    g.on("pointerup", finishFeatureDrag);
-    document.addEventListener("pointerup", finishFeatureDrag);
-    document.addEventListener("pointercancel", cancelFeatureDrag);
-    g.on(G.GraphEvent.AFTER_TRANSFORM, function () {
-      wsTerr();
-      wsLevelCheck();
-      wsPlaceCards();
-      wsZoomLabel();
-    });
-    return g;
+    return workspaceGraphAdapter.graph;
   }
   function wsAt(e) {
     var c = e.client || {},
@@ -10567,7 +10470,15 @@
       sEl.textContent = "Loading the graph…";
       workspaceGraphLibraryController.load({
         onLoaded: function (G) {
-          WS.graph = wsCreate(G);
+          try {
+            WS.graph = wsCreate(G);
+          } catch (error) {
+            WS.graph = null;
+            workspaceGraphLibrary.getState().setStatus("failed");
+            console.warn("workspace", error);
+            renderWork();
+            return;
+          }
           sEl.hidden = true;
           wsWatchSize();
           wsSync();
@@ -10613,23 +10524,13 @@
     wsSync();
   }
   function wsWatchSize() {
-    var stg = wsStage();
-    if (!stg || !window.ResizeObserver) return;
-    new ResizeObserver(function () {
-      var g = WS.graph,
-        c = document.getElementById("wsCanvas");
-      if (!g || !c) return;
-      var r = c.getBoundingClientRect();
-      if (r.width > 50 && r.height > 50) {
-        try {
-          g.setSize(r.width, r.height);
-        } catch (x) {
-          /* later */
-        }
-        wsTerr();
-        wsPlaceCards();
-      }
-    }).observe(stg);
+    var stg = wsStage(),
+      canvas = document.getElementById("wsCanvas");
+    if (!workspaceGraphAdapter || !stg || !canvas) return;
+    workspaceGraphAdapter.observeResize(stg, canvas, function () {
+      wsTerr();
+      wsPlaceCards();
+    });
   }
   function wsZoom(f) {
     var g = WS.graph;
@@ -11509,6 +11410,8 @@
   }
   function openDrawer(id, focus) {
     if (!BYID[id]) return;
+    if (st.drawer && st.drawer !== id)
+      clearWorkspaceDeleteConfirmation(st.drawer);
     st.sel = id;
     st.drawer = id;
     try {
@@ -11532,6 +11435,7 @@
   function closeDrawer(restoreHash) {
     if (!st.drawer) return;
     var id = st.drawer;
+    clearWorkspaceDeleteConfirmation(id);
     unmountDrawerIsland();
     st.drawer = "";
     drawer.hidden = true;
@@ -11616,6 +11520,7 @@
       drawer.hidden = true;
       return;
     }
+    if (st.drTab !== "work") clearWorkspaceDeleteConfirmation(r.id);
     var f = focusKey();
     unmountDrawerIsland();
     Array.prototype.slice.call(drawer.childNodes).forEach(function (c) {
@@ -11776,6 +11681,8 @@
           "aria-selected": String((st.drTab || "overview") === k),
           "data-fkey": "dt:" + k,
           onclick: function () {
+            if (st.drTab === "work" && k !== "work")
+              clearWorkspaceDeleteConfirmation(r.id);
             st.drTab = k;
             renderDrawer();
           },
@@ -14486,6 +14393,10 @@
     );
   }
   var workspaceDraftsByFeature = Object.create(null);
+  var workspaceDeleteConfirmationsByFeature = Object.create(null);
+  function clearWorkspaceDeleteConfirmation(id) {
+    if (id) delete workspaceDeleteConfirmationsByFeature[id];
+  }
   function workspaceDraftsFor(id) {
     if (!workspaceDraftsByFeature[id]) {
       workspaceDraftsByFeature[id] = { idea: "", ask: "", handoff: "" };
@@ -14512,6 +14423,8 @@
         islands.mountFeatureWorkspace(host, {
           featureId: r.id,
           featureName: r.name,
+          confirmDeleteIdeaId:
+            workspaceDeleteConfirmationsByFeature[r.id] || "",
           ideas: ideasOf(r.id).map(function (idea) {
             return {
               id: idea.id,
@@ -14564,7 +14477,11 @@
             setIdeaDone(id, done);
             renderDrawer();
           },
+          onArmDeleteIdea: function (id) {
+            workspaceDeleteConfirmationsByFeature[r.id] = id;
+          },
           onDeleteIdea: function (id) {
+            clearWorkspaceDeleteConfirmation(r.id);
             removeIdea(id);
             renderDrawer();
           },
