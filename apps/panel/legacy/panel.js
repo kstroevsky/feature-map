@@ -1476,14 +1476,107 @@
     });
   }
   // Readiness of one phase: how many of its features could go to build today, and what blocks the rest.
+  var featureKpisIsland = null;
   function renderKpis() {
     var box = document.getElementById("kpis");
-    box.textContent = "";
     var k = PH[st.rphase] && st.rphase !== "-" ? st.rphase : CURRENT;
     var scope = feats.filter(function (r) {
       return effPhase(r) === k;
     });
     var readiness = window.FMCore.summarizeReadiness(scope.map(blockersOf));
+    var islands = window.FeatureMapIslands;
+    if (islands && typeof islands.mountFeatureKpis === "function") {
+      if (
+        featureKpisIsland &&
+        featureKpisIsland !== islands &&
+        typeof featureKpisIsland.unmountIsland === "function"
+      ) {
+        featureKpisIsland.unmountIsland(box);
+      }
+      if (featureKpisIsland !== islands) box.textContent = "";
+      featureKpisIsland = islands;
+      var preset = function (keys) {
+        return { phase: [k], ready: keys };
+      };
+      var mainP = preset(["ready"]),
+        mainOn = presetEq(mainP);
+      var blockers = [
+        ["noprio", "without a priority"],
+        ["undesigned", "not designed"],
+        ["variant", "with a way to choose"],
+        ["open", "with an open question"],
+        ["untriaged", "with a suggestion to triage"],
+      ]
+        .concat(
+          PLATS.length ? [["unverified", "not working everywhere yet"]] : [],
+        )
+        .filter(function (x) {
+          return x[0] !== "variant" || readiness.blockerCounts.variant;
+        })
+        .map(function (x) {
+          var count = readiness.blockerCounts[x[0]] || 0,
+            p = preset([x[0]]);
+          return {
+            key: x[0],
+            label: x[1],
+            count: count,
+            active: presetEq(p),
+            disabled: !count && !presetEq(p),
+          };
+        });
+      var flows = FLOWS.filter(function (x) {
+        return flowPhase(x).phase === k;
+      });
+      var agreed = flows.filter(function (x) {
+        return flowState(x.id) === "agreed";
+      }).length;
+      islands.mountFeatureKpis(box, {
+        phaseOptions: PHASES.filter(function (p) {
+          return p.k !== "-";
+        }).map(function (p) {
+          return {
+            id: p.k,
+            label: phShort(p.k),
+            title: p.t + (p.s ? " · " + p.s : ""),
+          };
+        }),
+        selectedPhase: k,
+        phaseTitle: PH[k].t + (PH[k].s ? " · " + PH[k].s : ""),
+        ready: readiness.ready,
+        total: readiness.total,
+        readyText: READY_TEXT,
+        readyActive: mainOn,
+        blockers: blockers,
+        flowSummary: flows.length ? { agreed: agreed, total: flows.length } : null,
+        onSelectPhase: function (phase) {
+          st.rphase = phase;
+          persist();
+          var f = focusKey();
+          renderKpis();
+          restoreFocus(f);
+        },
+        onToggleReady: function () {
+          applyPreset(mainOn ? {} : mainP);
+        },
+        onToggleBlocker: function (key) {
+          var p = preset([key]);
+          applyPreset(presetEq(p) ? {} : p);
+        },
+        onOpenFlows: function () {
+          go("flows");
+        },
+      });
+      renderReadinessSignals();
+      return;
+    }
+    if (
+      featureKpisIsland &&
+      typeof featureKpisIsland.unmountIsland === "function"
+    ) {
+      featureKpisIsland.unmountIsland(box);
+    }
+    featureKpisIsland = null;
+    box.textContent = "";
     var cnt = function (x) {
       return readiness.blockerCounts[x] || 0;
     };

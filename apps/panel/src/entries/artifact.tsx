@@ -63,6 +63,7 @@ import {
   FeatureGraph,
   type FeatureGraphProps,
 } from "../ui/graph/feature-graph";
+import { FeatureKpis, type FeatureKpisProps } from "../ui/kpis/feature-kpis";
 import type { FeatureOverviewRow } from "../../../../packages/core/src/features/feature-overview";
 import type { FlowStepStateCounts } from "../../../../packages/core/src/flows/flow-summary";
 
@@ -111,6 +112,11 @@ export function mountFeatureGraph(
   props: FeatureGraphProps,
 ): void {
   flushSync(() => mountIsland(host, <FeatureGraph {...props} />));
+}
+
+/** The legacy host prepares readiness data and retains filter and navigation actions. */
+export function mountFeatureKpis(host: Element, props: FeatureKpisProps): void {
+  flushSync(() => mountIsland(host, <FeatureKpis {...props} />));
 }
 
 /** The legacy panel prepares the feature overview projection and owns its actions. */

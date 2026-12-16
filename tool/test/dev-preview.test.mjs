@@ -27,6 +27,7 @@ async function withPreview(
     reactTable = false,
     reactRoadmap = false,
     reactGraph = false,
+    reactKpis = false,
     reactBoards = false,
     reactOverview = false,
     reactDecisions = false,
@@ -99,6 +100,7 @@ async function withPreview(
   const originalReactTable = process.env.FEATURE_MAP_DEV_REACT_TABLE;
   const originalReactRoadmap = process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
   const originalReactGraph = process.env.FEATURE_MAP_DEV_REACT_GRAPH;
+  const originalReactKpis = process.env.FEATURE_MAP_DEV_REACT_KPIS;
   const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
   const originalReactOverview = process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
   const originalReactDecisions = process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
@@ -116,6 +118,8 @@ async function withPreview(
     else delete process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
     if (reactGraph) process.env.FEATURE_MAP_DEV_REACT_GRAPH = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_GRAPH;
+    if (reactKpis) process.env.FEATURE_MAP_DEV_REACT_KPIS = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_KPIS;
     if (reactBoards) process.env.FEATURE_MAP_DEV_REACT_BOARDS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     if (reactOverview) process.env.FEATURE_MAP_DEV_REACT_OVERVIEW = "1";
@@ -152,6 +156,9 @@ async function withPreview(
     if (originalReactGraph === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_GRAPH;
     else process.env.FEATURE_MAP_DEV_REACT_GRAPH = originalReactGraph;
+    if (originalReactKpis === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_KPIS;
+    else process.env.FEATURE_MAP_DEV_REACT_KPIS = originalReactKpis;
     if (originalReactBoards === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     else process.env.FEATURE_MAP_DEV_REACT_BOARDS = originalReactBoards;
@@ -175,7 +182,7 @@ test(
   "Feature Table stays on the legacy renderer by default in the dev preview",
   { skip: !chrome, timeout: 30000 },
   async () => {
-    await withPreview("conflicting-designs", async (page, url) => {
+    await withPreview("early", async (page, url) => {
       await page.goto(url);
       const ready = await until(() =>
         page.eval(
@@ -192,6 +199,113 @@ test(
       assert.equal(renderer.reactBody, false);
       assert.ok(renderer.rows > 0);
     });
+  },
+);
+
+test(
+  "KPI strip stays on the legacy renderer by default in the dev preview",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url);
+      const rendered = await until(() =>
+        page.eval(`(() => {
+          const main = document.querySelector("#kpis .rd-main");
+          if (!main) return null;
+          return {
+            mount: typeof window.FeatureMapIslands?.mountFeatureKpis,
+            phaseButtons: document.querySelectorAll("#kpis .rd-seg button").length,
+            main: main.textContent,
+          };
+        })()`),
+      );
+      assert.ok(rendered, "the legacy KPI strip renders");
+      assert.equal(rendered.mount, "undefined");
+      assert.ok(rendered.phaseButtons > 0);
+      assert.match(
+        rendered.main,
+        /of \d+ (ready to build|verified everywhere)/,
+      );
+    });
+  },
+);
+
+test(
+  "React KPIs preserve legacy markup and phase-selection focus behavior",
+  { skip: !chrome, timeout: 60000 },
+  async () => {
+    let legacyMarkup;
+    await withPreview("early", async (page, url) => {
+      await page.goto(url);
+      const rendered = await until(() =>
+        page.eval('!!document.querySelector("#kpis .rd-main")'),
+      );
+      assert.ok(rendered, "the legacy KPI strip is ready for comparison");
+      legacyMarkup = await page.eval(
+        'document.getElementById("kpis").innerHTML',
+      );
+    });
+
+    await withPreview(
+      "early",
+      async (page, url) => {
+        await page.goto(url);
+        const rendered = await until(() =>
+          page.eval(`typeof window.FeatureMapIslands?.mountFeatureKpis === "function" &&
+            !!document.querySelector("#kpis .rd-main")`),
+        );
+        assert.ok(rendered, "the React KPI island mounts");
+        const reactMarkup = await page.eval(
+          'document.getElementById("kpis").innerHTML',
+        );
+        assert.equal(reactMarkup, legacyMarkup);
+
+        const phaseChange = await page.eval(`(() => {
+          const buttons = [...document.querySelectorAll("#kpis .rd-seg button")];
+          const target = buttons.find(button => button.getAttribute("aria-pressed") !== "true");
+          if (!target) return null;
+          const key = target.getAttribute("data-fkey");
+          target.focus();
+          target.click();
+          return {
+            key,
+            pressed: document.querySelector('#kpis [data-fkey="' + key + '"]').getAttribute("aria-pressed"),
+            focused: document.activeElement?.getAttribute("data-fkey"),
+          };
+        })()`);
+        assert.ok(phaseChange, "a different phase is available");
+        assert.equal(phaseChange.pressed, "true");
+        assert.equal(phaseChange.focused, phaseChange.key);
+
+        const readyToggle = await page.eval(`(() => {
+          const button = document.querySelector("#kpis .rd-main");
+          const before = button.getAttribute("aria-pressed");
+          button.click();
+          return {
+            before,
+            after: document.querySelector("#kpis .rd-main").getAttribute("aria-pressed"),
+          };
+        })()`);
+        assert.notEqual(readyToggle.after, readyToggle.before);
+
+        const blockerToggle = await page.eval(`(() => {
+          const button = [...document.querySelectorAll("#kpis .rd-chips button")]
+            .find(candidate => !candidate.disabled);
+          if (!button) return null;
+          const key = button.getAttribute("data-fkey");
+          const before = button.getAttribute("aria-pressed");
+          button.click();
+          return {
+            key,
+            before,
+            after: document.querySelector('#kpis [data-fkey="' + key + '"]').getAttribute("aria-pressed"),
+          };
+        })()`);
+        assert.ok(blockerToggle, "an enabled blocker filter is available");
+        assert.notEqual(blockerToggle.after, blockerToggle.before);
+      },
+      { reactKpis: true },
+    );
   },
 );
 
