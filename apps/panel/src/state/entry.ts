@@ -29,6 +29,7 @@ import { createDocumentWriteCoordinator } from "./document-write-coordinator";
 import { createDocumentOverwriteNoticePlanner } from "./document-overwrite-notices";
 import { createWorkspaceSceneController } from "./workspace-scene-controller";
 import { createWorkspaceGraphAdapter } from "./workspace-graph-adapter";
+import { createWorkspaceG6Styles } from "./workspace-g6-styles";
 import { createCollectionSnapshotApplier } from "./collection-snapshot-applier";
 import { createCollectionSubscriptionController } from "./collection-subscription-controller";
 import { createWorkspaceGraphRuntime } from "./workspace-graph-runtime";
@@ -48,6 +49,7 @@ const state = Object.freeze({
   createDocumentOverwriteNoticePlanner,
   createWorkspaceSceneController,
   createWorkspaceGraphAdapter,
+  createWorkspaceG6Styles,
   createWorkspaceForceLayoutCache,
   createWorkspaceGraphRuntime,
   createWorkspaceGraphLibrary,

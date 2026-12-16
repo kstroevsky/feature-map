@@ -6770,6 +6770,17 @@
       },
     },
   });
+  var WS_LABEL_WIDTH = 84,
+    WS_LABEL_LINES = 3;
+  var workspaceG6Styles = window.FMState.createWorkspaceG6Styles({
+    getLevel: function () {
+      return WS.level;
+    },
+    getToken: tok,
+    translate: T,
+    labelWidth: WS_LABEL_WIDTH,
+    labelLines: WS_LABEL_LINES,
+  });
   var workspaceScene = window.FMState.createWorkspaceSceneController({
     getGraph: function () {
       return WS.graph;
@@ -6781,7 +6792,7 @@
     isActive: function () {
       return st.view === "features" && st.mode === "ws";
     },
-    nodeStateStyles: wsNodeStateStyles,
+    nodeStateStyles: workspaceG6Styles.nodeStateStyles,
     afterDraw: function (phase) {
       if (phase === "unchanged") {
         wsStates();
@@ -7425,8 +7436,6 @@
   // Force packs compact feature clusters by a small simulation that starts where each area was last;
   // Hierarchy gives each area a lane and ranks its features top-down by user-flow order and "needs" links.
   // A feature the PM drags keeps its place until Re-arrange. Positions are view state, never feature data.
-  var WS_LABEL_WIDTH = 84,
-    WS_LABEL_LINES = 3;
   function wsRanks(ids) {
     var edges = window.FMCore.buildWorkspaceRankEdges(
       gLayout().flows,
@@ -7586,259 +7595,6 @@
         .trim() || "#888"
     );
   }
-  function wsNodeType(d) {
-    return d.data.kind === "terr" || d.data.q ? "rect" : "circle";
-  }
-  function wsNodeStyle(d) {
-    var k = d.data.kind,
-      ink = tok("--ink"),
-      s1 = tok("--s1");
-    if (k === "terr") {
-      var micro = WS.level === "micro";
-      return {
-        zIndex: -10,
-        size: [d.data.w, d.data.h],
-        radius: 22,
-        fill: tok("--s2"),
-        fillOpacity: micro ? 0.75 : 0.4,
-        stroke: tok("--line"),
-        lineWidth: 1,
-        pointerEvents: "none",
-        labelText: micro
-          ? d.data.area + "   " + d.data.ok + "/" + d.data.n
-          : "",
-        labelPlacement: "top",
-        labelOffsetY: 40,
-        labelFontSize: 15,
-        labelFontWeight: 600,
-        labelFill: tok("--ink-3"),
-      };
-    }
-    if (k === "glyph") {
-      var dec = d.data.mix.decision || 0,
-        ref = d.data.mix.refine || 0,
-        sz = d.data.size;
-      return {
-        zIndex: 5,
-        visibility: WS.level === "micro" ? "hidden" : "visible",
-        size: sz,
-        fill: "transparent",
-        cursor: "pointer",
-        opacity: d.data.on && !d.data.lit ? 0.35 : 1,
-        labelText: d.data.area + " · " + d.data.ok + "/" + d.data.n,
-        labelPlacement: "bottom",
-        labelFontSize: Math.round(sz * 0.13 + 12),
-        labelFontWeight: 600,
-        labelFill: ink,
-        labelOffsetY: 8,
-        badges: [].concat(
-          dec
-            ? [
-                {
-                  text: T(dec + " to decide"),
-                  placement: "top",
-                  fill: tok("--on-ink"),
-                  backgroundFill: tok("--warn"),
-                  fontSize: 24,
-                  fontWeight: 600,
-                  padding: [4, 12],
-                },
-              ]
-            : [],
-          ref
-            ? [
-                {
-                  text: T(ref + " to refine"),
-                  placement: "bottom",
-                  offsetY: -Math.round(sz * 0.2),
-                  fill: ink,
-                  backgroundFill: tok("--s3"),
-                  fontSize: 20,
-                  padding: [3, 10],
-                },
-              ]
-            : [],
-          d.data.on
-            ? [
-                {
-                  text: T(d.data.lit + " match"),
-                  placement: "right-top",
-                  fill: tok("--on-ink"),
-                  backgroundFill: d.data.lit ? tok("--accent") : tok("--ink-4"),
-                  fontSize: 22,
-                  padding: [3, 10],
-                },
-              ]
-            : [],
-          d.data.sel
-            ? [
-                {
-                  text: T(d.data.sel + " selected"),
-                  placement: "left-top",
-                  fill: tok("--on-ink"),
-                  backgroundFill: ink,
-                  fontSize: 22,
-                  padding: [3, 10],
-                },
-              ]
-            : [],
-        ),
-      };
-    }
-    var st0 = d.data.st,
-      by = d.data.by,
-      sz2 = Math.round(Math.min(32, 13 + 3.4 * Math.sqrt(d.data.deg)));
-    var fill =
-      st0 === "approved"
-        ? by
-          ? tok("--good")
-          : s1
-        : st0 === "decision"
-          ? tok("--warn")
-          : st0 === "experimental"
-            ? tok("--accent")
-            : st0 === "out"
-              ? tok("--s3")
-              : s1;
-    var stroke =
-      st0 === "approved"
-        ? tok("--good")
-        : st0 === "refine"
-          ? tok("--ink-3")
-          : st0 === "out"
-            ? tok("--line-strong")
-            : s1;
-    var o = {
-      zIndex: 10,
-      visibility: WS.level === "micro" ? "visible" : "hidden",
-      size: d.data.q ? [sz2, sz2] : sz2,
-      radius: 4,
-      fill: fill,
-      stroke: stroke,
-      lineWidth: st0 === "approved" ? 2 : st0 === "refine" ? 1.6 : 1.5,
-      lineDash: st0 === "refine" ? [3, 2] : 0,
-      cursor: "pointer",
-      opacity: d.data.lit ? 1 : 0.22,
-      labelText: d.data.name,
-      labelFontSize: 11.5,
-      labelFontWeight: 400,
-      labelFill: tok("--ink-2"),
-      labelPlacement: "bottom",
-      labelMaxWidth: WS_LABEL_WIDTH,
-      labelWordWrap: true,
-      labelMaxLines: WS_LABEL_LINES,
-      labelOffsetY: 2,
-    };
-    if (st0 === "decision" && d.data.calls > 1) {
-      o.iconText = String(d.data.calls);
-      o.iconFontSize = Math.max(9, sz2 * 0.5);
-      o.iconFill = tok("--on-ink");
-      o.iconFontWeight = 600;
-    }
-    var b = [];
-    if (d.data.pos)
-      b.push({
-        text: "#" + d.data.pos,
-        placement: "right-top",
-        fill: tok("--on-ink"),
-        backgroundFill: ink,
-        fontSize: 9,
-      });
-    if (d.data.flowSteps.length)
-      b.push({
-        text:
-          d.data.flowSteps.slice(0, 3).join("/") +
-          (d.data.flowSteps.length > 3 ? "+" : ""),
-        placement: "left-top",
-        fill: tok("--on-ink"),
-        backgroundFill: tok("--accent-text"),
-        fontSize: 9,
-      });
-    if (d.data.nw)
-      b.push({
-        text: "new",
-        placement: d.data.flowSteps.length ? "bottom-left" : "left-top",
-        fill: tok("--on-ink"),
-        backgroundFill: tok("--ink-3"),
-        fontSize: 8.5,
-      });
-    if (b.length) o.badges = b;
-    return o;
-  }
-  var CURVE = { flow: 26, decision: -18, screen: 5, needs: 12, related: -12 };
-  function wsEdgeStyle(d) {
-    var l = d.data.layer,
-      area = d.data.kind === "area";
-    var stroke = tok(
-      { flow: "--ink-2", decision: "--warn", screen: "--ink-4" }[l] || "--ink",
-    );
-    var o = {
-      lineWidth: area
-        ? 1 + 4 * Math.sqrt(d.data.w)
-        : l === "needs" || l === "related"
-          ? 2.2
-          : 1.6,
-      stroke: stroke,
-      opacity: area ? 0.65 : 0.85,
-      endArrow: !!d.data.dir,
-      endArrowSize: area ? 9 : 7,
-      curveOffset: area
-        ? CURVE[l] * (d.source < d.target ? 1.6 : -1.6)
-        : CURVE[l],
-      cursor: "pointer",
-      visibility: "hidden",
-      increasedLineWidthForHitTesting: area ? 28 : 12,
-      labelText: d.data.label,
-      labelFontSize: 12,
-      labelFill: tok("--ink-2"),
-      labelBackground: true,
-      labelBackgroundFill: tok("--s1"),
-      labelBackgroundRadius: 4,
-      labelPadding: [1, 5],
-      labelAutoRotate: false,
-      labelOpacity: 0,
-    };
-    if (l === "decision") o.lineDash = [5, 4];
-    if (l === "screen") o.lineDash = [2, 4];
-    if (l === "related") o.lineDash = [8, 3];
-    return o;
-  }
-  function wsNodeStateStyles() {
-    return {
-      selected: {
-        halo: true,
-        haloStroke: tok("--ink"),
-        haloLineWidth: 7,
-        haloStrokeOpacity: 0.3,
-        labelFontWeight: 500,
-      },
-      peek: {
-        halo: true,
-        haloStroke: tok("--accent"),
-        haloLineWidth: 12,
-        haloStrokeOpacity: 0.4,
-        labelFontWeight: 600,
-        labelFill: tok("--ink"),
-      },
-      kfocus: {
-        halo: true,
-        haloStroke: tok("--accent"),
-        haloLineWidth: 4,
-        haloStrokeOpacity: 0.9,
-      },
-      near: { labelFill: tok("--ink") },
-      mate: {
-        halo: true,
-        haloStroke: tok("--ink-4"),
-        haloLineWidth: 5,
-        haloStrokeOpacity: 0.35,
-        haloLineDash: [2, 2],
-      },
-      dim: { opacity: 0.42 },
-      ghost: { opacity: 0.1 },
-      "hover-off": { cursor: "default" },
-    };
-  }
   function wsStage() {
     return document.getElementById("wsStage");
   }
@@ -7882,12 +7638,12 @@
       minimap: document.getElementById("wsMini"),
       minimapBorder: tok("--accent"),
       node: {
-        type: wsNodeType,
-        style: wsNodeStyle,
-        state: wsNodeStateStyles(),
+        type: workspaceG6Styles.nodeType,
+        style: workspaceG6Styles.nodeStyle,
+        state: workspaceG6Styles.nodeStateStyles(),
       },
       edge: {
-        style: wsEdgeStyle,
+        style: workspaceG6Styles.edgeStyle,
         state: {
           shown: { visibility: "visible", labelOpacity: 1 },
           preview: { visibility: "visible", opacity: 0.6, labelOpacity: 1 },

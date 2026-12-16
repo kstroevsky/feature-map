@@ -13,18 +13,20 @@ Status is in progress.
 - Added adapter unit tests for graph configuration, event forwarding, drag completion, duplicate-click suppression, pointer cancellation, resize and cleanup.
 - Added a browser regression proving that completing a feature drag does not trigger a node click or change selection.
 - Reset pending idea-deletion confirmation when changing drawers, closing a drawer or leaving the Work tab. Confirmation survives rerenders while the same Workspace remains active.
+- Moved G6 node shapes, status/area glyph styling, relationship-edge styling and interaction-state visuals into `createWorkspaceG6Styles`. Theme tokens, semantic zoom, translation and label sizing are injected by the host rather than read from global state inside the renderer module.
+- Added focused style tests covering node types, semantic-zoom visibility, feature markers, edge layers and interaction states.
 
 ## Verification
 
 - `pnpm test:browser` passed 172 tests — 128 UI, 4 development-host, 36 development-preview and 4 historical-parity tests.
-- `pnpm test:unit` passed 642 tests across 120 files.
+- `pnpm test:unit` passed 647 tests across 121 files.
 - `pnpm test:cli` passed 119 tests with 1 skipped.
-- Typecheck, lint, formatting, architecture checks, legacy type checks, build, template consistency, page budget and reproducibility checks passed at this revision. The measured page budget was 490,078 raw bytes, 145,210 gzip bytes and 18,559 page bytes. All 14 reproducibility fixtures passed.
-- Rebuilt the panel and reran the two directly affected component suites. All 9 tests passed, the generated template matched its source and `git diff --check` passed.
+- Typecheck, lint, formatting, architecture checks, build, template consistency and page budget passed. Architecture checks covered 352 modules and 939 dependencies. The measured page budget was 490,450 raw bytes, 145,418 gzip bytes and 18,559 page bytes.
+- The three directly affected style, adapter and drawer suites passed 14 tests. The generated template matched its source and `git diff --check` passed.
 
 ## Remaining
 
 - The adapter still exposes the raw G6 graph and does not yet implement the complete renderer contract in `plan.md` §9.2. The G6 library loader also remains composed by the legacy host.
-- Move the remaining graph scene mapping and node/edge styling behind the core and renderer boundaries. `projectWorkspaceGraphNodes` already owns part of the semantic projection, while G6-specific scene objects and visual styles remain in `panel.js`.
+- Move the remaining graph scene mapping behind the core and renderer boundaries. `projectWorkspaceGraphNodes` owns the semantic feature projection, but the legacy host still constructs G6 node/edge objects and layout groupings in `wsBuild`.
 - Implement the renderer camera, fit-to-box, overlay-layer and event-subscription interfaces, then move viewport controls and Workspace interactions onto them.
 - Verify the completed Workspace against representative real project input and screenshots. Phase 7 exit criteria also require the Psyght release, after the outstanding Phase 0 review and release checks.
