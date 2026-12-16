@@ -103,6 +103,31 @@ function Icon({
   );
 }
 
+export interface FeatureTableCopyMenuProps {
+  t: (text: string) => string;
+  onCopy: (format: "md" | "tsv") => void;
+}
+
+/** Render the table export menu while the legacy host prepares and copies its data. */
+export function FeatureTableCopyMenu({ t, onCopy }: FeatureTableCopyMenuProps) {
+  return (
+    <>
+      <button type="button" data-copy-format="md" onClick={() => onCopy("md")}>
+        <span>{t("As a Markdown table")}</span>
+        <small>{t("For issues, docs and chat")}</small>
+      </button>
+      <button
+        type="button"
+        data-copy-format="tsv"
+        onClick={() => onCopy("tsv")}
+      >
+        <span>{t("As rows for a spreadsheet")}</span>
+        <small>{t("Paste into Sheets or Excel")}</small>
+      </button>
+    </>
+  );
+}
+
 function StatusBar({
   counts,
   total,

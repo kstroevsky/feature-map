@@ -710,7 +710,9 @@
       shown: NEWEST,
       active: Date.now(),
     };
-  var newsMemo = { key: null, val: null };
+  var newsMemo = { key: null, val: null },
+    newsIsland = null,
+    newsIslandUnmount = null;
   // Returns true when this call starts a new visit.
   function visit() {
     var update = window.FMCore.advanceSeenVisit(
@@ -832,6 +834,103 @@
     var box = document.getElementById("news"),
       n = NEWS();
     var badge = document.getElementById("nb-features");
+    var islands = window.FeatureMapIslands;
+    if (islands && typeof islands.mountFeatureNews === "function") {
+      if (newsIsland && newsIsland !== islands && newsIslandUnmount) {
+        newsIslandUnmount();
+        newsIslandUnmount = null;
+        newsIsland = null;
+      }
+      var parts = [];
+      if (n.order.length)
+        parts.push(plural(n.order.length, "feature") + " changed");
+      if (n.removed.length) parts.push(n.removed.length + " removed");
+      if (n.boards.length)
+        parts.push(plural(n.boards.length, "board") + " updated");
+      if (n.calls.length)
+        parts.push(plural(n.calls.length, "call") + " by others");
+      var showOn = presetEq({ flags: ["new"] });
+      var featureItems = n.order.map(function (id) {
+        var r = BYID[id];
+        return {
+          id: id,
+          name: r.name,
+          what: newsWhat(n, id),
+          when: fmtWhen(n.ids[id].at),
+        };
+      });
+      var callItems = n.calls
+        .filter(function (a) {
+          return !a.fid;
+        })
+        .slice(0, 8)
+        .map(function (a, index) {
+          return {
+            id: [a.at, a.by || "", a.t || "", a.s || "", index].join("|"),
+            title: a.t,
+            summary: a.s,
+            byline:
+              (PM.names[a.by] ? PM.names[a.by] + " · " : "") + fmtWhen(a.at),
+            onActivate: a.go,
+          };
+        });
+      var boardsSummary = n.boards.length
+        ? "Boards updated: " +
+          n.boards
+            .map(function (b) {
+              return (
+                b.title +
+                (b.new
+                  ? " (new)"
+                  : b.added != null
+                    ? " (+" + b.added + " / −" + b.removed + ")"
+                    : "")
+              );
+            })
+            .join(", ") +
+          "."
+        : null;
+      var removedSummary = n.removed.length
+        ? "Removed from the list: " + n.removed.join(", ") + "."
+        : null;
+      box.hidden = !n.any;
+      badge.hidden = !n.order.length;
+      newsIsland = islands;
+      newsIslandUnmount = islands.mountFeatureNews(box, badge, {
+        title: T("New since your last visit"),
+        seenAt: fmtWhen(SEEN.base),
+        summary: parts.join(" · "),
+        featureCount: n.order.length,
+        features: featureItems,
+        calls: callItems,
+        boardsSummary: boardsSummary,
+        removedSummary: removedSummary,
+        showFeatures: showOn,
+        showFeaturesLabel: T(
+          showOn ? "Show all features" : "Show these features",
+        ),
+        markSeenLabel: T("Mark as seen"),
+        whatChangedLabel: T("What changed"),
+        moreFeaturesLabel: T(
+          "and " +
+            (n.order.length - 12) +
+            " more: Show these features lists them all.",
+        ),
+        onOpenFeature: function (id) {
+          openDrawer(id, true);
+        },
+        onShowFeatures: function () {
+          applyPreset(showOn ? {} : { flags: ["new"] });
+        },
+        onMarkSeen: markSeen,
+      });
+      return;
+    }
+    if (newsIslandUnmount) {
+      newsIslandUnmount();
+      newsIslandUnmount = null;
+      newsIsland = null;
+    }
     badge.textContent = n.order.length ? String(n.order.length) : "";
     badge.hidden = !n.order.length;
     box.textContent = "";
@@ -2416,7 +2515,8 @@
       statusCounts: statusCounts,
     };
   }
-  var featureTableIsland = null;
+  var featureTableIsland = null,
+    featureTableCopyMenuIsland = null;
   function renderList() {
     var table = document.getElementById("ft");
     table.classList.toggle("by-area", st.group === "area");
@@ -2431,6 +2531,36 @@
     var groups = grouped(list);
     var nav = [];
     var islands = window.FeatureMapIslands;
+    var copyMenu = document.getElementById("copyMenu"),
+      copyMenuHost =
+        copyMenu && copyMenu.querySelector("[data-react-copy-menu-host]"),
+      legacyCopyMenu =
+        copyMenu && copyMenu.querySelector("[data-legacy-copy-menu]");
+    if (copyMenuHost && legacyCopyMenu) {
+      if (
+        featureTableCopyMenuIsland &&
+        featureTableCopyMenuIsland !== islands
+      ) {
+        featureTableCopyMenuIsland.unmountIsland(copyMenuHost);
+        featureTableCopyMenuIsland = null;
+      }
+      if (islands && typeof islands.mountFeatureTableCopyMenu === "function") {
+        copyMenuHost.hidden = false;
+        legacyCopyMenu.hidden = true;
+        featureTableCopyMenuIsland = islands;
+        islands.mountFeatureTableCopyMenu(copyMenuHost, {
+          t: T,
+          onCopy: copyList,
+        });
+      } else {
+        if (featureTableCopyMenuIsland) {
+          featureTableCopyMenuIsland.unmountIsland(copyMenuHost);
+          featureTableCopyMenuIsland = null;
+        }
+        copyMenuHost.hidden = true;
+        legacyCopyMenu.hidden = false;
+      }
+    }
     if (islands && typeof islands.mountFeatureTable === "function") {
       var tableGroups = groups.map(featureTableGroup),
         body = table.querySelector("tbody[data-react-feature-table]");
@@ -15702,8 +15832,7 @@
       renderWork();
     });
   });
-  document.querySelectorAll("[data-copy]").forEach(function (b) {
-    b.addEventListener("click", function () {
+  function copyList(format) {
       var list =
         st.view === "roadmap"
           ? st.nav
@@ -15742,7 +15871,7 @@
         ];
       });
       var text =
-        b.dataset.copy === "tsv"
+        format === "tsv"
           ? [head]
               .concat(rows)
               .map(function (r) {
@@ -15779,6 +15908,10 @@
               .join("\n");
       copyText(text, plural(rows.length, "row") + " copied");
       document.getElementById("copyMenu").open = false;
+  }
+  document.querySelectorAll("[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      copyList(b.dataset.copy);
     });
   });
   document.addEventListener("click", function (e) {

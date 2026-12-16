@@ -57,8 +57,15 @@ import {
 } from "../ui/overview/feature-overview";
 import {
   FeatureTableBody,
+  FeatureTableCopyMenu,
+  type FeatureTableCopyMenuProps,
   type FeatureTableProps,
 } from "../ui/table/feature-table";
+import {
+  FeatureNews,
+  FeatureNewsBadge,
+  type FeatureNewsProps,
+} from "../ui/news/feature-news";
 import {
   FeatureRoadmap,
   type FeatureRoadmapProps,
@@ -110,6 +117,14 @@ export function mountFeatureTable(
   flushSync(() => mountIsland(host, <FeatureTableBody {...props} />));
 }
 
+/** Render table export controls while the legacy host prepares and copies rows. */
+export function mountFeatureTableCopyMenu(
+  host: Element,
+  props: FeatureTableCopyMenuProps,
+): void {
+  flushSync(() => mountIsland(host, <FeatureTableCopyMenu {...props} />));
+}
+
 /** The legacy roadmap prepares feature cards and retains ownership of commands. */
 export function mountFeatureRoadmap(
   host: Element,
@@ -145,6 +160,22 @@ export function mountFeatureQueue(
   props: FeatureQueueProps,
 ): void {
   flushSync(() => mountIsland(host, <FeatureQueue {...props} />));
+}
+
+/** Render the last-visit feed while the legacy host owns its state and actions. */
+export function mountFeatureNews(
+  host: Element,
+  badgeHost: Element,
+  props: FeatureNewsProps,
+): () => void {
+  flushSync(() => {
+    mountIsland(host, <FeatureNews {...props} />);
+    mountIsland(badgeHost, <FeatureNewsBadge count={props.featureCount} />);
+  });
+  return () => {
+    unmountIsland(host);
+    unmountIsland(badgeHost);
+  };
 }
 
 /** The legacy panel prepares the feature overview projection and owns its actions. */

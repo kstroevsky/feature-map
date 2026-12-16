@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   FeatureTableBody,
+  FeatureTableCopyMenu,
   type FeatureTableGroup,
   type FeatureTableProps,
   type FeatureTableRow,
@@ -192,5 +193,18 @@ describe("FeatureTableBody", () => {
     expect(markup).not.toContain("<img");
     expect(markup).toContain('class="st quality"');
     expect(markup).toContain("Not a screen");
+  });
+});
+
+describe("FeatureTableCopyMenu", () => {
+  it("renders both export formats and delegates their actions", () => {
+    const markup = renderToStaticMarkup(
+      <FeatureTableCopyMenu t={(text) => text} onCopy={() => {}} />,
+    );
+
+    expect(markup).toContain('data-copy-format="md"');
+    expect(markup).toContain("As a Markdown table");
+    expect(markup).toContain('data-copy-format="tsv"');
+    expect(markup).toContain("As rows for a spreadsheet");
   });
 });

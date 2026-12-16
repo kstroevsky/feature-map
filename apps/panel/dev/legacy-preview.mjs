@@ -104,7 +104,7 @@ export function legacyPreview(configFile, hostMode = null) {
             // ship the self-contained legacy template while migration proceeds.
             const islandExports = [
               ...(process.env.FEATURE_MAP_DEV_REACT_TABLE === "1"
-                ? ["mountFeatureTable"]
+                ? ["mountFeatureTable", "mountFeatureTableCopyMenu"]
                 : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_ROADMAP === "1"
                 ? ["mountFeatureRoadmap"]
@@ -132,6 +132,9 @@ export function legacyPreview(configFile, hostMode = null) {
                 : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_FLOWS === "1"
                 ? ["mountFlowOverview"]
+                : []),
+              ...(process.env.FEATURE_MAP_DEV_REACT_NEWS === "1"
+                ? ["mountFeatureNews"]
                 : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_DRAWER === "1"
                 ? [

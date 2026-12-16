@@ -34,6 +34,7 @@ async function withPreview(
     reactOverview = false,
     reactDecisions = false,
     reactFlows = false,
+    reactNews = false,
     reactDrawer = false,
     hostMode,
     variantChoices = false,
@@ -109,6 +110,7 @@ async function withPreview(
   const originalReactOverview = process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
   const originalReactDecisions = process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
   const originalReactFlows = process.env.FEATURE_MAP_DEV_REACT_FLOWS;
+  const originalReactNews = process.env.FEATURE_MAP_DEV_REACT_NEWS;
   const originalReactDrawer = process.env.FEATURE_MAP_DEV_REACT_DRAWER;
   let server;
   let page;
@@ -136,6 +138,8 @@ async function withPreview(
     else delete process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
     if (reactFlows) process.env.FEATURE_MAP_DEV_REACT_FLOWS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_FLOWS;
+    if (reactNews) process.env.FEATURE_MAP_DEV_REACT_NEWS = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_NEWS;
     if (reactDrawer) process.env.FEATURE_MAP_DEV_REACT_DRAWER = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_DRAWER;
     server = await createServer({
@@ -185,6 +189,9 @@ async function withPreview(
     if (originalReactFlows === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_FLOWS;
     else process.env.FEATURE_MAP_DEV_REACT_FLOWS = originalReactFlows;
+    if (originalReactNews === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_NEWS;
+    else process.env.FEATURE_MAP_DEV_REACT_NEWS = originalReactNews;
     if (originalReactDrawer === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_DRAWER;
     else process.env.FEATURE_MAP_DEV_REACT_DRAWER = originalReactDrawer;
@@ -564,6 +571,163 @@ test(
       assert.equal(renderer.reactBody, false);
       assert.ok(renderer.rows > 0);
     });
+  },
+);
+
+test(
+  "React table copy menu delegates export and restores the legacy fallback",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        const mounted = await until(() =>
+          page.eval(`(() => {
+            const host = document.querySelector("#copyMenu [data-react-copy-menu-host]");
+            const legacy = document.querySelector("#copyMenu [data-legacy-copy-menu]");
+            return typeof window.FeatureMapIslands?.mountFeatureTableCopyMenu === "function" &&
+              host && !host.hidden && host.querySelector('[data-copy-format="tsv"]') &&
+              legacy?.hidden;
+          })()`),
+        );
+        assert.ok(
+          mounted,
+          "React renders the copy options beside the legacy summary",
+        );
+
+        await page.eval(`(() => {
+          window.__copiedText = "";
+          Object.defineProperty(navigator, "clipboard", {
+            configurable: true,
+            value: { writeText: async (text) => { window.__copiedText = text; } },
+          });
+          document.querySelector("#copyMenu summary").click();
+          document.querySelector('#copyMenu [data-copy-format="tsv"]').click();
+        })()`);
+        const copied = await until(() =>
+          page.eval("window.__copiedText || null"),
+        );
+        assert.ok(copied?.startsWith("Feature\tArea\tPhase"));
+        assert.equal(
+          await page.eval('document.getElementById("copyMenu").open'),
+          false,
+          "copying closes the native details menu",
+        );
+
+        await page.eval(`(() => {
+          window.__testFeatureMapIslands = window.FeatureMapIslands;
+          window.FeatureMapIslands = null;
+          const group = document.getElementById("group");
+          group.dispatchEvent(new Event("change", { bubbles: true }));
+        })()`);
+        const fallback = await until(() =>
+          page.eval(`(() => {
+            const host = document.querySelector("#copyMenu [data-react-copy-menu-host]");
+            const legacy = document.querySelector("#copyMenu [data-legacy-copy-menu]");
+            return host?.hidden && !legacy?.hidden;
+          })()`),
+        );
+        assert.ok(
+          fallback,
+          "the legacy export buttons return when React is disabled",
+        );
+        await page.eval(`(() => {
+          document.querySelector('#copyMenu [data-copy="md"]').click();
+        })()`);
+        const legacyCopy = await until(() =>
+          page.eval("window.__copiedText || null"),
+        );
+        assert.ok(legacyCopy?.startsWith("| Feature | Area | Phase |"));
+
+        await page.eval(`(() => {
+          window.FeatureMapIslands = window.__testFeatureMapIslands;
+          const group = document.getElementById("group");
+          group.dispatchEvent(new Event("change", { bubbles: true }));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!document.querySelector("#copyMenu [data-react-copy-menu-host]").hidden',
+            ),
+          ),
+          "the React copy menu can mount again after fallback",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactTable: true },
+    );
+  },
+);
+
+test(
+  "React news island mounts the feed, badge and delegated actions",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'typeof window.FeatureMapIslands?.mountFeatureNews === "function"',
+            ),
+          ),
+          "the opt-in preview exposes the news island",
+        );
+        const mounted = await page.eval(`(() => {
+          const host = document.createElement("div");
+          const badge = document.createElement("span");
+          document.body.append(host, badge);
+          const actions = [];
+          const cleanup = window.FeatureMapIslands.mountFeatureNews(host, badge, {
+            title: "New since your last visit",
+            seenAt: "15 Dec",
+            summary: "1 feature changed",
+            featureCount: 1,
+            features: [{ id: "report-export", name: "Export report", what: "edited", when: "15 Dec" }],
+            calls: [],
+            showFeatures: false,
+            showFeaturesLabel: "Show these features",
+            markSeenLabel: "Mark as seen",
+            whatChangedLabel: "What changed",
+            moreFeaturesLabel: "More features",
+            onOpenFeature: (id) => actions.push(["open", id]),
+            onShowFeatures: () => actions.push(["show"]),
+            onMarkSeen: () => actions.push(["seen"]),
+          });
+          window.__newsIslandTest = { host, badge, actions, cleanup };
+          return { text: host.textContent, badge: badge.textContent };
+        })()`);
+        assert.match(mounted.text, /New since your last visit/);
+        assert.match(mounted.text, /Export report/);
+        assert.equal(mounted.badge, "1");
+        await page.eval(`(() => {
+          const { host } = window.__newsIslandTest;
+          host.querySelector(".news-more summary").click();
+          host.querySelector(".news-more li button").click();
+          host.querySelector('[data-fkey="news-show"]').click();
+          host.querySelector('[data-fkey="news-seen"]').click();
+        })()`);
+        assert.deepEqual(await page.eval("window.__newsIslandTest.actions"), [
+          ["open", "report-export"],
+          ["show"],
+          ["seen"],
+        ]);
+        await page.eval("window.__newsIslandTest.cleanup()");
+        assert.deepEqual(
+          await page.eval(`({
+            feed: window.__newsIslandTest.host.childElementCount,
+            badge: window.__newsIslandTest.badge.textContent,
+          })`),
+          { feed: 0, badge: "" },
+          "unmounting clears both React roots",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactNews: true },
+    );
   },
 );
 
