@@ -59,6 +59,10 @@ import {
   FeatureRoadmap,
   type FeatureRoadmapProps,
 } from "../ui/roadmap/feature-roadmap";
+import {
+  FeatureGraph,
+  type FeatureGraphProps,
+} from "../ui/graph/feature-graph";
 import type { FeatureOverviewRow } from "../../../../packages/core/src/features/feature-overview";
 import type { FlowStepStateCounts } from "../../../../packages/core/src/flows/flow-summary";
 
@@ -99,6 +103,14 @@ export function mountFeatureRoadmap(
   props: FeatureRoadmapProps,
 ): void {
   flushSync(() => mountIsland(host, <FeatureRoadmap {...props} />));
+}
+
+/** The legacy host prepares graph geometry and retains all graph interactions. */
+export function mountFeatureGraph(
+  host: SVGSVGElement,
+  props: FeatureGraphProps,
+): void {
+  flushSync(() => mountIsland(host, <FeatureGraph {...props} />));
 }
 
 /** The legacy panel prepares the feature overview projection and owns its actions. */

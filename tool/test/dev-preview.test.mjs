@@ -26,6 +26,7 @@ async function withPreview(
   {
     reactTable = false,
     reactRoadmap = false,
+    reactGraph = false,
     reactBoards = false,
     reactOverview = false,
     reactDecisions = false,
@@ -97,6 +98,7 @@ async function withPreview(
   const originalMode = process.env.FEATURE_MAP_DEV_HOST_MODE;
   const originalReactTable = process.env.FEATURE_MAP_DEV_REACT_TABLE;
   const originalReactRoadmap = process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
+  const originalReactGraph = process.env.FEATURE_MAP_DEV_REACT_GRAPH;
   const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
   const originalReactOverview = process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
   const originalReactDecisions = process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
@@ -112,6 +114,8 @@ async function withPreview(
     else delete process.env.FEATURE_MAP_DEV_REACT_TABLE;
     if (reactRoadmap) process.env.FEATURE_MAP_DEV_REACT_ROADMAP = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
+    if (reactGraph) process.env.FEATURE_MAP_DEV_REACT_GRAPH = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_GRAPH;
     if (reactBoards) process.env.FEATURE_MAP_DEV_REACT_BOARDS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     if (reactOverview) process.env.FEATURE_MAP_DEV_REACT_OVERVIEW = "1";
@@ -145,6 +149,9 @@ async function withPreview(
     if (originalReactRoadmap === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
     else process.env.FEATURE_MAP_DEV_REACT_ROADMAP = originalReactRoadmap;
+    if (originalReactGraph === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_GRAPH;
+    else process.env.FEATURE_MAP_DEV_REACT_GRAPH = originalReactGraph;
     if (originalReactBoards === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     else process.env.FEATURE_MAP_DEV_REACT_BOARDS = originalReactBoards;
@@ -185,6 +192,174 @@ test(
       assert.equal(renderer.reactBody, false);
       assert.ok(renderer.rows > 0);
     });
+  },
+);
+
+test(
+  "Graph stays on the legacy renderer by default in the dev preview",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url.replace("#table", "#graph"));
+      const rendered = await until(() =>
+        page.eval(`(() => {
+          const svg = document.querySelector("#gView svg.g-svg");
+          if (!svg || !svg.querySelectorAll(".g-n").length) return null;
+          return {
+            mount: typeof window.FeatureMapIslands?.mountFeatureGraph,
+            react: svg.hasAttribute("data-react-feature-graph"),
+            nodes: svg.querySelectorAll(".g-n").length,
+          };
+        })()`),
+      );
+      assert.ok(rendered, "the default legacy graph renders its features");
+      assert.equal(rendered.mount, "undefined");
+      assert.equal(rendered.react, false);
+      assert.ok(rendered.nodes > 0);
+    });
+  },
+);
+
+test(
+  "React Graph preserves SVG interactions, remounts cleanly and keeps the legacy fallback",
+  { skip: !chrome, timeout: 60000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#graph"));
+        const initial = await until(() =>
+          page.eval(`(() => {
+            const svg = document.querySelector("#gView svg.g-svg[data-react-feature-graph]");
+            if (!svg || !svg.querySelectorAll(".g-n").length) return null;
+            return {
+              nodes: svg.querySelectorAll(".g-n").length,
+              areas: svg.querySelectorAll(".g-alab[role=button]").length,
+              edges: svg.querySelectorAll(".g-e").length,
+              hits: svg.querySelectorAll(".g-hit").length,
+              svgCount: document.querySelectorAll("#gView svg.g-svg").length,
+              mount: typeof window.FeatureMapIslands?.mountFeatureGraph,
+            };
+          })()`),
+        );
+        assert.ok(initial, "the React graph mounts with its SVG projection");
+        assert.equal(initial.mount, "function");
+        assert.equal(initial.svgCount, 1);
+        assert.ok(initial.nodes > 0);
+        assert.ok(initial.areas > 0);
+
+        const firstId = await page.eval(
+          'document.querySelector("#gView .g-n")?.dataset.id',
+        );
+        assert.ok(firstId, "the graph contains a feature node");
+        const firstPoint = await page.eval(`(() => {
+          const rect = document.querySelector('#gView .g-n[data-id="${firstId}"]').getBoundingClientRect();
+          return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+        })()`);
+        await page.mouse("down", firstPoint[0], firstPoint[1]);
+        await page.mouse("up", firstPoint[0], firstPoint[1]);
+        assert.ok(
+          await until(() =>
+            page.eval(`(() => {
+              const svg = document.querySelector("#gView svg.g-svg[data-react-feature-graph]");
+              const node = svg?.querySelector('.g-n[data-id="${firstId}"]');
+              return !!node?.classList.contains("is-peek") &&
+                document.querySelectorAll("#gView svg.g-svg").length === 1;
+            })()`),
+          ),
+          "node activation updates the graph and remounts one React SVG",
+        );
+
+        const direction = await page.eval(`(() => {
+          const nodes = [...document.querySelectorAll("#gView .g-n")].map(node => {
+            const matrix = node.transform.baseVal.consolidate().matrix;
+            return { id: node.dataset.id, x: matrix.e, y: matrix.f };
+          });
+          for (const current of nodes) {
+            const expected = window.FMCore.findDirectionalTarget(
+              current, nodes, "ArrowRight"
+            );
+            if (expected) return { current: current.id, expected };
+          }
+          return null;
+        })()`);
+        assert.ok(direction, "the fixture has a right-hand graph neighbor");
+        await page.eval(
+          `document.querySelector('#gView .g-n[data-id="${direction.current}"]').focus()`,
+        );
+        await page.key("ArrowRight");
+        assert.equal(
+          await page.eval("document.activeElement.dataset.id"),
+          direction.expected,
+          "keyboard navigation still follows the shared directional target",
+        );
+
+        const layerBefore = await page.eval(
+          'document.querySelector("#gView .g-layer[data-fkey=\\"gl:flows\\"]")?.getAttribute("aria-pressed")',
+        );
+        assert.ok(layerBefore !== null, "the flow layer control is present");
+        await page.eval(
+          'document.querySelector("#gView .g-layer[data-fkey=\\"gl:flows\\"]").click()',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(`(() => {
+              const svg = document.querySelector("#gView svg.g-svg[data-react-feature-graph]");
+              const layer = document.querySelector('#gView .g-layer[data-fkey="gl:flows"]');
+              return !!svg && layer?.getAttribute("aria-pressed") !== ${JSON.stringify(layerBefore)} &&
+                document.querySelectorAll("#gView svg.g-svg").length === 1;
+            })()`),
+          ),
+          "layer changes rerender the React graph without duplicate SVGs",
+        );
+        const reactMarkup = await page.eval(
+          'document.querySelector("#gView svg.g-svg[data-react-feature-graph]").innerHTML',
+        );
+
+        await page.eval(`(() => {
+          window.__graphIslands = window.FeatureMapIslands;
+          window.FeatureMapIslands = null;
+          location.hash = "#table";
+        })()`);
+        await until(() => page.eval('location.hash === "#table"'));
+        await page.eval('location.hash = "#graph"');
+        const fallback = await until(() =>
+          page.eval(`(() => {
+              const svg = document.querySelector("#gView svg.g-svg");
+              if (!svg?.querySelectorAll(".g-n").length ||
+                svg.hasAttribute("data-react-feature-graph")) return null;
+              return { markup: svg.innerHTML };
+            })()`),
+        );
+        assert.ok(
+          fallback,
+          "the legacy SVG renderer takes over when the React island is unavailable",
+        );
+        assert.equal(
+          fallback.markup,
+          reactMarkup,
+          "the React and legacy renderers produce identical SVG markup for the same graph state",
+        );
+
+        await page.eval(`(() => {
+          window.FeatureMapIslands = window.__graphIslands;
+          delete window.__graphIslands;
+          location.hash = "#table";
+        })()`);
+        await until(() => page.eval('location.hash === "#table"'));
+        await page.eval('location.hash = "#graph"');
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#gView svg.g-svg[data-react-feature-graph] .g-n")',
+            ),
+          ),
+          "the React graph mounts again after the legacy fallback",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactGraph: true },
+    );
   },
 );
 

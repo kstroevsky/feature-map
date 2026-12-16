@@ -3976,6 +3976,323 @@
       e.y.toFixed(1)
     );
   }
+  function graphSvgProjection(L, on, lit, conds, selMap) {
+    var edges = activeEdges(),
+      bund = {},
+      bl = [],
+      maxB = 1;
+    edges.forEach(function (e) {
+      var A = BYID[e.a].area,
+        B = BYID[e.b].area;
+      if (A === B) return;
+      var k = (A < B ? A + "\n" + B : B + "\n" + A) + "\n" + e.layer;
+      if (!bund[k]) {
+        bund[k] = { A: A < B ? A : B, B: A < B ? B : A, layer: e.layer, n: 0 };
+        bl.push(bund[k]);
+      }
+      maxB = Math.max(maxB, ++bund[k].n);
+    });
+
+    var areas = L.areas.map(function (A) {
+      var n = A.rows.length,
+        done = A.rows.filter(doneDesign).length,
+        ringRadius = A.r + 4,
+        circumference = 2 * Math.PI * ringRadius;
+      return {
+        id: A.a,
+        name: A.a,
+        x: A.x,
+        y: A.y,
+        radius: A.r,
+        ringRadius: ringRadius,
+        progressDashArray: done
+          ? ((circumference * done) / n).toFixed(1) + " " + circumference.toFixed(1)
+          : null,
+        progressTransform:
+          "rotate(-90 " + A.x.toFixed(1) + " " + A.y.toFixed(1) + ")",
+        countLabel: done + "/" + n,
+        ariaLabel:
+          A.a +
+          ": " +
+          T(done + " of " + n + " designed and decided") +
+          ". " +
+          T("Select its features") +
+          ".",
+      };
+    });
+
+    var bundles = bl.map(function (b, i) {
+      var A = L.AI[b.A],
+        C = L.AI[b.B];
+      if (!A || !C) return null;
+      var dx = C.x - A.x,
+        dy = C.y - A.y,
+        d = Math.hypot(dx, dy) || 1;
+      var p = {
+          x: A.x + (dx / d) * (A.r + 7),
+          y: A.y + (dy / d) * (A.r + 7),
+        },
+        q = {
+          x: C.x - (dx / d) * (C.r + 7),
+          y: C.y - (dy / d) * (C.r + 7),
+        };
+      var curve = window.FMCore.computeQuadraticCurveGeometry(p, q, {
+          bend: BEND[b.layer],
+          bendLimit: 50,
+          bendRatio: 0.12,
+        });
+      return {
+        index: i,
+        path: quadraticPath(curve),
+        layer: b.layer,
+        strokeWidth: (1.5 + 6 * Math.sqrt(b.n / maxB)).toFixed(1),
+      };
+    });
+
+    var edgeViews = edges.map(function (e, i) {
+      var p = L.pos[e.a],
+        q = L.pos[e.b];
+      if (!p || !q) return null;
+      var curve = window.FMCore.computeQuadraticCurveGeometry(p, q, {
+          bend: BEND[e.layer],
+          bendLimit: 70,
+          bendRatio: 0.2,
+          startInset: DOT + 1,
+          endInset: DOT + 3,
+        });
+      return {
+        index: i,
+        path: quadraticPath(curve),
+        a: e.a,
+        b: e.b,
+        layer: e.layer,
+        dim: on && !(lit(BYID[e.a]) && lit(BYID[e.b])),
+        dir: !!e.dir,
+      };
+    });
+
+    var qpos = {},
+      nodes = [],
+      newsIds = NEWS().ids;
+    queue().forEach(function (r, i) {
+      qpos[r.id] = i + 1;
+    });
+    L.areas.forEach(function (A) {
+      A.rows.forEach(function (r) {
+        var p = L.pos[r.id],
+          c = conds[r.id];
+        nodes.push({
+          id: r.id,
+          name: r.name,
+          condition: c,
+          x: p.x,
+          y: p.y,
+          dim: !lit(r),
+          selected: !!selMap[r.id],
+          peek: st.peek === r.id,
+          queuePosition: qpos[r.id] || null,
+          isNew: !!newsIds[r.id],
+          ariaLabel:
+            r.name +
+            " · " +
+            T(CONDK[c].t) +
+            (qpos[r.id] ? " · " + T("#" + qpos[r.id] + " in your queue") : ""),
+          tabIndex: -1,
+        });
+      });
+    });
+    var preferred = st.peek || st.gsel[0] || st.sel || "",
+      roving = nodes.some(function (node) {
+        return node.id === preferred;
+      })
+        ? preferred
+        : ((nodes.find(function (node) {
+            return !node.dim;
+          }) || nodes[0] || {}).id || "");
+    nodes.forEach(function (node) {
+      node.tabIndex = node.id === roving ? 0 : -1;
+    });
+
+    return {
+      viewBox: L.vb
+        .map(function (v) {
+          return v.toFixed(1);
+        })
+        .join(" "),
+      ariaLabel: T("Features by area, with their connections"),
+      areas: areas,
+      bundles: bundles,
+      edges: edgeViews,
+      nodes: nodes,
+      nav: nodes.map(function (node) {
+        return node.id;
+      }),
+      sourceEdges: edges,
+      sourceBundles: bl,
+    };
+  }
+  function renderGraphSvgLegacy(graph) {
+    var svg = sv("svg", {
+      class: "g-svg",
+      viewBox: graph.viewBox,
+      role: "group",
+      "aria-label": graph.ariaLabel,
+    });
+    var defs = sv("defs");
+    ["flows", "links"].forEach(function (k) {
+      var m = sv("marker", {
+        id: "ga-" + k,
+        viewBox: "0 0 10 10",
+        refX: 8,
+        refY: 5,
+        markerWidth: 7,
+        markerHeight: 7,
+        markerUnits: "userSpaceOnUse",
+        orient: "auto",
+      });
+      m.appendChild(
+        sv("path", { d: "M0 1L9 5L0 9z", class: "g-arrow l-" + k }),
+      );
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+
+    var gA = sv("g", { class: "g-areas" });
+    graph.areas.forEach(function (A) {
+      var g = sv("g", { class: "g-area" });
+      g.appendChild(sv("circle", { class: "bg", cx: A.x, cy: A.y, r: A.radius }));
+      g.appendChild(
+        sv("circle", { class: "trk", cx: A.x, cy: A.y, r: A.ringRadius }),
+      );
+      if (A.progressDashArray)
+        g.appendChild(
+          sv("circle", {
+            class: "arc",
+            cx: A.x,
+            cy: A.y,
+            r: A.ringRadius,
+            "stroke-dasharray": A.progressDashArray,
+            transform: A.progressTransform,
+          }),
+        );
+      var lab = sv("g", {
+        class: "g-alab",
+        tabindex: "0",
+        role: "button",
+        "data-area": A.id,
+        "aria-label": A.ariaLabel,
+      });
+      var t = sv("text", {
+          x: A.x,
+          y: A.y + A.radius + 22,
+          "text-anchor": "middle",
+        }),
+        t1 = sv("tspan", { class: "an" }),
+        t2 = sv("tspan", { class: "ac", dx: 6 });
+      t1.textContent = A.name;
+      t2.textContent = A.countLabel;
+      t.appendChild(t1);
+      t.appendChild(t2);
+      lab.appendChild(t);
+      g.appendChild(lab);
+      gA.appendChild(g);
+    });
+    svg.appendChild(gA);
+
+    var gB = sv("g", { class: "g-bundles" }),
+      gE = sv("g", { class: "g-edges" }),
+      gH = sv("g", { class: "g-hits" });
+    graph.bundles.forEach(function (bundle) {
+      if (!bundle) return;
+      gB.appendChild(
+        sv("path", {
+          class: "g-b l-" + bundle.layer,
+          d: bundle.path,
+          "stroke-width": bundle.strokeWidth,
+        }),
+      );
+      gH.appendChild(
+        sv("path", {
+          class: "g-bh",
+          d: bundle.path,
+          "data-b": String(bundle.index),
+        }),
+      );
+    });
+    graph.edges.forEach(function (edge) {
+      if (!edge) return;
+      gE.appendChild(
+        sv("path", {
+          class: "g-e l-" + edge.layer + (edge.dim ? " dim" : ""),
+          d: edge.path,
+          "data-a": edge.a,
+          "data-b": edge.b,
+          "marker-end": edge.dir ? "url(#ga-" + edge.layer + ")" : null,
+        }),
+      );
+      gH.appendChild(
+        sv("path", {
+          class: "g-hit",
+          d: edge.path,
+          "data-e": String(edge.index),
+          "data-a": edge.a,
+          "data-b": edge.b,
+        }),
+      );
+    });
+    svg.appendChild(gB);
+    svg.appendChild(gE);
+    svg.appendChild(gH);
+
+    var gN = sv("g", { class: "g-nodes" });
+    graph.nodes.forEach(function (node) {
+      var g = sv("g", {
+        class:
+          "g-n c-" +
+          node.condition +
+          (node.dim ? " dim" : "") +
+          (node.selected ? " is-sel" : "") +
+          (node.peek ? " is-peek" : ""),
+        tabindex: String(node.tabIndex),
+        role: "button",
+        "data-id": node.id,
+        "data-fkey": "g:" + node.id,
+        "aria-pressed": String(node.selected),
+        transform: "translate(" + node.x.toFixed(1) + " " + node.y.toFixed(1) + ")",
+        "aria-label": node.ariaLabel,
+      });
+      g.appendChild(sv("circle", { class: "ring", r: 12.5 }));
+      g.appendChild(
+        node.condition === "experimental"
+          ? sv("rect", {
+              class: "m",
+              x: -6.6,
+              y: -6.6,
+              width: 13.2,
+              height: 13.2,
+              rx: 2,
+              transform: "rotate(45)",
+            })
+          : sv("circle", { class: "m", r: DOT }),
+      );
+      if (node.isNew)
+        g.appendChild(sv("circle", { class: "nw", cx: 6.5, cy: -6.5, r: 3 }));
+      if (node.queuePosition) {
+        var w = node.queuePosition > 9 ? 17 : 12,
+          rk = sv("g", { class: "rk", transform: "translate(0 -16)" }),
+          tt = sv("text", { "text-anchor": "middle", y: 3.3 });
+        rk.appendChild(
+          sv("rect", { x: -w / 2, y: -6.5, width: w, height: 13, rx: 3 }),
+        );
+        tt.textContent = String(node.queuePosition);
+        rk.appendChild(tt);
+        g.appendChild(rk);
+      }
+      gN.appendChild(g);
+    });
+    svg.appendChild(gN);
+    return svg;
+  }
   function edgeTip(e) {
     var a = BYID[e.a].name,
       b = BYID[e.b].name;
@@ -5207,12 +5524,23 @@
   }
 
   // ---------- drawing ----------
+  var featureGraphIsland = null;
+  var featureGraphHost = null;
   function renderGraph() {
     var box = document.getElementById("gView"),
       L = gLayout();
     var old = box.querySelector(".g-scroll"),
       sx = old ? old.scrollLeft : 0,
       sy = old ? old.scrollTop : 0;
+    if (
+      featureGraphHost &&
+      featureGraphIsland &&
+      typeof featureGraphIsland.unmountIsland === "function"
+    ) {
+      featureGraphIsland.unmountIsland(featureGraphHost);
+    }
+    featureGraphIsland = null;
+    featureGraphHost = null;
     box.textContent = "";
     if (!feats.length) {
       box.appendChild(el("p", { class: "g-empty", text: "No features yet." }));
@@ -5348,237 +5676,26 @@
       ]),
     );
 
-    // The picture.
-    var svg = sv("svg", {
-      class: "g-svg",
-      viewBox: L.vb
-        .map(function (v) {
-          return v.toFixed(1);
-        })
-        .join(" "),
-      role: "group",
-      "aria-label": T("Features by area, with their connections"),
-    });
-    var defs = sv("defs");
-    ["flows", "links"].forEach(function (k) {
-      var m = sv("marker", {
-        id: "ga-" + k,
-        viewBox: "0 0 10 10",
-        refX: 8,
-        refY: 5,
-        markerWidth: 7,
-        markerHeight: 7,
-        markerUnits: "userSpaceOnUse",
-        orient: "auto",
-      });
-      m.appendChild(
-        sv("path", { d: "M0 1L9 5L0 9z", class: "g-arrow l-" + k }),
-      );
-      defs.appendChild(m);
-    });
-    svg.appendChild(defs);
-    var gA = sv("g", { class: "g-areas" });
-    L.areas.forEach(function (A) {
-      var n = A.rows.length,
-        dn = A.rows.filter(doneDesign).length,
-        R = A.r + 4,
-        circ = 2 * Math.PI * R;
-      var g = sv("g", { class: "g-area" });
-      g.appendChild(sv("circle", { class: "bg", cx: A.x, cy: A.y, r: A.r }));
-      g.appendChild(sv("circle", { class: "trk", cx: A.x, cy: A.y, r: R }));
-      if (dn)
-        g.appendChild(
-          sv("circle", {
-            class: "arc",
-            cx: A.x,
-            cy: A.y,
-            r: R,
-            "stroke-dasharray":
-              ((circ * dn) / n).toFixed(1) + " " + circ.toFixed(1),
-            transform:
-              "rotate(-90 " + A.x.toFixed(1) + " " + A.y.toFixed(1) + ")",
-          }),
-        );
-      var lab = sv("g", {
-        class: "g-alab",
-        tabindex: "0",
-        role: "button",
-        "data-area": A.a,
-        "aria-label":
-          A.a +
-          ": " +
-          T(dn + " of " + n + " designed and decided") +
-          ". " +
-          T("Select its features") +
-          ".",
-      });
-      var t = sv("text", {
-          x: A.x,
-          y: A.y + A.r + 22,
-          "text-anchor": "middle",
-        }),
-        t1 = sv("tspan", { class: "an" }),
-        t2 = sv("tspan", { class: "ac", dx: 6 });
-      t1.textContent = A.a;
-      t2.textContent = dn + "/" + n;
-      t.appendChild(t1);
-      t.appendChild(t2);
-      lab.appendChild(t);
-      g.appendChild(lab);
-      gA.appendChild(g);
-    });
-    svg.appendChild(gA);
-    // Between areas, one line per pair and layer, as thick as what connects them; a feature's own lines show when
-    // it is pointed at, open or selected, so the picture never turns into a tangle.
-    var edges = activeEdges(),
-      gB = sv("g", { class: "g-bundles" }),
-      gE = sv("g", { class: "g-edges" }),
-      gH = sv("g", { class: "g-hits" });
-    var bund = {},
-      bl = [],
-      maxB = 1;
-    edges.forEach(function (e) {
-      var A = BYID[e.a].area,
-        B = BYID[e.b].area;
-      if (A === B) return;
-      var k = (A < B ? A + "\n" + B : B + "\n" + A) + "\n" + e.layer;
-      if (!bund[k]) {
-        bund[k] = { A: A < B ? A : B, B: A < B ? B : A, layer: e.layer, n: 0 };
-        bl.push(bund[k]);
-      }
-      maxB = Math.max(maxB, ++bund[k].n);
-    });
-    bl.forEach(function (b, i) {
-      var A = L.AI[b.A],
-        C = L.AI[b.B];
-      if (!A || !C) return;
-      var dx = C.x - A.x,
-        dy = C.y - A.y,
-        d = Math.hypot(dx, dy) || 1;
-      var p = { x: A.x + (dx / d) * (A.r + 7), y: A.y + (dy / d) * (A.r + 7) },
-        q = { x: C.x - (dx / d) * (C.r + 7), y: C.y - (dy / d) * (C.r + 7) };
-      var curve = window.FMCore.computeQuadraticCurveGeometry(p, q, {
-          bend: BEND[b.layer],
-          bendLimit: 50,
-          bendRatio: 0.12,
-        }),
-        path = quadraticPath(curve);
-      gB.appendChild(
-        sv("path", {
-          class: "g-b l-" + b.layer,
-          d: path,
-          "stroke-width": (1.5 + 6 * Math.sqrt(b.n / maxB)).toFixed(1),
-        }),
-      );
-      gH.appendChild(
-        sv("path", { class: "g-bh", d: path, "data-b": String(i) }),
-      );
-    });
-    edges.forEach(function (e, i) {
-      var p = L.pos[e.a],
-        q = L.pos[e.b];
-      if (!p || !q) return;
-      var curve = window.FMCore.computeQuadraticCurveGeometry(p, q, {
-          bend: BEND[e.layer],
-          bendLimit: 70,
-          bendRatio: 0.2,
-          startInset: DOT + 1,
-          endInset: DOT + 3,
-        }),
-        d = quadraticPath(curve),
-        dim = on && !(lit(BYID[e.a]) && lit(BYID[e.b]));
-      gE.appendChild(
-        sv("path", {
-          class: "g-e l-" + e.layer + (dim ? " dim" : ""),
-          d: d,
-          "data-a": e.a,
-          "data-b": e.b,
-          "marker-end": e.dir ? "url(#ga-" + e.layer + ")" : null,
-        }),
-      );
-      gH.appendChild(
-        sv("path", {
-          class: "g-hit",
-          d: d,
-          "data-e": String(i),
-          "data-a": e.a,
-          "data-b": e.b,
-        }),
-      );
-    });
-    svg.appendChild(gB);
-    svg.appendChild(gE);
-    svg.appendChild(gH);
-    var gN = sv("g", { class: "g-nodes" }),
-      qpos = {},
-      nav = [];
-    queue().forEach(function (r, i) {
-      qpos[r.id] = i + 1;
-    });
-    L.areas.forEach(function (A) {
-      A.rows.forEach(function (r) {
-        var p = L.pos[r.id],
-          c = conds[r.id];
-        var g = sv("g", {
-          class:
-            "g-n c-" +
-            c +
-            (lit(r) ? "" : " dim") +
-            (selMap[r.id] ? " is-sel" : "") +
-            (st.peek === r.id ? " is-peek" : ""),
-          tabindex: "-1",
-          role: "button",
-          "data-id": r.id,
-          "data-fkey": "g:" + r.id,
-          "aria-pressed": String(!!selMap[r.id]),
-          transform: "translate(" + p.x.toFixed(1) + " " + p.y.toFixed(1) + ")",
-          "aria-label":
-            r.name +
-            " · " +
-            T(CONDK[c].t) +
-            (qpos[r.id] ? " · " + T("#" + qpos[r.id] + " in your queue") : ""),
-        });
-        g.appendChild(sv("circle", { class: "ring", r: 12.5 }));
-        g.appendChild(
-          c === "experimental"
-            ? sv("rect", {
-                class: "m",
-                x: -6.6,
-                y: -6.6,
-                width: 13.2,
-                height: 13.2,
-                rx: 2,
-                transform: "rotate(45)",
-              })
-            : sv("circle", { class: "m", r: DOT }),
-        );
-        if (NEWS().ids[r.id])
-          g.appendChild(sv("circle", { class: "nw", cx: 6.5, cy: -6.5, r: 3 }));
-        if (qpos[r.id]) {
-          var w = qpos[r.id] > 9 ? 17 : 12,
-            rk = sv("g", { class: "rk", transform: "translate(0 -16)" }),
-            tt = sv("text", { "text-anchor": "middle", y: 3.3 });
-          rk.appendChild(
-            sv("rect", { x: -w / 2, y: -6.5, width: w, height: 13, rx: 3 }),
-          );
-          tt.textContent = String(qpos[r.id]);
-          rk.appendChild(tt);
-          g.appendChild(rk);
-        }
-        gN.appendChild(g);
-        nav.push(r.id);
-      });
-    });
-    svg.appendChild(gN);
-    var roving =
-      gN.querySelector(
-        '.g-n[data-id="' +
-          (st.peek || st.gsel[0] || st.sel || "").replace(/"/g, "") +
-          '"]',
-      ) ||
-      gN.querySelector(".g-n:not(.dim)") ||
-      gN.querySelector(".g-n");
-    if (roving) roving.setAttribute("tabindex", "0");
+    // Project the existing graph state once, then render it through React when
+    // that island is enabled. The legacy SVG renderer remains the fallback.
+    var graph = graphSvgProjection(L, on, lit, conds, selMap),
+      islands = window.FeatureMapIslands,
+      useReactGraph = islands && typeof islands.mountFeatureGraph === "function",
+      svg = useReactGraph
+        ? sv("svg", {
+            class: "g-svg",
+            viewBox: graph.viewBox,
+            role: "group",
+            "aria-label": graph.ariaLabel,
+          })
+        : renderGraphSvgLegacy(graph),
+      edges = graph.sourceEdges,
+      bl = graph.sourceBundles,
+      nav = graph.nav;
+    if (useReactGraph) {
+      featureGraphIsland = islands;
+      featureGraphHost = svg;
+    }
     var scroll = el("div", { class: "g-scroll" });
     scroll.appendChild(svg);
     var wrap = el("div", { class: "g-wrap" }, [scroll]);
@@ -5587,6 +5704,10 @@
       st.qOpen ? queuePanel() : null,
     ]);
     box.appendChild(main);
+    if (useReactGraph) {
+      islands.mountFeatureGraph(svg, graph);
+      svg.setAttribute("data-react-feature-graph", "");
+    }
     box.appendChild(
       el("p", {
         class: "g-hint",

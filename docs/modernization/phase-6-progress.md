@@ -19,15 +19,19 @@ Updated 2026-12-16
 - Kept pointer drag-and-drop and keyboard phase movement, including accessible announcements and read-only permission checks, in the React presentation layer. The host still validates and executes every move through `feature.moveToPhase`.
 - Added the opt-in `FEATURE_MAP_DEV_REACT_ROADMAP=1` development-preview flag and component/browser coverage for pointer and keyboard moves, design delegation, drawer behavior, read-only access, localized labels, island teardown and legacy fallback.
 - Verified that direct Roadmap navigation retains the historical card order and that the generated panel matches its source.
+- Migrated the graph's SVG presentation into the `FeatureGraph` React island. The legacy host retains graph projection, geometry, filtering, translations, tooltips, selection, navigation, queue state and pointer/keyboard interactions.
+- Preserved area progress, connection bundles and hit targets, directed edges, node conditions, selected and peek states, queue badges, lasso and area selection, hover focus and accessible labels.
+- Added the opt-in `FEATURE_MAP_DEV_REACT_GRAPH=1` development-preview flag. The default preview and production template continue to use the legacy SVG renderer.
+- Added component and browser coverage for node activation, directional keyboard navigation, layer changes, clean React remounts, legacy fallback and exact SVG `innerHTML` parity between the two renderers.
+- Verified that `tool/panel/fm-panel.js` is current with `apps/panel/legacy/panel.js`.
 
 ## Verification
 
-- Browser verification passed 128 UI tests, 4 development-host tests, 24 development-preview tests and 4 historical-parity tests. One chained `pnpm test:browser` run had a transient failure in the existing Workspace asynchronous-availability test. Its targeted rerun and the complete development-preview suite both passed.
-- `pnpm test:unit` passed 623 tests across 113 files.
-- `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (337 modules, 907 dependencies, zero violations), `pnpm build`, `pnpm check:template`, `pnpm check:budget` (480,587 raw / 142,131 gzip bytes), `pnpm check:reproducibility` (14 deterministic fixtures), `pnpm check:legacy-types` and `git diff --check` passed.
+- Browser suites passed 128 UI tests, 4 development-host tests, 26 development-preview tests and 4 historical-parity tests.
+- `pnpm test:unit` passed 625 tests across 114 files. `pnpm test:cli` passed 119 of 120 tests, with one skipped.
+- `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (339 modules, 913 dependencies, zero violations), `pnpm build`, `pnpm check:template`, `pnpm check:budget` (481,872 raw / 142,738 gzip bytes), `pnpm check:reproducibility` (14 deterministic fixtures), `pnpm check:legacy-types` and `git diff --check` passed.
 
 ## Remaining work
 
-- Migrate Graph to React while preserving its existing SVG drawing and interaction behavior.
 - Migrate the KPI strip, facets, queue, recent-visit feed and copy actions.
 - Complete the Phase 6 browser and golden-file parity gates, then release the updated panel in Psyght.
