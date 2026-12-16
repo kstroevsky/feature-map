@@ -24,14 +24,23 @@ Updated 2026-12-16
 - Added the opt-in `FEATURE_MAP_DEV_REACT_GRAPH=1` development-preview flag. The default preview and production template continue to use the legacy SVG renderer.
 - Added component and browser coverage for node activation, directional keyboard navigation, layer changes, clean React remounts, legacy fallback and exact SVG `innerHTML` parity between the two renderers.
 - Verified that `tool/panel/fm-panel.js` is current with `apps/panel/legacy/panel.js`.
+- Migrated the KPI strip into the `FeatureKpis` React island. The legacy host retains KPI projection, phase selection, readiness indicators and blocker filtering.
+- Added the opt-in `FEATURE_MAP_DEV_REACT_KPIS=1` flag and component/browser coverage for KPI rendering, filters, navigation, fallback and remount behavior.
+- Migrated facet controls into the `FeatureFacets` React island while keeping facet values, filter state and feature selection in the legacy host.
+- Added the opt-in `FEATURE_MAP_DEV_REACT_FACETS=1` flag and component/browser coverage for facet selection, counts, reset behavior, localized labels and legacy fallback.
+- Migrated queue rendering into the `FeatureQueue` React island. The legacy host retains queue projection, commands, selection, persistence and drag-state coordination.
+- Preserved queue order, open/peek behavior, move-up/down and remove actions, drag-and-drop ordering, read-only behavior, empty state and the legacy fallback.
+- Added the opt-in `FEATURE_MAP_DEV_REACT_QUEUE=1` flag, component tests and differential browser tests covering legacy/React ordering, dragging, removal, navigation, island teardown and read-only permissions.
+- Regenerated `tool/panel/fm-panel.js` from the legacy source as part of the production build.
 
 ## Verification
 
-- Browser suites passed 128 UI tests, 4 development-host tests, 26 development-preview tests and 4 historical-parity tests.
-- `pnpm test:unit` passed 625 tests across 114 files. `pnpm test:cli` passed 119 of 120 tests, with one skipped.
-- `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (339 modules, 913 dependencies, zero violations), `pnpm build`, `pnpm check:template`, `pnpm check:budget` (481,872 raw / 142,738 gzip bytes), `pnpm check:reproducibility` (14 deterministic fixtures), `pnpm check:legacy-types` and `git diff --check` passed.
+- The complete `pnpm test:browser` run passed 168 tests — 128 UI, 4 development-host, 32 development-preview and 4 historical-parity tests.
+- The queue differential browser tests passed 2/2, comparing the legacy and React renderers for ordering, dragging, removal, navigation, teardown and read-only behavior.
+- `pnpm test:unit` passed 631 tests across 117 files. `pnpm test:cli` passed 119 of 120 tests, with one skipped.
+- `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm check:architecture` (345 modules, 932 dependencies, zero violations), `pnpm build`, `pnpm check:template`, `pnpm check:budget` (484,983 raw / 143,614 gzip bytes), `pnpm check:reproducibility`, `pnpm check:legacy-types` and `git diff --check` passed.
 
 ## Remaining work
 
-- Migrate the KPI strip, facets, queue, recent-visit feed and copy actions.
+- Migrate the activity feed, new-since-last-visit indicators and copy actions.
 - Complete the Phase 6 browser and golden-file parity gates, then release the updated panel in Psyght.

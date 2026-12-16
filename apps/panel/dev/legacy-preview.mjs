@@ -118,6 +118,9 @@ export function legacyPreview(configFile, hostMode = null) {
               ...(process.env.FEATURE_MAP_DEV_REACT_KPIS === "1"
                 ? ["mountFeatureKpis"]
                 : []),
+              ...(process.env.FEATURE_MAP_DEV_REACT_QUEUE === "1"
+                ? ["mountFeatureQueue"]
+                : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_BOARDS === "1"
                 ? ["mountBoardTable"]
                 : []),

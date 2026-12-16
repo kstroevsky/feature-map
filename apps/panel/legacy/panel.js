@@ -5400,6 +5400,47 @@
         }),
       ]),
     ]);
+    var islands = window.FeatureMapIslands;
+    if (islands && typeof islands.mountFeatureQueue === "function") {
+      box.setAttribute("data-react-feature-queue", "");
+      featureQueueIsland = islands;
+      featureQueueHost = box;
+      islands.mountFeatureQueue(box, {
+        items: q.map(function (r) {
+          var condition = condOf(r);
+          return {
+            id: r.id,
+            name: r.name,
+            area: r.area,
+            condition: condition,
+            conditionLabel: T(CONDK[condition].t),
+          };
+        }),
+        canWrite: PM.canWrite,
+        peekedId: st.peek,
+        onOpen: function (id) {
+          panelGraphInteraction.setPeek(id);
+          st.sel = id;
+          panelGraphInteraction.setGraphSelection([]);
+          renderWork();
+        },
+        onMove: moveInQueue,
+        onRemove: function (id) {
+          dropFromQueue([id]);
+        },
+        onDragStart: function (id) {
+          panelGraphInteraction.setQueueDrag(id);
+        },
+        onDragEnd: function () {
+          panelGraphInteraction.setQueueDrag("");
+        },
+        onDropBefore: function (id, beforeId) {
+          panelGraphInteraction.setQueueDrag("");
+          if (id) placeBefore(id, beforeId);
+        },
+      });
+      return box;
+    }
     if (!q.length) {
       box.appendChild(
         el("p", {
@@ -5704,6 +5745,8 @@
   // ---------- drawing ----------
   var featureGraphIsland = null;
   var featureGraphHost = null;
+  var featureQueueIsland = null;
+  var featureQueueHost = null;
   function renderGraph() {
     var box = document.getElementById("gView"),
       L = gLayout();
@@ -5719,6 +5762,15 @@
     }
     featureGraphIsland = null;
     featureGraphHost = null;
+    if (
+      featureQueueHost &&
+      featureQueueIsland &&
+      typeof featureQueueIsland.unmountIsland === "function"
+    ) {
+      featureQueueIsland.unmountIsland(featureQueueHost);
+    }
+    featureQueueIsland = null;
+    featureQueueHost = null;
     box.textContent = "";
     if (!feats.length) {
       box.appendChild(el("p", { class: "g-empty", text: "No features yet." }));

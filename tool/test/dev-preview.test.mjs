@@ -29,6 +29,7 @@ async function withPreview(
     reactGraph = false,
     reactFacets = false,
     reactKpis = false,
+    reactQueue = false,
     reactBoards = false,
     reactOverview = false,
     reactDecisions = false,
@@ -103,6 +104,7 @@ async function withPreview(
   const originalReactGraph = process.env.FEATURE_MAP_DEV_REACT_GRAPH;
   const originalReactFacets = process.env.FEATURE_MAP_DEV_REACT_FACETS;
   const originalReactKpis = process.env.FEATURE_MAP_DEV_REACT_KPIS;
+  const originalReactQueue = process.env.FEATURE_MAP_DEV_REACT_QUEUE;
   const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
   const originalReactOverview = process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
   const originalReactDecisions = process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
@@ -124,6 +126,8 @@ async function withPreview(
     else delete process.env.FEATURE_MAP_DEV_REACT_FACETS;
     if (reactKpis) process.env.FEATURE_MAP_DEV_REACT_KPIS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_KPIS;
+    if (reactQueue) process.env.FEATURE_MAP_DEV_REACT_QUEUE = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_QUEUE;
     if (reactBoards) process.env.FEATURE_MAP_DEV_REACT_BOARDS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     if (reactOverview) process.env.FEATURE_MAP_DEV_REACT_OVERVIEW = "1";
@@ -166,6 +170,9 @@ async function withPreview(
     if (originalReactKpis === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_KPIS;
     else process.env.FEATURE_MAP_DEV_REACT_KPIS = originalReactKpis;
+    if (originalReactQueue === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_QUEUE;
+    else process.env.FEATURE_MAP_DEV_REACT_QUEUE = originalReactQueue;
     if (originalReactBoards === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
     else process.env.FEATURE_MAP_DEV_REACT_BOARDS = originalReactBoards;
@@ -320,6 +327,219 @@ test(
     assert.deepEqual(react.initial, legacy.initial);
     assert.deepEqual(react.filtered, legacy.filtered);
     assert.deepEqual(react.collapsed, legacy.collapsed);
+  },
+);
+
+test(
+  "React queue preserves legacy ordering, drag, removal and navigation behavior",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    const exerciseQueue = async (page, url, react) => {
+      await page.goto(url.replace(/#.*$/, "#graph"));
+      assert.ok(
+        await until(() =>
+          page.eval(`window.FeatureMapPanel?.pm?.canWrite === true &&
+            !!window.__featureMapDevHost && !!document.querySelector(".g-q-empty")`),
+        ),
+        "the writable graph and empty queue are ready",
+      );
+      if (react) {
+        assert.ok(
+          await until(() =>
+            page.eval(`typeof window.FeatureMapIslands?.mountFeatureQueue === "function" &&
+              !!document.querySelector(".g-q[data-react-feature-queue]")`),
+          ),
+          "the React queue island mounts",
+        );
+        await page.eval(`(() => {
+          const unmount = window.FeatureMapIslands.unmountIsland;
+          window.__queueUnmounts = 0;
+          window.FeatureMapIslands.unmountIsland = host => {
+            if (host?.matches?.(".g-q")) window.__queueUnmounts++;
+            return unmount(host);
+          };
+        })()`);
+      }
+
+      const empty = await page.eval(
+        'document.querySelector(".g-q-empty")?.textContent.trim() ?? null',
+      );
+      await page.eval(`window.__featureMapDevHost.push("pmFeatures", {
+        "report-export": { rank: 1 },
+        breadcrumbs: { rank: 2 }
+      })`);
+
+      const readItems = () =>
+        page.eval(`(() => [...document.querySelectorAll(".g-q li")].map(li => ({
+          id: li.dataset.id,
+          position: li.querySelector(".pos")?.textContent,
+          condition: li.querySelector(".g-sw")?.className,
+          label: li.querySelector(".nm")?.textContent.trim(),
+          key: li.querySelector(".nm")?.dataset.fkey,
+          draggable: li.getAttribute("draggable"),
+          upDisabled: li.querySelector('[aria-label^="Up:"]')?.disabled,
+          downDisabled: li.querySelector('[aria-label^="Down:"]')?.disabled
+        })))()`);
+      const initial = await until(() =>
+        readItems().then((items) => (items.length === 2 ? items : null)),
+      );
+      assert.deepEqual(
+        initial?.map((item) => item.id),
+        ["report-export", "breadcrumbs"],
+        "the saved ranks define the initial queue order",
+      );
+
+      await page.eval(
+        'document.querySelector(\'.g-q li[data-id="breadcrumbs"] [aria-label="Up: Workspace navigation"]\').click()',
+      );
+      const moved = await until(() =>
+        readItems().then((items) =>
+          items[0]?.id === "breadcrumbs" ? items : null,
+        ),
+      );
+      assert.ok(moved, "the Up action moves the feature one position");
+
+      await page.eval(`(async () => {
+        const source = document.querySelector('.g-q li[data-id="report-export"]');
+        const target = document.querySelector('.g-q li[data-id="breadcrumbs"]');
+        const dataTransfer = new DataTransfer();
+        source.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer }));
+        await new Promise(requestAnimationFrame);
+        target.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }));
+        target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+        source.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer }));
+      })()`);
+      const dragged = await until(() =>
+        readItems().then((items) =>
+          items[0]?.id === "report-export" ? items : null,
+        ),
+      );
+      assert.ok(
+        dragged,
+        "dragging a feature before another reorders the queue",
+      );
+
+      await page.eval(
+        'document.querySelector(\'.g-q li[data-id="report-export"] [aria-label="Take out of your queue: Export report"]\').click()',
+      );
+      const removed = await until(() =>
+        readItems().then((items) =>
+          items.length === 1 && items[0]?.id === "breadcrumbs" ? items : null,
+        ),
+      );
+      assert.ok(removed, "the remove action takes a feature out of the queue");
+
+      await page.eval(
+        "document.querySelector('.g-q [data-fkey=\"q:breadcrumbs\"]').click()",
+      );
+      const opened = await until(() =>
+        page.eval(`(() => {
+          const peek = document.querySelector(".g-peek");
+          return window.FeatureMapPanel?.state?.sel === "breadcrumbs" && peek
+            ? { selected: window.FeatureMapPanel.state.sel, peek: peek.dataset.id,
+                queueHosts: document.querySelectorAll(".g-q").length }
+            : null;
+        })()`),
+      );
+      assert.deepEqual(opened, {
+        selected: "breadcrumbs",
+        peek: "breadcrumbs",
+        queueHosts: 1,
+      });
+      return {
+        empty,
+        initial,
+        moved: moved.map((item) => item.id),
+        dragged: dragged.map((item) => item.id),
+        removed: removed.map((item) => item.id),
+        opened,
+        unmounts: react ? await page.eval("window.__queueUnmounts") : null,
+      };
+    };
+
+    let legacy;
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        legacy = await exerciseQueue(page, url, false);
+      },
+      { hostMode: "concurrent-modification" },
+    );
+
+    let react;
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        react = await exerciseQueue(page, url, true);
+      },
+      { reactQueue: true, hostMode: "concurrent-modification" },
+    );
+
+    assert.deepEqual(react, { ...legacy, unmounts: react.unmounts });
+    assert.ok(
+      react.unmounts >= 3,
+      "queue roots unmount before graph rerenders",
+    );
+  },
+);
+
+test(
+  "React queue keeps reorder controls non-writing and disables dragging without edit access",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url.replace(/#.*$/, "#graph"));
+        assert.ok(
+          await until(() =>
+            page.eval(`window.FeatureMapPanel?.pm?.canWrite === false &&
+              !!window.__featureMapDevHost &&
+              typeof window.FeatureMapIslands?.mountFeatureQueue === "function"`),
+          ),
+          "the read-only graph and React queue are ready",
+        );
+        await page.eval(`window.__featureMapDevHost.push("pmFeatures", {
+          "report-export": { rank: 1 },
+          breadcrumbs: { rank: 2 }
+        })`);
+        const before = await until(() =>
+          page.eval(`(() => {
+            const items = [...document.querySelectorAll(".g-q li")];
+            return items.length === 2 ? {
+              ids: items.map(item => item.dataset.id),
+              draggable: items.map(item => item.getAttribute("draggable"))
+            } : null;
+          })()`),
+        );
+        assert.deepEqual(before, {
+          ids: ["report-export", "breadcrumbs"],
+          draggable: [null, null],
+        });
+        const writesBefore = await page.eval(
+          "window.__featureMapDevHost.writes.length",
+        );
+
+        await page.eval(
+          'document.querySelector(\'.g-q li[data-id="breadcrumbs"] [aria-label="Up: Workspace navigation"]\').click()',
+        );
+        await page.eval(
+          'document.querySelector(\'.g-q li[data-id="report-export"] [aria-label="Take out of your queue: Export report"]\').click()',
+        );
+        assert.deepEqual(
+          await page.eval(
+            '[...document.querySelectorAll(".g-q li")].map(item => item.dataset.id)',
+          ),
+          before.ids,
+        );
+        assert.equal(
+          await page.eval("window.__featureMapDevHost.writes.length"),
+          writesBefore,
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactQueue: true, hostMode: "read-only" },
+    );
   },
 );
 
