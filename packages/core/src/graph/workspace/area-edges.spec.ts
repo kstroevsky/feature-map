@@ -23,43 +23,31 @@ describe("workspace area-level relationship aggregation", () => {
   it("preserves layer grouping, reverse direction, labels, and normalized weight", () => {
     expect(workspaceAreaEdges(links, areaFor, true, true, translate)).toEqual([
       {
-        id: "ae:flow:A>B",
-        source: "a:A",
-        target: "a:B",
-        data: {
-          kind: "area",
-          layer: "flow",
-          n: 2,
-          w: 1,
-          dir: false,
-          label: "translated 2 flow links",
-        },
+        sourceArea: "A",
+        targetArea: "B",
+        layer: "flow",
+        count: 2,
+        weight: 1,
+        directed: false,
+        label: "translated 2 flow links",
       },
       {
-        id: "ae:needs:A>B",
-        source: "a:A",
-        target: "a:B",
-        data: {
-          kind: "area",
-          layer: "needs",
-          n: 1,
-          w: 0.5,
-          dir: true,
-          label: "translated 1 need",
-        },
+        sourceArea: "A",
+        targetArea: "B",
+        layer: "needs",
+        count: 1,
+        weight: 0.5,
+        directed: true,
+        label: "translated 1 need",
       },
       {
-        id: "ae:related:B>C",
-        source: "a:B",
-        target: "a:C",
-        data: {
-          kind: "area",
-          layer: "related",
-          n: 1,
-          w: 0.5,
-          dir: false,
-          label: "translated 1 link",
-        },
+        sourceArea: "B",
+        targetArea: "C",
+        layer: "related",
+        count: 1,
+        weight: 0.5,
+        directed: false,
+        label: "translated 1 link",
       },
     ]);
   });
@@ -70,17 +58,13 @@ describe("workspace area-level relationship aggregation", () => {
     );
     expect(workspaceAreaEdges(links, areaFor, false, true, translate)).toEqual([
       {
-        id: "ae:flow:A>B",
-        source: "a:A",
-        target: "a:B",
-        data: {
-          kind: "area",
-          layer: "flow",
-          n: 2,
-          w: 1,
-          dir: false,
-          label: "translated 2 flow links",
-        },
+        sourceArea: "A",
+        targetArea: "B",
+        layer: "flow",
+        count: 2,
+        weight: 1,
+        directed: false,
+        label: "translated 2 flow links",
       },
     ]);
   });
@@ -96,17 +80,13 @@ describe("workspace area-level relationship aggregation", () => {
       ),
     ).toEqual([
       {
-        id: "ae:needs:A>B",
-        source: "a:B",
-        target: "a:A",
-        data: {
-          kind: "area",
-          layer: "needs",
-          n: 1,
-          w: 1,
-          dir: true,
-          label: "translated 1 need",
-        },
+        sourceArea: "B",
+        targetArea: "A",
+        layer: "needs",
+        count: 1,
+        weight: 1,
+        directed: true,
+        label: "translated 1 need",
       },
     ]);
   });

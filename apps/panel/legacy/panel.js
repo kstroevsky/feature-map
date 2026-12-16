@@ -7335,7 +7335,7 @@
     );
   }
 
-  // The graph's data: every area is a territory holding its features, plus one glyph per area for the zoomed-out view.
+  // Project semantic Workspace data, then map it into the G6 scene format.
   function wsBuild() {
     var shown = wsShown(),
       relationships = wsRelsAll(shown),
@@ -7370,66 +7370,15 @@
         return BYID[id].area;
       }),
     });
-    var nodes = [],
-      combos = [],
-      areas = [];
-    projection.areas.forEach(function (area) {
-      nodes.push({
-        id: "a:" + area.area,
-        data: {
-          kind: "glyph",
-          area: area.area,
-          n: area.count,
-          mix: area.statusCounts,
-          ok: area.approvedCount,
-          lit: area.highlightedCount,
-          on: projection.highlighting,
-          size: 80,
-          sel: area.selectedCount,
-        },
-      });
-      var A = { area: area.area, feats: [] };
-      area.features.forEach(function (feature) {
-        var n = {
-          id: "f:" + feature.id,
-          data: {
-            kind: "feat",
-            fid: feature.id,
-            st: feature.status,
-            by: feature.setBy,
-            name: feature.name,
-            deg: feature.degree,
-            calls: feature.calls,
-            q: feature.quality,
-            pos: feature.listPosition,
-            lit: feature.highlighted,
-            nw: feature.isNew,
-            flowSteps: feature.flowSteps,
-          },
-        };
-        nodes.push(n);
-        A.feats.push(n);
-      });
-      areas.push(A);
-    });
     var links = wsVisibleRelationships(shown, relationships);
-    var edges = links
-      .map(function (e) {
-        return {
-          id: "e:" + e.layer + ":" + e.a + ">" + e.b,
-          source: "f:" + e.a,
-          target: "f:" + e.b,
-          data: {
-            kind: "rel",
-            layer: e.layer,
-            dir: e.dir,
-            why: e.why,
-            label: wsEdgeLabel(e, flow),
-          },
-        };
-      })
-      .concat(wsAreaEdges(links, flow));
-    return { nodes: nodes, edges: edges, combos: combos, areas: areas };
+    return window.FMState.createWorkspaceG6Scene({
+      projection: projection,
+      relationships: links,
+      areaEdges: wsAreaEdges(links, flow),
+      getRelationshipLabel: function (relationship) {
+        return wsEdgeLabel(relationship, flow);
+      },
+    });
   }
 
   // ---- layout: territories, worked out here and drawn by G6 ----

@@ -12,18 +12,14 @@ export interface WorkspaceAreaLink {
   dir: boolean;
 }
 
-export interface WorkspaceAreaEdge {
-  id: string;
-  source: string;
-  target: string;
-  data: {
-    kind: "area";
-    layer: WorkspaceLinkLayer;
-    n: number;
-    w: number;
-    dir: boolean;
-    label: string;
-  };
+export interface WorkspaceAreaEdgeProjection {
+  sourceArea: string;
+  targetArea: string;
+  layer: WorkspaceLinkLayer;
+  count: number;
+  weight: number;
+  directed: boolean;
+  label: string;
 }
 
 /** Aggregate visible feature links across area boundaries. */
@@ -33,7 +29,7 @@ export function workspaceAreaEdges(
   showAll: boolean,
   hasActiveFlow: boolean,
   translate: (text: string) => string,
-): WorkspaceAreaEdge[] {
+): WorkspaceAreaEdgeProjection[] {
   if (!showAll && !hasActiveFlow) return [];
   const names: Record<WorkspaceLinkLayer, readonly [string, string]> = {
     flow: ["flow link", "flow links"],
@@ -78,17 +74,13 @@ export function workspaceAreaEdges(
       pair.n + " " + names[pair.layer][pair.n === 1 ? 0 : 1],
     );
     return {
-      id: "ae:" + pair.layer + ":" + pair.a + ">" + pair.b,
-      source: "a:" + (reverse ? pair.b : pair.a),
-      target: "a:" + (reverse ? pair.a : pair.b),
-      data: {
-        kind: "area",
-        layer: pair.layer,
-        n: pair.n,
-        w: pair.n / max,
-        dir: Math.abs(pair.balance) === pair.n,
-        label,
-      },
+      sourceArea: reverse ? pair.b : pair.a,
+      targetArea: reverse ? pair.a : pair.b,
+      layer: pair.layer,
+      count: pair.n,
+      weight: pair.n / max,
+      directed: Math.abs(pair.balance) === pair.n,
+      label,
     };
   });
 }
