@@ -44,6 +44,10 @@ import {
   type FeatureDrawerDetailsProps,
 } from "../ui/drawer/feature-details";
 import {
+  FeatureDrawerHeader,
+  type FeatureDrawerHeaderProps,
+} from "../ui/drawer/feature-drawer-header";
+import {
   FeatureWorkspace,
   type FeatureWorkspaceProps,
 } from "../ui/drawer/feature-workspace";
@@ -248,6 +252,15 @@ export function mountFeatureDetails(
   props: FeatureDrawerDetailsProps,
 ): () => void {
   flushSync(() => mountIsland(host, <FeatureDrawerDetails {...props} />));
+  return () => unmountIsland(host);
+}
+
+/** Render drawer navigation while the legacy panel owns navigation and copy actions. */
+export function mountFeatureDrawerHeader(
+  host: Element,
+  props: FeatureDrawerHeaderProps,
+): () => void {
+  flushSync(() => mountIsland(host, <FeatureDrawerHeader {...props} />));
   return () => unmountIsland(host);
 }
 

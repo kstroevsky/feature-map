@@ -2411,6 +2411,137 @@ test(
 );
 
 test(
+  "React drawer header preserves navigation, copy and close behavior",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        const first = await until(() =>
+          page.eval(`(() => {
+            const row = document.querySelector("#ft tbody tr.fr");
+            return row ? { id: row.dataset.id, name: row.querySelector(".fname")?.textContent } : null;
+          })()`),
+        );
+        assert.ok(first, "the feature table has a row to open");
+        await page.eval(
+          'document.querySelector("#ft tbody tr.fr .fname").click()',
+        );
+        const header = await until(() =>
+          page.eval(`(() => {
+            const drawer = document.getElementById("drawer");
+            const top = drawer.querySelector(":scope > .dr-top");
+            const previous = top?.querySelector('[aria-label="Previous feature (k)"]');
+            const next = top?.querySelector('[aria-label="Next feature (j)"]');
+            const id = top?.querySelector(".dr-crumb .mono")?.textContent;
+            return !drawer.hidden && top && previous && next && id
+              ? { id, previousDisabled: previous.disabled, nextDisabled: next.disabled }
+              : null;
+          })()`),
+        );
+        assert.ok(
+          header,
+          "React renders the drawer header as a direct drawer child",
+        );
+        assert.equal(header.id, first.id);
+        assert.equal(header.previousDisabled, true);
+        assert.equal(header.nextDisabled, false);
+
+        await page.eval(`(() => {
+          window.__copiedLink = "";
+          Object.defineProperty(navigator, "clipboard", {
+            configurable: true,
+            value: { writeText: async (text) => { window.__copiedLink = text; } },
+          });
+          document.querySelector('#drawer .dr-top [aria-label="Copy a link to this feature"]').click();
+        })()`);
+        const copiedLink = await until(() =>
+          page.eval("window.__copiedLink || null"),
+        );
+        assert.ok(copiedLink?.endsWith("#f-" + first.id));
+
+        await page.eval(
+          "document.querySelector('#drawer .dr-top [aria-label=\"Next feature (j)\"]').click()",
+        );
+        const nextId = await until(() =>
+          page.eval(`(() => {
+            const id = document.querySelector("#drawer > .dr-top .dr-crumb .mono")?.textContent;
+            return id && id !== ${JSON.stringify(first.id)} ? id : null;
+          })()`),
+        );
+        assert.ok(nextId, "next navigation opens the following feature");
+        await page.eval(
+          "document.querySelector('#drawer .dr-top [aria-label=\"Close details (Esc)\"]').click()",
+        );
+        assert.equal(
+          await page.eval('document.getElementById("drawer").hidden'),
+          true,
+          "the close action hides the drawer",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactDrawer: true },
+    );
+  },
+);
+
+test(
+  "drawer header translates accessible labels and tooltips in both renderers",
+  { skip: !chrome, timeout: 60000 },
+  async () => {
+    const expected = [
+      ["Скопировать ссылку на функцию", "Скопировать ссылку"],
+      ["Предыдущая функция (k)", "Предыдущая (k)"],
+      ["Следующая функция (j)", "Следующая (j)"],
+      ["Закрыть подробности (Esc)", "Закрыть (Esc)"],
+    ];
+
+    for (const reactDrawer of [false, true]) {
+      await withPreview(
+        "localized",
+        async (page, url) => {
+          await page.goto(url);
+          assert.ok(
+            await until(() =>
+              page.eval(
+                "!!document.querySelector('tr.fr[data-id=\"profile-settings\"] .fname')",
+              ),
+            ),
+            "the localized fixture exposes a feature to open",
+          );
+          await page.eval(
+            "document.querySelector('tr.fr[data-id=\"profile-settings\"] .fname').click()",
+          );
+          assert.ok(
+            await until(() =>
+              page.eval(
+                'document.querySelector("#drawer .dr-top button")?.title === "Скопировать ссылку"',
+              ),
+            ),
+            "the drawer header finishes translating its tooltip",
+          );
+          const header = await page.eval(`(() => {
+            const top = document.querySelector("#drawer > .dr-top");
+            return top ? {
+              labels: [...top.querySelectorAll("button")].map((button) => [
+                button.getAttribute("aria-label"),
+                button.title,
+              ]),
+              skipped: top.hasAttribute("data-i18n-skip"),
+            } : null;
+          })()`);
+          assert.deepEqual(header?.labels, expected);
+          assert.equal(header.skipped, reactDrawer);
+          assert.deepEqual(page.errors, []);
+        },
+        { language: "ru", reactDrawer },
+      );
+    }
+  },
+);
+
+test(
   "React feature drawer island renders plan controls in the legacy preview",
   { skip: !chrome, timeout: 30000 },
   async () => {

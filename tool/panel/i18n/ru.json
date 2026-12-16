@@ -97,6 +97,8 @@
   "Close (Esc)": "Закрыть (Esc)",
   "Previous (k)": "Предыдущая (k)",
   "Next (j)": "Следующая (j)",
+  "Previous feature (k)": "Предыдущая функция (k)",
+  "Next feature (j)": "Следующая функция (j)",
   "Note": "Заметка",
   "Add a note": "Добавить заметку",
   "Your plan": "Ваш план",

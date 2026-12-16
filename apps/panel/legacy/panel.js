@@ -11494,71 +11494,99 @@
     drawer.hidden = false;
     drawer.setAttribute("aria-label", "Details: " + r.name);
     PV.slot = null;
-    var i = st.nav.indexOf(r.id);
-    var top = el("div", { class: "dr-top" }, [
-      el("span", { class: "dr-crumb" }, [
-        r.area + " · ",
-        el("span", { class: "mono", text: r.id }),
-      ]),
-      el(
-        "button",
-        {
-          type: "button",
-          class: "ib",
-          "aria-label": "Copy a link to this feature",
-          title: "Copy link",
-          onclick: function () {
+    var i = st.nav.indexOf(r.id),
+      islands = window.FeatureMapIslands,
+      useReactHeader =
+        islands && typeof islands.mountFeatureDrawerHeader === "function";
+    var top = el("div", { class: "dr-top" });
+    if (useReactHeader) top.setAttribute("data-i18n-skip", "");
+    drawer.appendChild(top);
+    if (useReactHeader) {
+      trackDrawerIsland(
+        islands.mountFeatureDrawerHeader(top, {
+          area: r.area,
+          featureId: r.id,
+          canPrevious: i > 0,
+          canNext: i >= 0 && i < st.nav.length - 1,
+          t: T,
+          onCopyLink: function () {
             copyText(SELF_URL + "#f-" + r.id, "Link copied");
           },
-        },
-        [icon("i-link")],
-      ),
-      el(
-        "button",
-        {
-          type: "button",
-          class: "ib",
-          "aria-label": "Previous feature (k)",
-          title: "Previous (k)",
-          disabled: i <= 0,
-          onclick: function () {
+          onPrevious: function () {
             stepDrawer(-1);
           },
-        },
-        [icon("i-left")],
-      ),
-      el(
-        "button",
-        {
-          type: "button",
-          class: "ib",
-          "aria-label": "Next feature (j)",
-          title: "Next (j)",
-          disabled: i < 0 || i >= st.nav.length - 1,
-          onclick: function () {
+          onNext: function () {
             stepDrawer(1);
           },
-        },
-        [icon("i-right")],
-      ),
-      el(
-        "button",
-        {
-          type: "button",
-          class: "ib",
-          "aria-label": "Close details (Esc)",
-          title: "Close (Esc)",
-          "data-fkey": "dr-close",
-          onclick: function () {
+          onClose: function () {
             closeDrawer();
           },
-        },
-        [icon("i-x")],
-      ),
-    ]);
-    drawer.appendChild(top);
+        }),
+      );
+    } else {
+      add(top, [
+        el("span", { class: "dr-crumb" }, [
+          r.area + " · ",
+          el("span", { class: "mono", text: r.id }),
+        ]),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "ib",
+            "aria-label": "Copy a link to this feature",
+            title: "Copy link",
+            onclick: function () {
+              copyText(SELF_URL + "#f-" + r.id, "Link copied");
+            },
+          },
+          [icon("i-link")],
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "ib",
+            "aria-label": "Previous feature (k)",
+            title: "Previous (k)",
+            disabled: i <= 0,
+            onclick: function () {
+              stepDrawer(-1);
+            },
+          },
+          [icon("i-left")],
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "ib",
+            "aria-label": "Next feature (j)",
+            title: "Next (j)",
+            disabled: i < 0 || i >= st.nav.length - 1,
+            onclick: function () {
+              stepDrawer(1);
+            },
+          },
+          [icon("i-right")],
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "ib",
+            "aria-label": "Close details (Esc)",
+            title: "Close (Esc)",
+            "data-fkey": "dr-close",
+            onclick: function () {
+              closeDrawer();
+            },
+          },
+          [icon("i-x")],
+        ),
+      ]);
+    }
 
-    var islands = window.FeatureMapIslands;
     if (
       r.kind === "feature" &&
       islands &&
