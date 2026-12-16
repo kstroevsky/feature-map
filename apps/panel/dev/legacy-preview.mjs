@@ -112,6 +112,9 @@ export function legacyPreview(configFile, hostMode = null) {
               ...(process.env.FEATURE_MAP_DEV_REACT_GRAPH === "1"
                 ? ["mountFeatureGraph"]
                 : []),
+              ...(process.env.FEATURE_MAP_DEV_REACT_FACETS === "1"
+                ? ["mountFeatureFacets"]
+                : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_KPIS === "1"
                 ? ["mountFeatureKpis"]
                 : []),

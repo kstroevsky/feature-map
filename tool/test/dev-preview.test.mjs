@@ -27,6 +27,7 @@ async function withPreview(
     reactTable = false,
     reactRoadmap = false,
     reactGraph = false,
+    reactFacets = false,
     reactKpis = false,
     reactBoards = false,
     reactOverview = false,
@@ -100,6 +101,7 @@ async function withPreview(
   const originalReactTable = process.env.FEATURE_MAP_DEV_REACT_TABLE;
   const originalReactRoadmap = process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
   const originalReactGraph = process.env.FEATURE_MAP_DEV_REACT_GRAPH;
+  const originalReactFacets = process.env.FEATURE_MAP_DEV_REACT_FACETS;
   const originalReactKpis = process.env.FEATURE_MAP_DEV_REACT_KPIS;
   const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
   const originalReactOverview = process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
@@ -118,6 +120,8 @@ async function withPreview(
     else delete process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
     if (reactGraph) process.env.FEATURE_MAP_DEV_REACT_GRAPH = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_GRAPH;
+    if (reactFacets) process.env.FEATURE_MAP_DEV_REACT_FACETS = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_FACETS;
     if (reactKpis) process.env.FEATURE_MAP_DEV_REACT_KPIS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_KPIS;
     if (reactBoards) process.env.FEATURE_MAP_DEV_REACT_BOARDS = "1";
@@ -156,6 +160,9 @@ async function withPreview(
     if (originalReactGraph === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_GRAPH;
     else process.env.FEATURE_MAP_DEV_REACT_GRAPH = originalReactGraph;
+    if (originalReactFacets === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_FACETS;
+    else process.env.FEATURE_MAP_DEV_REACT_FACETS = originalReactFacets;
     if (originalReactKpis === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_KPIS;
     else process.env.FEATURE_MAP_DEV_REACT_KPIS = originalReactKpis;
@@ -177,6 +184,144 @@ async function withPreview(
     fixture.dispose();
   }
 }
+
+test(
+  "Facets stay on the legacy renderer by default in the dev preview",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url);
+      const rendered = await until(() =>
+        page.eval(`(() => {
+          const groups = document.querySelectorAll("#facets .facet").length;
+          if (!groups) return null;
+          return {
+            mount: typeof window.FeatureMapIslands?.mountFeatureFacets,
+            groups,
+            options: document.querySelectorAll("#facets .fc input").length,
+          };
+        })()`),
+      );
+      assert.ok(rendered, "the legacy facet groups render");
+      assert.equal(rendered.mount, "undefined");
+      assert.ok(rendered.groups > 0);
+      assert.ok(rendered.options > 0);
+    });
+  },
+);
+
+test(
+  "React facets preserve legacy filtering, collapsing and focus behavior",
+  { skip: !chrome, timeout: 60000 },
+  async () => {
+    const readSnapshot = (page) =>
+      page.eval(`(() => ({
+        groups: [...document.querySelectorAll("#facets .facet")].map(group => {
+          const heading = group.querySelector(".fh-btn");
+          return {
+            id: heading.id,
+            expanded: heading.getAttribute("aria-expanded"),
+            selectedCount: group.querySelector(".fh-n")?.textContent ?? "",
+            options: [...group.querySelectorAll("label.fc")].map(label => ({
+              key: label.querySelector("input")?.dataset.fkey,
+              checked: label.querySelector("input")?.checked,
+              className: label.className,
+              title: label.getAttribute("title"),
+              label: label.querySelector(".lab")?.textContent,
+              dotClass: label.querySelector(".lab .st")?.className ?? null,
+              count: label.querySelector(".n")?.textContent,
+            })),
+          };
+        }),
+        active: [...document.querySelectorAll("#active .achip")].map(chip => chip.textContent.trim()),
+        rows: [...document.querySelectorAll("#listView tr.fr")].map(row => row.dataset.id),
+      }))()`);
+
+    const exerciseFacets = async (page) => {
+      const initial = await readSnapshot(page);
+      const selection = await page.eval(`(() => {
+        const label = [...document.querySelectorAll("#facets label.fc")].find(item => {
+          const input = item.querySelector("input");
+          return input && !input.checked && Number(item.querySelector(".n")?.textContent) > 0;
+        });
+        if (!label) return null;
+        const input = label.querySelector("input");
+        const key = input.dataset.fkey;
+        input.focus();
+        input.click();
+        return {
+          key,
+          checked: document.querySelector('#facets input[data-fkey="' + key + '"]')?.checked,
+          focused: document.activeElement?.dataset?.fkey,
+        };
+      })()`);
+      assert.ok(
+        selection,
+        "a facet option with matching features is available",
+      );
+      assert.equal(selection.checked, true);
+      assert.equal(selection.focused, selection.key);
+      const filtered = await readSnapshot(page);
+      assert.ok(
+        filtered.active.length > 0,
+        "the selected facet appears in active filters",
+      );
+      assert.ok(
+        filtered.rows.length > 0,
+        "matching feature rows remain visible",
+      );
+
+      const collapse = await page.eval(`(() => {
+        const button = document.querySelector('#facets [data-fkey="fh:phase"]');
+        if (!button || button.getAttribute("aria-expanded") !== "true") return null;
+        button.focus();
+        button.click();
+        const updated = document.querySelector('#facets [data-fkey="fh:phase"]');
+        return {
+          expanded: updated?.getAttribute("aria-expanded"),
+          focused: document.activeElement?.dataset?.fkey,
+        };
+      })()`);
+      assert.ok(collapse, "the Phase group starts expanded");
+      assert.equal(collapse.expanded, "false");
+      assert.equal(collapse.focused, "fh:phase");
+      return {
+        initial,
+        filtered,
+        collapsed: await readSnapshot(page),
+      };
+    };
+
+    let legacy;
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url);
+      const ready = await until(() =>
+        page.eval('document.querySelectorAll("#facets .facet").length > 0'),
+      );
+      assert.ok(ready, "the legacy facets are ready for comparison");
+      legacy = await exerciseFacets(page);
+    });
+
+    let react;
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        const ready = await until(() =>
+          page.eval(`typeof window.FeatureMapIslands?.mountFeatureFacets === "function" &&
+            document.querySelectorAll("#facets .facet").length > 0`),
+        );
+        assert.ok(ready, "the React facet island mounts");
+        react = await exerciseFacets(page);
+      },
+      { reactFacets: true },
+    );
+
+    assert.deepEqual(react.initial, legacy.initial);
+    assert.deepEqual(react.filtered, legacy.filtered);
+    assert.deepEqual(react.collapsed, legacy.collapsed);
+  },
+);
 
 test(
   "Feature Table stays on the legacy renderer by default in the dev preview",

@@ -1852,9 +1852,9 @@
   }
 
   // ---------- facets ----------
+  var featureFacetsIslandsByHost = new WeakMap();
   function renderFacets(into) {
     var box = into || document.getElementById("facets");
-    box.textContent = "";
     var fs =
       Object.keys(st.f).reduce(function (n, k) {
         return n + st.f[k].length;
@@ -1869,6 +1869,91 @@
       query: st.q,
       note: "",
     };
+    var islands = window.FeatureMapIslands;
+    if (islands && typeof islands.mountFeatureFacets === "function") {
+      var previousIsland = featureFacetsIslandsByHost.get(box);
+      if (
+        previousIsland &&
+        previousIsland !== islands &&
+        typeof previousIsland.unmountIsland === "function"
+      ) {
+        previousIsland.unmountIsland(box);
+      }
+      featureFacetsIslandsByHost.set(box, islands);
+      var groups = FACETS.map(function (fc) {
+        var folded = !!st.fold[fc.k],
+          nOn = st.f[fc.k].length,
+          options = [];
+        if (!folded) {
+          var counts = window.FMCore.countFacetValues(
+            ALL,
+            FACETS,
+            fc,
+            filters,
+            function (r) {
+              return pmF(r.id).note || "";
+            },
+          );
+          fc.vals.forEach(function (v) {
+            var n = counts[v.k] || 0,
+              on = st.f[fc.k].indexOf(v.k) >= 0;
+            if (
+              fc.k === "area" &&
+              !n &&
+              !on &&
+              !ALL.some(function (r) {
+                return r.area === v.k && (r.kind === "feature" || st.sugg);
+              })
+            )
+              return;
+            options.push({
+              id: v.k,
+              label: v.t,
+              count: n,
+              selected: on,
+              title: v.s || null,
+              dot: !!fc.dot,
+            });
+          });
+        }
+        return {
+          id: fc.k,
+          label: fc.t,
+          selectedCount: nOn,
+          collapsed: folded,
+          options: options,
+        };
+      });
+      islands.mountFeatureFacets(box, {
+        groups: groups,
+        onToggleGroup: function (groupId) {
+          var k = focusKey();
+          panelViewState.toggleFacetSection(groupId);
+          persist();
+          renderFacets(box);
+          restoreFocus(k);
+        },
+        onToggleOption: function (groupId, optionId, checked) {
+          var a = st.f[groupId],
+            i = a.indexOf(optionId),
+            next = a;
+          if (checked && i < 0) next = a.concat(optionId);
+          else if (!checked && i >= 0)
+            next = a.filter(function (value) {
+              return value !== optionId;
+            });
+          if (next !== a) featureFilters.setFacet(groupId, next);
+          persist();
+          renderWork();
+        },
+      });
+      return;
+    }
+    var previousIsland = featureFacetsIslandsByHost.get(box);
+    if (previousIsland && typeof previousIsland.unmountIsland === "function")
+      previousIsland.unmountIsland(box);
+    featureFacetsIslandsByHost.delete(box);
+    box.textContent = "";
     FACETS.forEach(function (fc) {
       var folded = !!st.fold[fc.k],
         nOn = st.f[fc.k].length;
