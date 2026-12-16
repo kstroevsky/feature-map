@@ -48,6 +48,7 @@ export interface WorkspaceG6AreaEdgeProjection {
 export interface WorkspaceG6SceneNode {
   id: string;
   data: Record<string, unknown>;
+  style?: Record<string, unknown>;
 }
 
 export interface WorkspaceG6SceneEdge {
@@ -62,11 +63,61 @@ export interface WorkspaceG6SceneAreaGroup {
   feats: WorkspaceG6SceneNode[];
 }
 
+export interface WorkspaceG6LayoutFeature {
+  id: string;
+  featureId: string;
+  status: string;
+}
+
+export interface WorkspaceG6LayoutArea {
+  area: string;
+  features: WorkspaceG6LayoutFeature[];
+}
+
+export interface WorkspaceG6PlacementNodeInput {
+  id: string;
+  area: string;
+  kind: "glyph" | "territory";
+}
+
 export interface WorkspaceG6Scene {
   nodes: WorkspaceG6SceneNode[];
   edges: WorkspaceG6SceneEdge[];
   combos: unknown[];
   areas: WorkspaceG6SceneAreaGroup[];
+  layoutAreas: WorkspaceG6LayoutArea[];
+  placementNodes: WorkspaceG6PlacementNodeInput[];
+}
+
+export type WorkspaceG6PlacementNode =
+  | { id: string; kind: "glyph"; size: number }
+  | { id: string; kind: "territory"; width: number; height: number };
+
+export interface WorkspaceG6PlacementAreaBounds {
+  area: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  featureCount: number;
+  approvedCount: number;
+}
+
+export interface WorkspaceG6Placement {
+  positions: Record<string, [number, number]>;
+  nodes: readonly WorkspaceG6PlacementNode[];
+  boxes: readonly WorkspaceG6PlacementAreaBounds[];
+}
+
+export interface WorkspaceG6AreaBox {
+  a: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  n: number;
+  ok: number;
+  features: WorkspaceG6SceneNode[];
 }
 
 export interface WorkspaceG6SceneOptions {
@@ -82,6 +133,7 @@ export function createWorkspaceG6Scene(
 ): WorkspaceG6Scene {
   const nodes: WorkspaceG6SceneNode[] = [];
   const areas: WorkspaceG6SceneAreaGroup[] = [];
+  const layoutAreas: WorkspaceG6LayoutArea[] = [];
 
   options.projection.areas.forEach((area) => {
     nodes.push({
@@ -100,6 +152,10 @@ export function createWorkspaceG6Scene(
     });
 
     const group: WorkspaceG6SceneAreaGroup = { area: area.area, feats: [] };
+    const layoutArea: WorkspaceG6LayoutArea = {
+      area: area.area,
+      features: [],
+    };
     area.features.forEach((feature) => {
       const node: WorkspaceG6SceneNode = {
         id: `f:${feature.id}`,
@@ -120,8 +176,14 @@ export function createWorkspaceG6Scene(
       };
       nodes.push(node);
       group.feats.push(node);
+      layoutArea.features.push({
+        id: node.id,
+        featureId: feature.id,
+        status: feature.status,
+      });
     });
     areas.push(group);
+    layoutAreas.push(layoutArea);
   });
 
   const edges: WorkspaceG6SceneEdge[] = options.relationships.map(
@@ -156,5 +218,57 @@ export function createWorkspaceG6Scene(
     });
   });
 
-  return { nodes, edges, combos: [], areas };
+  const placementNodes = nodes.flatMap((node) => {
+    if (node.data.kind !== "glyph" && node.data.kind !== "terr") return [];
+    return [
+      {
+        id: node.id,
+        area: String(node.data.area || ""),
+        kind:
+          node.data.kind === "terr"
+            ? ("territory" as const)
+            : ("glyph" as const),
+      },
+    ];
+  });
+
+  return { nodes, edges, combos: [], areas, layoutAreas, placementNodes };
+}
+
+/** Apply core placement results to G6 nodes and prepare the territory underlay data. */
+export function applyWorkspaceG6Placement(
+  scene: WorkspaceG6Scene,
+  placement: WorkspaceG6Placement,
+): WorkspaceG6AreaBox[] {
+  const nodePlacements = new Map(
+    placement.nodes.map((node) => [node.id, node]),
+  );
+
+  scene.nodes.forEach((node) => {
+    const geometry = nodePlacements.get(node.id);
+    if (geometry?.kind === "glyph") node.data.size = geometry.size;
+    if (geometry?.kind === "territory") {
+      node.data.w = geometry.width;
+      node.data.h = geometry.height;
+    }
+    const position = placement.positions[node.id];
+    if (position) {
+      node.style = Object.assign({}, node.style, {
+        x: position[0],
+        y: position[1],
+      });
+    }
+  });
+
+  const areas = new Map(scene.areas.map((area) => [area.area, area]));
+  return placement.boxes.map((box) => ({
+    a: box.area,
+    x1: box.x1,
+    y1: box.y1,
+    x2: box.x2,
+    y2: box.y2,
+    n: box.featureCount,
+    ok: box.approvedCount,
+    features: areas.get(box.area)?.feats || [],
+  }));
 }

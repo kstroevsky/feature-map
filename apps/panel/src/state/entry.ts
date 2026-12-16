@@ -30,7 +30,10 @@ import { createDocumentOverwriteNoticePlanner } from "./document-overwrite-notic
 import { createWorkspaceSceneController } from "./workspace-scene-controller";
 import { createWorkspaceGraphAdapter } from "./workspace-graph-adapter";
 import { createWorkspaceG6Styles } from "./workspace-g6-styles";
-import { createWorkspaceG6Scene } from "./workspace-g6-scene";
+import {
+  applyWorkspaceG6Placement,
+  createWorkspaceG6Scene,
+} from "./workspace-g6-scene";
 import { createCollectionSnapshotApplier } from "./collection-snapshot-applier";
 import { createCollectionSubscriptionController } from "./collection-subscription-controller";
 import { createWorkspaceGraphRuntime } from "./workspace-graph-runtime";
@@ -52,6 +55,7 @@ const state = Object.freeze({
   createWorkspaceGraphAdapter,
   createWorkspaceG6Styles,
   createWorkspaceG6Scene,
+  applyWorkspaceG6Placement,
   createWorkspaceForceLayoutCache,
   createWorkspaceGraphRuntime,
   createWorkspaceGraphLibrary,

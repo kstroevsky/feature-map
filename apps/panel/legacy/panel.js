@@ -7403,11 +7403,11 @@
     var forceKey =
       lay !== "hierarchy" &&
       JSON.stringify(
-        D.areas.map(function (A) {
+        D.layoutAreas.map(function (A) {
           return [
             A.area,
-            A.feats.map(function (n) {
-              return n.id;
+            A.features.map(function (feature) {
+              return feature.id;
             }),
           ];
         }),
@@ -7424,9 +7424,9 @@
     } else {
       var ids = [].concat.apply(
         [],
-        D.areas.map(function (A) {
-          return A.feats.map(function (n) {
-            return n.data.fid;
+        D.layoutAreas.map(function (A) {
+          return A.features.map(function (feature) {
+            return feature.featureId;
           });
         }),
       );
@@ -7434,11 +7434,11 @@
       var stage = lay === "hierarchy" ? wsStage() : null;
       layout = window.FMCore.computeWorkspaceLayout({
         mode: lay === "hierarchy" ? "hierarchy" : "force",
-        areas: D.areas.map(function (A) {
+        areas: D.layoutAreas.map(function (A) {
           return {
             area: A.area,
-            features: A.feats.map(function (n) {
-              return { id: n.id, rank: ranks[n.data.fid] || 0 };
+            features: A.features.map(function (feature) {
+              return { id: feature.id, rank: ranks[feature.featureId] || 0 };
             }),
           };
         }),
@@ -7474,61 +7474,21 @@
     }
     var placement = window.FMCore.projectWorkspacePlacement({
       layout: layout,
-      areas: D.areas.map(function (A) {
+      areas: D.layoutAreas.map(function (A) {
         return {
           area: A.area,
-          features: A.feats.map(function (n) {
-            return { status: n.data.st };
+          features: A.features.map(function (feature) {
+            return { status: feature.status };
           }),
         };
       }),
       manualPositions: man,
-      nodes: D.nodes
-        .filter(function (n) {
-          return n.data.kind === "glyph" || n.data.kind === "terr";
-        })
-        .map(function (n) {
-          return {
-            id: n.id,
-            area: n.data.area,
-            kind: n.data.kind === "terr" ? "territory" : "glyph",
-          };
-        }),
+      nodes: D.placementNodes,
     });
-    var nodePlacements = new Map(
-      placement.nodes.map(function (node) {
-        return [node.id, node];
-      }),
-    );
-    D.nodes.forEach(function (n) {
-      var geometry = nodePlacements.get(n.id);
-      if (geometry && geometry.kind === "glyph") {
-        n.data.size = geometry.size;
-      }
-      if (geometry && geometry.kind === "territory") {
-        n.data.w = geometry.width;
-        n.data.h = geometry.height;
-      }
-      var p = placement.positions[n.id];
-      if (p) n.style = Object.assign({}, n.style, { x: p[0], y: p[1] });
-    });
+    var boxes = window.FMState.applyWorkspaceG6Placement(D, placement);
     WS.pos = placement.positions;
     WS.territoryBounds = placement.boxes;
-    WS.boxes = placement.boxes.map(function (b) {
-      var A = D.areas.find(function (x) {
-        return x.area === b.area;
-      });
-      return {
-        a: b.area,
-        x1: b.x1,
-        y1: b.y1,
-        x2: b.x2,
-        y2: b.y2,
-        n: b.featureCount,
-        ok: b.approvedCount,
-        features: A.feats,
-      };
-    });
+    WS.boxes = boxes;
     if (!cached) wsSave();
   }
 

@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createWorkspaceG6Scene } from "./workspace-g6-scene";
+import { projectWorkspacePlacement } from "../../../../packages/core/src/graph/workspace/placement";
+import {
+  applyWorkspaceG6Placement,
+  createWorkspaceG6Scene,
+} from "./workspace-g6-scene";
 
 const feature = (id: string, area: string, overrides = {}) => ({
   id,
@@ -86,6 +90,18 @@ describe("Workspace G6 scene mapping", () => {
     expect(scene.areas).toHaveLength(1);
     expect(scene.areas[0]?.feats).toHaveLength(2);
     expect(scene.areas[0]?.feats[0]).toBe(scene.nodes[1]);
+    expect(scene.layoutAreas).toEqual([
+      {
+        area: "Core",
+        features: [
+          { id: "f:search", featureId: "search", status: "decision" },
+          { id: "f:share", featureId: "share", status: "approved" },
+        ],
+      },
+    ]);
+    expect(scene.placementNodes).toEqual([
+      { id: "a:Core", area: "Core", kind: "glyph" },
+    ]);
     expect(scene.combos).toEqual([]);
   });
 
@@ -143,5 +159,66 @@ describe("Workspace G6 scene mapping", () => {
         },
       },
     ]);
+  });
+
+  it("projects the production scene into glyph placement and territory overlay data", () => {
+    const scene = createWorkspaceG6Scene({
+      projection: {
+        highlighting: false,
+        areas: [
+          {
+            area: "Core",
+            features: [feature("search", "Core"), feature("share", "Core")],
+            count: 2,
+            statusCounts: { approved: 2 },
+            approvedCount: 2,
+            highlightedCount: 2,
+            selectedCount: 0,
+          },
+        ],
+      },
+      relationships: [],
+      areaEdges: [],
+      getRelationshipLabel: () => "",
+    });
+    expect(scene.placementNodes).toEqual([
+      { id: "a:Core", area: "Core", kind: "glyph" },
+    ]);
+    expect(scene.nodes.some((node) => node.data.kind === "terr")).toBe(false);
+
+    const placement = projectWorkspacePlacement({
+      layout: {
+        positions: {
+          "f:search": [40, 50],
+          "f:share": [160, 50],
+        },
+        boxes: [{ area: "Core", x: 100, y: 200, width: 240, height: 180 }],
+      },
+      areas: scene.layoutAreas.map((area) => ({
+        area: area.area,
+        features: area.features.map((feature) => ({
+          status: feature.status,
+        })),
+      })),
+      manualPositions: { "f:search": [40, 50] },
+      nodes: scene.placementNodes,
+    });
+    const boxes = applyWorkspaceG6Placement(scene, placement);
+
+    expect(scene.nodes[0]?.data.size).toBe(112);
+    expect(scene.nodes[0]?.style).toEqual({ x: 100, y: 206 });
+    expect(scene.nodes[1]?.style).toEqual({ x: 40, y: 50 });
+    expect(scene.nodes[2]?.style).toEqual({ x: 160, y: 50 });
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0]).toMatchObject({
+      a: "Core",
+      x1: -20,
+      y1: 110,
+      x2: 220,
+      y2: 290,
+      n: 2,
+      ok: 2,
+    });
+    expect(boxes[0]?.features).toEqual(scene.areas[0]?.feats);
   });
 });
