@@ -7,6 +7,7 @@ import { resolveConfig } from "./dev.mjs";
 import { developmentFixture } from "../packages/fixtures/development.mjs";
 import { previewFile } from "../apps/panel/dev/legacy-preview.mjs";
 import { build } from "../tool/lib/build.mjs";
+import { servedData } from "../tool/test/helpers/page-data.mjs";
 
 describe("development preview", () => {
   it("changes the build fingerprint when a source feature changes", () => {
@@ -119,7 +120,10 @@ describe("development preview", () => {
       const page = await legacy.text();
       expect(legacy.status).toBe(200);
       expect(page).toContain("<title>Sample product Feature Map</title>");
-      expect(page).toContain("window.FEATURE_BIND =");
+      const served = await servedData(page, async (file) =>
+        (await fetch(`${base}/legacy/${file}`)).text(),
+      );
+      expect(served.FEATURE_BIND.buildId).toMatch(/^[0-9a-f]{16}$/);
       // The panel's code is served beside the page, under the name the page links.
       const panelScript = /<script src="(app\/fm-panel\.[0-9a-f]+\.js)">/.exec(
         page,
@@ -150,8 +154,13 @@ describe("development preview", () => {
       let updated = false;
       for (let retry = 0; retry < 40; retry++) {
         await new Promise((resolve) => setTimeout(resolve, 100));
-        const fresh = await (await fetch(`${base}/legacy/index.html`)).text();
-        if (fresh.includes('"live-preview-update"')) {
+        const fresh = await servedData(
+          await (await fetch(`${base}/legacy/index.html`)).text(),
+          async (file) => (await fetch(`${base}/legacy/${file}`)).text(),
+        );
+        if (
+          fresh.FEATURE_ROWS.some((row) => row.id === "live-preview-update")
+        ) {
           updated = true;
           break;
         }
@@ -210,9 +219,11 @@ describe("development preview", () => {
       expect(pageResponse.status).toBe(200);
       expect(boardsResponse.status).toBe(200);
       const page = await pageResponse.text();
-      const data = JSON.parse(
-        /<script>window\.FEATURE_BIND = (.*?);<\/script>/.exec(page)[1],
-      );
+      const data = (
+        await servedData(page, async (file) =>
+          (await fetch(`${base}/legacy/${file}`)).text(),
+        )
+      ).FEATURE_BIND;
       expect(data.bindings["report-export"].map(({ board }) => board)).toEqual([
         "Summary.html",
         "Archive.html",

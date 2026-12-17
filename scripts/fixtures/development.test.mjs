@@ -12,6 +12,7 @@ import { checksPath, importRuns } from "../../tool/lib/imports.mjs";
 import { loadConfig, scan } from "../../tool/lib/project.mjs";
 import { markVariant, variantGroups } from "../../tool/lib/heal.mjs";
 import { readBindings } from "../../tool/lib/rules.mjs";
+import { builtData } from "../../tool/test/helpers/page-data.mjs";
 
 describe("disposable development fixtures", () => {
   it("creates valid, distinct feature maps with the expected board sets", () => {
@@ -153,16 +154,11 @@ describe("disposable development fixtures", () => {
         ["report-export", false, 2],
       ]);
       config.page = path.resolve("tool/panel/panel.html");
-      let page = fs.readFileSync(
-        build(config, { out: output, dry: true }).page,
-        "utf8",
-      );
-      const embeddedData = (html) =>
-        JSON.parse(
-          /<script>window\.FEATURE_BIND = (.*?);<\/script>/.exec(html)[1],
-        );
-      expect(embeddedData(page).bindings["report-export"]).toHaveLength(2);
-      expect(embeddedData(page).bindings.breadcrumbs).toHaveLength(2);
+      build(config, { out: output, dry: true });
+      // The data the built page reads, from the output folder each build below rewrites.
+      const embeddedData = () => builtData(output).FEATURE_BIND;
+      expect(embeddedData().bindings["report-export"]).toHaveLength(2);
+      expect(embeddedData().bindings.breadcrumbs).toHaveLength(2);
 
       expect(
         markVariant(config, "report-export", {
@@ -193,17 +189,12 @@ describe("disposable development fixtures", () => {
           expect.objectContaining({ id: "breadcrumbs", reuse: true }),
         ]),
       );
-      page = fs.readFileSync(
-        build(config, { out: output, dry: true }).page,
-        "utf8",
-      );
-      expect(embeddedData(page).variants["report-export"]).toEqual(
+      build(config, { out: output, dry: true });
+      expect(embeddedData().variants["report-export"]).toEqual(
         marked.groups["report-export"],
       );
       expect(
-        embeddedData(page).bindings["report-export"].map(
-          ({ variant }) => variant,
-        ),
+        embeddedData().bindings["report-export"].map(({ variant }) => variant),
       ).toEqual(["pdf", "csv"]);
     } finally {
       fs.rmSync(output, { recursive: true, force: true });
@@ -262,15 +253,10 @@ describe("disposable development fixtures", () => {
       );
       try {
         config.page = path.resolve("tool/panel/panel.html");
-        const page = fs.readFileSync(
-          build(config, { out: output, dry: true }).page,
-          "utf8",
-        );
-        const data = /<script>window\.FEATURE_BIND = (.*?);<\/script>/.exec(
-          page,
-        );
-        expect(data).not.toBeNull();
-        expect(JSON.parse(data[1]).checks.status).toEqual(result.status);
+        const data = builtData(
+          build(config, { out: output, dry: true }).out,
+        ).FEATURE_BIND;
+        expect(data.checks.status).toEqual(result.status);
       } finally {
         fs.rmSync(output, { recursive: true, force: true });
       }

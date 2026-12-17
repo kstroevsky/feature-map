@@ -18,6 +18,7 @@ import {
   writeVerdict,
 } from "../lib/app.mjs";
 import { findChrome, launch, serve } from "../cdp.mjs";
+import { builtData } from "./helpers/page-data.mjs";
 
 const BIND = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -574,23 +575,17 @@ test("the build carries the check, places unplaced features the app has, and lea
   );
   const out = tmp();
   const built = B.build(load(), { out });
-  const html = fs.readFileSync(path.join(out, "index.html"), "utf8");
-  const data = JSON.parse(
-    /window\.FEATURE_BIND = (.*?);<\/script>/s.exec(html)[1],
-  );
+  const page = builtData(out);
+  const data = page.FEATURE_BIND;
   assert.equal(data.app.by["ex-02"].s, "code");
   assert.equal(data.app.by["ex-02"].h[0][1], "app/src/state/history.ts");
   assert.equal(data.app.by["ex-05"].v.s, "missing");
-  const plan = JSON.parse(
-    /window\.PM_DATA = (.*?);\n<\/script>/s.exec(html)[1],
-  );
+  const plan = page.PM_DATA;
   assert.ok(
     !("app" in plan),
     "the verdicts reach the page once, with the check, not again as plan data",
   );
-  const rows = JSON.parse(
-    /window\.FEATURE_ROWS = (.*?);\n<\/script>/s.exec(html)[1],
-  );
+  const rows = page.FEATURE_ROWS;
   const row = (id) => rows.find((x) => x.id === id);
   assert.equal(row("ex-02").phase, "mvp");
   assert.equal(row("ex-02").phaseFrom, "app");

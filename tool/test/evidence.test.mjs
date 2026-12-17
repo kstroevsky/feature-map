@@ -17,6 +17,7 @@ import {
 } from "../lib/evidence.mjs";
 import { liveScript, shownTexts } from "../lib/html.mjs";
 import { findChrome, launch, serve } from "../cdp.mjs";
+import { builtData } from "./helpers/page-data.mjs";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "feature-evidence-"));
 
@@ -393,8 +394,10 @@ test("the build carries the evidence and a board script for text rules; a lost t
   applyEvidence(load(), gatherEvidence(load()).proposals);
   const out = tmp();
   B.build(load(), { out, dry: true });
-  const html = fs.readFileSync(path.join(out, "index.html"), "utf8");
-  assert.match(html, /"evidence":\{"ex-01":\{"d":\[\["docs\/map\.md",2,/);
+  assert.match(
+    JSON.stringify(builtData(out).FEATURE_BIND.evidence),
+    /^\{"ex-01":\{"d":\[\["docs\/map\.md",2,/,
+  );
   const board = JSON.parse(
     fs.readFileSync(path.join(out, "boards", "proto.json"), "utf8"),
   ).boards[0].html;

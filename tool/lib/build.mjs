@@ -323,6 +323,10 @@ export function newsLine(entry) {
 export const BUILD_ID_SLOT = "__feature_map_build_id__";
 /** Where the tool's scripts and styles are published beside the page, one file each, named by their hash. */
 export const APP_DIR = "app";
+/** Where the project's data is published beside the page, one script per kind, named by its hash. */
+export const DATA_DIR = "data";
+/** The files a build generates beside the page and may replace: tool code and project data, named by their hash. */
+const GENERATED_FILE = /^(?:app|data)\/[^/]+\.[0-9a-f]{10}\.(?:js|css)$/;
 
 // ---------- views for reading outside the map: FEATURES.md and DESIGNS.md, generated at each build ----------
 
@@ -534,7 +538,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
       fs.readFileSync(path.join(out, "build.json"), "utf8"),
     );
     previousAppFiles = Object.keys(previousBuild.files || {}).filter((file) =>
-      /^app\/[^/]+\.[0-9a-f]{10}\.(?:js|css)$/.test(file),
+      GENERATED_FILE.test(file),
     );
   } catch {
     // A first build or an unreadable prior manifest has no trusted asset list to prune.
@@ -644,8 +648,6 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   for (const [id, list] of Object.entries(res.bindings))
     pageBindings[id] = list.map(({ sig, ...b }) => b);
   const data = {
-    // Filled in once the page and its files are written: a hash of all of them, so the published map can be checked.
-    buildId: BUILD_ID_SLOT,
     runtime: runtimeName,
     canvases: res.canvases.map((c) => ({
       id: c.id,
@@ -686,7 +688,6 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     parity: fs.existsSync(parityPath(cfg))
       ? JSON.parse(fs.readFileSync(parityPath(cfg), "utf8")).byFeature
       : null,
-    sync: readSync(cfg),
     evidence: /** @type {ReturnType<typeof pageEvidence> | null} */ (null),
     app: /** @type {ReturnType<typeof pageApp> | null} */ (null),
   };
@@ -740,16 +741,18 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   const page = rel(cfg, cfg.page);
   let html = fs.readFileSync(page, "utf8");
   /**
-   * The tool's code and styles go beside the page under names that carry their hash, and the page links them. They
-   * change only with the tool, so a republish after a data change leaves them on the map as they are, and the page
-   * (all that is read again before each publish) holds the project's data and markup only.
+   * The tool's code and styles, and the project's data, go beside the page under names that carry their hash, and the
+   * page links them. Code changes only with the tool and each kind of data only with its own source, so a republish
+   * leaves unchanged files on the map as they are, and the page (all that is read again before each publish) holds
+   * the project's markup and what identifies this build.
    * @param {string} name
    * @param {"js" | "css"} ext
    * @param {string} body
+   * @param {string} [dir]
    */
-  const asset = (name, ext, body) => {
-    const pub = `${APP_DIR}/${name}.${crypto.createHash("sha256").update(body).digest("hex").slice(0, 10)}.${ext}`;
-    fs.mkdirSync(path.join(out, APP_DIR), { recursive: true });
+  const asset = (name, ext, body, dir = APP_DIR) => {
+    const pub = `${dir}/${name}.${crypto.createHash("sha256").update(body).digest("hex").slice(0, 10)}.${ext}`;
+    fs.mkdirSync(path.join(out, dir), { recursive: true });
     const target = path.join(out, pub);
     if (!fs.existsSync(target) || fs.readFileSync(target, "utf8") !== body)
       fs.writeFileSync(target, body);
@@ -792,13 +795,20 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     const ext = f.endsWith(".css") ? "css" : "js";
     return asset(path.basename(f, "." + ext), ext, fs.readFileSync(f, "utf8"));
   });
+  // The bindings and the rest of what the design view needs go beside the page; the page keeps only what changes with
+  // every build (its id and the last sync with the designs) and adds it on load.
+  /** @param {string} name @param {string} code @returns {string} */
+  const dataFile = (name, code) => asset(name, "js", code + "\n", DATA_DIR);
   html = html.replace(
     /<!--\s*@feature-bind-data\s*-->/,
-    () => "<script>window.FEATURE_BIND = " + json(data) + ";</script>",
+    () =>
+      dataFile("feature-bind", "window.FEATURE_BIND = " + json(data) + ";") +
+      "\n<script>Object.assign(window.FEATURE_BIND, " +
+      json({ buildId: BUILD_ID_SLOT, sync: readSync(cfg) }) +
+      ");</script>",
   );
-  /** @param {string} code @returns {string} */
-  const script = (code) =>
-    "<script>\n" + code.replace(/<\/script/gi, "<\\/script") + "\n</script>";
+  /** @param {string} name @param {string} code @returns {string} */
+  const script = (name, code) => dataFile(name, code);
   const rows = res.features.map(({ i, ...row }) => ({ ...row }));
   // Features the app has and the list leaves unplaced go to the project's phase for them, on the page only.
   if (app && appNote && appNote.phase)
@@ -813,17 +823,18 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     [
       cfg.project && fs.existsSync(rel(cfg, cfg.project))
         ? script(
+            "project",
             cfg.project.endsWith(".json")
               ? "window.PROJECT = " + json(loadProject(cfg)) + ";"
               : fs.readFileSync(rel(cfg, cfg.project), "utf8"),
           )
-        : script("window.PROJECT = {};"),
-      script("window.FEATURE_ROWS = " + json(rows) + ";"),
+        : script("project", "window.PROJECT = {};"),
+      script("feature-rows", "window.FEATURE_ROWS = " + json(rows) + ";"),
       cfg.plan
-        ? script("window.PM_DATA = " + json(pagePlan(cfg)) + ";")
+        ? script("plan", "window.PM_DATA = " + json(pagePlan(cfg)) + ";")
         : cfg.pmData
-          ? script(fs.readFileSync(rel(cfg, cfg.pmData), "utf8"))
-          : script("window.PM_DATA = {};"),
+          ? script("plan", fs.readFileSync(rel(cfg, cfg.pmData), "utf8"))
+          : script("plan", "window.PM_DATA = {};"),
     ].join("\n"),
   );
   // Dark by default: set before the styles apply, so the page never flashes light.
@@ -857,11 +868,22 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
       )
     );
   });
-  html = html.replace(/<!--\s*@project-reference\s*-->/, () =>
-    cfg.reference && fs.existsSync(rel(cfg, cfg.reference))
-      ? fs.readFileSync(rel(cfg, cfg.reference), "utf8")
-      : '<section class="view" id="v-product" hidden aria-labelledby="prod-h"><div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules and notes go in reference.html, next to the feature list.</p></div></section>',
-  );
+  html = html.replace(/<!--\s*@project-reference\s*-->/, () => {
+    if (!cfg.reference || !fs.existsSync(rel(cfg, cfg.reference)))
+      return '<section class="view" id="v-product" hidden aria-labelledby="prod-h"><div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules and notes go in reference.html, next to the feature list.</p></div></section>';
+    const own = fs.readFileSync(rel(cfg, cfg.reference), "utf8");
+    // The project's reference is most of the page's own markup. Beside the page it is read again only when it changes;
+    // its script puts it back in place as the page is read, before the panel starts. One with scripts of its own stays
+    // in the page, where they run.
+    return /<script/i.test(own)
+      ? own
+      : dataFile(
+          "reference",
+          'document.currentScript.insertAdjacentHTML("beforebegin", ' +
+            json(own) +
+            ");",
+        );
+  });
   // The build's id: a hash of the page and every file published with it. Same inputs, same id; the plugin finds it in
   // the published page and compares the other files by hash, so a publish can be checked rather than trusted.
   /** @type {Record<string, string>} */
@@ -895,8 +917,12 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   for (const previous of previousAppFiles) {
     if (Object.hasOwn(files, previous)) continue;
     const target = path.resolve(out, previous);
-    const appRoot = path.resolve(out, APP_DIR) + path.sep;
-    if (target.startsWith(appRoot)) fs.rmSync(target, { force: true });
+    if (
+      [APP_DIR, DATA_DIR].some((dir) =>
+        target.startsWith(path.resolve(out, dir) + path.sep),
+      )
+    )
+      fs.rmSync(target, { force: true });
   }
   // Record only completed builds. Area advice remains optional, so its failure is reported without breaking the build.
   /** @type {ReturnType<typeof recordAreas> | null} */

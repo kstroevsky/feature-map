@@ -15,6 +15,7 @@ import { gatherAreas, recordAreas, areasPath } from "../lib/areas.mjs";
 import { checklistAreas, parseChecklist } from "../lib/imports.mjs";
 import { dataProblems } from "../lib/validation.mjs";
 import { standaloneName } from "../lib/build.mjs";
+import { builtData } from "./helpers/page-data.mjs";
 
 const BIND = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -592,7 +593,49 @@ test("each build records the score once per change; the command and the doctor a
     );
   }
   assert.doesNotMatch(page, /<style>/, "no stylesheet is left in the page");
-  assert.match(page, /window\.FEATURE_BIND = /, "the data stays in the page");
+  // The project's data sits beside the page too, one file per kind, so the page read before each publish is small.
+  const dataFiles = Object.keys(built.files).filter((k) =>
+    k.startsWith("data/"),
+  );
+  assert.deepEqual(
+    dataFiles.map((k) => k.replace(/\.[0-9a-f]{10}\.js$/, "")).sort(),
+    [
+      "data/feature-bind",
+      "data/feature-rows",
+      "data/plan",
+      "data/project",
+      "data/reference",
+    ],
+  );
+  for (const served of dataFiles) {
+    const body = fs.readFileSync(
+      path.resolve(process.cwd(), built.files[served]),
+    );
+    assert.equal(
+      served.split(".").at(-2),
+      createHash("sha256").update(body).digest("hex").slice(0, 10),
+      served + " is named by its content",
+    );
+    assert.ok(page.includes(`<script src="${served}"></script>`));
+  }
+  assert.doesNotMatch(
+    page,
+    /window\.(FEATURE_BIND|FEATURE_ROWS|PM_DATA|PROJECT) = /,
+    "no data is left in the page",
+  );
+  const shown = builtData(built.out);
+  assert.equal(shown.FEATURE_BIND.buildId, built.buildId);
+  assert.ok(shown.FEATURE_ROWS.length > 0 && shown.PROJECT.name);
+  assert.equal(
+    shown.__reference,
+    fs.readFileSync(path.join(dir, load().reference), "utf8"),
+    "the reference comes back as it was written",
+  );
+  assert.doesNotMatch(page, /id="v-product"/, "and is not in the page itself");
+  assert.ok(
+    page.includes(`"buildId":"${built.buildId}"`),
+    "the page names its build, for the publish check",
+  );
 
   // The single file to share outside Claude: the page, dark by default, with every published text file inside it.
   assert.ok(built.standalone.endsWith("-feature-map.html"));
@@ -616,7 +659,7 @@ test("each build records the score once per change; the command and the doctor a
     ),
     "the standalone export embeds the complete React island bundle",
   );
-  for (const served of code) {
+  for (const served of [...code, ...dataFiles]) {
     const body = fs
       .readFileSync(path.resolve(process.cwd(), built.files[served]), "utf8")
       .replace(served.endsWith(".js") ? /<\/script/gi : /<\/style/gi, (m) =>
@@ -625,7 +668,7 @@ test("each build records the score once per change; the command and the doctor a
     assert.ok(one.includes(body), served + " is inline in the single file");
   }
   for (const [served, from] of Object.entries(built.files)) {
-    if (served.startsWith("app/")) continue;
+    if (/^(app|data)\//.test(served)) continue;
     const tag = one.match(
       new RegExp(
         `<script type="application/json" data-fm-file="${served.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}">([\\s\\S]*?)</script>`,
@@ -672,6 +715,15 @@ test("each build records the score once per change; the command and the doctor a
     /Acme after a data-only republish/,
   );
   assert.deepEqual(
+    Object.keys(dataOnly.files).filter(
+      (file) => file.startsWith("data/") && !built.files[file],
+    ),
+    Object.keys(dataOnly.files).filter((file) =>
+      file.startsWith("data/project."),
+    ),
+    "only the settings' own data file is new",
+  );
+  assert.deepEqual(
     Object.keys(dataOnly.files).filter((file) => file.startsWith("app/")),
     code,
   );
@@ -693,6 +745,37 @@ test("each build records the score once per change; the command and the doctor a
   assert.ok(
     !fs.existsSync(path.join(built.out, staleAsset)),
     "old generated assets are pruned",
+  );
+  for (const file of dataFiles.filter((k) => !dataOnly.files[k]))
+    assert.ok(
+      !fs.existsSync(path.join(built.out, file)),
+      file + ", replaced, is pruned",
+    );
+
+  // A new sync record alone (a board moved on the canvas) changes the page and no file beside it.
+  const syncFile = path.join(dir, load().syncFile || "sync.json");
+  fs.mkdirSync(path.dirname(syncFile), { recursive: true });
+  fs.writeFileSync(
+    syncFile,
+    JSON.stringify({ syncedAt: "2026-12-17T10:00:00.000Z", canvases: [] }),
+  );
+  const synced = B.build(load());
+  fs.writeFileSync(
+    syncFile,
+    JSON.stringify({ syncedAt: "2026-12-17T11:00:00.000Z", canvases: [] }),
+  );
+  const resynced = B.build(load());
+  assert.notEqual(resynced.buildId, synced.buildId, "the sync is on the page");
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(resynced.out, "build.json"), "utf8"))
+      .files,
+    JSON.parse(fs.readFileSync(path.join(synced.out, "build.json"), "utf8"))
+      .files,
+    "every file beside the page is the same",
+  );
+  assert.equal(
+    builtData(resynced.out).FEATURE_BIND.sync.syncedAt,
+    "2026-12-17T11:00:00.000Z",
   );
 
   assert.equal(

@@ -9,6 +9,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import * as B from "../bind.mjs";
+import { builtData, dataScripts } from "./helpers/page-data.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "feature-bind-"));
@@ -341,8 +342,7 @@ test("build applies rules, writes the page data, and reports drift", () => {
   const r = B.build(load());
   assert.equal(r.problems.length, 0);
   assert.deepEqual(Object.keys(r.bindings).sort(), ["breadcrumbs", "export"]);
-  const page = fs.readFileSync(path.join(dir, "dist", "index.html"), "utf8");
-  assert.match(page, /window\.FEATURE_BIND = /);
+  assert.ok(builtData(path.join(dir, "dist")).FEATURE_BIND.bindings.export);
   const boards = JSON.parse(
     fs.readFileSync(path.join(dir, "dist", "boards", "c.json"), "utf8"),
   );
@@ -386,19 +386,34 @@ test("project JSON is safely embedded without changing its values", () => {
     "<!-- @project --><!-- @feature-bind-data -->",
   );
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(cfg));
-  const html = fs.readFileSync(B.build(load()).page, "utf8");
-  assert.ok(
-    !html.includes(attack),
-    "the injected HTML cannot terminate a script",
+  const built = B.build(load());
+  const html = fs.readFileSync(built.page, "utf8");
+  const scripts = dataScripts(html, (k) =>
+    fs.readFileSync(path.join(built.out, k), "utf8"),
   );
-  assert.ok(
-    !html.includes("<!-- <script"),
-    "unescaped HTML comments cannot affect the script parser",
+  assert.equal(
+    scripts.filter(([served]) => served).length,
+    4,
+    "the settings, rows, plan and bindings are files beside the page",
   );
-  assert.match(html, /\\u003c\/script>/);
+  // Each data file is also put inline in the single file to share, so it must be as safe inside HTML as the page.
+  for (const text of [
+    html,
+    fs.readFileSync(built.standalone, "utf8"),
+    ...scripts.map(([, code]) => code),
+  ]) {
+    assert.ok(
+      !text.includes(attack),
+      "the injected HTML cannot terminate a script",
+    );
+    assert.ok(
+      !text.includes("<!-- <script"),
+      "unescaped HTML comments cannot affect the script parser",
+    );
+  }
+  assert.match(scripts.map(([, code]) => code).join("\n"), /\\u003c\/script>/);
   const context = { window: {} };
-  for (const [, body] of html.matchAll(/<script>([\s\S]*?)<\/script>/g))
-    vm.runInNewContext(body, context);
+  for (const [, code] of scripts) vm.runInNewContext(code, context);
   assert.equal(context.window.PROJECT.name, attack);
   assert.equal(context.window.FEATURE_ROWS[0].name, attack);
   assert.equal(context.window.PM_DATA.decisions[0].question, attack);
@@ -1082,10 +1097,7 @@ test("variants: proposals, marking, build data and screens", () => {
     /--canvas|--board/,
   );
   const r = B.build(load());
-  const page = fs.readFileSync(path.join(dir, "dist", "index.html"), "utf8");
-  const data = JSON.parse(
-    /window\.FEATURE_BIND = (\{.*?\});<\/script>/s.exec(page)[1],
-  );
+  const data = builtData(path.join(dir, "dist")).FEATURE_BIND;
   assert.deepEqual(Object.keys(data.variants), ["export"]);
   assert.deepEqual(data.bindings.export.map((x) => x.variant).sort(), [
     "option-a",
@@ -1196,12 +1208,7 @@ test("init takes the project's own phases and the current one", () => {
 test("news: the change log records what changed for each feature between builds", () => {
   const { dir, load } = project();
   const logFile = path.join(dir, "changelog.json");
-  const pageData = () =>
-    JSON.parse(
-      /window\.FEATURE_BIND = (\{.*?\});<\/script>/s.exec(
-        fs.readFileSync(path.join(dir, "dist", "index.html"), "utf8"),
-      )[1],
-    );
+  const pageData = () => builtData(path.join(dir, "dist")).FEATURE_BIND;
   const last = () => {
     const e = JSON.parse(fs.readFileSync(logFile, "utf8")).entries;
     return e[e.length - 1];
@@ -1399,11 +1406,7 @@ test("a feature marked as a quality is not counted as missing from the design", 
     "<title>t</title><!-- @feature-bind-data --><!-- @project --><p>page</p>",
   );
   B.build(load());
-  const data = JSON.parse(
-    /window\.FEATURE_ROWS = (\[.*?\]);/s.exec(
-      fs.readFileSync(path.join(dir, "dist", "index.html"), "utf8"),
-    )?.[1] || "[]",
-  );
+  const data = builtData(path.join(dir, "dist")).FEATURE_ROWS;
   assert.equal(
     data.find((r) => r.id === "fast-with-long-sessions")?.quality,
     true,
@@ -1427,7 +1430,14 @@ test("a build has an id from its content, a build.json of published hashes, and 
       .createHash("sha256")
       .update(fs.readFileSync(path.join(dir, "dist", f)))
       .digest("hex");
-  assert.deepEqual(bj.files, { "boards/c.json": sha("boards/c.json") });
+  const bindData = Object.keys(bj.files).find((f) =>
+    /^data\/feature-bind\.[0-9a-f]{10}\.js$/.test(f),
+  );
+  assert.ok(bindData, "the bindings are published beside the page");
+  assert.deepEqual(bj.files, {
+    "boards/c.json": sha("boards/c.json"),
+    [bindData]: sha(bindData),
+  });
   const page = fs.readFileSync(path.join(dir, "dist", "index.html"), "utf8");
   assert.ok(
     page.includes(`"buildId":"${a.buildId}"`),
@@ -2143,9 +2153,9 @@ test("migrate turns positional rows and a script of settings into JSON with name
     !fs.existsSync(path.join(dir, "features.js")) &&
       !fs.existsSync(path.join(dir, "project.js")),
   );
-  assert.match(
-    fs.readFileSync(path.join(B.build(load()).page), "utf8"),
-    /window\.PROJECT = \{"name":"Acme"/,
+  assert.equal(
+    builtData(B.build(load()).out).PROJECT.name,
+    "Acme",
     "the page gets the settings from JSON",
   );
 });
@@ -2393,11 +2403,7 @@ test("screenshots are boards: regions from a sidecar file can be bound; the imag
       fs.existsSync(path.join(dir, "dist", "img", "ios", "home.png")),
     true,
   );
-  const data = JSON.parse(
-    /window\.FEATURE_BIND = (\{.*?\});<\/script>/s.exec(
-      fs.readFileSync(r.page, "utf8"),
-    )[1],
-  );
+  const data = builtData(r.out).FEATURE_BIND;
   assert.equal(
     data.canvases.find((c) => c.id === "ios").kind,
     "html",
@@ -2431,11 +2437,7 @@ test("a board's views: a binding can belong to one (a tab of a single page), and
   assert.equal(r0.rule.view, "options");
   const r = B.build(load());
   assert.equal(r.bindings.export.find((b) => b.step === 3).view, "options");
-  const data = JSON.parse(
-    /window\.FEATURE_BIND = (\{.*?\});<\/script>/s.exec(
-      fs.readFileSync(r.page, "utf8"),
-    )[1],
-  );
+  const data = builtData(r.out).FEATURE_BIND;
   assert.deepEqual(data.canvases[0].boards[0].views, [
     { id: "options", title: "Options", click: ".opts" },
   ]);
