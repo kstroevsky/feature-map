@@ -34,14 +34,14 @@ Status is in progress.
 
 ## Verification
 
-- `pnpm test:unit` passed 669 tests across 124 files after the final loader-integrity assertion. The focused renderer suite passed 40 tests across the adapter, scene controller, layer factory and library loader.
-- The comprehensive browser run passed 129 UI tests, 4 development-host tests, 36 development-preview tests and 4 historical-parity tests. Both focused post-build theme regressions passed again. The CLI suite passed 119 tests with 1 skipped, and the CDP suite passed 1 test.
-- Typecheck, strict legacy type checks, lint, formatting, architecture checks, page budget, reproducibility and template checks passed. The architecture check covered 358 modules and 949 dependencies. All 14 reproducibility scenarios were deterministic.
-- `pnpm build` passed. The generated panel and runtime assets match their sources. The shipped HTML budget measured 495,052 raw bytes, 146,966 gzip bytes and 18,559 page bytes. `git diff --check` passed.
+- `pnpm test:unit` passed 669 tests across 124 files. The focused renderer suite passed 40 tests across the adapter, scene controller, layer factory and library loader.
+- The latest `pnpm test:browser` run passed 129 UI tests, 4 development-host tests, 36 development-preview tests and 4 historical-parity tests. `pnpm test:cli` passed 119 tests with 1 skipped; `pnpm test:cdp` passed 1 test.
+- Typecheck, strict legacy type checks, lint, formatting, architecture checks, page budget, reproducibility and template checks passed on the final adapter state. The architecture check covered 358 modules and 949 dependencies. All 14 reproducibility scenarios were deterministic.
+- `pnpm build` passed and the panel template matches its source. The current shipped HTML budget is 495,408 raw bytes, 147,058 gzip bytes and 18,559 page bytes. `git diff --check` passed.
 - Two read-only dry builds against Psyght produced build ID `32b211d7521a76fa`, 152,342 page bytes and SHA-256 `d182d7b8b6bdb393370470321c1fe16429649a334c366a8660c76dae3f61ab8c`. Both builds matched. The current read-only preview returned HTTP 200 for `/` and `/legacy/index.html`. `node tool/bind.mjs check` exited successfully and reported 87 of 96 non-quality features bound, 67 walkthroughs and 251 bindings across 12 boards, with one unbound quality feature that has no screen. Psyght's Git working tree remained clean.
 
 ## Remaining
 
 - Complete interactive Workspace validation in connected Chrome. Compare graph loading, layers, overlays, interactions and screenshots in both themes against the Phase 0 captures. The read-only Psyght preview is available with `pnpm dev --project /path/to/psyght`.
-- The connected-browser attempt in this session failed with `Browser access requires the originating browser context`. No alternate browser profile was launched, so the interactive visual gate remains open.
+- The earlier connected-browser attempt failed with `Browser access requires the originating browser context`. In this continuation, the available screen-context action returned `Screen context is only available during an active voice chat for this task`; connected Chrome tab controls were not available in the task's tool set. No alternate browser profile was launched, so the interactive visual gate remains open.
 - Complete the Psyght release after visual review. Phase 0 approval is already recorded. The release plan keeps live publication, merge and push behind an explicit user request.
