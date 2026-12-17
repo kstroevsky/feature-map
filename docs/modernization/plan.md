@@ -820,35 +820,69 @@ The graph core must be testable independently of G6 and React.
 > **Revision 2:** the interface gained the camera, fitting to boxes and the overlay layers, because today's territories (SVG underlay), lasso, key and minimap follow the camera outside G6, and G6 5.1.1's own fitting ignores padding (2.4).
 
 ```
+type Point = [number, number];
+
+interface Camera {
+  zoom: number;
+  center: Point; // canvas-space point mapped to the viewport centre
+}
+
+interface Box {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 interface GraphRenderer {
-  mount(container: HTMLElement): void;
-  update(scene: GraphScene): void;                 // positions come from the scene; the renderer never lays out
-  updateInteraction(state: InteractionState): void;
+  readonly layers: {
+    underlay: SVGSVGElement;                       // area territories
+    canvas: HTMLElement;                           // renderer-owned canvas container
+    overlay: HTMLElement;                          // lasso, cards and floating key
+    minimapHost: HTMLElement;
+    minimap: HTMLElement;
+  };
+
+  getSceneData(): { nodes: WorkspaceSceneElement[]; edges: WorkspaceSceneElement[] };
+  getNodes(): WorkspaceSceneElement[];
+  getNode(id: string): WorkspaceSceneElement | undefined;
+  getEdges(): WorkspaceSceneElement[];
+  getEdge(id: string): WorkspaceSceneElement | undefined;
+  getElementPosition(id: string): Point | null | undefined;
+  getElementStates(id: string): string[];
+  getElementVisibility(id: string): "visible" | "hidden";
+
+  updateScene(scene: WorkspaceSceneData): Promise<void>; // the renderer never lays out
+  updateNodeStyles(state: Record<string, unknown>): Promise<void>;
+  setElementStates(state: Record<string, string[]>): Promise<void>;
+  setElementVisibility(ids: string[], visible: boolean): Promise<void>;
+  focusElement(id: string, options?: { animate?: boolean }): Promise<void>;
+  zoomTo(zoom: number, options?: { animate?: boolean }): Promise<void>;
 
   getCamera(): Camera;
   setCamera(camera: Camera, options?: { animate?: boolean }): Promise<void>;
-  fitBoxes(boxes: Box[], padding: number): Promise<void>;
+  fitBoxes(
+    boxes: Box[],
+    padding: number,
+    options?: { minZoom?: number; maxZoom?: number; animate?: boolean }
+  ): Promise<void>;
+  canvasToClient(point: Point): Point;
+  translateBy(delta: Point, options?: { animate?: boolean }): Promise<void>;
   onCameraChange(listener: (camera: Camera) => void): () => void;
-
-  readonly layers: {
-    underlay: SVGSVGElement;                       // area territories
-    overlay: HTMLElement;                          // lasso, cards, key when floating
-    minimapHost: HTMLElement;
-  };
-
-  subscribe(
-    listener: GraphEventHandler
-  ): () => void;
+  subscribe(listener: WorkspaceGraphEventListener): () => void;
+  observeResize(stage: HTMLElement, canvas: HTMLElement, onResize: () => void): void;
 
   destroy(): void;
 }
 ```
 
+The current G6 implementation is created by `createWorkspaceGraphAdapter`. The host prepares the typed DOM layers with `createWorkspaceGraphLayers` before G6 finishes loading, then passes those layers into the adapter. The adapter exposes the renderer contract and keeps the G6 graph instance private.
+
 Keep this interface limited to capabilities actually used by Feature Map.
 
 Do not build a speculative universal graph-renderer framework.
 
-The G6 adapter owns the loader (C12) and every 5.1.1 workaround listed in 2.4.
+The G6 integration owns the loader behavior through `createWorkspaceGraphLibraryLoader` and every 5.1.1 workaround listed in 2.4. The host injects environment-specific dependencies such as the document, URL query and global-library lookup.
 
 ## 9.3. Technology decisions
 
