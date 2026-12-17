@@ -31,17 +31,22 @@ Status is in progress.
 - Normalized G6 5.1.1 lookups for missing IDs and IDs belonging to the other element type to `undefined`. Added regressions for node, edge and style inspection paths.
 - The adapter exposes the renderer contract without exposing its G6 graph instance. Its internal G6 surface is confined to `workspace-graph-adapter.ts`.
 - Confirmed the Phase 0 review was approved on 2026-12-08 and its Phase 2 gate is met. The accepted first-release follow-ups remain tracked and do not block Phase 7.
+- Built the production React islands as a standalone IIFE and published it as a content-hashed `app/fm-islands.<hash>.js` asset before the legacy panel. The development preview removes that production script and loads only the selected islands through Vite.
+- Added separate raw and gzip budgets for the legacy page and React islands, plus build, template, CI and browser checks for reproducible publication and script load order.
+- Corrected Overview localization by translating complete interpolated sentences. Stabilized browser checks for controlled phase selects, priority changes and asynchronously mounted note fields.
 
 ## Verification
 
-- `pnpm test:unit` passed 669 tests across 124 files. The focused renderer suite passed 40 tests across the adapter, scene controller, layer factory and library loader.
-- The latest `pnpm test:browser` run passed 129 UI tests, 4 development-host tests, 36 development-preview tests and 4 historical-parity tests. `pnpm test:cli` passed 119 tests with 1 skipped; `pnpm test:cdp` passed 1 test.
-- Typecheck, strict legacy type checks, lint, formatting, architecture checks, page budget, reproducibility and template checks passed on the final adapter state. The architecture check covered 358 modules and 949 dependencies. All 14 reproducibility scenarios were deterministic.
-- `pnpm build` passed and the panel template matches its source. The current shipped HTML budget is 495,408 raw bytes, 147,058 gzip bytes and 18,559 page bytes. `git diff --check` passed.
-- Two read-only dry builds against Psyght produced build ID `32b211d7521a76fa`, 152,342 page bytes and SHA-256 `d182d7b8b6bdb393370470321c1fe16429649a334c366a8660c76dae3f61ab8c`. Both builds matched. The current read-only preview returned HTTP 200 for `/` and `/legacy/index.html`. `node tool/bind.mjs check` exited successfully and reported 87 of 96 non-quality features bound, 67 walkthroughs and 251 bindings across 12 boards, with one unbound quality feature that has no screen. Psyght's Git working tree remained clean.
+- `pnpm test:unit` passed 670 tests across 124 files. The focused renderer suite passed 40 tests across the adapter, scene controller, layer factory and library loader.
+- All four browser TAP suites completed with 174 passes and zero failures (130 UI, 4 development-host, 36 development-preview and 4 historical-parity tests). The enclosing zsh wrapper then returned 1 because it tried to assign to zsh's read-only `status` variable after the test chain had completed.
+- `pnpm test:cli` passed 119 tests with 1 skipped. `pnpm test:cdp` passed its 1 startup-failure cleanup test.
+- Typecheck, strict legacy type checks, lint, formatting, architecture checks, page budget, reproducibility and template checks passed. The architecture check covered 360 modules and 955 dependencies. All 14 reproducibility scenarios were deterministic.
+- `pnpm build` and `pnpm check:template` passed. The page and legacy assets measure 495,461 raw / 147,078 gzip bytes. The islands bundle measures 274,856 raw / 81,638 gzip bytes. Combined first-load content measures 770,317 raw / 228,489 gzip bytes under the existing aggregate-compression method. A repeat build left both generated artifacts unchanged.
+- Two independent read-only dry builds using the current template and Psyght project data produced build ID `1af47b713074c5a2`, 152,395 page bytes and SHA-256 `f74148cc36722e8eefa3db3ac8c36a64286d6b412edb60ee97cbe975a2dfade8`. Both builds matched across all 11 assets. The islands asset is `app/fm-islands.f19610ee15.js`, with SHA-256 `f19610ee15568610e9d77ca7daf3a5f05de984181e995b36cdb541e044b7717f`. The standalone export is 1,377,455 bytes. `node tool/bind.mjs check` reported 87 of 96 non-quality features bound, 67 walkthroughs and 251 bindings across 12 boards, with one quality feature that has no screen. Psyght's Git working tree remained unchanged.
+- `git diff --check` and the generated-file CI guard passed after the three commits. The working tree is clean.
 
 ## Remaining
 
 - Complete interactive Workspace validation in connected Chrome. Compare graph loading, layers, overlays, interactions and screenshots in both themes against the Phase 0 captures. The read-only Psyght preview is available with `pnpm dev --project /path/to/psyght`.
-- The earlier connected-browser attempt failed with `Browser access requires the originating browser context`. In this continuation, the available screen-context action returned `Screen context is only available during an active voice chat for this task`; connected Chrome tab controls were not available in the task's tool set. No alternate browser profile was launched, so the interactive visual gate remains open.
+- Connected Chrome tab controls were not exposed in the current task's tool registry. No alternate browser profile was launched, so the interactive visual gate remains open.
 - Complete the Psyght release after visual review. Phase 0 approval is already recorded. The release plan keeps live publication, merge and push behind an explicit user request.
