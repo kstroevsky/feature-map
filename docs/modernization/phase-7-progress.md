@@ -43,4 +43,5 @@ Status is in progress.
 ## Remaining
 
 - Complete interactive Workspace validation in connected Chrome. Compare graph loading, layers, overlays, interactions and screenshots in both themes against the Phase 0 captures. The read-only Psyght preview is available with `pnpm dev --project /path/to/psyght`.
+- The connected-browser attempt in this session failed with `Browser access requires the originating browser context`. No alternate browser profile was launched, so the interactive visual gate remains open.
 - Complete the Psyght release after visual review. Phase 0 approval is already recorded. The release plan keeps live publication, merge and push behind an explicit user request.
