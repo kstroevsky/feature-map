@@ -36,13 +36,13 @@ A current-version migration safety suite also covers three failure paths discove
 
 A separate C3 test runs the historical and modern `vendor()` implementations into isolated consumer projects. Each copied CLI executes `version`, `help`, `init`, `build`, and `doctor` in a new Node process from its consumer root. Both produce the expected initial phases, empty feature list and standalone HTML, while the modern manifest's every shipped hash is checked against its file. This verifies the tested project-copy paths without workspace dependencies. Claude plugin installation and live-host execution remain separate gates.
 
-## Remaining Phase 0 gates
+## Initial local-only checkpoint
 
 A disposable build was prepared from a local copy of Psyght's public build data using the current Feature Map template. It contains 97 feature records, eight flows, 21 screens, and 12 boards. The project URL was cleared and its storage key made unique. `doctor` and `check` passed, and `render-check` passed all seven generated board files. Build ID `b0da7efed715ee0c`. This establishes local packaging and board-render evidence only. No hosted Artifact was created or tested.
 
 The default golden fixture has no user-flow definitions and only one screen-relationship group. The additional flow case supplies three steps, but broader feature/data combinations and the C1–C12 contract matrix remain necessary. This compares derived behavior through the historical and current builders. Other CLI commands, build metadata, every runtime output and hosted semantics remain outside the scope of these snapshots.
 
-Database snapshot ordering, permissions, pending writes, Artifact APIs, hosted runtime restrictions, inference, comments, publication and MCP tools require controlled experiments on disposable **hosted Claude Artifacts**. The runtime compatibility ADR retains those questions. Production Psyght and source design canvases have not been touched. Phase 0 review and the approval gate for the remaining Phase 2 extraction are still open.
+At this local-only checkpoint, database snapshot ordering, permissions, pending writes, Artifact APIs, hosted runtime restrictions, inference, comments, publication and MCP tools still required controlled experiments on disposable **hosted Claude Artifacts**. The later hosted runs and the approval recorded in the review packet below supersede that status. Production Psyght and source design canvases were not used as write targets.
 
 
 ## 2026-12-06 hosted parity checkpoint
@@ -51,7 +51,7 @@ The original 0.11.0 and current panels both read a phase change written by the o
 
 ### Desktop captures and derived state
 
-A repository-runner capture of the 97-record disposable fixture produced 36 desktop screenshots across nine routes, two variants and both themes, plus a matched original/current default table export. It exposed a current Roadmap crash from a stale comparator reference. The focused original-versus-current card-order test passed after the repair, and corrected local captures contain 97 cards in each theme. See the [run evidence](evidence/claude-artifact/20261206T094943Z-22f3fcd/README.md) for the visual files and scope. Live Psyght captures, broader fixtures and independent review remain open.
+A repository-runner capture of the 97-record disposable fixture produced 36 desktop screenshots across nine routes, two variants and both themes, plus a matched original/current default table export. It exposed a current Roadmap crash from a stale comparator reference. The focused original-versus-current card-order test passed after the repair, and corrected local captures contain 97 cards in each theme. See the [run evidence](evidence/claude-artifact/20261206T094943Z-22f3fcd/README.md) for the visual files and scope. At this checkpoint, live Psyght captures, broader fixtures and independent review were still open. The later review packet records the completed capture set and approval.
 
 ## Phase 0 review packet
 

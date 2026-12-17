@@ -2,7 +2,7 @@
 
 - **Investigation:** 2026-12-07
 - **Scope:** `tool/panel/panel.html`, its legacy mirror, and the published `@antv/g6@5.1.1` package
-- **Status:** Source trace, G6 instrumentation, Workspace optimization and repeated A/B benchmarks completed. Phase 0 review remains open.
+- **Status:** Source trace, G6 instrumentation, Workspace optimization and repeated A/B benchmarks completed. Phase 0 was approved on 2026-12-08. The accepted follow-ups remain relevant before changing the pinned runtime or loader.
 
 This trace describes the Workspace graph and its pinned G6 runtime, the pre-existing Phase 0 baseline, and the subsequent measured optimization. The optimization is present in both panel copies. Measurements distinguish historical 0.11.0 comparisons from controlled before/after changes to the current panel.
 
@@ -114,4 +114,4 @@ Final verification on 2026-12-08 passed 125 unit tests across 35 files and both 
 
 Earlier full browser attempts exposed an unrelated idea-deletion rollback test failure (passed in isolation) and then a theme assertion that checked the rendered color before G6's asynchronous redraw completed. The final regression polls the actual rendered color and covers queued redraws. These failures did not recur in the final complete browser run.
 
-The bounded historical/current scaling benchmark and expanded keyboard replay are complete. Remaining Phase 0 review gates are native host keyboard interception and independent keyboard-accessibility review, formal acceptance of the native Claude Code provider fallback or access to the alternate `claude-artifacts` MCP provider, review of remaining hosted-runtime limitations, screenshot acceptance, independent human review and formal Phase 0 sign-off. **Phase 2 extraction remains blocked on these gates.**
+The bounded historical/current scaling benchmark and expanded keyboard replay are complete. Phase 0 was approved on 2026-12-08, and the Phase 2 gate is met. That approval accepted the native Claude Code provider fallback, the visual and performance evidence, and the remaining keyboard, accessibility and hosted-runtime limitations as follow-ups. The alternate `claude-artifacts` MCP provider is deferred. These items remain relevant before changing host integration, keyboard behavior or the G6 loader, but they do not block Phase 2 extraction.

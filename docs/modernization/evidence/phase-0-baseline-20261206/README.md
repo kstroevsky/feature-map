@@ -33,7 +33,7 @@ The Phase 0 exit rule in [the plan](../../plan.md) requires a passing 0.11.0 com
 | C11 — Project schema and migration | Historical/current `fold()`, `migrate()` and `doctor()` comparisons, plus current-version migration safety regressions. | Uncovered layout/schema permutations, process-termination recovery and cleanup failures require follow-up or explicit scope acceptance. |
 | C12 — G6 runtime | The panel pins G6 5.1.1 with SRI. Browser tests load an integrity-verified local copy, and hosted scratch observations exercised the runtime. | Independent review of the dependency pin and production-host loader assumptions. |
 
-The [first-release disposition](#first-release-disposition--2026-12-08) below records scope and follow-ups for these contracts. The independent reviewer still needs to accept the disposition against the visual, performance, and hosted evidence before closing Phase 0.
+The [first-release disposition](#first-release-disposition--2026-12-08) below records the scope and follow-ups accepted on 2026-12-08. Those follow-ups remain tracked, but they do not block Phase 0 or the Phase 2 gate.
 
 ## Historical/current visual comparison — 2026-12-07
 

@@ -12,7 +12,7 @@ The existing page uses `window.claude.use()` for shared database, identity, infe
 
 Keep the current page API, published file layout, G6 5.1.1, and agent workflows during the migration. Isolate future implementations behind capability-detected ports after a scratch-host test establishes their real behavior. Preserve the legacy 0.11.0 panel as a compatibility reference.
 
-On 2026-12-08, the first-release disposition selected the verified native Claude Code `Artifact` and `ArtifactData` provider. The separate `claude-artifacts` MCP driver is deferred for this release. Reopen its capability discovery, list/read/publish/fold checks, and `$.tool.call()` reachability when a testable provider becomes available. The [Phase 0 review packet](../modernization/evidence/phase-0-baseline-20261206/README.md) records the disposition and outstanding independent approval.
+On 2026-12-08, the first-release disposition selected the verified native Claude Code `Artifact` and `ArtifactData` provider. The separate `claude-artifacts` MCP driver is deferred for this release. Reopen its capability discovery, list/read/publish/fold checks, and `$.tool.call()` reachability when a testable provider becomes available. The [Phase 0 review packet](../modernization/evidence/phase-0-baseline-20261206/README.md) records the accepted provider boundary and its follow-ups.
 
 ## 2026-12-06 hosted scratch run
 
