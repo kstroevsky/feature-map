@@ -1921,11 +1921,25 @@ uiTest(
     await until(() => page.eval("!!document.getElementById('dr-phase')"));
     const phase = await page.eval(`(() => {
     const select = document.getElementById('dr-phase');
-    select.value = [...select.options].map(option => option.value).find(value => value && value !== select.value);
+    const nextPhase = [...select.options].map(option => option.value).find(value => value && value !== select.value);
+    select.value = nextPhase;
     select.dispatchEvent(new Event('change', { bubbles: true }));
-    return select.value;
+    return nextPhase;
   })()`);
     assert.ok(phase);
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export.phase"),
+      phase,
+      "the phase command applies its optimistic update immediately",
+    );
+    assert.ok(
+      await until(() =>
+        page.eval(
+          `document.getElementById('dr-phase')?.value === ${JSON.stringify(phase)}`,
+        ),
+      ),
+      "the controlled select reflects the updated phase after the scheduled render",
+    );
     await page.eval(`window.__docs.pmFeatures.export.note = "teammate note"`);
     await page.eval("window.__releaseNextWrite()");
     const writes = await until(() =>
@@ -2098,9 +2112,10 @@ uiTest(
     await until(() => page.eval("!!document.getElementById('dr-phase')"));
     const phase = await page.eval(`(() => {
       const select = document.getElementById('dr-phase');
-      select.value = [...select.options].map(option => option.value).find(value => value && value !== select.value);
+      const nextPhase = [...select.options].map(option => option.value).find(value => value && value !== select.value);
+      select.value = nextPhase;
       select.dispatchEvent(new Event('change', { bubbles: true }));
-      return select.value;
+      return nextPhase;
     })()`);
 
     await page.eval("window.__holdWrites = false");
@@ -2682,9 +2697,10 @@ uiTest(
     await until(() => page.eval("!!document.getElementById('dr-phase')"));
     const phase = await page.eval(`(() => {
       const select = document.getElementById('dr-phase');
-      select.value = [...select.options].map(option => option.value).find(value => value && value !== select.value);
+      const nextPhase = [...select.options].map(option => option.value).find(value => value && value !== select.value);
+      select.value = nextPhase;
       select.dispatchEvent(new Event('change', { bubbles: true }));
-      return select.value;
+      return nextPhase;
     })()`);
     const remote = {
       ...initial,
@@ -3396,8 +3412,10 @@ uiTest(
     })()`);
 
     const latestPriority = await page.eval(`(() => {
+      const firstPriority = ${JSON.stringify(firstPriority)};
       const select = document.querySelector('select[aria-label="Priority for Export"]');
-      const choice = [...select.options].find(option => option.value && option.value !== select.value);
+      const choice = [...select.options].find(option => option.value && option.value !== firstPriority);
+      if (!choice) throw new Error("No priority option differs from the first write");
       select.value = choice.value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
       return choice.value;
@@ -8058,12 +8076,28 @@ wsTest(
         await gotoView(view);
       };
       const setNote = async (key, value) => {
+        const addSelector = `[data-fkey="an:${key}"]`;
+        const fieldSelector = `[data-fkey="ta:${key}"]`;
         await page.eval(`(() => {
-          const add = document.querySelector(${JSON.stringify(`[data-fkey="an:${key}"]`)});
+          const add = document.querySelector(${JSON.stringify(addSelector)});
           if (add) add.click();
-          const field = document.querySelector(${JSON.stringify(`[data-fkey="ta:${key}"]`)});
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              `!!document.querySelector(${JSON.stringify(fieldSelector)})`,
+            ),
+          ),
+          `note field ${key} appears after opening it`,
+        );
+        await page.eval(`(() => {
+          const field = document.querySelector(${JSON.stringify(fieldSelector)});
           if (!field) throw new Error("Missing note field ${key}");
-          field.value = ${JSON.stringify(value)};
+          const valueSetter = Object.getOwnPropertyDescriptor(
+            HTMLTextAreaElement.prototype,
+            "value",
+          ).set;
+          valueSetter.call(field, ${JSON.stringify(value)});
           field.dispatchEvent(new Event("input", { bubbles: true }));
           field.blur();
         })()`);
