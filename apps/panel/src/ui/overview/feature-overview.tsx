@@ -279,9 +279,12 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
       <div className="ov-top">
         <div>
           <h2 className="ov-title">
-            {t(plural(projection.totalCount, "feature"))} {t("in")}{" "}
-            {t(plural(projection.areas.length, "area"))}, {t("across")}{" "}
-            {t(plural(projection.plannedPhaseCount, "phase"))}
+            {t(
+              `${plural(projection.totalCount, "feature")} in ${plural(
+                projection.areas.length,
+                "area",
+              )}, across ${plural(projection.plannedPhaseCount, "phase")}`,
+            )}
           </h2>
           <p className="ov-sub">
             <span className="ov-now">{t("Now")}</span>
@@ -305,7 +308,7 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
                 data-fkey="ov-calls"
                 onClick={onCallsClick}
               >
-                {t(plural(waitingCallsCount, "call"))} {t("waiting")}
+                {t(`${plural(waitingCallsCount, "call")} waiting`)}
               </button>
             ) : null}
           </p>
