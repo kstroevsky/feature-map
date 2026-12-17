@@ -2497,3 +2497,98 @@ test("a build for checking (dry, into its own folder) leaves the project's dist,
   assert.equal(r.page, path.join(out, "index.html"));
   assert.deepEqual(watched.map(snap), before);
 });
+
+test("the page's bindings are packed only where restoring them gives back exactly the same JSON", async () => {
+  const { packBindings, unpackBindings } = await import("../lib/page-data.mjs");
+  const usual = (canvas, board, step, label, order, more = {}) => ({
+    canvas,
+    board,
+    step,
+    label,
+    note: "",
+    tag: "button",
+    order,
+    ...more,
+  });
+  const data = {
+    runtime: null,
+    bindings: {
+      export: [
+        usual("app", "A.html", 1, "Export", 0),
+        usual("app", "A.html", 2, "PDF", 1, { view: "options", do: "click" }),
+        usual("web", "A.html", null, "Export", 0),
+      ],
+      odd: [
+        {
+          canvas: "app",
+          board: "B.html",
+          step: 1,
+          label: "x",
+          note: "Why",
+          tag: "a",
+          order: 0,
+        },
+        {
+          board: "B.html",
+          canvas: "app",
+          step: 1,
+          label: "y",
+          note: "",
+          tag: "a",
+          order: 1,
+        },
+        {
+          canvas: "app",
+          board: "B.html",
+          step: undefined,
+          label: "z",
+          note: "",
+          tag: "a",
+          order: 2,
+        },
+      ],
+    },
+    news: [],
+  };
+  const plain = JSON.stringify(data);
+  const { data: packed, packed: done } = packBindings(data);
+  assert.equal(done, true);
+  assert.equal(JSON.stringify(data), plain, "the input is left as it was");
+  assert.deepEqual(packed.bindingBoards, [
+    ["app", "A.html"],
+    ["web", "A.html"],
+  ]);
+  assert.deepEqual(packed.bindings.export[1], [
+    0,
+    2,
+    "PDF",
+    "button",
+    1,
+    { view: "options", do: "click" },
+  ]);
+  assert.equal(
+    packed.bindings.odd.filter(Array.isArray).length,
+    0,
+    "unusual records stay records",
+  );
+  assert.ok(JSON.stringify(packed).length < plain.length);
+  assert.equal(
+    JSON.stringify(unpackBindings(JSON.parse(JSON.stringify(packed)))),
+    plain,
+  );
+  // The same function runs in the page, from its own source text.
+  const context = { window: {} };
+  vm.runInNewContext(
+    "window.FEATURE_BIND = (" +
+      unpackBindings.toString() +
+      ")(" +
+      JSON.stringify(packed) +
+      ");",
+    context,
+  );
+  assert.equal(JSON.stringify(context.window.FEATURE_BIND), plain);
+  assert.deepEqual(packBindings({ runtime: null }), {
+    data: { runtime: null },
+    packed: false,
+  });
+});

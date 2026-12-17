@@ -24,6 +24,7 @@ import { healProposals, screensOf, variantGroups } from "./heal.mjs";
 import { evidencePath, gatherEvidence, pageEvidence } from "./evidence.mjs";
 import { appOptions, appPath, gatherApp, pageApp, placeByApp } from "./app.mjs";
 import { gatherAreas, recordAreas } from "./areas.mjs";
+import { packBindings, unpackBindings } from "./page-data.mjs";
 
 /** @typedef {import("./types.js").BindingIndex} BindingIndex */
 /** @typedef {import("./types.js").BuildChange} BuildChange */
@@ -797,12 +798,22 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   });
   // The bindings and the rest of what the design view needs go beside the page; the page keeps only what changes with
   // every build (its id and the last sync with the designs) and adds it on load.
+  const bound = packBindings(data);
   /** @param {string} name @param {string} code @returns {string} */
   const dataFile = (name, code) => asset(name, "js", code + "\n", DATA_DIR);
   html = html.replace(
     /<!--\s*@feature-bind-data\s*-->/,
     () =>
-      dataFile("feature-bind", "window.FEATURE_BIND = " + json(data) + ";") +
+      dataFile(
+        "feature-bind",
+        bound.packed
+          ? "window.FEATURE_BIND = (" +
+              unpackBindings.toString() +
+              ")(" +
+              json(bound.data) +
+              ");"
+          : "window.FEATURE_BIND = " + json(bound.data) + ";",
+      ) +
       "\n<script>Object.assign(window.FEATURE_BIND, " +
       json({ buildId: BUILD_ID_SLOT, sync: readSync(cfg) }) +
       ");</script>",
