@@ -555,6 +555,23 @@ test("each build records the score once per change; the command and the doctor a
   // The tool's code and styles sit beside the page, named by their content, so only a tool change renames them.
   const page = fs.readFileSync(built.page, "utf8");
   const code = Object.keys(built.files).filter((k) => k.startsWith("app/"));
+  const islandAssets = code.filter((k) =>
+    /^app\/fm-islands\.[a-f0-9]{10}\.js$/.test(k),
+  );
+  assert.equal(
+    islandAssets.length,
+    1,
+    "the production React island bundle is published once",
+  );
+  const panelAsset = code.find((k) =>
+    /^app\/fm-panel\.[a-f0-9]{10}\.js$/.test(k),
+  );
+  assert.ok(panelAsset, "the legacy panel remains a separate script");
+  assert.ok(
+    page.indexOf(`<script src="${islandAssets[0]}"></script>`) <
+      page.indexOf(`<script src="${panelAsset}"></script>`),
+    "React islands load before the legacy panel initializes",
+  );
   assert.ok(
     code.some((k) => k.endsWith(".css")) && code.some((k) => k.endsWith(".js")),
     "the page's scripts and styles are files of their own",
@@ -589,6 +606,15 @@ test("each build records the score once per change; the command and the doctor a
     one,
     /<script src="app\/|<link rel="stylesheet" href="app\//,
     "the single file links nothing beside it",
+  );
+  assert.ok(
+    one.includes(
+      fs.readFileSync(
+        path.resolve(process.cwd(), built.files[islandAssets[0]]),
+        "utf8",
+      ),
+    ),
+    "the standalone export embeds the complete React island bundle",
   );
   for (const served of code) {
     const body = fs

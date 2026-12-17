@@ -8,8 +8,8 @@
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "pnpm --filter @feature-map/panel build && node scripts/build-template.mjs",
-    "check:template": "node scripts/build-template.mjs --check",
+    "build": "pnpm --filter @feature-map/panel build && node scripts/build-islands.mjs && node scripts/build-template.mjs",
+    "check:template": "node scripts/build-islands.mjs --check && node scripts/build-template.mjs --check",
     "check:budget": "node scripts/check-page-budget.mjs",
     "check:reproducibility": "node scripts/check-reproducibility.mjs",
     "typecheck": "tsc --project apps/panel/tsconfig.json --noEmit && tsc --project packages/core/tsconfig.json --noEmit && pnpm check:hook-types",

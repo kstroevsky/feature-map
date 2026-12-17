@@ -9,6 +9,7 @@ import { generatePanel } from "./build-panel.mjs";
 import { generateState } from "./build-state.mjs";
 import { compactTemplate, generateTemplate } from "./build-template.mjs";
 import { generateViewer } from "./build-viewer.mjs";
+import { generateIslands } from "./build-islands.mjs";
 
 const source = path.resolve("apps/panel/legacy/panel.html");
 const compiled = path.resolve("tool/panel/panel.html");
@@ -253,6 +254,29 @@ describe("generated Artifact template", () => {
       fs.appendFileSync(output, "// modified\n");
       expect(() => generatePanel({ check: true, output })).toThrow(
         /generated panel script differs/,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("publishes the production island IIFE as a checked classic script", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-islands-"));
+    try {
+      const input = path.join(root, "feature-map-islands.js");
+      const output = path.join(root, "fm-islands.js");
+      const bundle =
+        "var FeatureMapIslands = { mountFeatureWorkspace: function () {} };";
+      fs.writeFileSync(input, bundle);
+
+      expect(generateIslands({ input, output })).toEqual({ changed: true });
+      expect(fs.readFileSync(output, "utf8")).toBe(bundle);
+      expect(() =>
+        generateIslands({ input, output, check: true }),
+      ).not.toThrow();
+      fs.appendFileSync(output, "// modified\n");
+      expect(() => generateIslands({ input, output, check: true })).toThrow(
+        /differs from the Vite artifact/,
       );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

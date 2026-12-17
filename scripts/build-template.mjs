@@ -21,6 +21,7 @@ export const MARKERS = [
   "<!-- @project -->",
   "<!-- @i18n -->",
   "<!-- @project-reference -->",
+  "<!-- @inline ./fm-islands.js -->",
   "<!-- @inline ./fm-panel.js -->",
   "<!-- @inline ./fm-viewer.css -->",
   "<!-- @inline ./fm-viewer.js -->",

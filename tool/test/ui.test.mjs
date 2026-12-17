@@ -596,6 +596,38 @@ uiTest("on its own, the page loads with the right counts", async () => {
 });
 
 uiTest(
+  "the production page loads React islands before the legacy panel",
+  async () => {
+    await open();
+    const loaded = await page.eval(`(() => {
+    const scripts = [...document.scripts].map((script) => script.src);
+    return {
+      islands: typeof window.FeatureMapIslands,
+      workspace: typeof window.FeatureMapIslands?.mountFeatureWorkspace,
+      panel: typeof window.FeatureMapPanel,
+      islandIndex: scripts.findIndex((src) => src.includes("/app/fm-islands.")),
+      panelIndex: scripts.findIndex((src) => src.includes("/app/fm-panel.")),
+    };
+  })()`);
+    assert.equal(
+      loaded.islands,
+      "object",
+      "the IIFE exposes its browser global",
+    );
+    assert.equal(
+      loaded.workspace,
+      "function",
+      "the production bundle includes the Workspace island",
+    );
+    assert.equal(loaded.panel, "object", "the legacy panel still initializes");
+    assert.ok(
+      loaded.islandIndex >= 0 && loaded.panelIndex > loaded.islandIndex,
+      "the island bundle executes before the legacy panel",
+    );
+  },
+);
+
+uiTest(
   "facet counts honor search, PM notes and other selected facets while ignoring their own selection",
   async () => {
     try {

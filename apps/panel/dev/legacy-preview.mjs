@@ -96,12 +96,19 @@ export function legacyPreview(configFile, hostMode = null) {
           );
           const contents = fs.readFileSync(filename);
           if (extension === ".html") {
+            // Keep the production bundle out of development previews. The
+            // Vite module below exposes only the islands selected for a test.
+            const previewHtml = contents
+              .toString("utf8")
+              .replace(
+                /<script src="app\/fm-islands\.[a-f0-9]{10}\.js"><\/script>\s*/,
+                "",
+              );
             const htmlWithHost = hostMode
-              ? contents.toString("utf8") +
+              ? previewHtml +
                 `\n<script>window.__FEATURE_MAP_DEV_HOST_MODE__ = ${JSON.stringify(hostMode)};</script>\n<script>${fs.readFileSync(hostFile, "utf8").replace(/<\/script/gi, "<\\/script")}</script>`
-              : contents.toString("utf8");
-            // Opt-in React islands are loaded by Vite. Production continues to
-            // ship the self-contained legacy template while migration proceeds.
+              : previewHtml;
+            // Opt-in React islands are loaded by Vite from their source entry.
             const islandExports = [
               ...(process.env.FEATURE_MAP_DEV_REACT_TABLE === "1"
                 ? ["mountFeatureTable", "mountFeatureTableCopyMenu"]

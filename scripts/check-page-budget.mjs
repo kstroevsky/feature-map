@@ -9,10 +9,25 @@ import { developmentFixture } from "../packages/fixtures/development.mjs";
 import { APP_DIR, build } from "../tool/lib/build.mjs";
 
 // Phase 0 baseline (2026-12-04): 503,218 raw and 129,834 gzip bytes.
-// Review commands and host lifecycle safeguards retain roughly 12.5% headroom over Phase 0.
-// Native comments, agent-task adapters and the Board, Decisions, Flows and
-// Drawer migration bridges add a small amount of shipped code. The React bundle stays excluded.
+// The legacy page and its runtime retain the original budget. React islands have
+// a separate budget because their migration bundle is an independently hashed asset.
 export const PAGE_BUDGET = { raw: 560_000, gzip: 148_200 };
+export const ISLAND_BUDGET = { raw: 300_000, gzip: 90_000 };
+
+const measure = (contents) => ({
+  raw: contents.byteLength,
+  gzip: gzipSync(contents).byteLength,
+});
+
+function assertWithinBudget(label, size, budget) {
+  for (const [kind, bytes] of Object.entries(size)) {
+    if (bytes > budget[kind]) {
+      throw new Error(
+        `${label} ${kind} size ${bytes} exceeds budget ${budget[kind]}`,
+      );
+    }
+  }
+}
 
 export function checkPageBudget(configFile, out) {
   const config = JSON.parse(fs.readFileSync(configFile, "utf8"));
@@ -22,25 +37,35 @@ export function checkPageBudget(configFile, out) {
   const result = build(config, { out, dry: true });
   // The page links the tool's scripts and styles beside it; a first load fetches all of them, so they count together.
   const page = fs.readFileSync(result.page);
-  const contents = Buffer.concat([
+  const appFiles = Object.keys(result.files)
+    .filter((served) => served.startsWith(APP_DIR + "/"))
+    .sort();
+  const islandFiles = appFiles.filter((served) =>
+    /^app\/fm-islands\.[a-f0-9]{10}\.js$/.test(served),
+  );
+  if (islandFiles.length !== 1)
+    throw new Error(
+      `expected one hashed React island asset, found ${islandFiles.length}`,
+    );
+
+  const pageContents = Buffer.concat([
     page,
-    ...Object.keys(result.files)
-      .filter((served) => served.startsWith(APP_DIR + "/"))
-      .sort()
+    ...appFiles
+      .filter((served) => !islandFiles.includes(served))
       .map((served) => fs.readFileSync(path.resolve(result.files[served]))),
   ]);
-  const size = {
-    raw: contents.byteLength,
-    gzip: gzipSync(contents).byteLength,
+  const islands = fs.readFileSync(path.resolve(result.files[islandFiles[0]]));
+  const pageSize = measure(pageContents);
+  const islandSize = measure(islands);
+  const firstLoadSize = measure(Buffer.concat([pageContents, islands]));
+
+  assertWithinBudget("page and legacy assets", pageSize, PAGE_BUDGET);
+  assertWithinBudget("React island bundle", islandSize, ISLAND_BUDGET);
+  return {
+    page: { ...pageSize, html: page.byteLength },
+    islands: islandSize,
+    firstLoad: firstLoadSize,
   };
-  for (const [kind, bytes] of Object.entries(size)) {
-    if (bytes > PAGE_BUDGET[kind]) {
-      throw new Error(
-        `shipped HTML ${kind} size ${bytes} exceeds budget ${PAGE_BUDGET[kind]}`,
-      );
-    }
-  }
-  return { ...size, page: page.byteLength };
 }
 
 if (
@@ -51,7 +76,7 @@ if (
   const output = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-budget-"));
   try {
     console.log(
-      "Shipped HTML budget",
+      "Shipped page and React islands budgets",
       checkPageBudget(fixture.configFile, output),
     );
   } finally {
