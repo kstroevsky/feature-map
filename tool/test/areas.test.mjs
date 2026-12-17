@@ -553,20 +553,16 @@ test("each build records the score once per change; the command and the doctor a
   assert.ok(fs.existsSync(areasPath(cfg)), "and keeps it in log/");
   assert.equal(B.build(load()).areas?.changed, false, "a rebuild adds nothing");
 
-  // The tool's code and styles sit beside the page, named by their content, so only a tool change renames them.
+  // The tool's code and styles sit beside the page under fixed names, so each publish overwrites them.
   const page = fs.readFileSync(built.page, "utf8");
   const code = Object.keys(built.files).filter((k) => k.startsWith("app/"));
-  const islandAssets = code.filter((k) =>
-    /^app\/fm-islands\.[a-f0-9]{10}\.js$/.test(k),
-  );
+  const islandAssets = code.filter((k) => /^app\/fm-islands\.js$/.test(k));
   assert.equal(
     islandAssets.length,
     1,
     "the production React island bundle is published once",
   );
-  const panelAsset = code.find((k) =>
-    /^app\/fm-panel\.[a-f0-9]{10}\.js$/.test(k),
-  );
+  const panelAsset = code.find((k) => /^app\/fm-panel\.js$/.test(k));
   assert.ok(panelAsset, "the legacy panel remains a separate script");
   assert.ok(
     page.indexOf(`<script src="${islandAssets[0]}"></script>`) <
@@ -578,14 +574,7 @@ test("each build records the score once per change; the command and the doctor a
     "the page's scripts and styles are files of their own",
   );
   for (const served of code) {
-    const body = fs.readFileSync(
-      path.resolve(process.cwd(), built.files[served]),
-    );
-    assert.equal(
-      served.split(".").at(-2),
-      createHash("sha256").update(body).digest("hex").slice(0, 10),
-      served + " is named by its content",
-    );
+    assert.match(served, /^app\/[a-z0-9-]+\.(js|css)$/, "a fixed name");
     assert.ok(
       page.includes(`<script src="${served}"></script>`) ||
         page.includes(`<link rel="stylesheet" href="${served}">`),

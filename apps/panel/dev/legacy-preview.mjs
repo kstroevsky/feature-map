@@ -100,10 +100,7 @@ export function legacyPreview(configFile, hostMode = null) {
             // Vite module below exposes only the islands selected for a test.
             const previewHtml = contents
               .toString("utf8")
-              .replace(
-                /<script src="app\/fm-islands\.[a-f0-9]{10}\.js"><\/script>\s*/,
-                "",
-              );
+              .replace(/<script src="app\/fm-islands\.js"><\/script>\s*/, "");
             const htmlWithHost = hostMode
               ? previewHtml +
                 `\n<script>window.__FEATURE_MAP_DEV_HOST_MODE__ = ${JSON.stringify(hostMode)};</script>\n<script>${fs.readFileSync(hostFile, "utf8").replace(/<\/script/gi, "<\\/script")}</script>`

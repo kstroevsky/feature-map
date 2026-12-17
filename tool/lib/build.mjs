@@ -324,17 +324,16 @@ export function newsLine(entry) {
 export const BUILD_ID_SLOT = "__feature_map_build_id__";
 const CONTENT_ID_SLOT = "__feature_map_content_id__";
 const SYNC_SLOT = "__feature_map_sync__";
-/** Where the tool's scripts and styles are published beside the page, one file each, named by their hash. */
-export const APP_DIR = "app";
 /**
- * Where the project's data is published beside the page, one script per kind under a fixed name. Claude serves each
- * version of a map from an address of its own, so a fixed name never reaches a viewer stale, and each publish
- * overwrites the same files instead of leaving the previous ones on the map.
+ * Where the tool's scripts and styles (APP_DIR) and the project's data (DATA_DIR) are published beside the page, one
+ * file each under a fixed name. Claude serves each version of a map from an address of its own, so a fixed name never
+ * reaches a viewer stale, and each publish overwrites the same files instead of leaving the previous ones on the map,
+ * as a publish keeps the files it does not name.
  */
+export const APP_DIR = "app";
 export const DATA_DIR = "data";
-/** The files a build generates beside the page and may replace: tool code named by its hash, and project data. */
-const GENERATED_FILE =
-  /^(?:app\/[^/]+\.[0-9a-f]{10}\.(?:js|css)|data\/[^/]+\.js)$/;
+/** The files a build generates beside the page and may replace, including the hash-named ones older builds wrote. */
+const GENERATED_FILE = /^(?:app\/[^/]+\.(?:js|css)|data\/[^/]+\.js)$/;
 
 // ---------- views for reading outside the map: FEATURES.md and DESIGNS.md, generated at each build ----------
 
@@ -749,20 +748,17 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   const page = rel(cfg, cfg.page);
   let html = fs.readFileSync(page, "utf8");
   /**
-   * The tool's code and styles go beside the page under names that carry their hash, the project's data under fixed
-   * names (DATA_DIR), and the page links them. Code changes only with the tool and each kind of data only with its own
-   * source, so a republish leaves unchanged files as they are, and the page (all that is read again before each
-   * publish) holds the project's markup and what identifies this build.
+   * The tool's code and styles and the project's data go beside the page under fixed names, and the page links them.
+   * Code changes only with the tool and each kind of data only with its own source, and a file is rewritten only when
+   * its content changes, so the page (all that is read again before each publish) holds the project's markup and what
+   * identifies this build.
    * @param {string} name
    * @param {"js" | "css"} ext
    * @param {string} body
    * @param {string} [dir]
    */
   const asset = (name, ext, body, dir = APP_DIR) => {
-    const pub =
-      dir === DATA_DIR
-        ? `${dir}/${name}.${ext}`
-        : `${dir}/${name}.${crypto.createHash("sha256").update(body).digest("hex").slice(0, 10)}.${ext}`;
+    const pub = `${dir}/${name}.${ext}`;
     fs.mkdirSync(path.join(out, dir), { recursive: true });
     const target = path.join(out, pub);
     if (!fs.existsSync(target) || fs.readFileSync(target, "utf8") !== body)

@@ -125,9 +125,7 @@ describe("development preview", () => {
       );
       expect(served.FEATURE_BIND.buildId).toMatch(/^[0-9a-f]{16}$/);
       // The panel's code is served beside the page, under the name the page links.
-      const panelScript = /<script src="(app\/fm-panel\.[0-9a-f]+\.js)">/.exec(
-        page,
-      )?.[1];
+      const panelScript = /<script src="(app\/fm-panel\.js)">/.exec(page)?.[1];
       expect(panelScript).toBeTruthy();
       const panelCode = await fetch(`${base}/legacy/${panelScript}`);
       expect(panelCode.status).toBe(200);

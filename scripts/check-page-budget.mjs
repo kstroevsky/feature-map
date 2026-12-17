@@ -41,11 +41,11 @@ export function checkPageBudget(configFile, out) {
     .filter((served) => served.startsWith(APP_DIR + "/"))
     .sort();
   const islandFiles = appFiles.filter((served) =>
-    /^app\/fm-islands\.[a-f0-9]{10}\.js$/.test(served),
+    /^app\/fm-islands\.js$/.test(served),
   );
   if (islandFiles.length !== 1)
     throw new Error(
-      `expected one hashed React island asset, found ${islandFiles.length}`,
+      `expected one React island asset, found ${islandFiles.length}`,
     );
 
   const pageContents = Buffer.concat([
