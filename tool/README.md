@@ -129,7 +129,7 @@ Feature ids are made from a given `id` when a row has one (in any language), els
 
 ## The build's id and summary
 
-`build` writes `dist/build.json`: `buildId` (a hash of the page and every file published with it; the same inputs give the same id), `files` (each published file's sha256) and `summary` (what this build changed, in feature names, and the binding problems now open). The id is also in the page's data (`FEATURE_BIND.buildId`), so a published map can be checked against the build. The build prints the summary as `  » ` lines and `build id: <id>`.
+`build` writes `dist/build.json`: `buildId` (a hash of the page and every file published with it; the same inputs give the same id), `contentId` (the same hash without the record of the last sync with the designs), `files` (each published file's sha256) and `summary` (what this build changed, in feature names, and the binding problems now open). Both ids are also in the page (`FEATURE_BIND.buildId`, `FEATURE_BIND.contentId`), so a published map can be checked against the build. A design change viewers cannot see, such as a board moved on the canvas or the canvas's own notes, gives a new build id but the same content id: the plugin then leaves the map as it is instead of publishing it again. The build prints the summary as `  » ` lines and `build id: <id>`.
 
 The page opens in the dark theme. Each build also writes `dist/<Name>-feature-map.html`: the same page as one file, with the boards, runtime and other published text files inside it, to send to someone outside Claude. It needs the internet (fonts, the graph library, the runtime's scripts) and has no shared database or comments, so the calls made in it stay in that browser.
 
@@ -198,7 +198,7 @@ Elements without a variant are shared by every way. In the map, the feature gets
 
 ## What the build does
 
-- Writes the tool's scripts and styles beside the page as `app/<name>.<hash>.js` and `.css`, named by their content, and links them (`<!-- @inline path -->` markers; the viewer is minified as `panel/fm-viewer.js` and `panel/fm-viewer.css` from `viewer.js` and `viewer.css`). The page itself carries only the feature list, the bindings index and the other data (`<!-- @feature-bind-data -->`), so it stays small and a data-only republish leaves the code files on the map as they are.
+- Writes the tool's scripts and styles beside the page as `app/<name>.<hash>.js` and `.css`, named by their content, and links them (`<!-- @inline path -->` markers; the viewer is minified as `panel/fm-viewer.js` and `panel/fm-viewer.css` from `viewer.js` and `viewer.css`). The project's data goes beside it too, one script per kind under `data/` (`<!-- @project -->`, `<!-- @feature-bind-data -->`, and the project's reference at `<!-- @project-reference -->`, put back in place as the page is read), so the page keeps only its markup and the build's ids: it stays small, and a republish leaves every unchanged code and data file on the map as it is.
 - Writes `boards/<canvas>.json` with each board's HTML, adding `data-fb-key` to bound elements (and to bindings inside scripts) so the viewer finds them at runtime. For plain HTML designs it inlines the local stylesheets and scripts, so the board is self-contained. The source boards are not changed.
 - Copies the Claude Design runtime (`runtime/dc-support.js`, or the one adopted for a canvas) as `dc-runtime.js`, and screenshots under `img/<canvas>/`.
 - Writes `dist/build.json`, `FEATURES.md`, `DESIGNS.md` and a change-log entry.
