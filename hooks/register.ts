@@ -14,7 +14,8 @@ import {
   context,
   hhmm,
   node,
-  featuresFile,
+  changedFeaturesFile,
+  readFeatures,
   MARKER,
 } from "./runtime/project";
 import type { Canvas, Marker, Live } from "./runtime/project";
@@ -230,6 +231,7 @@ async function sync($: any, reason: string): Promise<string> {
     let folded: Folded | null = null,
       foldNote = "",
       imported: string[] | null = null;
+    const featuresBefore = await readFeatures($, c);
     if (reason === "session start" || pulled.length) {
       try {
         folded = await foldInto($, c);
@@ -271,7 +273,7 @@ async function sync($: any, reason: string): Promise<string> {
                 : []),
             ],
             b.stdout,
-            [featuresFile(c)],
+            [await changedFeaturesFile($, c, featuresBefore)],
           );
       }
       const foldText =

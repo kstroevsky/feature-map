@@ -1,4 +1,11 @@
-import { context, featuresFile, MARKER, node, readCollection } from "./project";
+import {
+  changedFeaturesFile,
+  context,
+  MARKER,
+  node,
+  readCollection,
+  readFeatures,
+} from "./project";
 import type { Ctx } from "./project";
 import { handOff, handedTo } from "./agents";
 
@@ -169,6 +176,7 @@ export async function foldDecisions($: any): Promise<string> {
   if (!c) return `No ${MARKER} here.`;
   if (!c.mk.map) return "The marker names no map URL to read decisions from.";
   let folded: Folded | null;
+  const featuresBefore = await readFeatures($, c);
   try {
     folded = await foldInto($, c);
   } catch (err: any) {
@@ -194,7 +202,7 @@ export async function foldDecisions($: any): Promise<string> {
       "Accepted additions show as features only once the map is published again.",
     ],
     b.stdout,
-    [featuresFile(c)],
+    [await changedFeaturesFile($, c, featuresBefore)],
   );
   return (
     head.join("\n") +

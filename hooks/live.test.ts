@@ -9,6 +9,7 @@ import {
   callsIn,
   settleStep,
   publishProblems,
+  changedRows,
   RUNTIME_PATHS,
 } from "./live";
 
@@ -261,4 +262,17 @@ test("a page of another build that shows the same content passes the publish che
       '"contentId":"c0c0c0c0c0c0c0c0"',
     ),
   ).toEqual(["boards/a.json on the map is not this build's"]);
+});
+
+test("only the feature rows a fold or import added or changed are handed on", () => {
+  const before =
+    '[\n {"name":"A","phase":"1"},\n {"name":"B","phase":"1"}\n]\n';
+  const after =
+    '[\n {"name":"A","phase":"1"},\n {"name":"B","phase":"2"},\n {"name":"C","phase":"1"}\n]\n';
+  expect(changedRows(before, after)).toEqual([
+    '{"name":"B","phase":"2"}',
+    '{"name":"C","phase":"1"}',
+  ]);
+  expect(changedRows(after, after)).toEqual([]);
+  expect(changedRows(before, '[{"name":"A",\n"phase":"1"}]')).toBeNull();
 });

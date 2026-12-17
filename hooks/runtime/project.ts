@@ -1,4 +1,4 @@
-import { docsFrom } from "../live";
+import { changedRows, docsFrom } from "../live";
 import { builtInArtifactPort } from "../artifact-port";
 
 export type Canvas = {
@@ -82,3 +82,35 @@ export async function readCollection(
 export const outDir = (c: Ctx) => `${c.cfgDir}/${c.cfg.out || "dist"}`;
 export const featuresFile = (c: Ctx) =>
   `${c.cfgDir}/${(c.cfg.features && c.cfg.features.file) || "features.json"}`;
+
+/** The feature list as it is now, to compare after a fold or an import; null when it cannot be read. */
+export async function readFeatures($: any, c: Ctx): Promise<string | null> {
+  try {
+    return String(await $.fs.read(featuresFile(c)));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What the publisher reads of the feature list after a fold or an import: only the rows it added or changed, written
+ * beside the pulls, when the list keeps one feature per line; the whole list when it does not, or when no row was
+ * added or changed (removals only). The rows already on the map were read when they were published.
+ */
+export async function changedFeaturesFile(
+  $: any,
+  c: Ctx,
+  before: string | null,
+): Promise<string> {
+  const file = featuresFile(c);
+  if (before === null) return file;
+  try {
+    const rows = changedRows(before, String(await $.fs.read(file)));
+    if (!rows || !rows.length) return file;
+    const out = `${c.pullDir}/changed-features.json`;
+    await $.fs.write(out, "[\n" + rows.join(",\n") + "\n]\n");
+    return out;
+  } catch {
+    return file;
+  }
+}

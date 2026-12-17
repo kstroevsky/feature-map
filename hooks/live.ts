@@ -187,3 +187,31 @@ export function publishProblems(
     out.push(`the map's page is not build ${build.buildId}`);
   return out;
 }
+
+/**
+ * The rows of a one-feature-per-line list that are new or changed since `before`, each as written; null when either
+ * text is not in that form, so the caller can fall back to the whole list.
+ */
+export function changedRows(before: string, after: string): string[] | null {
+  const rows = (text: string): string[] | null => {
+    const lines = text
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && l !== "[" && l !== "]")
+      .map((l) => l.replace(/,$/, ""));
+    for (const l of lines) {
+      try {
+        const v = JSON.parse(l);
+        if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+      } catch {
+        return null;
+      }
+    }
+    return lines;
+  };
+  const had = rows(before),
+    now = rows(after);
+  if (!had || !now) return null;
+  const seen = new Set(had);
+  return now.filter((l) => !seen.has(l));
+}

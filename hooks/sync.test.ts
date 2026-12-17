@@ -41,6 +41,8 @@ type World = {
   pulled: string; // the hash last pulled
   build: string;
   fold: string;
+  /** What the fold leaves in the feature list, when it writes one. */
+  foldWrites?: string;
   listing: "record" | "garbage";
   spawn: "ok" | "deny";
   procs: string[][];
@@ -178,7 +180,11 @@ function world(on: any, init: Partial<World> = {}): World {
       return ok("pulled B1.dc.html (previous copy kept for before/after)");
     }
     if (cmd === "build") return ok(w.build, /✗/.test(w.build) ? 1 : 0);
-    if (cmd === "fold") return ok(w.fold);
+    if (cmd === "fold") {
+      if (w.foldWrites !== undefined)
+        files[`${ROOT}/feature-map/features.json`] = w.foldWrites;
+      return ok(w.fold);
+    }
     return ok("");
   });
   on("tool.call", (_: any, e: any) => {
@@ -389,11 +395,18 @@ test("the product manager's calls fold at session start: phase moves need no pub
   expect(w.status.at(-1)).toContain("1 call(s) folded");
   w.fold =
     "  add    print (Share, phase 1)\n1 change(s) written to feature-map/features.json";
+  w.files[`${ROOT}/feature-map/features.json`] =
+    '[\n {"name":"Export","area":"Share","phase":"2"}\n]\n';
+  w.foldWrites =
+    '[\n {"name":"Export","area":"Share","phase":"2"},\n {"name":"Print","area":"Share","phase":"1"}\n]\n';
   expect(await designs($, "fold")).toContain("publishes the map");
   expect(w.spawns.at(-1).subagentType).toBe("feature-map:publisher");
-  expect(String(w.spawns.at(-1).prompt)).toContain(
-    `${ROOT}/feature-map/features.json`,
-  );
+  // The publisher reads the row the fold added, not the whole list again.
+  const excerpt = `${ROOT}/feature-map/.pull/changed-features.json`;
+  expect(String(w.spawns.at(-1).prompt)).toContain(excerpt);
+  expect(JSON.parse(w.files[excerpt]!)).toEqual([
+    { name: "Print", area: "Share", phase: "1" },
+  ]);
 });
 
 // ---------- checking that a publish reached the map ----------
