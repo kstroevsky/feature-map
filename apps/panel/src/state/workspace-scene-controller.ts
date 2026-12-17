@@ -12,20 +12,19 @@ export interface WorkspaceSceneData {
   [key: string]: unknown;
 }
 
-export interface WorkspaceSceneGraph {
-  getNodeData(): WorkspaceSceneElement[];
-  getEdgeData(): WorkspaceSceneElement[];
-  setData(data: WorkspaceSceneData): void;
-  render(): Promise<unknown>;
-  draw(): Promise<unknown>;
-  getOptions(): { node?: Record<string, unknown> };
-  setNode(node: Record<string, unknown>): void;
+export interface WorkspaceSceneRenderer {
+  getSceneData(): {
+    nodes: WorkspaceSceneElement[];
+    edges: WorkspaceSceneElement[];
+  };
+  updateScene(scene: WorkspaceSceneData): Promise<unknown>;
+  updateNodeStyles(state: Record<string, unknown>): Promise<unknown>;
 }
 
 export type WorkspaceSceneDrawPhase = "scene" | "theme" | "unchanged";
 
 export interface WorkspaceSceneControllerOptions {
-  getGraph(): WorkspaceSceneGraph | null | undefined;
+  getRenderer(): WorkspaceSceneRenderer | null | undefined;
   getSceneKey(): string;
   buildScene(): WorkspaceSceneData;
   placeScene(scene: WorkspaceSceneData): void;
@@ -56,14 +55,11 @@ export interface WorkspaceSceneController {
 
 function preserveStablePayloads(
   scene: WorkspaceSceneData,
-  graph: WorkspaceSceneGraph,
+  renderer: WorkspaceSceneRenderer,
 ): void {
-  const previousNodes = new Map(
-    graph.getNodeData().map((node) => [node.id, node]),
-  );
-  const previousEdges = new Map(
-    graph.getEdgeData().map((edge) => [edge.id, edge]),
-  );
+  const previous = renderer.getSceneData();
+  const previousNodes = new Map(previous.nodes.map((node) => [node.id, node]));
+  const previousEdges = new Map(previous.edges.map((edge) => [edge.id, edge]));
 
   function reuse(
     next: WorkspaceSceneElement,
@@ -108,7 +104,7 @@ function preserveStablePayloads(
   });
 }
 
-/** Own asynchronous G6 scene updates while leaving scene rules with the panel. */
+/** Own asynchronous renderer updates while leaving scene rules with the panel. */
 export function createWorkspaceSceneController(
   options: WorkspaceSceneControllerOptions,
 ): WorkspaceSceneController {
@@ -157,19 +153,14 @@ export function createWorkspaceSceneController(
   }
 
   function refreshTheme(): Promise<unknown> | undefined {
-    const graph = options.getGraph();
-    if (!state.themeDirty || !graph || !options.isActive()) return;
+    const renderer = options.getRenderer();
+    if (!state.themeDirty || !renderer || !options.isActive()) return;
     if (state.busy) return state.busy;
 
     state.themeDirty = false;
     let drawing: Promise<unknown>;
     try {
-      graph.setNode(
-        Object.assign({}, graph.getOptions().node, {
-          state: options.nodeStateStyles(),
-        }),
-      );
-      drawing = graph.draw();
+      drawing = renderer.updateNodeStyles(options.nodeStateStyles());
     } catch (error) {
       return Promise.resolve(reportFailure(error, "theme"));
     }
@@ -190,8 +181,8 @@ export function createWorkspaceSceneController(
       return state.busy;
     }
 
-    const graph = options.getGraph();
-    if (!graph) return Promise.resolve();
+    const renderer = options.getRenderer();
+    if (!renderer) return Promise.resolve();
 
     const key = options.getSceneKey();
     if (state.drawn && key === state.signature) {
@@ -202,18 +193,12 @@ export function createWorkspaceSceneController(
 
     const scene = options.buildScene();
     options.placeScene(scene);
-    preserveStablePayloads(scene, graph);
-    graph.setData({
-      nodes: scene.nodes,
-      edges: scene.edges,
-      combos: scene.combos,
-    });
+    preserveStablePayloads(scene, renderer);
 
-    const first = !state.drawn;
     const revision = sceneRevision;
     let drawing: Promise<unknown>;
     try {
-      drawing = first ? graph.render() : graph.draw();
+      drawing = renderer.updateScene(scene);
     } catch (error) {
       return Promise.resolve(reportFailure(error, "scene"));
     }

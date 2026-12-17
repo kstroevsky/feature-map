@@ -520,14 +520,23 @@ const G6_URL = "https://cdn.jsdelivr.net/npm/@antv/g6@5.1.1/dist/g6.min.js";
 let G6_OK = false;
 async function g6Copy(dist) {
   const cache = path.join(here, ".cache", "g6-5.1.1.min.js");
-  const panelSource = fs.readFileSync(
-    path.join(here, "..", "..", "apps", "panel", "legacy", "panel.js"),
+  const loaderSource = fs.readFileSync(
+    path.join(
+      here,
+      "..",
+      "..",
+      "apps",
+      "panel",
+      "src",
+      "state",
+      "workspace-graph-library-loader.ts",
+    ),
     "utf8",
   );
-  const sri = (/\bG6_SRI\s*=\s*"(sha384-[^"]+)"/.exec(panelSource) || [])[1];
+  const sri = (/\bG6_SRI\s*=\s*"(sha384-[^"]+)"/.exec(loaderSource) || [])[1];
   if (!sri)
     throw new Error(
-      "the panel source does not declare a pinned G6 SHA-384 hash",
+      "the graph library loader does not declare a pinned G6 SHA-384 hash",
     );
   if (!fs.existsSync(cache)) {
     try {
@@ -803,7 +812,9 @@ uiTest(
     await page.eval("location.hash = '#roadmap'");
     assert.equal(
       await until(() =>
-        page.eval("window.__roadmapGroupingCalls.length === 1"),
+        page.eval(
+          "window.__roadmapGroupingCalls.some(call => call.includeEmpty === true)",
+        ),
       ),
       true,
     );
@@ -822,7 +833,7 @@ uiTest(
     );
 
     const result = await page.eval(`({
-    call: window.__roadmapGroupingCalls.at(-1),
+    call: window.__roadmapGroupingCalls.filter(call => call.includeEmpty === true).at(-1),
     columns: document.querySelectorAll('#rm .col').length,
     emptyColumns: document.querySelectorAll('#rm .col-empty').length,
   })`);
@@ -6430,7 +6441,7 @@ async function wsOpen(hash = "workspace", fresh = false) {
       JSON.stringify(
         await page.eval(`(() => ({
           lib: FeatureMapPanel.ws.lib,
-          graph: !!FeatureMapPanel.ws.graph,
+          graph: !!FeatureMapPanel.wsGraph(),
           busy: FeatureMapPanel.ws.busy,
           level: FeatureMapPanel.ws.level,
           g6: !!window.G6,
@@ -6462,17 +6473,17 @@ async function wsOpenWithSystemTheme() {
   );
 }
 const nodes = () =>
-  page.eval("FeatureMapPanel.wsGraph().getNodeData().map(n => n.id).sort()");
+  page.eval("FeatureMapPanel.wsGraph().getNodes().map(n => n.id).sort()");
 const at = (gid) =>
   page.eval(
-    `(() => { const g = FeatureMapPanel.wsGraph(); const c = g.getClientByCanvas(g.getElementPosition(${JSON.stringify(gid)})); return [c[0], c[1]]; })()`,
+    `(() => { const g = FeatureMapPanel.wsGraph(); const c = g.canvasToClient(g.getElementPosition(${JSON.stringify(gid)})); return [c[0], c[1]]; })()`,
   );
 const wsState = (k) =>
   page.eval(`JSON.parse(JSON.stringify(FeatureMapPanel.ws.${k}))`);
 // Brings the feature to the middle first, as a person scrolls to what they click (panels such as the key overlay the edges).
 async function clickNode(gid, mods = []) {
   await page.eval(
-    `FeatureMapPanel.wsGraph().focusElement(${JSON.stringify(gid)}, false)`,
+    `FeatureMapPanel.wsGraph().focusElement(${JSON.stringify(gid)}, { animate: false })`,
   );
   const p = await at(gid);
   await page.click(p[0], p[1], mods);
@@ -6484,7 +6495,7 @@ const press = async (key, o) => {
 };
 
 const zoomOut = async () => {
-  await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.35, false)");
+  await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.35, { animate: false })");
   await until(() => page.eval("FeatureMapPanel.ws.level === 'macro'"));
   await until(() => page.eval("!FeatureMapPanel.ws.busy"));
 };
@@ -6494,7 +6505,7 @@ const vis = (gid) =>
   );
 const states = (gid) =>
   page.eval(
-    `FeatureMapPanel.wsGraph().getElementState(${JSON.stringify(gid)})`,
+    `FeatureMapPanel.wsGraph().getElementStates(${JSON.stringify(gid)})`,
   );
 const connectDb = async () => {
   await page.eval(FAKE_DB("u1", true));
@@ -6551,7 +6562,7 @@ wsTest(
       "area backgrounds are hidden in the overview",
     );
     const mix = await page.eval(
-      "FeatureMapPanel.wsGraph().getNodeData('a:Share').data.mix",
+      "FeatureMapPanel.wsGraph().getNode('a:Share').data.mix",
     );
     assert.equal(
       Object.values(mix).reduce((x, y) => x + y, 0),
@@ -6600,7 +6611,7 @@ wsTest(
     );
     // A click anywhere on the territory is a click on the area.
     const box = await page.eval(
-      "(b => { const g = FeatureMapPanel.wsGraph(); const c = g.getClientByCanvas([b.x1 + 14, b.y2 - 14]); return [c[0], c[1]]; })(FeatureMapPanel.ws.boxes.find(b => b.a === 'Share'))",
+      "(b => { const g = FeatureMapPanel.wsGraph(); const c = g.canvasToClient([b.x1 + 14, b.y2 - 14]); return [c[0], c[1]]; })(FeatureMapPanel.ws.boxes.find(b => b.a === 'Share'))",
     );
     await page.click(box[0], box[1]);
     assert.equal(
@@ -6648,19 +6659,23 @@ wsTest(
       "opposite pairs share a center",
     );
     const label = await page.eval(
-      "(g => { const s = g.getOptions().node.style(g.getNodeData('f:export')); return [s.labelWordWrap, s.labelMaxWidth, s.labelMaxLines]; })(FeatureMapPanel.wsGraph())",
+      "(g => { const s = g.inspect.getElementStyle('f:export'); return [s.labelWordWrap, s.labelMaxWidth, s.labelMaxLines]; })(FeatureMapPanel.wsGraph())",
     );
     assert.deepEqual(
       label,
       [true, 84, 3],
       "feature labels use a narrow, three-line wrap",
     );
-    await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.70, false)");
+    await page.eval(
+      "FeatureMapPanel.wsGraph().zoomTo(0.70, { animate: false })",
+    );
     assert.ok(
       await until(() => wsState("level").then((level) => level === "macro")),
       "70% stays on the Areas scale",
     );
-    await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.76, false)");
+    await page.eval(
+      "FeatureMapPanel.wsGraph().zoomTo(0.76, { animate: false })",
+    );
     assert.ok(
       await until(() => wsState("level").then((level) => level === "micro")),
       "76% switches to Features",
@@ -6672,7 +6687,9 @@ wsTest(
   "workspace arrow navigation selects the nearest node in the requested direction",
   async () => {
     await wsOpen("workspace", true);
-    await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+    await page.eval(
+      "FeatureMapPanel.wsGraph().zoomTo(0.9, { animate: false })",
+    );
     assert.ok(
       await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")),
       "the workspace is showing feature nodes",
@@ -6681,7 +6698,7 @@ wsTest(
 
     const scenario = await page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
-      const positions = graph.getNodeData()
+      const positions = graph.getNodes()
         .map(node => node.id)
         .filter(id => id.startsWith('f:'))
         .map(id => {
@@ -6722,12 +6739,12 @@ wsTest(
     await zoomOut();
     const startingPosition = await page.eval(`(() => {
     const graph = FeatureMapPanel.wsGraph();
-    window.__retainedWorkspaceNode = graph.context.element.getElement('f:export');
+    window.__retainedWorkspaceNode = graph.getNode('f:export');
     return graph.getElementPosition('f:export');
   })()`);
     const isRetained = () =>
       page.eval(
-        "FeatureMapPanel.wsGraph().context.element.getElement('f:export') === window.__retainedWorkspaceNode",
+        "FeatureMapPanel.wsGraph().getNode('f:export') === window.__retainedWorkspaceNode",
       );
     const isSettled = () =>
       until(() =>
@@ -6750,7 +6767,9 @@ wsTest(
     assert.equal(await vis("f:export"), "hidden");
     assert.equal(await vis("a:Share"), "visible");
 
-    await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+    await page.eval(
+      "FeatureMapPanel.wsGraph().zoomTo(0.9, { animate: false })",
+    );
     assert.ok(
       await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")),
     );
@@ -6827,13 +6846,15 @@ wsTest(
     };
 
     const dragFeature = async (layout) => {
-      await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+      await page.eval(
+        "FeatureMapPanel.wsGraph().zoomTo(0.9, { animate: false })",
+      );
       assert.ok(
         await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")),
         "feature nodes are available for dragging",
       );
       await page.eval(
-        "FeatureMapPanel.wsGraph().focusElement('f:export', false)",
+        "FeatureMapPanel.wsGraph().focusElement('f:export', { animate: false })",
       );
       const before = await page.eval(
         "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
@@ -7024,23 +7045,21 @@ wsTest(
       page.eval(`(() => {
     const graph = FeatureMapPanel.wsGraph();
     const shape = (id) => {
-      const element = graph.context.element.getElement(id);
-      const label = element && element.getShape('label');
-      return label && { fill: label.attributes.fill, text: label.attributes.text };
+      const fill = graph.inspect.getShapeAttribute(id, 'label', 'fill');
+      const text = graph.inspect.getShapeAttribute(id, 'label', 'text');
+      return fill === undefined && text === undefined ? undefined : { fill, text };
     };
-    const area = graph.getNodeData('a:Share');
-    const feature = graph.getNodeData('f:export');
-    const featureStates = graph.getElementState('f:export');
-    const edge = graph.getEdgeData().find((item) => item.data.kind === 'rel' && item.data.label);
+    const featureStates = graph.getElementStates('f:export');
+    const edge = graph.getEdges().find((item) => item.data.kind === 'rel' && item.data.label);
     const territory = document.querySelector('#wsTerr text');
     return {
-      areaExpected: graph.getOptions().node.style(area).labelFill,
+      areaExpected: graph.inspect.getElementStyle('a:Share')?.labelFill,
       area: shape('a:Share'),
       featureExpected: featureStates.includes('near')
-        ? graph.getOptions().node.state.near.labelFill
-        : graph.getOptions().node.style(feature).labelFill,
+        ? graph.inspect.getStateStyle('f:export', 'near')?.labelFill
+        : graph.inspect.getElementStyle('f:export')?.labelFill,
       feature: shape('f:export'),
-      edgeExpected: edge && graph.getOptions().edge.style(edge).labelFill,
+      edgeExpected: edge && graph.inspect.getElementStyle(edge.id)?.labelFill,
       edge: edge && shape(edge.id),
       territoryFill: territory && getComputedStyle(territory).fill,
     };
@@ -7050,17 +7069,16 @@ wsTest(
       await wsOpenWithSystemTheme();
       assert.ok(
         await page.eval(
-          "!!FeatureMapPanel.wsGraph().context.element.getElement('a:Share').getShape('label')",
+          "FeatureMapPanel.wsGraph().inspect.getShapeAttribute('a:Share', 'label', 'text') !== undefined",
         ),
         "area labels are rendered by G6",
       );
       const areaLabel = () =>
         page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
-      const area = graph.getNodeData('a:Share');
       return {
-        expected: graph.getOptions().node.style(area).labelFill,
-        rendered: graph.context.element.getElement('a:Share').getShape('label').attributes.fill,
+        expected: graph.inspect.getElementStyle('a:Share')?.labelFill,
+        rendered: graph.inspect.getShapeAttribute('a:Share', 'label', 'fill'),
       };
     })()`);
       const areaLight = await areaLabel();
@@ -7094,7 +7112,9 @@ wsTest(
         "visible area label returns to the light theme",
       );
 
-      await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+      await page.eval(
+        "FeatureMapPanel.wsGraph().zoomTo(0.9, { animate: false })",
+      );
       assert.ok(
         await until(() =>
           page.eval(
@@ -7105,10 +7125,9 @@ wsTest(
       );
       const baseFeatureLabel = await page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
-      const node = graph.getNodeData('f:export');
       return {
-        expected: graph.getOptions().node.style(node).labelFill,
-        rendered: graph.context.element.getElement('f:export').getShape('label').attributes.fill,
+        expected: graph.inspect.getElementStyle('f:export')?.labelFill,
+        rendered: graph.inspect.getShapeAttribute('f:export', 'label', 'fill'),
       };
     })()`);
       assert.equal(
@@ -7123,7 +7142,7 @@ wsTest(
       assert.ok(
         await until(() =>
           page.eval(
-            "FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.kind === 'rel' && e.data.label)",
+            "FeatureMapPanel.wsGraph().getEdges().some(e => e.data.kind === 'rel' && e.data.label)",
           ),
         ),
         "the fixture renders a labelled relationship edge",
@@ -7133,8 +7152,8 @@ wsTest(
         await until(() =>
           page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
-      const edge = graph.getEdgeData().find((item) => item.data.kind === 'rel' && item.data.label);
-      return edge && graph.getElementState(edge.id).includes('shown');
+      const edge = graph.getEdges().find((item) => item.data.kind === 'rel' && item.data.label);
+      return edge && graph.getElementStates(edge.id).includes('shown');
     })()`),
         ),
         "selecting a feature exposes its relationship label",
@@ -7210,13 +7229,11 @@ wsTest(
     const colors = () =>
       page.eval(`(() => {
     const graph = FeatureMapPanel.wsGraph();
-    const node = graph.getNodeData('f:export');
-    const label = graph.context.element.getElement('f:export').getShape('label');
     return {
-      expected: graph.getOptions().node.style(node).fill,
-      rendered: graph.context.element.getElement('f:export').getShape('key').attributes.fill,
-      labelExpected: graph.getOptions().node.style(node).labelFill,
-      labelRendered: label.attributes.fill,
+      expected: graph.inspect.getElementStyle('f:export')?.fill,
+      rendered: graph.inspect.getShapeAttribute('f:export', 'key', 'fill'),
+      labelExpected: graph.inspect.getElementStyle('f:export')?.labelFill,
+      labelRendered: graph.inspect.getShapeAttribute('f:export', 'label', 'fill'),
     };
   })()`);
     await media("light");
@@ -7231,8 +7248,8 @@ wsTest(
       const camera = await page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
       window.__themeGraph = graph;
-      window.__themeNode = graph.context.element.getElement('f:export');
-      return { zoom: graph.getZoom(), position: graph.getElementPosition('f:export') };
+      window.__themeNode = graph.getNode('f:export');
+      return { zoom: graph.getCamera().zoom, position: graph.getElementPosition('f:export') };
     })()`);
 
       await page.eval("location.hash = '#roadmap'");
@@ -7268,10 +7285,13 @@ wsTest(
       // Keep a genuine scene redraw pending while a new system theme arrives.
       await page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
-      const draw = graph.draw;
-      graph.draw = function (...args) {
-        graph.draw = draw;
-        return draw.apply(graph, args).then(() => new Promise((resolve) => {
+      const updateScene = graph.updateScene.bind(graph);
+      let holdNextScene = true;
+      graph.updateScene = function (...args) {
+        const drawing = updateScene(...args);
+        if (!holdNextScene) return drawing;
+        holdNextScene = false;
+        return drawing.then(() => new Promise((resolve) => {
           window.__releaseWorkspaceDraw = resolve;
         }));
       };
@@ -7329,19 +7349,21 @@ wsTest(
       assert.deepEqual(
         await page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
-      return { zoom: graph.getZoom(), position: graph.getElementPosition('f:export') };
+      return { zoom: graph.getCamera().zoom, position: graph.getElementPosition('f:export') };
     })()`),
         camera,
         "theme changes preserve camera and node position",
       );
       assert.ok(
         await page.eval(
-          "FeatureMapPanel.wsGraph() === window.__themeGraph && FeatureMapPanel.wsGraph().context.element.getElement('f:export') === window.__themeNode",
+          "FeatureMapPanel.wsGraph() === window.__themeGraph && FeatureMapPanel.wsGraph().getNode('f:export') === window.__themeNode",
         ),
         "theme changes preserve the graph and node instances",
       );
 
-      await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.9, false)");
+      await page.eval(
+        "FeatureMapPanel.wsGraph().zoomTo(0.9, { animate: false })",
+      );
       assert.ok(
         await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")),
       );
@@ -7351,14 +7373,14 @@ wsTest(
         page.eval(`(() => {
       const graph = FeatureMapPanel.wsGraph();
       return {
-        expected: graph.getOptions().node.state.selected.haloStroke,
-        rendered: graph.context.element.getElement('f:export').getShape('halo').attributes.stroke,
-        labelExpected: graph.getElementState('f:export').includes('near')
-          ? graph.getOptions().node.state.near.labelFill
-          : graph.getOptions().node.style(graph.getNodeData('f:export')).labelFill,
-        labelRendered: graph.context.element.getElement('f:export').getShape('label').attributes.fill,
-        selected: graph.getElementState('f:export').includes('selected'),
-        focused: graph.getElementState('f:settings').includes('kfocus'),
+        expected: graph.inspect.getStateStyle('f:export', 'selected')?.haloStroke,
+        rendered: graph.inspect.getShapeAttribute('f:export', 'halo', 'stroke'),
+        labelExpected: graph.getElementStates('f:export').includes('near')
+          ? graph.inspect.getStateStyle('f:export', 'near')?.labelFill
+          : graph.inspect.getElementStyle('f:export')?.labelFill,
+        labelRendered: graph.inspect.getShapeAttribute('f:export', 'label', 'fill'),
+        selected: graph.getElementStates('f:export').includes('selected'),
+        focused: graph.getElementStates('f:settings').includes('kfocus'),
       };
     })()`);
       const darkHalo = await selectedHalo();
@@ -7484,12 +7506,12 @@ wsTest(
     assert.ok(
       await until(() =>
         page.eval(
-          "!FeatureMapPanel.ws.busy && FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.layer === 'needs').length === 2",
+          "!FeatureMapPanel.ws.busy && FeatureMapPanel.wsGraph().getEdges().filter(e => e.data.layer === 'needs').length === 2",
         ),
       ),
     );
     await page.eval(
-      "FeatureMapPanel.wsGraph().focusElement('f:settings', false)",
+      "FeatureMapPanel.wsGraph().focusElement('f:settings', { animate: false })",
     );
     const p = await at("f:settings");
     await page.mouse("move", p[0], p[1]);
@@ -7512,7 +7534,7 @@ wsTest(
       "opened: unrelated all but hidden",
     );
     await page.eval(
-      "FeatureMapPanel.wsGraph().focusElement('f:export', false)",
+      "FeatureMapPanel.wsGraph().focusElement('f:export', { animate: false })",
     );
     const unrelated = await at("f:export");
     await page.mouse("move", unrelated[0], unrelated[1]);
@@ -7522,7 +7544,7 @@ wsTest(
       "an unrelated node does not show a tooltip",
     );
     await page.eval(
-      "FeatureMapPanel.wsGraph().focusElement('f:deep-setting', false)",
+      "FeatureMapPanel.wsGraph().focusElement('f:deep-setting', { animate: false })",
     );
     const related = await at("f:deep-setting");
     await page.mouse("move", related[0], related[1]);
@@ -7559,7 +7581,7 @@ wsTest(
     );
     assert.equal(
       await page.eval(
-        "FeatureMapPanel.wsGraph().getNodeData().some(n => n.id.startsWith('t:') && FeatureMapPanel.wsGraph().getElementState(n.id).length)",
+        "FeatureMapPanel.wsGraph().getNodes().some(n => n.id.startsWith('t:') && FeatureMapPanel.wsGraph().getElementStates(n.id).length)",
       ),
       false,
       "areas are left as they are",
@@ -7588,9 +7610,7 @@ wsTest(
       ),
     );
     assert.equal(
-      await page.eval(
-        "FeatureMapPanel.wsGraph().getNodeData('f:export').data.by",
-      ),
+      await page.eval("FeatureMapPanel.wsGraph().getNode('f:export').data.by"),
       true,
       "marked as set by you",
     );
@@ -7632,7 +7652,9 @@ wsTest(
     await press("Escape");
     // The preceding node clicks focus the camera on individual features. Fit the full graph before
     // testing a viewport-wide lasso so every expected feature is actually inside the polygon.
-    await page.eval("FeatureMapPanel.wsGraph().fitView(undefined, false)");
+    await page.eval(
+      "FeatureMapPanel.wsGraph().fitBoxes([], 0, { animate: false })",
+    );
     const r = await page.eval(
       "(b => [b.left, b.top, b.right, b.bottom])(document.getElementById('wsStage').getBoundingClientRect())",
     );
@@ -8583,8 +8605,17 @@ wsTest(
       "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
     );
     await settled();
-    await page.eval(`(() => { const g = FeatureMapPanel.wsGraph(), draw = g.draw; window.__listRedraws = 0;
-    g.draw = function (...args) { window.__listRedraws++; return draw.apply(this, args); }; })()`);
+    await page.eval(`(() => {
+      const graph = FeatureMapPanel.wsGraph();
+      window.__listRedraws = 0;
+      ["updateScene", "updateNodeStyles"].forEach((method) => {
+        const update = graph[method].bind(graph);
+        graph[method] = (...args) => {
+          window.__listRedraws++;
+          return update(...args);
+        };
+      });
+    })()`);
     await page.eval(
       "document.querySelector('[data-fkey=\"wt:lists\"]').click()",
     );
@@ -8928,7 +8959,7 @@ wsTest(
       "Breadcrumbs is on Export's board",
     );
     assert.equal(
-      await page.eval("FeatureMapPanel.wsGraph().getEdgeData().length"),
+      await page.eval("FeatureMapPanel.wsGraph().getEdges().length"),
       0,
       "and no line is drawn for it",
     );
@@ -8949,7 +8980,7 @@ wsTest(
     assert.ok(
       await until(() =>
         page.eval(
-          "FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'screen' && e.data.why[0].board)",
+          "FeatureMapPanel.wsGraph().getEdges().some(e => e.data.layer === 'screen' && e.data.why[0].board)",
         ),
       ),
       "dotted screen lines are optional and name their board",
@@ -8969,7 +9000,7 @@ wsTest(
     await press("Escape");
     assert.equal(
       await page.eval(
-        "FeatureMapPanel.wsGraph().getEdgeData().some(e => e.id.startsWith('ae:'))",
+        "FeatureMapPanel.wsGraph().getEdges().some(e => e.id.startsWith('ae:'))",
       ),
       false,
       "off by default",
@@ -8977,7 +9008,7 @@ wsTest(
     await press("7");
     const ae = await until(() =>
       page.eval(
-        "(e => e && e.data.label)(FeatureMapPanel.wsGraph().getEdgeData().find(e => e.id.startsWith('ae:')))",
+        "(e => e && e.data.label)(FeatureMapPanel.wsGraph().getEdges().find(e => e.id.startsWith('ae:')))",
       ),
     );
     assert.equal(ae, "1 need");
@@ -8985,15 +9016,14 @@ wsTest(
     assert.ok(
       await until(() =>
         page.eval(
-          "FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.id.startsWith('ae:')).every(e => FeatureMapPanel.wsGraph().getElementState(e.id).includes('lod'))",
+          "FeatureMapPanel.wsGraph().getEdges().filter(e => e.id.startsWith('ae:')).every(e => FeatureMapPanel.wsGraph().getElementStates(e.id).includes('lod'))",
         ),
       ),
       "shown when zoomed out",
     );
     const points = await page.eval(`(() => {
-    const g = FeatureMapPanel.wsGraph(), edge = g.getEdgeData().find(e => e.data.kind === 'area' && e.data.layer === 'needs');
-    const shape = g.context.element.getElement(edge.id).getShape('key');
-    const at = (t) => { const p = shape.getPoint(t); return g.getClientByCanvas([p.x, p.y]); };
+    const g = FeatureMapPanel.wsGraph(), edge = g.getEdges().find(e => e.data.kind === 'area' && e.data.layer === 'needs');
+    const at = (t) => { const point = g.inspect.getPathPoint(edge.id, 'key', t); return point && g.canvasToClient(point); };
     return [0.35, 0.5, 0.65].map(t => {
       const [x,y] = at(t), [a,b] = at(t - 0.02), [c,d] = at(t + 0.02), length = Math.hypot(c-a,d-b);
       return [x + 4*(d-b)/length, y - 4*(c-a)/length];
@@ -9049,18 +9079,18 @@ wsTest(
       assert.ok(
         await until(() =>
           page.eval(
-            "(g => g.getNodeData('f:settings').data.flowSteps[0] === 3 && !g.getNodeData('f:share-link').data.lit)(FeatureMapPanel.wsGraph())",
+            "(g => g.getNode('f:settings').data.flowSteps[0] === 3 && !g.getNode('f:share-link').data.lit)(FeatureMapPanel.wsGraph())",
           ),
         ),
       );
       const sources = await page.eval(
-        "FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.layer === 'flow' && e.data.kind === 'rel').map(e => e.data.why.map(w => w.flow))",
+        "FeatureMapPanel.wsGraph().getEdges().filter(e => e.data.layer === 'flow' && e.data.kind === 'rel').map(e => e.data.why.map(w => w.flow))",
       );
       assert.deepEqual(sources, [["first"], ["first"]]);
       await zoomOut();
       assert.ok(
         await page.eval(
-          "FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.kind === 'area' && e.data.layer === 'flow')",
+          "FeatureMapPanel.wsGraph().getEdges().some(e => e.data.kind === 'area' && e.data.layer === 'flow')",
         ),
         "a chosen flow connects its areas by default",
       );
@@ -9073,7 +9103,7 @@ wsTest(
       await press("7");
       const areaLayers = await until(() =>
         page.eval(
-          "((layers) => layers.includes('needs') && layers)(FeatureMapPanel.wsGraph().getEdgeData().filter(e => e.data.kind === 'area' && [e.source, e.target].includes('a:Share') && [e.source, e.target].includes('a:Nav')).map(e => e.data.layer).sort())",
+          "((layers) => layers.includes('needs') && layers)(FeatureMapPanel.wsGraph().getEdges().filter(e => e.data.kind === 'area' && [e.source, e.target].includes('a:Share') && [e.source, e.target].includes('a:Nav')).map(e => e.data.layer).sort())",
         ),
       );
       assert.deepEqual(
@@ -9085,14 +9115,14 @@ wsTest(
       assert.ok(
         await until(() =>
           page.eval(
-            "FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit && !FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'flow')",
+            "FeatureMapPanel.wsGraph().getNode('f:share-link').data.lit && !FeatureMapPanel.wsGraph().getEdges().some(e => e.data.layer === 'flow')",
           ),
         ),
         "turning off Flow clears the highlight and edges",
       );
       assert.ok(
         await page.eval(
-          "FeatureMapPanel.wsGraph().getEdgeData().some(e => e.data.layer === 'needs')",
+          "FeatureMapPanel.wsGraph().getEdges().some(e => e.data.layer === 'needs')",
         ),
         "the Needs layer stays visible",
       );
@@ -9160,6 +9190,41 @@ wsTest(
 );
 
 wsTest(
+  "the Workspace key moves onto the stage when the list rail is hidden",
+  async () => {
+    await wsOpen("workspace", true);
+    assert.equal(
+      await page.eval("!!document.querySelector('.ws-rail > .ws-key')"),
+      true,
+      "the key starts under the lists",
+    );
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:rail\"]').click()",
+    );
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "!!document.querySelector('#wsStage > .ws-overlay > .ws-key')",
+        ),
+      ),
+      true,
+      "the key moves into the stage overlay",
+    );
+    const key = await page.eval(`(() => {
+      const element = document.querySelector('#wsStage > .ws-overlay > .ws-key');
+      const style = getComputedStyle(element);
+      return { position: style.position, left: style.left, top: style.top, width: style.width };
+    })()`);
+    assert.deepEqual(key, {
+      position: "absolute",
+      left: "10px",
+      top: "10px",
+      width: "248px",
+    });
+  },
+);
+
+wsTest(
   "the key, under the lists, explains every mark for the level on screen; a status in it filters; folded, it stays folded",
   async () => {
     await wsOpen("workspace", true);
@@ -9207,7 +9272,7 @@ wsTest(
     assert.equal(
       await until(() =>
         page.eval(
-          "FeatureMapPanel.wsGraph().getNodeData('f:export').data.lit === false",
+          "FeatureMapPanel.wsGraph().getNode('f:export').data.lit === false",
         ),
       ),
       true,
@@ -9220,7 +9285,7 @@ wsTest(
     );
     assert.equal(
       await page.eval(
-        "FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit",
+        "FeatureMapPanel.wsGraph().getNode('f:share-link').data.lit",
       ),
       true,
     );
@@ -9230,7 +9295,7 @@ wsTest(
     assert.equal(
       await until(() =>
         page.eval(
-          "FeatureMapPanel.wsGraph().getNodeData('f:export').data.lit === true",
+          "FeatureMapPanel.wsGraph().getNode('f:export').data.lit === true",
         ),
       ),
       true,
@@ -9269,13 +9334,13 @@ wsTest("a search dims the rest; filters wait behind their button", async () => {
   assert.equal(
     await until(() =>
       page.eval(
-        "FeatureMapPanel.wsGraph().getNodeData('f:share-link').data.lit === false",
+        "FeatureMapPanel.wsGraph().getNode('f:share-link').data.lit === false",
       ),
     ),
     true,
   );
   assert.equal(
-    await page.eval("FeatureMapPanel.wsGraph().getNodeData('a:Nav').data.lit"),
+    await page.eval("FeatureMapPanel.wsGraph().getNode('a:Nav').data.lit"),
     0,
   );
   await page.eval(

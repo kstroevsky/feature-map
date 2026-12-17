@@ -5,7 +5,7 @@ import {
   type WorkspaceSceneData,
   type WorkspaceSceneDrawPhase,
   type WorkspaceSceneElement,
-  type WorkspaceSceneGraph,
+  type WorkspaceSceneRenderer,
 } from "./workspace-scene-controller";
 
 function deferred<T = void>() {
@@ -18,7 +18,7 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 
-class FakeGraph implements WorkspaceSceneGraph {
+class FakeRenderer implements WorkspaceSceneRenderer {
   nodes: WorkspaceSceneElement[] = [];
   edges: WorkspaceSceneElement[] = [];
   readonly calls: string[] = [];
@@ -27,41 +27,38 @@ class FakeGraph implements WorkspaceSceneGraph {
   nextRender: Promise<unknown> | null = null;
   nextDraws: Promise<unknown>[] = [];
 
-  getNodeData() {
-    return this.nodes;
+  getSceneData() {
+    return { nodes: this.nodes, edges: this.edges };
   }
 
-  getEdgeData() {
-    return this.edges;
-  }
-
-  setData(data: WorkspaceSceneData) {
+  updateScene(data: WorkspaceSceneData) {
     this.calls.push("setData");
     this.data.push(data);
     this.nodes = data.nodes;
     this.edges = data.edges;
+    const first = !this.drawn;
+    this.calls.push(first ? "render" : "draw");
+    if (first) {
+      const next = this.nextRender;
+      this.nextRender = null;
+      return Promise.resolve(next || Promise.resolve()).then(() => {
+        this.drawn = true;
+      });
+    }
+    return this.nextDraws.shift() || Promise.resolve();
   }
 
-  render() {
-    this.calls.push("render");
-    const next = this.nextRender;
-    this.nextRender = null;
-    return next || Promise.resolve();
-  }
-
-  draw() {
+  updateNodeStyles(state: Record<string, unknown>) {
+    this.calls.push("setNode");
+    this.options = {
+      ...this.options,
+      node: { ...this.options.node, state },
+    };
     this.calls.push("draw");
     return this.nextDraws.shift() || Promise.resolve();
   }
 
-  getOptions() {
-    return this.options;
-  }
-
-  setNode(node: Record<string, unknown>) {
-    this.calls.push("setNode");
-    this.options = { ...this.options, node };
-  }
+  drawn = false;
 }
 
 function makeScene(): WorkspaceSceneData {
@@ -82,7 +79,7 @@ function makeScene(): WorkspaceSceneData {
 }
 
 function createHarness() {
-  const graph = new FakeGraph();
+  const graph = new FakeRenderer();
   const afterDraw = vi.fn<(phase: WorkspaceSceneDrawPhase) => void>();
   const onError = vi.fn<(error: unknown, phase: "scene" | "theme") => void>();
   const fit = vi.fn(() => Promise.resolve());
@@ -90,7 +87,7 @@ function createHarness() {
   let active = true;
   let sceneFactory = makeScene;
   const controller: WorkspaceSceneController = createWorkspaceSceneController({
-    getGraph: () => graph,
+    getRenderer: () => graph,
     getSceneKey: () => key,
     buildScene: () => sceneFactory(),
     placeScene: vi.fn(),
@@ -470,8 +467,8 @@ describe("workspace scene controller", () => {
   it("restores the dirty flag if setting theme styles throws", async () => {
     const harness = createHarness();
     await harness.controller.sync();
-    const error = new Error("setNode failed");
-    vi.spyOn(harness.graph, "setNode").mockImplementationOnce(() => {
+    const error = new Error("node style update failed");
+    vi.spyOn(harness.graph, "updateNodeStyles").mockImplementationOnce(() => {
       throw error;
     });
     harness.controller.markThemeDirty();

@@ -6556,35 +6556,15 @@
   // connect every affected feature pair, while shared screens outline board mates and optionally draw sparse paths.
   // One store (WS for the session, WSV for this viewer's view) feeds the graph, lists, filters and panels; changes are
   // commands with undo.
-  var G6_URL = "https://cdn.jsdelivr.net/npm/@antv/g6@5.1.1/dist/g6.min.js";
-  // 5.1.1, reviewed before use; 5.2.1 and 5.3.1 are malicious (MAL-2026-3982). The hash makes the browser refuse any other file.
-  var G6_SRI =
-    "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm";
-  var g6Load = null;
-  function loadG6() {
-    if (window.G6 && window.G6.Graph) return Promise.resolve(window.G6);
-    if (g6Load) return g6Load;
-    g6Load = new Promise(function (res, rej) {
-      var s = document.createElement("script");
-      s.src = /[?&]g6=local\b/.test(location.search) ? "g6.min.js" : G6_URL;
-      s.integrity = G6_SRI;
-      s.crossOrigin = "anonymous";
-      s.async = true;
-      s.onload = function () {
-        if (window.G6 && window.G6.Graph) res(window.G6);
-        else {
-          g6Load = null;
-          rej(new Error("G6 missing"));
-        }
-      };
-      s.onerror = function () {
-        g6Load = null;
-        rej(new Error("G6 did not load"));
-      };
-      document.head.appendChild(s);
-    });
-    return g6Load;
-  }
+  var loadG6 = window.FMState.createWorkspaceGraphLibraryLoader({
+    document: document,
+    search: function () {
+      return location.search;
+    },
+    getLibrary: function () {
+      return window.G6 && window.G6.Graph ? window.G6 : null;
+    },
+  });
 
   // ---- the store ----
   var WSK = STORE_KEY + "-ws";
@@ -6714,6 +6694,7 @@
       load: loadG6,
     });
   var workspaceGraphAdapter = null;
+  var workspaceGraphLayers = null;
   Object.defineProperties(WS, {
     forceLayout: {
       configurable: true,
@@ -6782,8 +6763,8 @@
     labelLines: WS_LABEL_LINES,
   });
   var workspaceScene = window.FMState.createWorkspaceSceneController({
-    getGraph: function () {
-      return WS.graph;
+    getRenderer: function () {
+      return workspaceGraphAdapter;
     },
     getSceneKey: wsSceneKey,
     buildScene: wsBuild,
@@ -7528,14 +7509,14 @@
       hideTip();
       if (id) wsTipNode(id, e);
     };
-    var edgeTip = function (e, g) {
+    var edgeTip = function (e) {
       var hit = wsOverviewHit(e);
       if (hit) {
         overviewTip(e, "");
         return;
       }
       lastTerr = "";
-      var d = g.getEdgeData(e.target.id);
+      var d = workspaceGraphAdapter.getEdge(e.target.id);
       if (d) {
         clearTimeout(hoverT);
         tipAt(wsAt(e), wsEdgeTip(d));
@@ -7543,9 +7524,28 @@
     };
     workspaceGraphAdapter = window.FMState.createWorkspaceGraphAdapter({
       library: G,
-      host: document.getElementById("wsCanvas"),
-      minimap: document.getElementById("wsMini"),
+      host: workspaceGraphLayers.canvas,
+      minimap: workspaceGraphLayers.minimap,
+      layers: workspaceGraphLayers,
       minimapBorder: tok("--accent"),
+      getViewport: function () {
+        var stage = wsStage();
+        return {
+          width: stage ? stage.clientWidth : 0,
+          height: stage ? stage.clientHeight : 0,
+          leftInset: wsKeyInset(),
+        };
+      },
+      zoomForBounds: function (bounds, width, height, minZoom, maxZoom, pad) {
+        return window.FMCore.workspaceZoomForBounds(
+          bounds,
+          width,
+          height,
+          minZoom,
+          maxZoom,
+          pad,
+        );
+      },
       node: {
         type: workspaceG6Styles.nodeType,
         style: workspaceG6Styles.nodeStyle,
@@ -7569,12 +7569,10 @@
           return !!featOf(id);
         },
         canStartFeatureDrag: function (e, id) {
-          var native = e.nativeEvent || {};
           return (
             WS.level === "micro" &&
             !WS.lasso &&
             !e.shiftKey &&
-            !native.shiftKey &&
             e.targetType === "node" &&
             !!featOf(id)
           );
@@ -7582,117 +7580,119 @@
         onFeatureDragEnd: function (id) {
           wsKeep([id]);
         },
-        onNodeClick: function (e) {
+      },
+    });
+    workspaceGraphAdapter.subscribe(function (event) {
+      var e = event.event;
+      switch (event.type) {
+        case "node:click":
           wsClick(wsOverviewHit(e) || e.target.id, e);
-        },
-        onNodeDoubleClick: function (e) {
+          break;
+        case "node:dblclick":
           var id = featOf(e.target.id);
           if (id) openDrawer(id, true);
-        },
-        onCanvasClick: function (e) {
+          break;
+        case "canvas:click":
           var hit = wsOverviewHit(e);
           if (hit) {
             wsClick(hit, e);
-            return;
+            break;
           }
-          var a = WS.level !== "micro" ? terrAt(e) : "";
-          if (a && (e.shiftKey || e.metaKey || e.ctrlKey)) {
+          var area = WS.level !== "micro" ? terrAt(e) : "";
+          if (area && (e.shiftKey || e.metaKey || e.ctrlKey)) {
             wsSelect(
               wsShown()
                 .filter(function (r) {
-                  return r.area === a && (!filtersOn() || match(r));
+                  return r.area === area && (!filtersOn() || match(r));
                 })
                 .map(function (r) {
                   return r.id;
                 }),
               true,
             );
-            return;
-          }
-          if (a) {
+          } else if (area) {
             hideTip();
-            wsFlyArea(a);
-            return;
+            wsFlyArea(area);
+          } else {
+            wsCanvasClick();
           }
-          wsCanvasClick();
-        },
-        onCanvasPointerMove: function (e) {
+          break;
+        case "canvas:pointermove":
           if (WS.level === "macro") {
-            var a = terrAt(e);
-            overviewTip(e, a ? "a:" + a : "");
+            var area = terrAt(e);
+            overviewTip(e, area ? "a:" + area : "");
           } else if (lastTerr) {
             lastTerr = "";
             hideTip();
           }
-        },
-        onCanvasPointerLeave: function () {
+          break;
+        case "canvas:pointerleave":
           lastTerr = "";
           hideTip();
-        },
-        onNodePointerEnter: function (e) {
+          break;
+        case "node:pointerenter":
           var id = e.target.id;
           if (WS.level === "macro") {
             overviewTip(e, id);
-            return;
-          }
-          if (!wsCanHover(id)) {
+          } else if (!wsCanHover(id)) {
             wsHover("");
             hideTip();
-            return;
+          } else {
+            wsHover(id);
+            wsTipNode(id, e);
           }
-          wsHover(id);
-          wsTipNode(id, e);
-        },
-        onNodePointerMove: function (e) {
+          break;
+        case "node:pointermove":
           if (WS.level === "macro") overviewTip(e, e.target.id);
-        },
-        onNodePointerLeave: function () {
+          break;
+        case "node:pointerleave":
           lastTerr = "";
           wsHover("");
           hideTip();
-        },
-        onEdgePointerEnter: function (e, g) {
-          edgeTip(e, g);
-        },
-        onEdgePointerMove: function (e, g) {
+          break;
+        case "edge:pointerenter":
+          edgeTip(e);
+          break;
+        case "edge:pointermove":
           if (WS.level === "macro" && (lastTerr || wsOverviewHit(e)))
-            edgeTip(e, g);
-        },
-        onEdgePointerLeave: function () {
+            edgeTip(e);
+          break;
+        case "edge:pointerleave":
           lastTerr = "";
           wsHover("");
           hideTip();
-        },
-        onEdgeClick: function (e, g) {
+          break;
+        case "edge:click":
           var hit = wsOverviewHit(e);
           if (hit) {
             wsClick(hit, e);
-            return;
+            break;
           }
-          var d = g.getEdgeData(e.target.id);
-          if (d) {
-            WS.edge = d;
+          var edge = workspaceGraphAdapter.getEdge(e.target.id);
+          if (edge) {
+            WS.edge = edge;
             hideTip();
             wsChrome();
           }
-        },
-        onCanvasPointerDown: function (e) {
+          break;
+        case "canvas:pointerdown":
           if (e.shiftKey) wsLassoStart(e);
-        },
-        onAfterTransform: function () {
-          wsTerr();
-          wsLevelCheck();
-          wsPlaceCards();
-          wsZoomLabel();
-        },
-      },
+          break;
+      }
     });
-    return workspaceGraphAdapter.graph;
+    workspaceGraphAdapter.onCameraChange(function () {
+      wsTerr();
+      wsLevelCheck();
+      wsPlaceCards();
+      wsZoomLabel();
+    });
+    return workspaceGraphAdapter;
   }
   function wsAt(e) {
     var c = e.client || {},
-      x = c.x != null ? c.x : (e.nativeEvent && e.nativeEvent.clientX) || 0,
-      y = c.y != null ? c.y : (e.nativeEvent && e.nativeEvent.clientY) || 0;
+      p = e.pointer || {},
+      x = c.x != null ? c.x : p.clientX || 0,
+      y = c.y != null ? c.y : p.clientY || 0;
     return { left: x - 1, top: y - 1, width: 2, height: 2, bottom: y + 1 };
   }
   function wsOverviewHit(e) {
@@ -7821,13 +7821,13 @@
     " C .018 .61 .058 .48 .031 .33 C .006 .197 .08 .053 .23 .032 C .315 .019 .4 .048 .46 .04 Z";
   function wsTerr() {
     var g = WS.graph,
-      svg = document.getElementById("wsTerr"),
+      svg = workspaceGraphLayers && workspaceGraphLayers.underlay,
       stg = wsStage();
     wsOverviewHits = [];
-    if (!g || !svg || !stg || !WS.boxes) return;
+    if (!g || !workspaceGraphAdapter || !svg || !stg || !WS.boxes) return;
     var z;
     try {
-      z = g.getZoom();
+      z = workspaceGraphAdapter.getCamera().zoom;
     } catch (x) {
       return;
     }
@@ -7835,8 +7835,8 @@
       micro = window.FMCore.workspaceLevelForZoom(z) === "micro";
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     WS.boxes.forEach(function (b) {
-      var p = g.getClientByCanvas([b.x1, b.y1]),
-        q = g.getClientByCanvas([b.x2, b.y2]);
+      var p = workspaceGraphAdapter.canvasToClient([b.x1, b.y1]),
+        q = workspaceGraphAdapter.canvasToClient([b.x2, b.y2]);
       var x = p[0] - r.left,
         y = p[1] - r.top,
         w = q[0] - p[0],
@@ -7874,8 +7874,8 @@
         t.appendChild(a2);
         svg.appendChild(t);
       } else {
-        var glyph = g.getNodeData("a:" + b.a),
-          c = g.getClientByCanvas(WS.pos["a:" + b.a]);
+        var glyph = g.getNode("a:" + b.a),
+          c = workspaceGraphAdapter.canvasToClient(WS.pos["a:" + b.a]);
         svg.appendChild(
           wsAreaMix(
             b,
@@ -7891,10 +7891,10 @@
   // Zoomed out: area glyphs; zoomed in: features on their territories. The switch fades, mid-zoom.
   function wsLevelCheck() {
     var g = WS.graph;
-    if (!g || WS.busy) return;
+    if (!g || !workspaceGraphAdapter || WS.busy) return;
     var z;
     try {
-      z = g.getZoom();
+      z = workspaceGraphAdapter.getCamera().zoom;
     } catch (x) {
       return;
     }
@@ -7903,7 +7903,7 @@
     var transition = window.FMCore.planWorkspaceLevelTransition(
       lv,
       WS.level,
-      g.getNodeData().map(function (n) {
+      g.getNodes().map(function (n) {
         return n.id;
       }),
     );
@@ -7917,8 +7917,8 @@
     var anim = false;
     WS.lod = true;
     Promise.all([
-      g.hideElement(transition.hideNodeIds, anim),
-      g.showElement(transition.showNodeIds, anim),
+      g.setElementVisibility(transition.hideNodeIds, false, { animate: anim }),
+      g.setElementVisibility(transition.showNodeIds, true, { animate: anim }),
     ]).then(
       function () {
         WS.lod = false;
@@ -7947,7 +7947,7 @@
     return window.FMCore.canHoverWorkspaceNode(
       gid,
       pinned,
-      WS.graph.getEdgeData(),
+      WS.graph.getEdges(),
       screenLayerEnabled,
       screenGroups,
     );
@@ -7969,14 +7969,14 @@
   function wsStates() {
     var g = WS.graph;
     if (!g || WS.busy || WS.lod) return;
-    var nodesNow = g.getNodeData(),
+    var nodesNow = g.getNodes(),
       here = Object.create(null);
     nodesNow.forEach(function (n) {
       here[n.id] = 1;
     });
     if (WS.hover && !here[WS.hover]) WS.hover = "";
     var pinned = wsPinnedFeatures(),
-      edges = g.getEdgeData(),
+      edges = g.getEdges(),
       screenLayerEnabled = !!WSV.layers.screen,
       screenGroups =
         screenLayerEnabled && pinned.length ? gLayout().sgroups : [],
@@ -8009,7 +8009,7 @@
 
     var changed = {};
     Object.keys(map).forEach(function (id) {
-      var before = g.getElementState(id) || [],
+      var before = g.getElementStates(id) || [],
         next = map[id];
       if (
         before.length !== next.length ||
@@ -8020,7 +8020,7 @@
         changed[id] = next;
     });
     if (Object.keys(changed).length)
-      g.setElementState(changed, false).catch(function () {
+      g.setElementStates(changed).catch(function () {
         /* drawn next time */
       });
   }
@@ -8087,47 +8087,19 @@
     var k = document.querySelector("#wsStage .ws-key");
     return k && WSV.key ? k.offsetLeft + k.offsetWidth + 12 : 0;
   }
-  // Zoom and centre a box of the graph (canvas coordinates) in the space beside the key.
-  function wsAim(x1, y1, x2, y2, zmin, zmax, pad) {
-    var g = WS.graph,
-      stg = wsStage();
-    if (!g || !stg) return Promise.resolve();
-    var L = wsKeyInset(),
-      W = stg.clientWidth - L,
-      H = stg.clientHeight;
-    var z = window.FMCore.workspaceZoomForBounds(
-      [x1, y1, x2, y2],
-      W,
-      H,
-      zmin,
-      zmax,
-      pad,
-    );
-    var cx = (x1 + x2) / 2,
-      cy = (y1 + y2) / 2;
-    return Promise.resolve(g.zoomTo(z, false, [L + W / 2, H / 2])).then(
-      function () {
-        var r = document.getElementById("wsCanvas").getBoundingClientRect(),
-          c = g.getClientByCanvas([cx, cy]);
-        return g.translateBy(
-          [r.left + L + W / 2 - c[0], r.top + H / 2 - c[1]],
-          false,
-        );
-      },
-    );
-  }
   function wsFlyBox(x1, y1, x2, y2) {
     clearTimeout(hoverT);
     WS.hover = "";
-    var flight = wsAim(
-      x1,
-      y1,
-      x2,
-      y2,
-      window.FMCore.WORKSPACE_MICRO_THRESHOLD + 0.08,
-      1.25,
-      60,
-    );
+    var flight = workspaceGraphAdapter
+      ? workspaceGraphAdapter.fitBoxes(
+          [{ x1: x1, y1: y1, x2: x2, y2: y2 }],
+          60,
+          {
+            minZoom: window.FMCore.WORKSPACE_MICRO_THRESHOLD + 0.08,
+            maxZoom: 1.25,
+          },
+        )
+      : Promise.resolve();
     WS.flight = flight;
     return flight.finally(function () {
       if (WS.flight === flight) {
@@ -8172,7 +8144,9 @@
   // A lasso (Shift and drag on empty canvas) selects the features inside it; zoomed out, a lasso round an area takes its features.
   function wsLassoStart(e) {
     var stg = wsStage(),
-      svg = stg && stg.querySelector(".ws-lasso");
+      svg =
+        workspaceGraphLayers &&
+        workspaceGraphLayers.overlay.querySelector(".ws-lasso");
     if (!svg) return;
     var pts = [],
       start = wsAt(e);
@@ -8209,10 +8183,12 @@
       if (pts.length < 3) return;
       var g = WS.graph,
         hit = [];
-      g.getNodeData().forEach(function (n) {
+      g.getNodes().forEach(function (n) {
         var id = featOf(n.id);
         if (!id || (filtersOn() && !match(BYID[id]))) return;
-        var c = g.getClientByCanvas(g.getElementPosition(n.id));
+        var c = workspaceGraphAdapter.canvasToClient(
+          g.getElementPosition(n.id),
+        );
         if (window.FMCore.workspacePointInPolygon(c[0], c[1], pts))
           hit.push(id);
       });
@@ -8227,7 +8203,7 @@
     if (!g) return;
     var micro = WS.level === "micro";
     var ids = g
-      .getNodeData()
+      .getNodes()
       .map(function (n) {
         return n.id;
       })
@@ -8276,9 +8252,10 @@
   }
   function wsZoomLabel() {
     var z = document.getElementById("wsZoom");
-    if (!z || !WS.graph) return;
+    if (!z || !workspaceGraphAdapter) return;
     try {
-      z.textContent = Math.round(WS.graph.getZoom() * 100) + "%";
+      z.textContent =
+        Math.round(workspaceGraphAdapter.getCamera().zoom * 100) + "%";
     } catch (x) {
       /* before the first draw */
     }
@@ -8296,7 +8273,7 @@
   // ---- tooltips and cards ----
   function wsTipNode(gid, e) {
     var g = WS.graph,
-      d = g.getNodeData(gid);
+      d = g.getNode(gid);
     if (!d) return;
     var out;
     if (d.data.kind === "glyph")
@@ -8353,7 +8330,7 @@
   function wsEdgeTip(d) {
     var x = d.data,
       nm = function (id) {
-        var n = WS.graph.getNodeData(id);
+        var n = WS.graph.getNode(id);
         return n ? (n.data.kind === "glyph" ? n.data.area : n.data.name) : id;
       };
     var ends = el("b", {
@@ -8391,13 +8368,13 @@
   function wsPlaceCards() {
     var g = WS.graph,
       stg = wsStage();
-    if (!g || !stg) return;
-    var card = stg.querySelector(".ws-peek");
+    if (!g || !workspaceGraphAdapter || !stg) return;
+    var card = workspaceGraphLayers.overlay.querySelector(".ws-peek");
     if (!card || !WS.peek || WS.sliding || WS.level !== "micro") return;
     var gid = "f:" + WS.peek;
     var c;
     try {
-      c = g.getClientByCanvas(g.getElementPosition(gid));
+      c = workspaceGraphAdapter.canvasToClient(g.getElementPosition(gid));
     } catch (x) {
       return;
     }
@@ -8405,7 +8382,7 @@
       edge = r.right - card.offsetWidth - 48;
     if (c[0] > edge && c[0] < r.right + 40) {
       WS.sliding = true;
-      Promise.resolve(g.translateBy([edge - c[0] - 40, 0], false)).then(
+      workspaceGraphAdapter.translateBy([edge - c[0] - 40, 0]).then(
         function () {
           WS.sliding = false;
         },
@@ -10001,7 +9978,8 @@
   function wsChrome() {
     var box = document.getElementById("wsView");
     if (!box || box.hidden) return;
-    var keep = document.getElementById("wsStage");
+    var keep = document.getElementById("wsStage"),
+      overlay = workspaceGraphLayers && workspaceGraphLayers.overlay;
     ["ws-top", "ws-rail", "ws-bar", "g-pop", "ws-legend", "ws-key"].forEach(
       function (c) {
         box.querySelectorAll("." + c).forEach(function (n) {
@@ -10021,12 +9999,12 @@
       rl.appendChild(wsKeyPanel());
       body.insertBefore(rl, body.firstChild);
     }
-    keep.querySelectorAll(".g-peek").forEach(function (n) {
+    overlay.querySelectorAll(".g-peek").forEach(function (n) {
       n.remove();
     });
     if (WS.peek && BYID[WS.peek] && !st.drawer)
-      keep.appendChild(wsPeek(BYID[WS.peek]));
-    if (WS.edge) keep.appendChild(wsEdgeCard());
+      overlay.appendChild(wsPeek(BYID[WS.peek]));
+    if (WS.edge) overlay.appendChild(wsEdgeCard());
     var bar = wsBar();
     if (bar) box.appendChild(bar);
     var pop = wsMenu();
@@ -10040,7 +10018,7 @@
         if (f) f.focus({ preventScroll: true });
       }
     }
-    if (!WSV.rail) keep.appendChild(wsKeyPanel());
+    if (!WSV.rail) overlay.appendChild(wsKeyPanel());
     wsPlaceCards();
     box.classList.toggle("docked", !!st.drawer);
   }
@@ -10048,62 +10026,55 @@
     var box = document.getElementById("wsView");
     if (!box.querySelector(".ws-body")) {
       box.textContent = "";
+      var stage = el("div", { class: "ws-stage", id: "wsStage" });
+      workspaceGraphLayers = window.FMState.createWorkspaceGraphLayers(stage);
+      add(stage, [
+        el("div", { class: "ws-zoom" }, [
+          el(
+            "button",
+            {
+              type: "button",
+              class: "ib",
+              "aria-label": "Zoom out (-)",
+              title: "Zoom out (-)",
+              onclick: function () {
+                wsZoom(1 / 1.25);
+              },
+            },
+            ["−"],
+          ),
+          el("span", { id: "wsZoom", class: "mono", text: "100%" }),
+          el(
+            "button",
+            {
+              type: "button",
+              class: "ib",
+              "aria-label": "Zoom in (+)",
+              title: "Zoom in (+)",
+              onclick: function () {
+                wsZoom(1.25);
+              },
+            },
+            ["+"],
+          ),
+          el(
+            "button",
+            {
+              type: "button",
+              class: "ib",
+              "aria-label": "Fit (0)",
+              title: "Fit (0)",
+              onclick: wsFit,
+            },
+            [icon("i-frame")],
+          ),
+        ]),
+        el("p", { class: "ws-state", id: "wsState", role: "status" }),
+        el("div", { id: "wsLive", class: "sr", "aria-live": "polite" }),
+      ]);
       add(box, [
         el("div", { class: "ws-body" }, [
-          el("div", { class: "ws-stage", id: "wsStage" }, [
-            sv("svg", {
-              class: "ws-terr",
-              id: "wsTerr",
-              "aria-hidden": "true",
-            }),
-            el("div", { class: "ws-canvas", id: "wsCanvas" }),
-            sv("svg", { class: "ws-lasso", "aria-hidden": "true" }),
-            el("div", { class: "ws-mini", "aria-hidden": "true" }, [
-              el("div", { id: "wsMini" }),
-            ]),
-            el("div", { class: "ws-zoom" }, [
-              el(
-                "button",
-                {
-                  type: "button",
-                  class: "ib",
-                  "aria-label": "Zoom out (-)",
-                  title: "Zoom out (-)",
-                  onclick: function () {
-                    wsZoom(1 / 1.25);
-                  },
-                },
-                ["−"],
-              ),
-              el("span", { id: "wsZoom", class: "mono", text: "100%" }),
-              el(
-                "button",
-                {
-                  type: "button",
-                  class: "ib",
-                  "aria-label": "Zoom in (+)",
-                  title: "Zoom in (+)",
-                  onclick: function () {
-                    wsZoom(1.25);
-                  },
-                },
-                ["+"],
-              ),
-              el(
-                "button",
-                {
-                  type: "button",
-                  class: "ib",
-                  "aria-label": "Fit (0)",
-                  title: "Fit (0)",
-                  onclick: wsFit,
-                },
-                [icon("i-frame")],
-              ),
-            ]),
-            el("p", { class: "ws-state", id: "wsState", role: "status" }),
-            el("div", { id: "wsLive", class: "sr", "aria-live": "polite" }),
-          ]),
+          stage,
         ]),
       ]);
     }
@@ -10198,32 +10169,20 @@
     });
   }
   function wsZoom(f) {
-    var g = WS.graph;
-    if (g) g.zoomBy(f, false);
+    if (!workspaceGraphAdapter) return;
+    var camera = workspaceGraphAdapter.getCamera();
+    workspaceGraphAdapter.setCamera({
+      zoom: camera.zoom * f,
+      center: camera.center,
+    });
   }
   // Fit the territories (the graph's own bounds leave them out: they are drawn under it), never closer than 120%.
   function wsFit() {
-    var g = WS.graph,
-      B = WS.boxes || [];
-    if (!g) return Promise.resolve();
-    if (!B.length) return Promise.resolve(g.fitView(undefined, false));
-    var mn = function (k) {
-        return Math.min.apply(
-          null,
-          B.map(function (b) {
-            return b[k];
-          }),
-        );
-      },
-      mx = function (k) {
-        return Math.max.apply(
-          null,
-          B.map(function (b) {
-            return b[k];
-          }),
-        );
-      };
-    return wsAim(mn("x1"), mn("y1"), mx("x2"), mx("y2"), 0.05, 1.2, 28);
+    if (!workspaceGraphAdapter) return Promise.resolve();
+    return workspaceGraphAdapter.fitBoxes(WS.boxes || [], 28, {
+      minZoom: 0.05,
+      maxZoom: 1.2,
+    });
   }
   window.addEventListener("resize", function () {
     if (st.view === "features" && st.mode === "ws") wsPlaceCards();

@@ -40,6 +40,8 @@ import { createWorkspaceGraphRuntime } from "./workspace-graph-runtime";
 import { createWorkspaceForceLayoutCache } from "./workspace-force-layout-cache";
 import { createWorkspaceGraphLibrary } from "./workspace-graph-library";
 import { createWorkspaceGraphLibraryController } from "./workspace-graph-library-controller";
+import { createWorkspaceGraphLibraryLoader } from "./workspace-graph-library-loader";
+import { createWorkspaceGraphLayers } from "./workspace-graph-layers";
 
 const state = Object.freeze({
   createDocumentOperationClock,
@@ -60,6 +62,8 @@ const state = Object.freeze({
   createWorkspaceGraphRuntime,
   createWorkspaceGraphLibrary,
   createWorkspaceGraphLibraryController,
+  createWorkspaceGraphLibraryLoader,
+  createWorkspaceGraphLayers,
   createCollectionSnapshotApplier,
   createCollectionSubscriptionController,
   createDocumentWriteFailureStore,

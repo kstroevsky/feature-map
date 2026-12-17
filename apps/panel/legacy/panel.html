@@ -184,8 +184,8 @@ kbd { font: 500 .7rem/1 var(--font-mono); padding: .16rem .36rem; border: 1px so
 .ws .g-peek { z-index: 6; }
 .ws-ecard, .ws-peek { left: auto !important; right: 12px; top: 12px; }
 .ws-key { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: .1rem; align-content: start; padding: .35rem .45rem .5rem; font-size: .78rem; scrollbar-width: thin; }
-.ws-stage > .ws-key { position: absolute; left: 10px; top: 10px; z-index: 4; width: 248px; max-height: calc(100% - 64px); border: 1px solid var(--line); border-radius: 12px; background: color-mix(in oklab, var(--s1) 94%, transparent); box-shadow: inset 0 1px 0 var(--edge); }
-.ws-stage > .ws-key.shut { width: auto; padding: .15rem; }
+.ws-stage > .ws-overlay > .ws-key { position: absolute; left: 10px; top: 10px; z-index: 4; width: 248px; max-height: calc(100% - 64px); border: 1px solid var(--line); border-radius: 12px; background: color-mix(in oklab, var(--s1) 94%, transparent); box-shadow: inset 0 1px 0 var(--edge); }
+.ws-stage > .ws-overlay > .ws-key.shut { width: auto; padding: .15rem; }
 .ws-rail > .ws-key.shut { padding-block: .25rem; }
 .ws-key-h { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: .4rem; padding: .3rem .4rem; border-radius: 8px; font-weight: 600; font-size: .8rem; color: var(--ink); }
 .ws-key-h:hover { background: var(--s2); }
