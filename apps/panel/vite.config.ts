@@ -38,6 +38,9 @@ export default defineConfig(({ mode }) => ({
         // build and throws in the Artifact, where there is no process global.
         define: { "process.env.NODE_ENV": JSON.stringify("production") },
         build: {
+          // The same language level as the legacy panel scripts it runs beside (es2020),
+          // rather than Vite's newer default, which emits ??= and other ES2021 syntax.
+          target: "es2020",
           outDir: path.join(root, "dist-artifact"),
           emptyOutDir: true,
           lib: {
