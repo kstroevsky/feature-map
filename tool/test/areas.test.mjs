@@ -598,26 +598,26 @@ test("each build records the score once per change; the command and the doctor a
     k.startsWith("data/"),
   );
   assert.deepEqual(
-    dataFiles.map((k) => k.replace(/\.[0-9a-f]{10}\.js$/, "")).sort(),
+    [...dataFiles].sort(),
     [
-      "data/feature-bind",
-      "data/feature-rows",
-      "data/plan",
-      "data/project",
-      "data/reference",
+      "data/feature-bind.js",
+      "data/feature-rows.js",
+      "data/plan.js",
+      "data/project.js",
+      "data/reference.js",
     ],
+    "fixed names, so each publish overwrites them rather than leaving old ones",
   );
-  for (const served of dataFiles) {
-    const body = fs.readFileSync(
-      path.resolve(process.cwd(), built.files[served]),
-    );
-    assert.equal(
-      served.split(".").at(-2),
-      createHash("sha256").update(body).digest("hex").slice(0, 10),
-      served + " is named by its content",
-    );
+  /** @param {string} served */
+  const dataHash = (served) =>
+    createHash("sha256")
+      .update(fs.readFileSync(path.join(built.out, served)))
+      .digest("hex");
+  const dataBefore = Object.fromEntries(
+    dataFiles.map((served) => [served, dataHash(served)]),
+  );
+  for (const served of dataFiles)
     assert.ok(page.includes(`<script src="${served}"></script>`));
-  }
   assert.doesNotMatch(
     page,
     /window\.(FEATURE_BIND|FEATURE_ROWS|PM_DATA|PROJECT) = /,
@@ -697,9 +697,16 @@ test("each build records the score once per change; the command and the doctor a
   fs.writeFileSync(unrelatedAsset, "window.projectOwned = true;\n");
   const staleAsset = "app/stale.0123456789.js";
   fs.writeFileSync(path.join(built.out, staleAsset), "stale generated code");
+  // Data named by its hash, as builds before fixed data names wrote it.
+  const staleData = "data/feature-rows.0123456789.js";
+  fs.writeFileSync(
+    path.join(built.out, staleData),
+    "window.FEATURE_ROWS = [];",
+  );
   const manifestPath = path.join(built.out, "build.json");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   manifest.files[staleAsset] = "stale-hash";
+  manifest.files[staleData] = "stale-hash";
   fs.writeFileSync(manifestPath, JSON.stringify(manifest));
   const projectFile = path.join(dir, load().project);
   const projectData = JSON.parse(fs.readFileSync(projectFile, "utf8"));
@@ -716,13 +723,9 @@ test("each build records the score once per change; the command and the doctor a
     /Acme after a data-only republish/,
   );
   assert.deepEqual(
-    Object.keys(dataOnly.files).filter(
-      (file) => file.startsWith("data/") && !built.files[file],
-    ),
-    Object.keys(dataOnly.files).filter((file) =>
-      file.startsWith("data/project."),
-    ),
-    "only the settings' own data file is new",
+    dataFiles.filter((served) => dataHash(served) !== dataBefore[served]),
+    ["data/project.js"],
+    "only the settings' own data file changes",
   );
   assert.deepEqual(
     Object.keys(dataOnly.files).filter((file) => file.startsWith("app/")),
@@ -747,11 +750,10 @@ test("each build records the score once per change; the command and the doctor a
     !fs.existsSync(path.join(built.out, staleAsset)),
     "old generated assets are pruned",
   );
-  for (const file of dataFiles.filter((k) => !dataOnly.files[k]))
-    assert.ok(
-      !fs.existsSync(path.join(built.out, file)),
-      file + ", replaced, is pruned",
-    );
+  assert.ok(
+    !fs.existsSync(path.join(built.out, staleData)),
+    "data named by its hash by an older build is pruned",
+  );
 
   // A new sync record alone (a board moved on the canvas) gives a new build that shows viewers the same map.
   const syncFile = path.join(dir, load().syncFile || "sync.json");

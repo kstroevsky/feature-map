@@ -1430,8 +1430,8 @@ test("a build has an id from its content, a build.json of published hashes, and 
       .createHash("sha256")
       .update(fs.readFileSync(path.join(dir, "dist", f)))
       .digest("hex");
-  const bindData = Object.keys(bj.files).find((f) =>
-    /^data\/feature-bind\.[0-9a-f]{10}\.js$/.test(f),
+  const bindData = Object.keys(bj.files).find(
+    (f) => f === "data/feature-bind.js",
   );
   assert.ok(bindData, "the bindings are published beside the page");
   assert.deepEqual(bj.files, {
