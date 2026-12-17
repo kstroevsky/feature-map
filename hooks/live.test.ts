@@ -224,3 +224,41 @@ test("the design's runtime is kept in its listing, outside the design root", () 
     "project/B1.dc.html",
   ]);
 });
+
+test("a page of another build that shows the same content passes the publish check", () => {
+  const files = { "boards/a.json": "ab".repeat(32) };
+  const b = {
+    buildId: "1111111111111111",
+    contentId: "c0c0c0c0c0c0c0c0",
+    files,
+  };
+  const live = { "boards/a.json": "ab".repeat(32) };
+  expect(
+    publishProblems(
+      b,
+      live,
+      'x "buildId":"2222222222222222","contentId":"c0c0c0c0c0c0c0c0" y',
+    ),
+  ).toEqual([]);
+  expect(
+    publishProblems(
+      b,
+      live,
+      'x "buildId":"2222222222222222","contentId":"d1d1d1d1d1d1d1d1" y',
+    ),
+  ).toEqual(["the map's page is not build 1111111111111111"]);
+  expect(
+    publishProblems(
+      { buildId: b.buildId, files },
+      live,
+      'x "contentId":"c0c0c0c0c0c0c0c0" y',
+    ),
+  ).toEqual(["the map's page is not build 1111111111111111"]);
+  expect(
+    publishProblems(
+      b,
+      { "boards/a.json": "ef".repeat(32) },
+      '"contentId":"c0c0c0c0c0c0c0c0"',
+    ),
+  ).toEqual(["boards/a.json on the map is not this build's"]);
+});

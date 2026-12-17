@@ -14,6 +14,8 @@ import type { Tier } from "../live";
 
 type Built = {
   buildId: string;
+  /** The build's id without the record of the last sync: equal ids show viewers the same map. */
+  contentId?: string;
   files: Record<string, string>;
   summary: string[];
 };
@@ -59,6 +61,9 @@ export async function readBuilt($: any, c: Ctx): Promise<Built | null> {
       return null;
     return {
       buildId: b.buildId,
+      ...(typeof b.contentId === "string" && b.contentId
+        ? { contentId: b.contentId }
+        : {}),
       files: b.files,
       summary: Array.isArray(b.summary) ? b.summary : [],
     };
@@ -220,11 +225,36 @@ async function recordPublished($: any, c: Ctx, b: Built) {
     `${c.pullDir}/published.json`,
     JSON.stringify({
       buildId: b.buildId,
+      ...(b.contentId ? { contentId: b.contentId } : {}),
       mapUrl: c.mk.map,
       checkedAt: new Date(await $.clock.now()).toISOString(),
     }) + "\n",
   );
   await clearPublishBlock($, c);
+}
+
+/**
+ * Whether the map already shows what the latest build shows, so it needs no publish: the build's content id is the one
+ * last published, and the live map, checked by its files and page, still is that content. Records the build as
+ * published when so. Changes viewers can see (a board's drawing, title or size, a binding) give a new content id.
+ */
+export async function alreadyShown($: any, c: Ctx): Promise<boolean> {
+  const b = await readBuilt($, c);
+  if (!b || !b.contentId || !c.mk.map) return false;
+  const f = `${c.pullDir}/published.json`;
+  try {
+    if (!(await $.fs.exists(f))) return false;
+    const saved = JSON.parse(await $.fs.read(f));
+    if (!saved || saved.mapUrl !== c.mk.map || saved.contentId !== b.contentId)
+      return false;
+  } catch {
+    return false;
+  }
+  if ((await readPublishBlock($, c)).block) return false;
+  const check = await checkLive($, c, b);
+  if (check.status !== "verified") return false;
+  await recordPublished($, c, b);
+  return true;
 }
 
 function publishPrompt(c: Ctx, b: Built, why: string): string {

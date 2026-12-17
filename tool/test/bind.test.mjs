@@ -1438,6 +1438,9 @@ test("a build has an id from its content, a build.json of published hashes, and 
     "boards/c.json": sha("boards/c.json"),
     [bindData]: sha(bindData),
   });
+  assert.equal(bj.contentId, a.contentId);
+  assert.match(a.contentId, /^[0-9a-f]{16}$/);
+  assert.equal(a.contentId, b.contentId);
   const page = fs.readFileSync(path.join(dir, "dist", "index.html"), "utf8");
   assert.ok(
     page.includes(`"buildId":"${a.buildId}"`),
@@ -1458,6 +1461,7 @@ test("a build has an id from its content, a build.json of published hashes, and 
   );
   const c = B.build(load());
   assert.notEqual(c.buildId, a.buildId);
+  assert.notEqual(c.contentId, a.contentId, "a redrawn board is seen");
   assert.ok(
     c.summary.includes("Changed on the design: Export"),
     JSON.stringify(c.summary),

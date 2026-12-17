@@ -513,6 +513,8 @@ export interface BuildResult extends CheckResult {
   screens: unknown[];
   news: BuildNews | null;
   buildId: string;
+  /** Like buildId, without the record of the last sync with the designs: equal ids show viewers the same map. */
+  contentId: string;
   summary: string[];
   page: string;
   /** The map as one self-contained HTML file, to send outside Claude. */

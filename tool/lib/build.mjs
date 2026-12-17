@@ -322,6 +322,8 @@ export function newsLine(entry) {
 }
 
 export const BUILD_ID_SLOT = "__feature_map_build_id__";
+const CONTENT_ID_SLOT = "__feature_map_content_id__";
+const SYNC_SLOT = "__feature_map_sync__";
 /** Where the tool's scripts and styles are published beside the page, one file each, named by their hash. */
 export const APP_DIR = "app";
 /** Where the project's data is published beside the page, one script per kind, named by its hash. */
@@ -797,7 +799,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     return asset(path.basename(f, "." + ext), ext, fs.readFileSync(f, "utf8"));
   });
   // The bindings and the rest of what the design view needs go beside the page; the page keeps only what changes with
-  // every build (its id and the last sync with the designs) and adds it on load.
+  // every build (its id, the id of what viewers see, and the last sync with the designs) and adds it on load.
   const bound = packBindings(data);
   /** @param {string} name @param {string} code @returns {string} */
   const dataFile = (name, code) => asset(name, "js", code + "\n", DATA_DIR);
@@ -815,7 +817,11 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
           : "window.FEATURE_BIND = " + json(bound.data) + ";",
       ) +
       "\n<script>Object.assign(window.FEATURE_BIND, " +
-      json({ buildId: BUILD_ID_SLOT, sync: readSync(cfg) }) +
+      json({
+        buildId: BUILD_ID_SLOT,
+        contentId: CONTENT_ID_SLOT,
+        sync: SYNC_SLOT,
+      }) +
       ");</script>",
   );
   /** @param {string} name @param {string} code @returns {string} */
@@ -904,11 +910,16 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
       .createHash("sha256")
       .update(fs.readFileSync(path.resolve(process.cwd(), files[k])))
       .digest("hex");
-  const buildId = crypto
-    .createHash("sha256")
-    .update(html + "\n" + JSON.stringify(fileHashes))
-    .digest("hex")
-    .slice(0, 16);
+  /** @param {string} text */
+  const id16 = (text) =>
+    crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
+  // What viewers see: everything but the record of the last sync, which changes with every design version, even one
+  // that only moved a board on the canvas. A build with the same content id as the map shows nothing new.
+  const contentId = id16(html + "\n" + JSON.stringify(fileHashes));
+  html = html
+    .replace(CONTENT_ID_SLOT, contentId)
+    .replace(JSON.stringify(SYNC_SLOT), () => json(readSync(cfg)));
+  const buildId = id16(html + "\n" + JSON.stringify(fileHashes));
   html = html.replace(BUILD_ID_SLOT, buildId);
   fs.writeFileSync(path.join(out, "index.html"), html);
   const standalone = path.join(out, standaloneName(project));
@@ -918,7 +929,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   fs.writeFileSync(
     path.join(out, "build.json"),
     JSON.stringify(
-      { buildId, page: "index.html", files: fileHashes, summary },
+      { buildId, contentId, page: "index.html", files: fileHashes, summary },
       null,
       1,
     ) + "\n",
@@ -965,6 +976,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     screens,
     news: news.entry,
     buildId,
+    contentId,
     summary,
     evidence: evidenceNote,
     app: appNote,

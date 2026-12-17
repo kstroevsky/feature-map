@@ -175,7 +175,9 @@ test("a confirmed content mismatch gets one automatic retry, then stays blocked"
   const c = context("retry");
   const w = world([c]);
   const agents = await import("../../hooks/runtime/agents");
-  const { confirmPublish, ensurePublished } = await import("../../hooks/runtime/publishing");
+  const { confirmPublish, ensurePublished } = await import(
+    "../../hooks/runtime/publishing"
+  );
 
   await ensurePublished(w.$, c);
   expect(w.spawns).toHaveLength(1);
@@ -232,7 +234,9 @@ test("an explicit spawn denial falls back to the main session and that publicati
   const c = context("fallback");
   const w = world([c]);
   w.outcomes.push("denied");
-  const { confirmPublish, ensurePublished } = await import("../../hooks/runtime/publishing");
+  const { confirmPublish, ensurePublished } = await import(
+    "../../hooks/runtime/publishing"
+  );
 
   await ensurePublished(w.$, c);
   expect(w.spawns).toHaveLength(1);
@@ -289,7 +293,9 @@ test("a verified map is checked again after another publisher changes its conten
   const c = context("external-edit");
   const w = world([c]);
   const agents = await import("../../hooks/runtime/agents");
-  const { confirmPublish, ensurePublished } = await import("../../hooks/runtime/publishing");
+  const { confirmPublish, ensurePublished } = await import(
+    "../../hooks/runtime/publishing"
+  );
 
   await ensurePublished(w.$, c);
   w.publishSuccess(c);
@@ -340,7 +346,9 @@ test("the Claude host's model-only spawn acknowledgement keeps report correlatio
   const w = world([c]);
   w.outcomes.push("model-only");
   const { ensurePublished } = await import("../../hooks/runtime/publishing");
-  const { takeAgentReport, hasActiveAgent } = await import("../../hooks/runtime/agents");
+  const { takeAgentReport, hasActiveAgent } = await import(
+    "../../hooks/runtime/agents"
+  );
 
   await ensurePublished(w.$, c);
   expect(hasActiveAgent(c, "publisher")).toBe(true);
@@ -375,7 +383,9 @@ test("agent reports retain originating project ownership and ignore duplicate ID
   const first = context("ownership-a", "https://claude.ai/artifact/map-a");
   const second = context("ownership-b", "https://claude.ai/artifact/map-b");
   const w = world([first, second]);
-  const { spawnAgent, takeAgentReport } = await import("../../hooks/runtime/agents");
+  const { spawnAgent, takeAgentReport } = await import(
+    "../../hooks/runtime/agents"
+  );
 
   await spawnAgent(w.$, first, "publisher", "first map");
   w.outcomes.push("empty");
@@ -390,4 +400,55 @@ test("agent reports retain originating project ownership and ignore duplicate ID
       first,
     )?.context,
   ).toBe(first);
+});
+
+test("a build that only records a newer sync needs no publish when the map shows its content", async () => {
+  const c = context("same-content");
+  const w = world([c]);
+  const SAME = {
+    ...BUILD,
+    buildId: "b2b2b2b2b2b2b2b2",
+    contentId: "c0c0c0c0c0c0c0c0",
+  };
+  w.files.set(`${c.cfgDir}/dist/build.json`, JSON.stringify(SAME));
+  const state = w.maps.get(c.mk.map!)!;
+  state.files["boards/app.json"] = hash("1");
+  state.page = `<html>"buildId":"${BUILD.buildId}","contentId":"${SAME.contentId}"</html>`;
+  const { alreadyShown, ensurePublished } = await import(
+    "../../hooks/runtime/publishing"
+  );
+
+  // Nothing recorded as published with this content yet: the map is not taken as in step.
+  expect(await alreadyShown(w.$, c)).toBe(false);
+  w.files.set(
+    `${c.pullDir}/published.json`,
+    JSON.stringify({
+      buildId: BUILD.buildId,
+      contentId: SAME.contentId,
+      mapUrl: MAP,
+    }),
+  );
+  expect(await alreadyShown(w.$, c)).toBe(true);
+  expect(JSON.parse(w.files.get(`${c.pullDir}/published.json`)!)).toMatchObject(
+    {
+      buildId: SAME.buildId,
+      contentId: SAME.contentId,
+    },
+  );
+  expect(await ensurePublished(w.$, c)).toBe("");
+  expect(w.spawns).toHaveLength(0);
+
+  // Someone changed a file on the map since: it no longer shows this content.
+  state.files["boards/app.json"] = hash("3");
+  expect(await alreadyShown(w.$, c)).toBe(false);
+  w.files.set(
+    `${c.pullDir}/published.json`,
+    JSON.stringify({
+      buildId: BUILD.buildId,
+      contentId: "d1d1d1d1d1d1d1d1",
+      mapUrl: MAP,
+    }),
+  );
+  state.files["boards/app.json"] = hash("1");
+  expect(await alreadyShown(w.$, c)).toBe(false);
 });

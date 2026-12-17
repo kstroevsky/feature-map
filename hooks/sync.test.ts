@@ -429,6 +429,35 @@ test("a reported publish is checked against the build, and recorded when the map
   expect(st).toContain("published and checked");
 });
 
+test("a design change viewers cannot see (a board moved on the canvas) is pulled and rebuilt, but not published again", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, {
+    change: "a",
+    mapFiles: { "boards/app.json": H("1"), "index.html": H("9") },
+    mapPage:
+      '<html>... "buildId":"a0a0a0a0a0a0a0a0","contentId":"c0c0c0c0c0c0c0c0" ...</html>',
+  });
+  w.files[`${ROOT}/feature-map/dist/build.json`] = JSON.stringify({
+    ...BUILT,
+    contentId: "c0c0c0c0c0c0c0c0",
+  });
+  w.files[`${ROOT}/feature-map/.pull/published.json`] = JSON.stringify({
+    buildId: "a0a0a0a0a0a0a0a0",
+    contentId: "c0c0c0c0c0c0c0c0",
+    mapUrl: MAP,
+  });
+  await start($);
+  const said = await designs($);
+  expect(ran(w, "build").length).toBe(1);
+  expect(w.spawns).toEqual([]);
+  expect(w.prompts).toEqual([]);
+  expect(said).toContain("Nothing on the map changed");
+  expect(w.status.at(-1)).toContain("nothing on the map changed");
+  expect(
+    JSON.parse(w.files[`${ROOT}/feature-map/.pull/published.json`]!).buildId,
+  ).toBe(BUILT.buildId);
+});
+
 test("a publish that did not reach the map is tried once more, then the person is told what differs", async ($, on) => {
   const clock = mock.clock(on);
   const w = withBuild(

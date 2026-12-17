@@ -168,7 +168,7 @@ export function settleStep(
  * and the page must carry the build's id (the page itself is wrapped when published, so its hash never matches).
  */
 export function publishProblems(
-  build: { buildId: string; files: Record<string, string> },
+  build: { buildId: string; contentId?: string; files: Record<string, string> },
   live: Record<string, string>,
   page: string,
 ): string[] {
@@ -179,7 +179,11 @@ export function publishProblems(
     else if (!(h.startsWith(got) || got.startsWith(h)))
       out.push(`${p} on the map is not this build's`);
   }
-  if (!page.includes(`"buildId":"${build.buildId}"`))
+  // A page of another build with the same content id differs only in the record of the last sync with the designs.
+  if (
+    !page.includes(`"buildId":"${build.buildId}"`) &&
+    !(build.contentId && page.includes(`"contentId":"${build.contentId}"`))
+  )
     out.push(`the map's page is not build ${build.buildId}`);
   return out;
 }

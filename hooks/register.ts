@@ -39,6 +39,7 @@ import {
   knownPublished,
   confirmPublish,
   ensurePublished,
+  alreadyShown,
   blockPublish,
 } from "./runtime/publishing";
 import { getIssuesNote, importInto } from "./runtime/imports";
@@ -352,6 +353,17 @@ async function sync($: any, reason: string): Promise<string> {
         ...(folded ? folded.lines : []),
       ],
     );
+    // A change viewers cannot see (a board moved on the canvas, the canvas's own notes) leaves the build's content id
+    // as the map has it: the map is in step without a publish, and no agent has anything to read or publish.
+    if (await alreadyShown($, c).catch(() => false)) {
+      last =
+        `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt. Nothing on the map changed (where boards sit on the canvas, or its notes), so it was not published again.` +
+        runtimeNote +
+        foldNote +
+        committed;
+      $.ui.status(`designs ✓ ${time} · nothing on the map changed`);
+      return last;
+    }
     const byCanvas = c.canvases
       .map((cv) => {
         const own = pulled

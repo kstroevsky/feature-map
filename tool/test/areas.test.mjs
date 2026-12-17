@@ -625,6 +625,7 @@ test("each build records the score once per change; the command and the doctor a
   );
   const shown = builtData(built.out);
   assert.equal(shown.FEATURE_BIND.buildId, built.buildId);
+  assert.equal(shown.FEATURE_BIND.contentId, built.contentId);
   assert.ok(shown.FEATURE_ROWS.length > 0 && shown.PROJECT.name);
   assert.equal(
     shown.__reference,
@@ -752,7 +753,7 @@ test("each build records the score once per change; the command and the doctor a
       file + ", replaced, is pruned",
     );
 
-  // A new sync record alone (a board moved on the canvas) changes the page and no file beside it.
+  // A new sync record alone (a board moved on the canvas) gives a new build that shows viewers the same map.
   const syncFile = path.join(dir, load().syncFile || "sync.json");
   fs.mkdirSync(path.dirname(syncFile), { recursive: true });
   fs.writeFileSync(
@@ -766,6 +767,7 @@ test("each build records the score once per change; the command and the doctor a
   );
   const resynced = B.build(load());
   assert.notEqual(resynced.buildId, synced.buildId, "the sync is on the page");
+  assert.equal(resynced.contentId, synced.contentId, "and nothing else moved");
   assert.deepEqual(
     JSON.parse(fs.readFileSync(path.join(resynced.out, "build.json"), "utf8"))
       .files,
@@ -776,6 +778,16 @@ test("each build records the score once per change; the command and the doctor a
   assert.equal(
     builtData(resynced.out).FEATURE_BIND.sync.syncedAt,
     "2026-12-17T11:00:00.000Z",
+  );
+  assert.equal(
+    resynced.contentId,
+    dataOnly.contentId,
+    "a first sync record changes nothing viewers see either",
+  );
+  assert.notEqual(
+    dataOnly.contentId,
+    built.contentId,
+    "a changed setting changes what viewers see",
   );
 
   assert.equal(
