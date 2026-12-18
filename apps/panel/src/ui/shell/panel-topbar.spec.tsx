@@ -18,6 +18,9 @@ const props: PanelTopbarProps = {
   },
   currentView: "decisions",
   searchValue: "export",
+  onSearchInput: () => {},
+  onSearchKeyDown: () => {},
+  onRoute: () => {},
   featureNewsCount: 3,
   decisionCount: 2,
   designSync: {

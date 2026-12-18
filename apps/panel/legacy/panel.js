@@ -876,6 +876,29 @@
         },
         currentView: st.view,
         searchValue: search ? search.value : "",
+        onSearchInput: function (value) {
+          st.q = value.trim().toLowerCase();
+          if (st.view !== "features" && st.view !== "roadmap") {
+            go("table");
+            return;
+          }
+          renderWork();
+        },
+        onSearchKeyDown: function (e) {
+          if (e.key === "Escape") {
+            if (e.currentTarget.value) {
+              e.currentTarget.value = "";
+              st.q = "";
+              renderWork();
+            } else e.currentTarget.blur();
+            e.stopPropagation();
+          }
+          if (e.key === "Enter" && st.nav.length) {
+            e.preventDefault();
+            openDrawer(st.nav[0], true);
+          }
+        },
+        onRoute: route,
         featureNewsCount: news.order.length,
         decisionCount: readiness.all,
         designSync: designSync,
@@ -15381,7 +15404,12 @@
 
   // ---------- events ----------
   document.addEventListener("input", function (e) {
-    if (!e.target || e.target.id !== "q") return;
+    if (
+      !e.target ||
+      e.target.id !== "q" ||
+      (e.target.closest && e.target.closest("[data-react-panel-topbar]"))
+    )
+      return;
     st.q = e.target.value.trim().toLowerCase();
     if (st.view !== "features" && st.view !== "roadmap") {
       go("table");
@@ -15390,7 +15418,12 @@
     renderWork();
   });
   document.addEventListener("keydown", function (e) {
-    if (!e.target || e.target.id !== "q") return;
+    if (
+      !e.target ||
+      e.target.id !== "q" ||
+      (e.target.closest && e.target.closest("[data-react-panel-topbar]"))
+    )
+      return;
     if (e.key === "Escape") {
       if (e.target.value) {
         e.target.value = "";
@@ -15630,7 +15663,7 @@
       FB.open(st.sel);
     }
   });
-  window.addEventListener("hashchange", route);
+  if (!panelTopbarIsland) window.addEventListener("hashchange", route);
 
   // Facets open on wide screens, folded on narrow ones.
   var mq = window.matchMedia("(max-width: 880px)");

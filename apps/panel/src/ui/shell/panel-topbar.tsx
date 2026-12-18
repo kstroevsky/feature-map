@@ -1,3 +1,5 @@
+import { useEffect, type KeyboardEvent } from "react";
+
 export interface PanelTopbarLabels {
   brand: string;
   views: string;
@@ -16,6 +18,9 @@ export interface PanelTopbarProps {
   labels: PanelTopbarLabels;
   currentView: string;
   searchValue: string;
+  onSearchInput: (value: string) => void;
+  onSearchKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  onRoute: () => void;
   featureNewsCount: number;
   decisionCount: number;
   designSync: {
@@ -33,11 +38,19 @@ export function PanelTopbar({
   labels,
   currentView,
   searchValue,
+  onSearchInput,
+  onSearchKeyDown,
+  onRoute,
   featureNewsCount,
   decisionCount,
   designSync,
   sync,
 }: PanelTopbarProps) {
+  useEffect(() => {
+    window.addEventListener("hashchange", onRoute);
+    return () => window.removeEventListener("hashchange", onRoute);
+  }, [onRoute]);
+
   const navItems = [
     ["features", labels.features],
     ["roadmap", labels.roadmap],
@@ -91,6 +104,11 @@ export function PanelTopbar({
           autoComplete="off"
           spellCheck={false}
           defaultValue={searchValue}
+          onInput={(event) => {
+            event.stopPropagation();
+            onSearchInput(event.currentTarget.value);
+          }}
+          onKeyDown={onSearchKeyDown}
         />
         <kbd>/</kbd>
       </label>

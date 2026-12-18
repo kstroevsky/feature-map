@@ -734,7 +734,7 @@ test(
 );
 
 test(
-  "React topbar preserves legacy navigation, search and input state",
+  "React topbar owns search interactions and hash-based navigation",
   { skip: !chrome, timeout: 30000 },
   async () => {
     await withPreview(
@@ -764,7 +764,15 @@ test(
 
         await page.eval(`(() => {
           const search = document.getElementById("q");
-          search.value = "report";
+          const setValue = Object.getOwnPropertyDescriptor(
+            HTMLInputElement.prototype,
+            "value",
+          ).set;
+          setValue.call(search, "report");
+          window.__topbarInputBubbled = false;
+          document.addEventListener("input", () => {
+            window.__topbarInputBubbled = true;
+          }, { once: true });
           search.dispatchEvent(new Event("input", { bubbles: true }));
         })()`);
         const searchState = await page.eval(`({
@@ -775,7 +783,12 @@ test(
         assert.equal(
           searchState.query,
           "report",
-          `the legacy search controller receives input from the React field (${JSON.stringify(searchState)})`,
+          `the React search handler updates panel state (${JSON.stringify(searchState)})`,
+        );
+        assert.equal(
+          await page.eval("window.__topbarInputBubbled"),
+          false,
+          "React handles search input before it reaches document-level fallback listeners",
         );
 
         await page.eval(
@@ -793,14 +806,25 @@ test(
           "report",
           "search text survives topbar rerenders during navigation",
         );
-        await page.eval('document.getElementById("q").focus()');
+        await page.eval(`(() => {
+          window.__topbarKeydownBubbled = false;
+          document.addEventListener("keydown", () => {
+            window.__topbarKeydownBubbled = true;
+          }, { once: true });
+          document.getElementById("q").focus();
+        })()`);
         await page.key("Escape");
         assert.ok(
           await until(() =>
             page.eval(`window.FeatureMapPanel.state.q === "" &&
               document.getElementById("q").value === ""`),
           ),
-          "the delegated Escape handler still clears the React search field",
+          "the React Escape handler clears the search field and query",
+        );
+        assert.equal(
+          await page.eval("window.__topbarKeydownBubbled"),
+          false,
+          "React handles Escape before it reaches document-level keyboard handlers",
         );
         assert.deepEqual(page.errors, []);
       },
