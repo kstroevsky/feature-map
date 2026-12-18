@@ -830,6 +830,14 @@
     };
     return newsMemo.val;
   }
+  var VIEWS = [
+    "features",
+    "roadmap",
+    "flows",
+    "decisions",
+    "boards",
+    "reference",
+  ];
   var panelTopbarIsland = null,
     panelTopbarUnmount = null,
     panelTopbarSync = {
@@ -899,6 +907,59 @@
           }
         },
         onRoute: route,
+        keyboard: {
+          views: VIEWS,
+          getView: function () {
+            return st.view;
+          },
+          getNavigation: function () {
+            return st.nav;
+          },
+          getSelectedFeatureId: function () {
+            return st.sel;
+          },
+          isDrawerOpen: function () {
+            return !!st.drawer;
+          },
+          isFloatingBoardOpen: function () {
+            return !!(hasFB && FB.isOpen && FB.isOpen());
+          },
+          isCopyMenuOpen: function () {
+            return document.getElementById("copyMenu").open;
+          },
+          closeCopyMenu: function () {
+            document.getElementById("copyMenu").open = false;
+          },
+          isKeysOpen: function () {
+            return !document.getElementById("keysPop").hidden;
+          },
+          toggleKeys: toggleKeys,
+          onWorkspaceKey: wsKey,
+          onGraphKey: graphKey,
+          navigate: go,
+          focusSearch: function () {
+            var input = document.getElementById("q");
+            if (input) {
+              input.focus();
+              input.select();
+            }
+          },
+          selectFeature: function (id) {
+            st.sel = id;
+            markSelection();
+            var button = rowFocus(id);
+            if (button) button.focus({ preventScroll: true });
+          },
+          scrollToSelection: scrollToSel,
+          openFeature: openDrawer,
+          isFeatureBound: function (id) {
+            return !!(hasFB && BYID[id] && BYID[id].bound);
+          },
+          openDesign: function (id) {
+            FB.open(id);
+          },
+          closeDrawer: closeDrawer,
+        },
         featureNewsCount: news.order.length,
         decisionCount: readiness.all,
         designSync: designSync,
@@ -15330,14 +15391,6 @@
   }
 
   // ---------- views and routing ----------
-  var VIEWS = [
-    "features",
-    "roadmap",
-    "flows",
-    "decisions",
-    "boards",
-    "reference",
-  ];
   function showView(v) {
     st.view = v;
     if (v !== "features") unmountOverviewIsland();
@@ -15417,7 +15470,7 @@
     }
     renderWork();
   });
-  document.addEventListener("keydown", function (e) {
+  function handleLegacySearchKeyDown(e) {
     if (
       !e.target ||
       e.target.id !== "q" ||
@@ -15436,7 +15489,7 @@
       e.preventDefault();
       openDrawer(st.nav[0], true);
     }
-  });
+  }
   document.getElementById("clearAll").addEventListener("click", clearAll);
   document.getElementById("keysBtn").addEventListener("click", function () {
     toggleKeys();
@@ -15565,7 +15618,7 @@
     if (m.open && !m.contains(e.target)) m.open = false;
   });
 
-  document.addEventListener("keydown", function (e) {
+  function handleLegacyPanelKeyDown(e) {
     if (hasFB && FB.isOpen && FB.isOpen()) return;
     var t = e.target,
       typing =
@@ -15662,8 +15715,13 @@
       e.preventDefault();
       FB.open(st.sel);
     }
-  });
-  if (!panelTopbarIsland) window.addEventListener("hashchange", route);
+  }
+  // Keep the legacy shell handlers only for the pre-island fallback.
+  if (!panelTopbarIsland) {
+    document.addEventListener("keydown", handleLegacySearchKeyDown);
+    document.addEventListener("keydown", handleLegacyPanelKeyDown);
+    window.addEventListener("hashchange", route);
+  }
 
   // Facets open on wide screens, folded on narrow ones.
   var mq = window.matchMedia("(max-width: 880px)");

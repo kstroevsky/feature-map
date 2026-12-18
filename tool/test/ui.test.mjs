@@ -627,6 +627,164 @@ uiTest(
   },
 );
 
+uiTest("the React shell owns the global panel keyboard map", async () => {
+  await open();
+  assert.equal(
+    await until(() =>
+      page.eval("!!document.querySelector('[data-react-panel-topbar]')"),
+    ),
+    true,
+    "the React topbar is mounted",
+  );
+  const pressPanelKey = (key) =>
+    page.eval(
+      "document.dispatchEvent(new KeyboardEvent('keydown', { key: " +
+        JSON.stringify(key) +
+        ", bubbles: true, cancelable: true }))",
+    );
+
+  await pressPanelKey("2");
+  assert.equal(
+    await until(() =>
+      page.eval(
+        "location.hash === '#roadmap' && !document.getElementById('v-work').hidden",
+      ),
+    ),
+    true,
+    "the view shortcut navigates through the React shell",
+  );
+
+  await pressPanelKey("5");
+  assert.equal(
+    await until(() =>
+      page.eval(
+        "location.hash === '#boards' && !document.getElementById('v-boards').hidden",
+      ),
+    ),
+    true,
+    "the view shortcut opens Boards",
+  );
+
+  await pressPanelKey("?");
+  assert.equal(
+    await page.eval("!document.getElementById('keysPop').hidden"),
+    true,
+    "the help shortcut opens the keyboard map",
+  );
+  await pressPanelKey("Escape");
+  assert.equal(
+    await page.eval("document.getElementById('keysPop').hidden"),
+    true,
+    "Escape closes the keyboard map",
+  );
+
+  await pressPanelKey("/");
+  assert.equal(
+    await page.eval("document.activeElement.id"),
+    "q",
+    "the search shortcut focuses the search field",
+  );
+  await page.eval("document.activeElement.blur()");
+
+  await pressPanelKey("1");
+  assert.equal(
+    await until(() => page.eval("location.hash === '#features'")),
+    true,
+    "the view shortcut returns to Features",
+  );
+  await pressPanelKey("j");
+  assert.ok(
+    await page.eval("FeatureMapPanel.state.sel"),
+    "j selects a feature",
+  );
+  await pressPanelKey("Enter");
+  assert.equal(
+    await until(() => page.eval("!document.getElementById('drawer').hidden")),
+    true,
+    "Enter opens the selected feature",
+  );
+  await pressPanelKey("Escape");
+  assert.equal(
+    await until(() => page.eval("document.getElementById('drawer').hidden")),
+    true,
+    "Escape closes the feature drawer",
+  );
+});
+
+uiTest(
+  "the legacy shell keeps its keyboard map when the island bundle is unavailable",
+  async () => {
+    const indexFile = path.join(root, "feature-map", "dist", "index.html");
+    const original = fs.readFileSync(indexFile, "utf8");
+    const withoutIslands = original.replace(
+      /<script\b(?=[^>]*\bsrc=["'][^"']*fm-islands\.[^"']+["'])[^>]*>\s*<\/script>/,
+      "",
+    );
+    assert.notEqual(
+      withoutIslands,
+      original,
+      "the fixture includes the island bundle",
+    );
+
+    try {
+      fs.writeFileSync(indexFile, withoutIslands);
+      await open();
+      assert.equal(
+        await page.eval("typeof window.FeatureMapIslands"),
+        "undefined",
+      );
+      assert.equal(
+        await page.eval(
+          "!!document.querySelector('[data-react-panel-topbar]')",
+        ),
+        false,
+        "the legacy topbar remains active",
+      );
+
+      const pressPanelKey = (key) =>
+        page.eval(
+          "document.dispatchEvent(new KeyboardEvent('keydown', { key: " +
+            JSON.stringify(key) +
+            ", bubbles: true, cancelable: true }))",
+        );
+      await pressPanelKey("2");
+      assert.equal(
+        await until(() => page.eval("location.hash === '#roadmap'")),
+        true,
+        "the legacy view shortcut navigates",
+      );
+      await pressPanelKey("?");
+      assert.equal(
+        await page.eval("!document.getElementById('keysPop').hidden"),
+        true,
+      );
+      await pressPanelKey("Escape");
+      assert.equal(
+        await page.eval("document.getElementById('keysPop').hidden"),
+        true,
+      );
+
+      await pressPanelKey("/");
+      assert.equal(await page.eval("document.activeElement.id"), "q");
+      await page.eval(`(() => {
+      const input = document.getElementById('q');
+      input.value = 'Export';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    })()`);
+      assert.equal(
+        await until(() =>
+          page.eval("!document.getElementById('drawer').hidden"),
+        ),
+        true,
+        "the legacy search handler opens the first matching feature",
+      );
+    } finally {
+      fs.writeFileSync(indexFile, original);
+    }
+  },
+);
+
 uiTest(
   "facet counts honor search, PM notes and other selected facets while ignoring their own selection",
   async () => {

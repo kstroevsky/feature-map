@@ -1,6 +1,54 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import { PanelTopbar, type PanelTopbarProps } from "./panel-topbar";
+import { describe, expect, it, vi } from "vitest";
+import {
+  handlePanelKeyDown,
+  PanelTopbar,
+  type PanelTopbarKeyboard,
+  type PanelTopbarProps,
+} from "./panel-topbar";
+
+function makeKeyboard(
+  overrides: Partial<PanelTopbarKeyboard> = {},
+): PanelTopbarKeyboard {
+  return {
+    views: ["features", "roadmap", "flows", "decisions", "boards", "reference"],
+    getView: () => "features",
+    getNavigation: () => ["export", "breadcrumbs", "share-link"],
+    getSelectedFeatureId: () => "export",
+    isDrawerOpen: () => false,
+    isFloatingBoardOpen: () => false,
+    isCopyMenuOpen: () => false,
+    closeCopyMenu: () => {},
+    isKeysOpen: () => false,
+    toggleKeys: () => {},
+    onWorkspaceKey: () => false,
+    onGraphKey: () => false,
+    navigate: () => {},
+    focusSearch: () => {},
+    selectFeature: () => {},
+    scrollToSelection: () => {},
+    openFeature: () => {},
+    isFeatureBound: () => false,
+    openDesign: () => {},
+    closeDrawer: () => {},
+    ...overrides,
+  };
+}
+
+function keyEvent(
+  key: string,
+  overrides: Record<string, unknown> = {},
+): globalThis.KeyboardEvent {
+  return {
+    key,
+    target: null,
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    preventDefault: vi.fn(),
+    ...overrides,
+  } as unknown as globalThis.KeyboardEvent;
+}
 
 const props: PanelTopbarProps = {
   logoHtml: '<svg aria-hidden="true"><circle r="4" /></svg>',
@@ -18,6 +66,7 @@ const props: PanelTopbarProps = {
   },
   currentView: "decisions",
   searchValue: "export",
+  keyboard: makeKeyboard(),
   onSearchInput: () => {},
   onSearchKeyDown: () => {},
   onRoute: () => {},
@@ -69,5 +118,98 @@ describe("panel topbar", () => {
     expect(html).toContain('id="nb-decisions" hidden=""');
     expect(html).toContain('id="dsync"');
     expect(html).toContain('id="dsync" href="#boards" hidden=""');
+  });
+
+  it("dispatches the existing view and shell shortcuts", () => {
+    const navigate = vi.fn();
+    const focusSearch = vi.fn();
+    const toggleKeys = vi.fn();
+    const shortcuts = makeKeyboard({ navigate, focusSearch, toggleKeys });
+
+    shortcuts.views.forEach((view, index) => {
+      const event = keyEvent(String(index + 1));
+      handlePanelKeyDown(event, shortcuts);
+      expect(navigate).toHaveBeenLastCalledWith(view);
+      expect(event.preventDefault).toHaveBeenCalledOnce();
+    });
+
+    const searchEvent = keyEvent("/");
+    handlePanelKeyDown(searchEvent, shortcuts);
+    expect(focusSearch).toHaveBeenCalledOnce();
+    expect(searchEvent.preventDefault).toHaveBeenCalledOnce();
+
+    const helpEvent = keyEvent("?");
+    handlePanelKeyDown(helpEvent, shortcuts);
+    expect(toggleKeys).toHaveBeenCalledOnce();
+    expect(helpEvent.preventDefault).toHaveBeenCalledOnce();
+  });
+
+  it("moves through features and opens the selected feature or its design", () => {
+    const selectFeature = vi.fn();
+    const scrollToSelection = vi.fn();
+    const openFeature = vi.fn();
+    const openDesign = vi.fn();
+    const shortcuts = makeKeyboard({
+      selectFeature,
+      scrollToSelection,
+      openFeature,
+      isFeatureBound: () => true,
+      openDesign,
+    });
+
+    handlePanelKeyDown(keyEvent("j"), shortcuts);
+    expect(selectFeature).toHaveBeenCalledWith("breadcrumbs");
+    expect(scrollToSelection).toHaveBeenCalledOnce();
+
+    handlePanelKeyDown(
+      keyEvent("k"),
+      makeKeyboard({
+        getNavigation: () => ["export", "breadcrumbs", "share-link"],
+        getSelectedFeatureId: () => "breadcrumbs",
+        selectFeature,
+        scrollToSelection,
+      }),
+    );
+    expect(selectFeature).toHaveBeenLastCalledWith("export");
+
+    handlePanelKeyDown(keyEvent("Enter"), shortcuts);
+    expect(openFeature).toHaveBeenCalledWith("export", true);
+
+    handlePanelKeyDown(keyEvent("s"), shortcuts);
+    expect(openDesign).toHaveBeenCalledWith("export");
+  });
+
+  it("preserves Escape priority and delegates view-specific keys", () => {
+    const closeCopyMenu = vi.fn();
+    const closeDrawer = vi.fn();
+    const menuEvent = keyEvent("Escape");
+    handlePanelKeyDown(
+      menuEvent,
+      makeKeyboard({
+        isDrawerOpen: () => true,
+        isCopyMenuOpen: () => true,
+        closeCopyMenu,
+        closeDrawer,
+      }),
+    );
+    expect(closeCopyMenu).toHaveBeenCalledOnce();
+    expect(closeDrawer).not.toHaveBeenCalled();
+
+    const drawerEvent = keyEvent("Escape");
+    handlePanelKeyDown(
+      drawerEvent,
+      makeKeyboard({ isDrawerOpen: () => true, closeDrawer }),
+    );
+    expect(closeDrawer).toHaveBeenCalledOnce();
+    expect(drawerEvent.preventDefault).toHaveBeenCalledOnce();
+
+    const graphKey = vi.fn(() => true);
+    const navigate = vi.fn();
+    handlePanelKeyDown(
+      keyEvent("t"),
+      makeKeyboard({ onGraphKey: graphKey, navigate }),
+    );
+    expect(graphKey).toHaveBeenCalledOnce();
+    expect(navigate).not.toHaveBeenCalled();
   });
 });
