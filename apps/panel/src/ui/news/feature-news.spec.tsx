@@ -1,10 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import {
-  FeatureNews,
-  FeatureNewsBadge,
-  type FeatureNewsProps,
-} from "./feature-news";
+import { FeatureNews, type FeatureNewsProps } from "./feature-news";
 
 const props: FeatureNewsProps = {
   title: "New since your last visit",
@@ -83,10 +79,5 @@ describe("FeatureNews React presentation", () => {
     expect(markup).toContain("Feature 11");
     expect(markup).toContain("and 1 more: Show these features lists them all.");
     expect(markup).not.toContain("Feature 12</span>");
-  });
-
-  it("renders a count only when feature changes exist", () => {
-    expect(renderToStaticMarkup(<FeatureNewsBadge count={3} />)).toBe("3");
-    expect(renderToStaticMarkup(<FeatureNewsBadge count={0} />)).toBe("");
   });
 });

@@ -830,10 +830,107 @@
     };
     return newsMemo.val;
   }
+  var panelTopbarIsland = null,
+    panelTopbarUnmount = null,
+    panelTopbarSync = {
+      status: "local",
+      text: "Not connected",
+      title: "",
+    };
+  function renderTopbar() {
+    var host = document.querySelector("header.top");
+    if (!host) return;
+    var news = NEWS(),
+      readiness = needCall(),
+      designStatus = hasFB && FBD.sync,
+      driftCount = Object.keys(DRIFT || {}).length,
+      designSync = {
+        visible: !!designStatus,
+        warning: !!driftCount,
+        text: !designStatus
+          ? ""
+          : driftCount
+            ? plural(driftCount, "feature") + " lost design bindings"
+            : "Designs synced " + fmtWhen(designStatus.syncedAt),
+        title: designStatus
+          ? "Mirrors the designs in Claude as last checked " +
+            fmtWhen(designStatus.checkedAt || designStatus.syncedAt) +
+            "."
+          : "",
+      },
+      logo = host.querySelector(".brand .logo"),
+      search = host.querySelector("#q"),
+      props = {
+        logoHtml: logo ? logo.innerHTML : "",
+        labels: {
+          brand: T("Feature map"),
+          views: T("Views"),
+          features: T("Features"),
+          roadmap: T("Roadmap"),
+          flows: T("Flows"),
+          decisions: T("Decisions"),
+          boards: T("Boards"),
+          reference: T("Reference"),
+          search: T("Search features"),
+          searchPlaceholder: T("Search features, boards, notes"),
+        },
+        currentView: st.view,
+        searchValue: search ? search.value : "",
+        featureNewsCount: news.order.length,
+        decisionCount: readiness.all,
+        designSync: designSync,
+        sync: panelTopbarSync,
+      },
+      islands = window.FeatureMapIslands;
+    if (islands && typeof islands.mountPanelTopbar === "function") {
+      if (panelTopbarIsland !== islands) {
+        if (panelTopbarUnmount) panelTopbarUnmount();
+        panelTopbarIsland = islands;
+        panelTopbarUnmount = islands.mountPanelTopbar(host, props);
+      } else {
+        islands.mountPanelTopbar(host, props);
+      }
+      return;
+    }
+
+    var nav = document.getElementById("nav");
+    if (nav)
+      nav.querySelectorAll("a").forEach(function (a) {
+        if (a.dataset.view === st.view)
+          a.setAttribute("aria-current", "page");
+        else a.removeAttribute("aria-current");
+      });
+    var featureBadge = document.getElementById("nb-features");
+    if (featureBadge) {
+      featureBadge.textContent = news.order.length ? String(news.order.length) : "";
+      featureBadge.hidden = !news.order.length;
+    }
+    var decisionBadge = document.getElementById("nb-decisions");
+    if (decisionBadge) {
+      decisionBadge.textContent = readiness.all ? String(readiness.all) : "";
+      decisionBadge.hidden = !readiness.all;
+    }
+    var designLink = document.getElementById("dsync");
+    if (designLink) {
+      designLink.hidden = !designSync.visible;
+      designLink.className = "dsync" + (designSync.warning ? " warn" : "");
+      designLink.textContent = "";
+      if (designSync.visible)
+        add(designLink, [el("i"), designSync.text]);
+      designLink.title = designSync.title;
+    }
+    var syncNode = document.getElementById("sync");
+    if (syncNode) {
+      syncNode.dataset.s = panelTopbarSync.status;
+      syncNode.title = panelTopbarSync.title;
+      var syncLabel = syncNode.querySelector("span");
+      if (syncLabel) syncLabel.textContent = panelTopbarSync.text;
+    }
+  }
   function renderNews() {
     var box = document.getElementById("news"),
       n = NEWS();
-    var badge = document.getElementById("nb-features");
+    renderTopbar();
     var islands = window.FeatureMapIslands;
     if (islands && typeof islands.mountFeatureNews === "function") {
       if (newsIsland && newsIsland !== islands && newsIslandUnmount) {
@@ -894,9 +991,8 @@
         ? "Removed from the list: " + n.removed.join(", ") + "."
         : null;
       box.hidden = !n.any;
-      badge.hidden = !n.order.length;
       newsIsland = islands;
-      newsIslandUnmount = islands.mountFeatureNews(box, badge, {
+      newsIslandUnmount = islands.mountFeatureNews(box, {
         title: T("New since your last visit"),
         seenAt: fmtWhen(SEEN.base),
         summary: parts.join(" · "),
@@ -931,8 +1027,6 @@
       newsIslandUnmount = null;
       newsIsland = null;
     }
-    badge.textContent = n.order.length ? String(n.order.length) : "";
-    badge.hidden = !n.order.length;
     box.textContent = "";
     box.hidden = !n.any;
     if (!n.any) return;
@@ -1798,10 +1892,6 @@
     renderReadinessSignals();
   }
   function renderReadinessSignals() {
-    var nc = needCall();
-    var nb = document.getElementById("nb-decisions");
-    nb.textContent = nc.all ? String(nc.all) : "";
-    nb.hidden = !nc.all;
     renderNews();
   }
   function readyList(r) {
@@ -14527,26 +14617,7 @@
     }
   }
   function renderDesignSync() {
-    var a = document.getElementById("dsync"),
-      sy = hasFB && FBD.sync,
-      n = Object.keys(DRIFT).length;
-    if (!sy) {
-      a.hidden = true;
-      return;
-    }
-    a.hidden = false;
-    a.className = "dsync" + (n ? " warn" : "");
-    a.textContent = "";
-    add(a, [
-      el("i"),
-      n
-        ? plural(n, "feature") + " lost design bindings"
-        : "Designs synced " + fmtWhen(sy.syncedAt),
-    ]);
-    a.title =
-      "Mirrors the designs in Claude as last checked " +
-      fmtWhen(sy.checkedAt || sy.syncedAt) +
-      ".";
+    renderTopbar();
   }
   function renderMirror() {
     var box = document.getElementById("mirror"),
@@ -14905,10 +14976,12 @@
   };
   function setSync(s, text) {
     if (s !== "saving" && s !== "error") pmDatabase.setMode(s);
-    var n = document.getElementById("sync");
-    n.dataset.s = s;
-    n.title = SYNC_TITLE[s] || "";
-    n.lastChild.textContent = text || SYNC_TEXT[s];
+    panelTopbarSync = {
+      status: s,
+      text: text || SYNC_TEXT[s],
+      title: SYNC_TITLE[s] || "",
+    };
+    renderTopbar();
   }
   function updateWriteSync(savedText) {
     if (!PM.canWrite) {
@@ -15255,10 +15328,7 @@
       var n = document.getElementById(k);
       if (n) n.hidden = v !== "reference";
     });
-    document.querySelectorAll("#nav a").forEach(function (a) {
-      if (a.dataset.view === v) a.setAttribute("aria-current", "page");
-      else a.removeAttribute("aria-current");
-    });
+    renderTopbar();
     document.title =
       (v === "features"
         ? ""
@@ -15277,31 +15347,27 @@
     location.hash = v;
   }
   function route() {
-    var h = location.hash.slice(1);
-    if (h.indexOf("design-") === 0) return;
-    if (h.indexOf("f-") === 0) {
-      var id = h.slice(2);
+    var resolved = window.FMState.resolvePanelRoute(location.hash.slice(1), {
+      views: VIEWS,
+      modes: MODEH,
+      flows: Object.keys(FLOWBY),
+    });
+    if (resolved.type === "design") return;
+    if (resolved.type === "feature") {
       if (!st.rendered) showView(st.view);
-      if (BYID[id]) openDrawer(id, false);
+      if (BYID[resolved.featureId]) openDrawer(resolved.featureId, false);
       return;
     }
-    if (FLOWBY[h]) {
-      st.flow = h;
+    if (resolved.type === "flow") {
+      st.flow = resolved.flowId;
       if (st.drawer) closeDrawer(false);
       showView("flows");
       if (!st.flowStep) window.scrollTo(0, 0);
       return;
     }
-    var v =
-      h === "product" || h === "about"
-        ? "reference"
-        : MODEH[h]
-          ? "features"
-          : VIEWS.indexOf(h) >= 0
-            ? h
-            : "features";
-    if (v === "features" && MODEH[h] && st.mode !== MODEH[h]) {
-      st.mode = MODEH[h];
+    var v = resolved.view;
+    if (resolved.mode && st.mode !== resolved.mode) {
+      st.mode = resolved.mode;
       persist();
     }
     if (st.drawer) closeDrawer(false);
@@ -15309,8 +15375,13 @@
     window.scrollTo(0, 0);
   }
 
+  // Mount the React-owned shell when its island bundle is available. Search events are
+  // delegated so a later island mount or remount cannot detach the legacy behavior.
+  renderTopbar();
+
   // ---------- events ----------
-  document.getElementById("q").addEventListener("input", function (e) {
+  document.addEventListener("input", function (e) {
+    if (!e.target || e.target.id !== "q") return;
     st.q = e.target.value.trim().toLowerCase();
     if (st.view !== "features" && st.view !== "roadmap") {
       go("table");
@@ -15318,14 +15389,15 @@
     }
     renderWork();
   });
-  document.getElementById("q").addEventListener("keydown", function (e) {
+  document.addEventListener("keydown", function (e) {
+    if (!e.target || e.target.id !== "q") return;
     if (e.key === "Escape") {
       if (e.target.value) {
         e.target.value = "";
         st.q = "";
         renderWork();
       } else e.target.blur();
-      e.stopPropagation();
+      e.stopImmediatePropagation();
     }
     if (e.key === "Enter" && st.nav.length) {
       e.preventDefault();
@@ -15595,21 +15667,23 @@
 
   // Start.
   var h0 = location.hash.slice(1);
+  var initialRoute = window.FMState.resolvePanelRoute(h0, {
+    views: VIEWS,
+    modes: MODEH,
+    flows: Object.keys(FLOWBY),
+  });
   st.view =
-    h0 === "product" || h0 === "about"
-      ? "reference"
-      : MODEH[h0]
-        ? "features"
-        : VIEWS.indexOf(h0) >= 0
-          ? h0
-          : FLOWBY[h0]
-            ? "flows"
-            : "features";
-  if (MODEH[h0]) st.mode = MODEH[h0];
-  if (FLOWBY[h0]) st.flow = h0;
+    initialRoute.type === "view"
+      ? initialRoute.view
+      : initialRoute.type === "flow"
+        ? "flows"
+        : "features";
+  if (initialRoute.type === "view" && initialRoute.mode)
+    st.mode = initialRoute.mode;
+  if (initialRoute.type === "flow") st.flow = initialRoute.flowId;
   showView(st.view);
   st.rendered = true;
-  if (h0.indexOf("f-") === 0) route();
+  if (initialRoute.type === "feature") route();
   connect();
 
   // Differential migration baseline. Read from the legacy calculations themselves so any

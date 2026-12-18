@@ -140,6 +140,9 @@ export function legacyPreview(configFile, hostMode = null) {
               ...(process.env.FEATURE_MAP_DEV_REACT_NEWS === "1"
                 ? ["mountFeatureNews"]
                 : []),
+              ...(process.env.FEATURE_MAP_DEV_REACT_TOPBAR === "1"
+                ? ["mountPanelTopbar"]
+                : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_DRAWER === "1"
                 ? [
                     "mountFeatureDrawerHeader",

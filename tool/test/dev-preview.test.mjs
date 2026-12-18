@@ -35,6 +35,7 @@ async function withPreview(
     reactDecisions = false,
     reactFlows = false,
     reactNews = false,
+    reactTopbar = false,
     reactDrawer = false,
     hostMode,
     variantChoices = false,
@@ -111,6 +112,7 @@ async function withPreview(
   const originalReactDecisions = process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
   const originalReactFlows = process.env.FEATURE_MAP_DEV_REACT_FLOWS;
   const originalReactNews = process.env.FEATURE_MAP_DEV_REACT_NEWS;
+  const originalReactTopbar = process.env.FEATURE_MAP_DEV_REACT_TOPBAR;
   const originalReactDrawer = process.env.FEATURE_MAP_DEV_REACT_DRAWER;
   let server;
   let page;
@@ -140,6 +142,8 @@ async function withPreview(
     else delete process.env.FEATURE_MAP_DEV_REACT_FLOWS;
     if (reactNews) process.env.FEATURE_MAP_DEV_REACT_NEWS = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_NEWS;
+    if (reactTopbar) process.env.FEATURE_MAP_DEV_REACT_TOPBAR = "1";
+    else delete process.env.FEATURE_MAP_DEV_REACT_TOPBAR;
     if (reactDrawer) process.env.FEATURE_MAP_DEV_REACT_DRAWER = "1";
     else delete process.env.FEATURE_MAP_DEV_REACT_DRAWER;
     server = await createServer({
@@ -192,6 +196,9 @@ async function withPreview(
     if (originalReactNews === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_NEWS;
     else process.env.FEATURE_MAP_DEV_REACT_NEWS = originalReactNews;
+    if (originalReactTopbar === undefined)
+      delete process.env.FEATURE_MAP_DEV_REACT_TOPBAR;
+    else process.env.FEATURE_MAP_DEV_REACT_TOPBAR = originalReactTopbar;
     if (originalReactDrawer === undefined)
       delete process.env.FEATURE_MAP_DEV_REACT_DRAWER;
     else process.env.FEATURE_MAP_DEV_REACT_DRAWER = originalReactDrawer;
@@ -661,7 +668,7 @@ test(
 );
 
 test(
-  "React news island mounts the feed, badge and delegated actions",
+  "React news island mounts the feed and delegates actions",
   { skip: !chrome, timeout: 30000 },
   async () => {
     await withPreview(
@@ -678,10 +685,9 @@ test(
         );
         const mounted = await page.eval(`(() => {
           const host = document.createElement("div");
-          const badge = document.createElement("span");
-          document.body.append(host, badge);
+          document.body.append(host);
           const actions = [];
-          const cleanup = window.FeatureMapIslands.mountFeatureNews(host, badge, {
+          const cleanup = window.FeatureMapIslands.mountFeatureNews(host, {
             title: "New since your last visit",
             seenAt: "15 Dec",
             summary: "1 feature changed",
@@ -697,12 +703,11 @@ test(
             onShowFeatures: () => actions.push(["show"]),
             onMarkSeen: () => actions.push(["seen"]),
           });
-          window.__newsIslandTest = { host, badge, actions, cleanup };
-          return { text: host.textContent, badge: badge.textContent };
+          window.__newsIslandTest = { host, actions, cleanup };
+          return { text: host.textContent };
         })()`);
         assert.match(mounted.text, /New since your last visit/);
         assert.match(mounted.text, /Export report/);
-        assert.equal(mounted.badge, "1");
         await page.eval(`(() => {
           const { host } = window.__newsIslandTest;
           host.querySelector(".news-more summary").click();
@@ -716,17 +721,90 @@ test(
           ["seen"],
         ]);
         await page.eval("window.__newsIslandTest.cleanup()");
-        assert.deepEqual(
-          await page.eval(`({
-            feed: window.__newsIslandTest.host.childElementCount,
-            badge: window.__newsIslandTest.badge.textContent,
-          })`),
-          { feed: 0, badge: "" },
-          "unmounting clears both React roots",
+        assert.equal(
+          await page.eval("window.__newsIslandTest.host.childElementCount"),
+          0,
+          "unmounting clears the React feed",
         );
         assert.deepEqual(page.errors, []);
       },
       { reactNews: true },
+    );
+  },
+);
+
+test(
+  "React topbar preserves legacy navigation, search and input state",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        const mounted = await until(() =>
+          page.eval(`(() => {
+            const root = document.querySelector("header.top [data-react-panel-topbar]");
+            const search = document.getElementById("q");
+            return root && search ? {
+              current: document.querySelector('#nav a[aria-current="page"]')?.dataset.view,
+              searchPlaceholder: search.placeholder,
+              featureBadge: !!document.getElementById("nb-features"),
+              decisionBadge: !!document.getElementById("nb-decisions"),
+            } : null;
+          })()`),
+        );
+        assert.ok(mounted, "the React topbar mounts before legacy listeners");
+        assert.equal(mounted.current, "features");
+        assert.equal(
+          mounted.searchPlaceholder,
+          "Search features, boards, notes",
+        );
+        assert.equal(mounted.featureBadge, true);
+        assert.equal(mounted.decisionBadge, true);
+
+        await page.eval(`(() => {
+          const search = document.getElementById("q");
+          search.value = "report";
+          search.dispatchEvent(new Event("input", { bubbles: true }));
+        })()`);
+        const searchState = await page.eval(`({
+          value: document.getElementById("q")?.value,
+          query: window.FeatureMapPanel?.state?.q,
+          panelReady: !!window.FeatureMapPanel,
+        })`);
+        assert.equal(
+          searchState.query,
+          "report",
+          `the legacy search controller receives input from the React field (${JSON.stringify(searchState)})`,
+        );
+
+        await page.eval(
+          "document.querySelector('#nav a[data-view=\"roadmap\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(`location.hash === "#roadmap" &&
+              document.querySelector('#nav a[aria-current="page"]')?.dataset.view === "roadmap"`),
+          ),
+          "React navigation follows the existing hash route",
+        );
+        assert.equal(
+          await page.eval('document.getElementById("q").value'),
+          "report",
+          "search text survives topbar rerenders during navigation",
+        );
+        await page.eval('document.getElementById("q").focus()');
+        await page.key("Escape");
+        assert.ok(
+          await until(() =>
+            page.eval(`window.FeatureMapPanel.state.q === "" &&
+              document.getElementById("q").value === ""`),
+          ),
+          "the delegated Escape handler still clears the React search field",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { reactTopbar: true },
     );
   },
 );

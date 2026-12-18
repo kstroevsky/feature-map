@@ -61,11 +61,8 @@ import {
   type FeatureTableCopyMenuProps,
   type FeatureTableProps,
 } from "../ui/table/feature-table";
-import {
-  FeatureNews,
-  FeatureNewsBadge,
-  type FeatureNewsProps,
-} from "../ui/news/feature-news";
+import { FeatureNews, type FeatureNewsProps } from "../ui/news/feature-news";
+import { PanelTopbar, type PanelTopbarProps } from "../ui/shell/panel-topbar";
 import {
   FeatureRoadmap,
   type FeatureRoadmapProps,
@@ -165,17 +162,19 @@ export function mountFeatureQueue(
 /** Render the last-visit feed while the legacy host owns its state and actions. */
 export function mountFeatureNews(
   host: Element,
-  badgeHost: Element,
   props: FeatureNewsProps,
 ): () => void {
-  flushSync(() => {
-    mountIsland(host, <FeatureNews {...props} />);
-    mountIsland(badgeHost, <FeatureNewsBadge count={props.featureCount} />);
-  });
-  return () => {
-    unmountIsland(host);
-    unmountIsland(badgeHost);
-  };
+  flushSync(() => mountIsland(host, <FeatureNews {...props} />));
+  return () => unmountIsland(host);
+}
+
+/** The legacy controller owns topbar state and supplies each rendered update. */
+export function mountPanelTopbar(
+  host: Element,
+  props: PanelTopbarProps,
+): () => void {
+  flushSync(() => mountIsland(host, <PanelTopbar {...props} />));
+  return () => unmountIsland(host);
 }
 
 /** The legacy panel prepares the feature overview projection and owns its actions. */

@@ -1,4 +1,5 @@
 import { bindPanelNavigation } from "./panel-navigation";
+import { resolvePanelRoute } from "./panel-routing";
 import { bindFeatureFilters } from "./feature-filters";
 import { bindPanelViewState } from "./panel-view-state";
 import { bindPanelGraphInteraction } from "./panel-graph-interaction";
@@ -79,6 +80,7 @@ const state = Object.freeze({
   createDocumentWriteScheduler,
   reconcileCollectionSnapshot,
   bindPanelNavigation,
+  resolvePanelRoute,
   bindFeatureFilters,
   bindPanelViewState,
   bindPanelGraphInteraction,

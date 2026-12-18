@@ -1,0 +1,120 @@
+export interface PanelTopbarLabels {
+  brand: string;
+  views: string;
+  features: string;
+  roadmap: string;
+  flows: string;
+  decisions: string;
+  boards: string;
+  reference: string;
+  search: string;
+  searchPlaceholder: string;
+}
+
+export interface PanelTopbarProps {
+  logoHtml: string;
+  labels: PanelTopbarLabels;
+  currentView: string;
+  searchValue: string;
+  featureNewsCount: number;
+  decisionCount: number;
+  designSync: {
+    visible: boolean;
+    warning: boolean;
+    text: string;
+    title: string;
+  };
+  sync: { status: string; text: string; title: string };
+}
+
+/** Owns the page-level navigation, search and synchronization status UI. */
+export function PanelTopbar({
+  logoHtml,
+  labels,
+  currentView,
+  searchValue,
+  featureNewsCount,
+  decisionCount,
+  designSync,
+  sync,
+}: PanelTopbarProps) {
+  const navItems = [
+    ["features", labels.features],
+    ["roadmap", labels.roadmap],
+    ["flows", labels.flows],
+    ["decisions", labels.decisions],
+    ["boards", labels.boards],
+    ["reference", labels.reference],
+  ] as const;
+
+  return (
+    <div className="top-in" data-react-panel-topbar>
+      <a className="brand" href="#features">
+        <span className="logo" dangerouslySetInnerHTML={{ __html: logoHtml }} />
+        <span>{labels.brand}</span>
+      </a>
+      <nav className="nav" id="nav" aria-label={labels.views}>
+        {navItems.map(([view, label]) => (
+          <a
+            key={view}
+            href={`#${view}`}
+            data-view={view}
+            aria-current={currentView === view ? "page" : undefined}
+          >
+            {label}
+            {view === "features" ? (
+              <span
+                className="n hot"
+                id="nb-features"
+                hidden={!featureNewsCount}
+              >
+                {featureNewsCount || ""}
+              </span>
+            ) : null}
+            {view === "decisions" ? (
+              <span className="n hot" id="nb-decisions" hidden={!decisionCount}>
+                {decisionCount || ""}
+              </span>
+            ) : null}
+          </a>
+        ))}
+      </nav>
+      <label className="search">
+        <svg className="icon" aria-hidden="true">
+          <use href="#i-search" />
+        </svg>
+        <span className="sr">{labels.search}</span>
+        <input
+          id="q"
+          type="search"
+          placeholder={labels.searchPlaceholder}
+          autoComplete="off"
+          spellCheck={false}
+          defaultValue={searchValue}
+        />
+        <kbd>/</kbd>
+      </label>
+      <a
+        className={`dsync${designSync.warning ? " warn" : ""}`}
+        id="dsync"
+        href="#boards"
+        hidden={!designSync.visible}
+        title={designSync.title}
+      >
+        <i />
+        {designSync.text}
+      </a>
+      <div
+        className="sync"
+        id="sync"
+        role="status"
+        aria-live="polite"
+        data-s={sync.status}
+        title={sync.title}
+      >
+        <i />
+        <span>{sync.text}</span>
+      </div>
+    </div>
+  );
+}

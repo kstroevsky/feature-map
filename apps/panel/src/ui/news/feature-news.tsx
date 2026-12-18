@@ -32,10 +32,6 @@ export interface FeatureNewsProps {
   onMarkSeen: () => void;
 }
 
-export function FeatureNewsBadge({ count }: { count: number }) {
-  return count ? <>{count}</> : null;
-}
-
 /** Present last-visit changes while the legacy host owns their projection and actions. */
 export function FeatureNews({
   title,
