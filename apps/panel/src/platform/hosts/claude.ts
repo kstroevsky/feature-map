@@ -1,5 +1,6 @@
 import type {
   AgentTaskPort,
+  AgentTaskSubmission,
   CollectionPort,
   CommentsPort,
   DatabasePort,
@@ -124,6 +125,34 @@ function normalizeTaskSubmissionError(error: unknown): unknown {
   );
 }
 
+/** Include the stored feature context in the anchored Claude request when space permits. */
+function claudeTaskText(request: AgentTaskSubmission): string {
+  const identifier = `\n\nFeature Map task ID: ${request.id}`;
+  const base = request.text.slice(0, 4000 - identifier.length);
+  const notes = Array.isArray(request.context.notes)
+    ? request.context.notes
+        .filter(
+          (note): note is { text: string } =>
+            !!note && typeof note === "object" && typeof note.text === "string",
+        )
+        .map((note) => `- ${note.text}`)
+        .join("\n")
+    : "";
+  const productContext =
+    typeof request.context.productContext === "string"
+      ? request.context.productContext
+      : "";
+  const context = [
+    notes && `Feature notes:\n${notes}`,
+    productContext && `Product and feature context:\n${productContext}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  const available = 4000 - base.length - identifier.length - 2;
+  const excerpt = available >= 80 ? context.slice(0, available) : "";
+  return `${base}${excerpt ? `\n\n${excerpt}` : ""}${identifier}`;
+}
+
 function claudeAgentTaskPort(comments: CommentsPort): AgentTaskPort {
   return {
     label: "Claude",
@@ -142,7 +171,11 @@ function claudeAgentTaskPort(comments: CommentsPort): AgentTaskPort {
     async submit(request) {
       try {
         const anchor = await comments.anchorFor(request.source);
-        return await comments.sendToClaude({ anchor, text: request.text });
+        await comments.sendToClaude({
+          anchor,
+          text: claudeTaskText(request),
+        });
+        return { id: request.id };
       } catch (error) {
         throw normalizeTaskSubmissionError(error);
       }

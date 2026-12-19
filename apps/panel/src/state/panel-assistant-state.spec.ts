@@ -18,6 +18,7 @@ const featureState: PanelAssistantFeatureState = {
   sending: false,
   sent: "",
   err2: "",
+  taskNotice: "",
 };
 
 describe("panel assistant state", () => {
@@ -36,6 +37,7 @@ describe("panel assistant state", () => {
       sending: false,
       sent: "",
       err2: "",
+      taskNotice: "",
     });
     assistant.setKind("feature-a", "question");
 
@@ -68,6 +70,7 @@ describe("panel assistant state", () => {
       sending: false,
       sent: "2026-12-13T18:00:00.000Z",
       err2: "",
+      taskNotice: "",
     });
     expect(legacyState.ws).toBe(assistant.getState().ws);
     expect(legacyState.ws).not.toBe(previousMap);

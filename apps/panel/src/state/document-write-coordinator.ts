@@ -152,11 +152,12 @@ export function createDocumentWriteCoordinator(
     });
   }
 
-  function write(
+  function writeInternal(
     kind: string,
     id: string,
     patch: DocumentFields,
-    remove = false,
+    remove: boolean,
+    rejectOnFailure: boolean,
   ): Promise<unknown> | undefined {
     if (!dependencies.canStartWrite()) return undefined;
     const current = dependencies.getCurrentDocument(kind, id) || null;
@@ -209,7 +210,7 @@ export function createDocumentWriteCoordinator(
         .then(() => true)
         .then(
           (sent) => {
-            if (!sent) return;
+            if (!sent) return rejectOnFailure ? false : undefined;
             const serverChanged =
               (dependencies.serverDocumentCache.getVersion(key) || 0) !==
               entry.serverDocVersion;
@@ -252,6 +253,7 @@ export function createDocumentWriteCoordinator(
             } else if (!dependencies.getPendingCount()) {
               dependencies.updateWriteSync();
             }
+            return rejectOnFailure ? true : undefined;
           },
           (error: unknown) => {
             const deletionRace =
@@ -377,55 +379,85 @@ export function createDocumentWriteCoordinator(
               }
             }
 
-            if (
+            const recovery =
               dependencies.pendingWrites.has(key) &&
               dependencies.documentSnapshotRefreshes.isPending(key)
-            ) {
-              return dependencies
-                .refreshQueuedWriteBase(kind, id, doc)
-                .then((refreshed) => {
-                  const hasConfirmedBase =
-                    refreshed ||
-                    (dependencies.serverDocumentCache.getVersion(key) || 0) !==
-                      entry.serverDocVersion;
-                  const saved = dependencies.serverDocumentCache.getDocument(
-                    kind,
-                    id,
-                  );
-                  if (
-                    dependencies.pendingWrites.has(key) &&
-                    (!hasConfirmedBase || !saved)
-                  ) {
-                    const queued = dependencies.pendingWrites.take(key);
-                    dependencies.changePendingCount(-queued.length);
-                    const mine = dependencies.recentDocumentWrites.get(key);
-                    if (
-                      mine &&
-                      queued.some(
-                        (item) => item.operationId === mine.operationId,
-                      )
-                    ) {
-                      dependencies.recentDocumentWrites.restoreIfCurrent(
-                        key,
-                        mine.operationId,
-                        dependencies.localVersions.get(key) as unknown as
-                          | {
-                              at: string;
-                              operationId: string;
-                              by: string | null;
-                            }
-                          | undefined,
-                      );
-                    }
-                  }
-                  settleFailure();
+                ? dependencies
+                    .refreshQueuedWriteBase(kind, id, doc)
+                    .then((refreshed) => {
+                      const hasConfirmedBase =
+                        refreshed ||
+                        (dependencies.serverDocumentCache.getVersion(key) ||
+                          0) !== entry.serverDocVersion;
+                      const saved =
+                        dependencies.serverDocumentCache.getDocument(kind, id);
+                      if (
+                        dependencies.pendingWrites.has(key) &&
+                        (!hasConfirmedBase || !saved)
+                      ) {
+                        const queued = dependencies.pendingWrites.take(key);
+                        dependencies.changePendingCount(-queued.length);
+                        const mine = dependencies.recentDocumentWrites.get(key);
+                        if (
+                          mine &&
+                          queued.some(
+                            (item) => item.operationId === mine.operationId,
+                          )
+                        ) {
+                          dependencies.recentDocumentWrites.restoreIfCurrent(
+                            key,
+                            mine.operationId,
+                            dependencies.localVersions.get(key) as unknown as
+                              | {
+                                  at: string;
+                                  operationId: string;
+                                  by: string | null;
+                                }
+                              | undefined,
+                          );
+                        }
+                      }
+                      settleFailure();
+                    })
+                : (settleFailure(), undefined);
+
+            if (rejectOnFailure) {
+              return Promise.resolve(recovery)
+                .catch(() => undefined)
+                .then(() => {
+                  throw error;
                 });
             }
-            settleFailure();
+            return recovery;
           },
         );
     });
   }
 
-  return { write };
+  function write(
+    kind: string,
+    id: string,
+    patch: DocumentFields,
+    remove = false,
+  ): Promise<unknown> | undefined {
+    return writeInternal(kind, id, patch, remove, false);
+  }
+
+  /** Await a durable write and reject when the document could not be saved. */
+  function writeAndWait(
+    kind: string,
+    id: string,
+    patch: DocumentFields,
+    remove = false,
+  ): Promise<unknown> | undefined {
+    const pending = writeInternal(kind, id, patch, remove, true);
+    return pending?.then((saved) => {
+      if (saved !== true) {
+        throw new Error("Document write was superseded before it was saved.");
+      }
+      return saved;
+    });
+  }
+
+  return { write, writeAndWait };
 }

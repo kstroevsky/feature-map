@@ -432,17 +432,8 @@
   }
 
   // ---------- saved decisions (artifact database) ----------
-  var COL = {
-    feat: "pmFeatures",
-    sugg: "pmSuggestions",
-    dec: "pmDecisions",
-    flow: "pmFlows",
-    idea: "pmIdeas",
-    heal: "pmHeal",
-    vari: "pmVariants",
-    list: "pmLists",
-  };
-  var KINDS = Object.keys(COL);
+  var COL = window.FMState.PM_COLLECTIONS;
+  var KINDS = window.FMState.PM_COLLECTION_KINDS;
   var PM = {
     mode: "local",
     canWrite: false,
@@ -453,6 +444,7 @@
     sugg: {},
     dec: {},
     flow: {},
+    task: {},
     idea: {},
     heal: {},
     vari: {},
@@ -14117,24 +14109,20 @@
     if (!text || !taskPort || w.sending) return;
     panelAssistantState.beginSend(r.id);
     try {
-      var msg =
-        "Feature: " +
-        r.name +
-        " (" +
-        r.id +
-        ")\n" +
-        SELF_URL +
-        "#f-" +
-        r.id +
-        "\n\n" +
-        text;
-      await taskPort.submit({
-        source: drawer.querySelector(".dr-title") || drawer,
-        text: msg.slice(0, 3900),
-      });
+      var submitted = await agentTaskController.submit(
+        window.FMState.createFeatureTaskRequest(
+          drawer.querySelector(".dr-title") || drawer,
+          r,
+          SELF_URL,
+          text,
+          featureContext(r),
+          ideasOf(r.id),
+        ),
+      );
       if (typeof draft === "string") setWorkspaceDraft(r.id, "handoff", "");
       else draft.value = "";
       panelAssistantState.completeSend(r.id, new Date().toISOString());
+      panelAssistantState.setTaskNotice(r.id, "Task " + submitted.id + " saved.");
       addIdea(r.id, "sent", text);
     } catch (e) {
       var error =
@@ -14149,6 +14137,18 @@
     }
     if (st.drawer === r.id) renderDrawer();
   }
+  async function cancelAgentTask(r, id) {
+    try {
+      await agentTaskController.cancel(id);
+      panelAssistantState.setTaskNotice(r.id, "Task marked as cancelled.");
+    } catch (e) {
+      panelAssistantState.setTaskNotice(
+        r.id,
+        "The task could not be marked as cancelled. Try again.",
+      );
+    }
+    if (st.drawer === r.id) renderDrawer();
+  }
   function refreshAgentTaskAvailability(r) {
     var taskPort = PM.agentTasks;
     if (!taskPort) return;
@@ -14160,7 +14160,9 @@
           agentTaskAvailabilitySequence !== check
         )
           return;
-        var status = availability || "available";
+        var status = !PM.canWrite
+          ? "Task tracking requires edit access."
+          : availability || "available";
         if (assistantFeatureState(r.id).can !== status) {
           panelAssistantState.setPermissionStatus(r.id, status);
           if (
@@ -14234,6 +14236,7 @@
               done: !!idea.done,
             };
           }),
+          tasks: window.FMState.featureTaskHistory(PM.task, r.id),
           canWrite: !!PM.canWrite,
           readOnlyMessage:
             PM.mode === "local"
@@ -14303,6 +14306,9 @@
           },
           onSendTask: function (text) {
             handToAgent(r, text);
+          },
+          onCancelTask: function (id) {
+            cancelAgentTask(r, id);
           },
         }),
       );
@@ -15036,6 +15042,38 @@
     logChange: logChange,
     noticeOverwrites: noticeOverwrites,
     refreshSavedDocument: refreshSavedDocument,
+  });
+  var agentTaskController = window.FMState.createAgentTaskController({
+    getTaskPort: function () {
+      return PM.agentTasks;
+    },
+    getUserId: function () {
+      return PM.uid;
+    },
+    canWrite: function () {
+      return !!PM.canWrite;
+    },
+    getTask: function (id) {
+      return PM.task[id];
+    },
+    write: function (id, patch) {
+      return writeCoordinator.writeAndWait("task", id, patch);
+    },
+    createId: newId,
+    now: function () {
+      return new Date().toISOString();
+    },
+    onPersistenceError: function (id) {
+      var task = PM.task[id];
+      (task && task.featureIds ? task.featureIds : []).forEach(function (fid) {
+        panelAssistantState.setTaskNotice(
+          fid,
+          "The task was sent, but its latest status could not be saved.",
+        );
+      });
+      toast("An agent task was sent, but its status could not be saved.");
+      scheduleRender();
+    },
   });
   function write(kind, id, patch, remove) {
     writeCoordinator.write(kind, id, patch, !!remove);

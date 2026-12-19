@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyAcceptedFixes } from "./decisions";
+import { applyAcceptedFixes, foldInto } from "./decisions";
+import * as project from "./project";
 import type { Ctx } from "./project";
 
 const digest = (letter: string) => letter.repeat(64);
@@ -72,6 +73,13 @@ function harness(options: {
             stdout:
               "12 of 14 features bound\nbuild id: abc123\npublish files: {}",
             stderr: options.buildExit ? "build failed" : "",
+          };
+        }
+        if (argv[2] === "fold") {
+          return {
+            exitCode: 0,
+            stdout: "snapshot of the map's calls written to pm-snapshot.json",
+            stderr: "",
           };
         }
         throw new Error(`unexpected command ${argv[2]}`);
@@ -198,5 +206,38 @@ describe("accepted design match application", () => {
     );
     expect(h.files[bindingsFile]).toBe("original bindings");
     expect(h.files[healFile]).toBe(JSON.stringify([item]));
+  });
+});
+
+describe("PM call folding", () => {
+  it("includes durable agent tasks in the project snapshot export", async () => {
+    const h = harness({ offers: [], decisions: {} });
+    const task = {
+      id: "task-1",
+      featureIds: ["feature-1"],
+      instruction: "Implement the export feature",
+      status: "completed",
+      result: { summary: "Implementation complete" },
+      createdAt: "2026-12-19T00:00:00.000Z",
+      updatedAt: "2026-12-19T00:05:00.000Z",
+    };
+    const readCollection = vi
+      .spyOn(project, "readCollection")
+      .mockImplementation(async (_$, _c, collection) =>
+        collection === "pmTasks" ? { "task-1": task } : {},
+      );
+
+    try {
+      await expect(foldInto(h.$, h.c)).resolves.toMatchObject({
+        snapshot: true,
+      });
+      expect(readCollection).toHaveBeenCalledWith(h.$, h.c, "pmTasks");
+      const exported = JSON.parse(
+        h.files[`${h.c.pullDir}/pm-export.json`] || "{}",
+      );
+      expect(exported.pmTasks).toEqual({ "task-1": task });
+    } finally {
+      readCollection.mockRestore();
+    }
   });
 });

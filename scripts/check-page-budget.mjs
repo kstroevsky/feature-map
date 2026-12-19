@@ -9,9 +9,10 @@ import { developmentFixture } from "../packages/fixtures/development.mjs";
 import { APP_DIR, build } from "../tool/lib/build.mjs";
 
 // Phase 0 baseline (2026-12-04): 503,218 raw and 129,834 gzip bytes.
-// The legacy page and its runtime retain the original budget. React islands have
-// a separate budget because their migration bundle is an independently hashed asset.
-export const PAGE_BUDGET = { raw: 560_000, gzip: 148_200 };
+// The page and state runtime include durable agent-task tracking as of Dec 2026.
+// React islands have a separate budget because their independently hashed asset
+// is measured separately. Keep both caps explicit as new functionality lands.
+export const PAGE_BUDGET = { raw: 560_000, gzip: 150_000 };
 export const ISLAND_BUDGET = { raw: 300_000, gzip: 90_000 };
 
 const measure = (contents) => ({

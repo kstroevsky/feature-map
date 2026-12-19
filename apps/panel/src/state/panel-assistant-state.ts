@@ -11,6 +11,7 @@ export interface PanelAssistantFeatureState {
   sending: boolean;
   sent: string;
   err2: string;
+  taskNotice: string;
 }
 
 export interface PanelAssistantStateFields {
@@ -31,6 +32,7 @@ function createFeatureState(): PanelAssistantFeatureState {
     sending: false,
     sent: "",
     err2: "",
+    taskNotice: "",
   };
 }
 
@@ -97,13 +99,21 @@ export function bindPanelAssistantState<T extends PanelAssistantStateFields>(
       });
     },
     beginSend(id: string) {
-      updateFeature(id, { sending: true, err2: "", sent: "" });
+      updateFeature(id, {
+        sending: true,
+        err2: "",
+        sent: "",
+        taskNotice: "",
+      });
     },
     completeSend(id: string, sent: string) {
       updateFeature(id, { sending: false, sent });
     },
     failSend(id: string, err2: string) {
       updateFeature(id, { sending: false, err2 });
+    },
+    setTaskNotice(id: string, taskNotice: string) {
+      updateFeature(id, { taskNotice });
     },
     setPermissionStatus(id: string, can: string) {
       updateFeature(id, { can });

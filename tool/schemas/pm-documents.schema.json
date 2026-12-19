@@ -72,6 +72,37 @@
       },
       "additionalProperties": true
     },
+    "pmTasks": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "featureIds": { "type": "array", "items": { "type": "string" } },
+        "instruction": { "type": "string" },
+        "context": { "type": "object", "additionalProperties": true },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "running", "completed", "failed", "cancelled"]
+        },
+        "assignee": { "type": "string" },
+        "result": {
+          "type": "object",
+          "properties": {
+            "summary": { "type": "string" },
+            "details": { "type": "string" },
+            "proposalIds": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": true
+        },
+        "error": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "dispatchedAt": { "type": "string" },
+        "by": { "type": ["string", "null"] },
+        "at": { "type": "string" },
+        "operationId": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
     "pmIdeas": {
       "type": "object",
       "properties": {

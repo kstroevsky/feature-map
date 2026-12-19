@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import type { StoreApi } from "zustand/vanilla";
+import type { AgentTaskRecord } from "../../ports/page-host";
+import { canCancelAgentTask } from "../../state/agent-task-controller";
 import type {
   PanelAssistantFeatureState,
   PanelAssistantStateFields,
@@ -46,6 +48,7 @@ export interface FeatureWorkspaceProps {
   featureId: string;
   featureName: string;
   ideas: readonly FeatureWorkspaceIdea[];
+  tasks: readonly AgentTaskRecord[];
   confirmDeleteIdeaId: string;
   canWrite: boolean;
   readOnlyMessage: string;
@@ -70,6 +73,7 @@ export interface FeatureWorkspaceProps {
   onSaveAnswer: () => void;
   onClearAnswer: () => void;
   onSendTask: (text: string) => void;
+  onCancelTask: (id: string) => void;
 }
 
 const emptyAssistantState: PanelAssistantFeatureState = {
@@ -83,6 +87,7 @@ const emptyAssistantState: PanelAssistantFeatureState = {
   sending: false,
   sent: "",
   err2: "",
+  taskNotice: "",
 };
 
 interface FeatureWorkspaceIdeaRowProps {
@@ -153,6 +158,7 @@ export function FeatureWorkspace({
   featureId,
   featureName,
   ideas,
+  tasks,
   confirmDeleteIdeaId,
   canWrite,
   readOnlyMessage,
@@ -177,6 +183,7 @@ export function FeatureWorkspace({
   onSaveAnswer,
   onClearAnswer,
   onSendTask,
+  onCancelTask,
 }: FeatureWorkspaceProps) {
   const subscribe = useCallback(
     (onStoreChange: () => void) =>
@@ -225,11 +232,13 @@ export function FeatureWorkspace({
   const ideaList = ideas.slice().reverse();
   const answerKind =
     kindLabels[assistant.saveKind] || kindLabels.idea || "Idea";
-  const handoffStatus = assistant.sent
-    ? t("Sent to " + (taskDestination?.label || "the destination") + ".")
-    : assistant.can && assistant.can !== "available"
-      ? t(assistant.can)
-      : "";
+  const handoffStatus =
+    assistant.taskNotice ||
+    (assistant.sent
+      ? t("Sent to " + (taskDestination?.label || "the destination") + ".")
+      : assistant.can && assistant.can !== "available"
+        ? t(assistant.can)
+        : "");
 
   return (
     <>
@@ -466,6 +475,37 @@ export function FeatureWorkspace({
             <p className="who">{t(taskDestination.description)}</p>
           </>
         )}
+        {tasks.length ? (
+          <ul className="ideas" aria-label={t("Agent task history")}>
+            {tasks.map((task) => {
+              const resultText = task.result?.summary || task.result?.details;
+              return (
+                <li className="idea" key={task.id}>
+                  <span className="ik ik-task">{t(task.status)}</span>
+                  <p className="itext">{task.instruction}</p>
+                  <span className="who">
+                    #{task.id}
+                    {task.assignee ? " · " + task.assignee : ""}
+                    {" · " + formatDate(task.updatedAt || task.createdAt)}
+                  </span>
+                  {resultText ? <p className="who">{resultText}</p> : null}
+                  {task.error ? <p className="ro-note">{task.error}</p> : null}
+                  {canWrite && canCancelAgentTask(task.status) ? (
+                    <span className="iact">
+                      <button
+                        type="button"
+                        className="linkbtn danger"
+                        onClick={() => onCancelTask(task.id)}
+                      >
+                        {t("Mark cancelled")}
+                      </button>
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
       </section>
     </>
   );

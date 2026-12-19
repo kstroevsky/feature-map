@@ -64,7 +64,7 @@ describe("page host boundary", () => {
       },
       submit(request) {
         expect(this).toBe(service);
-        return Promise.resolve(request);
+        return Promise.resolve({ id: request.id });
       },
     };
     const host = createDevelopmentHost({ agentTasks: service });
@@ -72,12 +72,16 @@ describe("page host boundary", () => {
 
     expect(port?.label).toBe("Local agent");
     expect(await port?.availability()).toBeNull();
-    expect(await port?.submit({ source: element, text: "Check this" })).toEqual(
-      {
+    expect(
+      await port?.submit({
+        id: "task-1",
         source: element,
+        instruction: "Check this",
         text: "Check this",
-      },
-    );
+        featureIds: ["feature-1"],
+        context: {},
+      }),
+    ).toEqual({ id: "task-1" });
 
     const malformed = {
       label: "Broken agent",
@@ -134,6 +138,50 @@ describe("page host boundary", () => {
     await expect(host.comments()).rejects.toBe(failure);
     expect(await host.comments()).not.toBeNull();
     expect(attempts).toBe(2);
+  });
+
+  it("includes feature context in Claude handoffs while retaining the task ID", async () => {
+    const sendToClaude = vi.fn(
+      async (request: { anchor: unknown; text: string }) => {
+        expect(request.anchor).toEqual({ id: "anchor" });
+      },
+    );
+    const host = detectClaudeHost({
+      claude: {
+        use: async (name: string) =>
+          name === "comments"
+            ? {
+                anchorFor: async () => ({ id: "anchor" }),
+                sendToClaude,
+                canSendToClaude: async () => "available",
+              }
+            : null,
+      },
+    })!;
+    const port = (await host.agentTasks())!;
+    const request = {
+      id: "task-987",
+      source: {} as Element,
+      instruction: "Implement export",
+      text: "Feature: Export\n\nImplement export",
+      featureIds: ["f1"],
+      context: {
+        notes: [{ id: "n1", text: "Export should include metadata" }],
+        productContext: "CSV and JSON exports must preserve feature IDs.",
+      },
+    };
+    await expect(port.submit(request)).resolves.toEqual({ id: request.id });
+    const text = sendToClaude.mock.calls[0]![0].text;
+    expect(text).toContain("Implement export");
+    expect(text).toContain("Export should include metadata");
+    expect(text).toContain("CSV and JSON exports");
+    expect(text.endsWith("Feature Map task ID: task-987")).toBe(true);
+    expect(text.length).toBeLessThanOrEqual(4000);
+
+    await port.submit({ ...request, text: "x".repeat(3900) });
+    const longText = sendToClaude.mock.calls[1]![0].text;
+    expect(longText.endsWith("Feature Map task ID: task-987")).toBe(true);
+    expect(longText.length).toBeLessThanOrEqual(4000);
   });
 
   it("passes through collection writes, subscriptions, snapshots, and native errors", async () => {
@@ -298,8 +346,15 @@ describe("page host boundary", () => {
     expect(tasks?.label).toBe("Claude");
     expect(await tasks?.availability()).toBeNull();
     expect(
-      await tasks?.submit({ source: sourceElement, text: "Do it" }),
-    ).toEqual({ anchor, text: "Do it" });
+      await tasks?.submit({
+        id: "task-1",
+        source: sourceElement,
+        instruction: "Do it",
+        text: "Do it",
+        featureIds: ["feature-1"],
+        context: {},
+      }),
+    ).toEqual({ id: "task-1" });
     const onText = vi.fn();
     const messages = [{ role: "user", content: "Hi" }];
     const inferenceOptions = {
@@ -391,7 +446,14 @@ describe("page host boundary", () => {
       const tasks = await host.agentTasks();
 
       await expect(
-        tasks?.submit({ source: {} as Element, text: "Do it" }),
+        tasks?.submit({
+          id: "task-1",
+          source: {} as Element,
+          instruction: "Do it",
+          text: "Do it",
+          featureIds: ["feature-1"],
+          context: {},
+        }),
       ).rejects.toMatchObject({
         message: "Native submission failure",
         code: expectedCode,
@@ -420,8 +482,12 @@ describe("page host boundary", () => {
 
     await expect(
       (await host.agentTasks())?.submit({
+        id: "task-1",
         source: {} as Element,
+        instruction: "Do it",
         text: "Do it",
+        featureIds: ["feature-1"],
+        context: {},
       }),
     ).rejects.toMatchObject({
       message: "Anchor creation failed",
@@ -477,8 +543,12 @@ describe("page host boundary", () => {
     })!;
     await expect(
       (await taskHost.agentTasks())?.submit({
+        id: "task-1",
         source: {} as Element,
+        instruction: "Do it",
         text: "Do it",
+        featureIds: ["feature-1"],
+        context: {},
       }),
     ).rejects.toBe(unknownFailure);
   });
@@ -502,8 +572,12 @@ describe("page host boundary", () => {
 
     await expect(
       (await host.agentTasks())?.submit({
+        id: "task-1",
         source: {} as Element,
+        instruction: "Do it",
         text: "Do it",
+        featureIds: ["feature-1"],
+        context: {},
       }),
     ).rejects.toBe(failure);
   });

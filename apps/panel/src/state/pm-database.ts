@@ -29,6 +29,7 @@ export interface PmDatabaseFields {
   sugg: PmRecordMap;
   dec: PmRecordMap;
   flow: PmRecordMap;
+  task: PmRecordMap;
   idea: PmRecordMap;
   heal: PmRecordMap;
   vari: PmRecordMap;
@@ -52,6 +53,7 @@ const databaseFields = [
   "sugg",
   "dec",
   "flow",
+  "task",
   "idea",
   "heal",
   "vari",
@@ -70,10 +72,29 @@ export type PmCollectionKind =
   | "sugg"
   | "dec"
   | "flow"
+  | "task"
   | "idea"
   | "heal"
   | "vari"
   | "list";
+
+/** Artifact database collections owned by the shared product-management state. */
+export const PM_COLLECTIONS: Readonly<Record<PmCollectionKind, string>> =
+  Object.freeze({
+    feat: "pmFeatures",
+    sugg: "pmSuggestions",
+    dec: "pmDecisions",
+    flow: "pmFlows",
+    task: "pmTasks",
+    idea: "pmIdeas",
+    heal: "pmHeal",
+    vari: "pmVariants",
+    list: "pmLists",
+  });
+
+export const PM_COLLECTION_KINDS = Object.freeze(
+  Object.keys(PM_COLLECTIONS) as PmCollectionKind[],
+);
 
 /** Keep the legacy PM object compatible while Zustand owns its top-level state. */
 export function bindPmDatabase<T extends PmDatabaseFields>(target: T) {
@@ -101,6 +122,7 @@ export function createPmDatabaseState<T extends PmDatabaseFields>(target: T) {
         sugg: {},
         dec: {},
         flow: {},
+        task: {},
         idea: {},
         heal: {},
         vari: {},

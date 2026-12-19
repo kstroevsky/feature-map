@@ -123,6 +123,7 @@ export type Folded = { lines: string[]; added: number; snapshot?: boolean };
 // Every collection of calls; the snapshot (committed with the project) keeps them all, not only what folds into the files.
 const PM_CALLS = [
   "pmFeatures",
+  "pmTasks",
   "pmSuggestions",
   "pmDecisions",
   "pmFlows",

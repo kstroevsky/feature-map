@@ -20,6 +20,7 @@ const assistantStore = createStore<PanelAssistantStateFields>(() => ({
       sending: false,
       sent: "2026-12-15T12:00:00.000Z",
       err2: "",
+      taskNotice: "",
     },
   },
 }));
@@ -42,6 +43,19 @@ const baseProps: FeatureWorkspaceProps = {
       kind: "sent",
       text: "Add a progress indicator.",
       at: "2026-12-15T11:00:00.000Z",
+    },
+  ],
+  tasks: [
+    {
+      id: "task-1",
+      featureIds: ["report-export"],
+      instruction: "Implement export progress.",
+      context: {},
+      status: "running",
+      createdAt: "2026-12-15T11:30:00.000Z",
+      updatedAt: "2026-12-15T11:45:00.000Z",
+      by: "user-1",
+      at: "2026-12-15T11:30:00.000Z",
     },
   ],
   canWrite: true,
@@ -83,6 +97,7 @@ const baseProps: FeatureWorkspaceProps = {
   onSaveAnswer: vi.fn(),
   onClearAnswer: vi.fn(),
   onSendTask: vi.fn(),
+  onCancelTask: vi.fn(),
 };
 
 describe("FeatureWorkspace", () => {
@@ -93,6 +108,9 @@ describe("FeatureWorkspace", () => {
     expect(markup).toContain('data-fkey="ws-add"');
     expect(markup).toContain("Preserve readable filenames.");
     expect(markup).toContain("Add a progress indicator.");
+    expect(markup).toContain("Implement export progress.");
+    expect(markup).toContain("running");
+    expect(markup).toContain("Mark cancelled");
     expect(markup).toContain("Anna · 15 Dec 2026");
     expect(markup).toContain('data-fkey="ws-p:Explore edge cases"');
     expect(markup).toContain('data-fkey="ws:ask:report-export"');

@@ -68,6 +68,49 @@ export interface CommentsPort {
   openComposer?(options: unknown): Promise<unknown>;
 }
 
+export type AgentTaskStatus =
+  | "pending"
+  | "accepted"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export interface AgentTaskResult {
+  summary?: string;
+  details?: string;
+  proposalIds?: string[];
+  [key: string]: unknown;
+}
+
+/** Durable task record shared by the page and coding agents through pmTasks. */
+export interface AgentTaskRecord {
+  id: string;
+  featureIds: string[];
+  instruction: string;
+  context: Record<string, unknown>;
+  status: AgentTaskStatus;
+  assignee?: string;
+  result?: AgentTaskResult;
+  error?: string;
+  createdAt: string;
+  updatedAt: string;
+  dispatchedAt?: string;
+  by: string;
+  at: string;
+}
+
+export interface AgentTaskSubmission {
+  id: string;
+  source: Element;
+  /** The user's instruction, kept separately from the formatted handoff text. */
+  instruction: string;
+  /** The complete message sent through the host's task transport. */
+  text: string;
+  featureIds: readonly string[];
+  context: Record<string, unknown>;
+}
+
 /** Transport for handing a feature request to an external or local agent. */
 export interface AgentTaskPort {
   /** Destination label used by the existing handoff controls. */
@@ -76,7 +119,9 @@ export interface AgentTaskPort {
   description: string;
   /** Null means available. A string explains why submission is unavailable. */
   availability(): Promise<string | null>;
-  submit(request: { source: Element; text: string }): Promise<unknown>;
+  submit(request: AgentTaskSubmission): Promise<{ id: string }>;
+  /** Optional transport-level cancellation. Without it, cancellation is recorded locally. */
+  cancel?(id: string): Promise<void>;
 }
 
 /** Application-owned contract implemented by each supported page host. */

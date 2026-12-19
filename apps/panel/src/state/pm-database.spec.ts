@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   bindPmDatabase,
   createPmDatabaseState,
+  PM_COLLECTIONS,
+  PM_COLLECTION_KINDS,
   type PmDatabaseFields,
 } from "./pm-database";
 
@@ -15,6 +17,7 @@ const initial: PmDatabaseFields = {
   sugg: {},
   dec: {},
   flow: {},
+  task: {},
   idea: {},
   heal: {},
   vari: {},
@@ -29,6 +32,11 @@ const initial: PmDatabaseFields = {
 };
 
 describe("PM database state", () => {
+  it("maps task records to the shared pmTasks collection", () => {
+    expect(PM_COLLECTIONS.task).toBe("pmTasks");
+    expect(PM_COLLECTION_KINDS).toContain("task");
+  });
+
   it("publishes legacy and store updates through one state owner", () => {
     const legacyState = { ...initial };
     const database = bindPmDatabase(legacyState);
@@ -171,6 +179,7 @@ describe("PM database state", () => {
       agentTasks: {} as NonNullable<PmDatabaseFields["agentTasks"]>,
       feat: { old: { title: "Old host" } },
       sugg: { old: { title: "Old suggestion" } },
+      task: { old: { status: "running" } },
       names: { "old-user": "Old user" },
       loaded: { feat: true, sugg: true },
       ver: 4,
@@ -189,6 +198,7 @@ describe("PM database state", () => {
       agentTasks: null,
       feat: {},
       sugg: {},
+      task: {},
       names: {},
       loaded: {},
       pending: 0,

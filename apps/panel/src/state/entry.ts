@@ -5,7 +5,18 @@ import { bindPanelViewState } from "./panel-view-state";
 import { bindPanelGraphInteraction } from "./panel-graph-interaction";
 import { bindPanelDisclosureState } from "./panel-disclosure-state";
 import { bindPanelAssistantState } from "./panel-assistant-state";
-import { bindPmDatabase, createPmDatabaseState } from "./pm-database";
+import {
+  canCancelAgentTask,
+  createAgentTaskController,
+  createFeatureTaskRequest,
+  featureTaskHistory,
+} from "./agent-task-controller";
+import {
+  bindPmDatabase,
+  createPmDatabaseState,
+  PM_COLLECTIONS,
+  PM_COLLECTION_KINDS,
+} from "./pm-database";
 import { bindWorkspaceSession } from "./workspace-session";
 import { createWorkspaceHistory } from "./workspace-history";
 import { createWorkspaceSelection } from "./workspace-selection";
@@ -86,8 +97,14 @@ const state = Object.freeze({
   bindPanelGraphInteraction,
   bindPanelDisclosureState,
   bindPanelAssistantState,
+  createAgentTaskController,
+  canCancelAgentTask,
+  createFeatureTaskRequest,
+  featureTaskHistory,
   bindPmDatabase,
   createPmDatabaseState,
+  PM_COLLECTIONS,
+  PM_COLLECTION_KINDS,
   bindWorkspaceSession,
 });
 

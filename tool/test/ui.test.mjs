@@ -712,6 +712,51 @@ uiTest("the React shell owns the global panel keyboard map", async () => {
 });
 
 uiTest(
+  "the React shell keeps responsive facets and the header offset in sync",
+  async () => {
+    await page.viewport(1440, 900);
+    try {
+      await open();
+      assert.equal(
+        await page.eval(
+          "!!document.querySelector('[data-react-panel-topbar]')",
+        ),
+        true,
+        "the React topbar is mounted",
+      );
+      const layout = () =>
+        page.eval(`(() => ({
+        facetsOpen: document.getElementById('side').open,
+        headerHeight: document.querySelector('.top').offsetHeight,
+        topOffset: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--top-h'))
+      }))()`);
+
+      const desktop = await layout();
+      assert.equal(desktop.facetsOpen, true, "facets start open on desktop");
+      assert.ok(Math.abs(desktop.topOffset - desktop.headerHeight) <= 1);
+
+      await page.viewport(400, 820);
+      assert.equal(
+        await until(() => page.eval("!document.getElementById('side').open")),
+        true,
+        "facets fold on a narrow viewport",
+      );
+      const mobile = await layout();
+      assert.ok(Math.abs(mobile.topOffset - mobile.headerHeight) <= 1);
+
+      await page.viewport(1440, 900);
+      assert.equal(
+        await until(() => page.eval("document.getElementById('side').open")),
+        true,
+        "facets reopen on desktop",
+      );
+    } finally {
+      await page.viewport(1440, 900);
+    }
+  },
+);
+
+uiTest(
   "the legacy shell keeps its keyboard map when the island bundle is unavailable",
   async () => {
     const indexFile = path.join(root, "feature-map", "dist", "index.html");
@@ -4011,7 +4056,7 @@ uiTest(
         availability: async () => null,
         submit: async request => {
           window.__submittedAgentTask = request;
-          return { status: "submitted" };
+          return { id: request.id };
         }
       };
       document.querySelector('.dr-tabs [data-fkey="dt:work"]').click();
@@ -4032,7 +4077,7 @@ uiTest(
     })()`);
     const sent = await until(() =>
       page.eval(
-        `!!window.__submittedAgentTask && [...document.querySelectorAll('section[aria-labelledby="ws-hand"] .who')].some(node => node.textContent === "Sent to Local task log.")`,
+        `!!window.__submittedAgentTask && [...document.querySelectorAll('section[aria-labelledby="ws-hand"] .who')].some(node => node.textContent === "Requests are recorded in the local task log.") && [...document.querySelectorAll('section[aria-labelledby="ws-hand"] .who')].some(node => node.textContent.startsWith("#" + window.__submittedAgentTask.id + " · Local task log ·"))`,
       ),
     );
     const observed = await page.eval(`({
@@ -4046,6 +4091,7 @@ uiTest(
       `the success message names the configured destination: ${JSON.stringify(observed)}`,
     );
     const result = await page.eval(`({
+      id: window.__submittedAgentTask.id,
       submittedText: window.__submittedAgentTask.text,
       messages: [...document.querySelectorAll('section[aria-labelledby="ws-hand"] .who')].map(node => node.textContent)
     })`);
@@ -4053,10 +4099,20 @@ uiTest(
       result.submittedText,
       "Feature: Export (export)\n#f-export\n\nCheck this task",
     );
-    assert.deepEqual(result.messages, [
-      "Sent to Local task log.",
-      "Requests are recorded in the local task log.",
-    ]);
+    assert.ok(
+      result.messages.includes("Requests are recorded in the local task log."),
+      "the destination description remains visible",
+    );
+    assert.ok(
+      result.messages.includes(`Task ${result.id} saved.`),
+      "the durable task ID is acknowledged",
+    );
+    assert.ok(
+      result.messages.some((message) =>
+        message.startsWith(`#${result.id} · Local task log ·`),
+      ),
+      "the task history identifies its destination",
+    );
     const sentLabel = await until(() =>
       page.eval(
         `document.querySelector('section[aria-labelledby="ws-ideas"] .ideas .ik-sent')?.textContent || ""`,
@@ -5216,7 +5272,7 @@ uiTest(
         staleName: FeatureMapPanel.pm.names["stale-author"] || null,
         seenBefore: window.__seenBefore,
         seenAfter: localStorage.getItem(window.__seenKey),
-        stoppedSubscriptions: window.__oldSubscriptionStops.length,
+        stoppedSubscriptions: window.__oldSubscriptionStops.slice().sort(),
       })`),
       {
         uid: "current-user",
@@ -5224,7 +5280,17 @@ uiTest(
         staleName: null,
         seenBefore,
         seenAfter: seenBefore,
-        stoppedSubscriptions: 8,
+        stoppedSubscriptions: [
+          "pmDecisions",
+          "pmFeatures",
+          "pmFlows",
+          "pmHeal",
+          "pmIdeas",
+          "pmLists",
+          "pmSuggestions",
+          "pmTasks",
+          "pmVariants",
+        ],
       },
     );
   },

@@ -175,6 +175,34 @@ function createHarness(options: { canWrite?: boolean } = {}) {
 }
 
 describe("document write coordinator", () => {
+  it("exposes an awaitable write that resolves only after persistence", async () => {
+    const harness = createHarness();
+
+    await expect(
+      harness.coordinator.writeAndWait("feat", "one", { title: "Saved" }),
+    ).resolves.toBe(true);
+
+    expect(harness.getDocument("feat", "one").set).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Saved" }),
+    );
+    expect(harness.pending).toBe(0);
+  });
+
+  it("rejects an awaitable write after the persistence failure is recorded", async () => {
+    const harness = createHarness();
+    const failure = { code: "quota_exceeded" };
+    harness.getDocument("feat", "one").set.mockRejectedValue(failure);
+
+    await expect(
+      harness.coordinator.writeAndWait("feat", "one", { title: "Unsaved" }),
+    ).rejects.toBe(failure);
+
+    expect(harness.pending).toBe(0);
+    expect(
+      harness.writeFailureStore.getState().getDocumentFailures("feat/one"),
+    ).toHaveLength(1);
+  });
+
   it("serializes writes to one document while allowing another document to progress", async () => {
     const harness = createHarness();
     const firstWrite = deferred<void>();
