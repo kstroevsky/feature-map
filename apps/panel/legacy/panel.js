@@ -15716,30 +15716,29 @@
       FB.open(st.sel);
     }
   }
-  // Keep the legacy shell handlers only for the pre-island fallback.
+  // Keep legacy shell handling only when the React topbar is unavailable.
   if (!panelTopbarIsland) {
     document.addEventListener("keydown", handleLegacySearchKeyDown);
     document.addEventListener("keydown", handleLegacyPanelKeyDown);
     window.addEventListener("hashchange", route);
+    // Facets open on wide screens, folded on narrow ones.
+    var mq = window.matchMedia("(max-width: 880px)");
+    function syncSide() {
+      document.getElementById("side").open = !mq.matches;
+    }
+    try {
+      mq.addEventListener("change", syncSide);
+    } catch (e) {
+      /* older engines */
+    }
+    syncSide();
+    function measureTop() {
+      var h = document.querySelector(".top").offsetHeight;
+      if (h) document.documentElement.style.setProperty("--top-h", h + "px");
+    }
+    window.addEventListener("resize", measureTop);
+    measureTop();
   }
-
-  // Facets open on wide screens, folded on narrow ones.
-  var mq = window.matchMedia("(max-width: 880px)");
-  function syncSide() {
-    document.getElementById("side").open = !mq.matches;
-  }
-  try {
-    mq.addEventListener("change", syncSide);
-  } catch (e) {
-    /* older engines */
-  }
-  syncSide();
-  function measureTop() {
-    var h = document.querySelector(".top").offsetHeight;
-    if (h) document.documentElement.style.setProperty("--top-h", h + "px");
-  }
-  window.addEventListener("resize", measureTop);
-  measureTop();
 
   renderDesignSync();
 

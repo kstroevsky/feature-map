@@ -4,6 +4,10 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { handlePanelKeyDown, type PanelTopbarKeyboard } from "./panel-keyboard";
+import {
+  installPanelShellLayout,
+  measurePanelTopbar,
+} from "./panel-shell-layout";
 
 export { handlePanelKeyDown, type PanelTopbarKeyboard } from "./panel-keyboard";
 
@@ -69,6 +73,9 @@ export function PanelTopbar({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [onRoute]);
+
+  useLayoutEffect(() => installPanelShellLayout(window, document), []);
+  useLayoutEffect(() => measurePanelTopbar(document));
 
   const navItems = [
     ["features", labels.features],
