@@ -212,4 +212,54 @@ describe("panel topbar", () => {
     expect(graphKey).toHaveBeenCalledOnce();
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it("leaves typing shortcuts to inputs and blurs an input on Escape", () => {
+    const focusSearch = vi.fn();
+    const navigate = vi.fn();
+    const blur = vi.fn();
+    const target = { tagName: "INPUT", isContentEditable: false, blur };
+    const keyboard = makeKeyboard({ focusSearch, navigate });
+
+    handlePanelKeyDown(keyEvent("/", { target }), keyboard);
+    handlePanelKeyDown(keyEvent("1", { target }), keyboard);
+    expect(focusSearch).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+
+    handlePanelKeyDown(keyEvent("Escape", { target }), keyboard);
+    expect(blur).toHaveBeenCalledOnce();
+  });
+
+  it("gives modified workspace shortcuts priority without routing keys", () => {
+    const navigate = vi.fn();
+    const onWorkspaceKey = vi.fn(() => true);
+    const onGraphKey = vi.fn(() => true);
+    const keyboard = makeKeyboard({ navigate, onWorkspaceKey, onGraphKey });
+
+    handlePanelKeyDown(keyEvent("1", { altKey: true }), keyboard);
+    expect(onWorkspaceKey).toHaveBeenCalledOnce();
+    expect(onGraphKey).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+
+    const input = { tagName: "TEXTAREA", isContentEditable: false };
+    handlePanelKeyDown(
+      keyEvent("1", { ctrlKey: true, target: input }),
+      keyboard,
+    );
+    expect(onWorkspaceKey).toHaveBeenCalledOnce();
+  });
+
+  it("does not process page keys while a floating board is open", () => {
+    const navigate = vi.fn();
+    const onWorkspaceKey = vi.fn(() => false);
+    handlePanelKeyDown(
+      keyEvent("1"),
+      makeKeyboard({
+        isFloatingBoardOpen: () => true,
+        navigate,
+        onWorkspaceKey,
+      }),
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    expect(onWorkspaceKey).not.toHaveBeenCalled();
+  });
 });
