@@ -76,13 +76,28 @@ Each project keeps its own copy of the tool in `tools/feature-bind/`, so a build
 
 ## The product manager's calls
 
-Priorities, phase moves, notes, triage, decisions, flow reviews, ideas, variant choices and accepted fixes live in the map's own database (collections `pmFeatures` (with the graph's `cond`, the PM's own condition; `rank`, the place in their queue, lower first; `links`, `[{to, kind: needs|related}]`), `pmSuggestions`, `pmDecisions`, `pmFlows`, `pmIdeas`, `pmHeal`, `pmVariants`, `pmLists` (`{title, ids}`, `deleted` when removed)), not in the files. The mod folds them into the files at session start and with every design change (`/designs fold` does it on demand): phase moves and accepted additions into the feature list in its own format, variant choices into `bindings.json`. Folding twice changes nothing. The map already shows these calls, so a fold needs a publish only when it added a feature; the mod asks for one then. Read the calls yourself with ArtifactData when asked about them.
+Priorities, phase moves, notes, triage, decisions, flow reviews, ideas, variant choices, accepted fixes and agent task handoffs live in the map's own database (collections `pmFeatures` (with the graph's `cond`, the PM's own condition; `rank`, the place in their queue, lower first; `links`, `[{to, kind: needs|related}]`), `pmTasks` (additive since 0.11.0: durable agent task handoffs and execution results), `pmSuggestions`, `pmDecisions`, `pmFlows`, `pmIdeas`, `pmHeal`, `pmVariants`, `pmLists` (`{title, ids}`, `deleted` when removed)), not in the files. The mod folds them into the files at session start and with every design change (`/designs fold` does it on demand): phase moves and accepted additions into the feature list in its own format, variant choices into `bindings.json`. Folding twice changes nothing. The map already shows these calls, so a fold needs a publish only when it added a feature; the mod asks for one then. Read the calls yourself with ArtifactData when asked about them, or inspect agent tasks with `/designs tasks [open|all|<status>|<task-id>]`.
 
 When a design-change prompt lists "Features affected", report by those features' names; the ids come from the change log.
 
 Each feature reads as "Drafted by Claude" in the map until someone confirms it there; each status says where it comes from (the list, or the walkthrough or outlines on a named board). Never confirm on the person's behalf.
 
 A comment sent to Claude from a feature's Workspace names the feature and its link: answer in that thread, do the work, and resolve it.
+
+## Querying the map, proposing changes, and reporting task results (agent control plane)
+
+Both Claude Code and Codex can query the product model, stage proposals for human triage, and emit structured task outcomes through the project's `tools/feature-bind/bind.mjs` without writing PM decisions or Claude Design canvases directly:
+
+- **Read-only product queries** (same canonical registry exposed as read-only page tools for panel inference):
+  - `bind.mjs query <config> --list [--json]` — list registered query tools.
+  - `bind.mjs query <config> <tool> [--input '<json>' | --feature <id> ...] [--pm <file>] [--json]` — run any query tool (`get_project_context`, `get_feature`, `search_features`, `get_relationships`, `get_user_flows`, `get_decisions`, `get_design_evidence`).
+  - Shorthand commands: `context <config> [feature-id]`, `search <config> [text] [--area ...] [--phase ...] [--priority ...] [--status ...] [--ready true|false] [--suggestions] [--limit N]`, `relations <config> <feature-id>`, `decisions <config> [--feature <id>] [--kind all|decision|conflict|suggestion] [--status ...]`, `flows <config> --plan [--flow <id>] [--feature <id>]`, `evidence <config> --feature <id>`. The project's `decisions/snapshot.json` is auto-loaded when present; pass `--pm <file>` (resolved from the current working directory) to override it with another PM snapshot export.
+- **Staging proposals for human review** (never overwrite PM decisions directly):
+  - `bind.mjs propose <config> --kind improve|add|feature-change|relationship|decision --title "..." [--feature <id>] [--features a,b] [--area ...] [--phase ...] [--problem "..."] [--proposal "..."] [--task <id>] [--by <agent>] [--decision <id>] [--from <id> --to <id> --relation <kind>] [--changes '<json>'] [--write] [--json]`.
+  - Runs in dry-run mode unless `--write` is passed; `--write` appends an additive entry to `plan/suggestions.json` for human Accept/Reject triage in the panel (`pmSuggestions`).
+- **Inspecting and reporting agent tasks (`pmTasks`)**:
+  - `/designs tasks [open|all|<status>|<task-id>]` inspects tasks handed off from the map's Workspace via the verified read-only `ArtifactData list` operation.
+  - `bind.mjs task-result <config> --task <id> --status accepted|running|completed|failed|cancelled [--summary "..."] [--details "..."] [--proposals a,b] [--error "..."] [--assignee "..."] [--by "..."] [--pm <file>] [--out <file>] [--json]` validates state transitions and emits a schema-valid `pmTasks` result record linking any staged `proposalIds`. Direct plugin writeback into `ArtifactData` is not assumed until a hosted `ArtifactData` write action is verified on a scratch Artifact.
 
 ## User flows
 

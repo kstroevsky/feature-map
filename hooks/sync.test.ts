@@ -62,6 +62,7 @@ type World = {
   upgradeTestOut: string; // results from the project's post-upgrade tests
   runtimeChanged: boolean; // `status` says the design's runtime changed
   renderOk: boolean; // `render-check` passes
+  pmTasks: Record<string, any>; // live map `pmTasks` documents returned by ArtifactData list
 };
 
 function world(on: any, init: Partial<World> = {}): World {
@@ -106,6 +107,7 @@ function world(on: any, init: Partial<World> = {}): World {
     upgradeTestOut: "# pass 48\n# fail 0",
     runtimeChanged: false,
     renderOk: true,
+    pmTasks: {},
     ...init,
   };
   on("session.start", () => ({ cwd: ROOT }));
@@ -236,11 +238,23 @@ function world(on: any, init: Partial<World> = {}): World {
       };
     if (e.tool === "Artifact" && (a.action || "publish") === "publish")
       return { text: "Published", result: {} };
-    if (e.tool === "ArtifactData")
+    if (e.tool === "ArtifactData") {
+      if (a.action !== "list")
+        throw new Error("unexpected ArtifactData action " + String(a.action));
       return {
         text: "",
-        result: { db_read: { op: "list", collection: a.collection, docs: [] } },
+        result: {
+          db_read: {
+            op: "list",
+            collection: a.collection,
+            docs:
+              a.collection === "pmTasks"
+                ? Object.entries(w.pmTasks).map(([id, data]) => ({ id, data }))
+                : [],
+          },
+        },
       };
+    }
     throw new Error("unexpected tool call " + e.tool);
   });
   on("agent.spawn", (_: any, e: any) => {
@@ -775,4 +789,45 @@ test("with commits to a fixed branch, the sync is committed there without touchi
   ]);
   expect(w.procs.some((p) => p[0] === "git" && p[1] === "commit")).toBe(false);
   expect(await designs($, "status")).toContain("Committed to feature-map");
+});
+
+test("/designs tasks lists open pmTasks from ArtifactData and inspects one task by id", async ($, on) => {
+  mock.clock(on);
+  world(on, {
+    pmTasks: {
+      "task-open": {
+        id: "task-open",
+        status: "accepted",
+        featureIds: ["export"],
+        instruction: "Add Markdown export option",
+        updatedAt: "2026-12-20T10:00:00.000Z",
+      },
+      "task-done": {
+        id: "task-done",
+        status: "completed",
+        featureIds: ["export"],
+        instruction: "Audit bindings",
+        result: {
+          summary: "Checked 4 bindings",
+          proposalIds: ["prop-export-1"],
+        },
+        updatedAt: "2026-12-20T09:00:00.000Z",
+      },
+    },
+  });
+  await start($);
+  const open = await designs($, "tasks");
+  expect(open).toContain("Open tasks (1 of 2 total: 1 accepted, 1 completed):");
+  expect(open).toContain("task-open [accepted] (export)");
+  expect(open).not.toContain("task-done");
+  const openDetail = await designs($, "tasks task-open");
+  expect(openDetail).toContain("Task task-open [accepted]");
+  expect(openDetail).toContain(
+    "task-result feature-map/feature-bind.config.json --task task-open --status completed",
+  );
+  const detail = await designs($, "tasks task-done");
+  expect(detail).toContain("Task task-done [completed]");
+  expect(detail).toContain("Proposals: prop-export-1");
+  expect(detail).toContain("Task is terminal (completed)");
+  expect(detail).not.toContain("Format result:");
 });

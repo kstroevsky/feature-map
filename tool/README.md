@@ -4,7 +4,7 @@ Bind elements of a Claude Design canvas to product features, then show each feat
 
 Project-agnostic: a project supplies only its data (in `feature-map/`); the page is the shared template `panel/panel.html`. Plain Node 18+, no dependencies. `node bind.mjs help` lists every command.
 
-`bind.mjs` holds the version and the command line; the work is in `lib/`, one module per part: `html` (reading design files), `rules` (bindings kept beside the design), `project` (config, features, canvases, pulls), `setup` (the tool's copy, `init`), `imports` (checklists, test runs, issues, parity), `layout` (folders, `migrate`, `doctor`, `bind`, `fold`), `heal` (variants, lost bindings, renamed boards, impact), `checks` (render checks, schemas) and `build`. Everything `bind.mjs` exported before is still exported from it.
+`bind.mjs` holds the version and the command line; the work is in `lib/`, one module per part: `html` (reading design files), `rules` (bindings kept beside the design), `project` (config, features, canvases, pulls), `setup` (the tool's copy, `init`), `imports` (checklists, test runs, issues, parity), `layout` (folders, `migrate`, `doctor`, `bind`, `fold`), `heal` (variants, lost bindings, renamed boards, impact), `checks` (render checks, schemas), `agent` (canonical product queries over `panel/fm-queries.mjs`, additive proposals, and `pmTasks` result validation) and `build`. Everything `bind.mjs` exported before is still exported from it.
 
 ## How a binding looks
 
@@ -85,6 +85,17 @@ node $B heal $CFG [--accept <key=proposalHash,...> | --all | --auto] # exact rev
 node $B impact $CFG Export.dc.html draft.html          # which bindings a draft of a board would break
 node $B doctor $CFG                                    # structure, schemas, every reference
 node $B fold $CFG --pm <export.json> --write          # the PM's phase moves, accepted additions and variant choices (the mod runs it)
+
+# Agent control plane (read-only product queries, additive proposals, structured task results):
+node $B query $CFG --list                              # list registered read-only product query tools
+node $B context $CFG [feature-id] [--pm <file>]        # product overview or one feature's full context
+node $B search $CFG [text] [--area ...] [--ready true|false] [--suggestions] [--pm <file>]
+node $B relations $CFG <feature-id> [--pm <file>]      # flows, decisions, screens, and links for a feature
+node $B decisions $CFG [--feature <id>] [--kind all|decision|conflict|suggestion] [--pm <file>]
+node $B flows $CFG --plan [--flow <id>] [--feature <id>] [--pm <file>]
+node $B evidence $CFG --feature <id> [--pm <file>]     # design bindings, walkthroughs, and app evidence
+node $B propose $CFG --kind improve|add|feature-change|relationship|decision --title "..." [--write]
+node $B task-result $CFG --task <id> --status accepted|running|completed|failed|cancelled [--summary "..."] [--proposals a,b]
 
 node $B version                                          # this copy's version
 node <plugin>/tool/bind.mjs upgrade .                    # replace tools/feature-bind with a newer copy

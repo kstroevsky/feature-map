@@ -35,6 +35,7 @@ import {
   foldDecisions,
 } from "./runtime/decisions";
 import type { Folded } from "./runtime/decisions";
+import { listTasks } from "./runtime/tasks";
 import {
   readBuilt,
   knownPublished,
@@ -464,7 +465,7 @@ export const register: Register = (on) => {
     await $.command.register({
       name: "designs",
       description:
-        'Feature map: /designs (check now) · status · log · doctor · init "<Name>" id=<url> · fold · upgrade · reorganize · pause · resume',
+        'Feature map: /designs (check now) · status · log · doctor · init "<Name>" id=<url> · fold · tasks · upgrade · reorganize · pause · resume',
     });
     try {
       const root: string = await $.session.root();
@@ -527,6 +528,7 @@ export const register: Register = (on) => {
       return { text: await sync($, "resumed") };
     }
     if (arg === "fold") return { text: await foldDecisions($) };
+    if (arg === "tasks") return { text: await listTasks($, rest.join(" ")) };
     if (arg === "init") return { text: await initProject($, rest.join(" ")) };
     if (arg === "upgrade") return { text: await upgradeTool($) };
     if (arg === "log") return { text: await historyText($) };
