@@ -16,8 +16,10 @@ const source = path.resolve("apps/panel/legacy/panel.html");
 const compiled = path.resolve("tool/panel/panel.html");
 
 describe("generated Artifact template", () => {
-  it("reproduces the committed template byte for byte", () => {
-    expect(generateTemplate({ check: true })).toEqual({ changed: false });
+  it("reproduces the committed template byte for byte", async () => {
+    await expect(generateTemplate({ check: true })).resolves.toEqual({
+      changed: false,
+    });
     expect(fs.readFileSync(compiled, "utf8")).toBe(
       compactTemplate(fs.readFileSync(source, "utf8")),
     );
@@ -70,13 +72,13 @@ describe("generated Artifact template", () => {
     }
   });
 
-  it("embeds a generated classic script with the same core selectors", () => {
+  it("embeds a generated classic script with the same core selectors", async () => {
     const root = fs.mkdtempSync(
       path.join(os.tmpdir(), "feature-map-core-test-"),
     );
     try {
       const output = path.join(root, "fm-core.js");
-      generateCore({ output });
+      await generateCore({ output });
       const context = { window: {} };
       vm.runInNewContext(fs.readFileSync(output, "utf8"), context);
       const row = { id: "f1", kind: "feature", phase: "later" };
@@ -140,7 +142,7 @@ describe("generated Artifact template", () => {
         "<!-- @inline ./fm-core.js -->",
       );
       fs.appendFileSync(output, "// modified\n");
-      expect(() => generateCore({ check: true, output })).toThrow(
+      await expect(generateCore({ check: true, output })).rejects.toThrow(
         /generated core differs/,
       );
     } finally {
@@ -148,7 +150,7 @@ describe("generated Artifact template", () => {
     }
   });
 
-  it("bundles imported modules with no runtime module loader", () => {
+  it("bundles imported modules with no runtime module loader", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-imports-"));
     try {
       const input = path.join(root, "index.ts");
@@ -158,13 +160,15 @@ describe("generated Artifact template", () => {
         "export const answer = () => 42;\n",
       );
       fs.writeFileSync(input, 'export { answer } from "./helper";\n');
-      generateCore({ input, output });
+      await generateCore({ input, output });
       const script = fs.readFileSync(output, "utf8");
       const context = { window: {} };
       vm.runInNewContext(script, context);
       expect(context.window.FMCore.answer()).toBe(42);
       expect(script).not.toMatch(/\bimport\s*\(/);
-      expect(() => generateCore({ check: true, input, output })).not.toThrow();
+      await expect(
+        generateCore({ check: true, input, output }),
+      ).resolves.toEqual({ changed: false });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -196,11 +200,11 @@ describe("generated Artifact template", () => {
     }
   });
 
-  it("bundles a fresh vanilla Zustand selection store for each Artifact panel", () => {
+  it("bundles a fresh vanilla Zustand selection store for each Artifact panel", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-state-"));
     try {
       const output = path.join(root, "fm-state.js");
-      generateState({ output });
+      await generateState({ output });
       const context = { window: {} };
       vm.runInNewContext(fs.readFileSync(output, "utf8"), context);
       const first = context.window.FMState.createWorkspaceSelection();
@@ -225,9 +229,11 @@ describe("generated Artifact template", () => {
       expect(fs.readFileSync(source, "utf8")).toContain(
         "<!-- @inline ./fm-state.js -->",
       );
-      expect(() => generateState({ check: true, output })).not.toThrow();
+      await expect(generateState({ check: true, output })).resolves.toEqual({
+        changed: false,
+      });
       fs.appendFileSync(output, "// modified\n");
-      expect(() => generateState({ check: true, output })).toThrow(
+      await expect(generateState({ check: true, output })).rejects.toThrow(
         /generated state differs/,
       );
     } finally {
@@ -235,11 +241,11 @@ describe("generated Artifact template", () => {
     }
   });
 
-  it("generates a minified classic script for the legacy panel", () => {
+  it("generates a minified classic script for the legacy panel", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-panel-"));
     try {
       const output = path.join(root, "fm-panel.js");
-      generatePanel({ output });
+      await generatePanel({ output });
       const script = fs.readFileSync(output, "utf8");
       const sourceText = fs.readFileSync(
         path.resolve("apps/panel/legacy/panel.js"),
@@ -251,9 +257,11 @@ describe("generated Artifact template", () => {
       expect(fs.readFileSync(source, "utf8")).toContain(
         "<!-- @inline ./fm-panel.js -->",
       );
-      expect(() => generatePanel({ check: true, output })).not.toThrow();
+      await expect(generatePanel({ check: true, output })).resolves.toEqual({
+        changed: false,
+      });
       fs.appendFileSync(output, "// modified\n");
-      expect(() => generatePanel({ check: true, output })).toThrow(
+      await expect(generatePanel({ check: true, output })).rejects.toThrow(
         /generated panel script differs/,
       );
     } finally {
@@ -333,7 +341,7 @@ describe("generated Artifact template", () => {
     }
   });
 
-  it("refuses missing markers without replacing an earlier valid page", () => {
+  it("refuses missing markers without replacing an earlier valid page", async () => {
     const root = fs.mkdtempSync(
       path.join(os.tmpdir(), "feature-map-template-test-"),
     );
@@ -341,10 +349,10 @@ describe("generated Artifact template", () => {
       const input = path.join(root, "source.html");
       const output = path.join(root, "dist/index.html");
       fs.writeFileSync(input, fs.readFileSync(source, "utf8"));
-      generateTemplate({ input, output });
+      await generateTemplate({ input, output });
       const original = fs.readFileSync(output, "utf8");
       fs.writeFileSync(input, original.replace("<!-- @project -->", ""));
-      expect(() => generateTemplate({ input, output })).toThrow(
+      await expect(generateTemplate({ input, output })).rejects.toThrow(
         /requires exactly one/,
       );
       expect(fs.readFileSync(output, "utf8")).toBe(original);
@@ -352,9 +360,9 @@ describe("generated Artifact template", () => {
         input,
         original + "\n<!-- extra marker of page change -->",
       );
-      expect(() => generateTemplate({ input, output, check: true })).toThrow(
-        /differs/,
-      );
+      await expect(
+        generateTemplate({ input, output, check: true }),
+      ).rejects.toThrow(/differs/);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

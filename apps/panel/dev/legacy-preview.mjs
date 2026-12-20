@@ -33,6 +33,37 @@ export function legacyPreview(configFile, hostMode = null) {
   const source = path.join(root, "apps/panel/legacy/panel.html");
   const configDir = path.dirname(configFile);
   let dirty = true;
+  let rebuild = null;
+  let closed = false;
+
+  async function ensureBuilt() {
+    while (dirty || rebuild) {
+      if (!rebuild) {
+        dirty = false;
+        rebuild = (async () => {
+          try {
+            await generateTemplate();
+            if (closed) return;
+            const cfg = JSON.parse(fs.readFileSync(configFile, "utf8"));
+            cfg.__dir = configDir;
+            cfg.__file = configFile;
+            cfg.page = path.join(root, "tool/panel/panel.html");
+            fs.rmSync(output, { recursive: true, force: true });
+            build(cfg, { out: output, dry: true });
+          } catch (error) {
+            dirty = true;
+            throw error;
+          } finally {
+            if (closed) fs.rmSync(temp, { recursive: true, force: true });
+          }
+        })().finally(() => {
+          rebuild = null;
+        });
+      }
+      await rebuild;
+      if (closed) return;
+    }
+  }
 
   return {
     name: "feature-map-read-only-preview",
@@ -64,16 +95,7 @@ export function legacyPreview(configFile, hostMode = null) {
         if (request.method !== "GET" && request.method !== "HEAD")
           return next();
         try {
-          if (dirty) {
-            generateTemplate();
-            const cfg = JSON.parse(fs.readFileSync(configFile, "utf8"));
-            cfg.__dir = configDir;
-            cfg.__file = configFile;
-            cfg.page = path.join(root, "tool/panel/panel.html");
-            fs.rmSync(output, { recursive: true, force: true });
-            build(cfg, { out: output, dry: true });
-            dirty = false;
-          }
+          await ensureBuilt();
           const route = new URL(
             request.url || "/index.html",
             "http://localhost",
@@ -175,9 +197,10 @@ window.dispatchEvent(new Event("hashchange"));
           next(error);
         }
       });
-      server.httpServer?.once("close", () =>
-        fs.rmSync(temp, { recursive: true, force: true }),
-      );
+      server.httpServer?.once("close", () => {
+        closed = true;
+        fs.rmSync(temp, { recursive: true, force: true });
+      });
     },
   };
 }

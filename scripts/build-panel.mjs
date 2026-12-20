@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { transformSync } from "esbuild";
+import { bundleClassicScript } from "./bundle-classic.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const source = path.join(root, "apps/panel/legacy/panel.js");
 const destination = path.join(root, "tool/panel/fm-panel.js");
 
 /** Compile the legacy panel as a compact classic script for the shipped page. */
-export function generatePanel({
+export async function generatePanel({
   check = false,
   input = source,
   output = destination,
@@ -25,15 +25,13 @@ export function generatePanel({
     /window\.FeatureMapPanel\s*=/,
     "legacy test and integration API must be present",
   );
-  const result = transformSync(sourceText, {
-    loader: "js",
+  const bundled = await bundleClassicScript({
+    entry: input,
+    globalName: "_FeatureMapPanel",
     target: "es2020",
     minify: true,
-    legalComments: "none",
-    charset: "utf8",
-    logLevel: "silent",
   });
-  const contents = `/* Generated from apps/panel/legacy/panel.js. */\n${result.code}`;
+  const contents = `/* Generated from apps/panel/legacy/panel.js. */\n${bundled}`;
 
   if (check) {
     assert.equal(

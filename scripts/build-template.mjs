@@ -49,16 +49,16 @@ export function compactTemplate(html) {
   });
 }
 
-export function generateTemplate({
+export async function generateTemplate({
   check = false,
   input = source,
   output = destination,
 } = {}) {
-  generateCore({ check });
+  await generateCore({ check });
   generateHost({ check });
-  generatePanel({ check });
+  await generatePanel({ check });
   generateQueries({ check });
-  generateState({ check });
+  await generateState({ check });
   generateViewer({ check });
   const editable = fs.readFileSync(input, "utf8");
   for (const marker of MARKERS) {
@@ -94,7 +94,7 @@ if (
   process.argv[1] &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const { changed } = generateTemplate({
+  const { changed } = await generateTemplate({
     check: process.argv.includes("--check"),
   });
   console.log(
