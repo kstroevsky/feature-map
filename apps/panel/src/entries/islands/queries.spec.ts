@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_QUERY_CORE } from "../../../../../packages/core/src/queries/executors";
 import {
   buildPanelQuerySnapshot,
   createPanelQueryTools,
@@ -77,6 +78,7 @@ function makePanelSource(note = "Initial PM note"): PanelQuerySourceInput {
         },
       },
     },
+    core: DEFAULT_QUERY_CORE,
     helpers: {
       effectivePhase: () => "1",
       priority: () => "must",
@@ -282,5 +284,65 @@ describe("panel query tools adapter", () => {
         { source: "main/export.dc.html", kind: "board", label: "Export board" },
       ],
     });
+  });
+
+  it("resolves core helpers lazily per call across explicit arg, source.core swaps, globalThis.FMCore, and missing core", () => {
+    let calls = 0;
+    let currentCore: typeof DEFAULT_QUERY_CORE | undefined;
+    const tools = createPanelQueryTools(() => {
+      calls += 1;
+      const source = makePanelSource();
+      delete source.core;
+      if (currentCore) source.core = currentCore;
+      return source;
+    });
+    // Must never invoke getSource() eagerly at registration time.
+    expect(calls).toBe(0);
+
+    const search = tools.find((tool) => tool.name === "search_features")!;
+    // Missing core throws clearly on execution.
+    expect(() => search.execute({})).toThrow(/FMCore helpers are required/);
+    expect(calls).toBe(1);
+
+    // Swapping source.core dynamically between calls uses the latest core.
+    const hits: string[] = [];
+    currentCore = {
+      ...DEFAULT_QUERY_CORE,
+      matchesRow: (...args) => {
+        hits.push("v1");
+        return DEFAULT_QUERY_CORE.matchesRow(...args);
+      },
+    };
+    expect(search.execute({})).toMatchObject({ total: 1 });
+    currentCore = {
+      ...DEFAULT_QUERY_CORE,
+      matchesRow: (...args) => {
+        hits.push("v2");
+        return DEFAULT_QUERY_CORE.matchesRow(...args);
+      },
+    };
+    expect(search.execute({})).toMatchObject({ total: 1 });
+    expect(hits).toEqual(["v1", "v2"]);
+
+    // Explicit core argument and globalThis.FMCore fallback both work.
+    currentCore = undefined;
+    const explicit = createPanelQueryTools(() => {
+      const source = makePanelSource();
+      delete source.core;
+      return source;
+    }, DEFAULT_QUERY_CORE);
+    expect(
+      explicit.find((tool) => tool.name === "search_features")!.execute({}),
+    ).toMatchObject({ total: 1 });
+
+    const g = globalThis as { FMCore?: typeof DEFAULT_QUERY_CORE };
+    const prev = g.FMCore;
+    g.FMCore = DEFAULT_QUERY_CORE;
+    try {
+      expect(search.execute({})).toMatchObject({ total: 1 });
+    } finally {
+      if (prev === undefined) delete g.FMCore;
+      else g.FMCore = prev;
+    }
   });
 });

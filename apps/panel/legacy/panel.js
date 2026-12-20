@@ -4,9 +4,13 @@
     D = window.FEATURE_ROWS || [],
     P = window.PM_DATA || {},
     FB = window.FeatureBind,
-    FBD = window.FEATURE_BIND;
+    FBD = window.FEATURE_BIND,
+    FMS = window.FMState;
+  function byId(id) {
+    return document.getElementById(id);
+  }
   (function () {
-    var n = document.getElementById("sugNote");
+    var n = byId("sugNote");
     if (n && PROJECT.suggestionsNote)
       n.textContent = " " + PROJECT.suggestionsNote;
   })();
@@ -23,8 +27,11 @@
     { k: "removed", t: "Removed from the app" },
     { k: "none", t: "Not found in the app" },
   ];
+  function ownProp(o, k) {
+    return o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
+  }
   function appRec(r) {
-    return APPD ? APPD.by[r.id] || null : null;
+    return APPD ? ownProp(APPD.by, r.id) || null : null;
   }
   function appState(r) {
     return window.FMCore.resolveAppFeatureState(appRec(r), !!APPD);
@@ -154,7 +161,7 @@
     return p.short || (/^\d+$/.test(k) ? "P" + k : p.t);
   }
   function phCls(k) {
-    return "ph" + (k === CURRENT ? " p1" : "");
+    return "ph" + (String(k) === String(CURRENT) ? " p1" : "");
   }
   // The panel's wording about designs: neutral defaults; a project sets its own in project.json "words".
   var WORDS = VOCAB.words;
@@ -352,15 +359,15 @@
   var adds = SUG.filter(function (s) {
     return s.kind === "add" && !FEAT_IDS[slug(s.title)];
   }).map(function (s, k) {
-    if (AREAS.indexOf(s.area) < 0) AREAS.push(s.area);
+    if (s.area && AREAS.indexOf(s.area) < 0) AREAS.push(s.area);
     return {
       kind: "add",
       i: 1000 + k,
       id: s.id,
-      area: s.area,
+      area: s.area || "",
       name: s.title,
-      desc: s.proposal,
-      phase: s.phase,
+      desc: s.proposal || "",
+      phase: s.phase != null && s.phase !== "" ? String(s.phase) : "-",
       inf: false,
       proto: "none",
       pnote: "",
@@ -432,8 +439,8 @@
   }
 
   // ---------- saved decisions (artifact database) ----------
-  var COL = window.FMState.PM_COLLECTIONS;
-  var KINDS = window.FMState.PM_COLLECTION_KINDS;
+  var COL = FMS.PM_COLLECTIONS;
+  var KINDS = FMS.PM_COLLECTION_KINDS;
   var PM = {
     mode: "local",
     canWrite: false,
@@ -458,19 +465,21 @@
     ver: 0,
   };
   var agentTaskAvailabilitySequence = 0;
-  var pmDatabase = window.FMState.createPmDatabaseState(PM);
+  var pmDatabase = FMS.createPmDatabaseState(PM);
   function pmF(id) {
     return PM.feat[id] || {};
   }
   // Variants: several ways one feature is drawn (from the bindings), and the choice: the map's own record, else the one in bindings.json.
   var VAR = (hasFB && FBD.variants) || {};
   function variantsOf(id) {
-    return VAR[id] ? VAR[id].variants : [];
+    var v = ownProp(VAR, id);
+    return v ? v.variants : [];
   }
   function choiceOf(id) {
+    var v = ownProp(VAR, id);
     return window.FMCore.resolveVariantChoice(
-      PM.vari[id],
-      VAR[id] && VAR[id].chosen,
+      ownProp(PM.vari, id),
+      v && v.chosen,
     );
   }
   function vState(id, name) {
@@ -650,13 +659,13 @@
     Object.keys(st.f).forEach(function (k) {
       if (Array.isArray(saved.f[k])) st.f[k] = saved.f[k].slice();
     });
-  var featureFilters = window.FMState.bindFeatureFilters(st);
-  var panelViewState = window.FMState.bindPanelViewState(st);
-  var panelGraphInteraction = window.FMState.bindPanelGraphInteraction(st);
-  var panelDisclosureState = window.FMState.bindPanelDisclosureState(st);
-  var panelAssistantState = window.FMState.bindPanelAssistantState(st);
+  var featureFilters = FMS.bindFeatureFilters(st);
+  var panelViewState = FMS.bindPanelViewState(st);
+  var panelGraphInteraction = FMS.bindPanelGraphInteraction(st);
+  var panelDisclosureState = FMS.bindPanelDisclosureState(st);
+  var panelAssistantState = FMS.bindPanelAssistantState(st);
   var stores = [
-    window.FMState.bindPanelNavigation(st),
+    FMS.bindPanelNavigation(st),
     featureFilters,
     panelViewState,
     panelGraphInteraction,
@@ -917,20 +926,20 @@
             return !!(hasFB && FB.isOpen && FB.isOpen());
           },
           isCopyMenuOpen: function () {
-            return document.getElementById("copyMenu").open;
+            return byId("copyMenu").open;
           },
           closeCopyMenu: function () {
-            document.getElementById("copyMenu").open = false;
+            byId("copyMenu").open = false;
           },
           isKeysOpen: function () {
-            return !document.getElementById("keysPop").hidden;
+            return !byId("keysPop").hidden;
           },
           toggleKeys: toggleKeys,
           onWorkspaceKey: wsKey,
           onGraphKey: graphKey,
           navigate: go,
           focusSearch: function () {
-            var input = document.getElementById("q");
+            var input = byId("q");
             if (input) {
               input.focus();
               input.select();
@@ -969,24 +978,24 @@
       return;
     }
 
-    var nav = document.getElementById("nav");
+    var nav = byId("nav");
     if (nav)
       nav.querySelectorAll("a").forEach(function (a) {
         if (a.dataset.view === st.view)
           a.setAttribute("aria-current", "page");
         else a.removeAttribute("aria-current");
       });
-    var featureBadge = document.getElementById("nb-features");
+    var featureBadge = byId("nb-features");
     if (featureBadge) {
       featureBadge.textContent = news.order.length ? String(news.order.length) : "";
       featureBadge.hidden = !news.order.length;
     }
-    var decisionBadge = document.getElementById("nb-decisions");
+    var decisionBadge = byId("nb-decisions");
     if (decisionBadge) {
       decisionBadge.textContent = readiness.all ? String(readiness.all) : "";
       decisionBadge.hidden = !readiness.all;
     }
-    var designLink = document.getElementById("dsync");
+    var designLink = byId("dsync");
     if (designLink) {
       designLink.hidden = !designSync.visible;
       designLink.className = "dsync" + (designSync.warning ? " warn" : "");
@@ -995,7 +1004,7 @@
         add(designLink, [el("i"), designSync.text]);
       designLink.title = designSync.title;
     }
-    var syncNode = document.getElementById("sync");
+    var syncNode = byId("sync");
     if (syncNode) {
       syncNode.dataset.s = panelTopbarSync.status;
       syncNode.title = panelTopbarSync.title;
@@ -1004,7 +1013,7 @@
     }
   }
   function renderNews() {
-    var box = document.getElementById("news"),
+    var box = byId("news"),
       n = NEWS();
     renderTopbar();
     var islands = window.FeatureMapIslands;
@@ -1723,7 +1732,7 @@
     st.source = "";
     st.q = "";
     featureFilters.clearOnlyFilter();
-    document.getElementById("q").value = "";
+    byId("q").value = "";
     if (st.view !== "features" && st.view !== "roadmap") go("table");
     renderWork();
     persist();
@@ -1747,7 +1756,7 @@
   // Readiness of one phase: how many of its features could go to build today, and what blocks the rest.
   var featureKpisIsland = null;
   function renderKpis() {
-    var box = document.getElementById("kpis");
+    var box = byId("kpis");
     var k = PH[st.rphase] && st.rphase !== "-" ? st.rphase : CURRENT;
     var scope = feats.filter(function (r) {
       return effPhase(r) === k;
@@ -2064,6 +2073,7 @@
       decisions: PM.dec,
       variants: PM.vari,
       flows: PM.flow,
+      tasks: PM.task,
       featureSources: BYID,
       suggestionSources: SUG,
       decisionSources: DEC.concat(CONF),
@@ -2082,7 +2092,7 @@
     return entries.map(function (item) {
       var action = item.action,
         go;
-      if (action.type === "idea")
+      if (action.type === "idea" || action.type === "task")
         go = function () {
           st.drTab = "work";
           openDrawer(action.featureId, true);
@@ -2093,11 +2103,7 @@
         };
       else if (action.type === "suggestion")
         go = function () {
-          featureFilters.setSuggestionFilter("all");
-          persist();
-          renderDecisions();
-          var n = document.getElementById("s-" + action.id);
-          if (n) n.scrollIntoView({ block: "center" });
+          showSuggestion(action.id);
         };
       else if (action.type === "decision")
         go = function () {
@@ -2111,7 +2117,7 @@
     });
   }
   function toggleKeys(show) {
-    var pop = document.getElementById("keysPop");
+    var pop = byId("keysPop");
     pop.hidden = show === undefined ? !pop.hidden : !show;
     if (!pop.hidden) pop.focus();
   }
@@ -2119,13 +2125,13 @@
   // ---------- facets ----------
   var featureFacetsIslandsByHost = new WeakMap();
   function renderFacets(into) {
-    var box = into || document.getElementById("facets");
+    var box = into || byId("facets");
     var fs =
       Object.keys(st.f).reduce(function (n, k) {
         return n + st.f[k].length;
       }, 0) + (st.source ? 1 : 0);
-    document.getElementById("clearAll").hidden = !fs && !st.q;
-    document.getElementById("fsum").textContent = fs ? fs + " on" : "";
+    byId("clearAll").hidden = !fs && !st.q;
+    byId("fsum").textContent = fs ? fs + " on" : "";
     var filters = {
       includeSuggestions: st.sugg,
       selected: st.f,
@@ -2315,7 +2321,7 @@
     });
   }
   function renderActive() {
-    var box = document.getElementById("active");
+    var box = byId("active");
     box.textContent = "";
     var chip = function (label, onrm) {
       return el(
@@ -2382,7 +2388,7 @@
       box.appendChild(
         chip("“" + st.q + "”", function () {
           st.q = "";
-          document.getElementById("q").value = "";
+          byId("q").value = "";
           renderWork();
         }),
       );
@@ -2392,7 +2398,7 @@
     st.source = "";
     st.q = "";
     featureFilters.clearOnlyFilter();
-    document.getElementById("q").value = "";
+    byId("q").value = "";
     persist();
     renderWork();
   }
@@ -2684,7 +2690,7 @@
   var featureTableIsland = null,
     featureTableCopyMenuIsland = null;
   function renderList() {
-    var table = document.getElementById("ft");
+    var table = byId("ft");
     table.classList.toggle("by-area", st.group === "area");
     table.querySelectorAll("thead th").forEach(function (th) {
       var b = th.querySelector("button[data-s]");
@@ -2697,7 +2703,7 @@
     var groups = grouped(list);
     var nav = [];
     var islands = window.FeatureMapIslands;
-    var copyMenu = document.getElementById("copyMenu"),
+    var copyMenu = byId("copyMenu"),
       copyMenuHost =
         copyMenu && copyMenu.querySelector("[data-react-copy-menu-host]"),
       legacyCopyMenu =
@@ -2843,13 +2849,13 @@
         return r.kind === "feature";
       }).length,
       na = list.length - nf;
-    document.getElementById("count").textContent =
+    byId("count").textContent =
       nf +
       " of " +
       feats.length +
       " features" +
       (na ? " · " + na + " suggested" : "");
-    document.getElementById("empty").hidden = list.length > 0;
+    byId("empty").hidden = list.length > 0;
     if (hasFB)
       FB.sequence(
         nav.filter(function (id) {
@@ -2862,7 +2868,7 @@
   var dragId = "";
   var featureRoadmapIsland = null;
   function renderRoad() {
-    var box = document.getElementById("rm");
+    var box = byId("rm");
     var list = window.FMCore.sorted(
       sorted(visible()),
       function (r) {
@@ -3087,9 +3093,9 @@
     var nf = list.filter(function (r) {
       return r.kind === "feature";
     }).length;
-    document.getElementById("count").textContent =
+    byId("count").textContent =
       nf + " of " + feats.length + " features";
-    document.getElementById("rmHint").textContent = PM.canWrite
+    byId("rmHint").textContent = PM.canWrite
       ? "Drag a card to another phase to move it. Moves are saved for everyone with edit access and shown with a dashed phase."
       : PM.mode === "local"
         ? "Open this page in Claude to move features between phases."
@@ -3265,11 +3271,11 @@
   var overviewIsland = null;
   function unmountOverviewIsland() {
     if (!overviewIsland) return;
-    overviewIsland.unmountIsland(document.getElementById("ovView"));
+    overviewIsland.unmountIsland(byId("ovView"));
     overviewIsland = null;
   }
   function renderOvCtl() {
-    var box = document.getElementById("ovCtl");
+    var box = byId("ovCtl");
     box.textContent = "";
     if (st.mode === "table") return;
     if (st.mode === "ws") {
@@ -3462,7 +3468,7 @@
     ]);
   }
   function renderOverview() {
-    var box = document.getElementById("ovView");
+    var box = byId("ovView");
     box.classList.toggle("names", !!st.ovNames);
     var ek = ovEnc(),
       enc = OVC[ek],
@@ -3590,7 +3596,7 @@
       });
 
       st.nav = islandNav;
-      document.getElementById("count").textContent =
+      byId("count").textContent =
         (on || picked ? overview.highlightedCount : feats.length) +
         " of " +
         feats.length +
@@ -3906,7 +3912,7 @@
     );
     wireOverview(grid);
     st.nav = nav;
-    document.getElementById("count").textContent =
+    byId("count").textContent =
       (on || picked ? nLit : feats.length) +
       " of " +
       feats.length +
@@ -6044,7 +6050,7 @@
   var featureQueueIsland = null;
   var featureQueueHost = null;
   function renderGraph() {
-    var box = document.getElementById("gView"),
+    var box = byId("gView"),
       L = gLayout();
     var old = box.querySelector(".g-scroll"),
       sx = old ? old.scrollLeft : 0,
@@ -6261,7 +6267,7 @@
       if (first) first.focus({ preventScroll: true });
     }
     st.nav = nav;
-    document.getElementById("count").textContent =
+    byId("count").textContent =
       (on ? feats.filter(lit).length : feats.length) +
       " of " +
       feats.length +
@@ -6722,7 +6728,7 @@
   // connect every affected feature pair, while shared screens outline board mates and optionally draw sparse paths.
   // One store (WS for the session, WSV for this viewer's view) feeds the graph, lists, filters and panels; changes are
   // commands with undo.
-  var loadG6 = window.FMState.createWorkspaceGraphLibraryLoader({
+  var loadG6 = FMS.createWorkspaceGraphLibraryLoader({
     document: document,
     search: function () {
       return location.search;
@@ -6763,7 +6769,7 @@
   if (WSV.screenLines == null) WSV.screenLines = false;
   if (WSV.key == null) WSV.key = true;
   if (!store(WSK) && window.innerWidth < 900) WSV.rail = false;
-  var workspacePositions = window.FMState.createWorkspacePositions({
+  var workspacePositions = FMS.createWorkspacePositions({
     apos: WSV.apos,
     mpos: WSV.mpos,
   });
@@ -6789,7 +6795,7 @@
       },
     },
   });
-  var wsViewer = window.FMState.createWorkspaceViewer({
+  var wsViewer = FMS.createWorkspaceViewer({
     layout: WSV.layout,
     layers: WSV.layers,
     rail: WSV.rail,
@@ -6850,12 +6856,12 @@
   };
   // Hit targets are derived from the current overview SVG and rebuilt on each render.
   var wsOverviewHits = [];
-  var workspaceGraphRuntime = window.FMState.createWorkspaceGraphRuntime();
+  var workspaceGraphRuntime = FMS.createWorkspaceGraphRuntime();
   var workspaceForceLayoutCache =
-    window.FMState.createWorkspaceForceLayoutCache();
-  var workspaceGraphLibrary = window.FMState.createWorkspaceGraphLibrary();
+    FMS.createWorkspaceForceLayoutCache();
+  var workspaceGraphLibrary = FMS.createWorkspaceGraphLibrary();
   var workspaceGraphLibraryController =
-    window.FMState.createWorkspaceGraphLibraryController({
+    FMS.createWorkspaceGraphLibraryController({
       library: workspaceGraphLibrary,
       load: loadG6,
     });
@@ -6919,7 +6925,7 @@
   });
   var WS_LABEL_WIDTH = 84,
     WS_LABEL_LINES = 3;
-  var workspaceG6Styles = window.FMState.createWorkspaceG6Styles({
+  var workspaceG6Styles = FMS.createWorkspaceG6Styles({
     getLevel: function () {
       return WS.level;
     },
@@ -6928,7 +6934,7 @@
     labelWidth: WS_LABEL_WIDTH,
     labelLines: WS_LABEL_LINES,
   });
-  var workspaceScene = window.FMState.createWorkspaceSceneController({
+  var workspaceScene = FMS.createWorkspaceSceneController({
     getRenderer: function () {
       return workspaceGraphAdapter;
     },
@@ -6993,13 +6999,13 @@
       },
     },
   });
-  stores.push(window.FMState.bindWorkspaceSession(WS));
+  stores.push(FMS.bindWorkspaceSession(WS));
   stores.push(workspaceGraphRuntime);
   stores.push(workspaceGraphLibrary);
   stores.push(panelAssistantState);
   // Keep the historical WS.sel interface while Zustand owns selection.
   // The legacy event handlers remain responsible for their existing rerenders.
-  var wsSelection = window.FMState.createWorkspaceSelection();
+  var wsSelection = FMS.createWorkspaceSelection();
   Object.defineProperty(WS, "sel", {
     configurable: true,
     enumerable: true,
@@ -7010,9 +7016,9 @@
       wsSelection.getState().setSelectedIds(ids);
     },
   });
-  var historyStore = window.FMState.createWorkspaceHistory();
+  var historyStore = FMS.createWorkspaceHistory();
   var workspaceHistoryController =
-    window.FMState.createWorkspaceHistoryController({
+    FMS.createWorkspaceHistoryController({
       history: historyStore,
       canAct: canAct,
       isWorkspaceActive: function () {
@@ -7042,7 +7048,7 @@
       render: renderWork,
     });
   var workspaceCommandController =
-    window.FMState.createWorkspaceCommandController({
+    FMS.createWorkspaceCommandController({
       history: workspaceHistoryController,
       getFeature: function (id) {
         var r = BYID[id];
@@ -7098,7 +7104,7 @@
       planQueueRankChanges: window.FMCore.planQueueRankChanges,
     });
   var workspaceListCommandController =
-    window.FMState.createWorkspaceListCommandController({
+    FMS.createWorkspaceListCommandController({
       history: workspaceHistoryController,
       getList: function (id) {
         return PM.list[id];
@@ -7518,7 +7524,7 @@
       }),
     });
     var links = wsVisibleRelationships(shown, relationships);
-    return window.FMState.createWorkspaceG6Scene({
+    return FMS.createWorkspaceG6Scene({
       projection: projection,
       relationships: links,
       areaEdges: wsAreaEdges(links, flow),
@@ -7632,7 +7638,7 @@
       manualPositions: man,
       nodes: D.placementNodes,
     });
-    var boxes = window.FMState.applyWorkspaceG6Placement(D, placement);
+    var boxes = FMS.applyWorkspaceG6Placement(D, placement);
     WS.pos = placement.positions;
     WS.territoryBounds = placement.boxes;
     WS.boxes = boxes;
@@ -7652,7 +7658,7 @@
     );
   }
   function wsStage() {
-    return document.getElementById("wsStage");
+    return byId("wsStage");
   }
   function wsCreate(G) {
     var lastTerr = "";
@@ -7688,7 +7694,7 @@
         tipAt(wsAt(e), wsEdgeTip(d));
       }
     };
-    workspaceGraphAdapter = window.FMState.createWorkspaceGraphAdapter({
+    workspaceGraphAdapter = FMS.createWorkspaceGraphAdapter({
       library: G,
       host: workspaceGraphLayers.canvas,
       minimap: workspaceGraphLayers.minimap,
@@ -8076,7 +8082,7 @@
     if (!transition) return;
     WS.level = lv;
     // Zoomed out the whole map is on screen: the minimap would only repeat it.
-    var vb = document.getElementById("wsView");
+    var vb = byId("wsView");
     if (vb) vb.classList.toggle("is-macro", lv === "macro");
     // Instant at the threshold: the camera's flight carries the motion. (G6's own show/hide fade, cut short by a
     // flight still running, left shapes half-transparent.)
@@ -8408,7 +8414,7 @@
     wsAnnounce();
   }
   function wsAnnounce() {
-    var n = document.getElementById("wsLive");
+    var n = byId("wsLive");
     if (!n) return;
     if (WS.level === "micro" && WS.focus && BYID[WS.focus]) {
       var r = BYID[WS.focus];
@@ -8417,7 +8423,7 @@
       n.textContent = WS.afocus + " · " + T("Enter to zoom in");
   }
   function wsZoomLabel() {
-    var z = document.getElementById("wsZoom");
+    var z = byId("wsZoom");
     if (!z || !workspaceGraphAdapter) return;
     try {
       z.textContent =
@@ -10142,9 +10148,9 @@
   }
   // Everything but the graph itself: drawn again on each change; the canvas element stays.
   function wsChrome() {
-    var box = document.getElementById("wsView");
+    var box = byId("wsView");
     if (!box || box.hidden) return;
-    var keep = document.getElementById("wsStage"),
+    var keep = byId("wsStage"),
       overlay = workspaceGraphLayers && workspaceGraphLayers.overlay;
     ["ws-top", "ws-rail", "ws-bar", "g-pop", "ws-legend", "ws-key"].forEach(
       function (c) {
@@ -10189,11 +10195,11 @@
     box.classList.toggle("docked", !!st.drawer);
   }
   function renderWsView() {
-    var box = document.getElementById("wsView");
+    var box = byId("wsView");
     if (!box.querySelector(".ws-body")) {
       box.textContent = "";
       var stage = el("div", { class: "ws-stage", id: "wsStage" });
-      workspaceGraphLayers = window.FMState.createWorkspaceGraphLayers(stage);
+      workspaceGraphLayers = FMS.createWorkspaceGraphLayers(stage);
       add(stage, [
         el("div", { class: "ws-zoom" }, [
           el(
@@ -10245,7 +10251,7 @@
       ]);
     }
     wsChrome();
-    var sEl = document.getElementById("wsState");
+    var sEl = byId("wsState");
     if (WS.lib === "failed") {
       sEl.hidden = false;
       sEl.textContent = "";
@@ -10314,7 +10320,7 @@
       return r.id;
     });
     st.nav = ids;
-    document.getElementById("count").textContent =
+    byId("count").textContent =
       (filtersOn()
         ? wsShown().filter(function (r) {
             return match(r);
@@ -10327,7 +10333,7 @@
   }
   function wsWatchSize() {
     var stg = wsStage(),
-      canvas = document.getElementById("wsCanvas");
+      canvas = byId("wsCanvas");
     if (!workspaceGraphAdapter || !stg || !canvas) return;
     workspaceGraphAdapter.observeResize(stg, canvas, function () {
       wsTerr();
@@ -10559,19 +10565,19 @@
       wsm = mode === "ws";
     if (wsm) renderReadinessSignals();
     else renderKpis();
-    document.getElementById("fhead").hidden = st.view !== "features";
+    byId("fhead").hidden = st.view !== "features";
     document.querySelectorAll("#fhead [data-mode]").forEach(function (b) {
       b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
     });
-    document.getElementById("kpis").hidden = map || graph || wsm;
-    document.getElementById("workGrid").hidden = map || graph || wsm;
-    document.getElementById("ovView").hidden = !map;
+    byId("kpis").hidden = map || graph || wsm;
+    byId("workGrid").hidden = map || graph || wsm;
+    byId("ovView").hidden = !map;
     if (!map) unmountOverviewIsland();
-    document.getElementById("gView").hidden = !graph;
-    document.getElementById("wsView").hidden = !wsm;
+    byId("gView").hidden = !graph;
+    byId("wsView").hidden = !wsm;
     document.body.classList.toggle("ws-on", wsm);
     renderOvCtl();
-    document.getElementById("work-h").textContent =
+    byId("work-h").textContent =
       st.view === "roadmap" ? "Roadmap" : "Features";
     if (map) {
       renderOverview();
@@ -10591,9 +10597,9 @@
     hideTip();
     renderFacets();
     renderActive();
-    document.getElementById("listView").hidden = st.view !== "features";
-    document.getElementById("roadView").hidden = st.view !== "roadmap";
-    document.getElementById("groupWrap").hidden = st.view !== "features";
+    byId("listView").hidden = st.view !== "features";
+    byId("roadView").hidden = st.view !== "roadmap";
+    byId("groupWrap").hidden = st.view !== "features";
     if (st.view === "roadmap") renderRoad();
     else renderList();
     restoreFocus(f);
@@ -11188,7 +11194,7 @@
   }
 
   // ---------- detail drawer ----------
-  var drawer = document.getElementById("drawer");
+  var drawer = byId("drawer");
   var drawerIslandUnmounts = [];
   function trackDrawerIsland(unmount) {
     if (typeof unmount === "function") drawerIslandUnmounts.push(unmount);
@@ -11214,7 +11220,7 @@
     var pk = document.querySelector(".g-peek");
     if (pk) pk.hidden = true;
     if (st.view === "features" && st.mode === "ws") {
-      var wv = document.getElementById("wsView");
+      var wv = byId("wsView");
       if (wv) wv.classList.add("docked");
     }
     if (focus) {
@@ -12411,6 +12417,7 @@
         el("p", { class: "dr-desc", text: s.proposal }),
       ]),
     );
+    var sp = PH[String(s.phase || "-")];
     drawer.appendChild(
       el("section", { class: "dr-sec" }, [
         el("h3", { class: "eyebrow", text: "Your call" }),
@@ -12420,10 +12427,9 @@
         el("p", {
           class: "who",
           text:
-            "Proposed for " +
-            PH[s.phase].t +
-            " in " +
-            s.area +
+            "Proposed" +
+            (sp ? " for " + sp.t : "") +
+            (s.area ? " in " + s.area : "") +
             ". An accepted addition joins the feature list when you ask Claude to update it.",
         }),
       ]),
@@ -12434,23 +12440,34 @@
     { k: "later", t: "Later" },
     { k: "rejected", t: "Reject" },
   ];
+  function setSuggestionCall(s, v) {
+    workspaceCommandController.applyReviewCommand(
+      "Set suggestion “" + s.title + "” to " + (v || "waiting"),
+      {
+        type: "review.setSuggestionStatus",
+        id: s.id,
+        status: v,
+      },
+    );
+  }
   function triage(s, ctx) {
     return seg(
       "Your call on " + s.title,
       TRIAGE,
       suggStatus(s.id),
       function (v) {
-        workspaceCommandController.applyReviewCommand(
-          "Set suggestion “" + s.title + "” to " + v,
-          {
-            type: "review.setSuggestionStatus",
-            id: s.id,
-            status: v,
-          },
-        );
+        setSuggestionCall(s, v);
       },
       ctx + ":" + s.id,
     );
+  }
+  function phaseBadge(p) {
+    return p != null && p !== ""
+      ? el("span", {
+          class: phCls(p),
+          text: String(p) === "-" ? "Later" : phShort(String(p)),
+        })
+      : "";
   }
   function suggCard(s, ctx) {
     return el("article", { class: "sg" }, [
@@ -12463,10 +12480,7 @@
       ]),
       el("div", { class: "sg-foot" }, [
         triage(s, ctx),
-        el("span", {
-          class: phCls(s.phase),
-          text: s.phase === "-" ? "Later" : phShort(s.phase),
-        }),
+        phaseBadge(s.phase),
         whoLine(PM.sugg[s.id], "Set"),
       ]),
     ]);
@@ -12552,7 +12566,7 @@
               onclick: function () {
                 featureFilters.setSuggestionFilter("all");
                 renderDecisions();
-                var n = document.getElementById("s-" + sq.id);
+                var n = byId("s-" + sq.id);
                 if (n) {
                   n.scrollIntoView({ block: "center" });
                 }
@@ -12645,7 +12659,7 @@
   function renderDecisions() {
     var f = focusKey();
     var nc = needCall();
-    var tiles = document.getElementById("dtiles");
+    var tiles = byId("dtiles");
     var vfeats = feats.filter(function (r) {
       return variantsOf(r.id).length > 1;
     });
@@ -12680,7 +12694,7 @@
         to: "sec-conflicts",
       },
     ]);
-    var act = document.getElementById("activity");
+    var act = byId("activity");
     var items = activity();
     var islands = window.FeatureMapIslands;
     if (islands && typeof islands.mountDecisionsOverview === "function") {
@@ -12784,10 +12798,10 @@
           ]),
         );
     }
-    var vl = document.getElementById("varList");
+    var vl = byId("varList");
     unmountDecisionVariantIslands();
     vl.textContent = "";
-    document.getElementById("sec-variants").hidden = !vfeats.length;
+    byId("sec-variants").hidden = !vfeats.length;
     vfeats.forEach(function (r) {
       var c = choiceOf(r.id);
       vl.appendChild(
@@ -12819,12 +12833,12 @@
         ]),
       );
     });
-    var dl = document.getElementById("decList");
+    var dl = byId("decList");
     dl.textContent = "";
     DEC.forEach(function (d) {
       dl.appendChild(decCard(d, "dec"));
     });
-    var cl = document.getElementById("confList");
+    var cl = byId("confList");
     cl.textContent = "";
     CONF.forEach(function (c) {
       cl.appendChild(decCard(c, "conf"));
@@ -12837,7 +12851,7 @@
       { k: "rejected", t: "Rejected" },
       { k: "all", t: "All" },
     ];
-    var fr = document.getElementById("sugFilter");
+    var fr = byId("sugFilter");
     fr.textContent = "";
     opts.forEach(function (o) {
       var n =
@@ -12872,16 +12886,18 @@
         (suggStatus(s.id) || "untriaged") === st.sugFilter
       );
     });
+    var SUG_KIND = {
+      improve: "Improves",
+      "feature-change": "Feature change",
+      relationship: "Relationship",
+      decision: "Decision proposal",
+    };
     list.forEach(function (s) {
-      var ss = suggStatus(s.id);
+      var ss = suggStatus(s.id),
+        by = s.proposedBy ? " · " + s.proposedBy : "";
       var first =
-        s.kind === "improve"
+        s.kind === "add"
           ? el("td", null, [
-              el("span", { class: "tt", text: s.title }),
-              el("span", { class: "sub", text: "Improves" }),
-              featChips(s.features),
-            ])
-          : el("td", null, [
               el("button", {
                 type: "button",
                 class: "linkbtn tt",
@@ -12889,13 +12905,25 @@
                 onclick: function () {
                   if (!st.sugg) {
                     featureFilters.setSuggestionsIncluded(true);
-                    document.getElementById("showSugg").checked = true;
+                    byId("showSugg").checked = true;
                     persist();
                   }
                   openDrawer(s.id, true);
                 },
               }),
-              el("span", { class: "sub", text: "New feature · " + s.area }),
+              el("span", {
+                class: "sub",
+                text: "New feature" + (s.area ? " · " + s.area : "") + by,
+              }),
+            ])
+          : el("td", null, [
+              el("span", { class: "tt", text: s.title }),
+              el("span", {
+                class: "sub",
+                text:
+                  (ownProp(SUG_KIND, s.kind) || s.kind || "Proposal") + by,
+              }),
+              featChips(s.features),
             ]);
       tb.appendChild(
         el(
@@ -12905,12 +12933,7 @@
             first,
             el("td", { class: "t", text: s.problem }),
             el("td", { class: "t", text: s.proposal }),
-            el("td", null, [
-              el("span", {
-                class: phCls(s.phase),
-                text: s.phase === "-" ? "Later" : phShort(s.phase),
-              }),
-            ]),
+            el("td", null, [phaseBadge(s.phase)]),
             el("td", null, [triage(s, "st"), whoLine(PM.sugg[s.id], "Set")]),
           ],
         ),
@@ -12931,19 +12954,37 @@
       );
     restoreFocus(f);
   }
-  function showDecision(id) {
-    go("decisions");
-    closeDrawer(false);
+  function flashRow(id, focus) {
     requestAnimationFrame(function () {
-      var n = document.getElementById("d-" + id);
+      var n = byId(id);
       if (!n) return;
       n.scrollIntoView({ block: "center" });
       n.classList.remove("flash");
       void n.offsetWidth;
       n.classList.add("flash");
-      var t = n.querySelector("textarea");
-      if (t && !t.disabled) t.focus({ preventScroll: true });
+      if (focus) {
+        var t = n.querySelector("textarea");
+        if (t && !t.disabled) t.focus({ preventScroll: true });
+      }
     });
+  }
+  function goDecisionsAndFlash(id, focus) {
+    var same = location.hash.slice(1) === "decisions";
+    go("decisions");
+    closeDrawer(false);
+    if (same) flashRow(id, focus);
+    else
+      window.addEventListener("hashchange", flashRow.bind(null, id, focus), {
+        once: true,
+      });
+  }
+  function showDecision(id) {
+    goDecisionsAndFlash("d-" + id, true);
+  }
+  function showSuggestion(id) {
+    featureFilters.setSuggestionFilter("all");
+    persist();
+    goDecisionsAndFlash("s-" + id, false);
   }
 
   // ---------- boards view ----------
@@ -12953,7 +12994,7 @@
     st.source = id;
     st.q = "";
     featureFilters.clearOnlyFilter();
-    document.getElementById("q").value = "";
+    byId("q").value = "";
     go("table");
   }
   function renderBoards() {
@@ -13305,7 +13346,7 @@
             featureFilters.setSuggestionFilter("all");
             go("decisions");
             requestAnimationFrame(function () {
-              var node = document.getElementById("s-" + item.id);
+              var node = byId("s-" + item.id);
               if (node) node.scrollIntoView({ block: "center" });
             });
           },
@@ -13399,9 +13440,9 @@
   function renderFlows() {
     var f = focusKey();
     if (!FLOWBY[st.flow]) st.flow = FLOWS.length ? FLOWS[0].id : "";
-    var lg = document.getElementById("flowLegend");
-    var list = document.getElementById("flowList");
-    var detail = document.getElementById("flowDetail");
+    var lg = byId("flowLegend");
+    var list = byId("flowList");
+    var detail = byId("flowDetail");
     var islands = window.FeatureMapIslands;
     var allSteps = FLOWS.reduce(function (steps, fl) {
       return steps.concat(fl.steps);
@@ -13455,7 +13496,7 @@
           panelDisclosureState.markTextAreaOpen("flow:" + id);
         },
         onSelectStep: function (id, stepNumber) {
-          var node = document.getElementById("fs-" + id + "-" + stepNumber);
+          var node = byId("fs-" + id + "-" + stepNumber);
           if (node) node.scrollIntoView({ block: "center" });
         },
         onOpenFeature: function (id) {
@@ -13529,7 +13570,7 @@
       );
     restoreFocus(f);
     if (st.flowStep) {
-      var n = document.getElementById("fs-" + st.flowStep);
+      var n = byId("fs-" + st.flowStep);
       st.flowStep = 0;
       if (n) {
         n.scrollIntoView({ block: "center" });
@@ -13540,7 +13581,7 @@
     }
   }
   function renderFlowDetail(fl) {
-    var box = document.getElementById("flowDetail");
+    var box = byId("flowDetail");
     box.textContent = "";
     if (!fl) return;
     var ph = flowPhase(fl),
@@ -13682,7 +13723,7 @@
               type: "button",
               title: STATE_TEXT[s.state],
               onclick: function () {
-                var n = document.getElementById("fs-" + fl.id + "-" + s.n);
+                var n = byId("fs-" + fl.id + "-" + s.n);
                 if (n) n.scrollIntoView({ block: "center" });
               },
             },
@@ -13788,7 +13829,7 @@
             featureFilters.setSuggestionFilter("all");
             go("decisions");
             requestAnimationFrame(function () {
-              var n = document.getElementById("s-" + item.id);
+              var n = byId("s-" + item.id);
               if (n) n.scrollIntoView({ block: "center" });
             });
           },
@@ -13840,7 +13881,7 @@
       /* ignore */
     }
     renderFlows();
-    var d = document.getElementById("flowDetail");
+    var d = byId("flowDetail");
     if (d && d.getBoundingClientRect().top < 0)
       d.scrollIntoView({ block: "start" });
   }
@@ -13955,30 +13996,39 @@
     }
     return t.el;
   }
+  function appEvidenceOf(r, limit) {
+    if (!APPD) return null;
+    var ap = appRec(r),
+      st0 = APPV.filter(function (x) {
+        return x.k === appState(r);
+      })[0];
+    return {
+      status: st0 ? st0.t : "not found",
+      screens: ap && Array.isArray(ap.w) ? ap.w : [],
+      examples:
+        ap && Array.isArray(ap.h)
+          ? ap.h.slice(0, limit).map(function (h) {
+              return h[1] + (h[2] ? ":" + h[2] : "");
+            })
+          : [],
+      verdictNote: ap && ap.v && ap.v.n ? ap.v.n : null,
+    };
+  }
   function featureContext(r) {
     var phase = effPhase(r),
       priority = prio(r),
       hasMoved = moved(r),
       variants = variantsOf(r.id),
       choice = choiceOf(r.id);
-    var app = null;
-    if (APPD) {
-      var ap = appRec(r),
-        appStatus = APPV.filter(function (x) {
-          return x.k === appState(r);
-        })[0];
-      app = {
-        status: appStatus ? appStatus.t : "not found",
-        screens: ap && ap.w.length ? ap.w : [],
-        examples:
-          ap && ap.h.length
-            ? ap.h.slice(0, 2).map(function (h) {
-                return h[1] + (h[2] ? ":" + h[2] : "");
-              })
-            : [],
-        checkedCount: ap && ap.v && ap.v.n ? ap.v.n : null,
-      };
-    }
+    var app0 = appEvidenceOf(r, 2);
+    var app = app0
+      ? {
+          status: app0.status,
+          screens: app0.screens,
+          examples: app0.examples,
+          checkedCount: app0.verdictNote,
+        }
+      : null;
     return window.FMCore.formatFeatureContext({
       productName: PROJECT.summary || PROJECT.name || "this product",
       rules: RULES_TEXT,
@@ -14081,9 +14131,8 @@
         blockers: blockersOf,
         ideas: ideasOf,
         variants: function (id) {
-          if (!Object.prototype.hasOwnProperty.call(VAR, id)) return [];
           var choice = choiceOf(id);
-          return VAR[id].variants.map(function (v) {
+          return variantsOf(id).map(function (v) {
             return {
               name: v.name,
               title: v.title,
@@ -14092,32 +14141,9 @@
             };
           });
         },
-        variantChoice: function (id) {
-          return Object.prototype.hasOwnProperty.call(VAR, id)
-            ? choiceOf(id)
-            : {};
-        },
+        variantChoice: choiceOf,
         appEvidence: function (r) {
-          if (
-            !APPD ||
-            !Object.prototype.hasOwnProperty.call(APPD.by, r.id)
-          )
-            return null;
-          var ap = APPD.by[r.id],
-            st0 = APPV.filter(function (x) {
-              return x.k === appState(r);
-            })[0];
-          return {
-            status: st0 ? st0.t : "not found",
-            screens: ap && Array.isArray(ap.w) ? ap.w : [],
-            examples:
-              ap && Array.isArray(ap.h)
-                ? ap.h.slice(0, 4).map(function (h) {
-                    return h[1] + (h[2] ? ":" + h[2] : "");
-                  })
-                : [],
-            verdictNote: ap && ap.v && ap.v.n ? ap.v.n : null,
-          };
+          return appRec(r) ? appEvidenceOf(r, 4) : null;
         },
         boardTitle: function (canvasId, boardFile) {
           return hasFB ? boardTitleOf(canvasId + "/" + boardFile) : boardFile;
@@ -14144,7 +14170,7 @@
       var messages = [{ role: "user", content: prompt }];
       var onText = function (u) {
         panelAssistantState.setAnswer(r.id, u.text);
-        var a = document.getElementById("ws-answer");
+        var a = byId("ws-answer");
         if (
           a &&
           st.drawer === r.id &&
@@ -14152,32 +14178,24 @@
         )
           a.textContent = u.text;
       };
-      var hasTools =
-        window.FeatureMapIslands &&
-        typeof window.FeatureMapIslands.createPanelQueryTools === "function";
-      var res;
-      if (hasTools) {
+      var islands = window.FeatureMapIslands,
+        res;
+      if (islands && typeof islands.createPanelQueryTools === "function") {
         try {
           res = await PM.sample(messages, {
             onText: onText,
-            tools:
-              window.FeatureMapIslands.createPanelQueryTools(panelQuerySource),
+            tools: islands.createPanelQueryTools(panelQuerySource),
           });
         } catch (toolError) {
-          var code = toolError && toolError.code;
           if (
-            code === "invalid_request" ||
-            code === "unsupported_tools" ||
-            code === "unsupported"
-          ) {
-            res = await PM.sample(messages, { onText: onText });
-          } else {
+            ["invalid_request", "unsupported_tools", "unsupported"].indexOf(
+              toolError && toolError.code,
+            ) < 0
+          )
             throw toolError;
-          }
+          res = await PM.sample(messages, { onText: onText });
         }
-      } else {
-        res = await PM.sample(messages, { onText: onText });
-      }
+      } else res = await PM.sample(messages, { onText: onText });
       var answer = (res && res.text) || assistantFeatureState(r.id).answer;
       panelAssistantState.completeAnswer(r.id, answer);
     } catch (e) {
@@ -14203,7 +14221,7 @@
     panelAssistantState.beginSend(r.id);
     try {
       var submitted = await agentTaskController.submit(
-        window.FMState.createFeatureTaskRequest(
+        FMS.createFeatureTaskRequest(
           drawer.querySelector(".dr-title") || drawer,
           r,
           SELF_URL,
@@ -14329,7 +14347,18 @@
               done: !!idea.done,
             };
           }),
-          tasks: window.FMState.featureTaskHistory(PM.task, r.id),
+          tasks: FMS.featureTaskHistory(PM.task, r.id),
+          proposalsById: SUG.reduce(function (map, s) {
+            map[s.id] = {
+              id: s.id,
+              kind: s.kind || "improve",
+              title: s.title,
+              status: suggStatus(s.id) || "pending",
+              proposedBy: s.proposedBy,
+              taskId: s.taskId,
+            };
+            return map;
+          }, Object.create(null)),
           canWrite: !!PM.canWrite,
           readOnlyMessage:
             PM.mode === "local"
@@ -14403,6 +14432,13 @@
           onCancelTask: function (id) {
             cancelAgentTask(r, id);
           },
+          onTriageProposal: function (id, status) {
+            var s = SUG.find(function (item) {
+              return item.id === id;
+            });
+            if (s) setSuggestionCall(s, status);
+          },
+          onOpenProposal: showSuggestion,
         }),
       );
       refreshAgentTaskAvailability(r);
@@ -14803,8 +14839,8 @@
     renderTopbar();
   }
   function renderMirror() {
-    var box = document.getElementById("mirror"),
-      dl = document.getElementById("driftList"),
+    var box = byId("mirror"),
+      dl = byId("driftList"),
       sy = hasFB && FBD.sync;
     box.textContent = "";
     dl.textContent = "";
@@ -14954,15 +14990,15 @@
   }
 
   // ---------- writes ----------
-  var documentOperationClock = window.FMState.createDocumentOperationClock(),
-    writeScheduler = window.FMState.createDocumentWriteScheduler(),
-    pendingWrites = window.FMState.createPendingWriteQueue(),
-    writeFailureStore = window.FMState.createDocumentWriteFailureStore(),
-    recentDocumentWrites = window.FMState.createRecentDocumentWriteStore(),
-    localVersions = window.FMState.createLocalDocumentVersionStore(),
-    serverDocumentCache = window.FMState.createServerDocumentCacheStore(),
+  var documentOperationClock = FMS.createDocumentOperationClock(),
+    writeScheduler = FMS.createDocumentWriteScheduler(),
+    pendingWrites = FMS.createPendingWriteQueue(),
+    writeFailureStore = FMS.createDocumentWriteFailureStore(),
+    recentDocumentWrites = FMS.createRecentDocumentWriteStore(),
+    localVersions = FMS.createLocalDocumentVersionStore(),
+    serverDocumentCache = FMS.createServerDocumentCacheStore(),
     documentSnapshotRefreshes =
-      window.FMState.createDocumentSnapshotRefreshStore();
+      FMS.createDocumentSnapshotRefreshStore();
   // Session counters order local writes; snapshots order remote commits.
   function compareVersions(a, b) {
     return window.FMCore.compareDocumentVersions(
@@ -15026,7 +15062,7 @@
     var metadata = snapshot && snapshot.metadata;
     return !(metadata && (metadata.fromCache || metadata.hasPendingWrites));
   }
-  var refreshQueuedWriteBase = window.FMState.createQueuedWriteBaseRefresher({
+  var refreshQueuedWriteBase = FMS.createQueuedWriteBaseRefresher({
     documentSnapshotRefreshes: documentSnapshotRefreshes,
     serverDocumentCache: serverDocumentCache,
     localVersions: localVersions,
@@ -15034,7 +15070,7 @@
     sameServerDocument: sameServerDocument,
   });
   var refreshSavedDocument =
-    window.FMState.createDocumentSnapshotRefreshController({
+    FMS.createDocumentSnapshotRefreshController({
       documentSnapshotRefreshes: documentSnapshotRefreshes,
       pendingWrites: pendingWrites,
       serverDocumentCache: serverDocumentCache,
@@ -15064,14 +15100,14 @@
       },
     });
   var planDocumentOverwriteNotices =
-    window.FMState.createDocumentOverwriteNoticePlanner({
+    FMS.createDocumentOverwriteNoticePlanner({
       recentDocumentWrites: recentDocumentWrites,
       pendingWrites: pendingWrites,
       localVersions: localVersions,
       getWriteFailures: writeFailureList,
     });
   var connectionDrainAllowsRetries = false;
-  var writeCoordinator = window.FMState.createDocumentWriteCoordinator({
+  var writeCoordinator = FMS.createDocumentWriteCoordinator({
     operationClock: documentOperationClock,
     recentDocumentWrites: recentDocumentWrites,
     localVersions: localVersions,
@@ -15087,7 +15123,7 @@
         writeFailureStore.getState().setDocumentFailures(key, failures);
       },
     },
-    retry: window.FMState.createWriteRetrier(function () {
+    retry: FMS.createWriteRetrier(function () {
       return PM.canWrite || connectionDrainAllowsRetries;
     }),
     refreshQueuedWriteBase: refreshQueuedWriteBase,
@@ -15136,7 +15172,7 @@
     noticeOverwrites: noticeOverwrites,
     refreshSavedDocument: refreshSavedDocument,
   });
-  var agentTaskController = window.FMState.createAgentTaskController({
+  var agentTaskController = FMS.createAgentTaskController({
     getTaskPort: function () {
       return PM.agentTasks;
     },
@@ -15370,7 +15406,7 @@
     pmDatabase.setCanWrite(writeAccess.canWrite);
     loadSeen(isCurrentConnection).catch(function () {});
     var applyCollectionSnapshot =
-      window.FMState.createCollectionSnapshotApplier({
+      FMS.createCollectionSnapshotApplier({
         pendingWrites: pendingWrites,
         localVersions: localVersions,
         serverDocumentCache: serverDocumentCache,
@@ -15423,7 +15459,7 @@
     }
     try {
       stopCollectionSubscriptions =
-        window.FMState.createCollectionSubscriptionController({
+        FMS.createCollectionSubscriptionController({
           isCurrentDatabase: function (candidate) {
             return isCurrentConnection() && PM.db === candidate;
           },
@@ -15525,14 +15561,14 @@
   function showView(v) {
     st.view = v;
     if (v !== "features") unmountOverviewIsland();
-    document.getElementById("v-work").hidden = !(
+    byId("v-work").hidden = !(
       v === "features" || v === "roadmap"
     );
     ["flows", "decisions", "boards"].forEach(function (k) {
-      document.getElementById("v-" + k).hidden = v !== k;
+      byId("v-" + k).hidden = v !== k;
     });
     ["v-product", "v-about"].forEach(function (k) {
-      var n = document.getElementById(k);
+      var n = byId(k);
       if (n) n.hidden = v !== "reference";
     });
     renderTopbar();
@@ -15554,7 +15590,7 @@
     location.hash = v;
   }
   function route() {
-    var resolved = window.FMState.resolvePanelRoute(location.hash.slice(1), {
+    var resolved = FMS.resolvePanelRoute(location.hash.slice(1), {
       views: VIEWS,
       modes: MODEH,
       flows: Object.keys(FLOWBY),
@@ -15621,24 +15657,24 @@
       openDrawer(st.nav[0], true);
     }
   }
-  document.getElementById("clearAll").addEventListener("click", clearAll);
-  document.getElementById("keysBtn").addEventListener("click", function () {
+  byId("clearAll").addEventListener("click", clearAll);
+  byId("keysBtn").addEventListener("click", function () {
     toggleKeys();
   });
-  document.getElementById("emptyClear").addEventListener("click", clearAll);
+  byId("emptyClear").addEventListener("click", clearAll);
   document.querySelectorAll("#fhead [data-mode]").forEach(function (b) {
     b.addEventListener("click", function () {
       go(HMODE[b.dataset.mode]);
     });
   });
-  var groupSel = document.getElementById("group");
+  var groupSel = byId("group");
   groupSel.value = st.group;
   groupSel.addEventListener("change", function () {
     st.group = groupSel.value;
     persist();
     renderWork();
   });
-  var sugSw = document.getElementById("showSugg");
+  var sugSw = byId("showSugg");
   sugSw.checked = st.sugg;
   sugSw.addEventListener("change", function () {
     featureFilters.setSuggestionsIncluded(sugSw.checked);
@@ -15737,7 +15773,7 @@
               )
               .join("\n");
       copyText(text, plural(rows.length, "row") + " copied");
-      document.getElementById("copyMenu").open = false;
+      byId("copyMenu").open = false;
   }
   document.querySelectorAll("[data-copy]").forEach(function (b) {
     b.addEventListener("click", function () {
@@ -15745,7 +15781,7 @@
     });
   });
   document.addEventListener("click", function (e) {
-    var m = document.getElementById("copyMenu");
+    var m = byId("copyMenu");
     if (m.open && !m.contains(e.target)) m.open = false;
   });
 
@@ -15770,11 +15806,11 @@
         t.blur();
         return;
       }
-      if (document.getElementById("copyMenu").open) {
-        document.getElementById("copyMenu").open = false;
+      if (byId("copyMenu").open) {
+        byId("copyMenu").open = false;
         return;
       }
-      if (!document.getElementById("keysPop").hidden) {
+      if (!byId("keysPop").hidden) {
         toggleKeys(false);
         return;
       }
@@ -15790,8 +15826,8 @@
     var work = st.view === "features" || st.view === "roadmap";
     if (e.key === "/") {
       e.preventDefault();
-      document.getElementById("q").focus();
-      document.getElementById("q").select();
+      byId("q").focus();
+      byId("q").select();
       return;
     }
     if (e.key === "?") {
@@ -15855,7 +15891,7 @@
     // Facets open on wide screens, folded on narrow ones.
     var mq = window.matchMedia("(max-width: 880px)");
     function syncSide() {
-      document.getElementById("side").open = !mq.matches;
+      byId("side").open = !mq.matches;
     }
     try {
       mq.addEventListener("change", syncSide);
@@ -15888,7 +15924,7 @@
 
   // Start.
   var h0 = location.hash.slice(1);
-  var initialRoute = window.FMState.resolvePanelRoute(h0, {
+  var initialRoute = FMS.resolvePanelRoute(h0, {
     views: VIEWS,
     modes: MODEH,
     flows: Object.keys(FLOWBY),

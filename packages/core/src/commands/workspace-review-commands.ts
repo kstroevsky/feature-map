@@ -5,7 +5,7 @@ export type WorkspaceReviewCommand =
   | {
       type: "review.setSuggestionStatus";
       id: string;
-      status: "accepted" | "later" | "rejected";
+      status: "" | "accepted" | "later" | "rejected";
     }
   | {
       type: "review.setQuestionStatus";
@@ -54,7 +54,7 @@ export function planWorkspaceReviewCommand(
   switch (command.type) {
     case "review.setSuggestionStatus":
       requireRecord("suggestion", command.id, context.isSuggestion);
-      if (!["accepted", "later", "rejected"].includes(command.status)) {
+      if (!["", "accepted", "later", "rejected"].includes(command.status)) {
         throw new Error(`Unsupported suggestion status: ${command.status}`);
       }
       return [

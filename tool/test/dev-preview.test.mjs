@@ -41,9 +41,22 @@ async function withPreview(
     variantChoices = false,
     language,
     referenceHtml,
+    suggestions,
   } = {},
 ) {
   const fixture = developmentFixture(scenario);
+  if (suggestions) {
+    const config = JSON.parse(fs.readFileSync(fixture.configFile, "utf8"));
+    const planDir = path.resolve(path.dirname(fixture.configFile), config.plan);
+    const file = path.join(planDir, "suggestions.json");
+    const existing = fs.existsSync(file)
+      ? JSON.parse(fs.readFileSync(file, "utf8"))
+      : [];
+    fs.writeFileSync(
+      file,
+      JSON.stringify([...existing, ...suggestions], null, 2),
+    );
+  }
   if (variantChoices) {
     const config = loadConfig(fixture.configFile);
     markVariant(config, "report-export", {
@@ -4266,6 +4279,254 @@ test(
         assert.deepEqual(page.errors, []);
       },
       { language: "ru" },
+    );
+  },
+);
+
+test(
+  "React feature Workspace island renders task results, links additive proposals to triage, and exposes dev-preview query tools",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "window.FeatureMapPanel && document.getElementById('sync')?.dataset.s === 'local'",
+            ),
+          ),
+          "the local panel connection finishes before task-result triage setup",
+        );
+
+        // Verify Vite dev preview exposes createPanelQueryTools under FEATURE_MAP_DEV_REACT_DRAWER=1.
+        assert.equal(
+          await page.eval(
+            'typeof window.FeatureMapIslands?.createPanelQueryTools === "function"',
+          ),
+          true,
+          "dev preview with reactDrawer exposes createPanelQueryTools",
+        );
+
+        await page.eval(`(() => {
+          const pm = window.FeatureMapPanel.pm;
+          const doc = { set: async () => ({}), delete: async () => ({}) };
+          pm.db = { collection: () => ({ doc: () => doc }) };
+          pm.uid = "workspace-triage-test";
+          pm.loaded.sugg = true;
+          pm.loaded.task = true;
+          pm.canWrite = true;
+          pm.sample = async (_messages, options) => {
+            window.__previewTools = (options?.tools || []).map((tool) => tool.name);
+            const getFeature = (options?.tools || []).find((tool) => tool.name === "get_feature");
+            window.__previewToolResult = getFeature?.execute({ featureId: "report-export" });
+            return { text: "Checked" };
+          };
+          pm.task["task-audit"] = {
+            id: "task-audit",
+            featureIds: ["report-export"],
+            instruction: "Audit report export edge cases.",
+            context: {},
+            status: "completed",
+            assignee: "Claude Code",
+            result: {
+              summary: "Found empty-page bug and staged a proposal.",
+              details: "Checked export renderer and wrote prop-audit.",
+              proposalIds: ["prop-audit"],
+            },
+            createdAt: "2026-12-20T11:00:00.000Z",
+            updatedAt: "2026-12-20T11:30:00.000Z",
+            by: "workspace-triage-test",
+            at: "2026-12-20T11:30:00.000Z",
+          };
+          document.querySelector('tr.fr[data-id="report-export"] .fname').click();
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]")',
+            ),
+          ),
+          "opening feature exposes Workspace tab",
+        );
+        await page.eval(
+          'document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]").click()',
+        );
+
+        // Trigger askClaude once in Vite dev preview to prove all 7 query tools execute via FMCore.
+        await page.eval(`(() => {
+          const input = document.querySelector('[data-fkey="ws:ask:report-export"]');
+          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+          setter.call(input, "Check report export");
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          document.querySelector('[data-fkey="ws-ask"]').click();
+        })()`);
+        const previewTools = await until(() =>
+          page.eval(
+            "Array.isArray(window.__previewTools) ? { names: window.__previewTools, found: window.__previewToolResult?.found, taskCount: window.__previewToolResult?.tasks?.length } : null",
+          ),
+        );
+        assert.deepEqual(previewTools, {
+          names: [
+            "get_project_context",
+            "get_feature",
+            "search_features",
+            "get_relationships",
+            "get_user_flows",
+            "get_decisions",
+            "get_design_evidence",
+          ],
+          found: true,
+          taskCount: 1,
+        });
+
+        // Verify full task result (summary + details) and linked additive proposal render in Workspace.
+        const rendered = await until(() =>
+          page.eval(`(() => {
+            const list = document.querySelector('#drawer [data-fkey="ws-props:task-audit"]');
+            const sec = document.querySelector('#drawer section[aria-labelledby="ws-hand"]');
+            if (!list || !sec) return null;
+            return {
+              text: sec.textContent,
+              hasAccept: !!list.querySelector('[data-fkey="ws-prop-acc:prop-audit"]'),
+              hasReject: !!list.querySelector('[data-fkey="ws-prop-rej:prop-audit"]'),
+              hasOpen: !!list.querySelector('[data-fkey="ws-prop-open:prop-audit"]'),
+            };
+          })()`),
+        );
+        assert.ok(
+          rendered,
+          "linked proposals render inside Workspace task history",
+        );
+        assert.ok(
+          rendered.text.includes("Found empty-page bug and staged a proposal."),
+        );
+        assert.ok(
+          rendered.text.includes(
+            "Checked export renderer and wrote prop-audit.",
+          ),
+        );
+        assert.ok(rendered.text.includes("Feature change"));
+        assert.ok(rendered.text.includes("Guard empty export pages"));
+        assert.ok(rendered.text.includes("pending · claude-code"));
+        assert.equal(rendered.hasAccept, true);
+        assert.equal(rendered.hasReject, true);
+        assert.equal(rendered.hasOpen, true);
+
+        // Inline Accept writes through workspaceCommandController into pmSuggestions,
+        // and clicking Accepted again cleanly toggles back to untriaged ("") without throwing.
+        await page.eval(
+          "document.querySelector('#drawer [data-fkey=\"ws-prop-acc:prop-audit\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.sugg["prop-audit"]?.status === "accepted" && document.querySelector(\'#drawer [data-fkey="ws-prop-acc:prop-audit"]\')?.textContent === "Accepted"',
+            ),
+          ),
+          "inline proposal accept persists to pmSuggestions and updates Workspace UI",
+        );
+        await page.eval(
+          "document.querySelector('#drawer [data-fkey=\"ws-prop-acc:prop-audit\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.sugg["prop-audit"]?.status === "" && document.querySelector(\'#drawer [data-fkey="ws-prop-acc:prop-audit"]\')?.textContent === "Accept"',
+            ),
+          ),
+          "toggling an accepted proposal back to untriaged clears pmSuggestions status cleanly",
+        );
+        await page.eval(
+          "document.querySelector('#drawer [data-fkey=\"ws-prop-acc:prop-audit\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.sugg["prop-audit"]?.status === "accepted"',
+            ),
+          ),
+          "re-accepting the proposal succeeds after clearing",
+        );
+
+        // Read-only mode hides inline triage buttons while keeping proposal visibility and Decisions jump.
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.canWrite = false;
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        const readOnlyProposal = await until(() =>
+          page.eval(`(() => {
+            const list = document.querySelector('#drawer [data-fkey="ws-props:task-audit"]');
+            return list && !list.querySelector('[data-fkey="ws-prop-acc:prop-audit"]')
+              ? {
+                  hasReject: !!list.querySelector('[data-fkey="ws-prop-rej:prop-audit"]'),
+                  hasOpen: !!list.querySelector('[data-fkey="ws-prop-open:prop-audit"]'),
+                }
+              : null;
+          })()`),
+        );
+        assert.deepEqual(readOnlyProposal, { hasReject: false, hasOpen: true });
+
+        // Clicking Decisions jumps to Decisions view and renders additive kind properly (never "New feature · undefined").
+        await page.eval(
+          "document.querySelector('#drawer [data-fkey=\"ws-prop-open:prop-audit\"]').click()",
+        );
+        const decisionsRow = await until(() =>
+          page.eval(`(() => {
+            const row = document.getElementById("s-prop-audit");
+            if (!row || location.hash !== "#decisions") return null;
+            return {
+              drawerHidden: document.getElementById("drawer").hidden,
+              sub: row.querySelector(".sub")?.textContent,
+              title: row.querySelector(".tt")?.textContent,
+              activityText: document.getElementById("activity")?.textContent || "",
+            };
+          })()`),
+        );
+        assert.ok(decisionsRow, "Decisions jump navigates to #s-prop-audit");
+        assert.equal(decisionsRow.drawerHidden, true);
+        assert.equal(decisionsRow.title, "Guard empty export pages");
+        assert.equal(decisionsRow.sub, "Feature change · claude-code");
+        assert.ok(
+          decisionsRow.activityText.includes(
+            "Agent task · completed · Found empty-page bug",
+          ),
+          "activity feed displays completed agent task summary",
+        );
+
+        // Clicking the agent task activity item opens the feature drawer on the Workspace tab.
+        await page.eval(`(() => {
+          const item = [...document.querySelectorAll("#activity button")]
+            .find((el) => el.textContent.includes("Agent task · completed · Found empty-page bug"));
+          item?.click();
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!document.getElementById("drawer").hidden && !!document.querySelector(\'#drawer [data-fkey="ws-props:task-audit"]\')',
+            ),
+          ),
+          "clicking the agent task activity entry opens the feature Workspace tab",
+        );
+
+        assert.deepEqual(page.errors, []);
+      },
+      {
+        reactDrawer: true,
+        suggestions: [
+          {
+            id: "prop-audit",
+            kind: "feature-change",
+            title: "Guard empty export pages",
+            features: ["report-export"],
+            problem: "Blank report produces empty PDF",
+            proposal: "Render empty-state guard before export",
+            taskId: "task-audit",
+            proposedBy: "claude-code",
+          },
+        ],
+      },
     );
   },
 );

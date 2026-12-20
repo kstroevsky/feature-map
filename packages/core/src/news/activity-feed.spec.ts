@@ -249,4 +249,64 @@ describe("activity feed projection", () => {
 
     expect(projectActivityFeed(sparse)).toEqual(projectActivityFeed(options));
   });
+
+  it("includes agent task records when tasks are supplied without affecting callers that omit tasks", () => {
+    const withTasks = projectActivityFeed({
+      ...options,
+      tasks: {
+        "task-1": {
+          id: "task-1",
+          featureIds: ["feature-a"],
+          instruction: "Audit export edge cases",
+          status: "completed",
+          result: { summary: "Proposed watermark guard" },
+          updatedAt: "2026-01-11T00:00:00.000Z",
+          by: "claude-code",
+        },
+        "task-sparse-source": {
+          id: "task-sparse",
+          featureIds: ["sparse-missing", "feature-b"],
+          instruction: "Check second feature when first is undefined",
+          status: "running",
+          updatedAt: "2026-01-10T12:00:00.000Z",
+        },
+        "task-missing-feature": {
+          id: "task-2",
+          featureIds: ["unknown"],
+          instruction: "Ignored",
+          status: "running",
+          updatedAt: "2026-01-12T00:00:00.000Z",
+        },
+        "task-missing-time": {
+          id: "task-3",
+          featureIds: ["feature-a"],
+          instruction: "Ignored",
+          status: "pending",
+        },
+        empty: undefined,
+      },
+      featureSources: {
+        ...options.featureSources,
+        "sparse-missing": undefined,
+      },
+    });
+
+    expect(withTasks[0]).toStrictEqual({
+      at: "2026-01-11T00:00:00.000Z",
+      by: "claude-code",
+      fid: "feature-a",
+      t: "Feature A",
+      s: "Agent task · completed · Proposed watermark guard",
+      action: { type: "task", featureId: "feature-a", taskId: "task-1" },
+    });
+    expect(withTasks[1]).toStrictEqual({
+      at: "2026-01-10T12:00:00.000Z",
+      by: undefined,
+      fid: "feature-b",
+      t: "Feature B",
+      s: "Agent task · running · Check second feature when first is undefined",
+      action: { type: "task", featureId: "feature-b", taskId: "task-sparse" },
+    });
+    expect(withTasks.slice(2)).toStrictEqual(projectActivityFeed(options));
+  });
 });

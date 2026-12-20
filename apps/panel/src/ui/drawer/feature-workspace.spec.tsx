@@ -159,4 +159,79 @@ describe("FeatureWorkspace", () => {
     );
     expect(markup).toContain("translated:Send to Local task log");
   });
+
+  it("renders full task results, linked proposals, inline triage actions, and hides triage when read-only", () => {
+    const taskWithResult = {
+      id: "task-2",
+      featureIds: ["report-export"],
+      instruction: "Audit report export edge cases.",
+      context: {},
+      status: "completed" as const,
+      assignee: "Claude Code",
+      result: {
+        summary: "Found empty-page bug and proposed fix.",
+        details: "Checked src/export.ts and staged proposal prop-empty.",
+        proposalIds: ["prop-empty", "prop-unlinked"],
+      },
+      createdAt: "2026-12-15T11:30:00.000Z",
+      updatedAt: "2026-12-15T12:00:00.000Z",
+      by: "user-1",
+      at: "2026-12-15T11:30:00.000Z",
+    };
+    const proposalsById = {
+      "prop-empty": {
+        id: "prop-empty",
+        kind: "feature-change",
+        title: "Guard empty export pages",
+        status: "pending",
+        proposedBy: "claude-code",
+        taskId: "task-2",
+      },
+      "prop-by-task": {
+        id: "prop-by-task",
+        kind: "relationship",
+        title: "Export depends on auth",
+        status: "accepted",
+        taskId: "task-2",
+      },
+    };
+
+    const editable = renderToStaticMarkup(
+      <FeatureWorkspace
+        {...baseProps}
+        tasks={[taskWithResult]}
+        proposalsById={proposalsById}
+        onTriageProposal={vi.fn()}
+        onOpenProposal={vi.fn()}
+      />,
+    );
+    expect(editable).toContain("Found empty-page bug and proposed fix.");
+    expect(editable).toContain(
+      "Checked src/export.ts and staged proposal prop-empty.",
+    );
+    expect(editable).toContain("Guard empty export pages");
+    expect(editable).toContain("Feature change");
+    expect(editable).toContain("pending · claude-code");
+    expect(editable).toContain("Export depends on auth");
+    expect(editable).toContain("Relationship");
+    expect(editable).toContain("#prop-unlinked");
+    expect(editable).toContain('data-fkey="ws-prop-acc:prop-empty"');
+    expect(editable).toContain('data-fkey="ws-prop-rej:prop-empty"');
+    expect(editable).toContain('data-fkey="ws-prop-open:prop-empty"');
+
+    const readOnly = renderToStaticMarkup(
+      <FeatureWorkspace
+        {...baseProps}
+        canWrite={false}
+        tasks={[taskWithResult]}
+        proposalsById={proposalsById}
+        onTriageProposal={vi.fn()}
+        onOpenProposal={vi.fn()}
+      />,
+    );
+    expect(readOnly).toContain("Guard empty export pages");
+    expect(readOnly).not.toContain('data-fkey="ws-prop-acc:prop-empty"');
+    expect(readOnly).not.toContain('data-fkey="ws-prop-rej:prop-empty"');
+    expect(readOnly).toContain('data-fkey="ws-prop-open:prop-empty"');
+  });
 });

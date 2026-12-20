@@ -153,6 +153,7 @@ export function legacyPreview(configFile, hostMode = null) {
                     "mountFeatureComparison",
                     "mountFeatureDetails",
                     "mountFeatureWorkspace",
+                    "createPanelQueryTools",
                   ]
                 : []),
               "unmountIsland",

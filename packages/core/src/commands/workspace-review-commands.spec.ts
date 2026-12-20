@@ -14,9 +14,9 @@ function createContext(): WorkspaceReviewCommandContext {
 }
 
 describe("workspace review commands", () => {
-  it("plans the three suggestion triage states", () => {
+  it("plans the suggestion triage states including clearing back to waiting", () => {
     const context = createContext();
-    for (const status of ["accepted", "later", "rejected"] as const) {
+    for (const status of ["", "accepted", "later", "rejected"] as const) {
       expect(
         planWorkspaceReviewCommand(
           { type: "review.setSuggestionStatus", id: "suggestion-1", status },

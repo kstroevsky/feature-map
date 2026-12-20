@@ -38,6 +38,18 @@ export interface ActivityFeedFlowRecord extends ActivityFeedRecord {
   note?: string;
 }
 
+export interface ActivityFeedTaskRecord extends ActivityFeedRecord {
+  id?: string;
+  featureIds?: readonly string[];
+  instruction?: string;
+  status?: string;
+  assignee?: string;
+  result?: { summary?: string; details?: string };
+  error?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ActivityFeedFeatureSource {
   name: string;
   phase: string;
@@ -71,6 +83,7 @@ export interface ActivityFeedOptions {
   decisions: Readonly<Record<string, ActivityFeedDecisionRecord | undefined>>;
   variants: Readonly<Record<string, ActivityFeedVariantRecord | undefined>>;
   flows: Readonly<Record<string, ActivityFeedFlowRecord | undefined>>;
+  tasks?: Readonly<Record<string, ActivityFeedTaskRecord | undefined>>;
   featureSources: Readonly<
     Record<string, ActivityFeedFeatureSource | undefined>
   >;
@@ -91,7 +104,8 @@ export type ActivityFeedAction =
   | { type: "suggestion"; id: string }
   | { type: "decision"; id: string }
   | { type: "variant"; featureId: string }
-  | { type: "flow"; id: string };
+  | { type: "flow"; id: string }
+  | { type: "task"; featureId: string; taskId: string };
 
 export interface ActivityFeedEntry {
   at: string;
@@ -231,6 +245,34 @@ export function projectActivityFeed(
       action: { type: "flow", id },
     });
   });
+
+  if (options.tasks) {
+    Object.keys(options.tasks).forEach((id) => {
+      const record = options.tasks![id];
+      const at = record && (record.updatedAt || record.at || record.createdAt);
+      const featureId = record?.featureIds?.find(
+        (fid) =>
+          Object.prototype.hasOwnProperty.call(options.featureSources, fid) &&
+          options.featureSources[fid],
+      );
+      const feature = featureId && options.featureSources[featureId];
+      if (!record || !at || !featureId || !feature) return;
+      const detail = String(
+        record.result?.summary || record.error || record.instruction || "",
+      ).slice(0, 70);
+      entries.push({
+        at,
+        by: record.by,
+        fid: featureId,
+        t: feature.name,
+        s:
+          "Agent task · " +
+          (record.status || "pending") +
+          (detail ? " · " + detail : ""),
+        action: { type: "task", featureId, taskId: record.id || id },
+      });
+    });
+  }
 
   return entries.sort((left, right) =>
     left.at < right.at ? 1 : left.at > right.at ? -1 : 0,

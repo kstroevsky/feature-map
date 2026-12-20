@@ -1,14 +1,17 @@
 import {
-  createPageQueryTools,
-  type PageQueryTool,
-  type ProductQuerySnapshot,
-  type QueryAppEvidence,
-  type QueryBindingRecord,
-  type QueryDocEvidence,
-  type QueryIdeaRecord,
-  type QueryVariantChoice,
-  type QueryVariantRecord,
-} from "../../../../../packages/core/src/queries";
+  createPageQueryToolsWithCore,
+  type QueryCoreHelpers,
+} from "../../../../../packages/core/src/queries/runtime";
+import type {
+  PageQueryTool,
+  ProductQuerySnapshot,
+  QueryAppEvidence,
+  QueryBindingRecord,
+  QueryDocEvidence,
+  QueryIdeaRecord,
+  QueryVariantChoice,
+  QueryVariantRecord,
+} from "../../../../../packages/core/src/queries/types";
 
 function own<T>(
   record: Readonly<Record<string, T>> | undefined | null,
@@ -153,6 +156,7 @@ export interface PanelQuerySourceInput {
       >
     >;
   };
+  core?: QueryCoreHelpers;
   helpers: {
     effectivePhase(
       feature: PanelQuerySourceFeature,
@@ -426,6 +430,25 @@ export function buildPanelQuerySnapshot(
 /** Expose the shared read-only query registry as page tools for `PM.sample`. */
 export function createPanelQueryTools(
   getSource: () => PanelQuerySourceInput,
+  core?: QueryCoreHelpers,
 ): PageQueryTool[] {
-  return createPageQueryTools(() => buildPanelQuerySnapshot(getSource()));
+  let activeSource: PanelQuerySourceInput | undefined;
+  return createPageQueryToolsWithCore(
+    () => {
+      activeSource = getSource();
+      return buildPanelQuerySnapshot(activeSource);
+    },
+    () => {
+      const source = activeSource;
+      activeSource = undefined;
+      const resolved =
+        core ||
+        source?.core ||
+        (globalThis as { FMCore?: QueryCoreHelpers }).FMCore;
+      if (!resolved) {
+        throw new Error("FMCore helpers are required for panel query tools.");
+      }
+      return resolved;
+    },
+  );
 }

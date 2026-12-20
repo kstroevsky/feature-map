@@ -39,6 +39,32 @@ export interface FeatureWorkspaceTaskDestination {
   description: string;
 }
 
+export interface FeatureWorkspaceProposal {
+  id: string;
+  kind: string;
+  title: string;
+  status: string;
+  proposedBy?: string;
+  taskId?: string;
+}
+
+const PROPOSAL_KIND_LABELS: Readonly<Record<string, string>> = {
+  improve: "Improve",
+  add: "New feature",
+  "feature-change": "Feature change",
+  relationship: "Relationship",
+  decision: "Decision",
+};
+
+function own<T>(
+  record: Readonly<Record<string, T>> | undefined | null,
+  key: string,
+): T | undefined {
+  return record && Object.prototype.hasOwnProperty.call(record, key)
+    ? record[key]
+    : undefined;
+}
+
 type FeatureWorkspaceAssistantStore = Pick<
   StoreApi<PanelAssistantStateFields>,
   "getState" | "subscribe"
@@ -61,6 +87,9 @@ export interface FeatureWorkspaceProps {
   drafts: FeatureWorkspaceDrafts;
   assistantStore: FeatureWorkspaceAssistantStore;
   taskDestination: FeatureWorkspaceTaskDestination | null;
+  proposalsById?: Readonly<
+    Record<string, FeatureWorkspaceProposal | undefined>
+  >;
   t: (text: string) => string;
   formatDate: (date: string) => string;
   onDraftChange: (field: keyof FeatureWorkspaceDrafts, value: string) => void;
@@ -74,6 +103,8 @@ export interface FeatureWorkspaceProps {
   onClearAnswer: () => void;
   onSendTask: (text: string) => void;
   onCancelTask: (id: string) => void;
+  onTriageProposal?: (id: string, status: "accepted" | "rejected" | "") => void;
+  onOpenProposal?: (id: string) => void;
 }
 
 const emptyAssistantState: PanelAssistantFeatureState = {
@@ -171,6 +202,7 @@ export function FeatureWorkspace({
   drafts,
   assistantStore,
   taskDestination,
+  proposalsById,
   t,
   formatDate,
   onDraftChange,
@@ -184,6 +216,8 @@ export function FeatureWorkspace({
   onClearAnswer,
   onSendTask,
   onCancelTask,
+  onTriageProposal,
+  onOpenProposal,
 }: FeatureWorkspaceProps) {
   const subscribe = useCallback(
     (onStoreChange: () => void) =>
@@ -478,7 +512,19 @@ export function FeatureWorkspace({
         {tasks.length ? (
           <ul className="ideas" aria-label={t("Agent task history")}>
             {tasks.map((task) => {
-              const resultText = task.result?.summary || task.result?.details;
+              const summary = task.result?.summary;
+              const details = task.result?.details;
+              const linkedIds = Array.from(
+                new Set([
+                  ...(task.result?.proposalIds || []),
+                  ...Object.values(proposalsById || {})
+                    .filter(
+                      (proposal): proposal is FeatureWorkspaceProposal =>
+                        !!proposal && proposal.taskId === task.id,
+                    )
+                    .map((proposal) => proposal.id),
+                ]),
+              );
               return (
                 <li className="idea" key={task.id}>
                   <span className="ik ik-task">{t(task.status)}</span>
@@ -488,7 +534,103 @@ export function FeatureWorkspace({
                     {task.assignee ? " · " + task.assignee : ""}
                     {" · " + formatDate(task.updatedAt || task.createdAt)}
                   </span>
-                  {resultText ? <p className="who">{resultText}</p> : null}
+                  {summary ? <p className="who">{summary}</p> : null}
+                  {details && summary ? (
+                    <details className="who">
+                      <summary>{t("Details")}</summary>
+                      <p>{details}</p>
+                    </details>
+                  ) : details ? (
+                    <p className="who">{details}</p>
+                  ) : null}
+                  {linkedIds.length ? (
+                    <ul
+                      className="ideas"
+                      aria-label={t("Linked proposals")}
+                      data-fkey={"ws-props:" + task.id}
+                    >
+                      {linkedIds.map((proposalId) => {
+                        const proposal = own(proposalsById, proposalId);
+                        if (!proposal) {
+                          return (
+                            <li className="who" key={proposalId}>
+                              #{proposalId}
+                            </li>
+                          );
+                        }
+                        const statusLabel = proposal.status || "pending";
+                        const kindLabel =
+                          own(PROPOSAL_KIND_LABELS, proposal.kind) ||
+                          proposal.kind;
+                        return (
+                          <li className="idea" key={proposal.id}>
+                            <span className="ik">{t(kindLabel)}</span>
+                            <p className="itext">{proposal.title}</p>
+                            <span className="who">
+                              {t(statusLabel)}
+                              {proposal.proposedBy
+                                ? " · " + proposal.proposedBy
+                                : ""}
+                            </span>
+                            <span className="iact">
+                              {canWrite && onTriageProposal ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="linkbtn"
+                                    data-fkey={"ws-prop-acc:" + proposal.id}
+                                    onClick={() =>
+                                      onTriageProposal(
+                                        proposal.id,
+                                        proposal.status === "accepted"
+                                          ? ""
+                                          : "accepted",
+                                      )
+                                    }
+                                  >
+                                    {t(
+                                      proposal.status === "accepted"
+                                        ? "Accepted"
+                                        : "Accept",
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="linkbtn danger"
+                                    data-fkey={"ws-prop-rej:" + proposal.id}
+                                    onClick={() =>
+                                      onTriageProposal(
+                                        proposal.id,
+                                        proposal.status === "rejected"
+                                          ? ""
+                                          : "rejected",
+                                      )
+                                    }
+                                  >
+                                    {t(
+                                      proposal.status === "rejected"
+                                        ? "Rejected"
+                                        : "Reject",
+                                    )}
+                                  </button>
+                                </>
+                              ) : null}
+                              {onOpenProposal ? (
+                                <button
+                                  type="button"
+                                  className="linkbtn"
+                                  data-fkey={"ws-prop-open:" + proposal.id}
+                                  onClick={() => onOpenProposal(proposal.id)}
+                                >
+                                  {t("Decisions")}
+                                </button>
+                              ) : null}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
                   {task.error ? <p className="ro-note">{task.error}</p> : null}
                   {canWrite && canCancelAgentTask(task.status) ? (
                     <span className="iact">
