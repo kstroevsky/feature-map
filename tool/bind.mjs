@@ -120,6 +120,14 @@ import {
   withKeys,
   writeViews,
 } from "./lib/build.mjs";
+import {
+  buildProjectQuerySnapshot,
+  buildTaskResultRecord,
+  listAgentQueryTools,
+  loadPmSnapshot,
+  proposeChange,
+  runAgentQuery,
+} from "./lib/agent.mjs";
 
 /** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
 export const VERSION = "0.12.0";
@@ -139,6 +147,8 @@ export {
   boardRenames,
   boundElements,
   build,
+  buildProjectQuerySnapshot,
+  buildTaskResultRecord,
   check,
   checksPath,
   collectBoard,
@@ -172,9 +182,11 @@ export {
   junitRun,
   labelOf,
   layoutReadme,
+  listAgentQueryTools,
   loadCanvas,
   loadFeatures,
   loadPlan,
+  loadPmSnapshot,
   loadProject,
   locatorFor,
   markVariant,
@@ -185,6 +197,7 @@ export {
   parseChecklist,
   parseHtml,
   parseTokens,
+  proposeChange,
   pruneVariants,
   pull,
   readBindings,
@@ -192,6 +205,7 @@ export {
   recordNews,
   renderCheck,
   ruleKey,
+  runAgentQuery,
   scan,
   scriptBindings,
   scriptWithKeys,
@@ -227,6 +241,7 @@ const score = (x) => (x == null ? "–" : x.toFixed(3));
  * @typedef {{
  *   dry?: boolean, json?: boolean, record?: boolean, force?: boolean,
  *   write?: boolean, auto?: boolean, all?: boolean, prune?: boolean,
+ *   list?: boolean, plan?: boolean, suggestions?: boolean,
  *   accept?: string, as?: string, attr?: string, board?: string,
  *   canvas?: string | string[], current?: string, from?: string,
  *   issues?: string, live?: string, map?: string, mark?: string,
@@ -239,6 +254,12 @@ const score = (x) => (x == null ? "–" : x.toFixed(3));
  *   state?: string, files?: string, by?: string, code?: string | string[],
  *   ui?: string | string[], phase?: string, feature?: string,
  *   journey?: string, apply?: string,
+ *   query?: string, area?: string, priority?: string, status?: string,
+ *   kind?: string, flow?: string, ready?: string, limit?: string,
+ *   id?: string, features?: string, problem?: string, proposal?: string,
+ *   task?: string, to?: string, relation?: string, decision?: string,
+ *   summary?: string, details?: string, proposals?: string, error?: string,
+ *   assignee?: string, out?: string, input?: string, changes?: string,
  * }} CliOptions
  */
 
@@ -265,6 +286,9 @@ function parseArgs(argv) {
           "prune",
           "save",
           "todo",
+          "list",
+          "plan",
+          "suggestions",
         ].includes(k)
       ) {
         if (parsed[k] !== undefined)
@@ -387,6 +411,33 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs runtime <config> [--try <file> [--canvas <id>]]
                                                 The runtime each canvas ships; --try adopts one only if every board
                                                 renders at least as well with it.
+  node bind.mjs query [config] --list [--json]  Lists the read-only product query tools shared with page inference.
+  node bind.mjs query <config> <tool> [--input '<json>' | --feature <id> ...] [--pm <file>] [--json]
+                                                Runs a registered read-only product query tool.
+  node bind.mjs context <config> [feature-id] [--pm <file>] [--json]
+                                                Product overview (get_project_context) or full feature context (get_feature).
+  node bind.mjs search <config> [text] [--area <name>] [--phase <key>] [--priority <key>] [--status <key>]
+                [--ready true|false] [--suggestions] [--limit N] [--pm <file>] [--json]
+                                                Searches and filters features (search_features).
+  node bind.mjs relations <config> <feature-id> [--pm <file>] [--json]
+                                                Feature relationships across flows, decisions, screens, and links.
+  node bind.mjs decisions <config> [--feature <id>] [--kind all|decision|conflict|suggestion]
+                [--status <status>] [--pm <file>] [--json]
+                                                Product decisions, conflicts, and suggestions with triage status.
+  node bind.mjs flows <config> --plan [--flow <id>] [--feature <id>] [--pm <file>] [--json]
+                                                Read-only user flows query (get_user_flows).
+  node bind.mjs evidence <config> --feature <id> [--pm <file>] [--json]
+                                                Read-only design and app evidence query (get_design_evidence).
+  node bind.mjs propose <config> --kind improve|add|feature-change|relationship|decision --title "..."
+                [--id <id>] [--feature <id>] [--features a,b] [--area <name>] [--phase <key>]
+                [--problem "..."] [--proposal "..."] [--task <id>] [--by <agent>] [--decision <id>]
+                [--from <id> --to <id> --relation <kind>] [--changes '<json>'] [--write] [--json]
+                                                Validates and stages (or writes with --write) an additive proposal in
+                                                plan/suggestions.json for human triage; never mutates PM decisions.
+  node bind.mjs task-result <config> --task <id> --status accepted|running|completed|failed|cancelled
+                [--summary "..."] [--details "..."] [--proposals a,b] [--error "..."]
+                [--assignee "..."] [--by "..."] [--pm <file>] [--out <file>] [--json]
+                                                Validates and emits a structured pmTasks result record.
   node bind.mjs version                         This copy's version.
   node <newer copy>/bind.mjs upgrade [project root] [--force]
                                                 Replaces the project's tools/feature-bind with this copy;
@@ -428,6 +479,17 @@ async function main() {
   }
   if (cmd === "version") {
     console.log(VERSION);
+    return;
+  }
+  if (cmd === "query" && opts.list) {
+    const tools = listAgentQueryTools();
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: true, tools }, null, 2));
+      return;
+    }
+    for (const tool of tools) {
+      console.log(`  ${tool.name} (${tool.cliCommand}) — ${tool.description}`);
+    }
     return;
   }
   if (cmd === "upgrade") {
@@ -497,6 +559,226 @@ async function main() {
         ? "feature-map/config.json"
         : "feature-bind.config.json"),
   );
+  /** @param {string | undefined} raw @returns {boolean | undefined} */
+  const parseReadyOption = (raw) => {
+    if (raw === undefined) return undefined;
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+    throw new Error('--ready must be "true" or "false"');
+  };
+  /** @param {string | undefined} raw @returns {number | undefined} */
+  const parseLimitOption = (raw) => {
+    if (raw === undefined) return undefined;
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 1)
+      throw new Error("--limit must be a positive integer");
+    return n;
+  };
+  /** @param {string | undefined} raw @param {string} flag @returns {Record<string, unknown>} */
+  const parseJsonObjectOption = (raw, flag) => {
+    if (raw === undefined) return {};
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      throw new Error(
+        `invalid JSON for ${flag}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      throw new Error(`${flag} must be a JSON object`);
+    return /** @type {Record<string, unknown>} */ (parsed);
+  };
+  /** @param {Record<string, unknown>} result */
+  const emitQueryResult = (result) => {
+    const failed = Boolean(
+      result && (result.ok === false || result.found === false),
+    );
+    if (opts.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else if (failed) {
+      const hint =
+        Array.isArray(result.suggestions) && result.suggestions.length
+          ? ` (closest: ${result.suggestions.join(", ")})`
+          : "";
+      console.error(
+        `feature-bind: ${String(result.error || "query failed")}${hint}`,
+      );
+    } else {
+      console.log(JSON.stringify(result, null, 2));
+    }
+    if (failed) process.exitCode = 1;
+  };
+  if (cmd === "query") {
+    const toolName = pos[1];
+    if (!toolName)
+      throw new Error(
+        "usage: query <config> (--list | <tool-name>) [--input '<json>' | --feature <id> ...]",
+      );
+    const input = parseJsonObjectOption(opts.input, "--input");
+    if (opts.feature !== undefined) input.featureId = opts.feature;
+    if (opts.query !== undefined) input.query = opts.query;
+    if (opts.area !== undefined) input.area = opts.area;
+    if (opts.phase !== undefined) input.phase = opts.phase;
+    if (opts.priority !== undefined) input.priority = opts.priority;
+    if (opts.status !== undefined) input.status = opts.status;
+    if (opts.kind !== undefined) input.kind = opts.kind;
+    if (opts.flow !== undefined) input.flowId = opts.flow;
+    const ready = parseReadyOption(opts.ready);
+    if (ready !== undefined) input.ready = ready;
+    if (opts.suggestions) input.includeSuggestions = true;
+    const limit = parseLimitOption(opts.limit);
+    if (limit !== undefined) input.limit = limit;
+    emitQueryResult(runAgentQuery(cfg, toolName, input, { pmFile: opts.pm }));
+    return;
+  }
+  if (cmd === "context") {
+    const hasFeature = pos.length > 1 || opts.feature !== undefined;
+    const featureId = pos.length > 1 ? pos[1] : opts.feature;
+    const result = hasFeature
+      ? runAgentQuery(
+          cfg,
+          "get_feature",
+          { featureId: featureId ?? "" },
+          { pmFile: opts.pm },
+        )
+      : runAgentQuery(cfg, "get_project_context", {}, { pmFile: opts.pm });
+    emitQueryResult(result);
+    return;
+  }
+  if (cmd === "search") {
+    const text = pos.slice(1).join(" ").trim() || opts.query;
+    /** @type {Record<string, unknown>} */
+    const input = {};
+    if (text) input.query = text;
+    if (opts.area !== undefined) input.area = opts.area;
+    if (opts.phase !== undefined) input.phase = opts.phase;
+    if (opts.priority !== undefined) input.priority = opts.priority;
+    if (opts.status !== undefined) input.status = opts.status;
+    const ready = parseReadyOption(opts.ready);
+    if (ready !== undefined) input.ready = ready;
+    if (opts.suggestions) input.includeSuggestions = true;
+    const limit = parseLimitOption(opts.limit);
+    if (limit !== undefined) input.limit = limit;
+    emitQueryResult(
+      runAgentQuery(cfg, "search_features", input, { pmFile: opts.pm }),
+    );
+    return;
+  }
+  if (cmd === "relations") {
+    const hasFeature = pos.length > 1 || opts.feature !== undefined;
+    const featureId = pos.length > 1 ? pos[1] : opts.feature;
+    if (!hasFeature)
+      throw new Error("usage: relations <config> <feature-id> [--pm <file>]");
+    emitQueryResult(
+      runAgentQuery(
+        cfg,
+        "get_relationships",
+        { featureId: featureId ?? "" },
+        { pmFile: opts.pm },
+      ),
+    );
+    return;
+  }
+  if (cmd === "decisions") {
+    /** @type {Record<string, unknown>} */
+    const input = {};
+    if (opts.feature !== undefined) input.featureId = opts.feature;
+    if (opts.kind !== undefined) input.kind = opts.kind;
+    if (opts.status !== undefined) input.status = opts.status;
+    emitQueryResult(
+      runAgentQuery(cfg, "get_decisions", input, { pmFile: opts.pm }),
+    );
+    return;
+  }
+  if (cmd === "propose") {
+    if (!opts.kind || !opts.title)
+      throw new Error(
+        'usage: propose <config> --kind improve|add|feature-change|relationship|decision --title "..." [--write]',
+      );
+    const features = [
+      ...(opts.feature ? [opts.feature] : []),
+      ...(opts.features
+        ? String(opts.features)
+            .split(",")
+            .map((item) => item.trim())
+            .filter(Boolean)
+        : []),
+    ];
+    const hasRelation = Boolean(opts.from || opts.to || opts.relation);
+    const relation = hasRelation
+      ? {
+          from: String(opts.from || ""),
+          to: String(opts.to || ""),
+          kind: String(opts.relation || ""),
+        }
+      : undefined;
+    const changes =
+      opts.changes !== undefined
+        ? parseJsonObjectOption(opts.changes, "--changes")
+        : undefined;
+    const result = proposeChange(
+      cfg,
+      {
+        id: opts.id,
+        kind: opts.kind,
+        title: opts.title,
+        area: opts.area,
+        phase: opts.phase,
+        features: features.length ? features : undefined,
+        problem: opts.problem,
+        proposal: opts.proposal,
+        taskId: opts.task,
+        proposedBy: opts.by,
+        decisionId: opts.decision,
+        relation,
+        changes,
+      },
+      { write: !!opts.write },
+    );
+    if (opts.json) {
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    console.log(
+      `${result.written ? "wrote" : "staged (dry run: add --write)"} proposal ${String(result.proposal.id)} (${String(result.proposal.kind)}) → ${path.relative(process.cwd(), result.file)} (${result.totalProposals} total)`,
+    );
+    return;
+  }
+  if (cmd === "task-result") {
+    if (!opts.task || !opts.status)
+      throw new Error(
+        'usage: task-result <config> --task <id> --status accepted|running|completed|failed|cancelled [--summary "..."] [--proposals a,b]',
+      );
+    const proposalIds = opts.proposals
+      ? String(opts.proposals)
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : undefined;
+    const payload = buildTaskResultRecord(
+      cfg,
+      {
+        taskId: opts.task,
+        status: opts.status,
+        summary: opts.summary,
+        details: opts.details,
+        proposalIds,
+        error: opts.error,
+        assignee: opts.assignee,
+        by: opts.by,
+      },
+      { pmFile: opts.pm, out: opts.out },
+    );
+    if (opts.json) {
+      console.log(JSON.stringify(payload, null, 2));
+      return;
+    }
+    console.log(
+      `pmTasks/${payload.id}: ${payload.previousStatus ? `${payload.previousStatus} → ` : ""}${opts.status}${opts.out ? ` → ${path.relative(process.cwd(), path.resolve(opts.out))}` : ""}`,
+    );
+    return;
+  }
   if (cmd === "render-check") {
     const r = await renderCheck(cfg, { runtime: opts.runtime || null });
     if (!r.chrome) {
@@ -842,6 +1124,19 @@ async function main() {
     return;
   }
   if (cmd === "evidence") {
+    if (opts.feature !== undefined) {
+      if (opts.bind)
+        throw new Error("--feature query cannot be combined with --bind");
+      emitQueryResult(
+        runAgentQuery(
+          cfg,
+          "get_design_evidence",
+          { featureId: opts.feature },
+          { pmFile: opts.pm },
+        ),
+      );
+      return;
+    }
     const r = gatherEvidence(cfg);
     if (!r.root) {
       console.log(
@@ -1140,6 +1435,17 @@ async function main() {
     for (const w of r.warnings) console.log("  ! " + w);
     console.log(
       "regroup in the config's import.areas (level, map, deltas, move): `import <config>` shows the new score, --write applies it",
+    );
+    return;
+  }
+  if (cmd === "flows" && opts.plan) {
+    if (opts.apply) throw new Error("--plan cannot be combined with --apply");
+    /** @type {Record<string, unknown>} */
+    const input = {};
+    if (opts.flow !== undefined) input.flowId = opts.flow;
+    if (opts.feature !== undefined) input.featureId = opts.feature;
+    emitQueryResult(
+      runAgentQuery(cfg, "get_user_flows", input, { pmFile: opts.pm }),
     );
     return;
   }

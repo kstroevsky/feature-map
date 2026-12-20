@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { generateCore } from "./build-core.mjs";
 import { generateHost } from "./build-host.mjs";
 import { generatePanel } from "./build-panel.mjs";
+import { generateQueries } from "./build-queries.mjs";
 import { generateState } from "./build-state.mjs";
 import { compactTemplate, generateTemplate } from "./build-template.mjs";
 import { generateViewer } from "./build-viewer.mjs";
@@ -277,6 +278,55 @@ describe("generated Artifact template", () => {
       fs.appendFileSync(output, "// modified\n");
       expect(() => generateIslands({ input, output, check: true })).toThrow(
         /differs from the Vite artifact/,
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("generates a zero-dependency ESM query registry for the CLI", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-queries-"));
+    try {
+      const output = path.join(root, "fm-queries.mjs");
+      generateQueries({ output });
+      expect(() => generateQueries({ check: true, output })).not.toThrow();
+
+      const mod = await import(`${output}?t=${Date.now()}`);
+      const tools = mod.listQueryTools();
+      expect(tools.map((tool) => tool.name)).toEqual([
+        "get_project_context",
+        "get_feature",
+        "search_features",
+        "get_relationships",
+        "get_user_flows",
+        "get_decisions",
+        "get_design_evidence",
+      ]);
+
+      const context = mod.executeProductQuery(
+        {
+          project: {
+            name: "Demo",
+            rules: [],
+            phases: [{ key: "1", title: "P1" }],
+          },
+          features: [],
+          canvases: [],
+          bindingsByFeature: {},
+          flows: [],
+          decisions: [],
+          conflicts: [],
+          suggestions: [],
+          linksByFeature: {},
+        },
+        "get_project_context",
+      );
+      expect(context.project.name).toBe("Demo");
+      expect(context.totals.features).toBe(0);
+
+      fs.appendFileSync(output, "\n// modified\n");
+      expect(() => generateQueries({ check: true, output })).toThrow(
+        /generated query registry differs/,
       );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

@@ -9,6 +9,7 @@ import { transformSync } from "esbuild";
 import { generateCore } from "./build-core.mjs";
 import { generateHost } from "./build-host.mjs";
 import { generatePanel } from "./build-panel.mjs";
+import { generateQueries } from "./build-queries.mjs";
 import { generateState } from "./build-state.mjs";
 import { generateViewer } from "./build-viewer.mjs";
 
@@ -56,6 +57,7 @@ export function generateTemplate({
   generateCore({ check });
   generateHost({ check });
   generatePanel({ check });
+  generateQueries({ check });
   generateState({ check });
   generateViewer({ check });
   const editable = fs.readFileSync(input, "utf8");

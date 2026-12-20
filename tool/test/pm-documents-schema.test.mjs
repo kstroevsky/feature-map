@@ -88,3 +88,71 @@ test("PM design-match schema describes accepted matches and their feature", () =
     /pmHeal\.feature: expected string, found number/,
   );
 });
+
+test("suggestions schema preserves improve/add and accepts additive agent proposals", () => {
+  const suggestionsSchema = schemaOf("suggestions");
+  assert.ok(suggestionsSchema, "suggestions schema is available");
+
+  const valid = [
+    {
+      id: "legacy-improve",
+      kind: "improve",
+      title: "Tighten export validation",
+      features: ["export-pdf"],
+      problem: "Blank filename allowed",
+      proposal: "Require a non-empty filename",
+    },
+    {
+      id: "legacy-add",
+      kind: "add",
+      title: "CSV export",
+      area: "Export",
+      phase: 2,
+      proposal: "Add CSV download beside PDF",
+    },
+    {
+      id: "agent-change",
+      kind: "feature-change",
+      title: "Move export to Phase 1",
+      features: ["export-pdf"],
+      problem: "Users ask for exports during onboarding",
+      proposal: "Promote export-pdf to Phase 1",
+      taskId: "task-42",
+      proposedBy: "claude-code",
+      createdAt: "2026-12-20T18:00:00.000Z",
+      changes: { phase: "1", priority: "must" },
+    },
+    {
+      id: "agent-rel",
+      kind: "relationship",
+      title: "Export depends on auth",
+      features: ["export-pdf", "sign-in"],
+      relation: { from: "export-pdf", to: "sign-in", kind: "depends_on" },
+      taskId: "task-42",
+      proposedBy: "claude-code",
+    },
+    {
+      id: "agent-dec",
+      kind: "decision",
+      title: "Use async export queue",
+      decisionId: "dec-export-mode",
+      features: ["export-pdf"],
+      proposal: "Queue large exports on a background worker",
+    },
+  ];
+  assert.deepEqual(validate(suggestionsSchema, valid, "suggestions"), []);
+
+  const invalidKind = validate(
+    suggestionsSchema,
+    [{ id: "bad", kind: "delete-all", title: "Invalid" }],
+    "suggestions",
+  );
+  assert.match(invalidKind.join("\n"), /suggestions\[0\]\.kind/);
+
+  const invalidExtra = validate(
+    suggestionsSchema,
+    [{ id: "bad-extra", kind: "improve", title: "Extra", unknownField: true }],
+    "suggestions",
+  );
+  assert.match(invalidExtra.join("\n"), /unknownField/);
+});
