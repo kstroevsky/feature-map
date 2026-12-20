@@ -14057,6 +14057,74 @@
       }),
     });
   }
+  function panelQuerySource() {
+    return {
+      project: PROJECT,
+      rules: RULES_TEXT,
+      currentPhase: CURRENT,
+      phases: PHASES,
+      priorities: PRIO,
+      statuses: STATUS,
+      features: ALL,
+      canvases: (hasFB && FBD.canvases) || [],
+      bindings: (hasFB && FBD.bindings) || {},
+      evidence: EVID,
+      flows: FLOWS,
+      decisions: DEC,
+      conflicts: CONF,
+      suggestions: SUG,
+      pm: PM,
+      helpers: {
+        effectivePhase: effPhase,
+        priority: prio,
+        condition: condOf,
+        blockers: blockersOf,
+        ideas: ideasOf,
+        variants: function (id) {
+          if (!Object.prototype.hasOwnProperty.call(VAR, id)) return [];
+          var choice = choiceOf(id);
+          return VAR[id].variants.map(function (v) {
+            return {
+              name: v.name,
+              title: v.title,
+              boards: v.boards,
+              state: window.FMCore.variantState(choice, v.name) || "open",
+            };
+          });
+        },
+        variantChoice: function (id) {
+          return Object.prototype.hasOwnProperty.call(VAR, id)
+            ? choiceOf(id)
+            : {};
+        },
+        appEvidence: function (r) {
+          if (
+            !APPD ||
+            !Object.prototype.hasOwnProperty.call(APPD.by, r.id)
+          )
+            return null;
+          var ap = APPD.by[r.id],
+            st0 = APPV.filter(function (x) {
+              return x.k === appState(r);
+            })[0];
+          return {
+            status: st0 ? st0.t : "not found",
+            screens: ap && Array.isArray(ap.w) ? ap.w : [],
+            examples:
+              ap && Array.isArray(ap.h)
+                ? ap.h.slice(0, 4).map(function (h) {
+                    return h[1] + (h[2] ? ":" + h[2] : "");
+                  })
+                : [],
+            verdictNote: ap && ap.v && ap.v.n ? ap.v.n : null,
+          };
+        },
+        boardTitle: function (canvasId, boardFile) {
+          return hasFB ? boardTitleOf(canvasId + "/" + boardFile) : boardFile;
+        },
+      },
+    };
+  }
   async function askClaude(r, q, preset) {
     var w = assistantFeatureState(r.id);
     if (!q || w.busy || !PM.sample) return;
@@ -14073,18 +14141,43 @@
         q +
         "\n\nAnswer for a product manager in plain text: short and concrete, a list where it helps, at most about 250 words. Keep to the product rules above." +
         (PROJECT.askRules ? " " + PROJECT.askRules : "");
-      var res = await PM.sample([{ role: "user", content: prompt }], {
-        onText: function (u) {
-          panelAssistantState.setAnswer(r.id, u.text);
-          var a = document.getElementById("ws-answer");
+      var messages = [{ role: "user", content: prompt }];
+      var onText = function (u) {
+        panelAssistantState.setAnswer(r.id, u.text);
+        var a = document.getElementById("ws-answer");
+        if (
+          a &&
+          st.drawer === r.id &&
+          !drawer.querySelector("[data-feature-workspace]")
+        )
+          a.textContent = u.text;
+      };
+      var hasTools =
+        window.FeatureMapIslands &&
+        typeof window.FeatureMapIslands.createPanelQueryTools === "function";
+      var res;
+      if (hasTools) {
+        try {
+          res = await PM.sample(messages, {
+            onText: onText,
+            tools:
+              window.FeatureMapIslands.createPanelQueryTools(panelQuerySource),
+          });
+        } catch (toolError) {
+          var code = toolError && toolError.code;
           if (
-            a &&
-            st.drawer === r.id &&
-            !drawer.querySelector("[data-feature-workspace]")
-          )
-            a.textContent = u.text;
-        },
-      });
+            code === "invalid_request" ||
+            code === "unsupported_tools" ||
+            code === "unsupported"
+          ) {
+            res = await PM.sample(messages, { onText: onText });
+          } else {
+            throw toolError;
+          }
+        }
+      } else {
+        res = await PM.sample(messages, { onText: onText });
+      }
       var answer = (res && res.text) || assistantFeatureState(r.id).answer;
       panelAssistantState.completeAnswer(r.id, answer);
     } catch (e) {

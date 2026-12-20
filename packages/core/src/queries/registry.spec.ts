@@ -1,0 +1,782 @@
+import { describe, expect, it } from "vitest";
+import {
+  QUERY_TOOL_DEFINITIONS,
+  QUERY_TOOL_NAME_PATTERN,
+  assertValidQueryToolName,
+  createPageQueryTools,
+  executeProductQuery,
+  getQueryToolDefinition,
+  listQueryTools,
+  type ProductQuerySnapshot,
+} from "./index";
+
+function createSnapshot(): ProductQuerySnapshot {
+  return {
+    project: {
+      name: "Acme Product",
+      summary: "Control panel for Acme",
+      rules: ["Designs are read-only", "Keep navigation simple"],
+      currentPhase: "1",
+      phases: [
+        { key: "1", title: "Phase 1", summary: "MVP" },
+        { key: "2", title: "Phase 2", summary: "Expansion" },
+      ],
+      priorities: [
+        { key: "must", label: "Must" },
+        { key: "should", label: "Should" },
+      ],
+      statuses: [
+        { key: "done", label: "Designed" },
+        { key: "none", label: "Not designed" },
+      ],
+    },
+    features: [
+      {
+        id: "export-report",
+        name: "Export report",
+        area: "Reporting",
+        description: "Export filtered feature data as CSV or JSON",
+        phase: "1",
+        sourcePhase: "1",
+        priority: "must",
+        designStatus: "done",
+        designNote: "Primary toolbar button",
+        condition: "ready",
+        boundCount: 2,
+        walkthroughSteps: 2,
+        boardIds: ["main:export.dc.html"],
+        ready: true,
+        blockers: [],
+        confirmed: true,
+        pmNote: "Ship CSV first",
+      },
+      {
+        id: "share-link",
+        name: "Share link",
+        area: "Collaboration",
+        description: "Copy deep links to a report view",
+        phase: "2",
+        sourcePhase: "1",
+        priority: "should",
+        designStatus: "none",
+        boundCount: 1,
+        walkthroughSteps: 0,
+        boardIds: ["main:export.dc.html"],
+        ready: false,
+        blockers: ["Not designed"],
+      },
+      {
+        id: "suggested-audit",
+        kind: "add",
+        name: "Audit trail export",
+        area: "Reporting",
+        description: "Proposed audit CSV export",
+        phase: "2",
+        priority: "",
+        designStatus: "none",
+        boundCount: 0,
+        walkthroughSteps: 0,
+        boardIds: [],
+        ready: false,
+        blockers: ["No priority"],
+      },
+    ],
+    canvases: [
+      {
+        id: "main",
+        title: "Main canvas",
+        boards: [
+          { file: "export.dc.html", title: "Export dialog", tier: "primary" },
+        ],
+      },
+    ],
+    bindingsByFeature: {
+      "export-report": [
+        {
+          canvas: "main",
+          board: "export.dc.html",
+          boardTitle: "Export dialog",
+          tag: "button",
+          label: "Export",
+          step: 1,
+          variant: "modal",
+        },
+        {
+          canvas: "main",
+          board: "export.dc.html",
+          boardTitle: "Export dialog",
+          tag: "button",
+          label: "Download CSV",
+          step: 2,
+          variant: "modal",
+        },
+      ],
+      "share-link": [
+        {
+          canvas: "main",
+          board: "export.dc.html",
+          boardTitle: "Export dialog",
+          tag: "button",
+          label: "Copy link",
+        },
+      ],
+    },
+    variantsByFeature: {
+      "export-report": {
+        variants: [
+          {
+            name: "modal",
+            title: "Modal dialog",
+            boards: ["export.dc.html"],
+            state: "chosen",
+          },
+          {
+            name: "drawer",
+            title: "Inline drawer",
+            boards: ["export-drawer.dc.html"],
+            state: "rejected",
+          },
+        ],
+        choice: {
+          chosen: "modal",
+          rejected: ["drawer"],
+          why: "Keeps toolbar uncluttered",
+        },
+      },
+    },
+    appEvidenceByFeature: {
+      "export-report": {
+        status: "in",
+        screens: ["ExportModal"],
+        examples: ["src/export.ts:42"],
+        checkedCount: 3,
+      },
+    },
+    docEvidenceByFeature: {
+      "export-report": [
+        {
+          source: "docs/spec.md",
+          excerpt: "Users export CSV reports",
+          board: "export.dc.html",
+          label: "Export",
+        },
+      ],
+    },
+    flows: [
+      {
+        id: "flow-export",
+        title: "Export a report",
+        status: "approved",
+        note: "Verified with PM",
+        steps: [
+          {
+            n: 1,
+            title: "Open export dialog",
+            features: ["export-report"],
+            state: "playable",
+          },
+          {
+            n: 2,
+            title: "Share result",
+            features: ["share-link"],
+            state: "drawn",
+          },
+        ],
+      },
+    ],
+    decisions: [
+      {
+        id: "dec-format",
+        question: "Which default export format?",
+        features: ["export-report", "share-link"],
+        status: "open",
+      },
+    ],
+    conflicts: [
+      {
+        id: "conf-button",
+        title: "Duplicate export button",
+        resolution: "Keep header action",
+        features: ["export-report"],
+        status: "open",
+      },
+    ],
+    suggestions: [
+      {
+        id: "sug-csv-meta",
+        kind: "improve",
+        title: "Include metadata header in CSV",
+        features: ["export-report"],
+        proposal: "Add generated timestamp row",
+        status: "pending",
+        taskId: "task-1",
+        proposedBy: "codex",
+      },
+    ],
+    linksByFeature: {
+      "export-report": {
+        links: [{ to: "share-link", kind: "related" }],
+      },
+    },
+    ideasByFeature: {
+      "export-report": [
+        {
+          id: "idea-1",
+          featureId: "export-report",
+          kind: "idea",
+          text: "Remember last selected format",
+          by: "pm-1",
+        },
+      ],
+    },
+    tasks: [
+      {
+        id: "task-1",
+        featureIds: ["export-report"],
+        instruction: "Add CSV export metadata proposal",
+        status: "completed",
+        assignee: "Claude",
+        result: {
+          summary: "Drafted metadata suggestion",
+          proposalIds: ["sug-csv-meta"],
+        },
+        createdAt: "2026-12-20T10:00:00.000Z",
+        updatedAt: "2026-12-20T10:05:00.000Z",
+      },
+    ],
+  };
+}
+
+describe("unified product query registry", () => {
+  it("registers all seven read-only tools with Claude-API-compliant names", () => {
+    const tools = listQueryTools();
+    expect(tools.map((tool) => tool.name)).toEqual([
+      "get_project_context",
+      "get_feature",
+      "search_features",
+      "get_relationships",
+      "get_user_flows",
+      "get_decisions",
+      "get_design_evidence",
+    ]);
+    for (const tool of tools) {
+      expect(tool.readOnly).toBe(true);
+      expect(QUERY_TOOL_NAME_PATTERN.test(tool.name)).toBe(true);
+      expect(`mcp__feature_map__${tool.name}`.length).toBeLessThanOrEqual(64);
+      expect(tool.inputSchema.additionalProperties).toBe(false);
+      expect(getQueryToolDefinition(tool.name)?.name).toBe(tool.name);
+    }
+    expect(QUERY_TOOL_DEFINITIONS).toHaveLength(7);
+    expect(() => assertValidQueryToolName("feature_map.get_feature")).toThrow();
+    expect(() =>
+      assertValidQueryToolName("a".repeat(55), "feature_map"),
+    ).toThrow();
+  });
+
+  it("summarizes project context, phases, areas, and totals", () => {
+    const result = executeProductQuery(createSnapshot(), "get_project_context");
+    expect(result).toMatchObject({
+      project: {
+        name: "Acme Product",
+        currentPhase: "1",
+        phases: [
+          { key: "1", title: "Phase 1", featureCount: 1, readyCount: 1 },
+          { key: "2", title: "Phase 2", featureCount: 1, readyCount: 0 },
+        ],
+      },
+      totals: {
+        features: 2,
+        boundFeatures: 2,
+        walkthroughFeatures: 1,
+        readyFeatures: 1,
+        areas: 2,
+        boards: 1,
+        flows: 1,
+        decisions: 1,
+        openDecisions: 1,
+        conflicts: 1,
+        suggestions: 1,
+        pendingSuggestions: 1,
+        tasks: 1,
+        activeTasks: 0,
+      },
+    });
+  });
+
+  it("returns complete feature context, agent tasks, and closest matches for unknown IDs", () => {
+    const snapshot = createSnapshot();
+    const found = executeProductQuery(snapshot, "get_feature", {
+      featureId: "export-report",
+    });
+    expect(found).toMatchObject({
+      ok: true,
+      found: true,
+      feature: {
+        id: "export-report",
+        name: "Export report",
+        pmNote: "Ship CSV first",
+      },
+      tasks: [
+        {
+          id: "task-1",
+          status: "completed",
+          result: {
+            summary: "Drafted metadata suggestion",
+            proposalIds: ["sug-csv-meta"],
+          },
+        },
+      ],
+      ideas: [{ id: "idea-1", text: "Remember last selected format" }],
+    });
+
+    const byName = executeProductQuery(snapshot, "get_feature", {
+      featureId: "Export Report",
+    });
+    expect(byName).toMatchObject({
+      ok: true,
+      found: true,
+      feature: { id: "export-report" },
+    });
+
+    const missing = executeProductQuery(snapshot, "get_feature", {
+      featureId: "export",
+    });
+    expect(missing).toMatchObject({
+      ok: true,
+      found: false,
+      suggestions: ["export-report", "suggested-audit"],
+    });
+
+    const invalid = executeProductQuery(snapshot, "get_feature", {});
+    expect(invalid).toEqual({
+      ok: false,
+      found: false,
+      error: "featureId is required.",
+    });
+  });
+
+  it("searches and filters features across text, notes, readiness, and suggestion visibility", () => {
+    const snapshot = createSnapshot();
+    expect(
+      executeProductQuery(snapshot, "search_features", { query: "ship csv" }),
+    ).toMatchObject({
+      ok: true,
+      total: 1,
+      returned: 1,
+      features: [{ id: "export-report" }],
+    });
+
+    expect(
+      executeProductQuery(snapshot, "search_features", { ready: false }),
+    ).toMatchObject({
+      ok: true,
+      total: 1,
+      features: [{ id: "share-link" }],
+    });
+
+    expect(
+      executeProductQuery(snapshot, "search_features", {
+        area: "Reporting",
+        includeSuggestions: true,
+      }),
+    ).toMatchObject({
+      ok: true,
+      total: 2,
+      features: [{ id: "export-report" }, { id: "suggested-audit" }],
+    });
+
+    expect(
+      executeProductQuery(snapshot, "search_features", {
+        includeSuggestions: true,
+        limit: 1,
+      }),
+    ).toMatchObject({
+      ok: true,
+      total: 3,
+      returned: 1,
+    });
+  });
+
+  it("projects feature relationships across flows, decisions, screens, and links", () => {
+    const result = executeProductQuery(createSnapshot(), "get_relationships", {
+      featureId: "export-report",
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      found: true,
+      feature: { id: "export-report" },
+      relatedFeatures: [{ id: "share-link", name: "Share link" }],
+    });
+    const layers = (result.connections as Array<{ layer: string }>).map(
+      (entry) => entry.layer,
+    );
+    expect(layers).toEqual(["flows", "decisions", "screens", "links"]);
+  });
+
+  it("filters user flows, decisions, and design evidence read-only", () => {
+    const snapshot = createSnapshot();
+
+    expect(
+      executeProductQuery(snapshot, "get_user_flows", {
+        featureId: "share-link",
+      }),
+    ).toMatchObject({
+      ok: true,
+      found: true,
+      total: 1,
+      flows: [{ id: "flow-export" }],
+    });
+    expect(
+      executeProductQuery(snapshot, "get_user_flows", {
+        flowId: "missing-flow",
+      }),
+    ).toMatchObject({
+      ok: true,
+      found: false,
+      flows: [],
+    });
+
+    expect(
+      executeProductQuery(snapshot, "get_decisions", {
+        featureId: "export-report",
+        kind: "suggestion",
+      }),
+    ).toMatchObject({
+      ok: true,
+      totals: { decisions: 0, conflicts: 0, suggestions: 1 },
+      suggestions: [{ id: "sug-csv-meta", taskId: "task-1" }],
+    });
+
+    const evidence = executeProductQuery(snapshot, "get_design_evidence", {
+      featureId: "export-report",
+    });
+    expect(evidence).toMatchObject({
+      ok: true,
+      found: true,
+      boards: [
+        { canvas: "main", board: "export.dc.html", title: "Export dialog" },
+      ],
+      walkthrough: [
+        { step: 1, label: "Export" },
+        { step: 2, label: "Download CSV" },
+      ],
+      variants: { choice: { chosen: "modal" } },
+      appEvidence: { status: "in", screens: ["ExportModal"] },
+      docEvidence: [{ source: "docs/spec.md" }],
+    });
+
+    // Mutating returned output never mutates the underlying snapshot.
+    (evidence.boards as Array<{ title: string }>)[0]!.title = "Mutated";
+    expect(snapshot.canvases[0]!.boards[0]!.title).toBe("Export dialog");
+  });
+
+  it("creates live page query tools and rejects malformed tool invocations cleanly", () => {
+    let note = "Initial note";
+    const tools = createPageQueryTools(() => {
+      const snapshot = createSnapshot();
+      snapshot.features[0]!.pmNote = note;
+      return snapshot;
+    });
+
+    const getFeatureTool = tools.find((tool) => tool.name === "get_feature")!;
+    expect(
+      getFeatureTool.execute({ featureId: "export-report" }),
+    ).toMatchObject({
+      feature: { pmNote: "Initial note" },
+    });
+
+    note = "Updated live note";
+    expect(
+      getFeatureTool.handler({ featureId: "export-report" }),
+    ).toMatchObject({
+      feature: { pmNote: "Updated live note" },
+    });
+
+    expect(executeProductQuery(createSnapshot(), "unknown_tool")).toMatchObject(
+      {
+        ok: false,
+      },
+    );
+    expect(
+      executeProductQuery(createSnapshot(), "get_feature", "bad-input"),
+    ).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("handles missing or invalid featureId across get_relationships and get_design_evidence", () => {
+    const snapshot = createSnapshot();
+    expect(executeProductQuery(snapshot, "get_relationships", {})).toEqual({
+      ok: false,
+      found: false,
+      error: "featureId is required.",
+    });
+    expect(
+      executeProductQuery(snapshot, "get_relationships", {
+        featureId: "nonexistent",
+      }),
+    ).toMatchObject({ ok: true, found: false, suggestions: [] });
+    expect(executeProductQuery(snapshot, "get_design_evidence", {})).toEqual({
+      ok: false,
+      found: false,
+      error: "featureId is required.",
+    });
+    expect(
+      executeProductQuery(snapshot, "get_design_evidence", {
+        featureId: "share",
+      }),
+    ).toMatchObject({ ok: true, found: false, suggestions: ["share-link"] });
+  });
+
+  it("projects incoming links alongside outgoing links in get_relationships", () => {
+    const result = executeProductQuery(createSnapshot(), "get_relationships", {
+      featureId: "share-link",
+    });
+    expect(result).toMatchObject({ ok: true, found: true });
+    expect(result.connections).toContainEqual({
+      layer: "links",
+      direction: "incoming",
+      kind: "related",
+      otherFeatureId: "export-report",
+    });
+  });
+
+  it("clamps search limit bounds and filters by phase, priority, and design status", () => {
+    const snapshot = createSnapshot();
+    expect(
+      executeProductQuery(snapshot, "search_features", {
+        phase: "1",
+        priority: "must",
+        status: "done",
+        limit: -10,
+      }),
+    ).toMatchObject({
+      ok: true,
+      total: 1,
+      returned: 1,
+      features: [{ id: "export-report" }],
+    });
+    expect(
+      executeProductQuery(snapshot, "search_features", {
+        status: "missing-status",
+      }),
+    ).toMatchObject({ ok: true, total: 0, returned: 0, features: [] });
+  });
+
+  it("filters get_decisions by status and kind without mutating snapshot records", () => {
+    const snapshot = createSnapshot();
+    const res = executeProductQuery(snapshot, "get_decisions", {
+      kind: "decision",
+      status: "open",
+    });
+    expect(res).toMatchObject({
+      ok: true,
+      totals: { decisions: 1, conflicts: 0, suggestions: 0 },
+      decisions: [{ id: "dec-format" }],
+    });
+    (res.decisions as Array<{ features: string[] }>)[0]!.features.push(
+      "mutated",
+    );
+    expect(snapshot.decisions[0]!.features).toEqual([
+      "export-report",
+      "share-link",
+    ]);
+  });
+
+  it("handles an empty project snapshot deterministically across all tools", () => {
+    const empty: ProductQuerySnapshot = {
+      project: { name: "Empty", rules: [], phases: [] },
+      features: [],
+      canvases: [],
+      bindingsByFeature: {},
+      flows: [],
+      decisions: [],
+      conflicts: [],
+      suggestions: [],
+      linksByFeature: {},
+    };
+    expect(executeProductQuery(empty, "get_project_context")).toMatchObject({
+      totals: { features: 0, boundFeatures: 0, readyFeatures: 0, tasks: 0 },
+      areas: [],
+    });
+    expect(executeProductQuery(empty, "search_features", {})).toMatchObject({
+      ok: true,
+      total: 0,
+      features: [],
+    });
+    expect(executeProductQuery(empty, "get_user_flows", {})).toMatchObject({
+      ok: true,
+      total: 0,
+      flows: [],
+    });
+    expect(executeProductQuery(empty, "get_decisions", {})).toMatchObject({
+      ok: true,
+      totals: { decisions: 0, conflicts: 0, suggestions: 0 },
+    });
+  });
+
+  it("rejects non-object arguments passed directly to page tool execute/handler", () => {
+    const tools = createPageQueryTools(() => createSnapshot());
+    const getFeature = tools.find((tool) => tool.name === "get_feature")!;
+    expect(
+      getFeature.execute(["not", "an", "object"] as unknown as Record<
+        string,
+        unknown
+      >),
+    ).toMatchObject({ ok: false });
+  });
+
+  it("deep-clones returned tool schemas so caller mutations cannot corrupt the shared registry", () => {
+    const first = createPageQueryTools(() => createSnapshot());
+    const listFirst = listQueryTools();
+    const getFeature = first.find((tool) => tool.name === "get_feature")!;
+    (
+      getFeature.inputSchema as unknown as Record<string, unknown>
+    ).additionalProperties = true;
+    (getFeature.parameters as unknown as Record<string, unknown>).required = [];
+    (
+      listFirst[1]!.inputSchema as unknown as Record<string, unknown>
+    ).additionalProperties = true;
+
+    const second = createPageQueryTools(() => createSnapshot());
+    const secondGetFeature = second.find(
+      (tool) => tool.name === "get_feature",
+    )!;
+    expect(secondGetFeature.inputSchema.additionalProperties).toBe(false);
+    expect(secondGetFeature.parameters.required).toEqual(["featureId"]);
+    expect(listQueryTools()[1]!.inputSchema.additionalProperties).toBe(false);
+  });
+
+  it("keeps Object.prototype keys like constructor safe across all feature maps", () => {
+    const snapshot = createSnapshot();
+    snapshot.features = [
+      ...snapshot.features,
+      {
+        id: "constructor",
+        name: "Constructor feature",
+        area: "Core",
+        description: "Uses prototype key as ID",
+        phase: "1",
+        priority: "must",
+        designStatus: "none",
+        boundCount: 0,
+        walkthroughSteps: 0,
+        boardIds: [],
+        ready: false,
+        blockers: ["Not designed"],
+      },
+    ];
+    expect(
+      executeProductQuery(snapshot, "get_feature", {
+        featureId: "constructor",
+      }),
+    ).toMatchObject({ ok: true, found: true, bindings: [], ideas: [] });
+    expect(
+      executeProductQuery(snapshot, "get_relationships", {
+        featureId: "constructor",
+      }),
+    ).toMatchObject({ ok: true, found: true, connections: [] });
+    expect(
+      executeProductQuery(snapshot, "get_design_evidence", {
+        featureId: "constructor",
+      }),
+    ).toMatchObject({ ok: true, found: true, bindings: [], docEvidence: [] });
+  });
+
+  it("distinguishes existing flow without feature from unknown flowId and preserves persona/goal/step details", () => {
+    const snapshot = createSnapshot();
+    snapshot.flows = [
+      {
+        id: "flow-export",
+        title: "Export a report",
+        persona: "Product manager",
+        goal: "Download filtered report",
+        steps: [
+          {
+            n: 1,
+            title: "Open export dialog",
+            does: "Clicks Export button",
+            features: ["export-report"],
+            state: "play",
+            screen: "main-screen",
+            screenName: "Main screen",
+            gap: "",
+          },
+        ],
+      },
+    ];
+    expect(
+      executeProductQuery(snapshot, "get_user_flows", {
+        flowId: "flow-export",
+        featureId: "share-link",
+      }),
+    ).toEqual({ ok: true, found: true, total: 0, flows: [] });
+
+    expect(
+      executeProductQuery(snapshot, "get_user_flows", {
+        flowId: "flow-export",
+      }),
+    ).toMatchObject({
+      ok: true,
+      found: true,
+      flows: [
+        {
+          id: "flow-export",
+          persona: "Product manager",
+          goal: "Download filtered report",
+          steps: [{ does: "Clicks Export button", screenName: "Main screen" }],
+        },
+      ],
+    });
+  });
+
+  it("supports Unicode/Cyrillic fuzzy feature matching, empty decision status, and excluded features", () => {
+    const snapshot = createSnapshot();
+    snapshot.features = [
+      ...snapshot.features,
+      {
+        id: "экспорт-отчета",
+        name: "Экспорт отчёта",
+        area: "Отчёты",
+        description: "Выгрузка",
+        phase: "1",
+        priority: "wont",
+        designStatus: "none",
+        boundCount: 0,
+        walkthroughSteps: 0,
+        boardIds: [],
+        ready: true,
+        excluded: true,
+        blockers: [],
+      },
+    ];
+    snapshot.decisions = [
+      ...snapshot.decisions,
+      {
+        id: "dec-empty-status",
+        question: "Unset status question",
+        features: ["export-report"],
+        status: "",
+      },
+    ];
+    expect(
+      executeProductQuery(snapshot, "get_feature", { featureId: "отчёта" }),
+    ).toMatchObject({
+      ok: true,
+      found: false,
+      suggestions: ["экспорт-отчета"],
+    });
+    expect(executeProductQuery(snapshot, "get_project_context")).toMatchObject({
+      totals: { openDecisions: 2, readyFeatures: 1 },
+    });
+    expect(
+      executeProductQuery(snapshot, "get_feature", {
+        featureId: "экспорт-отчета",
+      }),
+    ).toMatchObject({
+      ok: true,
+      found: true,
+      feature: { ready: false, excluded: true },
+    });
+  });
+});

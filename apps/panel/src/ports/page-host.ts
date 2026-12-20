@@ -40,12 +40,22 @@ export interface IdentityPort {
 
 export type InferenceModelTier = "default" | "complex" | "quick" | "inherit";
 
+export interface InferenceTool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: Record<string, unknown>;
+  readonly parameters?: Record<string, unknown>;
+  readonly readOnly?: boolean;
+  execute(input?: Record<string, unknown>): unknown;
+  handler?(input?: Record<string, unknown>): unknown;
+}
+
 export interface InferenceOptions {
   onText?: (chunk: { text: string }) => void;
   /** Native JSON response schema, passed through without host-specific changes. */
   json?: unknown;
   /** Page tools supplied by the shared query registry. */
-  tools?: unknown;
+  tools?: readonly InferenceTool[] | unknown;
   modelTier?: InferenceModelTier;
   signal?: AbortSignal;
 }

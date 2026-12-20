@@ -4125,6 +4125,267 @@ uiTest(
 );
 
 uiTest(
+  "Claude inference receives read-only query page tools backed by live panel state",
+  async () => {
+    const planDir = path.resolve(LOAD().__dir, LOAD().plan);
+    const seededPlan = {
+      "decisions.json": [
+        {
+          id: "dec-export-fmt",
+          question: "Which export format is default?",
+          features: ["export"],
+        },
+      ],
+      "conflicts.json": [
+        {
+          id: "conf-export-btn",
+          title: "Duplicate export button",
+          resolution: "Keep header action",
+          features: ["export"],
+        },
+      ],
+      "suggestions.json": [
+        {
+          id: "sugg-export-add",
+          kind: "add",
+          title: "Scheduled export",
+          phase: 2,
+        },
+      ],
+      "flows.json": [
+        {
+          id: "flow-export",
+          title: "Export flow",
+          persona: "PM",
+          goal: "Download report",
+          steps: [
+            {
+              title: "Click export",
+              does: "Opens export modal",
+              screen: "export",
+              features: ["export"],
+            },
+          ],
+        },
+      ],
+    };
+    const files = Object.keys(seededPlan).map((name) =>
+      path.join(planDir, name),
+    );
+    const originals = files.map((file) =>
+      fs.existsSync(file) ? fs.readFileSync(file) : null,
+    );
+    const outDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "feature-map-query-tools-"),
+    );
+    let queryServer;
+    try {
+      Object.entries(seededPlan).forEach(([name, value]) =>
+        fs.writeFileSync(path.join(planDir, name), JSON.stringify(value)),
+      );
+      B.build(LOAD(), { out: outDir, dry: true });
+      queryServer = await serve(outDir);
+      await page.goto(`${queryServer.url}/index.html?l=${++loads}#f-export`);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "!!window.FeatureMapPanel && !!document.querySelector('.dr-tabs')",
+          ),
+        ),
+        "seeded query-tools panel loads",
+      );
+      await page.eval(FAKE_DB("u1", true));
+      await until(() =>
+        page.eval(
+          "Object.keys(FeatureMapPanel.pm.loaded).length === window.FMState.PM_COLLECTION_KINDS.length",
+        ),
+      );
+      await page.eval(`(() => {
+        // Mark another feature as Won't (blockersOf === null) and record live PM decision
+        // and conflict text to verify live tools never crash and reflect live PM state.
+        FeatureMapPanel.pm.feat.settings = { priority: "wont" };
+        FeatureMapPanel.pm.dec["dec-export-fmt"] = {
+          status: "decided",
+          text: "CSV is default",
+        };
+        FeatureMapPanel.pm.dec["conf-export-btn"] = {
+          status: "resolved",
+          text: "PM kept toolbar button",
+        };
+        window.__capturedSampleCalls = [];
+        FeatureMapPanel.pm.sample = async (_messages, options) => {
+          window.__capturedSampleCalls.push(options || {});
+          return { text: "Checked with live page tools." };
+        };
+        document.querySelector('.dr-tabs [data-fkey="dt:work"]').click();
+      })()`);
+      assert.equal(
+        await until(() =>
+          page.eval(
+            `!!document.querySelector('section[aria-labelledby="ws-think"] [data-fkey="ws-ask"]')`,
+          ),
+        ),
+        true,
+        "the Claude workspace question control renders",
+      );
+      await page.eval(`(() => {
+        const input = document.querySelector('[data-fkey="ws:ask:export"]');
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLTextAreaElement.prototype,
+          "value",
+        ).set;
+        setter.call(input, "Summarize export readiness");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        document.querySelector('[data-fkey="ws-ask"]').click();
+      })()`);
+      const toolInspection = await until(() =>
+        page.eval(`(() => {
+          const tools = window.__capturedSampleCalls?.[0]?.tools;
+          if (!Array.isArray(tools) || !tools.length) return null;
+          const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
+          const rawBindingCountBefore = (window.FEATURE_BIND?.bindings?.export || []).length;
+          const featureBefore = byName.get_feature.execute({ featureId: "export" });
+          // Mutate returned arrays/objects and verify live panel state + next read are unaffected.
+          featureBefore.bindings.push({ canvas: "fake", board: "fake", label: "injected" });
+          featureBefore.feature.blockers.push("injected-blocker");
+          const rawBindingCountAfter = (window.FEATURE_BIND?.bindings?.export || []).length;
+          const featureAfterMutation = byName.get_feature.execute({ featureId: "export" });
+          // Now update live PM state and verify subsequent reads reflect the update.
+          FeatureMapPanel.pm.feat.export = { ...(FeatureMapPanel.pm.feat.export || {}), note: "Live PM note" };
+          const featureAfterLiveUpdate = byName.get_feature.execute({ featureId: "export" });
+          return {
+            names: tools.map((tool) => tool.name),
+            allReadOnly: tools.every((tool) => tool.readOnly === true),
+            projectContext: byName.get_project_context.execute({}),
+            featureBefore,
+            bindingsUnmutated:
+              rawBindingCountBefore === rawBindingCountAfter &&
+              featureAfterMutation.bindings.length === rawBindingCountBefore,
+            blockersUnmutated: !featureAfterMutation.feature.blockers.includes("injected-blocker"),
+            featureAfterLiveUpdate,
+            excludedFeature: byName.get_feature.execute({ featureId: "settings" }),
+            suggestedSearch: byName.search_features.execute({
+              includeSuggestions: true,
+              phase: "2",
+            }),
+            search: byName.search_features.execute({ query: "export" }),
+            relationships: byName.get_relationships.execute({ featureId: "export" }),
+            flows: byName.get_user_flows.execute({ flowId: "flow-export" }),
+            decisions: byName.get_decisions.execute({ featureId: "export" }),
+            evidence: byName.get_design_evidence.execute({ featureId: "export" }),
+          };
+        })()`),
+      );
+      assert.deepEqual(toolInspection.names, [
+        "get_project_context",
+        "get_feature",
+        "search_features",
+        "get_relationships",
+        "get_user_flows",
+        "get_decisions",
+        "get_design_evidence",
+      ]);
+      assert.equal(toolInspection.allReadOnly, true);
+      assert.equal(toolInspection.featureBefore.found, true);
+      assert.equal(toolInspection.featureBefore.feature.id, "export");
+      assert.equal(toolInspection.bindingsUnmutated, true);
+      assert.equal(toolInspection.blockersUnmutated, true);
+      assert.equal(
+        toolInspection.featureAfterLiveUpdate.feature.pmNote,
+        "Live PM note",
+      );
+      assert.equal(toolInspection.excludedFeature.found, true);
+      assert.equal(toolInspection.excludedFeature.feature.ready, false);
+      assert.equal(toolInspection.excludedFeature.feature.excluded, true);
+      assert.equal(toolInspection.suggestedSearch.total, 1);
+      assert.equal(
+        toolInspection.suggestedSearch.features[0].id,
+        "sugg-export-add",
+      );
+      assert.equal(
+        toolInspection.suggestedSearch.features[0].excluded,
+        undefined,
+      );
+      assert.ok(toolInspection.search.total >= 1);
+      assert.equal(toolInspection.relationships.found, true);
+      assert.equal(toolInspection.flows.total, 1);
+      assert.equal(toolInspection.flows.flows[0].persona, "PM");
+      assert.equal(toolInspection.flows.flows[0].goal, "Download report");
+      assert.equal(
+        toolInspection.flows.flows[0].steps[0].does,
+        "Opens export modal",
+      );
+      assert.equal(toolInspection.decisions.decisions.length, 1);
+      assert.equal(
+        toolInspection.decisions.decisions[0].decision,
+        "CSV is default",
+      );
+      assert.equal(toolInspection.decisions.conflicts.length, 1);
+      assert.equal(
+        toolInspection.decisions.conflicts[0].decision,
+        "PM kept toolbar button",
+      );
+      assert.equal(toolInspection.evidence.found, true);
+      assert.ok(toolInspection.projectContext.totals.features >= 1);
+
+      // Graceful fallback when host rejects options.tools with invalid_request.
+      await page.eval(`(() => {
+        window.__fallbackCalls = [];
+        FeatureMapPanel.pm.sample = async (_messages, options) => {
+          window.__fallbackCalls.push({ hasTools: Array.isArray(options?.tools) });
+          if (options?.tools) {
+            throw Object.assign(new Error("Unsupported tools"), { code: "invalid_request" });
+          }
+          return { text: "Answered without page tools." };
+        };
+        document.querySelector('[data-fkey="ws-ask"]').click();
+      })()`);
+      const fallbackResult = await until(() =>
+        page.eval(`(() => {
+          const answer = document.querySelector("#drawer .answer")?.textContent || "";
+          return answer === "Answered without page tools."
+            ? { answer, calls: window.__fallbackCalls }
+            : null;
+        })()`),
+      );
+      assert.deepEqual(fallbackResult.calls, [
+        { hasTools: true },
+        { hasTools: false },
+      ]);
+
+      // Legacy-only fallback when FeatureMapIslands is unavailable.
+      await page.eval(`(() => {
+        window.__savedIslands = window.FeatureMapIslands;
+        window.FeatureMapIslands = undefined;
+        window.__legacyOnlyCalls = [];
+        FeatureMapPanel.pm.sample = async (_messages, options) => {
+          window.__legacyOnlyCalls.push({ hasTools: options?.tools !== undefined });
+          return { text: "Answered in legacy-only mode." };
+        };
+        document.querySelector('[data-fkey="ws-ask"]').click();
+      })()`);
+      const legacyOnlyResult = await until(() =>
+        page.eval(`(() => {
+          const answer = document.querySelector("#drawer .answer")?.textContent || "";
+          return answer === "Answered in legacy-only mode."
+            ? { answer, calls: window.__legacyOnlyCalls }
+            : null;
+        })()`),
+      );
+      await page.eval("window.FeatureMapIslands = window.__savedIslands");
+      assert.deepEqual(legacyOnlyResult.calls, [{ hasTools: false }]);
+    } finally {
+      if (queryServer) queryServer.close();
+      fs.rmSync(outDir, { recursive: true, force: true });
+      files.forEach((file, index) => {
+        if (originals[index] === null) fs.rmSync(file, { force: true });
+        else fs.writeFileSync(file, originals[index]);
+      });
+    }
+  },
+);
+
+uiTest(
   "idea deletions roll back on failure and ignore delayed same-session snapshots",
   async () => {
     await open();
