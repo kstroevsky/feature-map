@@ -4046,7 +4046,9 @@ uiTest(
     await open("", "f-export");
     await page.eval(FAKE_DB("u1", true));
     await until(() =>
-      page.eval("Object.keys(FeatureMapPanel.pm.loaded).length === 8"),
+      page.eval(
+        "Object.keys(FeatureMapPanel.pm.loaded).length === window.FMState.PM_COLLECTION_KINDS.length",
+      ),
     );
     await page.eval(`(() => {
       window.__submittedAgentTask = null;
@@ -4128,7 +4130,9 @@ uiTest(
     await open();
     await page.eval(FAKE_DB("u1", true));
     await until(() =>
-      page.eval("Object.keys(FeatureMapPanel.pm.loaded).length === 8"),
+      page.eval(
+        "Object.keys(FeatureMapPanel.pm.loaded).length === window.FMState.PM_COLLECTION_KINDS.length",
+      ),
     );
     const note = {
       f: "export",
@@ -5046,7 +5050,7 @@ uiTest(
       await until(() =>
         page.eval(`FeatureMapPanel.pm.uid === "current-user" &&
           FeatureMapPanel.pm.canWrite &&
-          Object.keys(FeatureMapPanel.pm.loaded).length >= 8 &&
+          Object.keys(FeatureMapPanel.pm.loaded).length >= window.FMState.PM_COLLECTION_KINDS.length &&
           FeatureMapPanel.pm.feat.current?.name === "Current host record" &&
           FeatureMapPanel.pm.sample === window.__currentHost.sample &&
           FeatureMapPanel.pm.agentTasks === window.__currentHost.agentTasks`),
@@ -5152,7 +5156,7 @@ uiTest("a superseded permission check cannot grant write access", async () => {
     await until(() =>
       page.eval(`FeatureMapPanel.pm.uid === "current-user" &&
         !FeatureMapPanel.pm.canWrite &&
-        Object.keys(FeatureMapPanel.pm.loaded).length >= 8 &&
+        Object.keys(FeatureMapPanel.pm.loaded).length >= window.FMState.PM_COLLECTION_KINDS.length &&
         FeatureMapPanel.pm.feat.current?.name === "Current read-only record"`),
     ),
     true,
@@ -5202,7 +5206,7 @@ uiTest(
     assert.equal(
       await until(() =>
         page.eval(`FeatureMapPanel.pm.uid === "old-user" &&
-          Object.keys(FeatureMapPanel.pm.loaded).length >= 8 &&
+          Object.keys(FeatureMapPanel.pm.loaded).length >= window.FMState.PM_COLLECTION_KINDS.length &&
           window.__heldGets.length === 1`),
       ),
       true,
@@ -5245,7 +5249,7 @@ uiTest(
     assert.equal(
       await until(() =>
         page.eval(`FeatureMapPanel.pm.uid === "current-user" &&
-          Object.keys(FeatureMapPanel.pm.loaded).length >= 8 &&
+          Object.keys(FeatureMapPanel.pm.loaded).length >= window.FMState.PM_COLLECTION_KINDS.length &&
           FeatureMapPanel.pm.feat.current?.name === "Current feature"`),
       ),
       true,
@@ -6785,7 +6789,7 @@ const connectDb = async () => {
   await page.eval(FAKE_DB("u1", true));
   await until(() =>
     page.eval(
-      "FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= 8",
+      "FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= window.FMState.PM_COLLECTION_KINDS.length",
     ),
   );
 };
@@ -8145,7 +8149,7 @@ wsTest(
     await page.eval(FAKE_DB("u1", true, "", savedDocuments));
     await until(() =>
       page.eval(
-        "FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= 8",
+        "FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= window.FMState.PM_COLLECTION_KINDS.length",
       ),
     );
     assert.deepEqual(await state(), {
@@ -8428,7 +8432,7 @@ wsTest(
       await page.eval(FAKE_DB("u1", true, "", savedDocuments));
       await until(() =>
         page.eval(
-          "FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= 8",
+          "FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= window.FMState.PM_COLLECTION_KINDS.length",
         ),
       );
       assert.equal(await page.eval(suggestionStatus), "accepted");
@@ -8558,7 +8562,7 @@ wsTest(
       await page.eval(FAKE_DB("u1", true, "", savedDocuments));
       await until(() =>
         page.eval(
-          "FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= 8",
+          "FeatureMapPanel.pm.canWrite && Object.keys(FeatureMapPanel.pm.loaded).length >= window.FMState.PM_COLLECTION_KINDS.length",
         ),
       );
       assert.equal(await page.eval(accepted), true);

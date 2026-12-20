@@ -34,6 +34,8 @@ function pageState(page) {
       agentTaskLabel: panel?.pm?.agentTasks?.label ?? null,
       inference: Boolean(panel?.pm?.sample),
       loaded: Object.keys(panel?.pm?.loaded || {}).length,
+      taskCollectionLoaded: Boolean(panel?.pm?.loaded?.task),
+      collectionCount: window.FMState?.PM_COLLECTION_KINDS?.length ?? 0,
       sync: document.getElementById("sync")?.dataset.s,
       rendered: document.body.textContent.includes("Edit profile")
         || document.body.textContent.includes("Explore feature map")
@@ -97,26 +99,103 @@ test(
           assert.equal(state.agentTasks, true, mode);
           assert.equal(state.agentTaskLabel, "the local task log", mode);
           assert.equal(state.inference, true, mode);
-          assert.equal(state.loaded, mode === "offline" ? 0 : 8, mode);
+          assert.equal(
+            state.loaded,
+            mode === "offline" ? 0 : state.collectionCount,
+            mode,
+          );
+          assert.equal(
+            state.taskCollectionLoaded,
+            mode !== "offline",
+            `${mode} loads pmTasks collection`,
+          );
 
           if (mode === "concurrent-modification") {
             const task = await page.eval(`(async () => {
               const panel = window.FeatureMapPanel;
               const result = await panel.pm.agentTasks.submit({
+                id: "dev-smoke-task",
                 source: document.body,
-                text: "Verify the local task handoff"
+                instruction: "Verify the local task handoff",
+                text: "Verify the local task handoff",
+                featureIds: ["profile-edit"],
+                context: { feature: { id: "profile-edit", name: "Edit profile" } }
               });
               return {
                 result,
                 recorded: window.__featureMapDevHost.sentTasks.length,
+                recordedTask: window.__featureMapDevHost.sentTasks[0],
                 comments: window.__featureMapDevHost.sentComments.length
               };
             })()`);
             assert.equal(task.recorded, 1);
             assert.equal(task.comments, 1);
-            assert.equal(task.result.status, "submitted");
-            assert.equal(task.result.text, "Verify the local task handoff");
-            assert.equal(task.result.anchor.kind, "local-preview-anchor");
+            assert.deepEqual(task.result, { id: "dev-smoke-task" });
+            assert.equal(task.recordedTask.id, "dev-smoke-task");
+            assert.equal(task.recordedTask.status, "submitted");
+            assert.equal(
+              task.recordedTask.text,
+              "Verify the local task handoff",
+            );
+            assert.equal(task.recordedTask.anchor.kind, "local-preview-anchor");
+
+            await page.eval(`(() => {
+              document.querySelector('tr.fr[data-id="profile-edit"] .fname')?.click();
+            })()`);
+            assert.ok(
+              await until(() =>
+                page.eval(
+                  '!!document.querySelector("#drawer [data-fkey=\\"dt:work\\"]")',
+                ),
+              ),
+              "opening Edit profile exposes the Workspace tab in dev host preview",
+            );
+            await page.eval(`(() => {
+              document.querySelector('#drawer [data-fkey="dt:work"]').click();
+            })()`);
+            assert.ok(
+              await until(() =>
+                page.eval(
+                  '!!document.querySelector(\'#drawer section[aria-labelledby="ws-hand"] [data-fkey="ws-send"]:not(:disabled)\')',
+                ),
+              ),
+              "local task log handoff is enabled in concurrent-modification mode",
+            );
+            await page.eval(`(() => {
+              const input = document.querySelector('[data-fkey="ws:hand:profile-edit"]');
+              const setter = Object.getOwnPropertyDescriptor(
+                HTMLTextAreaElement.prototype,
+                "value",
+              ).set;
+              setter.call(input, "Persist a local dev host task");
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+              document.querySelector('[data-fkey="ws-send"]').click();
+            })()`);
+            const persistedTask = await until(() =>
+              page.eval(`(() => {
+                const tasks = Object.values(window.__featureMapDevHost.documents.pmTasks || {});
+                const saved = tasks.find((entry) => entry.instruction === "Persist a local dev host task");
+                if (!saved || saved.status !== "accepted") return null;
+                return {
+                  id: saved.id,
+                  status: saved.status,
+                  assignee: saved.assignee,
+                  sentIds: window.__featureMapDevHost.sentTasks.map((entry) => entry.id),
+                };
+              })()`),
+            );
+            assert.ok(
+              persistedTask,
+              "UI task handoff persists an accepted pmTasks record through the dev host",
+            );
+            assert.equal(persistedTask.assignee, "the local task log");
+            assert.ok(
+              persistedTask.sentIds.includes(persistedTask.id),
+              "mock-host preserves the controller-generated task ID",
+            );
+            await page.eval(
+              'document.querySelector("#drawer [data-fkey=\\"dr-close\\"]")?.click()',
+            );
 
             await page.eval(`window.__featureMapDevHost.push("pmFeatures", {
               "profile-edit": {
@@ -342,7 +421,7 @@ test(
       assert.ok(
         await until(() =>
           page.eval(`window.FeatureMapPanel?.pm?.uid === "native-user"
-            && window.__nativeHostCounts?.().subscribed === 8`),
+            && window.__nativeHostCounts?.().subscribed === window.FMState.PM_COLLECTION_KINDS.length`),
         ),
         "the native host establishes its collection subscriptions",
       );
@@ -350,7 +429,7 @@ test(
       await page.eval("window.__emitNativeSnapshots()");
       assert.ok(
         await until(() =>
-          page.eval(`Object.keys(window.FeatureMapPanel.pm.loaded).length === 8
+          page.eval(`Object.keys(window.FeatureMapPanel.pm.loaded).length === window.FMState.PM_COLLECTION_KINDS.length
             && window.FeatureMapPanel.pm.feat["native-feature"]?.title === "Native feature"
             && window.FeatureMapPanel.pm.names["native-user"] === "Native User"`),
         ),
@@ -445,14 +524,17 @@ test(
         { features: {}, loaded: {}, names: {} },
         "records, load flags, and profile names do not leak across hosts",
       );
+      const expectedCollectionCount = await page.eval(
+        "window.FMState.PM_COLLECTION_KINDS.length",
+      );
       assert.equal(
         await page.eval("window.__replacementSubscriptions"),
-        8,
+        expectedCollectionCount,
         "the replacement host establishes its own collection subscriptions",
       );
       assert.deepEqual(await page.eval("window.__nativeHostCounts()"), {
-        subscribed: 8,
-        unsubscribed: 8,
+        subscribed: expectedCollectionCount,
+        unsubscribed: expectedCollectionCount,
         writeStarted: 2,
       });
       assert.equal(

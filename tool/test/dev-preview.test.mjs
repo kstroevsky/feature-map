@@ -2224,7 +2224,8 @@ test(
         state.ws = {
           "legacy-feature": {
             kind: "risk", answer: "legacy answer", title: "Legacy title", saveKind: "risk",
-            busy: true, err: "legacy error", can: "available", sending: false, sent: "", err2: ""
+            busy: true, err: "legacy error", can: "available", sending: false, sent: "", err2: "",
+            taskNotice: "Legacy notice"
           }
         };
         const assistantStoreLegacyValues = panelAssistantState.getState().ws["legacy-feature"];
@@ -2236,6 +2237,16 @@ test(
         panelAssistantState.beginSend("legacy-feature");
         panelAssistantState.completeSend("legacy-feature", "2026-12-13T18:00:00.000Z");
         const assistantStateValues = state.ws["legacy-feature"];
+        panelAssistantState.setTaskNotice("legacy-feature", "Task task-1 saved.");
+        const assistantTaskNoticeFromStore = state.ws["legacy-feature"].taskNotice;
+        state.ws = {
+          ...state.ws,
+          "legacy-feature": {
+            ...state.ws["legacy-feature"],
+            taskNotice: "Legacy updated notice"
+          }
+        };
+        const assistantTaskNoticeFromLegacy = panelAssistantState.getState().ws["legacy-feature"].taskNotice;
         const assistantDefaultValues = panelAssistantState.getFeature("new-feature");
         const legacySessionValues = {
           peek: "legacy-peek", focus: "legacy-focus", list: "legacy-list",
@@ -2302,6 +2313,8 @@ test(
           disclosureStateValues,
           assistantStoreLegacyValues,
           assistantStateValues,
+          assistantTaskNoticeFromStore,
+          assistantTaskNoticeFromLegacy,
           assistantDefaultValues,
           sessionStoreValues,
           sessionStateValues: Object.fromEntries(Object.keys(nextSessionValues).map((field) => [field, ws[field]])),
@@ -2431,6 +2444,7 @@ test(
         sending: false,
         sent: "",
         err2: "",
+        taskNotice: "Legacy notice",
       });
       assert.deepEqual(result.assistantStateValues, {
         kind: "question",
@@ -2443,7 +2457,13 @@ test(
         sending: false,
         sent: "2026-12-13T18:00:00.000Z",
         err2: "",
+        taskNotice: "",
       });
+      assert.equal(result.assistantTaskNoticeFromStore, "Task task-1 saved.");
+      assert.equal(
+        result.assistantTaskNoticeFromLegacy,
+        "Legacy updated notice",
+      );
       assert.deepEqual(result.assistantDefaultValues, {
         kind: "idea",
         answer: "",
@@ -2455,6 +2475,7 @@ test(
         sending: false,
         sent: "",
         err2: "",
+        taskNotice: "",
       });
       assert.equal(result.assistantStoreRegistered, true);
       assert.deepEqual(result.sessionStoreValues, {
@@ -3372,6 +3393,7 @@ test(
           pm.db = { collection: () => ({ doc: () => doc }) };
           pm.uid = "workspace-test";
           pm.loaded.idea = true;
+          pm.loaded.task = true;
           pm.canWrite = true;
           pm.sample = (messages, options) => new Promise((resolve) => {
             window.__workspaceSample = {
@@ -3385,7 +3407,7 @@ test(
           pm.agentTasks = {
             label: "Local task log",
             description: "Requests are recorded in the local task log.",
-            availability: async () => "available",
+            availability: async () => null,
             submit: async (request) => {
               window.__workspaceSubmittedTasks.push(request);
               if (window.__workspaceTaskFailure) {
@@ -3393,7 +3415,7 @@ test(
                   code: "authorization_required",
                 });
               }
-              return { status: "submitted" };
+              return { id: request.id };
             },
           };
           document.querySelector('tr.fr[data-id="report-export"] .fname').click();
@@ -3498,7 +3520,7 @@ test(
           ),
           "deletion requires its existing confirmation step",
         );
-        await page.eval('window.__resolveWorkspaceAvailability("available")');
+        await page.eval("window.__resolveWorkspaceAvailability(null)");
         assert.ok(
           await until(() =>
             page.eval(`[...document.querySelectorAll("#drawer .ideas li")]
@@ -3571,7 +3593,7 @@ test(
           status: "Sending is not available in this view.",
         });
         await page.eval(`(() => {
-          window.FeatureMapPanel.pm.agentTasks.availability = async () => "available";
+          window.FeatureMapPanel.pm.agentTasks.availability = async () => null;
           window.dispatchEvent(new Event("hashchange"));
         })()`);
         assert.ok(
@@ -3652,14 +3674,51 @@ test(
           'document.querySelector("#drawer [data-fkey=\\\"ws-send\\\"]").click()',
         );
         const submitted = await until(() =>
-          page.eval(`window.__workspaceSubmittedTasks.length === 1
-            ? window.__workspaceSubmittedTasks[0].text
-            : null`),
+          page.eval(`(() => {
+            if (window.__workspaceSubmittedTasks.length !== 1) return null;
+            const task = window.__workspaceSubmittedTasks[0];
+            const persisted = window.FeatureMapPanel.pm.task[task.id];
+            if (!persisted || persisted.status !== "accepted") return null;
+            return {
+              submissionCount: window.__workspaceSubmittedTasks.length,
+              id: task.id,
+              text: task.text,
+              instruction: task.instruction,
+              featureIds: task.featureIds,
+              persistedStatus: persisted.status,
+              persistedAssignee: persisted.assignee,
+              persistedInstruction: persisted.instruction,
+              taskNotice: window.FeatureMapPanel.state.ws["report-export"]?.taskNotice || "",
+            };
+          })()`),
         );
-        assert.ok(submitted.includes("Feature: Export report (report-export)"));
-        assert.ok(submitted.includes("#f-report-export"));
-        assert.ok(submitted.includes("Implement a progress indicator."));
-        assert.ok(submitted.length <= 3900);
+        assert.ok(
+          submitted,
+          `expected exactly one task submission persisting an accepted record, got count=${await page.eval(
+            "window.__workspaceSubmittedTasks.length",
+          )} assistant=${JSON.stringify(
+            await page.eval(
+              'window.FeatureMapPanel.state.ws["report-export"] || null',
+            ),
+          )}`,
+        );
+        assert.equal(submitted.submissionCount, 1);
+        assert.ok(submitted.id, "submitted task carries a generated task ID");
+        assert.ok(
+          submitted.text.includes("Feature: Export report (report-export)"),
+        );
+        assert.ok(submitted.text.includes("#f-report-export"));
+        assert.ok(submitted.text.includes("Implement a progress indicator."));
+        assert.ok(submitted.text.length <= 3900);
+        assert.equal(submitted.instruction, "Implement a progress indicator.");
+        assert.deepEqual(submitted.featureIds, ["report-export"]);
+        assert.equal(submitted.persistedStatus, "accepted");
+        assert.equal(submitted.persistedAssignee, "Local task log");
+        assert.equal(
+          submitted.persistedInstruction,
+          "Implement a progress indicator.",
+        );
+        assert.equal(submitted.taskNotice, `Task ${submitted.id} saved.`);
         assert.ok(
           await until(() =>
             page.eval(
@@ -3667,6 +3726,15 @@ test(
             ),
           ),
           "successful handoff clears its draft",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              `[...document.querySelectorAll('#drawer section[aria-labelledby="ws-hand"] .ideas .who')]
+                .some((node) => node.textContent.startsWith("#" + ${JSON.stringify(submitted.id)} + " · Local task log ·"))`,
+            ),
+          ),
+          "task history displays the accepted task ID and destination",
         );
 
         await page.eval(`(() => {
@@ -3685,12 +3753,34 @@ test(
             page.eval(`(() => {
               const input = document.querySelector('[data-fkey="ws:hand:report-export"]');
               const error = document.querySelector("#drawer .ro-note");
+              const failedTask = Object.values(window.FeatureMapPanel.pm.task)
+                .find((task) => task.instruction === "Keep this request if authorization fails.");
               return input?.value === "Keep this request if authorization fails." &&
-                error?.textContent.includes("Your text is kept.");
+                error?.textContent === "Not sent: allow this page to submit tasks, then send again. Your text is kept." &&
+                failedTask?.status === "failed";
             })()`),
           ),
-          "failed handoff preserves the request and shows the authorization error",
+          "failed handoff preserves the request, records a failed task, and shows the authorization error",
         );
+
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.canWrite = false;
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        const connectedReadOnly = await until(() =>
+          page.eval(`(() => {
+            const section = document.querySelector('#drawer section[aria-labelledby="ws-hand"]');
+            const button = section?.querySelector('[data-fkey="ws-send"]');
+            const status = [...(section?.querySelectorAll(".who") || [])]
+              .map((node) => node.textContent)
+              .find((text) => text === "Task tracking requires edit access.");
+            return button?.disabled && status ? { disabled: button.disabled, status } : null;
+          })()`),
+        );
+        assert.deepEqual(connectedReadOnly, {
+          disabled: true,
+          status: "Task tracking requires edit access.",
+        });
 
         await page.eval(`(() => {
           const pm = window.FeatureMapPanel.pm;

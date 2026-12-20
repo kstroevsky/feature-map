@@ -137,18 +137,21 @@
     description:
       "Requests are recorded in the local development preview. The mock comment service records the anchored handoff, and no external service is contacted.",
     availability: async () => null,
-    async submit({ source, text }) {
+    async submit({ id, source, text, instruction, featureIds, context }) {
       const anchor = await comments.anchorFor(source);
       await comments.sendToClaude({ anchor, text });
       const task = {
-        id: `local-task-${sentTasks.length + 1}`,
+        id: id || `local-task-${sentTasks.length + 1}`,
         anchor,
         text,
+        ...(instruction === undefined ? {} : { instruction }),
+        ...(featureIds === undefined ? {} : { featureIds }),
+        ...(context === undefined ? {} : { context }),
         status: "submitted",
         createdAt: new Date().toISOString(),
       };
       sentTasks.push(task);
-      return task;
+      return { id: task.id };
     },
   };
 
