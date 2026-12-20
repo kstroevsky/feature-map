@@ -39,34 +39,96 @@ describe("generated Artifact template", () => {
     expect(compactTemplate(published)).toBe(published);
   });
 
-  it("generates a minified viewer that keeps the FeatureBind API", () => {
+  it("generates a minified viewer that keeps the FeatureBind API", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-viewer-"));
     try {
       const output = {
         js: path.join(root, "fm-viewer.js"),
+        readableJs: path.join(root, "viewer.js"),
         css: path.join(root, "fm-viewer.css"),
       };
-      generateViewer({ output });
+      await generateViewer({ output });
       const script = fs.readFileSync(output.js, "utf8");
-      expect(script.length).toBeLessThan(
-        fs.readFileSync(path.resolve("tool/viewer.js"), "utf8").length,
-      );
+      const readable = fs.readFileSync(output.readableJs, "utf8");
+      expect(script.length).toBeLessThan(readable.length);
       expect(fs.readFileSync(output.css, "utf8").length).toBeLessThan(
         fs.readFileSync(path.resolve("tool/viewer.css"), "utf8").length,
       );
-      const context = { window: {}, document: {} };
-      vm.runInNewContext(script, context);
-      for (const name of ["init", "open", "register", "configure", "isOpen"]) {
-        expect(context.window.FeatureBind[name]).toBeTypeOf("function");
+      for (const bundle of [script, readable]) {
+        const context = { window: {}, document: {} };
+        vm.runInNewContext(bundle, context);
+        for (const name of [
+          "init",
+          "open",
+          "register",
+          "configure",
+          "variants",
+          "close",
+          "isOpen",
+          "withRuntime",
+          "preview",
+          "state",
+          "sequence",
+          "count",
+          "steps",
+          "boardsFor",
+          "slug",
+        ]) {
+          expect(context.window.FeatureBind[name]).toBeTypeOf("function");
+        }
       }
       const editable = fs.readFileSync(source, "utf8");
       expect(editable).toContain("<!-- @inline ./fm-viewer.js -->");
       expect(editable).toContain("<!-- @inline ./fm-viewer.css -->");
-      expect(() => generateViewer({ check: true, output })).not.toThrow();
+      await expect(generateViewer({ check: true, output })).resolves.toEqual({
+        changed: false,
+      });
       fs.appendFileSync(output.css, "/* modified */\n");
-      expect(() => generateViewer({ check: true, output })).toThrow(
+      await expect(generateViewer({ check: true, output })).rejects.toThrow(
         /generated viewer css differs/,
       );
+
+      // Reproducibility must hold regardless of process.cwd(), relative custom entries must work, and fake FeatureBind entries must fail.
+      const prevCwd = process.cwd();
+      const nestedDir = path.join(root, "nested");
+      fs.mkdirSync(nestedDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(nestedDir, "valid.js"),
+        "window.FeatureBind = { open() { return true; } };\n",
+      );
+      try {
+        process.chdir(root);
+        await expect(generateViewer({ check: true })).resolves.toEqual({
+          changed: false,
+        });
+        await expect(
+          generateViewer({
+            input: {
+              js: path.join("nested", "valid.js"),
+              css: path.resolve(prevCwd, "tool/viewer.css"),
+            },
+            output: {
+              js: path.join(root, "nested.min.js"),
+              readableJs: path.join(root, "nested.readable.js"),
+              css: path.join(root, "nested.min.css"),
+            },
+          }),
+        ).resolves.toEqual({ changed: true });
+      } finally {
+        process.chdir(prevCwd);
+      }
+
+      const bogus = path.join(root, "bogus.js");
+      fs.writeFileSync(bogus, 'window.Other = "FeatureBind";\n');
+      await expect(
+        generateViewer({
+          input: { js: bogus, css: path.resolve("tool/viewer.css") },
+          output: {
+            js: path.join(root, "bogus.min.js"),
+            css: path.join(root, "bogus.min.css"),
+          },
+        }),
+      ).rejects.toThrow(/viewer must expose window\.FeatureBind/);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

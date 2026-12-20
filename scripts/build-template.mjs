@@ -59,7 +59,7 @@ export async function generateTemplate({
   await generatePanel({ check });
   generateQueries({ check });
   await generateState({ check });
-  generateViewer({ check });
+  await generateViewer({ check });
   const editable = fs.readFileSync(input, "utf8");
   for (const marker of MARKERS) {
     assert.equal(

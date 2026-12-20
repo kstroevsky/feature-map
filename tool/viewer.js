@@ -1,1127 +1,2081 @@
-/* feature-bind viewer
- * Shows the design elements bound to one feature on the design itself, and plays
- * them as a walkthrough. Boards render in same-origin srcdoc frames, so the viewer
- * can measure bound elements and press their buttons. No dependencies.
- *
- *   FeatureBind.init(window.FEATURE_BIND)   reads #design-<feature-id> from the URL
- *   FeatureBind.open("export")              opens the design view for one feature
- *   FeatureBind.count("export")             bound elements for a feature (0 if none)
- *   FeatureBind.open("export", { variant })  one way of drawing it; { compare: true } shows two side by side
- *   FeatureBind.configure({ phaseName, variantOf })   host hooks: a phase's name, a feature's variant choice
- */
-(function () {
-  "use strict";
-
-  var DATA = null;
-  var RM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  var HASH = "design-";
-  var runtimeText = null;
-  var canvasCache = {};
-  var ui = null;
-  var cur = null;
-  var runId = 0;
-  var SEQ = null; // optional ordered list of feature ids the host page is showing; enables previous/next feature
-  var maskSeq = 0;
-  var OPTS = {};
-
-  // ---------- small helpers ----------
-
-  function slug(name) {
-    return String(name).replace(/\s*\([^)]*\)/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  }
-  function h(tag, attrs, kids) {
-    var el = document.createElement(tag);
-    if (attrs) Object.keys(attrs).forEach(function (k) {
-      if (k === "text") el.textContent = attrs[k];
-      else if (k === "class") el.className = attrs[k];
-      else if (attrs[k] != null) el.setAttribute(k, attrs[k]);
-    });
-    (kids || []).forEach(function (c) { if (c) el.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
-    return el;
-  }
-  var SVGNS = "http://www.w3.org/2000/svg";
-  function s(tag, attrs) {
-    var el = document.createElementNS(SVGNS, tag);
-    Object.keys(attrs || {}).forEach(function (k) { el.setAttribute(k, attrs[k]); });
-    return el;
-  }
-  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-  function canvasDef(cid) { return DATA.canvases.filter(function (c) { return c.id === cid; })[0]; }
-  function boardDef(cid, file) { var c = canvasDef(cid); return c && c.boards.filter(function (b) { return b.file === file; })[0]; }
-  function boardRank(cid, file) {
-    var ci = DATA.canvases.indexOf(canvasDef(cid)), c = canvasDef(cid);
-    return ci * 1000 + c.boards.indexOf(boardDef(cid, file));
-  }
-  function shortTitle(cid, file) { var b = boardDef(cid, file); return b ? b.title : file; }
-
-  // ---------- data ----------
-
-  function count(id) { return DATA && DATA.bindings[id] ? DATA.bindings[id].length : 0; }
-  function steps(id) {
-    var b = DATA && DATA.bindings[id];
-    if (!b) return 0;
-    var set = {};
-    b.forEach(function (r) { if (r.step != null) set[r.step] = 1; });
-    return Object.keys(set).length;
-  }
-  function variantsOf(id) { return (DATA && DATA.variants && DATA.variants[id] && DATA.variants[id].variants) || []; }
-  function choiceOf(id) {
-    if (OPTS.variantOf) return OPTS.variantOf(id) || {};
-    return (DATA.variants && DATA.variants[id] && DATA.variants[id].chosen) || {};
-  }
-  function variantState(id, name) {
-    var c = choiceOf(id);
-    if (c.chosen === name) return "chosen";
-    if ((c.rejected || []).indexOf(name) >= 0 || (c.chosen && c.chosen !== name)) return "rejected";
-    return "";
-  }
-  /** The way of drawing a feature to show first: the chosen one, else the first not rejected. */
-  function defaultVariant(id) {
-    var vs = variantsOf(id);
-    if (!vs.length) return "";
-    var c = choiceOf(id);
-    if (c.chosen && vs.some(function (v) { return v.name === c.chosen; })) return c.chosen;
-    var open = vs.filter(function (v) { return (c.rejected || []).indexOf(v.name) < 0; });
-    return (open[0] || vs[0]).name;
-  }
-  function variantTitle(id, name) { var v = variantsOf(id).filter(function (x) { return x.name === name; })[0]; return v ? v.title : name; }
-  /** Records of one way of drawing the feature, plus the elements every way shares. */
-  function recsFor(id, variant) { return (DATA.bindings[id] || []).filter(function (r) { return !variant || !r.variant || r.variant === variant; }); }
-  function boardsFor(id, variant) {
-    var seen = {}, out = [];
-    recsFor(id, variant).forEach(function (r) {
-      var k = r.canvas + "/" + r.board;
-      if (!seen[k]) { seen[k] = 1; out.push({ canvas: r.canvas, board: r.board }); }
-    });
-    return out.sort(function (a, b) { return boardRank(a.canvas, a.board) - boardRank(b.canvas, b.board); });
-  }
-
-  /** Records grouped into what the rail lists: one item per step on a board, one per unstepped element. */
-  function itemsFor(id, variant) {
-    var recs = recsFor(id, variant);
-    var groups = {}, items = [];
-    recs.forEach(function (r) {
-      if (r.step == null) { items.push({ step: null, canvas: r.canvas, board: r.board, variant: r.variant || "", recs: [r] }); return; }
-      var k = r.step + "|" + r.canvas + "|" + r.board + "|" + (r.variant || "");
-      if (!groups[k]) { groups[k] = { step: r.step, canvas: r.canvas, board: r.board, variant: r.variant || "", recs: [] }; items.push(groups[k]); }
-      groups[k].recs.push(r);
-    });
-    items.sort(function (a, b) {
-      var sa = a.step == null ? 1e6 : a.step, sb = b.step == null ? 1e6 : b.step;
-      if (sa !== sb) return sa - sb;
-      var ra = boardRank(a.canvas, a.board), rb = boardRank(b.canvas, b.board);
-      return ra !== rb ? ra - rb : a.recs[0].order - b.recs[0].order;
-    });
-    items.forEach(function (it, i) {
-      it.i = i;
-      it.prefix = it.recs[0].prefix || "";
-      it.label = it.recs[0].label;
-      it.note = (it.recs.filter(function (r) { return r.note; })[0] || {}).note || "";
-    });
-    return items;
-  }
-
-  // ---------- loading boards ----------
-
-  function getCanvas(cid) {
-    if (!canvasCache[cid]) {
-      canvasCache[cid] = fetch(canvasDef(cid).src).then(function (r) {
-        if (!r.ok) throw new Error("boards file " + r.status);
-        return r.json();
-      });
-      canvasCache[cid].catch(function () { delete canvasCache[cid]; });
-    }
-    return canvasCache[cid];
-  }
-  function getRuntime() {
-    if (!DATA.runtime) return Promise.resolve("");
-    if (!runtimeText) {
-      runtimeText = fetch(DATA.runtime).then(function (r) { if (!r.ok) throw new Error("runtime " + r.status); return r.text(); });
-      runtimeText.catch(function () { runtimeText = null; });
-    }
-    return runtimeText;
-  }
-  function withRuntime(html, rt, ref) {
-    if (!rt) return html;
-    var tag = "<script>" + rt.replace(/<\/script/gi, "<\\/script") + "</" + "script>";
-    var name = String(ref || "support.js").replace(/^\.?\//, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    var re = new RegExp("<script\\s+src=[\"']\\.?/?" + name + "[\"']\\s*>\\s*</script>", "i");
-    if (re.test(html)) return html.replace(re, function () { return tag; });
-    return html.replace(/<head[^>]*>/i, function (m) { return m + tag; });
-  }
-
-  function makeFrame(cid, file, host, prefix) {
-    var key = (prefix || "") + cid + "/" + file;
-    if (cur.frames[key]) return cur.frames[key];
-    var b = boardDef(cid, file), c = canvasDef(cid);
-    var wrap = h("div", { class: "fb-board" });
-    wrap.style.width = b.w + "px";
-    wrap.style.height = b.h + "px";
-    var ifr = h("iframe", { title: b.title + " · " + c.title, scrolling: "no" });
-    ifr.style.width = b.w + "px";
-    ifr.style.height = b.h + "px";
-    var svg = s("svg", { class: "fb-ov", width: b.w, height: b.h, viewBox: "0 0 " + b.w + " " + b.h, "aria-hidden": "true" });
-    wrap.appendChild(ifr);
-    wrap.appendChild(svg);
-    wrap.hidden = true;
-    (host || ui.fit).appendChild(wrap);
-    var fr = { key: key, cid: cid, file: file, b: b, wrap: wrap, ifr: ifr, svg: svg, doc: null, rects: {}, failed: false, timers: [] };
-    cur.frames[key] = fr;
-    fr.ready = new Promise(function (resolve) {
-      var done = false;
-      var pollTimer = null;
-      var polling = false;
-      function finish(ok) {
-        if (done) return;
-        done = true;
-        fr.failed = !ok;
-        if (pollTimer) clearTimeout(pollTimer);
-        window.removeEventListener("message", onMsg);
-        ifr.removeEventListener("load", waitForElements);
-        resolve(ok);
-      }
-      fr.cancelReady = function () { finish(false); };
-      function onMsg(e) { if (e.source === ifr.contentWindow && e.data && e.data.type === "__dc_booted") waitForElements(); }
-      function waitForElements() {
-        if (done || polling) return;
-        polling = true;
-        var t0 = Date.now();
-        (function poll() {
-          if (done) return;
-          if (!cur || cur.frames[key] !== fr) { finish(false); return; }
-          try { fr.doc = ifr.contentDocument; } catch (err) { finish(false); return; }
-          // Loaded once a bound element is visible; on a board with views, once one exists (it may wait on a closed tab).
-          if (fr.doc && (visibleBound(fr.doc) || (b && b.views && b.views.length && fr.doc.querySelector("[data-fb-key]")))) { hookDoc(fr); finish(true); return; }
-          if (Date.now() - t0 > 9000) { finish(false); return; }
-          pollTimer = setTimeout(poll, 120);
-        })();
-      }
-      window.addEventListener("message", onMsg);
-      ifr.addEventListener("load", waitForElements);
-      // Boards share this page's storage; clear what a board remembers so every run starts the same.
-      (c.clearStorage || []).forEach(function (k) { try { window.localStorage.removeItem(k); } catch (err) { /* storage blocked */ } });
-      Promise.all([getCanvas(cid), c.kind === "html" ? Promise.resolve("") : getRuntime()]).then(function (res) {
-        if (done || !cur || cur.frames[key] !== fr) return;
-        var entry = res[0].boards.filter(function (x) { return x.file === file; })[0];
-        if (!entry) throw new Error("board missing");
-        ifr.srcdoc = withRuntime(entry.html, res[1], c.runtimeRef);
-      }).catch(function () { finish(false); });
-    });
-    return fr;
-  }
-  function visibleBound(doc) {
-    var els = doc.querySelectorAll("[data-fb-key]");
-    for (var i = 0; i < els.length; i++) { var r = els[i].getBoundingClientRect(); if (r.width > 0 && r.height > 0) return true; }
-    return false;
-  }
-  function hookDoc(fr) {
-    var doc = fr.doc;
-    if (!doc || fr.hooked) return;
-    fr.hooked = true;
-    doc.addEventListener("click", function (e) {
-      var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
-      if (!a) return;
-      e.preventDefault();
-      if (fr.variant) return;
-      var href = (a.getAttribute("href") || "").split("#")[0].replace(/^\.\//, "");
-      if (href && boardDef(fr.cid, href)) showBoard(fr.cid, href);
-    }, true);
-    var pending = false;
-    function soon() {
-      if (pending) return;
-      pending = true;
-      requestAnimationFrame(function () { pending = false; if (cur && isShown(fr)) measure(fr); });
-    }
-    try { new MutationObserver(soon).observe(doc.body || doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true }); } catch (err) { /* measure on demand */ }
-    doc.addEventListener("scroll", soon, true);
-    if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(soon);
-    [250, 900, 2200].forEach(function (ms) { fr.timers.push(setTimeout(soon, ms)); });
-  }
-
-  // ---------- measuring and drawing ----------
-
-  // ---------- compare: zoom and pan ----------
-
-  /** The area a pane zooms to: this way's own bound elements on the board (else the shared ones), with room around them. */
-  function focusBox(f) {
-    var mine = function (shared) { return cur.items.filter(function (it) { return it.canvas === f.cid && it.board === f.file && (shared ? !it.variant : it.variant === f.variant); }); };
-    var its = mine(false);
-    if (!its.length) its = mine(true);
-    var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-    its.forEach(function (it) {
-      it.recs.forEach(function (rec) {
-        var q = pickInstance(f, rec);
-        if (!q || !inBoard(f, q)) return;
-        x1 = Math.min(x1, q.x); y1 = Math.min(y1, q.y); x2 = Math.max(x2, q.x + q.w); y2 = Math.max(y2, q.y + q.h);
-      });
-    });
-    if (!isFinite(x1)) return null;
-    var m = Math.max(140, Math.max(x2 - x1, y2 - y1) * 0.6);
-    x1 = Math.max(0, x1 - m); y1 = Math.max(0, y1 - m); x2 = Math.min(f.b.w, x2 + m); y2 = Math.min(f.b.h, y2 + m);
-    return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
-  }
-  var ZOOM_MAX = 1.25; // a little over the design's own size: close enough to read, with its surroundings
-  /** The step's element with room around it, in board pixels; null when it is not on the board. */
-  function stepBox(fr, it) {
-    var q = it && it.recs && pickInstance(fr, it.recs[0]);
-    if (!q || !inBoard(fr, q)) return null;
-    var m = Math.max(120, Math.max(q.w, q.h) * 0.8);
-    var x1 = Math.max(0, q.x - m), y1 = Math.max(0, q.y - m), x2 = Math.min(fr.b.w, q.x + q.w + m), y2 = Math.min(fr.b.h, q.y + q.h + m);
-    return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
-  }
-  /** Scales and moves one compare pane's board: t = 0 shows the whole board, t = 1 fits the feature; f.pan moves it by hand. */
-  function placePane(f) {
-    var vp = f.fitEl, W = vp.clientWidth, H = vp.clientHeight;
-    if (!W || !H) return;
-    var whole = Math.min(1, W / f.b.w, H / f.b.h);
-    var box = focusBox(f);
-    var feat = box ? Math.max(whole, Math.min(ZOOM_MAX, W / box.w, H / box.h)) : whole;
-    var t = cur.cmp.t, k = whole * Math.pow(feat / whole, t);
-    var cx = f.b.w / 2 + ((box ? box.x + box.w / 2 : f.b.w / 2) - f.b.w / 2) * Math.min(1, t * 1.5);
-    var cy = f.b.h / 2 + ((box ? box.y + box.h / 2 : f.b.h / 2) - f.b.h / 2) * Math.min(1, t * 1.5);
-    var base = { x: W / 2 - cx * k, y: H / 2 - cy * k }, p = f.pan || { x: 0, y: 0 };
-    var clamp = function (v, size, view) { return size <= view ? (view - size) / 2 : Math.min(0, Math.max(view - size, v)); };
-    var tx = clamp(base.x + p.x, f.b.w * k, W), ty = clamp(base.y + p.y, f.b.h * k, H);
-    f.pan = { x: tx - base.x, y: ty - base.y };
-    f.scale = k;
-    f.wrap.style.transform = "translate(" + tx + "px, " + ty + "px) scale(" + k + ")";
-    draw(f);
-  }
-  /** Zooms both compare panes together; a new zoom level re-centres each on its feature. */
-  function setZoom(t) {
-    if (!cur || !cur.cmp) return;
-    cur.cmp.t = Math.max(0, Math.min(1, Math.round(t * 100) / 100));
-    (cur.cmp.frames || []).forEach(function (f) { f.pan = null; f.userPanned = false; });
-    fit();
-  }
-  function renderZoom() {
-    if (!ui || !cur || !cur.cmp) return;
-    var t = cur.cmp.t;
-    ui.zoomOut.disabled = t <= 0; ui.zoomIn.disabled = t >= 1;
-    ui.zoomWhole.setAttribute("aria-pressed", String(t <= 0));
-    ui.zoomFeat.setAttribute("aria-pressed", String(t >= 1));
-  }
-  /** Drag to move a pane's board; scroll moves it too; pinch or Ctrl/⌘ + scroll zooms both panes. */
-  function panLayer(fr) {
-    var layer = h("div", { class: "fb-panlayer", "aria-hidden": "true" });
-    var drag = null;
-    layer.addEventListener("pointerdown", function (e) { drag = { x: e.clientX, y: e.clientY }; layer.setPointerCapture(e.pointerId); layer.classList.add("is-dragging"); });
-    layer.addEventListener("pointermove", function (e) {
-      if (!drag) return;
-      var p = fr.pan || { x: 0, y: 0 };
-      fr.pan = { x: p.x + e.clientX - drag.x, y: p.y + e.clientY - drag.y };
-      fr.userPanned = true;
-      drag = { x: e.clientX, y: e.clientY };
-      placePane(fr);
-    });
-    var end = function () { drag = null; layer.classList.remove("is-dragging"); };
-    layer.addEventListener("pointerup", end);
-    layer.addEventListener("pointercancel", end);
-    layer.addEventListener("wheel", function (e) {
-      e.preventDefault();
-      if (e.ctrlKey || e.metaKey) { setZoom(cur.cmp.t - e.deltaY / 400); return; }
-      var p = fr.pan || { x: 0, y: 0 };
-      fr.pan = { x: p.x - e.deltaX, y: p.y - e.deltaY };
-      fr.userPanned = true;
-      placePane(fr);
-    }, { passive: false });
-    return layer;
-  }
-
-  function isShown(fr) { return !!cur && (cur.active === fr || (!!cur.cmp && (cur.cmp.frames || []).indexOf(fr) >= 0)); }
-  function redraw() { if (!cur) return; if (cur.cmp) (cur.cmp.frames || []).forEach(draw); else if (cur.active) draw(cur.active); }
-  function measure(fr) {
-    fr.rects = {};
-    if (!fr.doc) return draw(fr);
-    var els = fr.doc.querySelectorAll("[data-fb-key]");
-    for (var i = 0; i < els.length; i++) {
-      var r = els[i].getBoundingClientRect();
-      if (r.width < 1 || r.height < 1) continue;
-      var k = els[i].getAttribute("data-fb-key");
-      (fr.rects[k] = fr.rects[k] || []).push({ x: r.left, y: r.top, w: r.width, h: r.height, el: els[i] });
-    }
-    if (cur && cur.cmp && fr.fitEl && !fr.userPanned) { placePane(fr); return; }
-    draw(fr);
-  }
-
-  // One binding can render many times (a tag in a template that draws every turn), so a
-  // record has instances. A step acts on one instance: the visible one nearest the middle.
-  function instances(fr, rec) { return fr.rects[rec.order] || []; }
-  function inBoard(fr, q) { return q.x + q.w > 0 && q.y + q.h > 0 && q.x < fr.b.w && q.y < fr.b.h; }
-  function hits(fr, q) {
-    var cx = q.x + q.w / 2, cy = q.y + q.h / 2;
-    if (cx < 0 || cy < 0 || cx > fr.b.w || cy > fr.b.h) return false;
-    try {
-      var t = fr.doc.elementFromPoint(cx, cy);
-      return !!t && (t === q.el || q.el.contains(t) || t.contains(q.el));
-    } catch (err) { return false; }
-  }
-  function pickInstance(fr, rec) {
-    var list = instances(fr, rec);
-    if (list.length < 2) return list[0] || null;
-    var vis = list.filter(function (q) { return hits(fr, q); });
-    if (!vis.length) return list.filter(function (q) { return inBoard(fr, q); })[0] || list[0];
-    var mid = fr.b.h / 2;
-    return vis.sort(function (a, b) { return Math.abs(a.y + a.h / 2 - mid) - Math.abs(b.y + b.h / 2 - mid); })[0];
-  }
-  function clickable(el) {
-    return el.matches("button, a[href], [role=button], input[type=checkbox], input[type=radio], summary") || typeof el.onclick === "function";
-  }
-  /** What a step does: "click", "select" or null. data-feature-do overrides the guess. */
-  function actionOf(it, fr) {
-    if (it.step == null || it.recs.length !== 1) return null;
-    var rec = it.recs[0];
-    if (rec.do === "none") return null;
-    if (rec.do === "select" || rec.do === "click") return rec.do;
-    var q = fr && pickInstance(fr, rec);
-    return q && clickable(q.el) ? "click" : null;
-  }
-  function padded(fr, q) {
-    var pad = 5;
-    var x1 = Math.max(0, q.x - pad), y1 = Math.max(0, q.y - pad);
-    var x2 = Math.min(fr.b.w, q.x + q.w + pad), y2 = Math.min(fr.b.h, q.y + q.h + pad);
-    return x2 > x1 && y2 > y1 ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : null;
-  }
-  /** Boxes for an item: a group of elements is one box; one repeated element is a box per visible instance. */
-  function boxesFor(fr, it, acting) {
-    if (it.recs.length > 1) {
-      var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity, n = 0;
-      it.recs.forEach(function (rec) {
-        var q = pickInstance(fr, rec);
-        if (!q || !inBoard(fr, q)) return;
-        n++;
-        x1 = Math.min(x1, q.x); y1 = Math.min(y1, q.y); x2 = Math.max(x2, q.x + q.w); y2 = Math.max(y2, q.y + q.h);
-      });
-      var u = n ? padded(fr, { x: x1, y: y1, w: x2 - x1, h: y2 - y1 }) : null;
-      return u ? [u] : [];
-    }
-    var rec = it.recs[0], list = instances(fr, rec);
-    if (list.length <= 1 || acting) {
-      var one = pickInstance(fr, rec);
-      var b = one && inBoard(fr, one) ? padded(fr, one) : null;
-      return b ? [b] : [];
-    }
-    return list.filter(function (q) { return hits(fr, q); }).slice(0, 12).map(function (q) { return padded(fr, q); }).filter(Boolean);
-  }
-  function draw(fr) {
-    var svg = fr.svg, sc = fr.scale || (cur ? cur.scale || 1 : 1);
-    while (svg.firstChild) svg.removeChild(svg.firstChild);
-    if (!cur || fr.failed) return;
-    var mine = cur.items.filter(function (it) { return it.canvas === fr.cid && it.board === fr.file && (!fr.variant || !it.variant || it.variant === fr.variant); });
-    var focus = cur.focus;
-    var shown = [];
-    mine.forEach(function (it) {
-      var focused = !!focus && focus.indexOf(it.i) >= 0;
-      // While a step is focused, other items show one box each, so repeated elements do not crowd the board.
-      boxesFor(fr, it, (focused && !!actionOf(it, fr)) || (!!focus && !focused && cur.hover !== it.i)).forEach(function (box, k) { shown.push({ it: it, box: box, first: k === 0 }); });
-    });
-    var holes = shown.filter(function (x) { return !focus || focus.indexOf(x.it.i) >= 0 || cur.hover === x.it.i; });
-    var id = "fbm" + (++maskSeq);
-    var defs = s("defs"), mask = s("mask", { id: id, maskUnits: "userSpaceOnUse", x: 0, y: 0, width: fr.b.w, height: fr.b.h });
-    mask.appendChild(s("rect", { x: 0, y: 0, width: fr.b.w, height: fr.b.h, fill: "#fff" }));
-    holes.forEach(function (x) { mask.appendChild(s("rect", { x: x.box.x, y: x.box.y, width: x.box.w, height: x.box.h, rx: 6, fill: "#000" })); });
-    defs.appendChild(mask);
-    svg.appendChild(defs);
-    svg.appendChild(s("rect", { class: "fb-dim" + (focus ? " is-focus" : ""), x: 0, y: 0, width: fr.b.w, height: fr.b.h, mask: "url(#" + id + ")" }));
-    var sw = Math.max(1.5, 2 / sc);
-    shown.forEach(function (x) {
-      var on = focus ? focus.indexOf(x.it.i) >= 0 : true;
-      var hov = cur.hover === x.it.i;
-      svg.appendChild(s("rect", { class: "fb-box" + (on ? " is-on" : "") + (hov ? " is-hover" : "") + (focus && on ? " is-focus" : ""), x: x.box.x, y: x.box.y, width: x.box.w, height: x.box.h, rx: 6, "stroke-width": sw }));
-    });
-    var r = Math.max(9, 11 / sc), fs = Math.max(10, 12 / sc);
-    shown.forEach(function (x) {
-      if (x.it.step == null || !x.first) return;
-      var on = focus ? focus.indexOf(x.it.i) >= 0 : true;
-      var g = s("g", { class: "fb-badge" + (on ? " is-on" : "") });
-      var cx = Math.max(r, x.box.x), cy = Math.max(r, x.box.y);
-      g.appendChild(s("circle", { cx: cx, cy: cy, r: r }));
-      var t = s("text", { x: cx, y: cy, "font-size": fs, "text-anchor": "middle", "dominant-baseline": "central" });
-      t.textContent = String(x.it.step);
-      g.appendChild(t);
-      svg.appendChild(g);
-    });
-    if (cur.press && cur.press.fr === fr) {
-      var p = cur.press;
-      svg.appendChild(s("circle", { class: "fb-press", cx: p.x, cy: p.y, r: Math.max(14, 22 / sc) }));
-    }
-  }
-
-  function fit() {
-    if (!cur) return;
-    if (cur.cmp) { (cur.cmp.frames || []).forEach(placePane); renderZoom(); return; }
-    if (!cur.active) return;
-    var fr = cur.active, b = fr.b;
-    var W = ui.stage.clientWidth - 24, H = ui.stage.clientHeight - 24;
-    var sc = Math.min(1, W / b.w, H > 160 ? H / b.h : Infinity);
-    if (!isFinite(sc) || sc <= 0) sc = Math.min(1, W / b.w);
-    // A walkthrough step on a board shown much smaller than its size: zoom to the step's element, as compare does.
-    var z = cur.zoomTo && cur.zoomTo.fr === fr ? stepBox(fr, cur.zoomTo.it) : null;
-    var k = z && sc < 0.6 ? Math.max(sc, Math.min(ZOOM_MAX, W / z.w, H / z.h)) : sc;
-    if (k > sc * 1.15) {
-      var vw = Math.min(W, b.w * k), vh = Math.min(H, b.h * k);
-      var clampTo = function (v, size, view) { return size <= view ? (view - size) / 2 : Math.min(0, Math.max(view - size, v)); };
-      var tx = clampTo(vw / 2 - (z.x + z.w / 2) * k, b.w * k, vw), ty = clampTo(vh / 2 - (z.y + z.h / 2) * k, b.h * k, vh);
-      cur.scale = k; fr.scale = k; cur.zoomed = true;
-      fr.wrap.style.transform = "translate(" + tx + "px, " + ty + "px) scale(" + k + ")";
-      if (fr.prevWrap) fr.prevWrap.style.transform = fr.wrap.style.transform;
-      ui.fit.style.width = Math.round(vw) + "px";
-      ui.fit.style.height = Math.round(vh) + "px";
-      draw(fr);
-      return;
-    }
-    cur.zoomed = false;
-    cur.scale = sc;
-    fr.scale = sc;
-    fr.wrap.style.transform = "scale(" + sc + ")";
-    if (fr.prevWrap) fr.prevWrap.style.transform = fr.wrap.style.transform;
-    ui.fit.style.width = Math.round(b.w * sc) + "px";
-    ui.fit.style.height = Math.round(b.h * sc) + "px";
-    draw(fr);
-  }
-
-  // ---------- navigation ----------
-
-  function showBoard(cid, file) {
-    if (!cur) return Promise.resolve();
-    var fr = makeFrame(cid, file);
-    cur.before = false;
-    cur.zoomTo = null;
-    Object.keys(cur.frames).forEach(function (k) { var f = cur.frames[k]; f.wrap.hidden = f !== fr; if (f.prevWrap) f.prevWrap.hidden = true; });
-    cur.active = fr;
-    renderTabs();
-    fit();
-    ui.loading.hidden = false;
-    ui.loading.textContent = "Loading " + fr.b.title + "…";
-    ui.failed.hidden = true;
-    return fr.ready.then(function (ok) {
-      if (!cur || cur.active !== fr) return;
-      ui.loading.hidden = true;
-      syncBeforeBtn();
-      if (!ok) {
-        ui.failed.hidden = false;
-        return;
-      }
-      measure(fr);
-      // Every element of this feature on this board is in one view: open it, so the outlines show.
-      var views = (cur.items || []).filter(function (it) { return it.canvas === cid && it.board === file; }).map(function (it) { return it.recs[0].view || ""; });
-      if (views.length && views[0] && views.every(function (v) { return v === views[0]; })) return openView(fr, { recs: [{ view: views[0] }] });
-    });
-  }
-
-  function setFocus(list) {
-    cur.focus = list;
-    renderRail();
-    redraw();
-  }
-
-  function captionFor(it, action, el) {
-    var c = it.note ? it.note
-      : action === "select" ? it.label
-      : action === "click" ? (el && el.matches("a[href]") ? "Open" : "Press") + " “" + it.label + "”"
-      : it.recs[0].tag === "textarea" ? "Write in “" + it.label + "”"
-      : it.label;
-    return it.prefix ? it.prefix + " — " + c : c;
-  }
-
-  /**
-   * A board with views (tabs of one page, say): an element that belongs to a view needs that view open first. The view's
-   * `click` selector is pressed inside the board, once; then the board is measured again.
-   */
-  function openView(fr, it) {
-    var view = it && it.recs && it.recs[0] && it.recs[0].view;
-    if (!view || !fr || !fr.doc || fr.view === view) return Promise.resolve();
-    var b = boardDef(fr.cid, fr.file), v = b && (b.views || []).filter(function (x) { return x.id === view; })[0];
-    var el = null;
-    try { el = v && v.click ? fr.doc.querySelector(v.click) : null; } catch (err) { el = null; }
-    if (!el) return Promise.resolve();
-    el.dispatchEvent(new fr.ifr.contentWindow.MouseEvent("click", { bubbles: true, cancelable: true, view: fr.ifr.contentWindow }));
-    fr.view = view;
-    return sleep(RM ? 60 : 250).then(function () { if (cur && isShown(fr)) measure(fr); });
-  }
-  /** Scrolls the item's element into view when it is off screen inside a scrolling board. */
-  function reveal(fr, it) {
-    var rec = it.recs[0], q = fr && pickInstance(fr, rec);
-    if (!q || hits(fr, q)) return Promise.resolve();
-    if (instances(fr, rec).length === 1 && q.x >= 0 && q.y >= 0 && q.x + q.w <= fr.b.w && q.y + q.h <= fr.b.h) return Promise.resolve();
-    try { q.el.scrollIntoView({ block: "center", inline: "nearest", behavior: RM ? "auto" : "smooth" }); } catch (err) { return Promise.resolve(); }
-    return sleep(RM ? 80 : 550).then(function () { if (cur && isShown(fr)) measure(fr); });
-  }
-
-  function perform(fr, q, action) {
-    var win = fr.ifr.contentWindow, el = q.el;
-    var x = q.x + q.w / 2, y = q.y + q.h / 2;
-    if (action === "click") {
-      el.dispatchEvent(new win.MouseEvent("click", { bubbles: true, cancelable: true, view: win, clientX: x, clientY: y, button: 0 }));
-      return;
-    }
-    if (action === "select") {
-      var doc = fr.doc, walker = doc.createTreeWalker(el, 4), node, found = null;
-      while ((node = walker.nextNode())) { if (/\S{2,}\s+\S{2,}/.test(node.nodeValue)) { found = node; break; } }
-      if (!found) return;
-      var text = found.nodeValue, start = text.search(/\S/);
-      var m = /^(?:\S+\s+){0,4}\S+/.exec(text.slice(start));
-      var range = doc.createRange();
-      range.setStart(found, start);
-      range.setEnd(found, start + (m ? m[0].length : Math.min(30, text.length - start)));
-      var sel = win.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      var r = range.getBoundingClientRect();
-      el.dispatchEvent(new win.MouseEvent("mouseup", { bubbles: true, cancelable: true, view: win, clientX: r.right, clientY: r.bottom, button: 0 }));
-    }
-  }
-
-  function goStep(i, act, my) {
-    var list = cur.steps, it = list[i];
-    if (!it) return Promise.resolve();
-    if (cur.before) showBefore(false);
-    cur.stepIdx = i;
-    return showBoard(it.canvas, it.board).then(function () {
-      if (my !== runId || !cur) return;
-      var fr = cur.active;
-      return openView(fr, it).then(function () { return reveal(fr, it); }).then(function () {
-        if (my !== runId || !cur) return;
-        cur.zoomTo = { fr: fr, it: it };
-        fit();
-        var action = act ? actionOf(it, fr) : null;
-        var q = action ? pickInstance(fr, it.recs[0]) : null;
-        if (!q) action = null;
-        setFocus([it.i]);
-        caption(it, action, q && q.el);
-        renderPlayer();
-        var item = ui.list.querySelector('[data-i="' + it.i + '"]');
-        if (item && item.scrollIntoView) item.scrollIntoView({ block: "nearest" });
-        if (!action) return;
-        return sleep(RM ? 500 : 1100).then(function () {
-          if (my !== runId || !cur) return;
-          q = pickInstance(fr, it.recs[0]) || q;
-          cur.press = { fr: fr, x: q.x + q.w / 2, y: q.y + q.h / 2 };
-          draw(fr);
-          perform(fr, q, action);
-          return sleep(RM ? 150 : 500).then(function () {
-            if (!cur) return;
-            cur.press = null;
-            if (cur.active) measure(cur.active);
-          });
-        });
-      });
-    });
-  }
-
-  function play() {
-    if (!cur) return;
-    if (cur.playing) { pause(); return; }
-    var my = ++runId;
-    cur.playing = true;
-    renderPlayer();
-    var start = cur.stepIdx == null || cur.stepIdx >= cur.steps.length - 1 ? -1 : cur.stepIdx;
-    var ready = start === -1 && cur.stepIdx != null ? resetFrames() : Promise.resolve();
-    ready.then(function () {
-      var i = start + 1;
-      (function next() {
-        if (my !== runId || !cur) return;
-        if (i >= cur.steps.length) {
-          cur.playing = false;
-          ui.cap.textContent = "Done · " + cur.steps.length + (cur.steps.length === 1 ? " step" : " steps") + ". Play again, or click any element on the right.";
-          renderPlayer();
-          return;
-        }
-        goStep(i, true, my).then(function () { return sleep(RM ? 1600 : 1500); }).then(function () { i++; next(); });
-      })();
-    });
-  }
-  function pause() { runId++; if (cur) { cur.playing = false; renderPlayer(); } }
-  function stepBy(d) {
-    if (!cur) return;
-    pause();
-    var i = cur.stepIdx == null ? 0 : cur.stepIdx + d;
-    if (i < 0 || i >= cur.steps.length) return;
-    goStep(i, d > 0, runId);
-  }
-  function resetFrames() {
-    Object.keys(cur.frames).forEach(function (k) { destroyFrame(cur.frames[k]); });
-    cur.frames = {};
-    cur.active = null;
-    cur.stepIdx = null;
-    var first = cur.steps[0] || cur.items[0];
-    return first ? showBoard(first.canvas, first.board) : Promise.resolve();
-  }
-  function destroyFrame(fr) {
-    if (fr.cancelReady) fr.cancelReady();
-    fr.timers.forEach(clearTimeout);
-    if (fr.wrap.parentNode) fr.wrap.parentNode.removeChild(fr.wrap);
-    if (fr.prevWrap && fr.prevWrap.parentNode) fr.prevWrap.parentNode.removeChild(fr.prevWrap);
-    if (fr.panLayer && fr.panLayer.parentNode) fr.panLayer.parentNode.removeChild(fr.panLayer);
-  }
-
-  // ---------- before the last design change ----------
-  function prevOf(fr) {
-    return getCanvas(fr.cid).then(function (d) {
-      var e = d.boards.filter(function (x) { return x.file === fr.file; })[0];
-      return e && e.prev ? { html: e.prev, at: e.prevAt || "" } : null;
-    }).catch(function () { return null; });
-  }
-  function syncBeforeBtn() {
-    if (!cur || !cur.active) return;
-    var fr = cur.active;
-    prevOf(fr).then(function (p) {
-      if (!cur || cur.active !== fr) return;
-      ui.before.hidden = !p;
-      ui.before.setAttribute("aria-pressed", String(!!cur.before));
-      ui.before.textContent = cur.before ? "Back to the current design" : "Before the last change";
-    });
-  }
-  function showBefore(on) {
-    if (!cur || !cur.active) return;
-    var fr = cur.active;
-    if (!on) {
-      cur.before = false;
-      if (fr.prevWrap) fr.prevWrap.hidden = true;
-      fr.wrap.hidden = false;
-      fit(); overviewCaption(); syncBeforeBtn();
-      return;
-    }
-    pause();
-    prevOf(fr).then(function (p) {
-      if (!p || !cur || cur.active !== fr) return;
-      if (!fr.prevWrap) {
-        var c = canvasDef(fr.cid), w = h("div", { class: "fb-board" }), i = h("iframe", { title: "Before the last change: " + fr.b.title, scrolling: "no" });
-        w.style.width = i.style.width = fr.b.w + "px";
-        w.style.height = i.style.height = fr.b.h + "px";
-        w.appendChild(i); ui.fit.appendChild(w); fr.prevWrap = w;
-        (c.kind === "html" ? Promise.resolve("") : getRuntime()).then(function (rt) { i.srcdoc = withRuntime(p.html, rt, c.runtimeRef); });
-      }
-      cur.before = true; fr.wrap.hidden = true; fr.prevWrap.hidden = false; fit();
-      ui.capMeta.textContent = "Before the last design change" + (p.at ? " · replaced " + p.at.slice(0, 10) : "");
-      ui.cap.textContent = "The board as it was before the last change. Outlines show on the current design only.";
-      syncBeforeBtn();
-    });
-  }
-
-  // ---------- rendering the chrome ----------
-
-  function caption(it, action, el) {
-    var n = cur.steps.indexOf(it);
-    var where = shortTitle(it.canvas, it.board) + (it.variant && variantsOf(cur.fid).length > 1 ? " · " + variantTitle(cur.fid, it.variant) : "");
-    var pos = n < 0 ? (it.step != null ? "Step " + it.step : "Bound element") : (it.step != null ? "Step " : "Element ") + (n + 1) + " of " + cur.steps.length;
-    ui.capMeta.textContent = pos + " · " + where;
-    ui.cap.textContent = captionFor(it, action, el);
-  }
-  function renderPlayer() {
-    var hasSteps = cur.steps.some(function (x) { return x.step != null; });
-    ui.play.textContent = cur.playing ? "Pause" : cur.stepIdx == null ? (hasSteps ? "Play walkthrough" : "Tour elements") : cur.stepIdx >= cur.steps.length - 1 ? "Play again" : "Resume";
-    ui.play.setAttribute("aria-pressed", String(!!cur.playing));
-    ui.prev.disabled = cur.stepIdx == null || cur.stepIdx <= 0;
-    ui.next.disabled = cur.stepIdx != null && cur.stepIdx >= cur.steps.length - 1;
-  }
-  /** The ways a feature is drawn, as switches above the boards, and the compare toggle. */
-  function renderVbar() {
-    var vs = variantsOf(cur.fid);
-    ui.vbar.textContent = "";
-    ui.vbar.hidden = vs.length < 2;
-    if (vs.length < 2) return;
-    ui.vbar.appendChild(h("span", { class: "fb-vlab", text: "Ways drawn" }));
-    vs.forEach(function (v) {
-      var stt = variantState(cur.fid, v.name);
-      var on = cur.cmp ? (v.name === cur.cmp.a || v.name === cur.cmp.b) : v.name === cur.variant;
-      var b = h("button", { type: "button", class: "fb-vchip" + (stt === "rejected" ? " is-rejected" : ""), "aria-pressed": String(on) },
-        [v.title, stt ? h("small", { text: stt === "chosen" ? "chosen" : "not chosen" }) : null]);
-      b.addEventListener("click", function () {
-        if (cur.cmp) { if (v.name !== cur.cmp.a) open(cur.fid, { compare: [cur.cmp.a, v.name] }); }
-        else if (v.name !== cur.variant) open(cur.fid, { variant: v.name });
-      });
-      ui.vbar.appendChild(b);
-    });
-    var cmpBtn = h("button", { type: "button", class: "fb-btn fb-cmp", "aria-pressed": String(!!cur.cmp), text: cur.cmp ? "Show one" : "Compare side by side" });
-    cmpBtn.addEventListener("click", function () { if (cur.cmp) open(cur.fid, { variant: cur.cmp.a }); else open(cur.fid, { compare: true }); });
-    ui.vbar.appendChild(cmpBtn);
-  }
-
-  /** Two ways of drawing the feature, each on its first board, outlined, side by side. */
-  function showCompare() {
-    ui.fit.hidden = true; ui.loading.hidden = true; ui.failed.hidden = true;
-    ui.split.hidden = false; ui.split.textContent = "";
-    cur.cmp.frames = [];
-    var names = [cur.cmp.a, cur.cmp.b];
-    var paneHosts = null;
-    var islands = window.FeatureMapIslands;
-    if (islands && typeof islands.mountFeatureComparison === "function") {
-      try {
-        var mounted = islands.mountFeatureComparison(ui.split, {
-          panes: names.map(function (name) {
-            return { name: name, title: variantTitle(cur.fid, name), state: variantState(cur.fid, name) };
-          }),
-          onPlay: function (name) { if (cur && cur.cmp) open(cur.fid, { variant: name }); }
-        });
-        if (mounted && Array.isArray(mounted.panes) && mounted.panes.length === 2 &&
-            mounted.panes.every(function (pane) { return pane && pane.fitHost && pane.errorHost; }) &&
-            typeof mounted.unmount === "function") {
-          cur.compareUnmount = mounted.unmount;
-          paneHosts = mounted.panes;
-        } else if (mounted && typeof mounted.unmount === "function") mounted.unmount();
-      } catch (err) {
-        console.warn("Could not mount React comparison panes; using the legacy renderer.", err);
-      }
-    }
-    if (!paneHosts) {
-      ui.split.textContent = "";
-      paneHosts = names.map(function (name) {
-        var stt = variantState(cur.fid, name);
-        var playBtn = h("button", { type: "button", class: "fb-btn fb-ghost", text: "Play this one" });
-        playBtn.addEventListener("click", function () { open(cur.fid, { variant: name }); });
-        var fitEl = h("div", { class: "fb-fit fb-vp" });
-        var errorHost = h("div", { class: "fb-pfail-host" });
-        var pane = h("section", { class: "fb-pane", "aria-label": variantTitle(cur.fid, name) }, [
-          h("div", { class: "fb-phead" }, [h("b", { text: variantTitle(cur.fid, name) }), stt ? h("span", { class: "fb-vst " + stt, text: stt === "chosen" ? "chosen" : "not chosen" }) : null, playBtn]),
-          h("div", { class: "fb-pstage" }, [fitEl, errorHost])]);
-        ui.split.appendChild(pane);
-        return { name: name, fitHost: fitEl, errorHost: errorHost };
-      });
-    }
-    paneHosts.forEach(function (pane, k) {
-      var name = pane.name || names[k];
-      var fitEl = pane.fitHost;
-      var errorHost = pane.errorHost;
-      var boards = boardsFor(cur.fid, name), variantItems = itemsFor(cur.fid, name);
-      var b0 = boards.filter(function (x) { return variantItems.some(function (it) { return it.variant === name && it.canvas === x.canvas && it.board === x.board; }); })[0] || boards[0];
-      if (!b0) { errorHost.appendChild(h("p", { class: "fb-pfail", text: "No design board is bound to this way." })); return; }
-      var fr = makeFrame(b0.canvas, b0.board, fitEl, "v" + k + ":");
-      fr.variant = name; fr.fitEl = fitEl; fr.wrap.hidden = false;
-      fr.panLayer = panLayer(fr);
-      fitEl.appendChild(fr.panLayer);
-      cur.cmp.frames.push(fr);
-      fr.ready.then(function (ok) {
-        if (!cur || !cur.cmp || cur.cmp.frames.indexOf(fr) < 0) return;
-        if (!ok) { errorHost.appendChild(h("p", { class: "fb-pfail", text: "This board did not render here." })); fit(); return; }
-        measure(fr);
-        // Bring this way's own first element into view, as a walkthrough step would.
-        var first = cur.items.filter(function (it) { return it.variant === name && it.canvas === fr.cid && it.board === fr.file; })[0];
-        (first ? reveal(fr, first) : Promise.resolve()).then(function () { if (cur && cur.cmp) fit(); });
-      });
-    });
-    requestAnimationFrame(fit);
-    ui.capMeta.textContent = "Comparing " + variantTitle(cur.fid, cur.cmp.a) + " and " + variantTitle(cur.fid, cur.cmp.b);
-    ui.cap.textContent = "Each way is zoomed to its own elements. Zoom out to see both whole boards; drag or scroll to move one. Play one to walk through it.";
-  }
-
-  function renderTabs() {
-    ui.tabs.textContent = "";
-    var bs = cur.cmp ? [] : boardsFor(cur.fid, cur.variant);
-    ui.tabs.hidden = bs.length < 2;
-    bs.forEach(function (x) {
-      var n = cur.items.filter(function (it) { return it.canvas === x.canvas && it.board === x.board; }).length;
-      var on = cur.active && cur.active.cid === x.canvas && cur.active.file === x.board;
-      var b = h("button", { type: "button", class: "fb-tab", role: "tab", "aria-selected": String(!!on) }, [shortTitle(x.canvas, x.board), h("span", { class: "fb-n", text: String(n) })]);
-      b.addEventListener("click", function () { pause(); setFocus(null); showBoard(x.canvas, x.board); });
-      ui.tabs.appendChild(b);
-    });
-  }
-  function renderRail() {
-    ui.list.textContent = "";
-    cur.items.forEach(function (it) {
-      var on = cur.focus && cur.focus.indexOf(it.i) >= 0;
-      var btn = h("button", { type: "button", class: "fb-item", "data-i": it.i, "aria-current": on ? "step" : null }, [
-        h("span", { class: "fb-step" + (it.step == null ? " is-plain" : ""), text: it.step == null ? "·" : String(it.step) }),
-        h("span", { class: "fb-lab" }, [h("span", { text: it.label }), h("small", { text: (it.prefix ? it.prefix + " · " : "") + (cur.cmp && it.variant ? variantTitle(cur.fid, it.variant) + " · " : "") + shortTitle(it.canvas, it.board) + (it.recs.length > 1 ? " · " + it.recs.length + " parts" : "") })])
-      ]);
-      btn.addEventListener("click", function () {
-        pause();
-        if (cur.cmp) { setFocus([it.i]); caption(it, null, null); return; }
-        cur.stepIdx = cur.steps.indexOf(it) >= 0 ? cur.steps.indexOf(it) : cur.stepIdx;
-        showBoard(it.canvas, it.board).then(function () { return reveal(cur.active, it); }).then(function () {
-          if (!cur) return;
-          setFocus([it.i]); caption(it, null, null); renderPlayer();
-        });
-      });
-      btn.addEventListener("mouseenter", function () { cur.hover = it.i; redraw(); });
-      btn.addEventListener("mouseleave", function () { cur.hover = null; redraw(); });
-      ui.list.appendChild(h("li", null, [btn]));
-    });
-  }
-
-  function build() {
-    if (ui) return;
-    var root = h("div", { class: "fb", role: "dialog", "aria-modal": "true", "aria-labelledby": "fb-title", hidden: "" });
-    var close = h("button", { type: "button", class: "fb-close", "aria-label": "Close design view (Esc)" }, [svgIcon("M15 18l-6-6 6-6")]);
-    var eyebrow = h("div", { class: "fb-eyebrow" });
-    var title = h("h2", { id: "fb-title", class: "fb-title" });
-    var meta = h("div", { class: "fb-meta" });
-    var open = h("a", { class: "fb-open", target: "_blank", rel: "noopener" }, ["Open canvas in Claude ", h("span", { "aria-hidden": "true", text: "↗" })]);
-    var seqPrev = h("button", { type: "button", class: "fb-btn", "aria-label": "Previous feature ([)" }, [svgIcon("M15 18l-6-6 6-6")]);
-    var seqNext = h("button", { type: "button", class: "fb-btn", "aria-label": "Next feature (])" }, [svgIcon("M9 18l6-6-6-6")]);
-    var seqPos = h("span", { class: "fb-seqpos" });
-    var seq = h("div", { class: "fb-seqnav", role: "group", "aria-label": "Features in the list", hidden: "" }, [seqPrev, seqPos, seqNext]);
-    var bar = h("header", { class: "fb-bar" }, [close, h("div", { class: "fb-head" }, [eyebrow, title]), meta, open, seq]);
-    var vbar = h("div", { class: "fb-vbar", role: "group", "aria-label": "Ways this feature is drawn", hidden: "" });
-    var tabs = h("div", { class: "fb-tabs", role: "tablist", "aria-label": "Boards" });
-    var fitEl = h("div", { class: "fb-fit" });
-    var split = h("div", { class: "fb-split", hidden: "" });
-    var loading = h("div", { class: "fb-loading", role: "status" });
-    var failed = h("div", { class: "fb-failed", hidden: "" }, [h("strong", { text: "This board did not render here." }), h("span", { text: "Its runtime could not start inside this page. The list on the right still shows what is bound; open the canvas in Claude to see it." })]);
-    var stage = h("div", { class: "fb-stage" }, [fitEl, split, loading, failed]);
-    var play = h("button", { type: "button", class: "fb-btn fb-primary" });
-    var prev = h("button", { type: "button", class: "fb-btn", "aria-label": "Previous step" }, [svgIcon("M15 18l-6-6 6-6")]);
-    var next = h("button", { type: "button", class: "fb-btn", "aria-label": "Next step" }, [svgIcon("M9 18l6-6-6-6")]);
-    var reset = h("button", { type: "button", class: "fb-btn fb-ghost", text: "Reset boards" });
-    var before = h("button", { type: "button", class: "fb-btn fb-ghost", "aria-pressed": "false", hidden: "", text: "Before the last change" });
-    var zoomWhole = h("button", { type: "button", class: "fb-btn", "aria-pressed": "false", text: "Whole boards", title: "Zoom both out to the whole board (0)" });
-    var zoomOut = h("button", { type: "button", class: "fb-btn", "aria-label": "Zoom both out (−)", title: "Zoom both out (−)", text: "−" });
-    var zoomIn = h("button", { type: "button", class: "fb-btn", "aria-label": "Zoom both in (+)", title: "Zoom both in (+)", text: "+" });
-    var zoomFeat = h("button", { type: "button", class: "fb-btn", "aria-pressed": "true", text: "Fit the feature", title: "Zoom both to the feature (F)" });
-    var zoom = h("div", { class: "fb-zoom", role: "group", "aria-label": "Zoom both boards", hidden: "" }, [zoomWhole, zoomOut, zoomIn, zoomFeat]);
-    var capMeta = h("div", { class: "fb-capmeta" });
-    var cap = h("p", { class: "fb-cap", "aria-live": "polite" });
-    var player = h("div", { class: "fb-player" }, [h("div", { class: "fb-ctl" }, [play, prev, next, reset, before, zoom]), h("div", { class: "fb-capwrap" }, [capMeta, cap])]);
-    var list = h("ol", { class: "fb-list" });
-    var rail = h("aside", { class: "fb-rail", "aria-label": "Bound elements" }, [h("div", { class: "fb-eyebrow", text: "Bound elements" }), list,
-      h("p", { class: "fb-how", text: "Numbered elements form the walkthrough; buttons and links with a number are pressed during playback. Elements marked · are bound without a step. You can also click the board itself. The element names here were written by Claude when binding; the boards are the designers'." })]);
-    var main = h("div", { class: "fb-main" }, [vbar, tabs, stage, player]);
-    root.appendChild(bar);
-    root.appendChild(h("div", { class: "fb-body" }, [main, rail]));
-    document.body.appendChild(root);
-    ui = { root: root, close: close, eyebrow: eyebrow, title: title, meta: meta, open: open, seq: seq, seqPrev: seqPrev, seqNext: seqNext, seqPos: seqPos, vbar: vbar, tabs: tabs, fit: fitEl, split: split, stage: stage, loading: loading, failed: failed, play: play, prev: prev, next: next, reset: reset, before: before, zoom: zoom, zoomWhole: zoomWhole, zoomOut: zoomOut, zoomIn: zoomIn, zoomFeat: zoomFeat, cap: cap, capMeta: capMeta, list: list };
-    close.addEventListener("click", function () { closeView(); });
-    seqPrev.addEventListener("click", function () { seqGo(-1, seqPrev); });
-    before.addEventListener("click", function () { showBefore(!cur.before); });
-    seqNext.addEventListener("click", function () { seqGo(1, seqNext); });
-    zoomWhole.addEventListener("click", function () { setZoom(0); });
-    zoomOut.addEventListener("click", function () { setZoom(cur.cmp.t - 0.25); });
-    zoomIn.addEventListener("click", function () { setZoom(cur.cmp.t + 0.25); });
-    zoomFeat.addEventListener("click", function () { setZoom(1); });
-    play.addEventListener("click", play_);
-    prev.addEventListener("click", function () { stepBy(-1); });
-    next.addEventListener("click", function () { stepBy(1); });
-    reset.addEventListener("click", function () { if (cur.cmp) return; pause(); cur.focus = null; resetFrames().then(function () { overviewCaption(); renderRail(); renderPlayer(); }); });
-    root.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") { e.preventDefault(); closeView(); }
-      else if (e.key === "ArrowRight" && !isField(e.target) && !cur.cmp) { e.preventDefault(); stepBy(1); }
-      else if (e.key === "ArrowLeft" && !isField(e.target) && !cur.cmp) { e.preventDefault(); stepBy(-1); }
-      else if (cur && cur.cmp && !isField(e.target) && (e.key === "-" || e.key === "_")) { e.preventDefault(); setZoom(cur.cmp.t - 0.25); }
-      else if (cur && cur.cmp && !isField(e.target) && (e.key === "=" || e.key === "+")) { e.preventDefault(); setZoom(cur.cmp.t + 0.25); }
-      else if (cur && cur.cmp && !isField(e.target) && e.key === "0") { e.preventDefault(); setZoom(0); }
-      else if (cur && cur.cmp && !isField(e.target) && (e.key === "f" || e.key === "F")) { e.preventDefault(); setZoom(1); }
-      else if (e.key === "]" && !isField(e.target)) { e.preventDefault(); seqGo(1); }
-      else if (e.key === "[" && !isField(e.target)) { e.preventDefault(); seqGo(-1); }
-      else if (e.key === "Tab") trap(e);
-    });
-    window.addEventListener("resize", function () { if (cur) fit(); });
-  }
-  function play_() { play(); }
-  function isField(t) { return t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT"); }
-  function trap(e) {
-    var f = Array.prototype.filter.call(ui.root.querySelectorAll("button:not([disabled]), a[href], iframe"), function (x) { return x.offsetParent !== null; });
-    if (!f.length) return;
-    var first = f[0], last = f[f.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-  }
-  function svgIcon(d) {
-    var el = s("svg", { viewBox: "0 0 24 24", class: "fb-icon", "aria-hidden": "true" });
-    el.appendChild(s("path", { d: d }));
-    return el;
-  }
-  function overviewCaption() {
-    var st = cur.steps.filter(function (x) { return x.step != null; }).length ? new Set(cur.steps.map(function (x) { return x.step; })).size : 0;
-    ui.capMeta.textContent = "Overview";
-    ui.cap.textContent = st ? "Every bound element is outlined. Press Play to walk through " + st + (st === 1 ? " step" : " steps") + "." : "Every bound element is outlined. This feature has no walkthrough steps; Tour visits each element.";
-  }
-
-  // ---------- open / close ----------
-
-  function open(id, o) {
-    o = o || {};
-    if (!DATA || !DATA.bindings[id]) return false;
-    build();
-    // Switching features inside the view keeps where the person came from, so closing returns there.
-    var keep = cur ? { lastFocus: cur.lastFocus, scrollY: cur.scrollY, prevHash: cur.prevHash, zoom: cur.cmp ? cur.cmp.t : null } : null;
-    if (cur) teardown();
-    var f = DATA.features[id] || { name: id, area: "", phase: "" };
-    var vs = variantsOf(id), names = vs.map(function (v) { return v.name; });
-    var variant = vs.length ? (o.variant && names.indexOf(o.variant) >= 0 ? o.variant : defaultVariant(id)) : "";
-    var cmp = null;
-    if (o.compare && vs.length >= 2) {
-      var other = names.filter(function (n) { return n !== variant && variantState(id, n) !== "rejected"; })[0] || names.filter(function (n) { return n !== variant; })[0];
-      var pair = Array.isArray(o.compare) ? o.compare.slice(0, 2) : [variant, other];
-      if (pair.length !== 2 || names.indexOf(pair[0]) < 0 || names.indexOf(pair[1]) < 0 || pair[0] === pair[1]) pair = [variant, other];
-      if (pair[1]) cmp = { a: pair[0], b: pair[1], frames: [], t: keep && keep.zoom != null ? keep.zoom : 1 };
-    }
-    var items = cmp ? itemsFor(id, "").filter(function (it) { return !it.variant || it.variant === cmp.a || it.variant === cmp.b; }) : itemsFor(id, variant);
-    items.forEach(function (it, k) { it.i = k; });
-    var stepped = items.filter(function (it) { return it.step != null; });
-    var hashNow = location.hash.slice(1);
-    cur = { fid: id, variant: variant, cmp: cmp, items: items, steps: stepped.length ? stepped : items, frames: {}, active: null, focus: null, hover: null, stepIdx: null, playing: false, scale: 1,
-      lastFocus: keep ? keep.lastFocus : document.activeElement, scrollY: keep ? keep.scrollY : window.scrollY,
-      prevHash: keep ? keep.prevHash : (hashNow.indexOf(HASH) === 0 ? "" : hashNow) };
-    renderSeq();
-    ui.eyebrow.textContent = [f.area, OPTS.phaseName ? OPTS.phaseName(f.phase) : f.phase === "-" ? "not phased" : f.phase ? "Phase " + f.phase : ""].filter(Boolean).join(" · ");
-    ui.title.textContent = f.name;
-    var bs = boardsFor(id, cmp ? "" : variant);
-    ui.meta.textContent = count(id) + (count(id) === 1 ? " element" : " elements") + " · " + bs.length + (bs.length === 1 ? " board" : " boards");
-    var c = canvasDef(bs[0].canvas);
-    ui.open.hidden = !c.url;
-    if (c.url) ui.open.href = c.url;
-    ui.root.hidden = false;
-    document.documentElement.classList.add("fb-lock");
-    renderVbar();
-    renderRail();
-    renderPlayer();
-    [ui.play, ui.prev, ui.next, ui.reset].forEach(function (b) { b.hidden = !!cmp; });
-    ui.zoom.hidden = !cmp;
-    ui.split.hidden = !cmp; ui.fit.hidden = !!cmp;
-    if (cmp) { ui.before.hidden = true; renderTabs(); showCompare(); }
-    else { overviewCaption(); showBoard(bs[0].canvas, bs[0].board); }
-    ui.close.focus();
-    if (location.hash.slice(1) !== HASH + id) { try { location.hash = HASH + id; } catch (err) { /* ignore */ } }
-    return true;
-  }
-  function teardown() {
-    runId++;
-    Object.keys(cur.frames).forEach(function (k) { destroyFrame(cur.frames[k]); });
-    if (cur.compareUnmount) cur.compareUnmount();
-    ui.split.textContent = "";
-    cur = null;
-  }
-  function seqGo(d, btn) {
-    if (!SEQ || !cur) return;
-    var j = SEQ.indexOf(cur.fid) + d;
-    if (j < 0 || j >= SEQ.length) return;
-    open(SEQ[j]);
-    if (btn && !btn.disabled) btn.focus();
-  }
-  function renderSeq() {
-    if (!ui || !cur) return;
-    var i = SEQ ? SEQ.indexOf(cur.fid) : -1;
-    ui.seq.hidden = !(SEQ && SEQ.length > 1 && i >= 0);
-    if (ui.seq.hidden) return;
-    ui.seqPos.textContent = (i + 1) + " / " + SEQ.length;
-    ui.seqPrev.disabled = i <= 0;
-    ui.seqNext.disabled = i >= SEQ.length - 1;
-  }
-  function closeView(fromHash) {
-    if (!cur) return;
-    var back = cur.lastFocus, y = cur.scrollY, prevHash = cur.prevHash;
-    teardown();
-    ui.root.hidden = true;
-    document.documentElement.classList.remove("fb-lock");
-    if (!fromHash && location.hash.slice(1).indexOf(HASH) === 0) {
-      // Put back the host page's own hash (a view or a selected feature) without firing hashchange.
-      try { history.replaceState(null, "", location.href.split("#")[0] + (prevHash ? "#" + prevHash : "")); } catch (err) { /* ignore */ }
-    }
-    window.scrollTo(0, y);
-    if (back && back.focus) back.focus();
-  }
-  function fromHash() {
-    var hsh = location.hash.slice(1);
-    if (hsh.indexOf(HASH) === 0) {
-      var id = hsh.slice(HASH.length);
-      if (!cur || cur.fid !== id) open(id);
-    } else if (cur) closeView(true);
-  }
-
-  function init(data) {
-    DATA = data;
-    if (!DATA) return;
-    window.addEventListener("hashchange", fromHash);
-    fromHash();
-  }
-
-  /** Optional: the ordered feature ids the host page lists now. The view then offers previous and next feature. */
-  function sequence(ids) {
-    SEQ = ids && ids.length ? ids.filter(function (x) { return DATA && DATA.bindings[x]; }) : null;
-    renderSeq();
-  }
-
-  /**
-   * Optional: add a walkthrough the host page composes itself, such as a user flow stitched from several features.
-   * `records` are copies of binding records (same canvas, board and order) with their own `step`, and optionally a
-   * `prefix` that is put before each caption. `meta` is { name, area, phase } for the header.
-   */
-  function register(id, meta, records) {
-    if (!DATA || !records || !records.length) return false;
-    DATA.bindings[id] = records;
-    DATA.features[id] = meta || { name: id, area: "", phase: "" };
-    return true;
-  }
-
-  /** Host hooks: phaseName(key) → text for the header; variantOf(id) → { chosen, rejected } as the host records it. */
-  // ---------- a still preview ----------
-  // How a feature looks, without opening the viewer: the board with most of its elements (the chosen way, else the
-  // first not rejected), zoomed to them and outlined. Nothing in it can be pressed. Returns { destroy } or null.
-  function preview(id, host, o) {
-    if (!DATA || !count(id) || !host) return null;
-    o = o || {};
-    var recs = recsFor(id, defaultVariant(id)), by = {};
-    recs.forEach(function (r) { var k = r.canvas + "\n" + r.board; (by[k] = by[k] || []).push(r); });
-    var keys = Object.keys(by).sort(function (a, b) {
-      var x = by[a][0], y = by[b][0];
-      return by[b].length - by[a].length || boardRank(x.canvas, x.board) - boardRank(y.canvas, y.board);
-    });
-    var mine = by[keys[0]], cid = mine[0].canvas, file = mine[0].board, b = boardDef(cid, file), c = canvasDef(cid);
-    if (!b || !c) return null;
-    var dead = false, H = o.height || 220;
-    var stage = h("div", { class: "fb-prev-stage" });
-    var ifr = h("iframe", { title: "", scrolling: "no", tabindex: "-1", "aria-hidden": "true" });
-    ifr.style.width = b.w + "px"; ifr.style.height = b.h + "px";
-    var svg = s("svg", { class: "fb-prev-ov", width: b.w, height: b.h, viewBox: "0 0 " + b.w + " " + b.h, "aria-hidden": "true" });
-    stage.appendChild(ifr); stage.appendChild(svg);
-    var frame = h("div", { class: "fb-prev-frame" }, [stage, h("div", { class: "fb-prev-wait" }, ["Loading the design…"])]);
-    frame.style.height = H + "px";
-    var box = h("figure", { class: "fb-prev", role: "img", "aria-label": "How it looks on " + b.title }, [frame,
-      h("figcaption", { class: "fb-prev-cap" }, [b.title + (keys.length > 1 ? " · and " + (keys.length - 1) + " more" : "")])]);
-    host.appendChild(box);
-    function place(x1, y1, x2, y2) {
-      var W = frame.clientWidth || 320, m = Math.max(40, Math.max(x2 - x1, y2 - y1) * 0.35);
-      x1 = Math.max(0, x1 - m); y1 = Math.max(0, y1 - m); x2 = Math.min(b.w, x2 + m); y2 = Math.min(b.h, y2 + m);
-      var sc = Math.min(W / (x2 - x1), H / (y2 - y1), 1);
-      var cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
-      var tx = Math.min(0, Math.max(W - b.w * sc, W / 2 - cx * sc)), ty = Math.min(0, Math.max(H - b.h * sc, H / 2 - cy * sc));
-      stage.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + sc + ")";
-      svg.setAttribute("stroke-width", String(Math.max(2, 2.5 / sc)));
-    }
-    function show(doc) {
-      while (svg.firstChild) svg.removeChild(svg.firstChild);
-      var want = {}; mine.forEach(function (r) { want[r.order] = 1; });
-      var els = doc.querySelectorAll("[data-fb-key]"), x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
-      for (var i = 0; i < els.length; i++) {
-        if (!want[els[i].getAttribute("data-fb-key")]) continue;
-        var q = els[i].getBoundingClientRect();
-        if (q.width < 1 || q.height < 1 || q.right < 0 || q.bottom < 0 || q.left > b.w || q.top > b.h) continue;
-        svg.appendChild(s("rect", { class: "fb-prev-box", x: q.left - 4, y: q.top - 4, width: q.width + 8, height: q.height + 8, rx: 6 }));
-        x1 = Math.min(x1, q.left); y1 = Math.min(y1, q.top); x2 = Math.max(x2, q.right); y2 = Math.max(y2, q.bottom);
-      }
-      if (!isFinite(x1)) { x1 = 0; y1 = 0; x2 = b.w; y2 = b.h; }
-      place(x1, y1, x2, y2);
-      box.classList.add("is-ready");
-    }
-    var t0 = Date.now(), viewed = false;
-    function poll() {
-      if (dead) return;
-      var doc = null; try { doc = ifr.contentDocument; } catch (err) { doc = null; }
-      var view = mine[0].view, vd = view && (b.views || []).filter(function (x) { return x.id === view; })[0];
-      if (doc && vd && !viewed) {
-        var t = null; try { t = vd.click ? doc.querySelector(vd.click) : null; } catch (err) { t = null; }
-        if (t) { viewed = true; t.dispatchEvent(new ifr.contentWindow.MouseEvent("click", { bubbles: true, cancelable: true, view: ifr.contentWindow })); }
-      }
-      if (doc && visibleBound(doc)) { setTimeout(function () { if (!dead) show(doc); }, 250); return; }
-      if (Date.now() - t0 > 9000) { box.classList.add("is-failed"); frame.lastChild.textContent = "The design did not load here; open it on the design."; return; }
-      setTimeout(poll, 150);
-    }
-    ifr.addEventListener("load", poll);
-    (c.clearStorage || []).forEach(function (k) { try { window.localStorage.removeItem(k); } catch (err) { /* storage blocked */ } });
-    Promise.all([getCanvas(cid), c.kind === "html" ? Promise.resolve("") : getRuntime()]).then(function (res) {
-      var entry = res[0].boards.filter(function (x) { return x.file === file; })[0];
-      if (!entry || dead) return;
-      ifr.srcdoc = withRuntime(entry.html, res[1], c.runtimeRef);
-    }).catch(function () { box.classList.add("is-failed"); frame.lastChild.textContent = "The design did not load here."; });
-    return { board: b.title, destroy: function () { dead = true; ifr.srcdoc = ""; if (box.parentNode) box.parentNode.removeChild(box); } };
-  }
-  function configure(o) { OPTS = Object.assign({}, OPTS, o || {}); }
-
-  window.FeatureBind = { init: init, open: open, register: register, configure: configure, variants: function (id) { return variantsOf(id); }, close: function () { closeView(); }, isOpen: function () { return !!cur; },
-    /** A board's HTML with the design runtime inlined, as the viewer renders it (used by the render check too). */
-    withRuntime: withRuntime,
-    /** What the viewer shows now, for tests and tools to wait on instead of waiting for time. */
-    preview: preview,
-    state: function () { return cur ? { id: cur.fid, playing: !!cur.playing, step: cur.stepIdx, steps: cur.steps.length, board: cur.active ? cur.active.file : null, ready: !!(cur.active && cur.active.doc), scale: cur.active ? cur.active.scale : null, zoomed: !!cur.zoomed, compare: !!cur.cmp } : null; }, sequence: sequence, count: count, steps: steps, boardsFor: boardsFor, slug: slug };
+/* Generated from packages/design-preview/src/entry.ts. Do not hand-edit. */
+(function() {
+	// packages/design-preview/src/binding-resolver.ts
+	function canvasDef(data, cid) {
+		return data ? data.canvases.find((c) => c.id === cid) : void 0;
+	}
+	function boardDef(data, cid, file) {
+		const c = canvasDef(data, cid);
+		return c ? c.boards.find((b) => b.file === file) : void 0;
+	}
+	function boardRank(data, cid, file) {
+		const c = canvasDef(data, cid);
+		if (!data || !c) return -1;
+		const b = boardDef(data, cid, file);
+		return data.canvases.indexOf(c) * 1e3 + (b ? c.boards.indexOf(b) : -1);
+	}
+	function shortTitle(data, cid, file) {
+		const b = boardDef(data, cid, file);
+		return b ? b.title : file;
+	}
+	function countBindings(data, id) {
+		return data && data.bindings[id] ? data.bindings[id].length : 0;
+	}
+	function countSteps(data, id) {
+		const b = data && data.bindings[id];
+		if (!b) return 0;
+		const set = {};
+		b.forEach((r) => {
+			if (r.step != null) set[r.step] = 1;
+		});
+		return Object.keys(set).length;
+	}
+	function variantsOf(data, id) {
+		return data && data.variants && data.variants[id] && data.variants[id].variants || [];
+	}
+	function choiceOf(data, opts, id) {
+		if (opts.variantOf) return opts.variantOf(id) || {};
+		return data && data.variants && data.variants[id] && data.variants[id].chosen || {};
+	}
+	function variantState(data, opts, id, name) {
+		const c = choiceOf(data, opts, id);
+		if (c.chosen === name) return "chosen";
+		if ((c.rejected || []).includes(name) || c.chosen && c.chosen !== name) return "rejected";
+		return "";
+	}
+	/** The way of drawing a feature to show first: the chosen one, else the first not rejected. */
+	function defaultVariant(data, opts, id) {
+		const vs = variantsOf(data, id);
+		if (!vs.length) return "";
+		const c = choiceOf(data, opts, id);
+		if (c.chosen && vs.some((v) => v.name === c.chosen)) return c.chosen;
+		return (vs.filter((v) => !(c.rejected || []).includes(v.name))[0] || vs[0]).name;
+	}
+	function variantTitle(data, id, name) {
+		const v = variantsOf(data, id).find((x) => x.name === name);
+		return v ? v.title : name;
+	}
+	/** Records of one way of drawing the feature, plus the elements every way shares. */
+	function recsFor(data, id, variant) {
+		return (data && data.bindings[id] || []).filter((r) => !variant || !r.variant || r.variant === variant);
+	}
+	function boardsFor(data, id, variant) {
+		const seen = {};
+		const out = [];
+		recsFor(data, id, variant).forEach((r) => {
+			const k = r.canvas + "/" + r.board;
+			if (!seen[k]) {
+				seen[k] = 1;
+				out.push({
+					canvas: r.canvas,
+					board: r.board
+				});
+			}
+		});
+		return out.sort((a, b) => boardRank(data, a.canvas, a.board) - boardRank(data, b.canvas, b.board));
+	}
+	/** Records grouped into what the rail lists: one item per step on a board, one per unstepped element. */
+	function itemsFor(data, id, variant) {
+		const recs = recsFor(data, id, variant);
+		const groups = {};
+		const items = [];
+		recs.forEach((r) => {
+			if (r.step == null) {
+				items.push({
+					i: 0,
+					step: null,
+					canvas: r.canvas,
+					board: r.board,
+					variant: r.variant || "",
+					recs: [r],
+					prefix: "",
+					label: "",
+					note: ""
+				});
+				return;
+			}
+			const k = r.step + "|" + r.canvas + "|" + r.board + "|" + (r.variant || "");
+			if (!groups[k]) {
+				groups[k] = {
+					i: 0,
+					step: r.step,
+					canvas: r.canvas,
+					board: r.board,
+					variant: r.variant || "",
+					recs: [],
+					prefix: "",
+					label: "",
+					note: ""
+				};
+				items.push(groups[k]);
+			}
+			groups[k].recs.push(r);
+		});
+		items.sort((a, b) => {
+			const sa = a.step == null ? 1e6 : a.step;
+			const sb = b.step == null ? 1e6 : b.step;
+			if (sa !== sb) return sa - sb;
+			const ra = boardRank(data, a.canvas, a.board);
+			const rb = boardRank(data, b.canvas, b.board);
+			return ra !== rb ? ra - rb : a.recs[0].order - b.recs[0].order;
+		});
+		items.forEach((it, i) => {
+			it.i = i;
+			it.prefix = it.recs[0].prefix || "";
+			it.label = it.recs[0].label;
+			const noted = it.recs.find((r) => r.note);
+			it.note = noted && noted.note ? noted.note : "";
+		});
+		return items;
+	}
+	// packages/design-preview/src/dom.ts
+	var SVG_NS = "http://www.w3.org/2000/svg";
+	function slug(name) {
+		return String(name).replace(/\s*\([^)]*\)/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+	}
+	function h(tag, attrs, kids) {
+		const el = document.createElement(tag);
+		if (attrs) Object.keys(attrs).forEach((k) => {
+			const value = attrs[k];
+			if (k === "text") el.textContent = value == null ? "" : String(value);
+			else if (k === "class") el.className = value == null ? "" : String(value);
+			else if (value != null) el.setAttribute(k, String(value));
+		});
+		(kids || []).forEach((c) => {
+			if (c) el.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+		});
+		return el;
+	}
+	function btn(attrs, kids) {
+		return h("button", Object.assign({ type: "button" }, attrs), kids);
+	}
+	function div(cls, attrs, kids) {
+		return h("div", Object.assign({ class: cls }, attrs), kids);
+	}
+	function svgEl(tag, attrs) {
+		const el = document.createElementNS(SVG_NS, tag);
+		if (attrs) Object.keys(attrs).forEach((k) => {
+			const value = attrs[k];
+			if (value != null) el.setAttribute(k, String(value));
+		});
+		return el;
+	}
+	function svgIcon(d) {
+		const el = svgEl("svg", {
+			viewBox: "0 0 24 24",
+			class: "fb-icon",
+			"aria-hidden": "true"
+		});
+		el.appendChild(svgEl("path", { d }));
+		return el;
+	}
+	function on(target, type, listener, options) {
+		target.addEventListener(type, listener, options);
+	}
+	function setSize(el, w, hPx) {
+		el.style.width = w + "px";
+		el.style.height = hPx + "px";
+	}
+	function sleep(ms) {
+		return new Promise((resolve) => {
+			setTimeout(resolve, ms);
+		});
+	}
+	function dispatchMouse(win, el, type, x, y) {
+		const Ctor = win.MouseEvent;
+		el.dispatchEvent(new Ctor(type, x != null && y != null ? {
+			bubbles: true,
+			cancelable: true,
+			view: win,
+			clientX: x,
+			clientY: y,
+			button: 0
+		} : {
+			bubbles: true,
+			cancelable: true,
+			view: win
+		}));
+	}
+	function isField(target) {
+		if (!target || !(target instanceof Element)) return false;
+		return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT";
+	}
+	function isReducedMotion() {
+		return !!(typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+	}
+	// packages/design-preview/src/chrome.ts
+	function trapDialogFocus(root, e) {
+		const focusable = Array.from(root.querySelectorAll("button:not([disabled]), a[href], iframe")).filter((x) => x.offsetParent !== null);
+		if (!focusable.length) return;
+		const first = focusable[0];
+		const last = focusable[focusable.length - 1];
+		if (e.shiftKey && document.activeElement === first) {
+			e.preventDefault();
+			last.focus();
+		} else if (!e.shiftKey && document.activeElement === last) {
+			e.preventDefault();
+			first.focus();
+		}
+	}
+	function buildViewerChrome() {
+		const leftArrow = "M15 18l-6-6 6-6";
+		const rightArrow = "M9 18l6-6-6-6";
+		const root = div("fb", {
+			role: "dialog",
+			"aria-modal": "true",
+			"aria-labelledby": "fb-title",
+			hidden: ""
+		});
+		const close = btn({
+			class: "fb-close",
+			"aria-label": "Close design view (Esc)"
+		}, [svgIcon(leftArrow)]);
+		const eyebrow = div("fb-eyebrow");
+		const title = h("h2", {
+			id: "fb-title",
+			class: "fb-title"
+		});
+		const meta = div("fb-meta");
+		const open = h("a", {
+			class: "fb-open",
+			target: "_blank",
+			rel: "noopener"
+		}, ["Open canvas in Claude ", h("span", {
+			"aria-hidden": "true",
+			text: "↗"
+		})]);
+		const seqPrev = btn({
+			class: "fb-btn",
+			"aria-label": "Previous feature ([)"
+		}, [svgIcon(leftArrow)]);
+		const seqNext = btn({
+			class: "fb-btn",
+			"aria-label": "Next feature (])"
+		}, [svgIcon(rightArrow)]);
+		const seqPos = h("span", { class: "fb-seqpos" });
+		const seq = div("fb-seqnav", {
+			role: "group",
+			"aria-label": "Features in the list",
+			hidden: ""
+		}, [
+			seqPrev,
+			seqPos,
+			seqNext
+		]);
+		const bar = h("header", { class: "fb-bar" }, [
+			close,
+			div("fb-head", null, [eyebrow, title]),
+			meta,
+			open,
+			seq
+		]);
+		const vbar = div("fb-vbar", {
+			role: "group",
+			"aria-label": "Ways this feature is drawn",
+			hidden: ""
+		});
+		const tabs = div("fb-tabs", {
+			role: "tablist",
+			"aria-label": "Boards"
+		});
+		const fitEl = div("fb-fit");
+		const split = div("fb-split", { hidden: "" });
+		const loading = div("fb-loading", { role: "status" });
+		const failed = div("fb-failed", { hidden: "" }, [h("strong", { text: "This board did not render here." }), h("span", { text: "Its runtime could not start inside this page. The list on the right still shows what is bound; open the canvas in Claude to see it." })]);
+		const stage = div("fb-stage", null, [
+			fitEl,
+			split,
+			loading,
+			failed
+		]);
+		const play = btn({ class: "fb-btn fb-primary" });
+		const prev = btn({
+			class: "fb-btn",
+			"aria-label": "Previous step"
+		}, [svgIcon(leftArrow)]);
+		const next = btn({
+			class: "fb-btn",
+			"aria-label": "Next step"
+		}, [svgIcon(rightArrow)]);
+		const reset = btn({
+			class: "fb-btn fb-ghost",
+			text: "Reset boards"
+		});
+		const before = btn({
+			class: "fb-btn fb-ghost",
+			"aria-pressed": "false",
+			hidden: "",
+			text: "Before the last change"
+		});
+		const zoomWhole = btn({
+			class: "fb-btn",
+			"aria-pressed": "false",
+			text: "Whole boards",
+			title: "Zoom both out to the whole board (0)"
+		});
+		const zoomOut = btn({
+			class: "fb-btn",
+			"aria-label": "Zoom both out (−)",
+			title: "Zoom both out (−)",
+			text: "−"
+		});
+		const zoomIn = btn({
+			class: "fb-btn",
+			"aria-label": "Zoom both in (+)",
+			title: "Zoom both in (+)",
+			text: "+"
+		});
+		const zoomFeat = btn({
+			class: "fb-btn",
+			"aria-pressed": "true",
+			text: "Fit the feature",
+			title: "Zoom both to the feature (F)"
+		});
+		const zoom = div("fb-zoom", {
+			role: "group",
+			"aria-label": "Zoom both boards",
+			hidden: ""
+		}, [
+			zoomWhole,
+			zoomOut,
+			zoomIn,
+			zoomFeat
+		]);
+		const capMeta = div("fb-capmeta");
+		const cap = h("p", {
+			class: "fb-cap",
+			"aria-live": "polite"
+		});
+		const player = div("fb-player", null, [div("fb-ctl", null, [
+			play,
+			prev,
+			next,
+			reset,
+			before,
+			zoom
+		]), div("fb-capwrap", null, [capMeta, cap])]);
+		const list = h("ol", { class: "fb-list" });
+		const rail = h("aside", {
+			class: "fb-rail",
+			"aria-label": "Bound elements"
+		}, [
+			div("fb-eyebrow", { text: "Bound elements" }),
+			list,
+			h("p", {
+				class: "fb-how",
+				text: "Numbered elements form the walkthrough; buttons and links with a number are pressed during playback. Elements marked · are bound without a step. You can also click the board itself. The element names here were written by Claude when binding; the boards are the designers'."
+			})
+		]);
+		const main = div("fb-main", null, [
+			vbar,
+			tabs,
+			stage,
+			player
+		]);
+		root.appendChild(bar);
+		root.appendChild(div("fb-body", null, [main, rail]));
+		document.body.appendChild(root);
+		return {
+			root,
+			close,
+			eyebrow,
+			title,
+			meta,
+			open,
+			seq,
+			seqPrev,
+			seqNext,
+			seqPos,
+			vbar,
+			tabs,
+			fit: fitEl,
+			split,
+			stage,
+			loading,
+			failed,
+			play,
+			prev,
+			next,
+			reset,
+			before,
+			zoom,
+			zoomWhole,
+			zoomOut,
+			zoomIn,
+			zoomFeat,
+			cap,
+			capMeta,
+			list
+		};
+	}
+	function renderPlayerControls(ctx) {
+		const ui = ctx.ui;
+		const cur = ctx.cur;
+		const hasSteps = cur.steps.some((x) => x.step != null);
+		ui.play.textContent = cur.playing ? "Pause" : cur.stepIdx == null ? hasSteps ? "Play walkthrough" : "Tour elements" : cur.stepIdx >= cur.steps.length - 1 ? "Play again" : "Resume";
+		ui.play.setAttribute("aria-pressed", String(!!cur.playing));
+		ui.prev.disabled = cur.stepIdx == null || cur.stepIdx <= 0;
+		ui.next.disabled = cur.stepIdx != null && cur.stepIdx >= cur.steps.length - 1;
+	}
+	function renderZoomControls(ctx) {
+		const ui = ctx.ui;
+		const cur = ctx.cur;
+		if (!ui || !cur || !cur.cmp) return;
+		const t = cur.cmp.t;
+		ui.zoomOut.disabled = t <= 0;
+		ui.zoomIn.disabled = t >= 1;
+		ui.zoomWhole.setAttribute("aria-pressed", String(t <= 0));
+		ui.zoomFeat.setAttribute("aria-pressed", String(t >= 1));
+	}
+	function renderSequenceNav(ctx) {
+		const ui = ctx.ui;
+		const cur = ctx.cur;
+		const seq = ctx.seq;
+		if (!ui || !cur) return;
+		const i = seq ? seq.indexOf(cur.fid) : -1;
+		ui.seq.hidden = !(seq && seq.length > 1 && i >= 0);
+		if (ui.seq.hidden || !seq) return;
+		ui.seqPos.textContent = i + 1 + " / " + seq.length;
+		ui.seqPrev.disabled = i <= 0;
+		ui.seqNext.disabled = i >= seq.length - 1;
+	}
+	/** The ways a feature is drawn, as switches above the boards, and the compare toggle. */
+	function renderVariantBar(ctx) {
+		const ui = ctx.ui;
+		const cur = ctx.cur;
+		const fid = cur.fid;
+		const sessionToken = cur.token;
+		const vs = variantsOf(ctx.data, fid);
+		ui.vbar.textContent = "";
+		ui.vbar.hidden = vs.length < 2;
+		if (vs.length < 2) return;
+		ui.vbar.appendChild(h("span", {
+			class: "fb-vlab",
+			text: "Ways drawn"
+		}));
+		vs.forEach((v) => {
+			const stt = variantState(ctx.data, ctx.opts, fid, v.name);
+			const active = cur.cmp ? v.name === cur.cmp.a || v.name === cur.cmp.b : v.name === cur.variant;
+			const b = btn({
+				class: "fb-vchip" + (stt === "rejected" ? " is-rejected" : ""),
+				"aria-pressed": String(active)
+			}, [v.title, stt ? h("small", { text: stt === "chosen" ? "chosen" : "not chosen" }) : null]);
+			on(b, "click", () => {
+				const live = ctx.cur;
+				if (!live || live.token !== sessionToken) return;
+				if (live.cmp) {
+					if (v.name !== live.cmp.a) ctx.open(fid, { compare: [live.cmp.a, v.name] });
+				} else if (v.name !== live.variant) ctx.open(fid, { variant: v.name });
+			});
+			ui.vbar.appendChild(b);
+		});
+		const cmpBtn = btn({
+			class: "fb-btn fb-cmp",
+			"aria-pressed": String(!!cur.cmp),
+			text: cur.cmp ? "Show one" : "Compare side by side"
+		});
+		on(cmpBtn, "click", () => {
+			const live = ctx.cur;
+			if (!live || live.token !== sessionToken) return;
+			if (live.cmp) ctx.open(fid, { variant: live.cmp.a });
+			else ctx.open(fid, { compare: true });
+		});
+		ui.vbar.appendChild(cmpBtn);
+	}
+	function renderBoardTabs(ctx, onSelectBoard) {
+		const ui = ctx.ui;
+		const cur = ctx.cur;
+		ui.tabs.textContent = "";
+		const bs = cur.cmp ? [] : boardsFor(ctx.data, cur.fid, cur.variant);
+		ui.tabs.hidden = bs.length < 2;
+		bs.forEach((x) => {
+			const n = cur.items.filter((it) => it.canvas === x.canvas && it.board === x.board).length;
+			const active = cur.active && cur.active.cid === x.canvas && cur.active.file === x.board;
+			const b = btn({
+				class: "fb-tab",
+				role: "tab",
+				"aria-selected": String(!!active)
+			}, [shortTitle(ctx.data, x.canvas, x.board), h("span", {
+				class: "fb-n",
+				text: String(n)
+			})]);
+			on(b, "click", () => onSelectBoard(x.canvas, x.board));
+			ui.tabs.appendChild(b);
+		});
+	}
+	function renderElementRail(ctx, onSelectItem, onHoverItem) {
+		const ui = ctx.ui;
+		const cur = ctx.cur;
+		ui.list.textContent = "";
+		cur.items.forEach((it) => {
+			const active = !!cur.focus && cur.focus.includes(it.i);
+			const b = btn({
+				class: "fb-item",
+				"data-i": it.i,
+				"aria-current": active ? "step" : null
+			}, [h("span", {
+				class: "fb-step" + (it.step == null ? " is-plain" : ""),
+				text: it.step == null ? "·" : String(it.step)
+			}), h("span", { class: "fb-lab" }, [h("span", { text: it.label }), h("small", { text: (it.prefix ? it.prefix + " · " : "") + (cur.cmp && it.variant ? variantTitle(ctx.data, cur.fid, it.variant) + " · " : "") + shortTitle(ctx.data, it.canvas, it.board) + (it.recs.length > 1 ? " · " + it.recs.length + " parts" : "") })])]);
+			on(b, "click", () => onSelectItem(it));
+			on(b, "mouseenter", () => onHoverItem(it.i));
+			on(b, "mouseleave", () => onHoverItem(null));
+			ui.list.appendChild(h("li", null, [b]));
+		});
+	}
+	/**
+	* Mounts compare panes through the React `FeatureMapIslands.mountFeatureComparison` bridge when
+	* available, falling back cleanly to the viewer's own DOM chrome if disabled or unavailable.
+	*/
+	function mountComparePanes(ctx, names) {
+		const ui = ctx.ui;
+		const cur = ctx.cur;
+		const fid = cur.fid;
+		const sessionToken = cur.token;
+		const islands = window.FeatureMapIslands;
+		if (islands && typeof islands.mountFeatureComparison === "function") try {
+			const mounted = islands.mountFeatureComparison(ui.split, {
+				panes: names.map((name) => ({
+					name,
+					title: variantTitle(ctx.data, fid, name),
+					state: variantState(ctx.data, ctx.opts, fid, name)
+				})),
+				onPlay: (name) => {
+					const live = ctx.cur;
+					if (live && live.token === sessionToken && live.cmp) ctx.open(fid, { variant: name });
+				}
+			});
+			if (mounted && Array.isArray(mounted.panes) && mounted.panes.length === 2 && mounted.panes.every((pane) => pane && pane.fitHost && pane.errorHost) && typeof mounted.unmount === "function") {
+				cur.compareUnmount = mounted.unmount;
+				return mounted.panes;
+			}
+			if (mounted && typeof mounted.unmount === "function") mounted.unmount();
+		} catch (err) {
+			console.warn("Could not mount React comparison panes; using the legacy renderer.", err);
+		}
+		ui.split.textContent = "";
+		return names.map((name) => {
+			const stt = variantState(ctx.data, ctx.opts, fid, name);
+			const playBtn = btn({
+				class: "fb-btn fb-ghost",
+				text: "Play this one"
+			});
+			on(playBtn, "click", () => {
+				const live = ctx.cur;
+				if (live && live.token === sessionToken && live.cmp) ctx.open(fid, { variant: name });
+			});
+			const fitEl = div("fb-fit fb-vp");
+			const errorHost = div("fb-pfail-host");
+			const pane = h("section", {
+				class: "fb-pane",
+				"aria-label": variantTitle(ctx.data, fid, name)
+			}, [div("fb-phead", null, [
+				h("b", { text: variantTitle(ctx.data, fid, name) }),
+				stt ? h("span", {
+					class: "fb-vst " + stt,
+					text: stt === "chosen" ? "chosen" : "not chosen"
+				}) : null,
+				playBtn
+			]), div("fb-pstage", null, [fitEl, errorHost])]);
+			ui.split.appendChild(pane);
+			return {
+				name,
+				fitHost: fitEl,
+				errorHost
+			};
+		});
+	}
+	// packages/design-preview/src/highlight-layer.ts
+	/** Slightly above the design's own size: close enough to read with surroundings. */
+	var ZOOM_MAX = 1.25;
+	var maskSeq = 0;
+	function instances(fr, rec) {
+		return fr.rects[String(rec.order)] || [];
+	}
+	function inBoard(fr, q) {
+		return q.x + q.w > 0 && q.y + q.h > 0 && q.x < fr.b.w && q.y < fr.b.h;
+	}
+	function hits(fr, q) {
+		const cx = q.x + q.w / 2;
+		const cy = q.y + q.h / 2;
+		if (cx < 0 || cy < 0 || cx > fr.b.w || cy > fr.b.h || !fr.doc) return false;
+		try {
+			const target = fr.doc.elementFromPoint(cx, cy);
+			return !!target && (target === q.el || q.el.contains(target) || target.contains(q.el));
+		} catch {
+			return false;
+		}
+	}
+	function pickInstance(fr, rec) {
+		const list = instances(fr, rec);
+		if (list.length < 2) return list[0] || null;
+		const visible = list.filter((q) => hits(fr, q));
+		if (!visible.length) return list.find((q) => inBoard(fr, q)) || list[0] || null;
+		const mid = fr.b.h / 2;
+		return visible.sort((a, b) => Math.abs(a.y + a.h / 2 - mid) - Math.abs(b.y + b.h / 2 - mid))[0] || null;
+	}
+	function clickable(el) {
+		return el.matches("button, a[href], [role=button], input[type=checkbox], input[type=radio], summary") || typeof el.onclick === "function";
+	}
+	/** What a step does: "click", "select" or null. data-feature-do overrides the guess. */
+	function actionOf(it, fr) {
+		if (it.step == null || it.recs.length !== 1) return null;
+		const rec = it.recs[0];
+		if (!rec || rec.do === "none") return null;
+		if (rec.do === "select" || rec.do === "click") return rec.do;
+		const q = fr ? pickInstance(fr, rec) : null;
+		return q && clickable(q.el) ? "click" : null;
+	}
+	function padded(fr, q) {
+		const pad = 5;
+		const x1 = Math.max(0, q.x - pad);
+		const y1 = Math.max(0, q.y - pad);
+		const x2 = Math.min(fr.b.w, q.x + q.w + pad);
+		const y2 = Math.min(fr.b.h, q.y + q.h + pad);
+		return x2 > x1 && y2 > y1 ? {
+			x: x1,
+			y: y1,
+			w: x2 - x1,
+			h: y2 - y1
+		} : null;
+	}
+	/** Boxes for an item: a group of elements is one box; one repeated element is a box per visible instance. */
+	function boxesFor(fr, it, acting) {
+		if (it.recs.length > 1) {
+			let x1 = 1e400;
+			let y1 = 1e400;
+			let x2 = -1e400;
+			let y2 = -1e400;
+			let count = 0;
+			it.recs.forEach((rec) => {
+				const q = pickInstance(fr, rec);
+				if (!q || !inBoard(fr, q)) return;
+				count++;
+				x1 = Math.min(x1, q.x);
+				y1 = Math.min(y1, q.y);
+				x2 = Math.max(x2, q.x + q.w);
+				y2 = Math.max(y2, q.y + q.h);
+			});
+			const union = count ? padded(fr, {
+				x: x1,
+				y: y1,
+				w: x2 - x1,
+				h: y2 - y1
+			}) : null;
+			return union ? [union] : [];
+		}
+		const rec = it.recs[0];
+		if (!rec) return [];
+		const list = instances(fr, rec);
+		if (list.length <= 1 || acting) {
+			const one = pickInstance(fr, rec);
+			const box = one && inBoard(fr, one) ? padded(fr, one) : null;
+			return box ? [box] : [];
+		}
+		return list.filter((x) => hits(fr, x)).slice(0, 12).map((q) => padded(fr, q)).filter((b) => !!b);
+	}
+	/** The area a compare pane zooms to: this way's own bound elements on the board (else shared ones), with room around them. */
+	function focusBox(session, fr) {
+		const mine = (shared) => session.items.filter((it) => it.canvas === fr.cid && it.board === fr.file && (shared ? !it.variant : it.variant === fr.variant));
+		let items = mine(false);
+		if (!items.length) items = mine(true);
+		let x1 = 1e400;
+		let y1 = 1e400;
+		let x2 = -1e400;
+		let y2 = -1e400;
+		items.forEach((it) => {
+			it.recs.forEach((rec) => {
+				const q = pickInstance(fr, rec);
+				if (!q || !inBoard(fr, q)) return;
+				x1 = Math.min(x1, q.x);
+				y1 = Math.min(y1, q.y);
+				x2 = Math.max(x2, q.x + q.w);
+				y2 = Math.max(y2, q.y + q.h);
+			});
+		});
+		if (!isFinite(x1)) return null;
+		const margin = Math.max(140, Math.max(x2 - x1, y2 - y1) * .6);
+		x1 = Math.max(0, x1 - margin);
+		y1 = Math.max(0, y1 - margin);
+		x2 = Math.min(fr.b.w, x2 + margin);
+		y2 = Math.min(fr.b.h, y2 + margin);
+		return {
+			x: x1,
+			y: y1,
+			w: x2 - x1,
+			h: y2 - y1
+		};
+	}
+	/** The step's element with room around it, in board pixels; null when it is not on the board. */
+	function stepBox(fr, it) {
+		const rec = it && it.recs[0];
+		const q = rec ? pickInstance(fr, rec) : null;
+		if (!q || !inBoard(fr, q)) return null;
+		const margin = Math.max(120, Math.max(q.w, q.h) * .8);
+		const x1 = Math.max(0, q.x - margin);
+		const y1 = Math.max(0, q.y - margin);
+		const x2 = Math.min(fr.b.w, q.x + q.w + margin);
+		const y2 = Math.min(fr.b.h, q.y + q.h + margin);
+		return {
+			x: x1,
+			y: y1,
+			w: x2 - x1,
+			h: y2 - y1
+		};
+	}
+	function clampOffset(value, size, viewport) {
+		return size <= viewport ? (viewport - size) / 2 : Math.min(0, Math.max(viewport - size, value));
+	}
+	function computePanePlacement(W, H, bw, bh, box, t, pan) {
+		const whole = Math.min(1, W / bw, H / bh);
+		const feat = box ? Math.max(whole, Math.min(ZOOM_MAX, W / box.w, H / box.h)) : whole;
+		const k = whole * Math.pow(feat / whole, t);
+		const cx = bw / 2 + ((box ? box.x + box.w / 2 : bw / 2) - bw / 2) * Math.min(1, t * 1.5);
+		const cy = bh / 2 + ((box ? box.y + box.h / 2 : bh / 2) - bh / 2) * Math.min(1, t * 1.5);
+		const baseX = W / 2 - cx * k;
+		const baseY = H / 2 - cy * k;
+		const p = pan || {
+			x: 0,
+			y: 0
+		};
+		const tx = clampOffset(baseX + p.x, bw * k, W);
+		const ty = clampOffset(baseY + p.y, bh * k, H);
+		return {
+			tx,
+			ty,
+			scale: k,
+			pan: {
+				x: tx - baseX,
+				y: ty - baseY
+			}
+		};
+	}
+	function drawFrameOverlay(cur, fr) {
+		const svg = fr.svg;
+		const sc = fr.scale || (cur ? cur.scale || 1 : 1);
+		while (svg.firstChild) svg.removeChild(svg.firstChild);
+		if (!cur || fr.failed) return;
+		const mine = cur.items.filter((it) => it.canvas === fr.cid && it.board === fr.file && (!fr.variant || !it.variant || it.variant === fr.variant));
+		const focus = cur.focus;
+		const shown = [];
+		mine.forEach((it) => {
+			const focused = !!focus && focus.includes(it.i);
+			boxesFor(fr, it, focused && !!actionOf(it, fr) || !!focus && !focused && cur.hover !== it.i).forEach((box, k) => {
+				shown.push({
+					it,
+					box,
+					first: k === 0
+				});
+			});
+		});
+		const holes = shown.filter((x) => !focus || focus.includes(x.it.i) || cur.hover === x.it.i);
+		const id = "fbm" + ++maskSeq;
+		const defs = svgEl("defs");
+		const mask = svgEl("mask", {
+			id,
+			maskUnits: "userSpaceOnUse",
+			x: 0,
+			y: 0,
+			width: fr.b.w,
+			height: fr.b.h
+		});
+		mask.appendChild(svgEl("rect", {
+			x: 0,
+			y: 0,
+			width: fr.b.w,
+			height: fr.b.h,
+			fill: "#fff"
+		}));
+		holes.forEach((x) => {
+			mask.appendChild(svgEl("rect", {
+				x: x.box.x,
+				y: x.box.y,
+				width: x.box.w,
+				height: x.box.h,
+				rx: 6,
+				fill: "#000"
+			}));
+		});
+		defs.appendChild(mask);
+		svg.appendChild(defs);
+		svg.appendChild(svgEl("rect", {
+			class: "fb-dim" + (focus ? " is-focus" : ""),
+			x: 0,
+			y: 0,
+			width: fr.b.w,
+			height: fr.b.h,
+			mask: "url(#" + id + ")"
+		}));
+		const sw = Math.max(1.5, 2 / sc);
+		shown.forEach((x) => {
+			const on = focus ? focus.includes(x.it.i) : true;
+			const hov = cur.hover === x.it.i;
+			svg.appendChild(svgEl("rect", {
+				class: "fb-box" + (on ? " is-on" : "") + (hov ? " is-hover" : "") + (focus && on ? " is-focus" : ""),
+				x: x.box.x,
+				y: x.box.y,
+				width: x.box.w,
+				height: x.box.h,
+				rx: 6,
+				"stroke-width": sw
+			}));
+		});
+		const r = Math.max(9, 11 / sc);
+		const fs = Math.max(10, 12 / sc);
+		shown.forEach((x) => {
+			if (x.it.step == null || !x.first) return;
+			const g = svgEl("g", { class: "fb-badge" + ((focus ? focus.includes(x.it.i) : true) ? " is-on" : "") });
+			const cx = Math.max(r, x.box.x);
+			const cy = Math.max(r, x.box.y);
+			g.appendChild(svgEl("circle", {
+				cx,
+				cy,
+				r
+			}));
+			const t = svgEl("text", {
+				x: cx,
+				y: cy,
+				"font-size": fs,
+				"text-anchor": "middle",
+				"dominant-baseline": "central"
+			});
+			t.textContent = String(x.it.step);
+			g.appendChild(t);
+			svg.appendChild(g);
+		});
+		if (cur.press && cur.press.fr === fr) {
+			const p = cur.press;
+			svg.appendChild(svgEl("circle", {
+				class: "fb-press",
+				cx: p.x,
+				cy: p.y,
+				r: Math.max(14, 22 / sc)
+			}));
+		}
+	}
+	function placeComparePane(cur, fr) {
+		const vp = fr.fitEl;
+		if (!cur.cmp || !vp) return;
+		const W = vp.clientWidth;
+		const H = vp.clientHeight;
+		if (!W || !H) return;
+		const placed = computePanePlacement(W, H, fr.b.w, fr.b.h, focusBox(cur, fr), cur.cmp.t, fr.pan || null);
+		fr.pan = placed.pan;
+		fr.scale = placed.scale;
+		fr.wrap.style.transform = "translate(" + placed.tx + "px, " + placed.ty + "px) scale(" + placed.scale + ")";
+		drawFrameOverlay(cur, fr);
+	}
+	function measureFrame(cur, fr) {
+		fr.rects = {};
+		if (!fr.doc) {
+			drawFrameOverlay(cur, fr);
+			return;
+		}
+		const els = fr.doc.querySelectorAll("[data-fb-key]");
+		for (let i = 0; i < els.length; i++) {
+			const el = els[i];
+			const r = el.getBoundingClientRect();
+			if (r.width < 1 || r.height < 1) continue;
+			const k = el.getAttribute("data-fb-key") || "";
+			(fr.rects[k] = fr.rects[k] || []).push({
+				x: r.left,
+				y: r.top,
+				w: r.width,
+				h: r.height,
+				el
+			});
+		}
+		if (cur && cur.cmp && fr.fitEl && !fr.userPanned) {
+			placeComparePane(cur, fr);
+			return;
+		}
+		drawFrameOverlay(cur, fr);
+	}
+	function redrawSession(cur) {
+		if (!cur) return;
+		if (cur.cmp) cur.cmp.frames.forEach((fr) => drawFrameOverlay(cur, fr));
+		else if (cur.active) drawFrameOverlay(cur, cur.active);
+	}
+	function fitSession(ctx) {
+		const cur = ctx.cur;
+		const ui = ctx.ui;
+		if (!cur || !ui) return;
+		if (cur.cmp) {
+			cur.cmp.frames.forEach((fr) => placeComparePane(cur, fr));
+			ctx.renderZoom();
+			return;
+		}
+		if (!cur.active) return;
+		const fr = cur.active;
+		const b = fr.b;
+		const W = ui.stage.clientWidth - 24;
+		const H = ui.stage.clientHeight - 24;
+		let sc = Math.min(1, W / b.w, H > 160 ? H / b.h : 1e400);
+		if (!isFinite(sc) || sc <= 0) sc = Math.min(1, W / b.w);
+		const z = cur.zoomTo && cur.zoomTo.fr === fr ? stepBox(fr, cur.zoomTo.it) : null;
+		const k = z && sc < .6 ? Math.max(sc, Math.min(ZOOM_MAX, W / z.w, H / z.h)) : sc;
+		if (z && k > sc * 1.15) {
+			const vw = Math.min(W, b.w * k);
+			const vh = Math.min(H, b.h * k);
+			const tx = clampOffset(vw / 2 - (z.x + z.w / 2) * k, b.w * k, vw);
+			const ty = clampOffset(vh / 2 - (z.y + z.h / 2) * k, b.h * k, vh);
+			cur.scale = k;
+			fr.scale = k;
+			cur.zoomed = true;
+			fr.wrap.style.transform = "translate(" + tx + "px, " + ty + "px) scale(" + k + ")";
+			if (fr.prevWrap) fr.prevWrap.style.transform = fr.wrap.style.transform;
+			setSize(ui.fit, Math.round(vw), Math.round(vh));
+			drawFrameOverlay(cur, fr);
+			return;
+		}
+		cur.zoomed = false;
+		cur.scale = sc;
+		fr.scale = sc;
+		fr.wrap.style.transform = "scale(" + sc + ")";
+		if (fr.prevWrap) fr.prevWrap.style.transform = fr.wrap.style.transform;
+		setSize(ui.fit, Math.round(b.w * sc), Math.round(b.h * sc));
+		drawFrameOverlay(cur, fr);
+	}
+	/** Drag to move a pane's board; scroll moves it too; pinch or Ctrl/⌘ + scroll zooms both panes. */
+	function createPanLayer(ctx, fr) {
+		const layer = div("fb-panlayer", { "aria-hidden": "true" });
+		let drag = null;
+		on(layer, "pointerdown", ((e) => {
+			drag = {
+				x: e.clientX,
+				y: e.clientY
+			};
+			layer.setPointerCapture(e.pointerId);
+			layer.classList.add("is-dragging");
+		}));
+		on(layer, "pointermove", ((e) => {
+			if (!drag || !ctx.cur) return;
+			const p = fr.pan || {
+				x: 0,
+				y: 0
+			};
+			fr.pan = {
+				x: p.x + e.clientX - drag.x,
+				y: p.y + e.clientY - drag.y
+			};
+			fr.userPanned = true;
+			drag = {
+				x: e.clientX,
+				y: e.clientY
+			};
+			placeComparePane(ctx.cur, fr);
+		}));
+		const end = () => {
+			drag = null;
+			layer.classList.remove("is-dragging");
+		};
+		on(layer, "pointerup", end);
+		on(layer, "pointercancel", end);
+		on(layer, "wheel", ((e) => {
+			e.preventDefault();
+			if (!ctx.cur || !ctx.cur.cmp) return;
+			if (e.ctrlKey || e.metaKey) {
+				ctx.setZoom(ctx.cur.cmp.t - e.deltaY / 400);
+				return;
+			}
+			const p = fr.pan || {
+				x: 0,
+				y: 0
+			};
+			fr.pan = {
+				x: p.x - e.deltaX,
+				y: p.y - e.deltaY
+			};
+			fr.userPanned = true;
+			placeComparePane(ctx.cur, fr);
+		}), { passive: false });
+		return layer;
+	}
+	// packages/design-preview/src/frame-manager.ts
+	function visibleBound(doc) {
+		const els = doc.querySelectorAll("[data-fb-key]");
+		for (let i = 0; i < els.length; i++) {
+			const r = els[i].getBoundingClientRect();
+			if (r.width > 0 && r.height > 0) return true;
+		}
+		return false;
+	}
+	function clickBoardView(board, doc, win, viewId) {
+		if (!viewId || !board || !board.views || !win) return false;
+		const v = board.views.find((x) => x.id === viewId);
+		let el;
+		try {
+			el = v && v.click ? doc.querySelector(v.click) : null;
+		} catch {
+			el = null;
+		}
+		if (!el) return false;
+		dispatchMouse(win, el, "click");
+		return true;
+	}
+	function isFrameShown(cur, fr) {
+		return !!cur && (cur.active === fr || !!cur.cmp && cur.cmp.frames.includes(fr));
+	}
+	function destroyBoardFrame(fr) {
+		if (fr.cancelReady) {
+			fr.cancelReady();
+			delete fr.cancelReady;
+		}
+		fr.timers.forEach(clearTimeout);
+		fr.timers.length = 0;
+		[
+			fr.wrap,
+			fr.prevWrap,
+			fr.panLayer
+		].forEach((node) => {
+			if (node && node.parentNode) node.parentNode.removeChild(node);
+		});
+		fr.doc = null;
+		fr.rects = {};
+		delete fr.prevWrap;
+		delete fr.panLayer;
+		delete fr.fitEl;
+	}
+	function hookBoardDoc(ctx, fr) {
+		const doc = fr.doc;
+		if (!doc || fr.hooked) return;
+		fr.hooked = true;
+		on(doc, "click", (e) => {
+			const target = e.target;
+			const anchor = target && target.closest ? target.closest("a[href]") : null;
+			if (!anchor) return;
+			e.preventDefault();
+			if (fr.variant) return;
+			const href = (anchor.getAttribute("href") || "").split("#")[0].replace(/^\.\//, "");
+			if (href && boardDef(ctx.data, fr.cid, href)) ctx.showBoard(fr.cid, href);
+		}, true);
+		let pending = false;
+		const soon = () => {
+			if (pending) return;
+			pending = true;
+			requestAnimationFrame(() => {
+				pending = false;
+				if (isFrameShown(ctx.cur, fr)) measureFrame(ctx.cur, fr);
+			});
+		};
+		try {
+			new MutationObserver(soon).observe(doc.body || doc.documentElement, {
+				subtree: true,
+				childList: true,
+				attributes: true,
+				characterData: true
+			});
+		} catch {}
+		on(doc, "scroll", soon, true);
+		if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(soon);
+		[
+			250,
+			900,
+			2200
+		].forEach((ms) => {
+			fr.timers.push(setTimeout(soon, ms));
+		});
+	}
+	function makeBoardFrame(ctx, cid, file, host, prefix = "") {
+		const cur = ctx.cur;
+		const key = prefix + cid + "/" + file;
+		if (cur.frames[key]) return cur.frames[key];
+		const b = boardDef(ctx.data, cid, file);
+		const c = canvasDef(ctx.data, cid);
+		const wrap = div("fb-board");
+		const ifr = h("iframe", {
+			title: b.title + " · " + c.title,
+			scrolling: "no"
+		});
+		setSize(wrap, b.w, b.h);
+		setSize(ifr, b.w, b.h);
+		const svg = svgEl("svg", {
+			class: "fb-ov",
+			width: b.w,
+			height: b.h,
+			viewBox: "0 0 " + b.w + " " + b.h,
+			"aria-hidden": "true"
+		});
+		wrap.appendChild(ifr);
+		wrap.appendChild(svg);
+		wrap.hidden = true;
+		host.appendChild(wrap);
+		const fr = {
+			key,
+			cid,
+			file,
+			b,
+			wrap,
+			ifr,
+			svg,
+			doc: null,
+			rects: {},
+			failed: false,
+			timers: [],
+			ready: Promise.resolve(false)
+		};
+		cur.frames[key] = fr;
+		fr.ready = new Promise((resolve) => {
+			let done = false;
+			let pollTimer = null;
+			let polling = false;
+			const finish = (ok) => {
+				if (done) return;
+				done = true;
+				fr.failed = !ok;
+				if (pollTimer) clearTimeout(pollTimer);
+				window.removeEventListener("message", onMsg);
+				ifr.removeEventListener("load", waitForElements);
+				resolve(ok);
+			};
+			fr.cancelReady = () => finish(false);
+			const onMsg = (e) => {
+				if (e.source === ifr.contentWindow && e.data && e.data.type === "__dc_booted") waitForElements();
+			};
+			const waitForElements = () => {
+				if (done || polling) return;
+				polling = true;
+				const t0 = Date.now();
+				const poll = () => {
+					if (done) return;
+					if (!ctx.cur || ctx.cur.frames[key] !== fr) {
+						finish(false);
+						return;
+					}
+					try {
+						fr.doc = ifr.contentDocument;
+					} catch {
+						finish(false);
+						return;
+					}
+					if (fr.doc && (visibleBound(fr.doc) || b.views && b.views.length > 0 && !!fr.doc.querySelector("[data-fb-key]"))) {
+						hookBoardDoc(ctx, fr);
+						finish(true);
+						return;
+					}
+					if (Date.now() - t0 > 9e3) {
+						finish(false);
+						return;
+					}
+					pollTimer = setTimeout(poll, 120);
+				};
+				poll();
+			};
+			on(window, "message", onMsg);
+			on(ifr, "load", waitForElements);
+			ctx.loader.loadBoardHtml(c, file).then((srcdoc) => {
+				if (done || !ctx.cur || ctx.cur.frames[key] !== fr) return;
+				ifr.srcdoc = srcdoc;
+			}).catch(() => {
+				finish(false);
+			});
+		});
+		return fr;
+	}
+	/**
+	* A board with views (tabs of one page): an element that belongs to a view needs that view open first.
+	* The view's `click` selector is pressed inside the board once, then the board is measured again.
+	*/
+	function openBoardView(ctx, fr, it) {
+		const view = it.recs && it.recs[0] && it.recs[0].view;
+		if (!view || !fr.doc || fr.view === view) return Promise.resolve();
+		if (!clickBoardView(boardDef(ctx.data, fr.cid, fr.file), fr.doc, fr.ifr.contentWindow, view)) return Promise.resolve();
+		fr.view = view;
+		return sleep(ctx.rm ? 60 : 250).then(() => {
+			if (isFrameShown(ctx.cur, fr)) measureFrame(ctx.cur, fr);
+		});
+	}
+	/** Scrolls the item's element into view when it is off screen inside a scrolling board. */
+	function revealItem(ctx, fr, it) {
+		const rec = it.recs[0];
+		const q = rec ? pickInstance(fr, rec) : null;
+		if (!rec || !q || hits(fr, q)) return Promise.resolve();
+		if (instances(fr, rec).length === 1 && q.x >= 0 && q.y >= 0 && q.x + q.w <= fr.b.w && q.y + q.h <= fr.b.h) return Promise.resolve();
+		try {
+			q.el.scrollIntoView({
+				block: "center",
+				inline: "nearest",
+				behavior: ctx.rm ? "auto" : "smooth"
+			});
+		} catch {
+			return Promise.resolve();
+		}
+		return sleep(ctx.rm ? 80 : 550).then(() => {
+			if (isFrameShown(ctx.cur, fr)) measureFrame(ctx.cur, fr);
+		});
+	}
+	// packages/design-preview/src/runtime-loader.ts
+	/**
+	* A board's HTML with the design runtime inlined, as the viewer renders it
+	* (used by `bind.mjs render-check` as well as iframe srcdoc playback).
+	*/
+	function withRuntime(html, rt, ref) {
+		if (!rt) return html;
+		const tag = "<script>" + rt.replace(/<\/script/gi, "<\\/script") + "<\/script>";
+		const name = String(ref || "support.js").replace(/^\.?\//, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		const re = new RegExp("<script\\s+src=[\"']\\.?/?" + name + "[\"']\\s*>\\s*<\/script>", "i");
+		if (re.test(html)) return html.replace(re, () => tag);
+		return html.replace(/<head[^>]*>/i, (match) => match + tag);
+	}
+	function createRuntimeLoader(getData, fetchFn = (...args) => fetch(...args)) {
+		let runtimeText = null;
+		const canvasCache = /* @__PURE__ */ new Map();
+		function getCanvas(cid) {
+			let pending = canvasCache.get(cid);
+			if (!pending) {
+				const def = canvasDef(getData(), cid);
+				if (!def) return Promise.reject(/* @__PURE__ */ new Error("canvas missing: " + cid));
+				const req = fetchFn(def.src).then((response) => {
+					if (!response.ok) throw new Error("boards file " + response.status);
+					return response.json();
+				});
+				req.catch(() => {
+					if (canvasCache.get(cid) === req) canvasCache.delete(cid);
+				});
+				canvasCache.set(cid, req);
+				pending = req;
+			}
+			return pending;
+		}
+		function getRuntime() {
+			const data = getData();
+			const runtimeUrl = data && data.runtime;
+			if (!runtimeUrl) return Promise.resolve("");
+			if (!runtimeText) {
+				const req = fetchFn(runtimeUrl).then((response) => {
+					if (!response.ok) throw new Error("runtime " + response.status);
+					return response.text();
+				});
+				req.catch(() => {
+					if (runtimeText === req) runtimeText = null;
+				});
+				runtimeText = req;
+			}
+			return runtimeText;
+		}
+		function loadBoardHtml(canvas, file) {
+			(canvas.clearStorage || []).forEach((k) => {
+				try {
+					window.localStorage.removeItem(k);
+				} catch {}
+			});
+			return Promise.all([getCanvas(canvas.id), canvas.kind === "html" ? Promise.resolve("") : getRuntime()]).then(([payload, runtime]) => {
+				const entry = payload.boards.find((x) => x.file === file);
+				if (!entry) throw new Error("board missing");
+				return withRuntime(entry.html, runtime, canvas.runtimeRef);
+			});
+		}
+		function prevOf(cid, file) {
+			return getCanvas(cid).then((payload) => {
+				const entry = payload.boards.find((x) => x.file === file);
+				return entry && entry.prev ? {
+					html: entry.prev,
+					at: entry.prevAt || ""
+				} : null;
+			}).catch(() => null);
+		}
+		function reset() {
+			runtimeText = null;
+			canvasCache.clear();
+		}
+		return {
+			getCanvas,
+			getRuntime,
+			loadBoardHtml,
+			prevOf,
+			reset
+		};
+	}
+	// packages/design-preview/src/still-preview.ts
+	/**
+	* A still preview of a feature on its board, without opening the full viewer:
+	* picks the board with most of its elements (the chosen way, else the first not rejected),
+	* zooms to them and outlines them. Nothing in it can be pressed.
+	*/
+	function renderStillPreview(data, opts, loader, id, host, options) {
+		if (!data || !countBindings(data, id) || !host) return null;
+		const recs = recsFor(data, id, defaultVariant(data, opts, id));
+		const by = {};
+		recs.forEach((r) => {
+			const k = r.canvas + "\n" + r.board;
+			(by[k] = by[k] || []).push(r);
+		});
+		const keys = Object.keys(by).sort((a, b) => {
+			const la = by[a];
+			const lb = by[b];
+			const x = la[0];
+			const y = lb[0];
+			return lb.length - la.length || boardRank(data, x.canvas, x.board) - boardRank(data, y.canvas, y.board);
+		});
+		const mine = keys[0] ? by[keys[0]] : void 0;
+		const firstRec = mine && mine[0];
+		if (!mine || !firstRec) return null;
+		const cid = firstRec.canvas;
+		const file = firstRec.board;
+		const b = boardDef(data, cid, file);
+		const c = canvasDef(data, cid);
+		if (!b || !c) return null;
+		let dead = false;
+		const H = options && options.height || 220;
+		const stage = div("fb-prev-stage");
+		const ifr = h("iframe", {
+			title: "",
+			scrolling: "no",
+			tabindex: "-1",
+			"aria-hidden": "true"
+		});
+		setSize(ifr, b.w, b.h);
+		const svg = svgEl("svg", {
+			class: "fb-prev-ov",
+			width: b.w,
+			height: b.h,
+			viewBox: "0 0 " + b.w + " " + b.h,
+			"aria-hidden": "true"
+		});
+		stage.appendChild(ifr);
+		stage.appendChild(svg);
+		const waitEl = div("fb-prev-wait", null, ["Loading the design…"]);
+		const frame = div("fb-prev-frame", null, [stage, waitEl]);
+		frame.style.height = H + "px";
+		const box = h("figure", {
+			class: "fb-prev",
+			role: "img",
+			"aria-label": "How it looks on " + b.title
+		}, [frame, h("figcaption", { class: "fb-prev-cap" }, [b.title + (keys.length > 1 ? " · and " + (keys.length - 1) + " more" : "")])]);
+		host.appendChild(box);
+		const place = (x1, y1, x2, y2) => {
+			const W = frame.clientWidth || 320;
+			const m = Math.max(40, Math.max(x2 - x1, y2 - y1) * .35);
+			const px1 = Math.max(0, x1 - m);
+			const py1 = Math.max(0, y1 - m);
+			const px2 = Math.min(b.w, x2 + m);
+			const py2 = Math.min(b.h, y2 + m);
+			const sc = Math.min(W / (px2 - px1), H / (py2 - py1), 1);
+			const cx = (px1 + px2) / 2;
+			const cy = (py1 + py2) / 2;
+			const tx = Math.min(0, Math.max(W - b.w * sc, W / 2 - cx * sc));
+			const ty = Math.min(0, Math.max(H - b.h * sc, H / 2 - cy * sc));
+			stage.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + sc + ")";
+			svg.setAttribute("stroke-width", String(Math.max(2, 2.5 / sc)));
+		};
+		const show = (doc) => {
+			while (svg.firstChild) svg.removeChild(svg.firstChild);
+			const want = {};
+			mine.forEach((r) => {
+				want[String(r.order)] = 1;
+			});
+			const els = doc.querySelectorAll("[data-fb-key]");
+			let x1 = 1e400;
+			let y1 = 1e400;
+			let x2 = -1e400;
+			let y2 = -1e400;
+			for (let i = 0; i < els.length; i++) {
+				const el = els[i];
+				if (!want[el.getAttribute("data-fb-key") || ""]) continue;
+				const q = el.getBoundingClientRect();
+				if (q.width < 1 || q.height < 1 || q.right < 0 || q.bottom < 0 || q.left > b.w || q.top > b.h) continue;
+				svg.appendChild(svgEl("rect", {
+					class: "fb-prev-box",
+					x: q.left - 4,
+					y: q.top - 4,
+					width: q.width + 8,
+					height: q.height + 8,
+					rx: 6
+				}));
+				x1 = Math.min(x1, q.left);
+				y1 = Math.min(y1, q.top);
+				x2 = Math.max(x2, q.right);
+				y2 = Math.max(y2, q.bottom);
+			}
+			if (!isFinite(x1)) {
+				x1 = 0;
+				y1 = 0;
+				x2 = b.w;
+				y2 = b.h;
+			}
+			place(x1, y1, x2, y2);
+			box.classList.add("is-ready");
+		};
+		const t0 = Date.now();
+		let viewed = false;
+		let pollTimer = null;
+		let showTimer = null;
+		const poll = () => {
+			if (dead) return;
+			let doc;
+			try {
+				doc = ifr.contentDocument;
+			} catch {
+				doc = null;
+			}
+			if (doc && !viewed && clickBoardView(b, doc, ifr.contentWindow, firstRec.view)) viewed = true;
+			if (doc && visibleBound(doc)) {
+				const readyDoc = doc;
+				showTimer = setTimeout(() => {
+					if (!dead) show(readyDoc);
+				}, 250);
+				return;
+			}
+			if (Date.now() - t0 > 9e3) {
+				box.classList.add("is-failed");
+				waitEl.textContent = "The design did not load here; open it on the design.";
+				return;
+			}
+			pollTimer = setTimeout(poll, 150);
+		};
+		on(ifr, "load", poll);
+		loader.loadBoardHtml(c, file).then((srcdoc) => {
+			if (!dead) ifr.srcdoc = srcdoc;
+		}).catch(() => {
+			if (dead) return;
+			box.classList.add("is-failed");
+			waitEl.textContent = "The design did not load here.";
+		});
+		return {
+			board: b.title,
+			destroy: () => {
+				dead = true;
+				if (pollTimer) clearTimeout(pollTimer);
+				if (showTimer) clearTimeout(showTimer);
+				ifr.srcdoc = "";
+				if (box.parentNode) box.parentNode.removeChild(box);
+			}
+		};
+	}
+	// packages/design-preview/src/walkthrough-player.ts
+	function captionFor(it, action, el) {
+		const rec = it.recs[0];
+		const c = it.note ? it.note : action === "select" ? it.label : action === "click" ? (el && el.matches("a[href]") ? "Open" : "Press") + " “" + it.label + "”" : rec && rec.tag === "textarea" ? "Write in “" + it.label + "”" : it.label;
+		return it.prefix ? it.prefix + " — " + c : c;
+	}
+	function stepCaption(ctx, it, action, el) {
+		const cur = ctx.cur;
+		const ui = ctx.ui;
+		const n = cur.steps.indexOf(it);
+		const where = shortTitle(ctx.data, it.canvas, it.board) + (it.variant && variantsOf(ctx.data, cur.fid).length > 1 ? " · " + variantTitle(ctx.data, cur.fid, it.variant) : "");
+		const pos = n < 0 ? it.step != null ? "Step " + it.step : "Bound element" : (it.step != null ? "Step " : "Element ") + (n + 1) + " of " + cur.steps.length;
+		ui.capMeta.textContent = pos + " · " + where;
+		ui.cap.textContent = captionFor(it, action, el);
+	}
+	function overviewCaption(ctx) {
+		const cur = ctx.cur;
+		const ui = ctx.ui;
+		const st = cur.steps.some((x) => x.step != null) ? new Set(cur.steps.map((x) => x.step)).size : 0;
+		ui.capMeta.textContent = "Overview";
+		ui.cap.textContent = st ? "Every bound element is outlined. Press Play to walk through " + st + (st === 1 ? " step" : " steps") + "." : "Every bound element is outlined. This feature has no walkthrough steps; Tour visits each element.";
+	}
+	function performAction(fr, q, action) {
+		const win = fr.ifr.contentWindow;
+		if (!win) return;
+		const el = q.el;
+		if (action === "click") {
+			dispatchMouse(win, el, "click", q.x + q.w / 2, q.y + q.h / 2);
+			return;
+		}
+		if (action === "select" && fr.doc) {
+			const doc = fr.doc;
+			const walker = doc.createTreeWalker(el, 4);
+			let node;
+			let found = null;
+			while (node = walker.nextNode()) if (node.nodeValue && /\S{2,}\s+\S{2,}/.test(node.nodeValue)) {
+				found = node;
+				break;
+			}
+			if (!found || !found.nodeValue) return;
+			const text = found.nodeValue;
+			const start = text.search(/\S/);
+			const m = /^(?:\S+\s+){0,4}\S+/.exec(text.slice(start));
+			const range = doc.createRange();
+			range.setStart(found, start);
+			range.setEnd(found, start + (m ? m[0].length : Math.min(30, text.length - start)));
+			const sel = win.getSelection();
+			if (sel) {
+				sel.removeAllRanges();
+				sel.addRange(range);
+			}
+			const r = range.getBoundingClientRect();
+			dispatchMouse(win, el, "mouseup", r.right, r.bottom);
+		}
+	}
+	// packages/design-preview/src/engine.ts
+	var HASH = "design-";
+	function createDesignPreviewEngine(fetchFn) {
+		let runId = 0;
+		let sessionToken = 0;
+		let hashListening = false;
+		let resizeListening = false;
+		const ctx = {
+			data: null,
+			ui: null,
+			cur: null,
+			seq: null,
+			opts: {},
+			rm: isReducedMotion(),
+			loader: createRuntimeLoader(() => ctx.data, fetchFn),
+			open,
+			showBoard,
+			setZoom,
+			renderZoom
+		};
+		function renderZoom() {
+			renderZoomControls(ctx);
+		}
+		function fit() {
+			fitSession(ctx);
+		}
+		function setZoom(t) {
+			if (!ctx.cur || !ctx.cur.cmp) return;
+			ctx.cur.cmp.t = Math.max(0, Math.min(1, Math.round(t * 100) / 100));
+			ctx.cur.cmp.frames.forEach((fr) => {
+				fr.pan = null;
+				fr.userPanned = false;
+			});
+			fit();
+		}
+		function renderTabs() {
+			if (!ctx.ui || !ctx.cur) return;
+			renderBoardTabs(ctx, (cid, file) => {
+				pause();
+				setFocus(null);
+				showBoard(cid, file);
+			});
+		}
+		function renderRail() {
+			if (!ctx.ui || !ctx.cur) return;
+			renderElementRail(ctx, (it) => {
+				if (!ctx.cur || !ctx.ui) return;
+				pause();
+				if (ctx.cur.cmp) {
+					setFocus([it.i]);
+					stepCaption(ctx, it, null, null);
+					return;
+				}
+				const idx = ctx.cur.steps.indexOf(it);
+				if (idx >= 0) ctx.cur.stepIdx = idx;
+				showBoard(it.canvas, it.board).then(() => ctx.cur && ctx.cur.active ? revealItem(ctx, ctx.cur.active, it) : Promise.resolve()).then(() => {
+					if (!ctx.cur || !ctx.ui) return;
+					setFocus([it.i]);
+					stepCaption(ctx, it, null, null);
+					renderPlayerControls(ctx);
+				});
+			}, (index) => {
+				if (!ctx.cur) return;
+				ctx.cur.hover = index;
+				redrawSession(ctx.cur);
+			});
+		}
+		function setFocus(list) {
+			if (!ctx.cur) return;
+			ctx.cur.focus = list;
+			renderRail();
+			redrawSession(ctx.cur);
+		}
+		function syncBeforeBtn() {
+			if (!ctx.cur || !ctx.cur.active || !ctx.ui) return;
+			const fr = ctx.cur.active;
+			ctx.loader.prevOf(fr.cid, fr.file).then((p) => {
+				if (!ctx.cur || ctx.cur.active !== fr || !ctx.ui) return;
+				ctx.ui.before.hidden = !p;
+				ctx.ui.before.setAttribute("aria-pressed", String(!!ctx.cur.before));
+				ctx.ui.before.textContent = ctx.cur.before ? "Back to the current design" : "Before the last change";
+			});
+		}
+		function showBefore(onFlag) {
+			if (!ctx.cur || !ctx.cur.active || !ctx.ui) return;
+			const fr = ctx.cur.active;
+			if (!onFlag) {
+				ctx.cur.before = false;
+				if (fr.prevWrap) fr.prevWrap.hidden = true;
+				fr.wrap.hidden = false;
+				fit();
+				overviewCaption(ctx);
+				syncBeforeBtn();
+				return;
+			}
+			pause();
+			ctx.loader.prevOf(fr.cid, fr.file).then((p) => {
+				if (!p || !ctx.cur || ctx.cur.active !== fr || !ctx.ui) return;
+				if (!fr.prevWrap) {
+					const c = canvasDef(ctx.data, fr.cid);
+					const w = div("fb-board");
+					const i = h("iframe", {
+						title: "Before the last change: " + fr.b.title,
+						scrolling: "no"
+					});
+					setSize(w, fr.b.w, fr.b.h);
+					setSize(i, fr.b.w, fr.b.h);
+					w.appendChild(i);
+					ctx.ui.fit.appendChild(w);
+					fr.prevWrap = w;
+					(c.kind === "html" ? Promise.resolve("") : ctx.loader.getRuntime()).then((rt) => {
+						i.srcdoc = withRuntime(p.html, rt, c.runtimeRef);
+					});
+				}
+				ctx.cur.before = true;
+				fr.wrap.hidden = true;
+				fr.prevWrap.hidden = false;
+				fit();
+				ctx.ui.capMeta.textContent = "Before the last design change" + (p.at ? " · replaced " + p.at.slice(0, 10) : "");
+				ctx.ui.cap.textContent = "The board as it was before the last change. Outlines show on the current design only.";
+				syncBeforeBtn();
+			});
+		}
+		function showBoard(cid, file) {
+			if (!ctx.cur || !ctx.ui) return Promise.resolve();
+			const fr = makeBoardFrame(ctx, cid, file, ctx.ui.fit);
+			ctx.cur.before = false;
+			ctx.cur.zoomTo = null;
+			Object.keys(ctx.cur.frames).forEach((k) => {
+				const f = ctx.cur.frames[k];
+				f.wrap.hidden = f !== fr;
+				if (f.prevWrap) f.prevWrap.hidden = true;
+			});
+			ctx.cur.active = fr;
+			renderTabs();
+			fit();
+			ctx.ui.loading.hidden = false;
+			ctx.ui.loading.textContent = "Loading " + fr.b.title + "…";
+			ctx.ui.failed.hidden = true;
+			return fr.ready.then((ok) => {
+				if (!ctx.cur || ctx.cur.active !== fr || !ctx.ui) return;
+				ctx.ui.loading.hidden = true;
+				syncBeforeBtn();
+				if (!ok) {
+					ctx.ui.failed.hidden = false;
+					return;
+				}
+				measureFrame(ctx.cur, fr);
+				const views = ctx.cur.items.filter((it) => it.canvas === cid && it.board === file).map((it) => it.recs[0] && it.recs[0].view || "");
+				const firstView = views[0];
+				if (views.length && firstView && views.every((v) => v === firstView)) return openBoardView(ctx, fr, { recs: [{ view: firstView }] });
+			});
+		}
+		function resetFrames() {
+			if (!ctx.cur) return Promise.resolve();
+			Object.keys(ctx.cur.frames).forEach((k) => destroyBoardFrame(ctx.cur.frames[k]));
+			ctx.cur.frames = {};
+			ctx.cur.active = null;
+			ctx.cur.stepIdx = null;
+			const first = ctx.cur.steps[0] || ctx.cur.items[0];
+			return first ? showBoard(first.canvas, first.board) : Promise.resolve();
+		}
+		function goStep(i, act, my) {
+			const it = ctx.cur && ctx.cur.steps[i];
+			if (!ctx.cur || !ctx.ui || !it) return Promise.resolve();
+			if (ctx.cur.before) showBefore(false);
+			ctx.cur.stepIdx = i;
+			return showBoard(it.canvas, it.board).then(() => {
+				if (my !== runId || !ctx.cur || !ctx.cur.active) return;
+				const fr = ctx.cur.active;
+				return openBoardView(ctx, fr, it).then(() => revealItem(ctx, fr, it)).then(() => {
+					if (my !== runId || !ctx.cur || !ctx.ui) return;
+					ctx.cur.zoomTo = {
+						fr,
+						it
+					};
+					fit();
+					let action = act ? actionOf(it, fr) : null;
+					let q = action && it.recs[0] ? pickInstance(fr, it.recs[0]) : null;
+					if (!q) action = null;
+					setFocus([it.i]);
+					stepCaption(ctx, it, action, q && q.el);
+					renderPlayerControls(ctx);
+					const item = ctx.ui.list.querySelector("[data-i=\"" + it.i + "\"]");
+					if (item && item.scrollIntoView) item.scrollIntoView({ block: "nearest" });
+					if (!action || !q) return;
+					return sleep(ctx.rm ? 500 : 1100).then(() => {
+						if (my !== runId || !ctx.cur || !q) return;
+						q = (it.recs[0] ? pickInstance(fr, it.recs[0]) : null) || q;
+						ctx.cur.press = {
+							fr,
+							x: q.x + q.w / 2,
+							y: q.y + q.h / 2
+						};
+						drawFrameOverlay(ctx.cur, fr);
+						performAction(fr, q, action);
+						return sleep(ctx.rm ? 150 : 500).then(() => {
+							if (!ctx.cur) return;
+							ctx.cur.press = null;
+							if (ctx.cur.active) measureFrame(ctx.cur, ctx.cur.active);
+						});
+					});
+				});
+			});
+		}
+		function pause() {
+			runId++;
+			if (ctx.cur && ctx.ui) {
+				ctx.cur.playing = false;
+				renderPlayerControls(ctx);
+			}
+		}
+		function play() {
+			if (!ctx.cur || !ctx.ui) return;
+			if (ctx.cur.playing) {
+				pause();
+				return;
+			}
+			const my = ++runId;
+			ctx.cur.playing = true;
+			renderPlayerControls(ctx);
+			const start = ctx.cur.stepIdx == null || ctx.cur.stepIdx >= ctx.cur.steps.length - 1 ? -1 : ctx.cur.stepIdx;
+			(start === -1 && ctx.cur.stepIdx != null ? resetFrames() : Promise.resolve()).then(() => {
+				let i = start + 1;
+				function next() {
+					if (my !== runId || !ctx.cur || !ctx.ui) return;
+					if (i >= ctx.cur.steps.length) {
+						ctx.cur.playing = false;
+						ctx.ui.cap.textContent = "Done · " + ctx.cur.steps.length + (ctx.cur.steps.length === 1 ? " step" : " steps") + ". Play again, or click any element on the right.";
+						renderPlayerControls(ctx);
+						return;
+					}
+					goStep(i, true, my).then(() => sleep(ctx.rm ? 1600 : 1500)).then(() => {
+						i++;
+						next();
+					});
+				}
+				next();
+			});
+		}
+		function stepBy(d) {
+			if (!ctx.cur) return;
+			pause();
+			const i = ctx.cur.stepIdx == null ? 0 : ctx.cur.stepIdx + d;
+			if (i < 0 || i >= ctx.cur.steps.length) return;
+			goStep(i, d > 0, runId);
+		}
+		function showCompare() {
+			if (!ctx.cur || !ctx.cur.cmp || !ctx.ui) return;
+			const cmp = ctx.cur.cmp;
+			ctx.ui.fit.hidden = true;
+			ctx.ui.loading.hidden = true;
+			ctx.ui.failed.hidden = true;
+			ctx.ui.split.hidden = false;
+			ctx.ui.split.textContent = "";
+			cmp.frames = [];
+			const names = [cmp.a, cmp.b];
+			mountComparePanes(ctx, names).forEach((pane, k) => {
+				if (!ctx.cur || !ctx.cur.cmp) return;
+				const name = pane.name || names[k] || "";
+				const fitEl = pane.fitHost;
+				const errorHost = pane.errorHost;
+				const boards = boardsFor(ctx.data, ctx.cur.fid, name);
+				const variantItems = itemsFor(ctx.data, ctx.cur.fid, name);
+				const b0 = boards.find((x) => variantItems.some((it) => it.variant === name && it.canvas === x.canvas && it.board === x.board)) || boards[0];
+				if (!b0) {
+					errorHost.appendChild(h("p", {
+						class: "fb-pfail",
+						text: "No design board is bound to this way."
+					}));
+					return;
+				}
+				const fr = makeBoardFrame(ctx, b0.canvas, b0.board, fitEl, "v" + k + ":");
+				fr.variant = name;
+				fr.fitEl = fitEl;
+				fr.wrap.hidden = false;
+				fr.panLayer = createPanLayer(ctx, fr);
+				fitEl.appendChild(fr.panLayer);
+				ctx.cur.cmp.frames.push(fr);
+				fr.ready.then((ok) => {
+					if (!ctx.cur || !ctx.cur.cmp || !ctx.cur.cmp.frames.includes(fr)) return;
+					if (!ok) {
+						errorHost.appendChild(h("p", {
+							class: "fb-pfail",
+							text: "This board did not render here."
+						}));
+						fit();
+						return;
+					}
+					measureFrame(ctx.cur, fr);
+					const first = ctx.cur.items.find((it) => it.variant === name && it.canvas === fr.cid && it.board === fr.file);
+					(first ? revealItem(ctx, fr, first) : Promise.resolve()).then(() => {
+						if (ctx.cur && ctx.cur.cmp) fit();
+					});
+				});
+			});
+			requestAnimationFrame(fit);
+			ctx.ui.capMeta.textContent = "Comparing " + variantTitle(ctx.data, ctx.cur.fid, cmp.a) + " and " + variantTitle(ctx.data, ctx.cur.fid, cmp.b);
+			ctx.ui.cap.textContent = "Each way is zoomed to its own elements. Zoom out to see both whole boards; drag or scroll to move one. Play one to walk through it.";
+		}
+		function ensureChrome() {
+			if (!ctx.ui) {
+				const ui = ctx.ui = buildViewerChrome();
+				on(ui.close, "click", () => closeView());
+				on(ui.seqPrev, "click", () => seqGo(-1, ui.seqPrev));
+				on(ui.before, "click", () => {
+					if (ctx.cur) showBefore(!ctx.cur.before);
+				});
+				on(ui.seqNext, "click", () => seqGo(1, ui.seqNext));
+				on(ui.zoomWhole, "click", () => setZoom(0));
+				on(ui.zoomOut, "click", () => {
+					if (ctx.cur && ctx.cur.cmp) setZoom(ctx.cur.cmp.t - .25);
+				});
+				on(ui.zoomIn, "click", () => {
+					if (ctx.cur && ctx.cur.cmp) setZoom(ctx.cur.cmp.t + .25);
+				});
+				on(ui.zoomFeat, "click", () => setZoom(1));
+				on(ui.play, "click", play);
+				on(ui.prev, "click", () => stepBy(-1));
+				on(ui.next, "click", () => stepBy(1));
+				on(ui.reset, "click", () => {
+					if (!ctx.cur || ctx.cur.cmp) return;
+					pause();
+					ctx.cur.focus = null;
+					resetFrames().then(() => {
+						if (!ctx.cur || !ctx.ui) return;
+						overviewCaption(ctx);
+						renderRail();
+						renderPlayerControls(ctx);
+					});
+				});
+				on(ui.root, "keydown", ((e) => {
+					const k = e.key;
+					if (k === "Escape") {
+						e.preventDefault();
+						closeView();
+						return;
+					}
+					if (k === "Tab") {
+						trapDialogFocus(ui.root, e);
+						return;
+					}
+					if (isField(e.target)) return;
+					const cmp = ctx.cur && ctx.cur.cmp;
+					if (!cmp && (k === "ArrowRight" || k === "ArrowLeft")) {
+						e.preventDefault();
+						stepBy(k === "ArrowRight" ? 1 : -1);
+					} else if (cmp && (k === "-" || k === "_")) {
+						e.preventDefault();
+						setZoom(cmp.t - .25);
+					} else if (cmp && (k === "=" || k === "+")) {
+						e.preventDefault();
+						setZoom(cmp.t + .25);
+					} else if (cmp && (k === "0" || k === "f" || k === "F")) {
+						e.preventDefault();
+						setZoom(k === "0" ? 0 : 1);
+					} else if (k === "]" || k === "[") {
+						e.preventDefault();
+						seqGo(k === "]" ? 1 : -1);
+					}
+				}));
+			}
+			if (!resizeListening) {
+				resizeListening = true;
+				on(window, "resize", () => {
+					if (ctx.cur) fit();
+				});
+			}
+			return ctx.ui;
+		}
+		function teardown() {
+			runId++;
+			if (!ctx.cur) return;
+			const prev = ctx.cur;
+			ctx.cur = null;
+			Object.keys(prev.frames).forEach((k) => destroyBoardFrame(prev.frames[k]));
+			prev.frames = {};
+			prev.active = null;
+			if (prev.cmp) prev.cmp.frames = [];
+			if (prev.compareUnmount) {
+				prev.compareUnmount();
+				delete prev.compareUnmount;
+			}
+			if (ctx.ui) {
+				ctx.ui.vbar.textContent = "";
+				ctx.ui.tabs.textContent = "";
+				ctx.ui.list.textContent = "";
+				ctx.ui.split.textContent = "";
+				ctx.ui.fit.textContent = "";
+			}
+		}
+		function seqGo(d, btn) {
+			if (!ctx.seq || !ctx.cur) return;
+			const j = ctx.seq.indexOf(ctx.cur.fid) + d;
+			if (j < 0 || j >= ctx.seq.length) return;
+			const nextId = ctx.seq[j];
+			if (!nextId) return;
+			open(nextId);
+			if (btn && !btn.disabled) btn.focus();
+		}
+		function open(id, options) {
+			if (!ctx.data || !ctx.data.bindings[id]) return false;
+			const openOpts = options || {};
+			const chrome = ensureChrome();
+			const keep = ctx.cur ? {
+				lastFocus: ctx.cur.lastFocus,
+				scrollY: ctx.cur.scrollY,
+				prevHash: ctx.cur.prevHash,
+				zoom: ctx.cur.cmp ? ctx.cur.cmp.t : null
+			} : null;
+			if (ctx.cur) teardown();
+			const f = ctx.data.features[id] || {
+				name: id,
+				area: "",
+				phase: ""
+			};
+			const vs = variantsOf(ctx.data, id);
+			const names = vs.map((v) => v.name);
+			const variant = vs.length ? openOpts.variant && names.includes(openOpts.variant) ? openOpts.variant : defaultVariant(ctx.data, ctx.opts, id) : "";
+			let cmp = null;
+			if (openOpts.compare && vs.length >= 2) {
+				const other = names.find((n) => n !== variant && variantState(ctx.data, ctx.opts, id, n) !== "rejected") || names.find((n) => n !== variant);
+				let pair = Array.isArray(openOpts.compare) ? openOpts.compare.slice(0, 2) : [variant, other || ""];
+				if (pair.length !== 2 || !pair[0] || !pair[1] || !names.includes(pair[0]) || !names.includes(pair[1]) || pair[0] === pair[1]) pair = [variant, other || ""];
+				if (pair[0] && pair[1]) cmp = {
+					a: pair[0],
+					b: pair[1],
+					frames: [],
+					t: keep && keep.zoom != null ? keep.zoom : 1
+				};
+			}
+			const items = cmp ? itemsFor(ctx.data, id, "").filter((it) => !it.variant || it.variant === cmp.a || it.variant === cmp.b) : itemsFor(ctx.data, id, variant);
+			items.forEach((it, k) => {
+				it.i = k;
+			});
+			const stepped = items.filter((it) => it.step != null);
+			const hashNow = location.hash.slice(1);
+			ctx.cur = {
+				token: ++sessionToken,
+				fid: id,
+				variant,
+				cmp,
+				items,
+				steps: stepped.length ? stepped : items,
+				frames: {},
+				active: null,
+				focus: null,
+				hover: null,
+				stepIdx: null,
+				playing: false,
+				scale: 1,
+				lastFocus: keep ? keep.lastFocus : document.activeElement,
+				scrollY: keep ? keep.scrollY : window.scrollY,
+				prevHash: keep ? keep.prevHash : hashNow.indexOf(HASH) === 0 ? "" : hashNow
+			};
+			renderSequenceNav(ctx);
+			const phase = f.phase || "";
+			chrome.eyebrow.textContent = [f.area, ctx.opts.phaseName ? ctx.opts.phaseName(phase) : phase === "-" ? "not phased" : phase ? "Phase " + phase : ""].filter(Boolean).join(" · ");
+			chrome.title.textContent = f.name;
+			const bs = boardsFor(ctx.data, id, cmp ? "" : variant);
+			const total = countBindings(ctx.data, id);
+			chrome.meta.textContent = total + (total === 1 ? " element" : " elements") + " · " + bs.length + (bs.length === 1 ? " board" : " boards");
+			const firstBoard = bs[0];
+			const c = firstBoard ? canvasDef(ctx.data, firstBoard.canvas) : void 0;
+			chrome.open.hidden = !(c && c.url);
+			if (c && c.url) chrome.open.href = c.url;
+			chrome.root.hidden = false;
+			document.documentElement.classList.add("fb-lock");
+			renderVariantBar(ctx);
+			renderRail();
+			renderPlayerControls(ctx);
+			[
+				chrome.play,
+				chrome.prev,
+				chrome.next,
+				chrome.reset
+			].forEach((b) => {
+				b.hidden = !!cmp;
+			});
+			chrome.zoom.hidden = !cmp;
+			chrome.split.hidden = !cmp;
+			chrome.fit.hidden = !!cmp;
+			if (cmp) {
+				chrome.before.hidden = true;
+				renderTabs();
+				showCompare();
+			} else if (firstBoard) {
+				overviewCaption(ctx);
+				showBoard(firstBoard.canvas, firstBoard.board);
+			}
+			chrome.close.focus();
+			if (location.hash.slice(1) !== HASH + id) try {
+				location.hash = HASH + id;
+			} catch {}
+			return true;
+		}
+		function closeView(fromHash = false) {
+			if (!ctx.cur || !ctx.ui) return;
+			const back = ctx.cur.lastFocus;
+			const y = ctx.cur.scrollY;
+			const prevHash = ctx.cur.prevHash;
+			teardown();
+			ctx.ui.root.hidden = true;
+			document.documentElement.classList.remove("fb-lock");
+			if (!fromHash && location.hash.slice(1).indexOf(HASH) === 0) try {
+				history.replaceState(null, "", location.href.split("#")[0] + (prevHash ? "#" + prevHash : ""));
+			} catch {}
+			window.scrollTo(0, y);
+			if (back && typeof back.focus === "function") back.focus();
+		}
+		function fromHash() {
+			const hsh = location.hash.slice(1);
+			if (hsh.indexOf(HASH) === 0) {
+				const id = hsh.slice(7);
+				if (!ctx.cur || ctx.cur.fid !== id) open(id);
+			} else if (ctx.cur) closeView(true);
+		}
+		function init(nextData) {
+			ctx.data = nextData || null;
+			ctx.loader.reset();
+			if (!ctx.data) return;
+			if (!hashListening) {
+				hashListening = true;
+				on(window, "hashchange", fromHash);
+			}
+			fromHash();
+		}
+		function sequence(ids) {
+			ctx.seq = ids && ids.length ? ids.filter((x) => !!(ctx.data && ctx.data.bindings[x])) : null;
+			renderSequenceNav(ctx);
+		}
+		function register(id, meta, records) {
+			if (!ctx.data || !records || !records.length) return false;
+			ctx.data.bindings[id] = records;
+			ctx.data.features[id] = meta || {
+				name: id,
+				area: "",
+				phase: ""
+			};
+			return true;
+		}
+		function configure(nextOpts) {
+			ctx.opts = Object.assign({}, ctx.opts, nextOpts || {});
+		}
+		function preview(id, host, options) {
+			return renderStillPreview(ctx.data, ctx.opts, ctx.loader, id, host, options);
+		}
+		function state() {
+			if (!ctx.cur) return null;
+			return {
+				id: ctx.cur.fid,
+				playing: !!ctx.cur.playing,
+				step: ctx.cur.stepIdx,
+				steps: ctx.cur.steps.length,
+				board: ctx.cur.active ? ctx.cur.active.file : null,
+				ready: !!(ctx.cur.active && ctx.cur.active.doc),
+				scale: ctx.cur.active ? ctx.cur.active.scale ?? null : null,
+				zoomed: !!ctx.cur.zoomed,
+				compare: !!ctx.cur.cmp
+			};
+		}
+		return {
+			init,
+			open,
+			register,
+			configure,
+			variants: (id) => variantsOf(ctx.data, id),
+			close: () => closeView(),
+			isOpen: () => !!ctx.cur,
+			withRuntime,
+			preview,
+			state,
+			sequence,
+			count: (id) => countBindings(ctx.data, id),
+			steps: (id) => countSteps(ctx.data, id),
+			boardsFor: (id, variant) => boardsFor(ctx.data, id, variant),
+			slug
+		};
+	}
+	// packages/design-preview/src/entry.ts
+	window.FeatureBind = createDesignPreviewEngine();
 })();
