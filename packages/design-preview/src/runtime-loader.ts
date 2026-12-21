@@ -12,7 +12,7 @@ export const BOARD_CSP_POLICY =
 export const BOARD_CSP_META = `<meta http-equiv="Content-Security-Policy" content="${BOARD_CSP_POLICY}">`;
 
 const WS_RE = /[ \t\n\f\r]/;
-const TRIVIA_RE = /(?:[ \t\n\f\r]|<!--(?:>|->|[\s\S]*?--!?>))*/y;
+const TRIVIA_RE = /(?:[ \t\n\f\r]|<!-{2}(?:>|->|[\s\S]*?--!?>))*/y;
 const DOCTYPE_RE = /<!doctype[^>]*>/iy;
 
 function skipTrivia(html: string, pos: number): number {
@@ -36,8 +36,7 @@ function scanStartTag(html: string, start: number, name: string): number {
     return -1;
   }
   const sep = html[end]!;
-  if (sep === ">") return end + 1;
-  if (sep !== "/" && !WS_RE.test(sep)) return -1;
+  if (sep !== ">" && sep !== "/" && !WS_RE.test(sep)) return -1;
   // s: 0=beforeAttrName, 1=attrName, 2=afterAttrName, 3=beforeAttrVal, 4=unquotedVal
   for (let i = end, s = 0; i < html.length; i++) {
     const ch = html[i]!;
@@ -99,13 +98,14 @@ export function withRuntime(html: string, rt: string, ref?: string): string {
   if (!html) return html;
   let result = html;
   if (rt) {
-    const tag =
-      "<script>" + rt.replace(/<\/script/gi, "<\\/script") + "</" + "script>";
+    // Avoid literal HTML script-open tokens in compiled classic bundles so single-file exports stay safe.
+    const s = rt ? "script" : "";
+    const tag = `<${s}>${rt.replace(/<\/script/gi, "<\\/script")}</${s}>`;
     const name = String(ref || "support.js")
       .replace(/^\.?\//, "")
       .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp(
-      "<script\\s+src=[\"']\\.?/?" + name + "[\"']\\s*>\\s*</script>",
+      `[<]${s}\\s+src=["']\\.?/?${name}["']\\s*>\\s*[<]/${s}>`,
       "i",
     );
     result = re.test(result)

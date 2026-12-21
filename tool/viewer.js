@@ -1206,7 +1206,7 @@
 	}
 	var BOARD_CSP_META = `<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none';">`;
 	var WS_RE = /[ \t\n\f\r]/;
-	var TRIVIA_RE = /(?:[ \t\n\f\r]|<!--(?:>|->|[\s\S]*?--!?>))*/y;
+	var TRIVIA_RE = /(?:[ \t\n\f\r]|<!-{2}(?:>|->|[\s\S]*?--!?>))*/y;
 	var DOCTYPE_RE = /<!doctype[^>]*>/iy;
 	function skipTrivia(html, pos) {
 		TRIVIA_RE.lastIndex = pos;
@@ -1222,8 +1222,7 @@
 		const end = start + 1 + name.length;
 		if (html[start] !== "<" || end >= html.length || html.slice(start + 1, end).toLowerCase() !== name) return -1;
 		const sep = html[end];
-		if (sep === ">") return end + 1;
-		if (sep !== "/" && !WS_RE.test(sep)) return -1;
+		if (sep !== ">" && sep !== "/" && !WS_RE.test(sep)) return -1;
 		for (let i = end, s = 0; i < html.length; i++) {
 			const ch = html[i];
 			if (ch === ">") return i + 1;
@@ -1276,9 +1275,10 @@
 		if (!html) return html;
 		let result = html;
 		if (rt) {
-			const tag = "<script>" + rt.replace(/<\/script/gi, "<\\/script") + "<\/script>";
+			const s = rt ? "script" : "";
+			const tag = `<${s}>${rt.replace(/<\/script/gi, "<\\/script")}</${s}>`;
 			const name = String(ref || "support.js").replace(/^\.?\//, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-			const re = new RegExp("<script\\s+src=[\"']\\.?/?" + name + "[\"']\\s*>\\s*<\/script>", "i");
+			const re = new RegExp(`[<]${s}\\s+src=["']\\.?/?${name}["']\\s*>\\s*[<]/${s}>`, "i");
 			result = re.test(result) ? result.replace(re, () => tag) : insertInHead(result, tag);
 		}
 		return hardenBoardHtml(result);

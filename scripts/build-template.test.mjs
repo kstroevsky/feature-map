@@ -77,6 +77,9 @@ describe("generated Artifact template", () => {
           expect(context.window.FeatureBind[name]).toBeTypeOf("function");
         }
         expect(bundle).not.toMatch(/\bclaude\b/);
+        // Inlined single-file exports must never trigger HTML5 script data double-escaped state.
+        expect(bundle).not.toContain("<!--");
+        expect(bundle).not.toMatch(/<script/i);
         const hardened = context.window.FeatureBind.withRuntime(
           "<html><head><title>Board</title></head><body><button>Go</button></body></html>",
           "",
