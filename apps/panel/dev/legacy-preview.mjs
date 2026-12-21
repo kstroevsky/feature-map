@@ -148,7 +148,7 @@ export function legacyPreview(configFile, hostMode = null) {
                 ? ["mountFeatureQueue"]
                 : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_BOARDS === "1"
-                ? ["mountBoardTable"]
+                ? ["mountBoardTable", "mountBoardsSync", "mountBoardsCoverage"]
                 : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_OVERVIEW === "1"
                 ? ["mountFeatureOverview"]

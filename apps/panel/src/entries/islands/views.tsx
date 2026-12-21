@@ -4,6 +4,14 @@ import {
   type BoardTableProps,
 } from "../../ui/boards/board-table";
 import {
+  BoardsCoverageBody,
+  BoardsDriftList,
+  BoardsMirror,
+  type BoardsCoverageProps,
+  type BoardsDriftListProps,
+  type BoardsMirrorProps,
+} from "../../ui/boards/boards-sync";
+import {
   DecisionsActivity,
   DecisionsTiles,
   type DecisionsOverviewProps,
@@ -58,6 +66,47 @@ import { mountIsland, unmountIsland } from "./host";
 /** The board table island receives prepared rows and delegates all actions. */
 export function mountBoardTable(host: Element, props: BoardTableProps): void {
   mountIsland(host, <BoardTableBody {...props} />);
+}
+
+/** Synced design canvas mirror and drift lists share one mount entry for Boards. */
+export function mountBoardsSync(
+  mirrorHost: Element,
+  driftHost: Element,
+  props: BoardsMirrorProps & Omit<BoardsDriftListProps, "synced" | "t">,
+): void {
+  flushSync(() => {
+    mountIsland(
+      mirrorHost,
+      <BoardsMirror
+        synced={props.synced}
+        canvases={props.canvases}
+        t={props.t}
+      />,
+    );
+    mountIsland(
+      driftHost,
+      <BoardsDriftList
+        synced={props.synced}
+        unboundControlCount={props.unboundControlCount}
+        variantsGone={props.variantsGone}
+        problems={props.problems}
+        ruleCount={props.ruleCount}
+        syncedWhen={props.syncedWhen}
+        heals={props.heals}
+        onOpenFeatureDrawer={props.onOpenFeatureDrawer}
+        onAcceptHeal={props.onAcceptHeal}
+        t={props.t}
+      />,
+    );
+  });
+}
+
+/** Per-board binding coverage table body island for the Boards view. */
+export function mountBoardsCoverage(
+  host: Element,
+  props: BoardsCoverageProps,
+): void {
+  flushSync(() => mountIsland(host, <BoardsCoverageBody {...props} />));
 }
 
 /** The legacy feature list prepares its rows and retains ownership of commands. */

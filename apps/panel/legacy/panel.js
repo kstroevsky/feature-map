@@ -12981,7 +12981,9 @@
   }
 
   // ---------- boards view ----------
-  var boardTableIsland = null;
+  var boardTableIsland = null,
+    boardsCoverageIsland = null,
+    boardsSyncIsland = null;
   function showBoardFeatures(id) {
     featureFilters.clearFacets();
     st.source = id;
@@ -12993,7 +12995,7 @@
   function renderBoards() {
     renderMirror();
     var cov = document.querySelector("#covTable tbody");
-    cov.textContent = "";
+    var covRows = [];
     if (hasFB)
       FBD.canvases.forEach(function (c) {
         c.boards.forEach(function (b) {
@@ -13012,32 +13014,6 @@
               }
             });
           });
-          var chips = el("div", { class: "fchips" });
-          here.forEach(function (r) {
-            chips.appendChild(
-              el(
-                "button",
-                {
-                  type: "button",
-                  class: "fchip",
-                  onclick: function () {
-                    FB.open(r.id);
-                  },
-                },
-                [
-                  r.name,
-                  r.steps
-                    ? el("i", {
-                        text: "▶ " + r.steps,
-                        "aria-label": r.steps + " steps",
-                      })
-                    : null,
-                ],
-              ),
-            );
-          });
-          if (!here.length)
-            chips = el("span", { class: "muted", text: "None yet" });
           var ub = (
             (FBD.unbound || []).filter(function (u) {
               return u.canvas === c.id && u.board === b.file;
@@ -13046,60 +13022,133 @@
           var chg = (FBD.changes || []).filter(function (u) {
             return u.canvas === c.id && u.board === b.file;
           })[0];
-          var listOf = function (items, sign) {
-            return el(
-              "ul",
-              { class: "mini" },
-              items.map(function (x) {
-                return el("li", {
-                  text:
-                    (sign || "") +
-                    (x.kind === "heading" ? "heading" : x.tag) +
-                    " “" +
-                    x.label +
-                    "”",
-                });
-              }),
-            );
-          };
-          var ubCell = ub.length
-            ? el("details", { class: "dd" }, [
-                el("summary", { text: plural(ub.length, "control") }),
-                listOf(ub),
-              ])
-            : el("span", { class: "muted", text: "—" });
-          var chCell =
-            chg && (chg.added.length || chg.removed.length)
-              ? el("details", { class: "dd" }, [
-                  el("summary", {
-                    text:
-                      "+" +
-                      chg.added.length +
-                      " / −" +
-                      chg.removed.length +
-                      (chg.at ? " · " + fmtWhen(chg.at) : ""),
-                  }),
-                  listOf(chg.added, "+ "),
-                  listOf(chg.removed, "− "),
-                ])
-              : el("span", {
-                  class: "muted",
-                  text: chg ? "Changed, same controls" : "—",
-                });
-          cov.appendChild(
-            el("tr", null, [
-              el("td", null, [
-                el("span", { class: "tt", text: b.title }),
-                el("span", { class: "sub mono", text: c.title }),
-              ]),
-              el("td", null, [chips]),
-              el("td", { class: "r num", text: String(els) }),
-              el("td", null, [ubCell]),
-              el("td", null, [chCell]),
-            ]),
-          );
+          covRows.push({
+            key: c.id + "\n" + b.file,
+            boardTitle: b.title,
+            canvasTitle: c.title,
+            features: here.map(function (r) {
+              return { id: r.id, name: r.name, steps: r.steps || 0 };
+            }),
+            elementCount: els,
+            unbound: ub,
+            changed: chg
+              ? {
+                  added: chg.added || [],
+                  removed: chg.removed || [],
+                  when: chg.at ? fmtWhen(chg.at) : "",
+                }
+              : null,
+          });
         });
       });
+    var island = window.FeatureMapIslands;
+    if (island && typeof island.mountBoardsCoverage === "function") {
+      if (
+        boardsCoverageIsland &&
+        boardsCoverageIsland !== island &&
+        typeof boardsCoverageIsland.unmountIsland === "function"
+      )
+        boardsCoverageIsland.unmountIsland(cov);
+      if (!boardsCoverageIsland) cov.textContent = "";
+      boardsCoverageIsland = island;
+      island.mountBoardsCoverage(cov, {
+        rows: covRows,
+        onOpenDesign: function (id) {
+          FB.open(id);
+        },
+        t: T,
+      });
+    } else {
+      if (
+        boardsCoverageIsland &&
+        typeof boardsCoverageIsland.unmountIsland === "function"
+      ) {
+        boardsCoverageIsland.unmountIsland(cov);
+      }
+      boardsCoverageIsland = null;
+      cov.textContent = "";
+      covRows.forEach(function (row) {
+        var chips = el("div", { class: "fchips" });
+        row.features.forEach(function (r) {
+          chips.appendChild(
+            el(
+              "button",
+              {
+                type: "button",
+                class: "fchip",
+                onclick: function () {
+                  FB.open(r.id);
+                },
+              },
+              [
+                r.name,
+                r.steps
+                  ? el("i", {
+                      text: "▶ " + r.steps,
+                      "aria-label": r.steps + " steps",
+                    })
+                  : null,
+              ],
+            ),
+          );
+        });
+        if (!row.features.length)
+          chips = el("span", { class: "muted", text: "None yet" });
+        var listOf = function (items, sign) {
+          return el(
+            "ul",
+            { class: "mini" },
+            items.map(function (x) {
+              return el("li", {
+                text:
+                  (sign || "") +
+                  (x.kind === "heading" ? "heading" : x.tag) +
+                  " “" +
+                  x.label +
+                  "”",
+              });
+            }),
+          );
+        };
+        var ubCell = row.unbound.length
+          ? el("details", { class: "dd" }, [
+              el("summary", { text: plural(row.unbound.length, "control") }),
+              listOf(row.unbound),
+            ])
+          : el("span", { class: "muted", text: "—" });
+        var chCell =
+          row.changed &&
+          (row.changed.added.length || row.changed.removed.length)
+            ? el("details", { class: "dd" }, [
+                el("summary", {
+                  text:
+                    "+" +
+                    row.changed.added.length +
+                    " / −" +
+                    row.changed.removed.length +
+                    (row.changed.when ? " · " + row.changed.when : ""),
+                }),
+                listOf(row.changed.added, "+ "),
+                listOf(row.changed.removed, "− "),
+              ])
+            : el("span", {
+                class: "muted",
+                text: row.changed ? "Changed, same controls" : "—",
+              });
+        cov.appendChild(
+          el("tr", null, [
+            el("td", null, [
+              el("span", { class: "tt", text: row.boardTitle }),
+              el("span", { class: "sub mono", text: row.canvasTitle }),
+            ]),
+            el("td", null, [chips]),
+            el("td", { class: "r num", text: String(row.elementCount) }),
+            el("td", null, [ubCell]),
+            el("td", null, [chCell]),
+          ]),
+        );
+      });
+    }
     var bt = document.querySelector("#boardTable tbody");
     var boardRows = window.FMCore.projectBoardSummaries({
       boards: BOARDS,
@@ -13108,7 +13157,6 @@
       links: LINKS,
       primaryTier: TIERS[0],
     });
-    var island = window.FeatureMapIslands;
     if (island && typeof island.mountBoardTable === "function") {
       if (boardTableIsland && boardTableIsland !== island)
         boardTableIsland.unmountIsland(bt);
@@ -14835,7 +14883,132 @@
   function renderMirror() {
     var box = byId("mirror"),
       dl = byId("driftList"),
-      sy = hasFB && FBD.sync;
+      sy = hasFB && FBD.sync,
+      island = window.FeatureMapIslands;
+    var canvases = sy
+      ? (sy.canvases || []).map(function (c, idx) {
+          return {
+            id: c.id || c.title || String(idx),
+            title: c.title,
+            url: c.url,
+            fileCount: Object.keys(c.files || {}).length,
+            version: c.version || "unknown",
+            changedFiles: c.changedInLastSync || [],
+          };
+        })
+      : [];
+    var unboundControlCount = sy
+      ? ((hasFB && FBD.unbound) || []).reduce(function (n, u) {
+          return n + u.items.length;
+        }, 0)
+      : 0;
+    var variantsGone = sy
+      ? ((hasFB && FBD.variantsGone) || [])
+          .filter(function (x) {
+            return !!BYID[x.id];
+          })
+          .map(function (x) {
+            return {
+              featureId: x.id,
+              featureName: BYID[x.id].name,
+              variantTitle: vTitle(x.id, x.variant),
+              rejected: vState(x.id, x.variant) === "rejected",
+            };
+          })
+      : [];
+    var probs = sy
+      ? ((hasFB && FBD.problems) || [])
+          .filter(function (x) {
+            return x.kind === "broken" || x.kind === "shifted";
+          })
+          .map(function (x) {
+            var ids = window.FMCore.featureIdsFromReference(x.id).filter(
+              function (id) {
+                return BYID[id];
+              },
+            );
+            return {
+              id: x.id,
+              firstFeatureId: ids[0] || null,
+              label:
+                ids
+                  .map(function (id) {
+                    return BYID[id].name;
+                  })
+                  .join(", ") || x.id,
+              detail: x.detail,
+              kind: x.kind,
+            };
+          })
+      : [];
+    var rawHeals = sy ? (hasFB && FBD.heal) || [] : [];
+    var heals = rawHeals.map(function (x) {
+      var accepted = PM.heal[x.key];
+      var done = !!(
+        accepted &&
+        accepted.accepted &&
+        accepted.feature === x.feature &&
+        accepted.proposalHash === x.proposalHash
+      );
+      return {
+        key: x.key,
+        feature: x.feature,
+        proposalHash: x.proposalHash || "",
+        label: x.label,
+        file: x.file,
+        tag: x.tag,
+        to: x.to,
+        scorePercent: Math.round(x.score * 100),
+        accepted: done,
+        canAccept: PM.canWrite && /^[a-f0-9]{64}$/.test(x.proposalHash || ""),
+      };
+    });
+    if (island && typeof island.mountBoardsSync === "function") {
+      if (
+        boardsSyncIsland &&
+        boardsSyncIsland !== island &&
+        typeof boardsSyncIsland.unmountIsland === "function"
+      ) {
+        boardsSyncIsland.unmountIsland(box);
+        boardsSyncIsland.unmountIsland(dl);
+      }
+      if (!boardsSyncIsland) {
+        box.textContent = "";
+        dl.textContent = "";
+      }
+      boardsSyncIsland = island;
+      island.mountBoardsSync(box, dl, {
+        synced: !!sy,
+        canvases: canvases,
+        unboundControlCount: unboundControlCount,
+        variantsGone: variantsGone,
+        problems: probs,
+        ruleCount: (hasFB && FBD.rules) || 0,
+        syncedWhen: sy ? fmtWhen(sy.syncedAt) : "",
+        heals: heals,
+        onOpenFeatureDrawer: function (id) {
+          openDrawer(id, true);
+        },
+        onAcceptHeal: function (item) {
+          workspaceCommandController.applyReviewCommand("Accept design match", {
+            type: "review.acceptDesignMatch",
+            key: item.key,
+            feature: item.feature,
+            proposalHash: item.proposalHash,
+          });
+        },
+        t: T,
+      });
+      return;
+    }
+    if (
+      boardsSyncIsland &&
+      typeof boardsSyncIsland.unmountIsland === "function"
+    ) {
+      boardsSyncIsland.unmountIsland(box);
+      boardsSyncIsland.unmountIsland(dl);
+    }
+    boardsSyncIsland = null;
     box.textContent = "";
     dl.textContent = "";
     if (!sy) {
@@ -14847,9 +15020,7 @@
       );
       return;
     }
-    (sy.canvases || []).forEach(function (c) {
-      var changed = c.changedInLastSync || [],
-        files = Object.keys(c.files || {}).length;
+    canvases.forEach(function (c) {
       box.appendChild(
         el("article", { class: "card mcard" }, [
           el("h3", null, [
@@ -14869,36 +15040,31 @@
           ]),
           el("p", {
             text:
-              plural(files, "file") +
+              plural(c.fileCount, "file") +
               " in step with the design · version " +
-              (c.version || "unknown"),
+              c.version,
           }),
           el("p", {
             class: "who",
-            text: changed.length
-              ? "Changed in the last sync: " + changed.join(", ")
+            text: c.changedFiles.length
+              ? "Changed in the last sync: " + c.changedFiles.join(", ")
               : "No design changes since the map was first synced.",
           }),
         ]),
       );
     });
-    var nUb = ((hasFB && FBD.unbound) || []).reduce(function (n, u) {
-      return n + u.items.length;
-    }, 0);
-    if (nUb)
+    if (unboundControlCount)
       dl.appendChild(
         el("li", {
           class: "who",
           text:
-            plural(nUb, "control") +
+            plural(unboundControlCount, "control") +
             " on the screens below " +
-            (nUb === 1 ? "is" : "are") +
+            (unboundControlCount === 1 ? "is" : "are") +
             " not bound to any feature: bind them, or leave them if they belong to no feature.",
         }),
       );
-    ((hasFB && FBD.variantsGone) || []).forEach(function (x) {
-      var r = BYID[x.id];
-      if (!r) return;
+    variantsGone.forEach(function (item) {
       dl.appendChild(
         el("li", null, [
           el(
@@ -14906,28 +15072,23 @@
             {
               type: "button",
               onclick: function () {
-                openDrawer(x.id, true);
+                openDrawer(item.featureId, true);
               },
             },
             [
               el("span", null, [
-                r.name,
+                item.featureName,
                 el("small", {
                   text:
-                    vTitle(x.id, x.variant) +
+                    item.variantTitle +
                     " is no longer on the design" +
-                    (vState(x.id, x.variant) === "rejected"
-                      ? ", as decided"
-                      : "; no way was chosen yet"),
+                    (item.rejected ? ", as decided" : "; no way was chosen yet"),
                 }),
               ]),
             ],
           ),
         ]),
       );
-    });
-    var probs = ((hasFB && FBD.problems) || []).filter(function (x) {
-      return x.kind === "broken" || x.kind === "shifted";
     });
     if (!probs.length) {
       dl.appendChild(
@@ -14944,11 +15105,6 @@
       return;
     }
     probs.forEach(function (x) {
-      var ids = window.FMCore.featureIdsFromReference(x.id).filter(
-        function (id) {
-          return BYID[id];
-        },
-      );
       dl.appendChild(
         el("li", null, [
           el(
@@ -14956,18 +15112,11 @@
             {
               type: "button",
               onclick: function () {
-                if (ids[0]) openDrawer(ids[0], true);
+                if (x.firstFeatureId) openDrawer(x.firstFeatureId, true);
               },
             },
             [
-              el("span", null, [
-                ids
-                  .map(function (id) {
-                    return BYID[id].name;
-                  })
-                  .join(", ") || x.id,
-                el("small", { text: x.detail }),
-              ]),
+              el("span", null, [x.label, el("small", { text: x.detail })]),
               el("span", {
                 class: "sts" + (x.kind === "broken" ? "" : " off"),
                 text:
@@ -14978,7 +15127,7 @@
         ]),
       );
     });
-    ((hasFB && FBD.heal) || []).forEach(function (x) {
+    rawHeals.forEach(function (x) {
       dl.appendChild(el("li", null, [healItem(x)]));
     });
   }
@@ -15693,81 +15842,35 @@
     });
   });
   function copyList(format) {
-      var list =
-        st.view === "roadmap"
-          ? st.nav
-              .map(function (id) {
-                return BYID[id];
-              })
-              .filter(Boolean)
-          : grouped(visible()).reduce(function (a, g) {
-              return a.concat(g.rows);
-            }, []);
-      var head = [
-        "Feature",
-        "Area",
-        "Phase",
-        "Status",
-        "Design",
-        "Priority",
-        "Note",
-        "Link",
-      ];
-      var rows = list.map(function (r) {
-        var p = effPhase(r);
-        return [
-          r.name + (r.kind === "add" ? " (suggested)" : ""),
-          r.area,
-          p === "-" ? "Not phased" : "Phase " + p,
-          r.kind === "add" ? "Suggested" : STAT[r.status].t,
-          r.steps
-            ? r.steps + "-step walkthrough"
-            : r.bound
-              ? r.bound + " outlined"
-              : "",
-          prio(r) ? priorityLabel(prio(r)) : "",
-          (pmF(r.id).note || "").replace(/\s+/g, " "),
-          SELF_URL + "#f-" + r.id,
-        ];
-      });
-      var text =
-        format === "tsv"
-          ? [head]
-              .concat(rows)
-              .map(function (r) {
-                return r
-                  .map(function (c) {
-                    return String(c).replace(/\t/g, " ");
-                  })
-                  .join("\t");
-              })
-              .join("\n")
-          : [
-              "| " + head.join(" | ") + " |",
-              "|" +
-                head
-                  .map(function () {
-                    return " --- ";
-                  })
-                  .join("|") +
-                "|",
-            ]
-              .concat(
-                rows.map(function (r) {
-                  return (
-                    "| " +
-                    r
-                      .map(function (c) {
-                        return String(c).replace(/\|/g, "\\|");
-                      })
-                      .join(" | ") +
-                    " |"
-                  );
-                }),
-              )
-              .join("\n");
-      copyText(text, plural(rows.length, "row") + " copied");
-      byId("copyMenu").open = false;
+    var list =
+      st.view === "roadmap"
+        ? st.nav
+            .map(function (id) {
+              return BYID[id];
+            })
+            .filter(Boolean)
+        : grouped(visible()).reduce(function (a, g) {
+            return a.concat(g.rows);
+          }, []);
+    var text = window.FMCore.formatFeatureListExport(
+      list.map(function (r) {
+        return {
+          name: r.name,
+          isSuggested: r.kind === "add",
+          area: r.area,
+          phase: effPhase(r),
+          statusLabel: r.kind === "add" ? "Suggested" : STAT[r.status].t,
+          walkthroughSteps: r.steps || 0,
+          boundCount: r.bound || 0,
+          priorityLabel: prio(r) ? priorityLabel(prio(r)) : "",
+          note: pmF(r.id).note || "",
+          url: SELF_URL + "#f-" + r.id,
+        };
+      }),
+      format,
+    );
+    copyText(text, plural(list.length, "row") + " copied");
+    byId("copyMenu").open = false;
   }
   document.querySelectorAll("[data-copy]").forEach(function (b) {
     b.addEventListener("click", function () {

@@ -1554,6 +1554,42 @@ test(
         const rowCount = await page.eval(
           'document.querySelectorAll("#boardTable tbody tr").length',
         );
+        const boardsCoverage = await page.eval(`({
+          hasMirrorIsland: !!document.querySelector("#mirror [data-boards-mirror-island]"),
+          covRows: document.querySelectorAll("#covTable tbody tr[data-boards-coverage-island]").length,
+          covFeatureButtons: document.querySelectorAll("#covTable tbody button.fchip").length,
+        })`);
+        assert.equal(
+          boardsCoverage.hasMirrorIsland,
+          true,
+          "React mirror island mounted in #mirror",
+        );
+        assert.ok(
+          boardsCoverage.covRows > 0,
+          "React coverage island rendered rows in #covTable",
+        );
+        assert.ok(
+          boardsCoverage.covFeatureButtons > 0,
+          "React coverage island rendered interactive feature chips",
+        );
+        const covOpenResult = await page.eval(`(() => {
+          const opened = [];
+          const origOpen = window.FeatureBind.open;
+          window.FeatureBind.open = (id) => { opened.push(id); };
+          try {
+            document.querySelector("#covTable tbody button.fchip").click();
+          } finally {
+            window.FeatureBind.open = origOpen;
+          }
+          return opened;
+        })()`);
+        assert.equal(
+          covOpenResult.length,
+          1,
+          "clicking a coverage feature chip delegates to FeatureBind.open",
+        );
+        assert.ok(covOpenResult[0], "FeatureBind.open received a feature ID");
+
         await page.eval(
           '(() => { window.dispatchEvent(new Event("hashchange")); window.dispatchEvent(new Event("hashchange")); return true; })()',
         );
@@ -1565,26 +1601,198 @@ test(
           rowCount,
           "repeated React renders do not duplicate board rows",
         );
+        assert.equal(
+          await page.eval(
+            'document.querySelectorAll("#covTable tbody tr").length',
+          ),
+          boardsCoverage.covRows,
+          "repeated React renders do not duplicate coverage rows",
+        );
         const fallbackRows = await page.eval(`(() => {
           const islands = window.FeatureMapIslands;
           window.FeatureMapIslands = null;
           window.dispatchEvent(new Event("hashchange"));
           const rows = document.querySelectorAll("#boardTable tbody tr").length;
-          const usesLegacyMarkup = !document.querySelector("#boardTable tbody .cellrow[data-i18n-skip]");
+          const covRows = document.querySelectorAll("#covTable tbody tr").length;
+          const mirrorText = document.querySelector("#mirror p.who")?.textContent.trim() || "";
+          const usesLegacyMarkup =
+            !document.querySelector("#boardTable tbody .cellrow[data-i18n-skip]") &&
+            !document.querySelector("#mirror [data-boards-mirror-island]") &&
+            !document.querySelector("#covTable tbody [data-boards-coverage-island]");
           window.FeatureMapIslands = islands;
           window.dispatchEvent(new Event("hashchange"));
-          return { rows, usesLegacyMarkup };
+          return { rows, covRows, mirrorText, usesLegacyMarkup };
         })()`);
         assert.equal(fallbackRows.rows, rowCount);
+        assert.equal(fallbackRows.covRows, boardsCoverage.covRows);
+        assert.ok(
+          fallbackRows.mirrorText.includes("Not synced yet"),
+          "legacy #mirror fallback restores the unsynced notice text",
+        );
         assert.equal(fallbackRows.usesLegacyMarkup, true);
         assert.ok(
           await until(() =>
             page.eval(
-              '!!document.querySelector("#boardTable tbody .cellrow[data-i18n-skip]")',
+              '!!document.querySelector("#boardTable tbody .cellrow[data-i18n-skip]") && !!document.querySelector("#mirror [data-boards-mirror-island]") && !!document.querySelector("#covTable tbody [data-boards-coverage-island]")',
             ),
           ),
-          "the React island remounts after the legacy fallback",
+          "the React Boards islands remount cleanly after the legacy fallback",
         );
+
+        assert.ok(
+          await until(() =>
+            page.eval("window.FeatureMapPanel?.pm?.canWrite === true"),
+          ),
+          "writable dev host connected before testing heal acceptance",
+        );
+
+        const syncedDrift = await page.eval(`(() => {
+          const fid = window.FEATURE_ROWS[0].id;
+          const hash = "a".repeat(64);
+          window.FEATURE_BIND.sync = {
+            syncedAt: "2026-12-20T10:00:00.000Z",
+            canvases: [
+              {
+                id: "sync-main",
+                title: "Synced Canvas",
+                url: "https://example.test/synced-canvas",
+                version: "v9",
+                files: { "Main.html": "h1", "Other.html": "h2" },
+                changedInLastSync: ["Main.html"],
+              },
+            ],
+          };
+          window.FEATURE_BIND.unbound = [
+            { canvas: "sync-main", board: "Main.html", items: [{ tag: "button", label: "Help" }] },
+          ];
+          window.FEATURE_BIND.variantsGone = [
+            { id: fid, variant: "Compact" },
+          ];
+          window.FEATURE_BIND.problems = [
+            { id: fid, kind: "broken", detail: "Button removed from board" },
+            { id: "unmapped-rule", kind: "shifted", detail: "Moved to another card" },
+          ];
+          window.FEATURE_BIND.heal = [
+            {
+              key: "drift-heal-1",
+              feature: fid,
+              proposalHash: hash,
+              label: "Export",
+              file: "Main.html",
+              tag: "button",
+              to: "Download",
+              score: 0.94,
+            },
+            {
+              key: "drift-heal-invalid",
+              feature: fid,
+              proposalHash: "not-a-64-hex-hash",
+              label: "Share",
+              file: "Main.html",
+              tag: "button",
+              to: "Send",
+              score: 0.81,
+            },
+          ];
+          window.dispatchEvent(new Event("hashchange"));
+          return {
+            fid,
+            mirrorCards: document.querySelectorAll("#mirror article.mcard[data-boards-mirror-island]").length,
+            mirrorText: document.getElementById("mirror")?.textContent || "",
+            driftItems: document.querySelectorAll("#driftList li[data-boards-drift-island]").length,
+            hasHealButton: !!document.querySelector('#driftList [data-fkey="heal:drift-heal-1"]'),
+            healDisabled: !!document.querySelector('#driftList [data-fkey="heal:drift-heal-1"]')?.disabled,
+            invalidHealDisabled: !!document.querySelector('#driftList [data-fkey="heal:drift-heal-invalid"]')?.disabled,
+          };
+        })()`);
+        assert.equal(
+          syncedDrift.mirrorCards,
+          1,
+          "synced #mirror renders React canvas card",
+        );
+        assert.ok(syncedDrift.mirrorText.includes("Synced Canvas"));
+        assert.ok(syncedDrift.mirrorText.includes("Main.html"));
+        assert.equal(
+          syncedDrift.driftItems,
+          6,
+          "#driftList renders unbound count, gone variant, broken & shifted problems, and heal items",
+        );
+        assert.equal(syncedDrift.hasHealButton, true);
+        assert.equal(syncedDrift.healDisabled, false);
+        assert.equal(
+          syncedDrift.invalidHealDisabled,
+          true,
+          "heal proposals without a 64-hex hash remain disabled",
+        );
+
+        const drawerFromDrift = await page.eval(`(() => {
+          const problemBtn = Array.from(document.querySelectorAll("#driftList li button"))
+            .find((btn) => btn.textContent.includes("Button removed from board"));
+          problemBtn?.click();
+          const open = document.getElementById("drawer")?.hidden === false;
+          const current = window.FeatureMapPanel.state.drawer;
+          document.querySelector('#drawer [data-fkey="dr-close"]')?.click();
+          return { open, current, closed: document.getElementById("drawer")?.hidden === true };
+        })()`);
+        assert.equal(
+          drawerFromDrift.open,
+          true,
+          "clicking a drift problem opens the feature drawer",
+        );
+        assert.equal(drawerFromDrift.current, syncedDrift.fid);
+        assert.equal(drawerFromDrift.closed, true);
+
+        await page.eval(
+          "document.querySelector('#driftList [data-fkey=\"heal:drift-heal-1\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!window.FeatureMapPanel.pm.heal["drift-heal-1"]?.accepted && !document.querySelector(\'#driftList [data-fkey="heal:drift-heal-1"]\') && document.getElementById("driftList").textContent.includes("Accepted")',
+            ),
+          ),
+          "accepting a drift heal writes pmHeal and renders the accepted badge",
+        );
+
+        const syncedFallback = await page.eval(`(() => {
+          const islands = window.FeatureMapIslands;
+          window.FeatureMapIslands = null;
+          window.dispatchEvent(new Event("hashchange"));
+          const res = {
+            mirrorCards: document.querySelectorAll("#mirror article.mcard").length,
+            mirrorHasIsland: !!document.querySelector("#mirror [data-boards-mirror-island]"),
+            driftItems: document.querySelectorAll("#driftList li").length,
+            driftHasIsland: !!document.querySelector("#driftList [data-boards-drift-island]"),
+            driftText: document.getElementById("driftList")?.textContent || "",
+          };
+          window.FeatureMapIslands = islands;
+          window.dispatchEvent(new Event("hashchange"));
+          return res;
+        })()`);
+        assert.equal(
+          syncedFallback.mirrorCards,
+          1,
+          "legacy fallback restores synced #mirror card",
+        );
+        assert.equal(syncedFallback.mirrorHasIsland, false);
+        assert.equal(
+          syncedFallback.driftItems,
+          6,
+          "legacy fallback restores all #driftList items",
+        );
+        assert.equal(syncedFallback.driftHasIsland, false);
+        assert.ok(
+          syncedFallback.driftText.includes("Button removed from board"),
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelectorAll("#mirror [data-boards-mirror-island]").length === 1 && document.querySelectorAll("#driftList [data-boards-drift-island]").length === 6',
+            ),
+          ),
+          "synced #mirror and #driftList React islands remount cleanly after legacy fallback",
+        );
+
         const result = await page.eval(`(() => {
           const button = document.querySelector("#boardTable tbody button.linkbtn");
           const row = button.closest("tr");
@@ -1603,7 +1811,11 @@ test(
         );
         assert.deepEqual(page.errors, []);
       },
-      { reactBoards: true, language: "ru" },
+      {
+        reactBoards: true,
+        language: "ru",
+        hostMode: "concurrent-modification",
+      },
     );
   },
 );

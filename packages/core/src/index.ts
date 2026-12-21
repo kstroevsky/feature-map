@@ -6,6 +6,7 @@ export * from "./features/feature-ideas";
 export * from "./features/feature-context";
 export * from "./features/feature-grouping";
 export * from "./features/feature-overview";
+export * from "./features/feature-export";
 export * from "./project/vocabularies";
 export * from "./project/sources";
 export * from "./project/design-catalogue";
