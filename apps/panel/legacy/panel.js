@@ -1696,19 +1696,20 @@
     });
   }
   var mountedIslands = Object.create(null);
+  function unmountPanelIsland(slot, hosts) {
+    var current = mountedIslands[slot] || null;
+    if (current && typeof current.unmountIsland === "function") {
+      hosts.forEach(function (h) {
+        current.unmountIsland(h);
+      });
+    }
+    mountedIslands[slot] = null;
+  }
   function mountPanelIsland(slot, method, hosts, mount) {
     var islands = window.FeatureMapIslands;
     var current = mountedIslands[slot] || null;
     if (islands && typeof islands[method] === "function") {
-      if (
-        current &&
-        current !== islands &&
-        typeof current.unmountIsland === "function"
-      ) {
-        hosts.forEach(function (h) {
-          current.unmountIsland(h);
-        });
-      }
+      if (current && current !== islands) unmountPanelIsland(slot, hosts);
       if (current !== islands) {
         hosts.forEach(function (h) {
           h.textContent = "";
@@ -1718,12 +1719,7 @@
       mount(islands);
       return true;
     }
-    if (current && typeof current.unmountIsland === "function") {
-      hosts.forEach(function (h) {
-        current.unmountIsland(h);
-      });
-    }
-    mountedIslands[slot] = null;
+    unmountPanelIsland(slot, hosts);
     return false;
   }
   // Readiness of one phase: how many of its features could go to build today, and what blocks the rest.
@@ -2588,8 +2584,7 @@
       statusCounts: statusCounts,
     };
   }
-  var featureTableIsland = null,
-    featureTableCopyMenuIsland = null;
+  var featureTableIsland = null;
   function renderList() {
     var table = byId("ft");
     table.classList.toggle("by-area", st.group === "area");
@@ -2610,26 +2605,20 @@
       legacyCopyMenu =
         copyMenu && copyMenu.querySelector("[data-legacy-copy-menu]");
     if (copyMenuHost && legacyCopyMenu) {
-      if (
-        featureTableCopyMenuIsland &&
-        featureTableCopyMenuIsland !== islands
-      ) {
-        featureTableCopyMenuIsland.unmountIsland(copyMenuHost);
-        featureTableCopyMenuIsland = null;
-      }
-      if (islands && typeof islands.mountFeatureTableCopyMenu === "function") {
-        copyMenuHost.hidden = false;
-        legacyCopyMenu.hidden = true;
-        featureTableCopyMenuIsland = islands;
-        islands.mountFeatureTableCopyMenu(copyMenuHost, {
-          t: T,
-          onCopy: copyList,
-        });
-      } else {
-        if (featureTableCopyMenuIsland) {
-          featureTableCopyMenuIsland.unmountIsland(copyMenuHost);
-          featureTableCopyMenuIsland = null;
-        }
+      var copyMenuMounted = mountPanelIsland(
+        "featureTableCopyMenu",
+        "mountFeatureTableCopyMenu",
+        [copyMenuHost],
+        function (targetIslands) {
+          copyMenuHost.hidden = false;
+          legacyCopyMenu.hidden = true;
+          targetIslands.mountFeatureTableCopyMenu(copyMenuHost, {
+            t: T,
+            onCopy: copyList,
+          });
+        },
+      );
+      if (!copyMenuMounted) {
         copyMenuHost.hidden = true;
         legacyCopyMenu.hidden = false;
       }
@@ -3161,11 +3150,8 @@
     });
     return b;
   }
-  var overviewIsland = null;
   function unmountOverviewIsland() {
-    if (!overviewIsland) return;
-    overviewIsland.unmountIsland(byId("ovView"));
-    overviewIsland = null;
+    unmountPanelIsland("featureOverview", [byId("ovView")]);
   }
   function renderOvCtl() {
     var box = byId("ovCtl");
@@ -3390,119 +3376,119 @@
         return !!news.ids[r.id];
       },
     });
-    var islands = window.FeatureMapIslands;
-    if (islands && typeof islands.mountFeatureOverview === "function") {
-      if (overviewIsland && overviewIsland !== islands) {
-        overviewIsland.unmountIsland(box);
-      }
-      if (overviewIsland !== islands) box.textContent = "";
-      overviewIsland = islands;
-
-      var islandNav = [];
-      overview.areas.forEach(function (area) {
-        area.cells.forEach(function (cell) {
-          cell.features.forEach(function (feature) {
-            islandNav.push(feature.row.id);
-          });
-        });
-      });
-      var currentPhase = PH[CURRENT];
-      var islandCalls = needCall();
-      islands.mountFeatureOverview(box, {
-        projection: overview,
-        currentPhase: CURRENT,
-        currentPhaseTitle: currentPhase ? currentPhase.t : "",
-        currentPhaseSummary: currentPhase ? currentPhase.s || "" : "",
-        selectedCategory: st.ovPick == null ? null : st.ovPick,
-        selectedFeatureId: st.sel || null,
-        showNames: !!st.ovNames,
-        filtersActive: on,
-        readyText: READY_TEXT,
-        waitingCallsCount: islandCalls.all,
-        t: T,
-        plural: plural,
-        tooltipFor: function (feature) {
-          var r = feature.row;
-          var p = effPhase(r);
-          var priority = prio(r);
-          var newsForFeature = news.ids[r.id];
-          return window.FMCore.projectFeatureOverviewTooltip({
-            row: r,
-            encodingKey: ek,
-            categoryKey: feature.categoryKey,
-            categories: cats,
-            designCategoryKey: OVC.design.of(r),
-            designCategories: OVC.design.cats(),
-            phaseLabel: PH[p] ? PH[p].t : p,
-            priorityLabel: priority ? priorityLabel(priority) : undefined,
-            blockers: blockersOf(r),
-            blockerLabels: READY.map(function (item) {
-              return { k: item.k, t: T(item.t) };
-            }),
-            newReasons: newsForFeature ? newsForFeature.what : [],
-          });
-        },
-        onReadyClick: function () {
-          panelViewState.setOverviewColor("ready");
-          featureFilters.setOverviewPick("ready");
-          persist();
-          renderWork();
-        },
-        onCallsClick: function () {
-          go("decisions");
-        },
-        onToggleCategory: function (categoryKey) {
-          featureFilters.setOverviewPick(
-            st.ovPick === categoryKey ? null : categoryKey,
-          );
-          renderWork();
-        },
-        onShowHighlighted: function () {
-          if (picked)
-            featureFilters.setOnlyFilter({
-              t: CAT[st.ovPick] ? CAT[st.ovPick].t : st.ovPick,
-              ids: overview.highlightedRows.map(function (r) {
-                return r.id;
-              }),
+    if (
+      mountPanelIsland(
+        "featureOverview",
+        "mountFeatureOverview",
+        [box],
+        function (islands) {
+          var islandNav = [];
+          overview.areas.forEach(function (area) {
+            area.cells.forEach(function (cell) {
+              cell.features.forEach(function (feature) {
+                islandNav.push(feature.row.id);
+              });
             });
-          featureFilters.setOverviewPick(null);
-          go("table");
-        },
-        onClear: function () {
-          featureFilters.setOverviewPick(null);
-          clearAll();
-        },
-        onSelectPhase: function (phaseKey) {
-          applyPreset({ phase: [phaseKey] });
-          go("table");
-        },
-        onSelectArea: function (area) {
-          applyPreset({ area: [area] });
-          go("table");
-        },
-        onOpenFeature: function (featureId) {
-          openDrawer(featureId, true);
-        },
-        onSelectFeature: function (featureId) {
-          st.sel = featureId;
-        },
-      });
+          });
+          var currentPhase = PH[CURRENT];
+          var islandCalls = needCall();
+          islands.mountFeatureOverview(box, {
+            projection: overview,
+            currentPhase: CURRENT,
+            currentPhaseTitle: currentPhase ? currentPhase.t : "",
+            currentPhaseSummary: currentPhase ? currentPhase.s || "" : "",
+            selectedCategory: st.ovPick == null ? null : st.ovPick,
+            selectedFeatureId: st.sel || null,
+            showNames: !!st.ovNames,
+            filtersActive: on,
+            readyText: READY_TEXT,
+            waitingCallsCount: islandCalls.all,
+            t: T,
+            plural: plural,
+            tooltipFor: function (feature) {
+              var r = feature.row;
+              var p = effPhase(r);
+              var priority = prio(r);
+              var newsForFeature = news.ids[r.id];
+              return window.FMCore.projectFeatureOverviewTooltip({
+                row: r,
+                encodingKey: ek,
+                categoryKey: feature.categoryKey,
+                categories: cats,
+                designCategoryKey: OVC.design.of(r),
+                designCategories: OVC.design.cats(),
+                phaseLabel: PH[p] ? PH[p].t : p,
+                priorityLabel: priority ? priorityLabel(priority) : undefined,
+                blockers: blockersOf(r),
+                blockerLabels: READY.map(function (item) {
+                  return { k: item.k, t: T(item.t) };
+                }),
+                newReasons: newsForFeature ? newsForFeature.what : [],
+              });
+            },
+            onReadyClick: function () {
+              panelViewState.setOverviewColor("ready");
+              featureFilters.setOverviewPick("ready");
+              persist();
+              renderWork();
+            },
+            onCallsClick: function () {
+              go("decisions");
+            },
+            onToggleCategory: function (categoryKey) {
+              featureFilters.setOverviewPick(
+                st.ovPick === categoryKey ? null : categoryKey,
+              );
+              renderWork();
+            },
+            onShowHighlighted: function () {
+              if (picked)
+                featureFilters.setOnlyFilter({
+                  t: CAT[st.ovPick] ? CAT[st.ovPick].t : st.ovPick,
+                  ids: overview.highlightedRows.map(function (r) {
+                    return r.id;
+                  }),
+                });
+              featureFilters.setOverviewPick(null);
+              go("table");
+            },
+            onClear: function () {
+              featureFilters.setOverviewPick(null);
+              clearAll();
+            },
+            onSelectPhase: function (phaseKey) {
+              applyPreset({ phase: [phaseKey] });
+              go("table");
+            },
+            onSelectArea: function (area) {
+              applyPreset({ area: [area] });
+              go("table");
+            },
+            onOpenFeature: function (featureId) {
+              openDrawer(featureId, true);
+            },
+            onSelectFeature: function (featureId) {
+              st.sel = featureId;
+            },
+          });
 
-      st.nav = islandNav;
-      byId("count").textContent =
-        (on || picked ? overview.highlightedCount : feats.length) +
-        " of " +
-        feats.length +
-        " features";
-      if (hasFB)
-        FB.sequence(
-          islandNav.filter(function (id) {
-            return BYID[id].bound;
-          }),
-        );
+          st.nav = islandNav;
+          byId("count").textContent =
+            (on || picked ? overview.highlightedCount : feats.length) +
+            " of " +
+            feats.length +
+            " features";
+          if (hasFB)
+            FB.sequence(
+              islandNav.filter(function (id) {
+                return BYID[id].bound;
+              }),
+            );
+        },
+      )
+    ) {
       return;
     }
-    unmountOverviewIsland();
     box.textContent = "";
     var nLit = overview.highlightedCount;
     var areas = overview.areas;

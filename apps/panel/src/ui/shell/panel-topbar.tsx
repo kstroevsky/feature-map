@@ -4,6 +4,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { handlePanelKeyDown, type PanelTopbarKeyboard } from "./panel-keyboard";
+import { SvgIcon } from "../shared/feature-badges";
 import {
   installPanelShellLayout,
   measurePanelTopbar,
@@ -119,9 +120,7 @@ export function PanelTopbar({
         ))}
       </nav>
       <label className="search">
-        <svg className="icon" aria-hidden="true">
-          <use href="#i-search" />
-        </svg>
+        <SvgIcon name="i-search" />
         <span className="sr">{labels.search}</span>
         <input
           id="q"

@@ -1,3 +1,5 @@
+import { SvgIcon } from "../shared/feature-badges";
+
 export interface FeatureDrawerHeaderProps {
   area: string;
   featureId: string;
@@ -8,14 +10,6 @@ export interface FeatureDrawerHeaderProps {
   onPrevious: () => void;
   onNext: () => void;
   onClose: () => void;
-}
-
-function Icon({ name }: { name: string }) {
-  return (
-    <svg className="icon" aria-hidden="true">
-      <use href={`#${name}`} />
-    </svg>
-  );
 }
 
 /** Present drawer navigation while the legacy panel owns navigation and copy actions. */
@@ -42,7 +36,7 @@ export function FeatureDrawerHeader({
         title={t("Copy link")}
         onClick={onCopyLink}
       >
-        <Icon name="i-link" />
+        <SvgIcon name="i-link" />
       </button>
       <button
         type="button"
@@ -52,7 +46,7 @@ export function FeatureDrawerHeader({
         disabled={!canPrevious}
         onClick={onPrevious}
       >
-        <Icon name="i-left" />
+        <SvgIcon name="i-left" />
       </button>
       <button
         type="button"
@@ -62,7 +56,7 @@ export function FeatureDrawerHeader({
         disabled={!canNext}
         onClick={onNext}
       >
-        <Icon name="i-right" />
+        <SvgIcon name="i-right" />
       </button>
       <button
         type="button"
@@ -72,7 +66,7 @@ export function FeatureDrawerHeader({
         data-fkey="dr-close"
         onClick={onClose}
       >
-        <Icon name="i-x" />
+        <SvgIcon name="i-x" />
       </button>
     </>
   );

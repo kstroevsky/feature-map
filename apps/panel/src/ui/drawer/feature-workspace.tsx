@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import type { StoreApi } from "zustand/vanilla";
+import { SvgIcon } from "../shared/feature-badges";
 import type { AgentTaskRecord } from "../../ports/page-host";
 import { canCancelAgentTask } from "../../state/agent-task-controller";
 import type {
@@ -492,9 +493,7 @@ export function FeatureWorkspace({
                 data-fkey="ws-send"
                 onClick={sendTask}
               >
-                <svg className="icon" aria-hidden="true">
-                  <use href="#i-send" />
-                </svg>
+                <SvgIcon name="i-send" />
                 {t(
                   assistant.sending
                     ? "Sending…"

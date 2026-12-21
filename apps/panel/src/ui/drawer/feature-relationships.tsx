@@ -1,3 +1,5 @@
+import { SvgIcon } from "../shared/feature-badges";
+
 export type FeatureRelationshipLayer = "decisions" | "screens" | "links";
 
 export interface FeatureRelationshipItemView {
@@ -47,9 +49,7 @@ export function FeatureRelationships({ rows, t }: FeatureRelationshipsProps) {
                 title={t("Remove this link")}
                 onClick={row.onRemove}
               >
-                <svg className="icon" aria-hidden="true">
-                  <use href="#i-x" />
-                </svg>
+                <SvgIcon name="i-x" />
               </button>
             ) : (
               <span />

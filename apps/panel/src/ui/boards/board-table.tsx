@@ -1,4 +1,5 @@
 import type { BoardSummary } from "../../../../../packages/core/src/project/board-summary";
+import { SvgIcon } from "../shared/feature-badges";
 
 export interface BoardTableProps {
   rows: readonly BoardSummary[];
@@ -72,9 +73,7 @@ export function BoardTableBody({ rows, onSelectBoard, t }: BoardTableProps) {
                 rel="noopener"
               >
                 {t("Open in Claude")}
-                <svg className="icon" aria-hidden="true">
-                  <use href="#i-ext" />
-                </svg>
+                <SvgIcon name="i-ext" />
               </a>
             )}
           </td>

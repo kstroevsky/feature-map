@@ -1,3 +1,5 @@
+import { SvgIcon } from "../shared/feature-badges";
+
 export interface MirrorCanvasCardView {
   id: string;
   title: string;
@@ -119,9 +121,7 @@ export function BoardsMirror({ synced, canvases, t }: BoardsMirrorProps) {
                 rel="noopener"
               >
                 {t("Open in Claude")}
-                <svg className="icon" aria-hidden="true">
-                  <use href="#i-ext" />
-                </svg>
+                <SvgIcon name="i-ext" />
               </a>
             )}
           </h3>

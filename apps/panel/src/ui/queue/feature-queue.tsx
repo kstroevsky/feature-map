@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SvgIcon } from "../shared/feature-badges";
 
 export interface FeatureQueueItem {
   id: string;
@@ -21,11 +22,7 @@ export interface FeatureQueueProps {
 }
 
 function Icon({ name }: { name: string }) {
-  return (
-    <svg className="icon" aria-hidden="true">
-      <use href={`#i-${name}`} />
-    </svg>
-  );
+  return <SvgIcon name={`i-${name}`} />;
 }
 
 export function FeatureQueue({

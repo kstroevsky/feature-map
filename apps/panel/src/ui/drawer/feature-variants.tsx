@@ -1,3 +1,5 @@
+import { SvgIcon } from "../shared/feature-badges";
+
 export interface FeatureVariantItemView {
   name: string;
   title: string;
@@ -74,9 +76,7 @@ export function FeatureVariants({
                 aria-label={previewLabel}
                 onClick={() => onOpenVariant(row.name)}
               >
-                <svg className="icon" aria-hidden="true">
-                  <use href={row.hasSteps ? "#i-play" : "#i-frame"} />
-                </svg>
+                <SvgIcon name={row.hasSteps ? "i-play" : "i-frame"} />
               </button>
               {canWrite ? (
                 <span className="vact">
@@ -113,9 +113,7 @@ export function FeatureVariants({
           data-fkey={context + "vcmp:" + featureId}
           onClick={onCompare}
         >
-          <svg className="icon" aria-hidden="true">
-            <use href="#i-frame" />
-          </svg>
+          <SvgIcon name="i-frame" />
           {t("Compare side by side")}
         </button>
         {canWrite && canClearChoice ? (

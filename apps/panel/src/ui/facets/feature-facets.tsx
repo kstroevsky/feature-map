@@ -1,3 +1,5 @@
+import { SvgIcon } from "../shared/feature-badges";
+
 export interface FeatureFacetOption {
   id: string;
   label: string;
@@ -44,9 +46,7 @@ export function FeatureFacets({
               data-fkey={`fh:${group.id}`}
               onClick={() => onToggleGroup(group.id)}
             >
-              <svg className="icon chev" aria-hidden="true">
-                <use href="#i-chev" />
-              </svg>
+              <SvgIcon name="i-chev" className="icon chev" />
               {group.label}
               {group.selectedCount ? (
                 <span className="fh-n">{group.selectedCount}</span>

@@ -1,3 +1,5 @@
+import { SvgIcon } from "../shared/feature-badges";
+
 export interface FeatureDrawerPhaseView {
   className: string;
   title: string;
@@ -121,9 +123,7 @@ export function FeatureDrawerDetails({
               title={t(status.gap.title)}
               aria-label={t(status.gap.label)}
             >
-              <svg className="icon" aria-hidden="true">
-                <use href="#i-gap" />
-              </svg>
+              <SvgIcon name="i-gap" />
             </span>
           ) : null}
         </span>
@@ -195,9 +195,7 @@ export function FeatureDrawerDetails({
       ) : null}
       {parity ? (
         <div className="note-box news-box">
-          <svg className="icon" aria-hidden="true">
-            <use href="#i-frame" />
-          </svg>
+          <SvgIcon name="i-frame" />
           <span>
             {parity.state === "different" ? (
               <>
