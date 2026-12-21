@@ -5,6 +5,34 @@ import { schemaOf, validate } from "../lib/validation.mjs";
 const schema = schemaOf("pm-documents");
 assert.ok(schema?.definitions, "PM document schema is available");
 
+test("PM feature schema accepts additive approvedAt timestamp and preserves 0.11.0 records", () => {
+  const definition = schema.definitions.pmFeatures;
+  assert.deepEqual(
+    validate(
+      definition,
+      { cond: "approved", approvedAt: "2026-03-10T12:00:00.000Z" },
+      "pmFeatures",
+    ),
+    [],
+  );
+  assert.deepEqual(
+    validate(definition, { cond: "approved", approvedAt: null }, "pmFeatures"),
+    [],
+  );
+  assert.deepEqual(
+    validate(definition, { cond: "approved" }, "pmFeatures"),
+    [],
+  );
+  assert.match(
+    validate(
+      definition,
+      { cond: "approved", approvedAt: 42 },
+      "pmFeatures",
+    ).join("\n"),
+    /pmFeatures\.approvedAt: expected string or null, found number/,
+  );
+});
+
 test("PM idea schema describes the fields written by workspace commands", () => {
   const definition = schema.definitions.pmIdeas;
   const record = {

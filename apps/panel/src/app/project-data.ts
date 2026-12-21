@@ -507,6 +507,7 @@ export function initProjectData(): void {
     { k: "note", t: "Your note" },
     { k: "moved", t: "Moved by you" },
     { k: "drift", t: "Design changed" },
+    { k: "outdated", t: "Approval outdated" },
     { k: "variants", t: "Drawn more than one way" },
   ];
 

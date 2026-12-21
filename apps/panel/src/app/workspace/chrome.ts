@@ -47,6 +47,7 @@ import {
   rtRenderWork,
 } from "../runtime";
 import {
+  approvalOutdated,
   connectionsOf,
   effPhase,
   filtersOn,
@@ -106,6 +107,7 @@ export function unmountWsChromeIslands(): void {
 
 function buildWsPeekProps(r: AppFeatureRow) {
   const s = wsStatus(r);
+  const outdated = approvalOutdated(r);
   const L = WS.list ? wsList(WS.list) : null;
   const pos = L ? L.ids.indexOf(r.id) + 1 : 0;
   const conns = connectionsOf(r.id);
@@ -123,7 +125,7 @@ function buildWsPeekProps(r: AppFeatureRow) {
     isFeature: r.kind === "feature",
     conns: mapPeekConnections(conns.slice(0, 6)),
     moreConns: conns.length > 6 ? conns.length - 6 : 0,
-    canApprove: s !== "approved" || !wsSetBy(r),
+    canApprove: s !== "approved" || !wsSetBy(r) || outdated,
     onClose: () => {
       WS.peek = "";
       rtRenderWork();

@@ -8,8 +8,10 @@ import {
   countOpenAssessmentItems,
   countPendingAssessmentSuggestions,
   hasPlatformFailure,
+  isApprovalOutdated,
   isAssessmentExcluded,
   isDesignDone,
+  latestFeatureDesignChangeAt,
   readyBucket,
   readyKeys,
   summarizePendingAssessmentWork,
@@ -419,5 +421,152 @@ describe("core condition and readiness selectors", () => {
     expect(automaticCondition(feature, { ...facts, inApp: false })).toBe(
       "experimental",
     );
+  });
+});
+
+describe("outdated approval detection (plan §5.2)", () => {
+  it("resolves the latest design-change timestamp while ignoring non-design changelog events", () => {
+    const log = [
+      {
+        at: "2026-03-01T10:00:00.000Z",
+        bound: ["export"],
+      },
+      {
+        at: "2026-03-05T12:00:00.000Z",
+        changed: ["export"],
+      },
+      {
+        at: "2026-03-04T15:00:00.000Z",
+        unbound: ["export"],
+      },
+      {
+        at: "2026-03-10T10:00:00.000Z",
+        // Non-design entries (edited/moved/added) do not invalidate design approval.
+        changed: ["other"],
+      },
+      {
+        at: "not-a-date",
+        changed: ["export"],
+      },
+    ];
+    expect(latestFeatureDesignChangeAt("export", log)).toBe(
+      "2026-03-05T12:00:00.000Z",
+    );
+    expect(latestFeatureDesignChangeAt("other", log)).toBe(
+      "2026-03-10T10:00:00.000Z",
+    );
+    expect(latestFeatureDesignChangeAt("missing", log)).toBeNull();
+    expect(latestFeatureDesignChangeAt("export", null)).toBeNull();
+  });
+
+  it("flags outdated approvals when design changes or drift happen after approval and clears on re-approval", () => {
+    // Non-approved conditions are never outdated approvals.
+    for (const savedCondition of [
+      undefined,
+      "",
+      "review",
+      "decision",
+      "develop",
+      "experimental",
+      "out",
+    ]) {
+      expect(
+        isApprovalOutdated({
+          savedCondition,
+          approvedAt: "2026-03-01T00:00:00.000Z",
+          latestDesignChangeAt: "2026-03-05T00:00:00.000Z",
+          hasDrift: true,
+          syncedAt: "2026-03-06T00:00:00.000Z",
+        }),
+      ).toBe(false);
+    }
+
+    // Design changed after approval -> outdated, even if an unrelated edit updated recordAt later.
+    expect(
+      isApprovalOutdated({
+        savedCondition: "approved",
+        approvedAt: "2026-03-01T00:00:00.000Z",
+        recordAt: "2026-03-10T00:00:00.000Z",
+        latestDesignChangeAt: "2026-03-05T00:00:00.000Z",
+      }),
+    ).toBe(true);
+
+    // Timezone-aware comparison: +02:00 offset equals 10:00Z, earlier than 11:00Z.
+    expect(
+      isApprovalOutdated({
+        savedCondition: "approved",
+        approvedAt: "2026-03-05T12:00:00+02:00",
+        latestDesignChangeAt: "2026-03-05T11:00:00.000Z",
+      }),
+    ).toBe(true);
+
+    // Re-approval after the design change clears the outdated flag.
+    expect(
+      isApprovalOutdated({
+        savedCondition: "approved",
+        approvedAt: "2026-03-06T00:00:00.000Z",
+        latestDesignChangeAt: "2026-03-05T00:00:00.000Z",
+      }),
+    ).toBe(false);
+
+    // Explicit approvedAt: null (e.g. undo of re-approval on a 0.11.0 record) does NOT fall back to recordAt.
+    expect(
+      isApprovalOutdated({
+        savedCondition: "approved",
+        approvedAt: null,
+        recordAt: "2026-03-20T00:00:00.000Z",
+        latestDesignChangeAt: "2026-03-05T00:00:00.000Z",
+      }),
+    ).toBe(true);
+
+    // Legacy 0.11.0 approval (approvedAt === undefined) falls back to recordAt cleanly.
+    expect(
+      isApprovalOutdated({
+        savedCondition: "approved",
+        recordAt: "2026-03-01T00:00:00.000Z",
+        latestDesignChangeAt: "2026-03-05T00:00:00.000Z",
+      }),
+    ).toBe(true);
+    expect(
+      isApprovalOutdated({
+        savedCondition: "approved",
+        recordAt: "2026-03-10T00:00:00.000Z",
+        latestDesignChangeAt: "2026-03-05T00:00:00.000Z",
+      }),
+    ).toBe(false);
+
+    // Active binding drift with syncedAt > approvedAt -> outdated; cleared once approvedAt >= syncedAt.
+    expect(
+      isApprovalOutdated({
+        savedCondition: "approved",
+        approvedAt: "2026-03-01T00:00:00.000Z",
+        hasDrift: true,
+        syncedAt: "2026-03-05T00:00:00.000Z",
+      }),
+    ).toBe(true);
+    expect(
+      isApprovalOutdated({
+        savedCondition: "approved",
+        approvedAt: "2026-03-06T00:00:00.000Z",
+        hasDrift: true,
+        syncedAt: "2026-03-05T00:00:00.000Z",
+      }),
+    ).toBe(false);
+
+    // Active drift without syncedAt flags un-stamped approvals, and clears once explicitly re-approved.
+    expect(
+      isApprovalOutdated({
+        savedCondition: "approved",
+        recordAt: "2026-03-10T00:00:00.000Z",
+        hasDrift: true,
+      }),
+    ).toBe(true);
+    expect(
+      isApprovalOutdated({
+        savedCondition: "approved",
+        approvedAt: "2026-03-10T00:00:00.000Z",
+        hasDrift: true,
+      }),
+    ).toBe(false);
   });
 });

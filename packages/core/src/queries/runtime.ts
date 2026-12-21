@@ -158,7 +158,7 @@ const cloneFeatureSummary = (feature: QueryFeatureRecord) => ({
   ...pick(
     feature,
     "id name area description phase inferred priority designStatus boundCount walkthroughSteps confirmed",
-    "sourcePhase designNote condition excluded pmNote",
+    "sourcePhase designNote condition approvalOutdated excluded pmNote",
   ),
   kind: feature.kind || "feature",
   ready: !feature.excluded && feature.ready,

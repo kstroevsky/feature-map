@@ -177,6 +177,7 @@ export interface PanelQuerySourceInput {
     ): string | number | undefined;
     priority(feature: PanelQuerySourceFeature): string;
     condition(feature: PanelQuerySourceFeature): string;
+    approvalOutdated?(feature: PanelQuerySourceFeature): boolean;
     /** Matches FMCore.blockersOf: null when feature is excluded/retired/removed/suggested. */
     blockers(feature: PanelQuerySourceFeature): readonly string[] | null;
     ideas(featureId: string): readonly {
@@ -334,6 +335,7 @@ export function buildPanelQuerySnapshot(
       designStatus: feature.status || "none",
       designNote: feature.pnote,
       condition: source.helpers.condition(feature),
+      approvalOutdated: source.helpers.approvalOutdated?.(feature) || undefined,
       source: feature.src,
       boundCount: feature.bound || 0,
       walkthroughSteps: feature.steps || 0,

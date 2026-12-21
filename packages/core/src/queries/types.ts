@@ -51,6 +51,7 @@ export interface QueryFeatureRecord {
   designStatus: string;
   designNote?: string | undefined;
   condition?: string | undefined;
+  approvalOutdated?: boolean | undefined;
   source?: string | undefined;
   boundCount: number;
   walkthroughSteps: number;

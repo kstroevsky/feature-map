@@ -40,6 +40,7 @@ export type FeatureFlag =
   | "note"
   | "moved"
   | "drift"
+  | "outdated"
   | "variants";
 
 export interface FeatureFlagFacts {
@@ -54,6 +55,7 @@ export interface FeatureFlagFacts {
   hasNote: boolean;
   isMoved: boolean;
   hasDrift: boolean;
+  hasOutdatedApproval?: boolean;
   hasMultipleVariants: boolean;
 }
 
@@ -83,6 +85,7 @@ export function projectFeatureFlags(facts: FeatureFlagFacts): FeatureFlag[] {
   if (facts.hasNote) flags.push("note");
   if (facts.isMoved) flags.push("moved");
   if (facts.hasDrift) flags.push("drift");
+  if (facts.hasOutdatedApproval) flags.push("outdated");
   if (facts.hasMultipleVariants) flags.push("variants");
 
   return flags;

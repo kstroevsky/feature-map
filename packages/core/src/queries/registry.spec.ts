@@ -1320,4 +1320,36 @@ describe("unified product query registry", () => {
       { canvas: "app", board: "Main.html", title: "Main Screen" },
     ]);
   });
+
+  it("projects additive approvalOutdated flag in get_feature and search_features only when true", () => {
+    const snapshot = createSnapshot();
+    const clean = executeProductQuery(snapshot, "get_feature", {
+      featureId: "export-report",
+    });
+    expect(clean.feature).not.toHaveProperty("approvalOutdated");
+
+    snapshot.features = snapshot.features.map((item) =>
+      item.id === "export-report"
+        ? { ...item, condition: "approved", approvalOutdated: true }
+        : item,
+    );
+    const outdated = executeProductQuery(snapshot, "get_feature", {
+      featureId: "export-report",
+    });
+    expect(outdated.feature).toMatchObject({
+      id: "export-report",
+      condition: "approved",
+      approvalOutdated: true,
+    });
+    const searched = executeProductQuery(snapshot, "search_features", {
+      query: "export",
+    });
+    expect(searched.features).toEqual([
+      expect.objectContaining({
+        id: "export-report",
+        condition: "approved",
+        approvalOutdated: true,
+      }),
+    ]);
+  });
 });

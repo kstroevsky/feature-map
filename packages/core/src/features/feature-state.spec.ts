@@ -90,6 +90,7 @@ describe("feature flag projection", () => {
         hasNote: true,
         isMoved: true,
         hasDrift: true,
+        hasOutdatedApproval: true,
         hasMultipleVariants: true,
       }),
     ).toEqual([
@@ -104,6 +105,7 @@ describe("feature flag projection", () => {
       "note",
       "moved",
       "drift",
+      "outdated",
       "variants",
     ]);
   });

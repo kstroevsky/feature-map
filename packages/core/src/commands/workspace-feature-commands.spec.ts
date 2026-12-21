@@ -35,6 +35,51 @@ describe("workspace feature commands", () => {
     ).toEqual([{ kind: "feat", id: "export", patch: { cond: "" } }]);
     expect(
       planWorkspaceFeatureCommand(
+        {
+          type: "feature.setCondition",
+          featureIds: ["export"],
+          condition: "approved",
+          approvedAt: "2026-03-10T00:00:00.000Z",
+        },
+        lookup,
+      ),
+    ).toEqual([
+      {
+        kind: "feat",
+        id: "export",
+        patch: { cond: "approved", approvedAt: "2026-03-10T00:00:00.000Z" },
+      },
+    ]);
+    expect(
+      planWorkspaceFeatureCommand(
+        {
+          type: "feature.setCondition",
+          featureIds: ["export"],
+          condition: "approved",
+          approvedAt: null,
+        },
+        lookup,
+      ),
+    ).toEqual([
+      {
+        kind: "feat",
+        id: "export",
+        patch: { cond: "approved", approvedAt: null },
+      },
+    ]);
+    expect(() =>
+      planWorkspaceFeatureCommand(
+        {
+          type: "feature.setCondition",
+          featureIds: ["export"],
+          condition: "approved",
+          approvedAt: 123 as unknown as string,
+        },
+        lookup,
+      ),
+    ).toThrow("Workspace approval time must be a string or null");
+    expect(
+      planWorkspaceFeatureCommand(
         { type: "feature.setPriority", featureIds: ["export"], priority: "" },
         lookup,
       ),

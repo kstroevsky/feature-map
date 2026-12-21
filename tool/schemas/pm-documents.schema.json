@@ -17,6 +17,7 @@
         "phase": { "type": "string" },
         "note": { "type": "string" },
         "cond": { "type": "string" },
+        "approvedAt": { "type": ["string", "null"] },
         "rank": { "type": ["number", "null"] },
         "links": {
           "type": "array",

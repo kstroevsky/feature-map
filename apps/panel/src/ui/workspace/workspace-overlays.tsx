@@ -36,6 +36,7 @@ export interface WorkspacePeekCardProps {
   status: FeatureTableStatus;
   design: FeatureTableDesign;
   bound: boolean;
+  outdatedApproval?: boolean;
   waitingOn: string | null;
   conns: readonly PeekConnectionItem[];
   moreConns: number;
@@ -68,7 +69,12 @@ export function WorkspacePeekCard(props: WorkspacePeekCardProps) {
       : []),
     ...(props.canApprove
       ? ([
-          ["wpk-approve", "Approve", "a", props.onApprove],
+          [
+            "wpk-approve",
+            props.outdatedApproval ? "Re-approve" : "Approve",
+            "a",
+            props.onApprove,
+          ],
         ] as PeekFooterButton[])
       : []),
   ];

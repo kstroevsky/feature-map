@@ -1752,3 +1752,169 @@ test("CLI query snapshots read plan/ boards & screens, distinguish negative vs u
     ws.dispose();
   }
 });
+
+test("CLI query surfaces approvalOutdated when design changed after PM approval and clears after re-approval", () => {
+  const ws = makeWorkspace();
+  try {
+    const changelogPath = path.join(ws.fmDir, "log", "changelog.json");
+    fs.mkdirSync(path.dirname(changelogPath), { recursive: true });
+    fs.writeFileSync(
+      changelogPath,
+      JSON.stringify(
+        {
+          prints: {},
+          rows: {},
+          boards: {},
+          entries: [
+            {
+              at: "2026-06-01T12:00:00.000Z",
+              changed: ["export-pdf"],
+            },
+          ],
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+
+    const pmPath = path.join(ws.root, "pm-outdated.json");
+    fs.writeFileSync(
+      pmPath,
+      JSON.stringify({
+        pmFeatures: {
+          "export-pdf": {
+            cond: "approved",
+            approvedAt: "2026-05-01T12:00:00.000Z",
+            at: "2026-06-15T12:00:00.000Z",
+            note: "Edited note after design change",
+          },
+        },
+      }),
+    );
+
+    const outdatedRes = runCli(ws.root, BIND_BIN, [
+      "context",
+      ws.configFile,
+      "export-pdf",
+      "--pm",
+      pmPath,
+      "--json",
+    ]);
+    assert.equal(
+      outdatedRes.status,
+      0,
+      outdatedRes.stdout + outdatedRes.stderr,
+    );
+    const outdated = JSON.parse(outdatedRes.stdout);
+    assert.equal(outdated.feature.condition, "approved");
+    assert.equal(outdated.feature.approvalOutdated, true);
+
+    fs.writeFileSync(
+      pmPath,
+      JSON.stringify({
+        pmFeatures: {
+          "export-pdf": {
+            cond: "approved",
+            approvedAt: "2026-06-20T12:00:00.000Z",
+            at: "2026-06-20T12:00:00.000Z",
+          },
+        },
+      }),
+    );
+    const freshRes = runCli(ws.root, BIND_BIN, [
+      "context",
+      ws.configFile,
+      "export-pdf",
+      "--pm",
+      pmPath,
+      "--json",
+    ]);
+    assert.equal(freshRes.status, 0, freshRes.stdout + freshRes.stderr);
+    const fresh = JSON.parse(freshRes.stdout);
+    assert.equal(fresh.feature.condition, "approved");
+    assert.equal(fresh.feature.approvalOutdated, undefined);
+
+    // Routine no-op sync checks advance checkedAt without advancing syncedAt:
+    // even with active binding drift, checkedAt > approvedAt must NOT re-flag an approval.
+    const rulesFile = path.join(ws.fmDir, "bindings", "rules.json");
+    const rules = JSON.parse(fs.readFileSync(rulesFile, "utf8"));
+    rules.rules.push({
+      canvas: "app",
+      file: "Main.html",
+      find: { tag: "button", text: "Missing element", nth: 1, of: 1 },
+      feature: "export-pdf",
+      label: "Broken selector for drift test",
+    });
+    fs.writeFileSync(rulesFile, JSON.stringify(rules, null, 2) + "\n");
+
+    const syncPath = path.join(ws.fmDir, "log", "sync.json");
+    fs.writeFileSync(
+      syncPath,
+      JSON.stringify(
+        {
+          syncedAt: "2026-06-10T12:00:00.000Z",
+          checkedAt: "2026-06-25T12:00:00.000Z",
+          canvases: [],
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    const noOpSyncRes = runCli(ws.root, BIND_BIN, [
+      "context",
+      ws.configFile,
+      "export-pdf",
+      "--pm",
+      pmPath,
+      "--json",
+    ]);
+    assert.equal(
+      noOpSyncRes.status,
+      0,
+      noOpSyncRes.stdout + noOpSyncRes.stderr,
+    );
+    const noOpSync = JSON.parse(noOpSyncRes.stdout);
+    assert.equal(noOpSync.feature.condition, "approved");
+    assert.equal(
+      noOpSync.feature.approvalOutdated,
+      undefined,
+      "checkedAt advancing on a no-op sync must not invalidate approval",
+    );
+
+    // Once syncedAt itself advances past approvedAt while drift persists, approval becomes outdated.
+    fs.writeFileSync(
+      syncPath,
+      JSON.stringify(
+        {
+          syncedAt: "2026-06-25T12:00:00.000Z",
+          checkedAt: "2026-06-25T12:00:00.000Z",
+          canvases: [],
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    const realSyncRes = runCli(ws.root, BIND_BIN, [
+      "context",
+      ws.configFile,
+      "export-pdf",
+      "--pm",
+      pmPath,
+      "--json",
+    ]);
+    assert.equal(
+      realSyncRes.status,
+      0,
+      realSyncRes.stdout + realSyncRes.stderr,
+    );
+    const realSync = JSON.parse(realSyncRes.stdout);
+    assert.equal(realSync.feature.condition, "approved");
+    assert.equal(
+      realSync.feature.approvalOutdated,
+      true,
+      "syncedAt advancing past approvedAt with active drift flags outdated approval",
+    );
+  } finally {
+    ws.dispose();
+  }
+});

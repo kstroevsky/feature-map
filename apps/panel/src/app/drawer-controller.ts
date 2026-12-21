@@ -7,6 +7,7 @@ import {
   rejectVariant,
   removeIdea,
   saveVariantWhy,
+  setCond,
   setIdeaDone,
   setSuggestionCall,
   unlinkPair,
@@ -82,10 +83,12 @@ import {
   rtViewHash,
 } from "./runtime";
 import {
+  approvalOutdated,
   blockersOf,
   choiceOf,
   connectionsOf,
   decisionReviewState,
+  designChangedAt,
   effPhase,
   featureChips,
   featureContext,
@@ -797,9 +800,18 @@ export function renderDrawer(): void {
           (x.kind === "broken" ? "Lost: " : "May point elsewhere: ") + x.detail,
       ).join("; ")
     : null;
-  if (drawerHeals.length || driftDetails || nwr || r.pnote) {
+  const outdated = approvalOutdated(r);
+  const outdatedChangedAt = outdated ? designChangedAt(r.id) : null;
+  if (drawerHeals.length || driftDetails || nwr || r.pnote || outdated) {
     drawerBag.mount("mountDrawerOverviewBanners", drawerSlot(drawer), {
       heals: drawerHeals,
+      outdatedApproval: outdated
+        ? {
+            changedAt: outdatedChangedAt ? fmtDate(outdatedChangedAt) : null,
+            canWrite: !!PM.canWrite,
+            onReapprove: () => setCond([r.id], "approved"),
+          }
+        : null,
       driftDetails,
       newsWhat: nwr ? nwr.what.join("; ") : null,
       projectNote: r.pnote

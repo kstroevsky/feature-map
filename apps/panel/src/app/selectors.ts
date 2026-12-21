@@ -241,6 +241,26 @@ export function doneDesign(r: AppFeatureRow): boolean {
   return fmCore().isDesignDone(condOf(r));
 }
 
+export function designChangedAt(id: string): string | null {
+  return fmCore().latestFeatureDesignChangeAt(id, NEWS_LOG);
+}
+
+export function approvalOutdated(r: AppFeatureRow): boolean {
+  if (r.kind !== "feature") return false;
+  const rec = pmF(r.id);
+  const sync = (hasFB ? FBD?.sync : undefined) as
+    | { syncedAt?: string }
+    | undefined;
+  return fmCore().isApprovalOutdated({
+    savedCondition: rec.cond,
+    approvedAt: rec.approvedAt,
+    recordAt: rec.at,
+    latestDesignChangeAt: designChangedAt(r.id),
+    hasDrift: !!DRIFT[r.id],
+    syncedAt: sync?.syncedAt || null,
+  });
+}
+
 function wsStatusWithCondition(
   r: AppFeatureRow,
   condition: string | undefined,
@@ -416,6 +436,7 @@ function flagsOf(r: AppFeatureRow): string[] {
     hasNote: !!pmF(r.id).note,
     isMoved: hasMoved,
     hasDrift: !!DRIFT[r.id],
+    hasOutdatedApproval: approvalOutdated(r),
     hasMultipleVariants: variantsOf(r.id).length > 1,
   });
 }
@@ -748,6 +769,15 @@ export function featureTableRow(r: AppFeatureRow) {
       icon: "i-check",
     });
   }
+  if (approvalOutdated(r)) {
+    flags.push({
+      id: "outdated",
+      className: "flag hot",
+      title: "Design changed since you approved this feature; needs re-review",
+      ariaLabel: "Approval outdated: design changed since approval",
+      text: "Outdated",
+    });
+  }
   const suggestionCount = r.kind === "feature" ? r.sugg.length : 0;
   const pendingSuggestions = suggestionCount ? pendingSugg(r) : 0;
   if (suggestionCount) {
@@ -1030,6 +1060,7 @@ export function panelQuerySource() {
       effectivePhase: effPhase,
       priority: prio,
       condition: condOf,
+      approvalOutdated,
       blockers: blockersOf,
       ideas: ideasOf,
       variants: (id: string) => {

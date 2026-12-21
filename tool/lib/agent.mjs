@@ -20,10 +20,13 @@ import {
   countPendingAssessmentSuggestions,
   createFeatureSourceResolver,
   executeProductQuery,
+  featureIdsFromReference,
   hasLiveBinding,
   isAppFeaturePresent,
+  isApprovalOutdated,
   isAssessmentExcluded,
   isExcluded,
+  latestFeatureDesignChangeAt,
   listQueryTools,
   needsVariant,
   resolveFeatureDesignStatus,
@@ -151,6 +154,25 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
   const appPhase = appOptions(cfg)?.phase || "";
   const appMap = appData?.byFeature || appData?.by || appData?.features || null;
   const evidData = readOptionalJson(evidencePath(cfg));
+  const changelogData = readOptionalJson(
+    rel(cfg, cfg.changelog || "changelog.json"),
+  );
+  const newsEntries = Array.isArray(changelogData?.entries)
+    ? changelogData.entries
+    : [];
+  const syncData = readOptionalJson(rel(cfg, cfg.syncFile || "sync.json"));
+  const syncedAt =
+    typeof syncData?.syncedAt === "string" && syncData.syncedAt
+      ? syncData.syncedAt
+      : null;
+  /** @type {Set<string>} */
+  const driftedFeatures = new Set();
+  for (const problem of checked.problems || []) {
+    if (problem.kind !== "broken" && problem.kind !== "shifted") continue;
+    for (const id of featureIdsFromReference(String(problem.id || ""))) {
+      if (id) driftedFeatures.add(id);
+    }
+  }
   const checksData = readOptionalJson(checksPath(cfg));
   const checksByFeature = /** @type {Record<string, any>} */ (
     checksData &&
@@ -563,6 +585,20 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
       typeof pmFeat.cond === "string" ? pmFeat.cond : undefined,
       ALLOWED_CONDITIONS,
     );
+    const approvalOutdated = isApprovalOutdated({
+      savedCondition: typeof pmFeat.cond === "string" ? pmFeat.cond : undefined,
+      approvedAt:
+        pmFeat.approvedAt === null || typeof pmFeat.approvedAt === "string"
+          ? pmFeat.approvedAt
+          : undefined,
+      recordAt: typeof pmFeat.at === "string" ? pmFeat.at : undefined,
+      latestDesignChangeAt: latestFeatureDesignChangeAt(
+        feature.id,
+        newsEntries,
+      ),
+      hasDrift: driftedFeatures.has(feature.id),
+      syncedAt,
+    });
 
     const sourceBoardIds = [
       ...new Set(
@@ -593,6 +629,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
       designStatus,
       designNote: feature.note || undefined,
       condition,
+      ...(approvalOutdated ? { approvalOutdated: true } : {}),
       source: feature.src || undefined,
       boundCount: bindings.length,
       walkthroughSteps,

@@ -5,6 +5,7 @@ export type WorkspaceFeatureCommand =
       type: "feature.setCondition";
       featureIds: readonly string[];
       condition: string;
+      approvedAt?: string | null;
     }
   | {
       type: "feature.setPriority";
@@ -132,7 +133,17 @@ export function planWorkspaceFeatureCommand(
       if (typeof command.condition !== "string") {
         throw new TypeError("Workspace condition must be a string");
       }
-      patchFor = () => ({ cond: command.condition });
+      if (
+        command.approvedAt !== undefined &&
+        command.approvedAt !== null &&
+        typeof command.approvedAt !== "string"
+      ) {
+        throw new TypeError("Workspace approval time must be a string or null");
+      }
+      patchFor = () =>
+        command.approvedAt !== undefined
+          ? { cond: command.condition, approvedAt: command.approvedAt }
+          : { cond: command.condition };
       break;
     case "feature.setPriority":
       if (typeof command.priority !== "string") {

@@ -32,6 +32,7 @@ import {
   rtWrite,
 } from "./runtime";
 import {
+  approvalOutdated,
   blockersOf,
   choiceOf,
   effPhase,
@@ -276,6 +277,7 @@ export function setCond(ids: string[], v: string): void {
     type: "feature.setCondition",
     featureIds: ids,
     condition: v,
+    ...(v === "approved" ? { approvedAt: new Date().toISOString() } : {}),
   });
   toast(
     v
@@ -332,12 +334,16 @@ export function unlink(a: string, b: string): void {
 }
 
 export function wsSetStatus(ids: string[], k: string): void {
+  const condition = k ? WS_COND[k] || "" : "";
   wsFeatureCommand(
     `${k ? WSTK[k]?.t || k : "Status from the map"} · ${wsCount(ids.length)}`,
     {
       type: "feature.setCondition",
       featureIds: ids,
-      condition: k ? WS_COND[k] || "" : "",
+      condition,
+      ...(condition === "approved"
+        ? { approvedAt: new Date().toISOString() }
+        : {}),
     },
   );
 }
@@ -649,6 +655,7 @@ export function basePeekProps(
     status: row.status,
     design: row.design,
     bound: !!(r.bound && hasFB),
+    outdatedApproval: approvalOutdated(r),
     waitingOn: b.length ? formatWaitingOn(b) : null,
     note: pmF(r.id).note || "",
     noteOpen: !!st.openTA[prefix + ":" + r.id],

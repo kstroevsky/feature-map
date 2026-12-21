@@ -13,11 +13,13 @@ import { APP_DIR, build } from "../tool/lib/build.mjs";
 // combined firstLoad 802,221 raw / 238,439 gzip.
 // Per ADR 0002 (docs/adr/0002-phase8-shell-flip.md), Phase 8 retired legacy
 // panel fallbacks and apps/panel/legacy/panel.js into modular TypeScript under
-// apps/panel/src/app/ + React views under apps/panel/src/ui/, enforcing a
-// strictly tighter combined FIRST_LOAD_BUDGET alongside tightened split caps.
+// apps/panel/src/app/ + React views under apps/panel/src/ui/, landing parity at
+// 758,054 raw / 229,981 gzip. Post-parity backlog features (§5.2 outdated
+// approval, §12.1 command palette) add an explicit +3,000 gzip allocation
+// (233,000 gzip cap), staying 5,439 gzip bytes below pre-Phase-8 (238,439).
 export const PAGE_BUDGET = { raw: 435_000, gzip: 135_000 };
 export const ISLAND_BUDGET = { raw: 420_000, gzip: 125_000 };
-export const FIRST_LOAD_BUDGET = { raw: 770_000, gzip: 230_000 };
+export const FIRST_LOAD_BUDGET = { raw: 770_000, gzip: 233_000 };
 
 const measure = (contents) => ({
   raw: contents.byteLength,

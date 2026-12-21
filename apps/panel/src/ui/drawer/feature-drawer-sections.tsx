@@ -165,8 +165,15 @@ export interface DrawerHealBanner {
   canAccept: boolean;
 }
 
+export interface DrawerOutdatedApprovalBanner {
+  changedAt: string | null;
+  canWrite: boolean;
+  onReapprove: () => void;
+}
+
 export interface DrawerOverviewBannersProps {
   heals: readonly DrawerHealBanner[];
+  outdatedApproval?: DrawerOutdatedApprovalBanner | null;
   driftDetails: string | null;
   newsWhat: string | null;
   projectNote: { isGap: boolean; prefix: string; text: string } | null;
@@ -176,6 +183,7 @@ export interface DrawerOverviewBannersProps {
 
 export function DrawerOverviewBanners({
   heals,
+  outdatedApproval,
   driftDetails,
   newsWhat,
   projectNote,
@@ -184,6 +192,29 @@ export function DrawerOverviewBanners({
 }: DrawerOverviewBannersProps) {
   return (
     <>
+      {outdatedApproval ? (
+        <div className="heal" data-outdated-approval="">
+          <span>
+            <b>{t("Approval outdated. ")}</b>
+            {t(
+              outdatedApproval.changedAt
+                ? "The design changed on " +
+                    outdatedApproval.changedAt +
+                    " after you approved this feature. Re-review and re-approve when ready."
+                : "The design changed after you approved this feature. Re-review and re-approve when ready.",
+            )}
+          </span>
+          <button
+            type="button"
+            className="btn"
+            disabled={!outdatedApproval.canWrite}
+            data-fkey="dr-reapprove"
+            onClick={outdatedApproval.onReapprove}
+          >
+            {t("Re-approve")}
+          </button>
+        </div>
+      ) : null}
       {heals.map((item) => (
         <div key={item.key} className="heal">
           <span>

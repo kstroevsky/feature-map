@@ -374,6 +374,7 @@ export function PeekCardShell({
   prios,
   status,
   design,
+  outdatedApproval,
   waitingOn,
   connsTitle,
   conns,
@@ -405,6 +406,7 @@ export function PeekCardShell({
   prios: readonly { k: string; t: string }[];
   status: FeatureTableStatus;
   design: FeatureTableDesign;
+  outdatedApproval?: boolean;
   waitingOn: string | null;
   connsTitle: string;
   conns: readonly PeekConnectionItem[];
@@ -437,6 +439,12 @@ export function PeekCardShell({
         t={t}
       />
       {desc ? <p className="g-pk-d">{t(desc)}</p> : null}
+      {outdatedApproval ? (
+        <p className="g-pk-d" data-outdated-approval="">
+          <b>{t("Approval outdated: ")}</b>
+          {t("design changed since approval; needs re-review.")}
+        </p>
+      ) : null}
       <div className="g-pk-grid">
         {topGridRows}
         <span className="l">{t("Priority")}</span>

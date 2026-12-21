@@ -56,6 +56,7 @@ import {
   rtRenderWork,
 } from "./runtime";
 import {
+  approvalOutdated,
   condAuto,
   condOf,
   connectionsOf,
@@ -370,6 +371,7 @@ function gTip(r: AppFeatureRow) {
 
 function buildGraphPeekProps(r: AppFeatureRow) {
   const c = condOf(r);
+  const outdated = approvalOutdated(r);
   return basePeekProps(r, "pk", {
     cond: c,
     savedCond: pmF(r.id).cond || "",
@@ -378,7 +380,7 @@ function buildGraphPeekProps(r: AppFeatureRow) {
     queuePos: queuePos(r.id),
     queueLen: queue().length,
     conns: mapPeekConnections(connectionsOf(r.id)),
-    canApprove: doneDesign(r) && c !== "approved",
+    canApprove: (doneDesign(r) && c !== "approved") || outdated,
     onClose: () => {
       panelGraphInteraction.setPeek("");
       rtRenderWork();

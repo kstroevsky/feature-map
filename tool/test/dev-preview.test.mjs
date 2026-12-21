@@ -5196,3 +5196,287 @@ test(
     });
   },
 );
+
+test(
+  "outdated approval surfaces across table, drawer, graph, workspace, undo/redo, and ru i18n without erasing approval",
+  { skip: !chrome, timeout: 60000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "window.FeatureMapPanel?.pm?.canWrite === true && !!window.__featureMapDevHost && !!document.querySelector('tr.fr[data-id=\"report-export\"]')",
+            ),
+          ),
+          "table renders report-export with writable mock host",
+        );
+
+        // Inject a design change after PM approval and push the approved PM feature record.
+        await page.eval(`(() => {
+          window.FEATURE_BIND.news.push({
+            at: "2026-06-01T12:00:00.000Z",
+            changed: ["report-export"],
+          });
+          window.__featureMapDevHost.push("pmFeatures", {
+            "report-export": {
+              cond: "approved",
+              approvedAt: "2026-05-01T12:00:00.000Z",
+              at: "2026-05-01T12:00:00.000Z",
+              by: "pm-1",
+            },
+          });
+        })()`);
+
+        // Table shows Outdated flag and Flags facet includes Approval outdated with count 1; cond stays approved.
+        const tableState = await until(() =>
+          page.eval(`(() => {
+            const row = document.querySelector('tr.fr[data-id="report-export"]');
+            const flag = [...(row?.querySelectorAll('.flag.hot') || [])]
+              .find((el) => el.textContent.includes('Outdated'));
+            const facet = [...document.querySelectorAll('#facets label')]
+              .find((el) => el.textContent.includes('Approval outdated'));
+            if (!flag || !facet) return null;
+            return {
+              cond: window.FeatureMapPanel.pm.feat["report-export"]?.cond,
+              flagText: flag.textContent.trim(),
+              facetText: facet.textContent.trim(),
+            };
+          })()`),
+        );
+        assert.equal(tableState.cond, "approved");
+        assert.equal(tableState.flagText, "Outdated");
+        assert.match(tableState.facetText, /Approval outdated\s*1/);
+
+        // Unrelated priority edit does NOT clear outdated approval.
+        await page.eval(`(() => {
+          const sel = document.querySelector('select[data-fkey="p:report-export"]');
+          sel.value = "must";
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.feat["report-export"]?.priority === "must"',
+            ),
+          ),
+          "priority edit persists",
+        );
+        assert.equal(
+          await page.eval(
+            '[...document.querySelectorAll(\'tr.fr[data-id="report-export"] .flag.hot\')].some((el) => el.textContent.includes("Outdated"))',
+          ),
+          true,
+          "unrelated priority edit keeps outdated approval flag",
+        );
+
+        // Drawer shows outdated approval banner with enabled Re-approve button.
+        await page.eval(
+          "document.querySelector('tr.fr[data-id=\"report-export\"] .fname').click()",
+        );
+        const banner = await until(() =>
+          page.eval(`(() => {
+            const el = document.querySelector('#drawer [data-outdated-approval]');
+            const btn = el?.querySelector('[data-fkey="dr-reapprove"]');
+            if (!el || !btn) return null;
+            return { text: el.textContent.trim(), disabled: btn.disabled };
+          })()`),
+        );
+        assert.match(banner.text, /Approval outdated\./);
+        assert.match(banner.text, /Re-approve/);
+        assert.equal(banner.disabled, false);
+
+        // Graph peek card also surfaces outdated notice and Re-approve action.
+        await page.eval(
+          'document.querySelector("#drawer .dr-top .ib:last-child").click()',
+        );
+        await page.eval('location.hash = "#graph"');
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "!!document.querySelector('#gView .g-n[data-id=\"report-export\"]')",
+            ),
+          ),
+          "graph mounts report-export node",
+        );
+        await page.eval(`(() => {
+          const node = document.querySelector('#gView .g-n[data-id="report-export"]');
+          node.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
+          node.dispatchEvent(new PointerEvent("pointerup", { button: 0, bubbles: true }));
+        })()`);
+        const graphPeek = await until(() =>
+          page.eval(`(() => {
+            const notice = document.querySelector('#gView .g-peek [data-outdated-approval]');
+            const btn = document.querySelector('#gView .g-peek [data-fkey="pk-approve"]');
+            if (!notice || !btn) return null;
+            return { notice: notice.textContent.trim(), btn: btn.textContent.trim() };
+          })()`),
+        );
+        assert.match(graphPeek.notice, /Approval outdated:/);
+        assert.match(graphPeek.btn, /Re-approve/);
+
+        // Switch to Workspace, re-approve via drawer, then verify Undo restores outdated and Redo clears it.
+        await page.eval('location.hash = "#workspace"');
+        assert.ok(
+          await until(() =>
+            page.eval('!!document.querySelector("#wsView .ws-top")'),
+          ),
+          "Workspace mounts",
+        );
+        await page.eval('location.hash = "#f-report-export"');
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "!!document.querySelector('#drawer [data-fkey=\"dr-reapprove\"]')",
+            ),
+          ),
+          "Drawer Re-approve button is visible in Workspace",
+        );
+        await page.eval(
+          "document.querySelector('#drawer [data-fkey=\"dr-reapprove\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!document.querySelector("#drawer [data-outdated-approval]") && window.FeatureMapPanel.pm.feat["report-export"]?.cond === "approved" && window.FeatureMapPanel.pm.feat["report-export"]?.approvedAt > "2026-06-01T12:00:00.000Z"',
+            ),
+          ),
+          "Re-approve clears outdated banner and stamps fresh approvedAt while preserving cond=approved",
+        );
+
+        // Undo in Workspace restores the prior approvedAt so outdated banner returns; Redo clears it again.
+        await page.eval(
+          "document.querySelector('#drawer .dr-top .ib:last-child').click()",
+        );
+        await page.eval(`(() => {
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }));
+        })()`);
+        await page.eval('location.hash = "#f-report-export"');
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#drawer [data-outdated-approval]")',
+            ),
+          ),
+          "Undo restores prior approvedAt and re-surfaces outdated approval banner",
+        );
+        await page.eval(
+          "document.querySelector('#drawer .dr-top .ib:last-child').click()",
+        );
+        await page.eval(`(() => {
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, shiftKey: true, bubbles: true }));
+        })()`);
+        await page.eval('location.hash = "#f-report-export"');
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!document.querySelector("#drawer [data-outdated-approval]")',
+            ),
+          ),
+          "Redo clears outdated approval banner again",
+        );
+
+        assert.deepEqual(page.errors, []);
+      },
+      { hostMode: "concurrent-modification" },
+    );
+
+    // Verify Russian localization of outdated approval banner, flag, and facet.
+    await withPreview(
+      "localized",
+      async (page, url) => {
+        await page.goto(url);
+        const firstId = await until(() =>
+          page.eval(
+            'window.FeatureMapPanel?.pm?.canWrite === true && window.__featureMapDevHost ? document.querySelector("tr.fr")?.getAttribute("data-id") || null : null',
+          ),
+        );
+        await page.eval(`(() => {
+          const id = ${JSON.stringify(firstId)};
+          window.FEATURE_BIND.news.push({
+            at: "2026-06-01T12:00:00.000Z",
+            changed: [id],
+          });
+          window.__featureMapDevHost.push("pmFeatures", {
+            [id]: {
+              cond: "approved",
+              approvedAt: "2026-05-01T12:00:00.000Z",
+              at: "2026-05-01T12:00:00.000Z",
+            },
+          });
+        })()`);
+        const ruTable = await until(() =>
+          page.eval(`(() => {
+            const row = document.querySelector('tr.fr[data-id=${JSON.stringify(firstId)}]');
+            const flag = [...(row?.querySelectorAll('.flag.hot') || [])]
+              .find((el) => el.textContent.trim() === "Устарело")?.textContent.trim() || "";
+            const facet = [...document.querySelectorAll('#facets label')]
+              .find((el) => el.textContent.includes('Одобрение устарело'))?.textContent.trim() || "";
+            return flag === "Устарело" && facet ? { flag, facet } : null;
+          })()`),
+        );
+        assert.equal(ruTable.flag, "Устарело");
+        assert.match(ruTable.facet, /Одобрение устарело/);
+
+        await page.eval(
+          `document.querySelector('tr.fr[data-id=${JSON.stringify(firstId)}] .fname').click()`,
+        );
+        const ruBanner = await until(() =>
+          page.eval(`(() => {
+            const el = document.querySelector('#drawer [data-outdated-approval]');
+            return el ? el.textContent.trim() : null;
+          })()`),
+        );
+        assert.ok(
+          ruBanner.includes("Одобрение устарело.") &&
+            ruBanner.includes("Дизайн изменился ") &&
+            ruBanner.includes("после вашего одобрения") &&
+            ruBanner.includes("Одобрить снова") &&
+            !ruBanner.includes("Approval outdated") &&
+            !ruBanner.includes("The design changed") &&
+            !ruBanner.includes("Re-approve"),
+          `Russian outdated banner translates cleanly: ${ruBanner}`,
+        );
+
+        // Verify Russian Graph peek outdated notice and Re-approve button too.
+        await page.eval(
+          'document.querySelector("#drawer .dr-top .ib:last-child").click()',
+        );
+        await page.eval('location.hash = "#graph"');
+        assert.ok(
+          await until(() =>
+            page.eval(
+              `!!document.querySelector('#gView .g-n[data-id=${JSON.stringify(firstId)}]')`,
+            ),
+          ),
+          "localized graph mounts feature node",
+        );
+        await page.eval(`(() => {
+          const node = document.querySelector('#gView .g-n[data-id=${JSON.stringify(firstId)}]');
+          node.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true }));
+          node.dispatchEvent(new PointerEvent("pointerup", { button: 0, bubbles: true }));
+        })()`);
+        const ruPeek = await until(() =>
+          page.eval(`(() => {
+            const notice = document.querySelector('#gView .g-peek [data-outdated-approval]');
+            const btn = document.querySelector('#gView .g-peek [data-fkey="pk-approve"]');
+            if (!notice || !btn) return null;
+            return { notice: notice.textContent.trim(), btn: btn.textContent.trim() };
+          })()`),
+        );
+        assert.ok(
+          ruPeek.notice.includes("Одобрение устарело:") &&
+            ruPeek.notice.includes("дизайн изменился после одобрения") &&
+            ruPeek.btn.includes("Одобрить снова") &&
+            !ruPeek.notice.includes("Approval outdated") &&
+            !ruPeek.btn.includes("Re-approve"),
+          `Russian Graph peek translates outdated notice and Re-approve: ${JSON.stringify(ruPeek)}`,
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      { hostMode: "concurrent-modification" },
+    );
+  },
+);

@@ -88,6 +88,45 @@ describe("drawer sections and evidence", () => {
     expect(bannersHtml).toContain("Since your last visit:");
     expect(bannersHtml).toContain("Missing empty state");
 
+    const outdatedHtml = renderToStaticMarkup(
+      <DrawerOverviewBanners
+        heals={[]}
+        outdatedApproval={{
+          changedAt: "5 Mar 2026",
+          canWrite: true,
+          onReapprove: () => {},
+        }}
+        driftDetails={null}
+        newsWhat={null}
+        projectNote={null}
+        onAcceptHeal={() => {}}
+        t={id}
+      />,
+    );
+    expect(outdatedHtml).toContain("data-outdated-approval");
+    expect(outdatedHtml).toContain('data-fkey="dr-reapprove"');
+    expect(outdatedHtml).toContain("5 Mar 2026");
+    expect(outdatedHtml).toContain("Re-approve");
+    expect(outdatedHtml).not.toContain("disabled");
+
+    const readOnlyOutdatedHtml = renderToStaticMarkup(
+      <DrawerOverviewBanners
+        heals={[]}
+        outdatedApproval={{
+          changedAt: null,
+          canWrite: false,
+          onReapprove: () => {},
+        }}
+        driftDetails={null}
+        newsWhat={null}
+        projectNote={null}
+        onAcceptHeal={() => {}}
+        t={id}
+      />,
+    );
+    expect(readOnlyOutdatedHtml).toContain("data-outdated-approval");
+    expect(readOnlyOutdatedHtml).toContain("disabled");
+
     const designHtml = renderToStaticMarkup(
       <DrawerDesignSection
         bound={true}

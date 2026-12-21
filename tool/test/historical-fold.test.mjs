@@ -167,7 +167,15 @@ test("0.11.0 and current fold preserve the legacy column-based feature format", 
       };
       const moved = bind.fold(
         cfg,
-        { pmFeatures: { export: { phase: "later" } } },
+        {
+          pmFeatures: {
+            export: {
+              phase: "later",
+              cond: "approved",
+              approvedAt: "2026-05-01T12:00:00.000Z",
+            },
+          },
+        },
         { write: true },
       );
       const changed = fs.readFileSync(path.join(dir, "features.js"), "utf8");

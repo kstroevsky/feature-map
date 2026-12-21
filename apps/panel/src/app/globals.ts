@@ -172,6 +172,7 @@ export interface PmFeatureDoc {
   phase?: string;
   note?: string;
   cond?: string;
+  approvedAt?: string | null;
   rank?: number | null;
   links?: Array<{ to: string; kind: string }>;
   confirmed?: boolean;

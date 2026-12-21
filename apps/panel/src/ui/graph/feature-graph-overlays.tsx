@@ -236,6 +236,7 @@ export interface GraphPeekCardProps {
   status: FeatureTableStatus;
   design: FeatureTableDesign;
   bound: boolean;
+  outdatedApproval?: boolean;
   waitingOn: string | null;
   conns: readonly PeekConnectionItem[];
   note: string;
@@ -275,7 +276,12 @@ export function GraphPeekCard(props: GraphPeekCardProps) {
     ["pk-link", "Link to…", "c", props.onLink],
     ...(props.canApprove
       ? ([
-          ["pk-approve", "Approve", "a", props.onApprove],
+          [
+            "pk-approve",
+            props.outdatedApproval ? "Re-approve" : "Approve",
+            "a",
+            props.onApprove,
+          ],
         ] as PeekFooterButton[])
       : []),
   ];

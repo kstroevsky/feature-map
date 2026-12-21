@@ -206,3 +206,24 @@ export function conditionOf(
   chosen: string | undefined,
   allowed: Record<string, unknown>,
 ): string;
+export function featureIdsFromReference(reference: string): string[];
+export function latestFeatureDesignChangeAt(
+  featureId: string,
+  newsLog:
+    | readonly {
+        at?: string | null;
+        changed?: readonly string[] | null;
+        bound?: readonly string[] | null;
+        unbound?: readonly string[] | null;
+      }[]
+    | null
+    | undefined,
+): string | null;
+export function isApprovalOutdated(input: {
+  savedCondition?: string | null | undefined;
+  approvedAt?: string | null | undefined;
+  recordAt?: string | null | undefined;
+  latestDesignChangeAt?: string | null | undefined;
+  hasDrift?: boolean | undefined;
+  syncedAt?: string | null | undefined;
+}): boolean;

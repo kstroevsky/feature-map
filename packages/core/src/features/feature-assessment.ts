@@ -262,3 +262,81 @@ export function checkBucket(
   if (checks.every((check) => check && check.v === "works")) return "works";
   return checks.some(Boolean) ? "partly" : "unchecked";
 }
+
+export interface DesignChangeLogEntry {
+  at?: string | null;
+  changed?: readonly string[] | null;
+  bound?: readonly string[] | null;
+  unbound?: readonly string[] | null;
+}
+
+export interface ApprovalOutdatedInput {
+  /** Explicit PM override (`pmFeatures[id].cond`). Automatic conditions are never outdated approvals. */
+  savedCondition?: string | null | undefined;
+  /** Additive approval timestamp (`pmFeatures[id].approvedAt`). Explicit `null` does not fall back to `recordAt`. */
+  approvedAt?: string | null | undefined;
+  /**
+   * Legacy 0.11.0 document timestamp (`pmFeatures[id].at`), used only when `approvedAt === undefined`.
+   * Note: 0.11.0 records updated by unrelated edits before re-approval share `at`.
+   */
+  recordAt?: string | null | undefined;
+  /**
+   * Latest design change timestamp for this feature from the retained build change log
+   * (`changed` / `bound` / `unbound`; bounded by `NEWS_KEEP` entries in `changelog.json`).
+   */
+  latestDesignChangeAt?: string | null | undefined;
+  /** Whether active binding drift (`broken` or `shifted` problems) currently affects this feature. */
+  hasDrift?: boolean | undefined;
+  /** Latest design change sync timestamp (`sync.syncedAt`, not no-op `checkedAt`), if known. */
+  syncedAt?: string | null | undefined;
+}
+
+function parseTimestamp(value: string | null | undefined): number | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Return the newest ISO timestamp where this feature's design changed, became bound, or became unbound. */
+export function latestFeatureDesignChangeAt(
+  featureId: string,
+  newsLog: readonly DesignChangeLogEntry[] | null | undefined,
+): string | null {
+  if (!featureId || !Array.isArray(newsLog)) return null;
+  let latestMs = -Infinity;
+  let latestAt: string | null = null;
+  for (const entry of newsLog) {
+    if (!entry) continue;
+    const touched =
+      entry.changed?.includes(featureId) ||
+      entry.bound?.includes(featureId) ||
+      entry.unbound?.includes(featureId);
+    if (!touched) continue;
+    const ms = parseTimestamp(entry.at);
+    if (ms !== null && ms > latestMs) {
+      latestMs = ms;
+      latestAt = entry.at!;
+    }
+  }
+  return latestAt;
+}
+
+/** Detect when an explicit PM approval is outdated because the design changed after approval (plan §5.2). */
+export function isApprovalOutdated(input: ApprovalOutdatedInput): boolean {
+  if (input.savedCondition !== "approved") return false;
+  const explicitMs = parseTimestamp(input.approvedAt);
+  const baselineMs =
+    input.approvedAt === null
+      ? null
+      : (explicitMs ?? parseTimestamp(input.recordAt));
+  const changeMs = parseTimestamp(input.latestDesignChangeAt);
+  if (changeMs !== null && (baselineMs === null || changeMs > baselineMs)) {
+    return true;
+  }
+  if (input.hasDrift) {
+    const syncMs = parseTimestamp(input.syncedAt);
+    if (syncMs !== null) return baselineMs === null || syncMs > baselineMs;
+    return explicitMs === null;
+  }
+  return false;
+}

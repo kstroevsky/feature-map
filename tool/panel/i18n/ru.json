@@ -483,7 +483,16 @@
   "Checked by reading the code.": "Проверено по коду.",
   "Placed here because the app already has it; the roadmap does not name it": "Здесь, потому что в приложении это уже есть; в плане этап не назван",
   "Placed here because the app already has it": "Здесь, потому что в приложении это уже есть",
-  "Reading the code will tell whether it is there.": "Есть ли она, покажет чтение кода."
+  "Reading the code will tell whether it is there.": "Есть ли она, покажет чтение кода.",
+  "Approval outdated": "Одобрение устарело",
+  "Approval outdated.": "Одобрение устарело.",
+  "Approval outdated:": "Одобрение устарело:",
+  "Outdated": "Устарело",
+  "Re-approve": "Одобрить снова",
+  "design changed since approval; needs re-review.": "дизайн изменился после одобрения; нужна повторная проверка.",
+  "Design changed since you approved this feature; needs re-review": "Дизайн изменился после вашего одобрения; нужна повторная проверка",
+  "Approval outdated: design changed since approval": "Одобрение устарело: дизайн изменился после одобрения",
+  "The design changed after you approved this feature. Re-review and re-approve when ready.": "Дизайн изменился после вашего одобрения. Проверьте изменения и одобрите снова, когда будет готово."
  },
  "phrases": {
   "Moved by you from ": "Перенесено вами из ",
@@ -825,6 +834,10 @@
   [
    "^Checked by reading the code( · [0-9-]+)?(: |\\.)$",
    "Проверено по коду$1$2"
+  ],
+  [
+   "^The design changed on (.+) after you approved this feature\\. Re-review and re-approve when ready\\.$",
+   "Дизайн изменился $1 после вашего одобрения. Проверьте изменения и одобрите снова, когда будет готово."
   ]
  ]
 }
