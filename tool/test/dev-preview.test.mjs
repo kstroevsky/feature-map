@@ -42,20 +42,24 @@ async function withPreview(
     language,
     referenceHtml,
     suggestions,
+    decisions,
+    conflicts,
   } = {},
 ) {
   const fixture = developmentFixture(scenario);
-  if (suggestions) {
+  for (const [kind, items] of [
+    ["suggestions", suggestions],
+    ["decisions", decisions],
+    ["conflicts", conflicts],
+  ]) {
+    if (!items) continue;
     const config = JSON.parse(fs.readFileSync(fixture.configFile, "utf8"));
     const planDir = path.resolve(path.dirname(fixture.configFile), config.plan);
-    const file = path.join(planDir, "suggestions.json");
+    const file = path.join(planDir, `${kind}.json`);
     const existing = fs.existsSync(file)
       ? JSON.parse(fs.readFileSync(file, "utf8"))
       : [];
-    fs.writeFileSync(
-      file,
-      JSON.stringify([...existing, ...suggestions], null, 2),
-    );
+    fs.writeFileSync(file, JSON.stringify([...existing, ...items], null, 2));
   }
   if (variantChoices) {
     const config = loadConfig(fixture.configFile);
@@ -2209,6 +2213,372 @@ test(
             problem: "Changes to exports are not traceable.",
             proposal: "Record an audit trail for each export.",
           },
+          {
+            id: "sug-imp-export",
+            kind: "improve",
+            title: "Clarify export defaults",
+            proposedBy: "Designer",
+            phase: "ready",
+            features: ["report-export"],
+            problem: "Default format is ambiguous.",
+            proposal: "Highlight the active export format.",
+          },
+        ],
+      },
+    );
+  },
+);
+
+test(
+  "React Decisions cards island preserves questions, conflicts, notes, links and legacy fallback",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#decisions"));
+        const ready = await until(() =>
+          page.eval(`(() =>
+            !!window.FeatureMapIslands?.mountDecisionsCards &&
+            window.FeatureMapPanel?.pm?.canWrite === true &&
+            !!document.querySelector("#decList #d-q-format[data-decisions-cards-island]") &&
+            !!document.querySelector("#confList #d-c-overlap[data-decisions-cards-island]")
+          )()`),
+        );
+        assert.ok(ready, "the opt-in Decisions cards island mounts both lists");
+
+        const initial = await page.eval(`({
+          qBadge: document.querySelector("#d-q-format .sts")?.textContent,
+          cBadge: document.querySelector("#d-c-overlap .sts")?.textContent,
+          qStatusLabels: Array.from(
+            document.querySelectorAll("#d-q-format .seg button"),
+            (b) => ({ key: b.getAttribute("data-fkey"), text: b.textContent }),
+          ),
+          cQuote: document.querySelector("#d-c-overlap dd.q")?.textContent,
+          hasDependsOn: document.querySelector("#d-c-overlap")?.textContent.includes("Which export format is default?"),
+          hasSuggestion: document.querySelector("#d-c-overlap")?.textContent.includes("Clarify export defaults"),
+          hasNoteCta: !!document.querySelector('#d-q-format [data-fkey="an:dec:q-format"]'),
+        })`);
+        assert.equal(initial.qBadge, "Открыто");
+        assert.equal(initial.cBadge, "Открыто");
+        assert.deepEqual(initial.qStatusLabels, [
+          { key: "ds:q-format:open", text: "Открыто" },
+          { key: "ds:q-format:decided", text: "Решено" },
+        ]);
+        assert.equal(initial.cQuote, "Download CSV now");
+        assert.equal(initial.hasDependsOn, true);
+        assert.equal(initial.hasSuggestion, true);
+        assert.equal(initial.hasNoteCta, true);
+
+        // Marking question Decided persists status, updates badge, and auto-opens the note textarea.
+        await page.eval(
+          "document.querySelector('#d-q-format [data-fkey=\"ds:q-format:decided\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.dec["q-format"]?.status === "decided" && !!document.querySelector(\'#d-q-format [data-fkey="ta:dec:q-format"]\') && document.querySelector("#d-q-format .sts")?.classList.contains("done")',
+            ),
+          ),
+          "deciding a question persists status and opens its note editor",
+        );
+
+        // Focusing, typing, and blurring saves immediately (before the 900ms debounce timer).
+        const blurStart = Date.now();
+        await page.eval(`(() => {
+          const field = document.querySelector('#d-q-format [data-fkey="ta:dec:q-format"]');
+          field.focus();
+          field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+          setter.call(field, "CSV stays default.");
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          field.blur();
+          field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        })()`);
+        assert.ok(
+          await until(
+            () =>
+              page.eval(
+                'window.FeatureMapPanel.pm.dec["q-format"]?.text === "CSV stays default."',
+              ),
+            400,
+          ),
+          "decision note flushes immediately on blur (without waiting for debounce)",
+        );
+        assert.ok(
+          Date.now() - blurStart < 800,
+          "blur save completes well ahead of the 900ms debounce timer",
+        );
+
+        // Revoking write access before debounce retains the dirty draft so restoring access + blur persists it.
+        await page.eval(`(() => {
+          const field = document.querySelector('#d-q-format [data-fkey="ta:dec:q-format"]');
+          field.focus();
+          field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+          setter.call(field, "Draft during revocation");
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          window.FeatureMapPanel.pm.canWrite = false;
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        assert.equal(
+          await page.eval(
+            'window.FeatureMapPanel.pm.dec["q-format"]?.text || ""',
+          ),
+          "CSV stays default.",
+          "revoking write access prevents the debounced write from claiming persistence",
+        );
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.canWrite = true;
+          window.dispatchEvent(new Event("hashchange"));
+          const field = document.querySelector('#d-q-format [data-fkey="ta:dec:q-format"]');
+          field.focus();
+          field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          field.blur();
+          field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        })()`);
+        assert.ok(
+          await until(
+            () =>
+              page.eval(
+                'window.FeatureMapPanel.pm.dec["q-format"]?.text === "Draft during revocation"',
+              ),
+            500,
+          ),
+          "restoring write access and blurring persists the retained unsaved draft",
+        );
+
+        // Late revocation race: PM.canWrite turns false before debounce without re-rendering React first.
+        // The debounced flush must keep dirty state when saveDecisionNote returns false, so restoring access + blur persists.
+        await page.eval(`(() => {
+          const field = document.querySelector('#d-q-format [data-fkey="ta:dec:q-format"]');
+          field.focus();
+          field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+          setter.call(field, "Draft during late revocation");
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          window.FeatureMapPanel.pm.canWrite = false;
+        })()`);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        assert.equal(
+          await page.eval(
+            'window.FeatureMapPanel.pm.dec["q-format"]?.text || ""',
+          ),
+          "Draft during revocation",
+          "late revocation before debounce preserves PM text without clearing dirty state",
+        );
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.canWrite = true;
+          const field = document.querySelector('#d-q-format [data-fkey="ta:dec:q-format"]');
+          field.focus();
+          field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+          field.blur();
+          field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        })()`);
+        assert.ok(
+          await until(
+            () =>
+              page.eval(
+                'window.FeatureMapPanel.pm.dec["q-format"]?.text === "Draft during late revocation"',
+              ),
+            500,
+          ),
+          "restoring write access and blurring after a late revocation race persists the retained draft",
+        );
+
+        // Externally clearing a populated note when openTA is false collapses back to CTA (writable) or hides (read-only).
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.dec["c-overlap"] = {
+            status: "open",
+            text: "External note",
+            at: "2026-01-01T00:00:00.000Z",
+          };
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelector(\'#d-c-overlap [data-fkey="ta:dec:c-overlap"]\')?.value === "External note"',
+            ),
+          ),
+          "externally populated note opens the textarea",
+        );
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.dec["c-overlap"] = {
+            status: "open",
+            text: "",
+            at: "2026-01-01T00:00:01.000Z",
+          };
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "!document.querySelector('#d-c-overlap [data-fkey=\"ta:dec:c-overlap\"]') && !!document.querySelector('#d-c-overlap [data-fkey=\"an:dec:c-overlap\"]')",
+            ),
+          ),
+          "clearing an externally populated note collapses back to CTA when writable",
+        );
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.dec["c-overlap"] = {
+            status: "open",
+            text: "Read-only external note",
+            at: "2026-01-01T00:00:02.000Z",
+          };
+          window.FeatureMapPanel.pm.canWrite = false;
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelector(\'#d-c-overlap [data-fkey="ta:dec:c-overlap"]\')?.value === "Read-only external note"',
+            ),
+          ),
+        );
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.dec["c-overlap"] = {
+            status: "open",
+            text: "",
+            at: "2026-01-01T00:00:03.000Z",
+          };
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "!document.querySelector('#d-c-overlap [data-fkey=\"ta:dec:c-overlap\"]') && !document.querySelector('#d-c-overlap [data-fkey=\"an:dec:c-overlap\"]')",
+            ),
+          ),
+          "clearing an externally populated note hides the editor completely in read-only mode",
+        );
+        await page.eval(`(() => {
+          delete window.FeatureMapPanel.pm.dec["c-overlap"];
+          window.FeatureMapPanel.pm.canWrite = true;
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+
+        // Marking conflict Resolved persists conflict status cleanly.
+        await page.eval(
+          "document.querySelector('#d-c-overlap [data-fkey=\"ds:c-overlap:resolved\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.dec["c-overlap"]?.status === "resolved" && document.querySelector("#d-c-overlap .sts")?.classList.contains("done")',
+            ),
+          ),
+          "resolving a conflict persists status",
+        );
+
+        // Suggestion link on conflict switches suggestion filter to 'all' and scrolls synchronously to #s-sug-imp-export.
+        const scrolledSuggestion = await page.eval(`(() => {
+          let scrolled = false;
+          const orig = Element.prototype.scrollIntoView;
+          Element.prototype.scrollIntoView = function (opts) {
+            if (this.id === "s-sug-imp-export") scrolled = opts?.block === "center";
+            return orig.call(this, opts);
+          };
+          try {
+            const btn = Array.from(document.querySelectorAll("#d-c-overlap button.linkbtn"))
+              .find((b) => b.textContent === "Clarify export defaults");
+            btn.click();
+          } finally {
+            Element.prototype.scrollIntoView = orig;
+          }
+          return {
+            sugFilter: window.FeatureMapPanel.state.sugFilter,
+            scrolled,
+          };
+        })()`);
+        assert.deepEqual(scrolledSuggestion, {
+          sugFilter: "all",
+          scrolled: true,
+        });
+
+        // Feature chip on question opens referenced feature drawer.
+        await page.eval(
+          "document.querySelector('#d-q-format [data-fkey=\"fc:report-export\"]').click()",
+        );
+        assert.equal(
+          await page.eval("window.FeatureMapPanel.state.drawer"),
+          "report-export",
+          "feature chip on question card opens feature drawer",
+        );
+
+        // Return to Decisions and verify read-only mode disables controls and renders .ro-note.
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.canWrite = false;
+          location.hash = "#decisions";
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(`(() => {
+              const buttons = Array.from(document.querySelectorAll("#decList .seg button, #confList .seg button"));
+              return buttons.length === 4 && buttons.every((b) => b.disabled) && !!document.querySelector("#d-q-format .ro-note");
+            })()`),
+          ),
+          "read-only mode disables all decision status buttons and shows ro-note",
+        );
+
+        // Removing FeatureMapIslands restores legacy DOM, and restoring it remounts cleanly.
+        const fallback = await page.eval(`(() => {
+          const islands = window.FeatureMapIslands;
+          window.FeatureMapIslands = null;
+          window.dispatchEvent(new Event("hashchange"));
+          const result = {
+            qTitle: document.querySelector("#d-q-format h3")?.textContent,
+            cTitle: document.querySelector("#d-c-overlap h3")?.textContent,
+            legacyMarkup:
+              !document.querySelector("#decList [data-decisions-cards-island]") &&
+              !document.querySelector("#confList [data-decisions-cards-island]"),
+          };
+          window.FeatureMapIslands = islands;
+          window.dispatchEvent(new Event("hashchange"));
+          return result;
+        })()`);
+        assert.deepEqual(fallback, {
+          qTitle: "Which export format is default?",
+          cTitle: "Two export buttons overlap",
+          legacyMarkup: true,
+        });
+        assert.ok(
+          await until(() =>
+            page.eval(
+              '!!document.querySelector("#decList #d-q-format[data-decisions-cards-island]") && !!document.querySelector("#confList #d-c-overlap[data-decisions-cards-island]")',
+            ),
+          ),
+          "Decisions cards island remounts cleanly after legacy fallback",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      {
+        reactDecisions: true,
+        hostMode: "concurrent-modification",
+        language: "ru",
+        decisions: [
+          {
+            id: "q-format",
+            question: "Which export format is default?",
+            assumption: "CSV",
+            why: "Spreadsheet compatibility.",
+            features: ["report-export"],
+          },
+        ],
+        conflicts: [
+          {
+            id: "c-overlap",
+            title: "Two export buttons overlap",
+            quote: "Download CSV now",
+            where: "Header toolbar",
+            resolution: "Keep one Export button.",
+            decision: "q-format",
+            suggestion: "sug-imp-export",
+            features: ["report-export"],
+          },
+        ],
+        suggestions: [
           {
             id: "sug-imp-export",
             kind: "improve",

@@ -1,4 +1,10 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import {
+  FeatureDesignControl,
+  FeatureFlags,
+  FeatureStatusBadge,
+  StatusBar,
+} from "../shared/feature-badges";
 import type {
   FeatureTableDesign,
   FeatureTableFlag,
@@ -35,131 +41,6 @@ export interface FeatureRoadmapProps {
   onOpenFeature: (featureId: string) => void;
   onOpenDesign: (featureId: string) => void;
   onMoveFeature: (featureId: string, phaseId: string) => void;
-}
-
-function Icon({ name }: { name: string }) {
-  return (
-    <svg className="icon" aria-hidden="true">
-      <use href={"#" + name} />
-    </svg>
-  );
-}
-
-function StatusBar({
-  counts,
-  total,
-}: {
-  counts: FeatureRoadmapColumn["statusCounts"];
-  total: number;
-}) {
-  const denominator = total || 1;
-  return (
-    <span className="sbar" aria-hidden="true">
-      {(["live", "clickable", "drawn"] as const).map((status) =>
-        counts[status] ? (
-          <i
-            key={status}
-            className={status}
-            style={{ width: (counts[status] / denominator) * 100 + "%" }}
-          />
-        ) : null,
-      )}
-    </span>
-  );
-}
-
-function Status({ status }: { status: FeatureTableStatus }) {
-  if (status.kind === "suggested" || status.kind === "quality") {
-    return (
-      <span className={status.className} title={status.title}>
-        {status.text}
-      </span>
-    );
-  }
-
-  return (
-    <span className="cellrow">
-      <span className={status.className} title={status.title}>
-        {status.text}
-      </span>
-      {status.platforms?.map((platform) => (
-        <span
-          key={platform.id}
-          className={platform.className}
-          title={platform.title}
-          aria-label={platform.ariaLabel}
-        >
-          {platform.text}
-        </span>
-      ))}
-      {status.gap ? (
-        <span
-          className="gap"
-          title={status.gap.title}
-          aria-label={status.gap.ariaLabel}
-        >
-          <Icon name="i-gap" />
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-function Design({
-  design,
-  featureId,
-  onOpenDesign,
-}: {
-  design: FeatureTableDesign;
-  featureId: string;
-  onOpenDesign: (featureId: string) => void;
-}) {
-  if (design.kind !== "bound") {
-    return (
-      <span
-        className="muted"
-        title={design.title}
-        aria-label={design.ariaLabel}
-      >
-        {design.text}
-      </span>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      className={design.className || "dbtn"}
-      data-fkey={design.dataFkey}
-      aria-label={design.ariaLabel}
-      onClick={(event) => {
-        event.stopPropagation();
-        onOpenDesign(featureId);
-      }}
-    >
-      <Icon name={design.icon || "i-frame"} />
-      {design.text}
-    </button>
-  );
-}
-
-function Flags({ flags }: { flags: readonly FeatureTableFlag[] }) {
-  if (!flags.length) return null;
-  return (
-    <span className="flags">
-      {flags.map((flag) => (
-        <span
-          key={flag.id}
-          className={flag.className}
-          title={flag.title}
-          aria-label={flag.ariaLabel}
-        >
-          {flag.icon ? <Icon name={flag.icon} /> : null}
-          {flag.text}
-        </span>
-      ))}
-    </span>
-  );
 }
 
 function FeatureCard({
@@ -225,9 +106,9 @@ function FeatureCard({
           <span className="mk" title={row.inferredTitle} />
         ) : null}
         {row.movedTitle ? <span title={row.movedTitle}>moved</span> : null}
-        <Status status={row.status} />
+        <FeatureStatusBadge status={row.status} suggestedTitle />
         {row.design.kind === "bound" ? (
-          <Design
+          <FeatureDesignControl
             design={row.design}
             featureId={row.id}
             onOpenDesign={onOpenDesign}
@@ -236,7 +117,7 @@ function FeatureCard({
         {row.priority ? (
           <span className={row.priority.className}>{row.priority.text}</span>
         ) : null}
-        <Flags flags={row.flags} />
+        <FeatureFlags flags={row.flags} hideEmpty />
       </div>
     </article>
   );

@@ -1734,61 +1734,75 @@
       return effPhase(r) === k;
     });
     var readiness = window.FMCore.summarizeReadiness(scope.map(blockersOf));
+    var preset = function (keys) {
+      return { phase: [k], ready: keys };
+    };
+    var mainP = preset(["ready"]),
+      mainOn = presetEq(mainP);
+    var phaseTitleText = PH[k].t + (PH[k].s ? " · " + PH[k].s : "");
+    var phaseOptions = PHASES.filter(function (p) {
+      return p.k !== "-";
+    }).map(function (p) {
+      return {
+        id: p.k,
+        label: phShort(p.k),
+        title: p.t + (p.s ? " · " + p.s : ""),
+      };
+    });
+    var blockers = [
+      ["noprio", "without a priority"],
+      ["undesigned", "not designed"],
+      ["variant", "with a way to choose"],
+      ["open", "with an open question"],
+      ["untriaged", "with a suggestion to triage"],
+    ]
+      .concat(
+        PLATS.length ? [["unverified", "not working everywhere yet"]] : [],
+      )
+      .filter(function (x) {
+        return x[0] !== "variant" || readiness.blockerCounts.variant;
+      })
+      .map(function (x) {
+        var count = readiness.blockerCounts[x[0]] || 0,
+          p = preset([x[0]]);
+        return {
+          key: x[0],
+          label: x[1],
+          count: count,
+          active: presetEq(p),
+          disabled: !count && !presetEq(p),
+        };
+      });
+    var flows = FLOWS.filter(function (x) {
+      return flowPhase(x).phase === k;
+    });
+    var agreed = flows.filter(function (x) {
+      return flowState(x.id) === "agreed";
+    }).length;
+    var selectPhase = function (phase) {
+      st.rphase = phase;
+      persist();
+      var f = focusKey();
+      renderKpis();
+      restoreFocus(f);
+    };
+    var toggleReady = function () {
+      applyPreset(mainOn ? {} : mainP);
+    };
+    var toggleBlocker = function (key) {
+      var p = preset([key]);
+      applyPreset(presetEq(p) ? {} : p);
+    };
     if (
       mountPanelIsland(
         "featureKpis",
         "mountFeatureKpis",
         [box],
         function (islands) {
-          var preset = function (keys) {
-            return { phase: [k], ready: keys };
-          };
-          var mainP = preset(["ready"]),
-            mainOn = presetEq(mainP);
-          var blockers = [
-            ["noprio", "without a priority"],
-            ["undesigned", "not designed"],
-            ["variant", "with a way to choose"],
-            ["open", "with an open question"],
-            ["untriaged", "with a suggestion to triage"],
-          ]
-            .concat(
-              PLATS.length
-                ? [["unverified", "not working everywhere yet"]]
-                : [],
-            )
-            .filter(function (x) {
-              return x[0] !== "variant" || readiness.blockerCounts.variant;
-            })
-            .map(function (x) {
-              var count = readiness.blockerCounts[x[0]] || 0,
-                p = preset([x[0]]);
-              return {
-                key: x[0],
-                label: x[1],
-                count: count,
-                active: presetEq(p),
-                disabled: !count && !presetEq(p),
-              };
-            });
-          var flows = FLOWS.filter(function (x) {
-            return flowPhase(x).phase === k;
-          });
-          var agreed = flows.filter(function (x) {
-            return flowState(x.id) === "agreed";
-          }).length;
           islands.mountFeatureKpis(box, {
-            phaseOptions: PHASES.filter(function (p) {
-              return p.k !== "-";
-            }).map(function (p) {
-              return {
-                id: p.k,
-                label: phShort(p.k),
-                title: p.t + (p.s ? " · " + p.s : ""),
-              };
-            }),
+            phaseOptions: phaseOptions,
             selectedPhase: k,
-            phaseTitle: PH[k].t + (PH[k].s ? " · " + PH[k].s : ""),
+            phaseTitle: phaseTitleText,
             ready: readiness.ready,
             total: readiness.total,
             readyText: READY_TEXT,
@@ -1797,20 +1811,9 @@
             flowSummary: flows.length
               ? { agreed: agreed, total: flows.length }
               : null,
-            onSelectPhase: function (phase) {
-              st.rphase = phase;
-              persist();
-              var f = focusKey();
-              renderKpis();
-              restoreFocus(f);
-            },
-            onToggleReady: function () {
-              applyPreset(mainOn ? {} : mainP);
-            },
-            onToggleBlocker: function (key) {
-              var p = preset([key]);
-              applyPreset(presetEq(p) ? {} : p);
-            },
+            onSelectPhase: selectPhase,
+            onToggleReady: toggleReady,
+            onToggleBlocker: toggleBlocker,
             onOpenFlows: function () {
               go("flows");
             },
@@ -1822,30 +1825,21 @@
       return;
     }
     box.textContent = "";
-    var cnt = function (x) {
-      return readiness.blockerCounts[x] || 0;
-    };
     var phaseSeg = el("div", {
       class: "seg rd-seg",
       role: "group",
       "aria-label": "Phase to check",
     });
-    PHASES.filter(function (p) {
-      return p.k !== "-";
-    }).forEach(function (p) {
+    phaseOptions.forEach(function (p) {
       phaseSeg.appendChild(
         el("button", {
           type: "button",
-          "aria-pressed": String(p.k === k),
-          "data-fkey": "rp:" + p.k,
-          text: phShort(p.k),
-          title: p.t + (p.s ? " · " + p.s : ""),
+          "aria-pressed": String(p.id === k),
+          "data-fkey": "rp:" + p.id,
+          text: p.label,
+          title: p.title,
           onclick: function () {
-            st.rphase = p.k;
-            persist();
-            var f = focusKey();
-            renderKpis();
-            restoreFocus(f);
+            selectPhase(p.id);
           },
         }),
       );
@@ -1853,11 +1847,6 @@
     var bar = el("span", { class: "rd-bar", "aria-hidden": "true" }, [el("i")]);
     bar.firstChild.style.width =
       (readiness.total ? (readiness.ready / readiness.total) * 100 : 0) + "%";
-    var preset = function (keys) {
-      return { phase: [k], ready: keys };
-    };
-    var mainP = preset(["ready"]),
-      mainOn = presetEq(mainP);
     var main = el(
       "button",
       {
@@ -1865,15 +1854,10 @@
         class: "rd-main",
         "aria-pressed": String(mainOn),
         "data-fkey": "rd-main",
-        onclick: function () {
-          applyPreset(mainOn ? {} : mainP);
-        },
+        onclick: toggleReady,
       },
       [
-        el("span", {
-          class: "k",
-          text: PH[k].t + (PH[k].s ? " · " + PH[k].s : ""),
-        }),
+        el("span", { class: "k", text: phaseTitleText }),
         el("span", { class: "rd-num" }, [
           el("b", { text: String(readiness.ready) }),
           " of " + readiness.total + " " + READY_TEXT,
@@ -1886,45 +1870,25 @@
       role: "group",
       "aria-label": "What blocks the rest",
     });
-    [
-      ["noprio", "without a priority"],
-      ["undesigned", "not designed"],
-      ["variant", "with a way to choose"],
-      ["open", "with an open question"],
-      ["untriaged", "with a suggestion to triage"],
-    ]
-      .concat(
-        PLATS.length ? [["unverified", "not working everywhere yet"]] : [],
-      )
-      .forEach(function (x) {
-        if (x[0] === "variant" && !cnt("variant")) return;
-        var n = cnt(x[0]),
-          p = preset([x[0]]),
-          on = presetEq(p);
-        chips.appendChild(
-          el(
-            "button",
-            {
-              type: "button",
-              class: "rd-chip" + (n ? "" : " zero"),
-              "aria-pressed": String(on),
-              disabled: !n && !on,
-              "data-fkey": "rc:" + x[0],
-              onclick: function () {
-                applyPreset(on ? {} : p);
-              },
+    blockers.forEach(function (b) {
+      chips.appendChild(
+        el(
+          "button",
+          {
+            type: "button",
+            class: "rd-chip" + (b.count ? "" : " zero"),
+            "aria-pressed": String(b.active),
+            disabled: b.disabled,
+            "data-fkey": "rc:" + b.key,
+            onclick: function () {
+              toggleBlocker(b.key);
             },
-            [el("b", { text: String(n) }), " " + x[1]],
-          ),
-        );
-      });
-    var fl = FLOWS.filter(function (x) {
-      return flowPhase(x).phase === k;
+          },
+          [el("b", { text: String(b.count) }), " " + b.label],
+        ),
+      );
     });
-    var agreed = fl.filter(function (x) {
-      return flowState(x.id) === "agreed";
-    }).length;
-    var flowsBtn = fl.length
+    var flowsBtn = flows.length
       ? el(
           "button",
           {
@@ -1935,8 +1899,8 @@
             },
           },
           [
-            el("b", { text: agreed + " of " + fl.length }),
-            (fl.length === 1 ? " flow" : " flows") + " agreed",
+            el("b", { text: agreed + " of " + flows.length }),
+            (flows.length === 1 ? " flow" : " flows") + " agreed",
           ],
         )
       : null;
@@ -2107,6 +2071,63 @@
       query: st.q,
       note: "",
     };
+    var groups = FACETS.map(function (fc) {
+      var folded = !!st.fold[fc.k],
+        nOn = st.f[fc.k].length,
+        options = [];
+      if (!folded) {
+        var counts = window.FMCore.countFacetValues(
+          ALL,
+          FACETS,
+          fc,
+          filters,
+          function (r) {
+            return pmF(r.id).note || "";
+          },
+        );
+        fc.vals.forEach(function (v) {
+          var n = counts[v.k] || 0,
+            on = st.f[fc.k].indexOf(v.k) >= 0;
+          if (
+            fc.k === "area" &&
+            !n &&
+            !on &&
+            !ALL.some(function (r) {
+              return r.area === v.k && (r.kind === "feature" || st.sugg);
+            })
+          )
+            return;
+          options.push({
+            id: v.k,
+            label: v.t,
+            count: n,
+            selected: on,
+            title: v.s || null,
+            dot: !!fc.dot,
+          });
+        });
+      }
+      return {
+        id: fc.k,
+        label: fc.t,
+        selectedCount: nOn,
+        collapsed: folded,
+        options: options,
+      };
+    });
+    var toggleFacetOption = function (groupId, optionId, checked) {
+      var a = st.f[groupId],
+        i = a.indexOf(optionId),
+        next = a;
+      if (checked && i < 0) next = a.concat(optionId);
+      else if (!checked && i >= 0)
+        next = a.filter(function (value) {
+          return value !== optionId;
+        });
+      if (next !== a) featureFilters.setFacet(groupId, next);
+      persist();
+      renderWork();
+    };
     var islands = window.FeatureMapIslands;
     if (islands && typeof islands.mountFeatureFacets === "function") {
       var previousIsland = featureFacetsIslandsByHost.get(box);
@@ -2118,50 +2139,6 @@
         previousIsland.unmountIsland(box);
       }
       featureFacetsIslandsByHost.set(box, islands);
-      var groups = FACETS.map(function (fc) {
-        var folded = !!st.fold[fc.k],
-          nOn = st.f[fc.k].length,
-          options = [];
-        if (!folded) {
-          var counts = window.FMCore.countFacetValues(
-            ALL,
-            FACETS,
-            fc,
-            filters,
-            function (r) {
-              return pmF(r.id).note || "";
-            },
-          );
-          fc.vals.forEach(function (v) {
-            var n = counts[v.k] || 0,
-              on = st.f[fc.k].indexOf(v.k) >= 0;
-            if (
-              fc.k === "area" &&
-              !n &&
-              !on &&
-              !ALL.some(function (r) {
-                return r.area === v.k && (r.kind === "feature" || st.sugg);
-              })
-            )
-              return;
-            options.push({
-              id: v.k,
-              label: v.t,
-              count: n,
-              selected: on,
-              title: v.s || null,
-              dot: !!fc.dot,
-            });
-          });
-        }
-        return {
-          id: fc.k,
-          label: fc.t,
-          selectedCount: nOn,
-          collapsed: folded,
-          options: options,
-        };
-      });
       islands.mountFeatureFacets(box, {
         groups: groups,
         onToggleGroup: function (groupId) {
@@ -2171,19 +2148,7 @@
           renderFacets(box);
           restoreFocus(k);
         },
-        onToggleOption: function (groupId, optionId, checked) {
-          var a = st.f[groupId],
-            i = a.indexOf(optionId),
-            next = a;
-          if (checked && i < 0) next = a.concat(optionId);
-          else if (!checked && i >= 0)
-            next = a.filter(function (value) {
-              return value !== optionId;
-            });
-          if (next !== a) featureFilters.setFacet(groupId, next);
-          persist();
-          renderWork();
-        },
+        onToggleOption: toggleFacetOption,
       });
       return;
     }
@@ -2192,21 +2157,19 @@
       previousIsland.unmountIsland(box);
     featureFacetsIslandsByHost.delete(box);
     box.textContent = "";
-    FACETS.forEach(function (fc) {
-      var folded = !!st.fold[fc.k],
-        nOn = st.f[fc.k].length;
+    groups.forEach(function (g) {
       var head = el("h3", { class: "eyebrow fh" }, [
         el(
           "button",
           {
             type: "button",
             class: "fh-btn",
-            id: "fh-" + fc.k,
-            "aria-expanded": String(!folded),
-            "data-fkey": "fh:" + fc.k,
+            id: "fh-" + g.id,
+            "aria-expanded": String(!g.collapsed),
+            "data-fkey": "fh:" + g.id,
             onclick: function () {
               var k = focusKey();
-              panelViewState.toggleFacetSection(fc.k);
+              panelViewState.toggleFacetSection(g.id);
               persist();
               renderFacets();
               restoreFocus(k);
@@ -2214,73 +2177,44 @@
           },
           [
             icon("i-chev", "chev"),
-            fc.t,
-            nOn ? el("span", { class: "fh-n", text: String(nOn) }) : null,
+            g.label,
+            g.selectedCount
+              ? el("span", { class: "fh-n", text: String(g.selectedCount) })
+              : null,
           ],
         ),
       ]);
       var sec = el(
         "div",
-        { class: "facet", role: "group", "aria-labelledby": "fh-" + fc.k },
+        { class: "facet", role: "group", "aria-labelledby": "fh-" + g.id },
         [head],
       );
-      if (folded) {
+      if (g.collapsed) {
         box.appendChild(sec);
         return;
       }
-      var counts = window.FMCore.countFacetValues(
-        ALL,
-        FACETS,
-        fc,
-        filters,
-        function (r) {
-          return pmF(r.id).note || "";
-        },
-      );
-      fc.vals.forEach(function (v) {
-        var n = counts[v.k] || 0;
-        var on = st.f[fc.k].indexOf(v.k) >= 0;
-        if (
-          fc.k === "area" &&
-          !n &&
-          !on &&
-          !ALL.some(function (r) {
-            return r.area === v.k && (r.kind === "feature" || st.sugg);
-          })
-        )
-          return;
+      g.options.forEach(function (opt) {
         var cb = el("input", {
           type: "checkbox",
-          "data-fkey": "f:" + fc.k + ":" + v.k,
+          "data-fkey": "f:" + g.id + ":" + opt.id,
         });
-        cb.checked = on;
+        cb.checked = opt.selected;
         cb.addEventListener("change", function () {
-          var a = st.f[fc.k],
-            i = a.indexOf(v.k),
-            next = a;
-          if (cb.checked && i < 0) next = a.concat(v.k);
-          else if (!cb.checked && i >= 0)
-            next = a.filter(function (x) {
-              return x !== v.k;
-            });
-          if (next !== a) featureFilters.setFacet(fc.k, next);
-          persist();
-          renderWork();
+          toggleFacetOption(g.id, opt.id, cb.checked);
         });
-        var lab = el(
-          "span",
-          { class: "lab" },
-          fc.dot ? [el("span", { class: "st " + v.k }), v.t] : [v.t],
-        );
-        if (fc.dot)
-          lab = el("span", { class: "lab" }, [
-            el("span", { class: "st " + v.k, text: v.t }),
-          ]);
+        var lab = el("span", { class: "lab" }, [
+          opt.dot
+            ? el("span", { class: "st " + opt.id, text: opt.label })
+            : opt.label,
+        ]);
         sec.appendChild(
           el(
             "label",
-            { class: "fc" + (n || on ? "" : " zero"), title: v.s || null },
-            [cb, lab, el("span", { class: "n", text: String(n) })],
+            {
+              class: "fc" + (opt.count || opt.selected ? "" : " zero"),
+              title: opt.title,
+            },
+            [cb, lab, el("span", { class: "n", text: String(opt.count) })],
           ),
         );
       });
@@ -11040,17 +10974,17 @@
     var text = whoLineText(rec, verb);
     return text ? el("span", { class: "who", text: text }) : null;
   }
+  function roNoteText(always) {
+    if (!always && PM.canWrite) return "";
+    return PM.mode === "local"
+      ? "Open this page in Claude to record priorities, notes and decisions."
+      : PM.mode === "connecting"
+        ? "Connecting to saved decisions…"
+        : "Recording decisions needs edit access to this page.";
+  }
   function roNote() {
-    if (PM.canWrite) return null;
-    return el("p", {
-      class: "ro-note",
-      text:
-        PM.mode === "local"
-          ? "Open this page in Claude to record priorities, notes and decisions."
-          : PM.mode === "connecting"
-            ? "Connecting to saved decisions…"
-            : "Recording decisions needs edit access to this page.",
-    });
+    var text = roNoteText();
+    return text ? el("p", { class: "ro-note", text: text }) : null;
   }
   function seg(label, opts, value, onpick, key) {
     var g = el("div", { class: "seg", role: "group", "aria-label": label });
@@ -12366,34 +12300,122 @@
   }
 
   // ---------- decisions view ----------
+  function projectFeatureChips(ids) {
+    var out = [];
+    (ids || []).forEach(function (id) {
+      var r = BYID[id];
+      if (r) out.push({ id: id, name: r.name });
+    });
+    return out;
+  }
   function featChips(ids) {
     var w = el("div", { class: "fchips" });
-    ids.forEach(function (id) {
-      var r = BYID[id];
-      if (!r) return;
+    projectFeatureChips(ids).forEach(function (item) {
       w.appendChild(
         el(
           "button",
           {
             type: "button",
             class: "fchip",
-            "data-fkey": "fc:" + id,
+            "data-fkey": "fc:" + item.id,
             onclick: function () {
-              openDrawer(id, true);
+              openDrawer(item.id, true);
             },
           },
-          [r.name],
+          [item.name],
         ),
       );
     });
     return w;
   }
-  function decCard(x, kind) {
+  function jumpToSuggestionRow(id) {
+    featureFilters.setSuggestionFilter("all");
+    renderDecisions();
+    var n = byId("s-" + id);
+    if (n) {
+      n.scrollIntoView({ block: "center" });
+    }
+  }
+  function setDecisionStatus(x, kind, v) {
+    if (v && v !== "open") panelDisclosureState.markTextAreaOpen("dec:" + x.id);
+    workspaceCommandController.applyReviewCommand(
+      "Update status of “" + (x.question || x.title) + "”",
+      kind === "dec"
+        ? {
+            type: "review.setQuestionStatus",
+            id: x.id,
+            status: v || "open",
+          }
+        : {
+            type: "review.setConflictStatus",
+            id: x.id,
+            status: v || "open",
+          },
+    );
+  }
+  function saveDecisionNote(x, v) {
+    if (!PM.canWrite) return false;
+    workspaceCommandController.applyReviewCommand(
+      "Update note on “" + (x.question || x.title) + "”",
+      {
+        type: "review.setDecisionText",
+        id: x.id,
+        text: v,
+      },
+    );
+    return true;
+  }
+  function projectDecisionCard(x, kind) {
     var review = decisionReviewState(
         x.id,
         kind === "dec" ? "question" : "conflict",
       ),
       stt = decState(x.id),
+      dq =
+        x.decision && BYID
+          ? DEC.filter(function (d) {
+              return d.id === x.decision;
+            })[0]
+          : null,
+      sq = x.suggestion
+        ? SUG.filter(function (s) {
+            return s.id === x.suggestion;
+          })[0]
+        : null;
+    return {
+      id: x.id,
+      kind: kind,
+      heading: kind === "dec" ? x.question : x.title,
+      isOpen: review.status === "open",
+      status: stt,
+      statusBadge:
+        review.status === "open"
+          ? "Open"
+          : kind === "dec"
+            ? "Decided"
+            : "Resolved",
+      assumption: x.assumption,
+      why: x.why,
+      quote: x.quote,
+      where: x.where,
+      resolution: x.resolution,
+      dependsOn: dq ? { id: dq.id, question: dq.question } : null,
+      suggestion: sq ? { id: sq.id, title: sq.title } : null,
+      features: projectFeatureChips(x.features),
+      whoLine: whoLineText(
+        PM.dec[x.id],
+        review.status === "open"
+          ? "Changed"
+          : kind === "dec"
+            ? "Decided"
+            : "Resolved",
+      ),
+      noteText: (PM.dec[x.id] || {}).text || "",
+      noteOpen: !!st.openTA["dec:" + x.id],
+    };
+  }
+  function decCard(x, kind) {
+    var c = projectDecisionCard(x, kind),
       doneK = kind === "dec" ? "decided" : "resolved";
     var card = el("article", { class: "card dcard", id: "d-" + x.id });
     var rows =
@@ -12412,60 +12434,40 @@
             el("dt", { text: "Recommendation" }),
             el("dd", { text: x.resolution }),
           ];
-    if (x.decision && BYID) {
-      var dq = DEC.filter(function (d) {
-        return d.id === x.decision;
-      })[0];
-      if (dq)
-        rows.push(
-          el("dt", { text: "Depends on" }),
-          el("dd", null, [
-            el("button", {
-              type: "button",
-              class: "linkbtn",
-              onclick: function () {
-                showDecision(dq.id);
-              },
-              text: dq.question,
-            }),
-          ]),
-        );
-    }
-    if (x.suggestion) {
-      var sq = SUG.filter(function (s) {
-        return s.id === x.suggestion;
-      })[0];
-      if (sq)
-        rows.push(
-          el("dt", { text: "Suggestion" }),
-          el("dd", null, [
-            el("button", {
-              type: "button",
-              class: "linkbtn",
-              onclick: function () {
-                featureFilters.setSuggestionFilter("all");
-                renderDecisions();
-                var n = byId("s-" + sq.id);
-                if (n) {
-                  n.scrollIntoView({ block: "center" });
-                }
-              },
-              text: sq.title,
-            }),
-          ]),
-        );
-    }
+    if (c.dependsOn)
+      rows.push(
+        el("dt", { text: "Depends on" }),
+        el("dd", null, [
+          el("button", {
+            type: "button",
+            class: "linkbtn",
+            onclick: function () {
+              showDecision(c.dependsOn.id);
+            },
+            text: c.dependsOn.question,
+          }),
+        ]),
+      );
+    if (c.suggestion)
+      rows.push(
+        el("dt", { text: "Suggestion" }),
+        el("dd", null, [
+          el("button", {
+            type: "button",
+            class: "linkbtn",
+            onclick: function () {
+              jumpToSuggestionRow(c.suggestion.id);
+            },
+            text: c.suggestion.title,
+          }),
+        ]),
+      );
     add(card, [
       el("div", { class: "dcard-h" }, [
-        el("h3", { text: kind === "dec" ? x.question : x.title }),
+        el("h3", { text: c.heading }),
         el("span", {
-          class: "sts" + (review.status !== "open" ? " done" : ""),
-          text:
-            review.status === "open"
-              ? "Open"
-              : kind === "dec"
-                ? "Decided"
-                : "Resolved",
+          class: "sts" + (c.isOpen ? "" : " done"),
+          text: c.statusBadge,
         }),
       ]),
       el("dl", null, rows),
@@ -12482,50 +12484,21 @@
                 clear: false,
               },
             ],
-            stt,
+            c.status,
             function (v) {
-              if (v && v !== "open")
-                panelDisclosureState.markTextAreaOpen("dec:" + x.id);
-              workspaceCommandController.applyReviewCommand(
-                "Update status of “" + (x.question || x.title) + "”",
-                kind === "dec"
-                  ? {
-                      type: "review.setQuestionStatus",
-                      id: x.id,
-                      status: v || "open",
-                    }
-                  : {
-                      type: "review.setConflictStatus",
-                      id: x.id,
-                      status: v || "open",
-                    },
-              );
+              setDecisionStatus(x, kind, v);
             },
             "ds:" + x.id,
           ),
-          whoLine(
-            PM.dec[x.id],
-            review.status === "open"
-              ? "Changed"
-              : kind === "dec"
-                ? "Decided"
-                : "Resolved",
-          ),
+          c.whoLine ? el("span", { class: "who", text: c.whoLine }) : null,
         ]),
         noteSlot(
           "dec:" + x.id,
-          (PM.dec[x.id] || {}).text,
+          c.noteText || undefined,
           kind === "dec" ? "What was decided, and why" : "How it was resolved",
           "Decision on " + (x.question || x.title),
           function (v) {
-            workspaceCommandController.applyReviewCommand(
-              "Update note on “" + (x.question || x.title) + "”",
-              {
-                type: "review.setDecisionText",
-                id: x.id,
-                text: v,
-              },
-            );
+            saveDecisionNote(x, v);
           },
           kind === "dec" ? "Write the decision" : "Write how it was resolved",
         ),
@@ -12704,15 +12677,58 @@
       );
     });
     var dl = byId("decList");
-    dl.textContent = "";
-    DEC.forEach(function (d) {
-      dl.appendChild(decCard(d, "dec"));
-    });
     var cl = byId("confList");
-    cl.textContent = "";
-    CONF.forEach(function (c) {
-      cl.appendChild(decCard(c, "conf"));
-    });
+    if (
+      !mountPanelIsland(
+        "decisionsCards",
+        "mountDecisionsCards",
+        [dl, cl],
+        function (islands) {
+          var cardSource = Object.create(null);
+          var questions = DEC.map(function (d) {
+            cardSource["dec:" + d.id] = d;
+            return projectDecisionCard(d, "dec");
+          });
+          var conflicts = CONF.map(function (c) {
+            cardSource["conf:" + c.id] = c;
+            return projectDecisionCard(c, "conf");
+          });
+          islands.mountDecisionsCards(dl, cl, {
+            questions: questions,
+            conflicts: conflicts,
+            designsAssumeLabel: WORDS.designsAssume,
+            canWrite: !!PM.canWrite,
+            readOnlyMessage: roNoteText(),
+            onOpenFeature: function (id) {
+              openDrawer(id, true);
+            },
+            onShowDecision: showDecision,
+            onShowSuggestion: jumpToSuggestionRow,
+            onSetStatus: function (id, kind, status) {
+              var item = cardSource[kind + ":" + id];
+              if (item) setDecisionStatus(item, kind, status);
+            },
+            onOpenNote: function (id) {
+              panelDisclosureState.markTextAreaOpen("dec:" + id);
+            },
+            onSaveNote: function (id, kind, text) {
+              var item = cardSource[kind + ":" + id];
+              return item ? saveDecisionNote(item, text) : false;
+            },
+            t: T,
+          });
+        },
+      )
+    ) {
+      dl.textContent = "";
+      DEC.forEach(function (d) {
+        dl.appendChild(decCard(d, "dec"));
+      });
+      cl.textContent = "";
+      CONF.forEach(function (c) {
+        cl.appendChild(decCard(c, "conf"));
+      });
+    }
 
     var opts = [
       { k: "untriaged", t: "Waiting for you" },
@@ -12749,11 +12765,6 @@
     var suggestionRows = list.map(function (s) {
       sugById[s.id] = s;
       var by = s.proposedBy ? " · " + s.proposedBy : "";
-      var features = [];
-      (s.features || []).forEach(function (id) {
-        var r = BYID[id];
-        if (r) features.push({ id: id, name: r.name });
-      });
       return {
         id: s.id,
         kind: s.kind,
@@ -12762,7 +12773,7 @@
           s.kind === "add"
             ? "New feature" + (s.area ? " · " + s.area : "") + by
             : (ownProp(SUG_KIND, s.kind) || s.kind || "Proposal") + by,
-        features: features,
+        features: projectFeatureChips(s.features),
         problem: s.problem,
         proposal: s.proposal,
         phaseBadge:
@@ -13365,13 +13376,7 @@
       note: record.note || "",
       noteOpen: !!st.openTA["flow:" + fl.id],
       reviewByline: byline ? byline.textContent || "" : "",
-      readOnlyMessage: PM.canWrite
-        ? ""
-        : PM.mode === "local"
-          ? "Open this page in Claude to record priorities, notes and decisions."
-          : PM.mode === "connecting"
-            ? "Connecting to saved decisions…"
-            : "Recording decisions needs edit access to this page.",
+      readOnlyMessage: roNoteText(),
       playable: !!fl.playable,
       playCount: counts.play,
       stepCount: fl.steps.length,
@@ -13452,11 +13457,12 @@
             },
             onSetReviewNote: function (id, note) {
               var flow = FLOWBY[id];
-              if (!flow) return;
+              if (!flow || !PM.canWrite) return false;
               workspaceCommandController.applyReviewCommand(
                 "Note on flow “" + flow.title + "”",
                 { type: "review.setFlowNote", id: id, note: note },
               );
+              return true;
             },
             onOpenNote: function (id) {
               panelDisclosureState.markTextAreaOpen("flow:" + id);
@@ -14289,12 +14295,7 @@
             return map;
           }, Object.create(null)),
           canWrite: !!PM.canWrite,
-          readOnlyMessage:
-            PM.mode === "local"
-              ? "Open this page in Claude to record priorities, notes and decisions."
-              : PM.mode === "connecting"
-                ? "Connecting to saved decisions…"
-                : "Recording decisions needs edit access to this page.",
+          readOnlyMessage: roNoteText(true),
           mode: PM.mode,
           canAskClaude: !!PM.sample,
           kindOptions: IDEA_KINDS,

@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { SvgIcon } from "../shared/feature-badges";
+import { DisclosureNoteSlot } from "../shared/review-controls";
 import type { FlowStepState } from "../../../../../packages/core/src/flows/flow-resolution";
 import type {
   FlowReviewStatus,
@@ -84,7 +86,7 @@ export interface FlowDetailActions {
   onCopyMarkdown: (flowId: string) => void;
   onCopyLink: (flowId: string) => void;
   onSetReviewStatus: (flowId: string, status: FlowReviewStatus) => void;
-  onSetReviewNote: (flowId: string, note: string) => void;
+  onSetReviewNote: (flowId: string, note: string) => boolean | void;
   onOpenNote: (flowId: string) => void;
   onSelectStep: (flowId: string, stepNumber: number) => void;
   onOpenFeature: (featureId: string) => void;
@@ -96,11 +98,7 @@ export interface FlowDetailProps extends FlowDetailActions {
 }
 
 function Icon({ name }: { name: string }) {
-  return (
-    <svg className="icon" aria-hidden="true">
-      <use href={"#i-" + name} />
-    </svg>
-  );
+  return <SvgIcon name={"i-" + name} />;
 }
 
 function reviewClass(status: FlowReviewStatus): string {
@@ -135,51 +133,7 @@ function FlowReview({
   FlowDetailProps,
   "flow" | "onSetReviewStatus" | "onSetReviewNote" | "onOpenNote" | "t"
 > & { flow: FlowDetailView }) {
-  const [noteOpen, setNoteOpen] = useState(flow.noteOpen || !!flow.note);
-  const [noteDraft, setNoteDraft] = useState(flow.note);
-  const noteRef = useRef<HTMLTextAreaElement>(null);
-  const draftRef = useRef(flow.note);
-  const dirtyRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const saveRef = useRef(onSetReviewNote);
-  saveRef.current = onSetReviewNote;
-
-  useEffect(() => {
-    if (flow.noteOpen || flow.note) setNoteOpen(true);
-  }, [flow.noteOpen, flow.note]);
-
-  useEffect(() => {
-    if (dirtyRef.current) return;
-    draftRef.current = flow.note;
-    setNoteDraft(flow.note);
-  }, [flow.note]);
-
-  const flushNote = () => {
-    if (!dirtyRef.current) return;
-    dirtyRef.current = false;
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = null;
-    saveRef.current(flow.id, draftRef.current.trim());
-  };
-
-  useEffect(
-    () => () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      if (dirtyRef.current) {
-        dirtyRef.current = false;
-        saveRef.current(flow.id, draftRef.current.trim());
-      }
-    },
-    [flow.id],
-  );
-
-  const changeNote = (value: string) => {
-    draftRef.current = value;
-    setNoteDraft(value);
-    dirtyRef.current = true;
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(flushNote, 900);
-  };
+  const [noteOpen, setNoteOpen] = useState(false);
 
   return (
     <section className="card fl-pm" aria-label={t("Your review of this flow")}>
@@ -213,31 +167,21 @@ function FlowReview({
           <span className="who">{flow.reviewByline}</span>
         ) : null}
       </div>
-      {noteOpen ? (
-        <textarea
-          ref={noteRef}
-          value={noteDraft}
-          placeholder={t("What is missing or wrong in this flow")}
-          aria-label={t("Your note on " + flow.title)}
-          data-fkey={"ta:flow:" + flow.id}
-          disabled={!flow.canWrite}
-          onChange={(event) => changeNote(event.currentTarget.value)}
-          onBlur={flushNote}
-        />
-      ) : flow.canWrite ? (
-        <button
-          type="button"
-          className="linkbtn addnote"
-          data-fkey={"an:flow:" + flow.id}
-          onClick={() => {
-            setNoteOpen(true);
-            onOpenNote(flow.id);
-            window.requestAnimationFrame(() => noteRef.current?.focus());
-          }}
-        >
-          {t("Add a note on this flow")}
-        </button>
-      ) : null}
+      <DisclosureNoteSlot
+        key={flow.id}
+        noteKey={"flow:" + flow.id}
+        value={flow.note}
+        open={noteOpen || flow.noteOpen}
+        canWrite={flow.canWrite}
+        placeholder={t("What is missing or wrong in this flow")}
+        label={t("Your note on " + flow.title)}
+        cta={t("Add a note on this flow")}
+        onOpen={() => {
+          setNoteOpen(true);
+          onOpenNote(flow.id);
+        }}
+        onSave={(value) => onSetReviewNote(flow.id, value)}
+      />
       {flow.readOnlyMessage ? (
         <p className="ro-note">{t(flow.readOnlyMessage)}</p>
       ) : null}

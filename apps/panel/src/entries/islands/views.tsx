@@ -19,6 +19,11 @@ import {
   type DecisionsOverviewTile,
 } from "../../ui/decisions/decisions-overview";
 import {
+  DecisionsCardList,
+  type DecisionsCardItem,
+  type DecisionsCardListProps,
+} from "../../ui/decisions/decisions-cards";
+import {
   DecisionsSuggestionFilter,
   DecisionsSuggestionTableBody,
   type DecisionsSuggestionFilterProps,
@@ -342,6 +347,27 @@ export function mountDecisionsSuggestions(
         onSetStatus={props.onSetStatus}
         t={props.t}
       />,
+    );
+  });
+}
+
+/** Decisions open-question and conflict card lists share one synchronous mount entry. */
+export function mountDecisionsCards(
+  questionsHost: Element,
+  conflictsHost: Element,
+  props: Omit<DecisionsCardListProps, "cards"> & {
+    questions: readonly DecisionsCardItem[];
+    conflicts: readonly DecisionsCardItem[];
+  },
+): void {
+  flushSync(() => {
+    mountIsland(
+      questionsHost,
+      <DecisionsCardList {...props} cards={props.questions} />,
+    );
+    mountIsland(
+      conflictsHost,
+      <DecisionsCardList {...props} cards={props.conflicts} />,
     );
   });
 }

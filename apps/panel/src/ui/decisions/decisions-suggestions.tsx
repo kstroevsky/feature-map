@@ -1,13 +1,15 @@
+import {
+  FeatureChipList,
+  type FeatureChipItem,
+} from "../shared/review-controls";
+
 export interface DecisionsSuggestionFilterOption {
   key: string;
   label: string;
   count: number;
 }
 
-export interface DecisionsSuggestionFeatureChip {
-  id: string;
-  name: string;
-}
+export type DecisionsSuggestionFeatureChip = FeatureChipItem;
 
 export interface DecisionsSuggestionPhaseBadge {
   className: string;
@@ -128,19 +130,10 @@ export function DecisionsSuggestionTableBody({
               <>
                 <span className="tt">{row.title}</span>
                 <span className="sub">{t(row.subtext)}</span>
-                <div className="fchips">
-                  {row.features.map((feature, index) => (
-                    <button
-                      key={`${feature.id}:${index}`}
-                      type="button"
-                      className="fchip"
-                      data-fkey={`fc:${feature.id}`}
-                      onClick={() => onOpenFeature(feature.id)}
-                    >
-                      {feature.name}
-                    </button>
-                  ))}
-                </div>
+                <FeatureChipList
+                  features={row.features}
+                  onOpenFeature={onOpenFeature}
+                />
               </>
             )}
           </td>

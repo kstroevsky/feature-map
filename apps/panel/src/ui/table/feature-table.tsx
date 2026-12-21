@@ -1,4 +1,11 @@
 import { Fragment, type MouseEvent } from "react";
+import {
+  FeatureDesignControl,
+  FeatureFlags,
+  FeatureStatusBadge,
+  StatusBar,
+  SvgIcon,
+} from "../shared/feature-badges";
 
 export interface FeatureTableFlag {
   id: string;
@@ -89,20 +96,6 @@ export interface FeatureTableProps {
   onToggleGroup: (groupKey: string) => void;
 }
 
-function Icon({
-  name,
-  className = "icon",
-}: {
-  name: string;
-  className?: string;
-}) {
-  return (
-    <svg className={className} aria-hidden="true">
-      <use href={"#" + name} />
-    </svg>
-  );
-}
-
 export interface FeatureTableCopyMenuProps {
   t: (text: string) => string;
   onCopy: (format: "md" | "tsv") => void;
@@ -125,108 +118,6 @@ export function FeatureTableCopyMenu({ t, onCopy }: FeatureTableCopyMenuProps) {
         <small>{t("Paste into Sheets or Excel")}</small>
       </button>
     </>
-  );
-}
-
-function StatusBar({
-  counts,
-  total,
-}: {
-  counts: FeatureTableGroup["statusCounts"];
-  total: number;
-}) {
-  const denominator = total || 1;
-  return (
-    <span className="sbar" aria-hidden="true">
-      {(["live", "clickable", "drawn"] as const).map((status) =>
-        counts[status] ? (
-          <i
-            key={status}
-            className={status}
-            style={{ width: (counts[status] / denominator) * 100 + "%" }}
-          />
-        ) : null,
-      )}
-    </span>
-  );
-}
-
-function StatusCell({ status }: { status: FeatureTableStatus }) {
-  if (status.kind === "suggested") {
-    return <span className={status.className}>{status.text}</span>;
-  }
-
-  if (status.kind === "quality") {
-    return (
-      <span className={status.className} title={status.title}>
-        {status.text}
-      </span>
-    );
-  }
-
-  return (
-    <span className="cellrow">
-      <span className={status.className} title={status.title}>
-        {status.text}
-      </span>
-      {status.platforms?.map((platform) => (
-        <span
-          key={platform.id}
-          className={platform.className}
-          title={platform.title}
-          aria-label={platform.ariaLabel}
-        >
-          {platform.text}
-        </span>
-      ))}
-      {status.gap ? (
-        <span
-          className="gap"
-          title={status.gap.title}
-          aria-label={status.gap.ariaLabel}
-        >
-          <Icon name="i-gap" />
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-function DesignCell({
-  design,
-  onOpenDesign,
-  featureId,
-}: {
-  design: FeatureTableDesign;
-  onOpenDesign: (featureId: string) => void;
-  featureId: string;
-}) {
-  if (design.kind !== "bound") {
-    return (
-      <span
-        className="muted"
-        title={design.title}
-        aria-label={design.ariaLabel}
-      >
-        {design.text}
-      </span>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      className={design.className || "dbtn"}
-      data-fkey={design.dataFkey}
-      aria-label={design.ariaLabel}
-      onClick={(event) => {
-        event.stopPropagation();
-        onOpenDesign(featureId);
-      }}
-    >
-      <Icon name={design.icon || "i-frame"} />
-      {design.text}
-    </button>
   );
 }
 
@@ -344,10 +235,10 @@ function FeatureRow({
         </span>
       </td>
       <td>
-        <StatusCell status={row.status} />
+        <FeatureStatusBadge status={row.status} />
       </td>
       <td>
-        <DesignCell
+        <FeatureDesignControl
           design={row.design}
           featureId={row.id}
           onOpenDesign={onOpenDesign}
@@ -361,19 +252,7 @@ function FeatureRow({
         />
       </td>
       <td className="c-flags-td">
-        <span className="flags">
-          {row.flags.map((flag) => (
-            <span
-              key={flag.id}
-              className={flag.className}
-              title={flag.title}
-              aria-label={flag.ariaLabel}
-            >
-              {flag.icon ? <Icon name={flag.icon} /> : null}
-              {flag.text}
-            </span>
-          ))}
-        </span>
+        <FeatureFlags flags={row.flags} />
       </td>
     </tr>
   );
@@ -403,7 +282,7 @@ export function FeatureTableBody({
                   data-fkey={"g:" + groupBy + ":" + group.key}
                   onClick={() => onToggleGroup(group.key)}
                 >
-                  <Icon name="i-chev" className="icon chev" />
+                  <SvgIcon name="i-chev" className="icon chev" />
                   {group.label}
                   <span className="n">{group.rows.length}</span>
                   {group.subtitle ? (

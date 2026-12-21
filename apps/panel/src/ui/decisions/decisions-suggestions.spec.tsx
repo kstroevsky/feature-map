@@ -201,9 +201,12 @@ describe("DecisionsSuggestionTableBody", () => {
         };
       }>
     )[0]!;
-    const chips =
-      rowEl.props.children[0]!.props.children.props.children[2]!.props!
-        .children!;
+    const chipListEl = rowEl.props.children[0]!.props.children.props
+      .children[2] as unknown as {
+      type: (props: unknown) => { props: { children: Array<{ key: string }> } };
+      props: unknown;
+    };
+    const chips = chipListEl.type(chipListEl.props).props.children;
     expect(chips.map((chip) => chip.key)).toEqual([
       "report-export:0",
       "report-export:1",
