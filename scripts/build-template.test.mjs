@@ -211,6 +211,25 @@ describe("generated Artifact template", () => {
         true,
       );
       expect(activity[0].by).toBeUndefined();
+      // Keep FMCore focused on browser selectors without re-bundling fm-state.js-owned command planners.
+      expect(context.window.FMCore.appendWorkspaceCommand).toBeTypeOf(
+        "function",
+      );
+      expect(context.window.FMCore.reconcileDocumentWriteFailures).toBeTypeOf(
+        "function",
+      );
+      for (const stateOwned of [
+        "planWorkspaceFeatureCommand",
+        "planWorkspaceVariantCommand",
+        "planWorkspaceIdeaCommand",
+        "planWorkspaceListCreate",
+        "workspaceReplayConflict",
+        "createDocumentOperation",
+        "rebaseDocumentOperations",
+        "supersedeDocumentWriteFailures",
+      ]) {
+        expect(context.window.FMCore[stateOwned]).toBeUndefined();
+      }
       expect(fs.readFileSync(source, "utf8")).toContain(
         "<!-- @inline ./fm-core.js -->",
       );
