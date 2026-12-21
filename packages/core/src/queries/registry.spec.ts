@@ -208,7 +208,7 @@ function createSnapshot(): ProductQuerySnapshot {
         title: "Include metadata header in CSV",
         features: ["export-report"],
         proposal: "Add generated timestamp row",
-        status: "pending",
+        status: "",
         taskId: "task-1",
         proposedBy: "codex",
       },
@@ -270,6 +270,9 @@ describe("unified product query registry", () => {
     expect(() => assertValidQueryToolName("feature_map.get_feature")).toThrow();
     expect(() =>
       assertValidQueryToolName("a".repeat(55), "feature_map"),
+    ).toThrow();
+    expect(() =>
+      assertValidQueryToolName("get_feature", "feature map"),
     ).toThrow();
   });
 
@@ -777,6 +780,480 @@ describe("unified product query registry", () => {
       ok: true,
       found: true,
       feature: { ready: false, excluded: true },
+    });
+  });
+
+  it("rejects malformed filter types, invalid enums, and unknown parameters without broadening queries", () => {
+    const snapshot = createSnapshot();
+    expect(
+      executeProductQuery(snapshot, "get_user_flows", { flowId: 42 }),
+    ).toMatchObject({ ok: false });
+    expect(
+      executeProductQuery(snapshot, "search_features", { ready: "false" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      executeProductQuery(snapshot, "search_features", { limit: "5" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      executeProductQuery(snapshot, "search_features", { limit: Number.NaN }),
+    ).toMatchObject({ ok: false });
+    expect(
+      executeProductQuery(snapshot, "get_decisions", { kind: "bogus" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      executeProductQuery(snapshot, "get_project_context", { unexpected: 1 }),
+    ).toMatchObject({ ok: false });
+
+    const tools = createPageQueryTools(() => snapshot);
+    const flowsTool = tools.find((t) => t.name === "get_user_flows")!;
+    expect(
+      flowsTool.execute({ flowId: 42 as unknown as string }),
+    ).toMatchObject({ ok: false });
+  });
+
+  it("returns found:false for unknown featureId in get_user_flows and get_decisions even when dangling plan records exist", () => {
+    const snapshot = createSnapshot();
+    snapshot.decisions = [
+      ...snapshot.decisions,
+      {
+        id: "dec-stale",
+        question: "Old deleted feature question",
+        features: ["deleted"],
+        status: "open",
+      },
+    ];
+    expect(
+      executeProductQuery(snapshot, "get_user_flows", { featureId: "typo" }),
+    ).toMatchObject({ ok: true, found: false, total: 0, flows: [] });
+    expect(
+      executeProductQuery(snapshot, "get_decisions", { featureId: "deleted" }),
+    ).toMatchObject({
+      ok: true,
+      found: false,
+      closestFeatures: [],
+      totals: { decisions: 0, conflicts: 0, suggestions: 0 },
+      decisions: [],
+      conflicts: [],
+      suggestions: [],
+    });
+    expect(
+      executeProductQuery(snapshot, "get_decisions", {
+        featureId: "export-repor",
+      }),
+    ).toMatchObject({
+      ok: true,
+      found: false,
+      closestFeatures: expect.arrayContaining(["export-report"]),
+      suggestions: [],
+    });
+  });
+
+  it("rejects blank string filters, top-level null, and direct definition.execute invalid args", () => {
+    const snapshot = createSnapshot();
+    expect(
+      executeProductQuery(snapshot, "get_user_flows", { flowId: " " }),
+    ).toMatchObject({ ok: false });
+    expect(
+      executeProductQuery(snapshot, "get_decisions", { featureId: "   " }),
+    ).toMatchObject({ ok: false });
+    expect(
+      executeProductQuery(snapshot, "search_features", { area: " " }),
+    ).toMatchObject({ ok: false });
+    expect(
+      executeProductQuery(snapshot, "get_project_context", null),
+    ).toMatchObject({ ok: false });
+    expect(
+      getQueryToolDefinition("get_user_flows")!.execute(snapshot, {
+        flowId: 42,
+      }),
+    ).toMatchObject({ ok: false });
+  });
+
+  it("resolves and deduplicates catalogue boards across canvasless, multi-file, and mixed references without leaking extra fields", () => {
+    const snapshot = createSnapshot();
+    snapshot.canvases = [
+      {
+        id: "app",
+        title: "App",
+        boards: [
+          { file: "Main.html", title: "Main Screen" },
+          { file: "Other.html", title: "Other Screen" },
+        ],
+      },
+    ];
+    snapshot.boards = [
+      {
+        id: "canvasless-main",
+        title: "Main (no canvas)",
+        files: ["Main.html"],
+      },
+      {
+        id: "multi-file",
+        title: "Multi",
+        canvas: "app",
+        files: ["Main.html", "Other.html"],
+      },
+      {
+        id: "src-main",
+        title: "Src Main",
+        canvas: "app",
+        files: ["Main.html"],
+      },
+    ];
+    const customExtras = { values: [1, 2] };
+    snapshot.features = [
+      {
+        id: "f-canvasless",
+        name: "Bound + canvasless ref",
+        area: "Core",
+        description: "Test",
+        phase: "1",
+        priority: "must",
+        designStatus: "drawn",
+        boundCount: 1,
+        walkthroughSteps: 0,
+        boardIds: ["canvasless-main"],
+        sourceBoardIds: ["canvasless-main"],
+        ready: true,
+        blockers: [],
+        ...({ privateExtras: customExtras } as Record<string, unknown>),
+      },
+      {
+        id: "f-multi-bound",
+        name: "Multi bound",
+        area: "Core",
+        description: "Test",
+        phase: "1",
+        priority: "must",
+        designStatus: "drawn",
+        boundCount: 1,
+        walkthroughSteps: 0,
+        boardIds: ["multi-file"],
+        sourceBoardIds: ["multi-file"],
+        ready: true,
+        blockers: [],
+      },
+      {
+        id: "f-multi-unbound",
+        name: "Multi unbound",
+        area: "Core",
+        description: "Test",
+        phase: "1",
+        priority: "must",
+        designStatus: "drawn",
+        boundCount: 0,
+        walkthroughSteps: 0,
+        boardIds: ["multi-file"],
+        sourceBoardIds: ["multi-file"],
+        ready: true,
+        blockers: [],
+      },
+      {
+        id: "f-mixed-dup",
+        name: "Mixed duplicate ref",
+        area: "Core",
+        description: "Test",
+        phase: "1",
+        priority: "must",
+        designStatus: "drawn",
+        boundCount: 0,
+        walkthroughSteps: 0,
+        boardIds: ["src-main", "app:Main.html"],
+        sourceBoardIds: ["src-main", "app:Main.html"],
+        ready: true,
+        blockers: [],
+      },
+    ];
+    snapshot.bindingsByFeature = {
+      "f-canvasless": [{ canvas: "app", board: "Main.html", label: "Go" }],
+      "f-multi-bound": [{ canvas: "app", board: "Main.html", label: "Go" }],
+    };
+
+    // 1. Canvasless catalogue entry matching uniquely bound Main.html deduplicates to 1 entry.
+    const evCanvasless = executeProductQuery(snapshot, "get_design_evidence", {
+      featureId: "f-canvasless",
+    });
+    expect(evCanvasless.boards).toEqual([
+      { canvas: "app", board: "Main.html", title: "Main Screen" },
+    ]);
+
+    // 2. Multi-file catalogue board preserves uncovered Other.html when Main.html is bound, and preserves both when unbound.
+    const evMultiBound = executeProductQuery(snapshot, "get_design_evidence", {
+      featureId: "f-multi-bound",
+    });
+    expect(evMultiBound.boards).toEqual([
+      { canvas: "app", board: "Main.html", title: "Main Screen" },
+      { canvas: "app", board: "Other.html", title: "Other Screen" },
+    ]);
+    const evMultiUnbound = executeProductQuery(
+      snapshot,
+      "get_design_evidence",
+      { featureId: "f-multi-unbound" },
+    );
+    expect(evMultiUnbound.boards).toEqual([
+      { canvas: "app", board: "Main.html", title: "Main Screen" },
+      { canvas: "app", board: "Other.html", title: "Other Screen" },
+    ]);
+
+    // 3. Mixed ["src-main", "app:Main.html"] deduplicates to 1 canonical entry.
+    const evMixed = executeProductQuery(snapshot, "get_design_evidence", {
+      featureId: "f-mixed-dup",
+    });
+    expect(evMixed.boards).toEqual([
+      { canvas: "app", board: "Main.html", title: "Main Screen" },
+    ]);
+
+    // 4. Extra undeclared fields on feature records and project vocabularies are never leaked or aliased.
+    const searchRes = executeProductQuery(snapshot, "search_features", {
+      query: "canvasless",
+    });
+    expect(
+      (searchRes.features as Array<Record<string, unknown>>)[0]!.privateExtras,
+    ).toBeUndefined();
+
+    snapshot.project.priorities = [
+      {
+        key: "must",
+        label: "Must",
+        ...({ privateMeta: { secret: true } } as Record<string, unknown>),
+      },
+    ];
+    snapshot.project.statuses = [
+      {
+        key: "done",
+        label: "Done",
+        ...({ privateMeta: { secret: true } } as Record<string, unknown>),
+      },
+    ];
+    const ctxRes = executeProductQuery(snapshot, "get_project_context", {});
+    expect(
+      (
+        ctxRes.project as {
+          priorities: Array<Record<string, unknown>>;
+          statuses: Array<Record<string, unknown>>;
+        }
+      ).priorities[0]!.privateMeta,
+    ).toBeUndefined();
+    expect(
+      (
+        ctxRes.project as {
+          priorities: Array<Record<string, unknown>>;
+          statuses: Array<Record<string, unknown>>;
+        }
+      ).statuses[0]!.privateMeta,
+    ).toBeUndefined();
+
+    // 5. Catalogue IDs containing ":" or "/" resolve as catalogue entries first (keeping all files),
+    // and canvas-only + file-specific source deduplication is independent of source order.
+    snapshot.boards = [
+      ...snapshot.boards,
+      {
+        id: "app:Main.html",
+        title: "Colon Multi",
+        canvas: "app",
+        files: ["Main.html", "Other.html"],
+      },
+      { id: "overview", title: "App Overview", canvas: "app" },
+    ];
+    snapshot.features = [
+      ...snapshot.features,
+      {
+        id: "f-colon-id",
+        name: "Colon ID",
+        area: "Core",
+        description: "Test",
+        phase: "1",
+        priority: "must",
+        designStatus: "drawn",
+        boundCount: 0,
+        walkthroughSteps: 0,
+        boardIds: ["app:Main.html"],
+        sourceBoardIds: ["app:Main.html"],
+        ready: true,
+        blockers: [],
+      },
+      {
+        id: "f-order-ab",
+        name: "Overview then Main",
+        area: "Core",
+        description: "Test",
+        phase: "1",
+        priority: "must",
+        designStatus: "drawn",
+        boundCount: 0,
+        walkthroughSteps: 0,
+        boardIds: ["overview", "src-main"],
+        sourceBoardIds: ["overview", "src-main"],
+        ready: true,
+        blockers: [],
+      },
+      {
+        id: "f-order-ba",
+        name: "Main then Overview",
+        area: "Core",
+        description: "Test",
+        phase: "1",
+        priority: "must",
+        designStatus: "drawn",
+        boundCount: 0,
+        walkthroughSteps: 0,
+        boardIds: ["src-main", "overview"],
+        sourceBoardIds: ["src-main", "overview"],
+        ready: true,
+        blockers: [],
+      },
+    ];
+    expect(
+      executeProductQuery(snapshot, "get_design_evidence", {
+        featureId: "f-colon-id",
+      }).boards,
+    ).toEqual([
+      { canvas: "app", board: "Main.html", title: "Main Screen" },
+      { canvas: "app", board: "Other.html", title: "Other Screen" },
+    ]);
+    const evAB = executeProductQuery(snapshot, "get_design_evidence", {
+      featureId: "f-order-ab",
+    });
+    const evBA = executeProductQuery(snapshot, "get_design_evidence", {
+      featureId: "f-order-ba",
+    });
+    expect(evAB.boards).toEqual([
+      { canvas: "app", board: "Main.html", title: "Main Screen" },
+    ]);
+    expect(evBA.boards).toEqual(evAB.boards);
+  });
+
+  it("includes source-referenced boards with zero bindings, preserves decision/conflict context, and matches panel triage totals", () => {
+    const snapshot = createSnapshot();
+    snapshot.boards = [
+      {
+        id: "export-board",
+        title: "Export board",
+        canvas: "main",
+        files: ["export.dc.html"],
+        tier: "main",
+      },
+      {
+        id: "share-board",
+        title: "Share sheet board",
+        canvas: "main",
+        files: ["share.dc.html"],
+        tier: "support",
+      },
+    ];
+    snapshot.features = [
+      ...snapshot.features,
+      {
+        id: "source-only",
+        name: "Source-only feature",
+        area: "Sharing",
+        description: "Drawn on share board before element binding",
+        phase: "2",
+        priority: "should",
+        designStatus: "drawn",
+        boundCount: 0,
+        walkthroughSteps: 0,
+        boardIds: ["share-board"],
+        ready: false,
+        blockers: [],
+      },
+    ];
+    snapshot.decisions = [
+      {
+        id: "dec-1",
+        question: "CSV or JSON?",
+        assumption: "CSV",
+        why: "Compatibility",
+        features: ["export-report"],
+        status: "waiting",
+      },
+    ];
+    snapshot.conflicts = [
+      {
+        id: "conf-1",
+        title: "Two buttons",
+        quote: "Export now",
+        where: "Header toolbar",
+        resolution: "Keep one",
+        dependsOnDecision: "dec-1",
+        suggestionId: "sug-explicit-pending",
+        features: ["export-report"],
+        status: "open",
+      },
+    ];
+    snapshot.suggestions = [
+      {
+        id: "sug-untriaged",
+        kind: "improve",
+        title: "Untriaged suggestion",
+        features: ["export-report"],
+        status: "",
+      },
+      {
+        id: "sug-explicit-pending",
+        kind: "improve",
+        title: "Explicit status suggestion",
+        features: ["export-report"],
+        status: "pending",
+      },
+    ];
+
+    // Source-only board appears in get_design_evidence; bound board is not duplicated.
+    const sourceEv = executeProductQuery(snapshot, "get_design_evidence", {
+      featureId: "source-only",
+    });
+    expect(sourceEv).toMatchObject({
+      ok: true,
+      found: true,
+      boards: [
+        {
+          id: "share-board",
+          canvas: "main",
+          board: "share.dc.html",
+          title: "Share sheet board",
+        },
+      ],
+    });
+    const boundEv = executeProductQuery(snapshot, "get_design_evidence", {
+      featureId: "export-report",
+    });
+    expect((boundEv.boards as unknown[]).length).toBe(1);
+
+    // Decision and conflict context fields round-trip cleanly.
+    const decRes = executeProductQuery(snapshot, "get_decisions", {
+      featureId: "export-report",
+    });
+    expect(decRes).toMatchObject({
+      ok: true,
+      found: true,
+      decisions: [{ id: "dec-1", assumption: "CSV", why: "Compatibility" }],
+      conflicts: [
+        {
+          id: "conf-1",
+          quote: "Export now",
+          where: "Header toolbar",
+          dependsOnDecision: "dec-1",
+          suggestionId: "sug-explicit-pending",
+        },
+      ],
+    });
+
+    // Waiting decision is NOT open and explicit "pending" suggestion is NOT untriaged.
+    expect(executeProductQuery(snapshot, "get_project_context")).toMatchObject({
+      totals: {
+        decisions: 1,
+        openDecisions: 0,
+        suggestions: 2,
+        pendingSuggestions: 1,
+      },
+    });
+    expect(
+      executeProductQuery(snapshot, "get_decisions", {
+        kind: "suggestion",
+        status: "untriaged",
+      }),
+    ).toMatchObject({
+      suggestions: [{ id: "sug-untriaged" }],
     });
   });
 });

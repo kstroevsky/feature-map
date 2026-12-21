@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { appOptions, appPath, readVerdicts, verdictsPath } from "./app.mjs";
 import { evidencePath } from "./evidence.mjs";
-import { variantGroups } from "./heal.mjs";
+import { screensOf, variantGroups } from "./heal.mjs";
 import { slug } from "./html.mjs";
 import { checksPath } from "./imports.mjs";
 import { loadPlan, loadProject, snapshotPath } from "./layout.mjs";
@@ -14,9 +14,11 @@ import { closest, schemaOf, validate } from "./validation.mjs";
 import {
   allPlatformsWork,
   blockersOf,
+  buildDesignCatalogue,
   conditionOf,
   countOpenAssessmentItems,
   countPendingAssessmentSuggestions,
+  createFeatureSourceResolver,
   executeProductQuery,
   hasLiveBinding,
   isAppFeaturePresent,
@@ -167,11 +169,57 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
 
   /** @type {Map<string, string>} */
   const boardTitleByKey = new Map();
+  /** @type {ReturnType<typeof screensOf>} */
+  const designScreens = [];
+  const seenScreenCode = new Set();
   for (const canvas of checked.canvases) {
     for (const board of canvas.boards) {
       boardTitleByKey.set(`${canvas.id}/${board.file}`, board.title);
+      if (board.path && !board.image && fs.existsSync(board.path)) {
+        for (const sc of screensOf(
+          canvas,
+          board,
+          fs.readFileSync(board.path, "utf8"),
+        )) {
+          if (!seenScreenCode.has(sc.code)) {
+            seenScreenCode.add(sc.code);
+            designScreens.push(sc);
+          }
+        }
+      }
     }
   }
+  const designCatalogue = buildDesignCatalogue({
+    projectBoards: Array.isArray(plan.boards) ? plan.boards : [],
+    canvases: checked.canvases.map((canvas) => ({
+      id: canvas.id,
+      title: canvas.title || canvas.id,
+      kind: canvas.kind || "dc",
+      boards: canvas.boards.map((board) => ({
+        file: board.file,
+        title: board.title || board.file,
+        live: !!board.live,
+      })),
+    })),
+    designScreens,
+    projectScreens:
+      plan.screens && typeof plan.screens === "object"
+        ? plan.screens
+        : undefined,
+    slug,
+  });
+  const resolveFeatureSources = createFeatureSourceResolver({
+    boards: designCatalogue.boards,
+    screens: designCatalogue.screens,
+    sourceAliases:
+      project.sourceAliases && typeof project.sourceAliases === "object"
+        ? project.sourceAliases
+        : undefined,
+    sourcePatterns: Array.isArray(project.sourcePatterns)
+      ? project.sourcePatterns
+      : undefined,
+    docs: plan.docs && typeof plan.docs === "object" ? plan.docs : undefined,
+  });
 
   /** @type {Record<string, Array<Record<string, unknown>>>} */
   const bindingsByFeature = Object.create(null);
@@ -300,7 +348,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
           ? "none"
           : "";
 
-    if ((appEntry && typeof appEntry === "object") || activeVerdict) {
+    if ((appEntry && typeof appEntry === "object") || activeVerdict || appMap) {
       const matchExamples = Array.isArray(appEntry?.examples)
         ? appEntry.examples
         : Array.isArray(appEntry?.hits)
@@ -516,6 +564,17 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
       ALLOWED_CONDITIONS,
     );
 
+    const sourceBoardIds = [
+      ...new Set(
+        resolveFeatureSources(feature.src || "")
+          .filter(
+            (/** @type {any} */ hit) =>
+              "board" in hit && typeof hit.board === "string",
+          )
+          .map((/** @type {any} */ hit) => hit.board),
+      ),
+    ];
+
     return {
       id: feature.id,
       kind: "feature",
@@ -537,7 +596,13 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
       source: feature.src || undefined,
       boundCount: bindings.length,
       walkthroughSteps,
-      boardIds: [...new Set(bindings.map((b) => `${b.canvas}:${b.board}`))],
+      boardIds: [
+        ...new Set([
+          ...bindings.map((b) => `${b.canvas}:${b.board}`),
+          ...sourceBoardIds,
+        ]),
+      ],
+      sourceBoardIds,
       ready: !excluded && rawBlockers !== null && blockers.length === 0,
       excluded: excluded || undefined,
       blockers,
@@ -585,6 +650,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
       boundCount: 0,
       walkthroughSteps: 0,
       boardIds: [],
+      sourceBoardIds: [],
       ready: false,
       excluded: undefined,
       blockers: [],
@@ -638,6 +704,13 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
         title: board.title || board.file,
       })),
     })),
+    boards: designCatalogue.boards.map((board) => ({
+      id: board.id,
+      title: board.title,
+      canvas: board.canvas ?? undefined,
+      files: board.files ? [...board.files] : undefined,
+      tier: board.tier || undefined,
+    })),
     bindingsByFeature,
     variantsByFeature,
     appEvidenceByFeature,
@@ -682,7 +755,11 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
       return {
         id: decision.id,
         question: decision.question || "",
-        features: Array.isArray(decision.features) ? decision.features : [],
+        assumption: decision.assumption || undefined,
+        why: decision.why || undefined,
+        features: Array.isArray(decision.features)
+          ? [...decision.features]
+          : [],
         status: saved?.status || "open",
         decision: saved?.text || undefined,
         note: saved?.note || undefined,
@@ -693,9 +770,15 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
       return {
         id: conflict.id,
         title: conflict.title || "",
+        quote: conflict.quote || undefined,
+        where: conflict.where || undefined,
         resolution: conflict.resolution || undefined,
         decision: saved?.text || undefined,
-        features: Array.isArray(conflict.features) ? conflict.features : [],
+        dependsOnDecision: conflict.decision || undefined,
+        suggestionId: conflict.suggestion || undefined,
+        features: Array.isArray(conflict.features)
+          ? [...conflict.features]
+          : [],
         status: saved?.status || "open",
         note: saved?.note || undefined,
       };
@@ -711,10 +794,12 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
           suggestion.phase != null && suggestion.phase !== ""
             ? String(suggestion.phase)
             : undefined,
-        features: Array.isArray(suggestion.features) ? suggestion.features : [],
+        features: Array.isArray(suggestion.features)
+          ? [...suggestion.features]
+          : [],
         problem: suggestion.problem || undefined,
         proposal: suggestion.proposal || undefined,
-        status: saved?.status || "pending",
+        status: saved?.status || "",
         taskId: suggestion.taskId || undefined,
         proposedBy: suggestion.proposedBy || undefined,
       };

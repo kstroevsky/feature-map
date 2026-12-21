@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_QUERY_CORE } from "../../../../../packages/core/src/queries/executors";
+import { createQueryExecutors } from "../../../../../packages/core/src/queries/runtime";
 import {
   buildPanelQuerySnapshot,
   createPanelQueryTools,
+  type PanelQueryCore,
   type PanelQuerySourceInput,
 } from "./queries";
+
+const PANEL_QUERY_CORE: PanelQueryCore = {
+  ...DEFAULT_QUERY_CORE,
+  createQueryExecutors,
+};
 
 function makePanelSource(note = "Initial PM note"): PanelQuerySourceInput {
   return {
@@ -52,7 +59,15 @@ function makePanelSource(note = "Initial PM note"): PanelQuerySourceInput {
         steps: [{ n: 1, title: "Click export", features: ["export"] }],
       },
     ],
-    decisions: [{ id: "d1", question: "CSV or JSON?", features: ["export"] }],
+    decisions: [
+      {
+        id: "d1",
+        question: "CSV or JSON?",
+        assumption: "CSV",
+        why: "Compatibility",
+        features: ["export"],
+      },
+    ],
     conflicts: [],
     suggestions: [
       {
@@ -61,6 +76,15 @@ function makePanelSource(note = "Initial PM note"): PanelQuerySourceInput {
         title: "Add progress bar",
         features: ["export"],
         proposal: "Show progress while exporting",
+      },
+    ],
+    boards: [
+      {
+        id: "export-board",
+        title: "Export board",
+        canvas: "main",
+        files: ["export.dc.html"],
+        tier: "main",
       },
     ],
     pm: {
@@ -78,7 +102,7 @@ function makePanelSource(note = "Initial PM note"): PanelQuerySourceInput {
         },
       },
     },
-    core: DEFAULT_QUERY_CORE,
+    core: PANEL_QUERY_CORE,
     helpers: {
       effectivePhase: () => "1",
       priority: () => "must",
@@ -124,7 +148,10 @@ describe("panel query tools adapter", () => {
 
   it("evaluates page tools against fresh panel state on every call", () => {
     let currentNote = "First note";
-    const tools = createPanelQueryTools(() => makePanelSource(currentNote));
+    const tools = createPanelQueryTools(
+      () => makePanelSource(currentNote),
+      PANEL_QUERY_CORE,
+    );
     expect(tools.map((tool) => tool.name)).toEqual([
       "get_project_context",
       "get_feature",
@@ -174,7 +201,11 @@ describe("panel query tools adapter", () => {
       {
         id: "c1",
         title: "Two buttons",
+        quote: "Export CSV",
+        where: "Top bar",
         resolution: "Static recommendation",
+        decision: "d1",
+        suggestion: "s1",
         features: ["export"],
       },
     ];
@@ -213,7 +244,7 @@ describe("panel query tools adapter", () => {
     source.helpers.blockers = (feature) =>
       feature.id === "export" ? [] : null;
 
-    const tools = createPanelQueryTools(() => source);
+    const tools = createPanelQueryTools(() => source, PANEL_QUERY_CORE);
     const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
 
     expect(byName.get_project_context!.execute({})).toMatchObject({
@@ -254,8 +285,12 @@ describe("panel query tools adapter", () => {
       conflicts: [
         {
           id: "c1",
+          quote: "Export CSV",
+          where: "Top bar",
           resolution: "Static recommendation",
           decision: "PM chose toolbar button",
+          dependsOnDecision: "d1",
+          suggestionId: "s1",
         },
       ],
     });
@@ -286,60 +321,142 @@ describe("panel query tools adapter", () => {
     });
   });
 
-  it("resolves core helpers lazily per call across explicit arg, source.core swaps, globalThis.FMCore, and missing core", () => {
-    let calls = 0;
-    let currentCore: typeof DEFAULT_QUERY_CORE | undefined;
-    const tools = createPanelQueryTools(() => {
-      calls += 1;
+  it("resolves query executors lazily via FMCore or explicit core, isolates mutable inputs and canvas-wide boards, and strips undeclared variant metadata", () => {
+    // Missing query runtime stays lazy at registration and throws clearly on execution.
+    let eagerCalls = 0;
+    const unbacked = createPanelQueryTools(() => {
+      eagerCalls += 1;
       const source = makePanelSource();
       delete source.core;
-      if (currentCore) source.core = currentCore;
       return source;
     });
-    // Must never invoke getSource() eagerly at registration time.
-    expect(calls).toBe(0);
+    expect(eagerCalls).toBe(0);
+    expect(() =>
+      unbacked.find((tool) => tool.name === "search_features")!.execute({}),
+    ).toThrow(/FMCore query helpers are required/);
+    expect(eagerCalls).toBe(1);
 
-    const search = tools.find((tool) => tool.name === "search_features")!;
-    // Missing core throws clearly on execution.
-    expect(() => search.execute({})).toThrow(/FMCore helpers are required/);
-    expect(calls).toBe(1);
-
-    // Swapping source.core dynamically between calls uses the latest core.
-    const hits: string[] = [];
-    currentCore = {
-      ...DEFAULT_QUERY_CORE,
-      matchesRow: (...args) => {
-        hits.push("v1");
-        return DEFAULT_QUERY_CORE.matchesRow(...args);
+    // Defensive cloning & explicit projection: mutating snapshot arrays never mutates live source,
+    // undeclared variant metadata is stripped, and canvas-wide boardIds do not pollute design evidence.
+    const rawSource = makePanelSource();
+    rawSource.pm.sugg = {};
+    rawSource.canvases = [
+      {
+        id: "main",
+        title: "Main",
+        boards: [
+          { file: "export.dc.html", title: "Export board" },
+          { file: "other.dc.html", title: "Other board" },
+        ],
       },
-    };
-    expect(search.execute({})).toMatchObject({ total: 1 });
-    currentCore = {
-      ...DEFAULT_QUERY_CORE,
-      matchesRow: (...args) => {
-        hits.push("v2");
-        return DEFAULT_QUERY_CORE.matchesRow(...args);
+    ];
+    rawSource.boards = [
+      {
+        id: "export-board",
+        title: "Export board",
+        canvas: "main",
+        files: ["export.dc.html"],
       },
-    };
-    expect(search.execute({})).toMatchObject({ total: 1 });
-    expect(hits).toEqual(["v1", "v2"]);
-
-    // Explicit core argument and globalThis.FMCore fallback both work.
-    currentCore = undefined;
-    const explicit = createPanelQueryTools(() => {
-      const source = makePanelSource();
-      delete source.core;
-      return source;
-    }, DEFAULT_QUERY_CORE);
+      {
+        id: "other-board",
+        title: "Other board",
+        canvas: "main",
+        files: ["other.dc.html"],
+      },
+    ];
+    rawSource.features = [
+      {
+        ...rawSource.features[0]!,
+        srcs: [],
+        boardIds: ["export-board", "other-board"],
+      },
+    ];
+    const leakedMeta = { tag: "secret" };
+    rawSource.helpers.variants = () => [
+      {
+        name: "v1",
+        title: "V1",
+        boards: ["export.dc.html"],
+        state: "open",
+        ...({ privateMeta: leakedMeta } as Record<string, unknown>),
+      },
+    ];
+    const snapshot = buildPanelQuerySnapshot(rawSource);
+    expect(snapshot.suggestions[0]?.status).toBe("");
     expect(
-      explicit.find((tool) => tool.name === "search_features")!.execute({}),
-    ).toMatchObject({ total: 1 });
+      (
+        snapshot.variantsByFeature?.export?.variants[0] as unknown as Record<
+          string,
+          unknown
+        >
+      )?.privateMeta,
+    ).toBeUndefined();
+    const ev = createPanelQueryTools(() => rawSource, PANEL_QUERY_CORE)
+      .find((t) => t.name === "get_design_evidence")!
+      .execute({ featureId: "export" });
+    expect(ev.boards).toEqual([
+      { canvas: "main", board: "export.dc.html", title: "Export board" },
+    ]);
 
-    const g = globalThis as { FMCore?: typeof DEFAULT_QUERY_CORE };
+    (snapshot.project.rules as string[]).push("Mutated rule");
+    (snapshot.features[0]!.boardIds as string[]).push("mutated-board");
+    (snapshot.decisions[0]!.features as string[]).push("mutated-feature");
+    expect(rawSource.rules).toEqual(["Keep designs read-only"]);
+    expect(rawSource.features[0]!.boardIds).toEqual([
+      "export-board",
+      "other-board",
+    ]);
+    expect(rawSource.decisions[0]!.features).toEqual(["export"]);
+
+    // When globalThis.FMCore provides the runtime, getSource() stays lazy and source.core swaps apply per call.
+    const g = globalThis as { FMCore?: PanelQueryCore };
     const prev = g.FMCore;
-    g.FMCore = DEFAULT_QUERY_CORE;
+    let calls = 0;
+    let currentCore: PanelQueryCore | undefined;
+    g.FMCore = {
+      ...DEFAULT_QUERY_CORE,
+      createQueryExecutors,
+    };
     try {
+      const tools = createPanelQueryTools(() => {
+        calls += 1;
+        const source = makePanelSource();
+        delete source.core;
+        if (currentCore) source.core = currentCore;
+        return source;
+      });
+      expect(calls).toBe(0);
+
+      const search = tools.find((tool) => tool.name === "search_features")!;
+      const hits: string[] = [];
+      currentCore = {
+        ...PANEL_QUERY_CORE,
+        matchesRow: (...args) => {
+          hits.push("v1");
+          return DEFAULT_QUERY_CORE.matchesRow(...args);
+        },
+      };
       expect(search.execute({})).toMatchObject({ total: 1 });
+      currentCore = {
+        ...PANEL_QUERY_CORE,
+        matchesRow: (...args) => {
+          hits.push("v2");
+          return DEFAULT_QUERY_CORE.matchesRow(...args);
+        },
+      };
+      expect(search.execute({})).toMatchObject({ total: 1 });
+      expect(hits).toEqual(["v1", "v2"]);
+
+      // Explicit core argument also works when globalThis.FMCore is absent.
+      delete g.FMCore;
+      const explicit = createPanelQueryTools(() => {
+        const source = makePanelSource();
+        delete source.core;
+        return source;
+      }, PANEL_QUERY_CORE);
+      expect(
+        explicit.find((tool) => tool.name === "search_features")!.execute({}),
+      ).toMatchObject({ total: 1 });
     } finally {
       if (prev === undefined) delete g.FMCore;
       else g.FMCore = prev;

@@ -205,9 +205,6 @@
   }
   // Board tiers in order of authority (project.js `tiers`); the first is highlighted.
   var TIERS = VOCAB.tiers;
-  function tierTop(t) {
-    return !!t && !!TIERS.length && t === TIERS[0];
-  }
   var DESIGN = [
     { k: "walk", t: "Walkthrough" },
     { k: "outlined", t: "Outlined only" },
@@ -4402,10 +4399,6 @@
   }
   function linkEdges() {
     return window.FMCore.linkEdges(feats, PM.feat, isFeat);
-  }
-  // The shortest tree through a group's dots: a group reads as connected without a line between every pair.
-  function mst(ids, pos) {
-    return window.FMCore.minimumSpanningTree(ids, pos);
   }
 
   // ---------- layout: computed once, so every dot keeps its place ----------
@@ -14117,6 +14110,7 @@
       statuses: STATUS,
       features: ALL,
       canvases: (hasFB && FBD.canvases) || [],
+      boards: BOARDS,
       bindings: (hasFB && FBD.bindings) || {},
       evidence: EVID,
       flows: FLOWS,
@@ -14143,7 +14137,7 @@
         },
         variantChoice: choiceOf,
         appEvidence: function (r) {
-          return appRec(r) ? appEvidenceOf(r, 4) : null;
+          return appEvidenceOf(r, 4);
         },
         boardTitle: function (canvasId, boardFile) {
           return hasFB ? boardTitleOf(canvasId + "/" + boardFile) : boardFile;

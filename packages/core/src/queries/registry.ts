@@ -4,7 +4,6 @@ import {
   cloneQueryToolSchema,
   createPageQueryToolsWithCore,
   createQueryToolDefinitions,
-  normalizeQueryInput,
 } from "./runtime";
 import type {
   PageQueryTool,
@@ -64,14 +63,10 @@ export function executeProductQuery(
       availableTools: QUERY_TOOL_DEFINITIONS.map((tool) => tool.name),
     };
   }
-  const normalized = normalizeQueryInput(input);
-  if (!normalized) {
-    return {
-      ok: false,
-      error: `Invalid input for "${toolName}": expected an object.`,
-    };
-  }
-  return definition.execute(snapshot, normalized);
+  return definition.execute(
+    snapshot,
+    input as Readonly<Record<string, unknown>>,
+  );
 }
 
 /** Build live read-only page tools for host inference (`PM.sample` `options.tools`). */

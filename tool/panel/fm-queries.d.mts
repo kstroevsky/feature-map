@@ -77,6 +77,49 @@ export function executeProductQuery(
   input?: unknown,
 ): Record<string, unknown>;
 
+export function buildDesignCatalogue(options: {
+  projectBoards: readonly Record<string, unknown>[];
+  canvases: readonly {
+    id: string;
+    title: string;
+    kind: string;
+    boards: readonly { file: string; title: string; live?: boolean }[];
+  }[];
+  designScreens: readonly {
+    code: string;
+    canvas: string;
+    board: string;
+    label?: string;
+  }[];
+  projectScreens?: Readonly<Record<string, readonly [string, string]>>;
+  slug: (value: string) => string;
+}): {
+  boards: Array<{
+    id: string;
+    title: string;
+    canvas?: string | null;
+    files?: readonly string[] | null;
+    tier?: string;
+    aliases?: readonly string[];
+  }>;
+  boardById: Record<string, Record<string, unknown>>;
+  screens: Record<string, { board: string; label?: string }>;
+};
+export function createFeatureSourceResolver(options: {
+  boards: readonly { id: string; title: string; aliases?: readonly string[] }[];
+  screens?: Readonly<Record<string, { board: string; label?: string }>>;
+  sourceAliases?: Readonly<Record<string, readonly string[]>>;
+  sourcePatterns?: readonly {
+    pattern: string;
+    board: string;
+    strip?: string;
+  }[];
+  docs?: Readonly<Record<string, unknown>>;
+}): (
+  source: string,
+) => Array<
+  { board: string; code?: string | null; label?: string } | { doc: string } | { raw: string }
+>;
 export function resolveProjectVocabularies(
   project: Record<string, unknown>,
 ): ProjectVocabularies;

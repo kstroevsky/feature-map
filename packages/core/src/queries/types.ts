@@ -55,6 +55,7 @@ export interface QueryFeatureRecord {
   boundCount: number;
   walkthroughSteps: number;
   boardIds: readonly string[];
+  sourceBoardIds?: readonly string[] | undefined;
   ready: boolean;
   excluded?: boolean | undefined;
   blockers: readonly string[];
@@ -155,6 +156,8 @@ export interface QueryFlowRecord {
 export interface QueryDecisionRecord {
   id: string;
   question: string;
+  assumption?: string | undefined;
+  why?: string | undefined;
   features: readonly string[];
   status: string;
   decision?: string | undefined;
@@ -164,8 +167,12 @@ export interface QueryDecisionRecord {
 export interface QueryConflictRecord {
   id: string;
   title: string;
+  quote?: string | undefined;
+  where?: string | undefined;
   resolution?: string | undefined;
   decision?: string | undefined;
+  dependsOnDecision?: string | undefined;
+  suggestionId?: string | undefined;
   features: readonly string[];
   status: string;
   note?: string | undefined;
@@ -197,6 +204,14 @@ export interface QueryCanvasRecord {
   boards: readonly QueryCanvasBoard[];
 }
 
+export interface QueryBoardSummary {
+  id: string;
+  title: string;
+  canvas?: string | null | undefined;
+  files?: readonly string[] | null | undefined;
+  tier?: string | undefined;
+}
+
 /**
  * Canonical, read-only snapshot of product intelligence shared by page tools
  * (`PM.sample`) and CLI query commands (`bind.mjs`).
@@ -213,6 +228,7 @@ export interface ProductQuerySnapshot {
   };
   features: readonly QueryFeatureRecord[];
   canvases: readonly QueryCanvasRecord[];
+  boards?: readonly QueryBoardSummary[] | undefined;
   bindingsByFeature: Readonly<Record<string, readonly QueryBindingRecord[]>>;
   variantsByFeature?:
     | Readonly<

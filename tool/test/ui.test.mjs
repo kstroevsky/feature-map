@@ -4271,6 +4271,8 @@ uiTest(
             search: byName.search_features.execute({ query: "export" }),
             relationships: byName.get_relationships.execute({ featureId: "export" }),
             flows: byName.get_user_flows.execute({ flowId: "flow-export" }),
+            badFlowFilter: byName.get_user_flows.execute({ flowId: 42 }),
+            unknownFlowFeature: byName.get_user_flows.execute({ featureId: "no-such-feature" }),
             decisions: byName.get_decisions.execute({ featureId: "export" }),
             evidence: byName.get_design_evidence.execute({ featureId: "export" }),
           };
@@ -4286,6 +4288,8 @@ uiTest(
         "get_design_evidence",
       ]);
       assert.equal(toolInspection.allReadOnly, true);
+      assert.equal(toolInspection.badFlowFilter.ok, false);
+      assert.equal(toolInspection.unknownFlowFeature.found, false);
       assert.equal(toolInspection.featureBefore.found, true);
       assert.equal(toolInspection.featureBefore.feature.id, "export");
       assert.equal(toolInspection.bindingsUnmutated, true);

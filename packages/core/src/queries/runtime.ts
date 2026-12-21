@@ -105,6 +105,21 @@ function closestFeatureIds(
     .map((entry) => entry.id);
 }
 
+function unknownFeatureError(
+  snapshot: ProductQuerySnapshot,
+  featureId: string,
+  extra?: Record<string, unknown>,
+) {
+  return {
+    ok: true,
+    found: false,
+    featureId,
+    error: `Unknown feature "${featureId}".`,
+    suggestions: closestFeatureIds(snapshot, featureId),
+    ...extra,
+  };
+}
+
 function resolveFeatureOrError(
   snapshot: ProductQuerySnapshot,
   input: Readonly<Record<string, unknown>>,
@@ -118,105 +133,79 @@ function resolveFeatureOrError(
     };
   }
   const feature = findFeature(snapshot, featureId);
-  if (!feature) {
-    return {
-      error: {
-        ok: true,
-        found: false,
-        featureId,
-        error: `Unknown feature "${featureId}".`,
-        suggestions: closestFeatureIds(snapshot, featureId),
-      },
-    };
-  }
+  if (!feature) return { error: unknownFeatureError(snapshot, featureId) };
   return { feature };
 }
 
-function cloneFeatureSummary(feature: QueryFeatureRecord) {
-  const blockers = Array.isArray(feature.blockers) ? [...feature.blockers] : [];
-  return compact({
-    id: feature.id,
-    kind: feature.kind || "feature",
-    name: feature.name,
-    area: feature.area,
-    description: feature.description,
-    phase: feature.phase,
-    sourcePhase: feature.sourcePhase || undefined,
-    inferred: feature.inferred,
-    priority: feature.priority,
-    designStatus: feature.designStatus,
-    designNote: feature.designNote || undefined,
-    condition: feature.condition || undefined,
-    boundCount: feature.boundCount,
-    walkthroughSteps: feature.walkthroughSteps,
-    ready: !feature.excluded && feature.ready,
-    excluded: feature.excluded || undefined,
-    blockers,
-    confirmed: feature.confirmed,
-    pmNote: feature.pmNote || undefined,
-  });
+function pick<T extends object>(
+  item: T,
+  keys: string,
+  nonEmpty = "",
+  arrays = "",
+): Record<string, unknown> {
+  const src = item as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const k of keys ? keys.split(" ") : [])
+    if (src[k] !== undefined) out[k] = src[k];
+  for (const k of nonEmpty ? nonEmpty.split(" ") : [])
+    if (src[k]) out[k] = src[k];
+  for (const k of arrays ? arrays.split(" ") : [])
+    if (Array.isArray(src[k])) out[k] = [...(src[k] as unknown[])];
+  return out;
 }
 
-function cloneVariants(snapshot: ProductQuerySnapshot, featureId: string) {
+const cloneFeatureSummary = (feature: QueryFeatureRecord) => ({
+  ...pick(
+    feature,
+    "id name area description phase inferred priority designStatus boundCount walkthroughSteps confirmed",
+    "sourcePhase designNote condition excluded pmNote",
+  ),
+  kind: feature.kind || "feature",
+  ready: !feature.excluded && feature.ready,
+  blockers: Array.isArray(feature.blockers) ? [...feature.blockers] : [],
+});
+
+const cloneVariants = (snapshot: ProductQuerySnapshot, featureId: string) => {
   const info = own(snapshot.variantsByFeature, featureId);
   if (!info) return { options: [] };
   return compact({
-    options: info.variants.map((variant) =>
-      compact({
-        name: variant.name,
-        title: variant.title,
-        boards: [...variant.boards],
-        state: variant.state,
-      }),
+    options: info.variants.map((v) =>
+      pick(v, "name title state", "", "boards"),
     ),
     choice: info.choice
-      ? compact({
-          chosen: info.choice.chosen || undefined,
-          rejected: info.choice.rejected
-            ? [...info.choice.rejected]
-            : undefined,
-          why: info.choice.why || undefined,
-        })
+      ? pick(info.choice, "", "chosen why", "rejected")
       : undefined,
   });
-}
+};
 
-function cloneAppEvidence(appEvidence: QueryAppEvidence | undefined) {
-  if (!appEvidence) return undefined;
-  return compact({
-    status: appEvidence.status,
-    screens: [...appEvidence.screens],
-    examples: [...appEvidence.examples],
-    verdictNote: appEvidence.verdictNote ?? undefined,
-    checkedCount: appEvidence.checkedCount ?? undefined,
-  });
-}
+const cloneAppEvidence = (appEvidence: QueryAppEvidence | undefined) =>
+  appEvidence
+    ? compact({
+        status: appEvidence.status,
+        screens: [...appEvidence.screens],
+        examples: [...appEvidence.examples],
+        verdictNote: appEvidence.verdictNote ?? undefined,
+        checkedCount: appEvidence.checkedCount ?? undefined,
+      })
+    : undefined;
 
-function tasksForFeature(
+const tasksForFeature = (
   tasks: readonly QueryAgentTaskRecord[] | undefined,
   featureId: string,
-) {
-  return (tasks || [])
+) =>
+  (tasks || [])
     .filter((task) => task.featureIds.includes(featureId))
     .map((task) =>
       compact({
-        id: task.id,
-        featureIds: [...task.featureIds],
-        instruction: task.instruction,
-        status: task.status,
-        assignee: task.assignee || undefined,
+        ...pick(
+          task,
+          "id instruction status",
+          "assignee error createdAt updatedAt",
+          "featureIds",
+        ),
         result: task.result
-          ? compact({
-              summary: task.result.summary || undefined,
-              details: task.result.details || undefined,
-              proposalIds: task.result.proposalIds
-                ? [...task.result.proposalIds]
-                : undefined,
-            })
+          ? pick(task.result, "", "summary details", "proposalIds")
           : undefined,
-        error: task.error || undefined,
-        createdAt: task.createdAt || undefined,
-        updatedAt: task.updatedAt || undefined,
       }),
     )
     .sort((a, b) =>
@@ -224,7 +213,41 @@ function tasksForFeature(
         String(a.updatedAt || a.createdAt || ""),
       ),
     );
-}
+
+const cloneDecision = (item: ProductQuerySnapshot["decisions"][number]) =>
+  pick(item, "id question status", "assumption why decision note", "features");
+
+const cloneConflict = (item: ProductQuerySnapshot["conflicts"][number]) =>
+  pick(
+    item,
+    "id title status",
+    "quote where resolution decision dependsOnDecision suggestionId note",
+    "features",
+  );
+
+const cloneSuggestion = (item: ProductQuerySnapshot["suggestions"][number]) =>
+  pick(
+    item,
+    "id kind title status",
+    "area phase problem proposal taskId proposedBy",
+    "features",
+  );
+
+const cloneBinding = (
+  item: NonNullable<ProductQuerySnapshot["bindingsByFeature"][string]>[number],
+) => pick(item, "canvas board label step", "boardTitle tag variant");
+
+const cloneDocEvidence = (
+  item: NonNullable<
+    NonNullable<ProductQuerySnapshot["docEvidenceByFeature"]>[string]
+  >[number],
+) => pick(item, "source kind excerpt board label");
+
+const cloneIdea = (
+  item: NonNullable<
+    NonNullable<ProductQuerySnapshot["ideasByFeature"]>[string]
+  >[number],
+) => pick(item, "id featureId kind text done by createdAt");
 
 /** Build the 7 read-only query executors using caller-supplied pure core helpers. */
 export function createQueryExecutors(core: QueryCoreHelpers) {
@@ -240,8 +263,14 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
     >();
     const byPhase = new Map<string, { total: number; ready: number }>();
 
+    let boundFeatures = 0;
+    let walkthroughFeatures = 0;
+    let readyFeatures = 0;
     for (const feature of realFeatures) {
       const isReady = !feature.excluded && feature.ready;
+      if (feature.boundCount > 0) boundFeatures += 1;
+      if (feature.walkthroughSteps > 0) walkthroughFeatures += 1;
+      if (isReady) readyFeatures += 1;
       const areaStats = byArea.get(feature.area) || {
         total: 0,
         bound: 0,
@@ -274,25 +303,24 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
             readyCount: byPhase.get(phase.key)?.ready || 0,
           }),
         ),
-        priorities: snapshot.project.priorities?.map((item) => ({
-          key: item.key,
-          label: item.label,
-        })),
-        statuses: snapshot.project.statuses?.map((item) => ({
-          key: item.key,
-          label: item.label,
-        })),
+        priorities: snapshot.project.priorities
+          ? snapshot.project.priorities.map((item) => ({
+              key: item.key,
+              label: item.label,
+            }))
+          : undefined,
+        statuses: snapshot.project.statuses
+          ? snapshot.project.statuses.map((item) => ({
+              key: item.key,
+              label: item.label,
+            }))
+          : undefined,
       }),
       totals: {
         features: realFeatures.length,
-        boundFeatures: realFeatures.filter((feature) => feature.boundCount > 0)
-          .length,
-        walkthroughFeatures: realFeatures.filter(
-          (feature) => feature.walkthroughSteps > 0,
-        ).length,
-        readyFeatures: realFeatures.filter(
-          (feature) => !feature.excluded && feature.ready,
-        ).length,
+        boundFeatures,
+        walkthroughFeatures,
+        readyFeatures,
         areas: byArea.size,
         boards: snapshot.canvases.reduce(
           (sum, canvas) => sum + canvas.boards.length,
@@ -301,17 +329,12 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
         flows: snapshot.flows.length,
         decisions: snapshot.decisions.length,
         openDecisions: snapshot.decisions.filter(
-          (decision) =>
-            !decision.status ||
-            decision.status === "open" ||
-            decision.status === "waiting",
+          (decision) => !decision.status || decision.status === "open",
         ).length,
         conflicts: snapshot.conflicts.length,
         suggestions: snapshot.suggestions.length,
         pendingSuggestions: snapshot.suggestions.filter(
-          (suggestion) =>
-            !suggestion.status ||
-            ["open", "waiting", "pending"].includes(suggestion.status),
+          (suggestion) => !suggestion.status,
         ).length,
         tasks: tasks.length,
         activeTasks: tasks.filter((task) =>
@@ -333,14 +356,14 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
     const feature = resolved.feature;
     const docEvidence = (
       own(snapshot.docEvidenceByFeature, feature.id) || []
-    ).map((item) => ({ ...item }));
+    ).map(cloneDocEvidence);
 
     return compact({
       ok: true,
       found: true,
       feature: cloneFeatureSummary(feature),
       bindings: (own(snapshot.bindingsByFeature, feature.id) || []).map(
-        (item) => ({ ...item }),
+        cloneBinding,
       ),
       variants: cloneVariants(snapshot, feature.id),
       flows: snapshot.flows
@@ -368,16 +391,14 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
         ),
       decisions: snapshot.decisions
         .filter((item) => item.features.includes(feature.id))
-        .map((item) => ({ ...item, features: [...item.features] })),
+        .map(cloneDecision),
       conflicts: snapshot.conflicts
         .filter((item) => item.features.includes(feature.id))
-        .map((item) => ({ ...item, features: [...item.features] })),
+        .map(cloneConflict),
       suggestions: snapshot.suggestions
         .filter((item) => item.features.includes(feature.id))
-        .map((item) => ({ ...item, features: [...item.features] })),
-      ideas: (own(snapshot.ideasByFeature, feature.id) || []).map((idea) => ({
-        ...idea,
-      })),
+        .map(cloneSuggestion),
+      ideas: (own(snapshot.ideasByFeature, feature.id) || []).map(cloneIdea),
       tasks: tasksForFeature(snapshot.tasks, feature.id),
       appEvidence: cloneAppEvidence(
         own(snapshot.appEvidenceByFeature, feature.id),
@@ -390,15 +411,18 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
     snapshot: ProductQuerySnapshot,
     input: Readonly<Record<string, unknown>>,
   ): Record<string, unknown> => {
-    const query = (readString(input, "query") || "").toLowerCase();
-    const area = readString(input, "area")?.toLowerCase();
-    const phase = readString(input, "phase")?.toLowerCase();
-    const priority = readString(input, "priority")?.toLowerCase();
-    const status = readString(input, "status")?.toLowerCase();
+    const lower = (key: string) => readString(input, key)?.toLowerCase();
+    const query = lower("query") || "";
+    const area = lower("area");
+    const phase = lower("phase");
+    const priority = lower("priority");
+    const status = lower("status");
     const ready = readBoolean(input, "ready");
     const includeSuggestions =
       readBoolean(input, "includeSuggestions") ?? false;
     const limit = readLimit(input);
+    const same = (want: string | undefined, actual: unknown) =>
+      !want || String(actual ?? "").toLowerCase() === want;
 
     const matched = snapshot.features.filter((feature) => {
       const searchRow: SearchRow = {
@@ -421,12 +445,10 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
           query,
           note: feature.pmNote || "",
         }) &&
-        (!area || String(feature.area || "").toLowerCase() === area) &&
-        (!phase || String(feature.phase ?? "").toLowerCase() === phase) &&
-        (!priority ||
-          String(feature.priority || "").toLowerCase() === priority) &&
-        (!status ||
-          String(feature.designStatus || "").toLowerCase() === status) &&
+        same(area, feature.area) &&
+        same(phase, feature.phase) &&
+        same(priority, feature.priority) &&
+        same(status, feature.designStatus) &&
         (ready === undefined || isReady === ready)
       );
     });
@@ -477,6 +499,9 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
     const realFeatures = snapshot.features.filter(
       (item) => item.kind !== "add",
     );
+    const toIdTitle = <T extends { id: string; features: readonly string[] }>(
+      items: readonly T[],
+    ) => items.map((item) => ({ ...item, features: [...item.features] }));
     const connections = core.featureConnections({
       featureId: feature.id,
       flows: snapshot.flows.map((flow) => ({
@@ -488,26 +513,13 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
         })),
       })),
       decisionGroups: core.decisionGroups(
-        snapshot.decisions.map((item) => ({
-          id: item.id,
-          features: [...item.features],
-          question: item.question,
-        })),
-        snapshot.conflicts.map((item) => ({
-          id: item.id,
-          features: [...item.features],
-          title: item.title,
-        })),
-        snapshot.suggestions.map((item) => ({
-          id: item.id,
-          features: [...item.features],
-          title: item.title,
-          kind: item.kind,
-        })),
+        toIdTitle(snapshot.decisions),
+        toIdTitle(snapshot.conflicts),
+        toIdTitle(snapshot.suggestions),
         isFeature,
       ),
       screenGroups: core.screenGroups(
-        realFeatures.map((item) => ({ id: item.id })),
+        realFeatures,
         bindingsMap,
         snapshot.canvases.map((canvas) => ({
           id: canvas.id,
@@ -517,10 +529,7 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
           })),
         })),
       ),
-      features: realFeatures.map((item) => ({
-        id: item.id,
-        name: item.name,
-      })),
+      features: realFeatures,
       linksByFeature: linksMap,
       isFeature,
     });
@@ -592,9 +601,17 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
   ): Record<string, unknown> => {
     const flowId = readString(input, "flowId");
     const featureId = readString(input, "featureId");
-    const targetFeatureId = featureId
-      ? findFeature(snapshot, featureId)?.id || featureId
-      : undefined;
+    let targetFeatureId: string | undefined;
+    if (featureId) {
+      const feature = findFeature(snapshot, featureId);
+      if (!feature) {
+        return unknownFeatureError(snapshot, featureId, {
+          total: 0,
+          flows: [],
+        });
+      }
+      targetFeatureId = feature.id;
+    }
 
     const byFlow = flowId
       ? snapshot.flows.filter((flow) => flow.id === flowId)
@@ -606,6 +623,7 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
         found: false,
         flowId,
         error: `Unknown user flow "${flowId}".`,
+        total: 0,
         flows: [],
       };
     }
@@ -620,30 +638,17 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
       ok: true,
       found: true,
       total: filtered.length,
-      flows: filtered.map((flow) =>
-        compact({
-          id: flow.id,
-          title: flow.title,
-          persona: flow.persona || undefined,
-          goal: flow.goal || undefined,
-          summary: flow.summary || undefined,
-          status: flow.status || undefined,
-          note: flow.note || undefined,
-          steps: flow.steps.map((step) =>
-            compact({
-              n: step.n,
-              title: step.title,
-              does: step.does || undefined,
-              features: [...step.features],
-              state: step.state || undefined,
-              screen: step.screen || undefined,
-              screenName: step.screenName || undefined,
-              board: step.board || undefined,
-              gap: step.gap || undefined,
-            }),
+      flows: filtered.map((flow) => ({
+        ...pick(flow, "id title", "persona goal summary status note"),
+        steps: flow.steps.map((step) =>
+          pick(
+            step,
+            "n title",
+            "does state screen screenName board gap",
+            "features",
           ),
-        }),
-      ),
+        ),
+      })),
     };
   };
 
@@ -654,30 +659,56 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
     const featureId = readString(input, "featureId");
     const statusFilter = readString(input, "status")?.toLowerCase();
     const kindFilter = readString(input, "kind")?.toLowerCase();
-    const targetFeatureId = featureId
-      ? findFeature(snapshot, featureId)?.id || featureId
-      : undefined;
+    let targetFeatureId: string | undefined;
+    if (featureId) {
+      const feature = findFeature(snapshot, featureId);
+      if (!feature) {
+        return {
+          ok: true,
+          found: false,
+          featureId,
+          error: `Unknown feature "${featureId}".`,
+          closestFeatures: closestFeatureIds(snapshot, featureId),
+          totals: { decisions: 0, conflicts: 0, suggestions: 0 },
+          decisions: [],
+          conflicts: [],
+          suggestions: [],
+        };
+      }
+      targetFeatureId = feature.id;
+    }
 
     const pick = <T extends { features: readonly string[]; status: string }>(
       items: readonly T[],
       kindName: string,
+      cloneItem: (item: T) => Record<string, unknown>,
     ) =>
       !kindFilter || kindFilter === "all" || kindFilter === kindName
         ? items
-            .filter(
-              (item) =>
-                (!targetFeatureId || item.features.includes(targetFeatureId)) &&
-                (!statusFilter || item.status.toLowerCase() === statusFilter),
-            )
-            .map((item) => ({ ...item, features: [...item.features] }))
+            .filter((item) => {
+              if (targetFeatureId && !item.features.includes(targetFeatureId))
+                return false;
+              if (!statusFilter) return true;
+              const normalizedStatus = (item.status || "").toLowerCase();
+              if (kindName === "suggestion" && statusFilter === "untriaged") {
+                return !normalizedStatus || normalizedStatus === "untriaged";
+              }
+              return normalizedStatus === statusFilter;
+            })
+            .map(cloneItem)
         : [];
 
-    const decisions = pick(snapshot.decisions, "decision");
-    const conflicts = pick(snapshot.conflicts, "conflict");
-    const suggestions = pick(snapshot.suggestions, "suggestion");
+    const decisions = pick(snapshot.decisions, "decision", cloneDecision);
+    const conflicts = pick(snapshot.conflicts, "conflict", cloneConflict);
+    const suggestions = pick(
+      snapshot.suggestions,
+      "suggestion",
+      cloneSuggestion,
+    );
 
     return {
       ok: true,
+      found: true,
       totals: {
         decisions: decisions.length,
         conflicts: conflicts.length,
@@ -698,9 +729,10 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
     const feature = resolved.feature;
 
     const bindings = (own(snapshot.bindingsByFeature, feature.id) || []).map(
-      (item) => ({ ...item }),
+      cloneBinding,
     );
     const boardLookup = new Map<string, Record<string, unknown>>();
+    const canvasesByFile = new Map<string, string[]>();
     for (const canvas of snapshot.canvases) {
       for (const board of canvas.boards) {
         boardLookup.set(
@@ -712,22 +744,85 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
             tier: board.tier || undefined,
           }),
         );
+        const list = canvasesByFile.get(board.file) || [];
+        list.push(canvas.id);
+        canvasesByFile.set(board.file, list);
       }
     }
 
-    const seenBoards = new Set<string>();
+    const seen = new Set<string>();
+    const seenCanvases = new Set<string>();
     const boards: Record<string, unknown>[] = [];
-    for (const binding of bindings) {
-      const key = `${binding.canvas}\n${binding.board}`;
-      if (seenBoards.has(key)) continue;
-      seenBoards.add(key);
-      boards.push(
+    const addBoard = (key: string, entry: Record<string, unknown>) => {
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (typeof entry.canvas === "string") seenCanvases.add(entry.canvas);
+      boards.push(entry);
+    };
+
+    for (const b of bindings) {
+      const key = `${b.canvas}\n${b.board}`;
+      addBoard(
+        key,
         boardLookup.get(key) || {
-          canvas: binding.canvas,
-          board: binding.board,
-          title: binding.boardTitle || binding.board,
+          canvas: b.canvas,
+          board: b.board,
+          title: b.boardTitle || b.board,
         },
       );
+    }
+
+    const projectBoards = new Map(
+      (snapshot.boards || []).map((board) => [board.id, board]),
+    );
+    const canvasOnlyRefs: Array<
+      NonNullable<ProductQuerySnapshot["boards"]>[number]
+    > = [];
+    for (const ref of feature.sourceBoardIds ?? feature.boardIds ?? []) {
+      const b = projectBoards.get(ref);
+      if (b) {
+        const files = b.files || [];
+        if (files.length) {
+          for (const file of files) {
+            const m = canvasesByFile.get(file) || [];
+            const cid = b.canvas || (m.length === 1 ? m[0] : "");
+            const key = cid ? `${cid}\n${file}` : `file:${b.id}\n${file}`;
+            addBoard(
+              key,
+              (cid && boardLookup.get(key)) ||
+                compact({
+                  id: b.id,
+                  canvas: cid || undefined,
+                  board: file,
+                  title: b.title,
+                  tier: b.tier || undefined,
+                }),
+            );
+          }
+        } else {
+          canvasOnlyRefs.push(b);
+        }
+        continue;
+      }
+      const sep = ref.indexOf(":") > 0 ? ref.indexOf(":") : ref.indexOf("/");
+      if (sep > 0) {
+        const key = `${ref.slice(0, sep)}\n${ref.slice(sep + 1)}`;
+        const looked = boardLookup.get(key);
+        if (looked) addBoard(key, looked);
+      }
+    }
+    for (const b of canvasOnlyRefs) {
+      if (!b.canvas || !seenCanvases.has(b.canvas)) {
+        addBoard(
+          `board:${b.id}`,
+          compact({
+            id: b.id,
+            canvas: b.canvas || undefined,
+            title: b.title,
+            tier: b.tier || undefined,
+          }),
+        );
+      }
     }
 
     return compact({
@@ -746,13 +841,13 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
       bindings,
       walkthrough: bindings
         .filter((binding) => typeof binding.step === "number")
-        .sort((a, b) => (a.step || 0) - (b.step || 0)),
+        .sort((a, b) => Number(a.step || 0) - Number(b.step || 0)),
       variants: cloneVariants(snapshot, feature.id),
       appEvidence: cloneAppEvidence(
         own(snapshot.appEvidenceByFeature, feature.id),
       ),
       docEvidence: (own(snapshot.docEvidenceByFeature, feature.id) || []).map(
-        (item) => ({ ...item }),
+        cloneDocEvidence,
       ),
     });
   };
@@ -772,17 +867,15 @@ export function cloneQueryToolSchema(schema: QueryToolSchema): QueryToolSchema {
   const properties: Record<string, QuerySchemaProperty> = {};
   for (const [key, prop] of Object.entries(schema.properties)) {
     properties[key] = {
-      type: prop.type,
-      description: prop.description,
+      ...prop,
       ...(prop.enum ? { enum: [...prop.enum] } : {}),
-      ...(prop.items ? { items: { type: prop.items.type } } : {}),
+      ...(prop.items ? { items: { ...prop.items } } : {}),
     };
   }
   return {
-    type: "object",
+    ...schema,
     properties,
     ...(schema.required ? { required: [...schema.required] } : {}),
-    additionalProperties: false,
   };
 }
 
@@ -809,7 +902,7 @@ function objectSchema(
   });
 }
 
-const featureIdSchema = objectSchema(
+const featureIdSchema = /* @__PURE__ */ objectSchema(
   { featureId: { type: "string", description: "Feature ID or exact name." } },
   ["featureId"],
 );
@@ -819,19 +912,147 @@ export function assertValidQueryToolName(
   name: string,
   mcpServerName?: string,
 ): void {
-  if (!QUERY_TOOL_NAME_PATTERN.test(name)) {
+  const target = mcpServerName ? `mcp__${mcpServerName}__${name}` : name;
+  if (
+    !QUERY_TOOL_NAME_PATTERN.test(name) ||
+    !QUERY_TOOL_NAME_PATTERN.test(target) ||
+    target.length > MAX_QUERY_TOOL_NAME_LENGTH
+  ) {
     throw new Error(
-      `Invalid query tool name "${name}": must match ${QUERY_TOOL_NAME_PATTERN}`,
+      `Invalid query tool name "${target}": must match ${QUERY_TOOL_NAME_PATTERN} (max ${MAX_QUERY_TOOL_NAME_LENGTH} chars)`,
     );
   }
-  if (mcpServerName) {
-    const prefixed = `mcp__${mcpServerName}__${name}`;
-    if (prefixed.length > MAX_QUERY_TOOL_NAME_LENGTH) {
-      throw new Error(
-        `Prefixed tool name "${prefixed}" exceeds ${MAX_QUERY_TOOL_NAME_LENGTH} characters`,
-      );
-    }
-  }
+}
+
+const str = (description: string, enumVals?: readonly string[]) =>
+  ({
+    type: "string",
+    description,
+    ...(enumVals ? { enum: enumVals } : {}),
+  }) as QuerySchemaProperty;
+const bool = (description: string): QuerySchemaProperty => ({
+  type: "boolean",
+  description,
+});
+
+const TOOL_SPECS: readonly [
+  QueryToolDefinition["name"],
+  string,
+  string,
+  () => QueryToolSchema,
+  keyof ReturnType<typeof createQueryExecutors>,
+][] = [
+  [
+    "get_project_context",
+    "context",
+    "Product overview, rules, phases, areas, and totals.",
+    () => objectSchema({}),
+    "queryProjectContext",
+  ],
+  [
+    "get_feature",
+    "context",
+    "Full feature context: plan, blockers, flows, decisions, suggestions, notes, tasks, evidence.",
+    () => featureIdSchema,
+    "queryFeature",
+  ],
+  [
+    "search_features",
+    "search",
+    "Search features by text, area, phase, priority, status, or readiness.",
+    () =>
+      objectSchema({
+        query: str("Search query."),
+        area: str("Area name."),
+        phase: str("Phase key."),
+        priority: str("Priority key."),
+        status: str("Design status key."),
+        ready: bool("Readiness filter."),
+        includeSuggestions: bool("Include suggested additions."),
+        limit: { type: "number", description: "Max results (1-200)." },
+      }),
+    "querySearchFeatures",
+  ],
+  [
+    "get_relationships",
+    "relations",
+    "Feature relationships across flows, decisions, screens, and links.",
+    () => featureIdSchema,
+    "queryRelationships",
+  ],
+  [
+    "get_user_flows",
+    "flows",
+    "User flows and steps, filtered by flow or feature.",
+    () =>
+      objectSchema({
+        flowId: str("Flow ID."),
+        featureId: str("Feature ID."),
+      }),
+    "queryUserFlows",
+  ],
+  [
+    "get_decisions",
+    "decisions",
+    "Decisions, conflicts, and suggestions with status.",
+    () =>
+      objectSchema({
+        featureId: str("Feature ID."),
+        kind: str("Kind filter.", [
+          "all",
+          "decision",
+          "conflict",
+          "suggestion",
+        ]),
+        status: str("Status filter."),
+      }),
+    "queryDecisions",
+  ],
+  [
+    "get_design_evidence",
+    "evidence",
+    "Design bindings, walkthroughs, boards, variants, app and doc evidence.",
+    () => featureIdSchema,
+    "queryDesignEvidence",
+  ],
+];
+
+export type QueryExecutors = ReturnType<typeof createQueryExecutors>;
+
+/** Build frozen query tool definitions from a caller-provided executor provider (keeps runtime tree-shakeable). */
+export function createQueryToolDefinitionsFromExecutors(
+  getExecutors: () => QueryExecutors,
+): readonly QueryToolDefinition[] {
+  return Object.freeze(
+    TOOL_SPECS.map(([name, cliCommand, description, makeSchema, method]) => {
+      assertValidQueryToolName(name, "feature_map");
+      const inputSchema = makeSchema();
+      const definition: QueryToolDefinition = {
+        name,
+        cliCommand,
+        description,
+        readOnly: true as const,
+        inputSchema,
+        execute: (
+          snapshot: ProductQuerySnapshot,
+          rawInput?: Readonly<Record<string, unknown>>,
+        ) => {
+          const normalized = normalizeQueryInput(rawInput);
+          if (!normalized) {
+            return {
+              ok: false,
+              error: `Invalid "${name}" input: expected object.`,
+            };
+          }
+          return (
+            validateQueryInput(definition, normalized) ||
+            getExecutors()[method](snapshot, normalized)
+          );
+        },
+      };
+      return Object.freeze(definition);
+    }),
+  );
 }
 
 /** Build frozen query tool definitions bound to caller-provided (or lazily resolved) core helpers. */
@@ -845,118 +1066,88 @@ export function createQueryToolDefinitions(
           const bound = createQueryExecutors(coreOrGetter);
           return () => bound;
         })();
-  return Object.freeze(
-    (
-      [
-        {
-          name: "get_project_context",
-          cliCommand: "context",
-          description:
-            "Product overview, rules, phases, areas, and readiness totals.",
-          readOnly: true,
-          inputSchema: objectSchema({}),
-          execute: (snapshot) => getExecutors().queryProjectContext(snapshot),
-        },
-        {
-          name: "get_feature",
-          cliCommand: "context",
-          description:
-            "Complete feature context: phase, priority, status, blockers, flows, decisions, suggestions, notes, tasks, and evidence.",
-          readOnly: true,
-          inputSchema: featureIdSchema,
-          execute: (snapshot, input) =>
-            getExecutors().queryFeature(snapshot, input),
-        },
-        {
-          name: "search_features",
-          cliCommand: "search",
-          description:
-            "Search and filter features by text, area, phase, priority, status, or readiness.",
-          readOnly: true,
-          inputSchema: objectSchema({
-            query: { type: "string", description: "Free-text search query." },
-            area: { type: "string", description: "Exact area name." },
-            phase: { type: "string", description: "Effective phase key." },
-            priority: {
-              type: "string",
-              description: "Effective priority key.",
-            },
-            status: { type: "string", description: "Design status key." },
-            ready: { type: "boolean", description: "Readiness filter." },
-            includeSuggestions: {
-              type: "boolean",
-              description: "Include suggested additions.",
-            },
-            limit: { type: "number", description: "Max results (1-200)." },
-          }),
-          execute: (snapshot, input) =>
-            getExecutors().querySearchFeatures(snapshot, input),
-        },
-        {
-          name: "get_relationships",
-          cliCommand: "relations",
-          description:
-            "Feature relationships across flows, decisions, screens, and PM links.",
-          readOnly: true,
-          inputSchema: featureIdSchema,
-          execute: (snapshot, input) =>
-            getExecutors().queryRelationships(snapshot, input),
-        },
-        {
-          name: "get_user_flows",
-          cliCommand: "flows",
-          description:
-            "User flows and steps, optionally filtered by flow or feature.",
-          readOnly: true,
-          inputSchema: objectSchema({
-            flowId: { type: "string", description: "Optional user flow ID." },
-            featureId: { type: "string", description: "Optional feature ID." },
-          }),
-          execute: (snapshot, input) =>
-            getExecutors().queryUserFlows(snapshot, input),
-        },
-        {
-          name: "get_decisions",
-          cliCommand: "decisions",
-          description:
-            "Product decisions, conflicts, and suggestions with triage status.",
-          readOnly: true,
-          inputSchema: objectSchema({
-            featureId: { type: "string", description: "Optional feature ID." },
-            kind: {
-              type: "string",
-              description: "Kind filter.",
-              enum: ["all", "decision", "conflict", "suggestion"],
-            },
-            status: { type: "string", description: "Optional status filter." },
-          }),
-          execute: (snapshot, input) =>
-            getExecutors().queryDecisions(snapshot, input),
-        },
-        {
-          name: "get_design_evidence",
-          cliCommand: "evidence",
-          description:
-            "Design bindings, walkthroughs, boards, variants, app checks, and doc evidence for a feature.",
-          readOnly: true,
-          inputSchema: featureIdSchema,
-          execute: (snapshot, input) =>
-            getExecutors().queryDesignEvidence(snapshot, input),
-        },
-      ] as QueryToolDefinition[]
-    ).map((definition) => {
-      assertValidQueryToolName(definition.name, "feature_map");
-      return Object.freeze(definition);
-    }),
-  );
+  return createQueryToolDefinitionsFromExecutors(getExecutors);
 }
 
 export function normalizeQueryInput(
   input: unknown,
 ): Record<string, unknown> | null {
-  if (input === undefined || input === null) return {};
-  if (typeof input !== "object" || Array.isArray(input)) return null;
+  if (input === undefined) return {};
+  if (input === null || typeof input !== "object" || Array.isArray(input))
+    return null;
   return input as Record<string, unknown>;
+}
+
+/** Validate normalized tool arguments strictly against the tool's advertised JSON schema. */
+export function validateQueryInput(
+  definition: QueryToolDefinition,
+  input: Readonly<Record<string, unknown>>,
+): Record<string, unknown> | null {
+  const { properties, required } = definition.inputSchema;
+  const bad = (msg: string) => ({
+    ok: false,
+    error: `Invalid "${definition.name}" input: ${msg}`,
+  });
+  for (const key of Object.keys(input)) {
+    if (!Object.prototype.hasOwnProperty.call(properties, key))
+      return bad(`unknown "${key}".`);
+    const value = input[key];
+    if (value === undefined) continue;
+    const prop = properties[key]!;
+    if (
+      prop.type === "array"
+        ? !Array.isArray(value) ||
+          !value.every((entry) => typeof entry === "string")
+        : typeof value !== prop.type ||
+          (prop.type === "number" && !Number.isFinite(value))
+    ) {
+      return bad(`"${key}" must be ${prop.type}.`);
+    }
+    if (prop.type === "string" && !(value as string).trim().length) {
+      return key === "featureId" && required?.includes("featureId")
+        ? { ok: false, found: false, error: "featureId is required." }
+        : bad(`"${key}" cannot be blank.`);
+    }
+    if (
+      prop.enum &&
+      !prop.enum.includes((value as string).trim().toLowerCase())
+    ) {
+      return bad(`"${key}" must be one of ${prop.enum.join(", ")}.`);
+    }
+  }
+  for (const req of required || []) {
+    const value = input[req];
+    if (typeof value !== "string" || !value.trim().length) {
+      return {
+        ok: false,
+        ...(req === "featureId" ? { found: false } : {}),
+        error: `${req} is required.`,
+      };
+    }
+  }
+  return null;
+}
+
+/** Build live read-only page tools from a caller-provided executor provider. */
+export function createPageQueryToolsFromExecutors(
+  getSnapshot: () => ProductQuerySnapshot,
+  getExecutors: () => QueryExecutors,
+): PageQueryTool[] {
+  return createQueryToolDefinitionsFromExecutors(getExecutors).map(
+    (definition) => {
+      const run = (input?: Record<string, unknown>) =>
+        definition.execute(getSnapshot(), input as Record<string, unknown>);
+      return {
+        name: definition.name,
+        description: definition.description,
+        inputSchema: cloneQueryToolSchema(definition.inputSchema),
+        parameters: cloneQueryToolSchema(definition.inputSchema),
+        readOnly: true,
+        execute: run,
+        handler: run,
+      };
+    },
+  );
 }
 
 /** Build live read-only page tools using caller-provided (or lazily resolved) core helpers. */
@@ -964,24 +1155,12 @@ export function createPageQueryToolsWithCore(
   getSnapshot: () => ProductQuerySnapshot,
   coreOrGetter: QueryCoreHelpers | (() => QueryCoreHelpers),
 ): PageQueryTool[] {
-  return createQueryToolDefinitions(coreOrGetter).map((definition) => {
-    const run = (input?: Record<string, unknown>) => {
-      const normalized = normalizeQueryInput(input);
-      return normalized
-        ? definition.execute(getSnapshot(), normalized)
-        : {
-            ok: false,
-            error: `Invalid input for "${definition.name}": expected an object.`,
-          };
-    };
-    return {
-      name: definition.name,
-      description: definition.description,
-      inputSchema: cloneQueryToolSchema(definition.inputSchema),
-      parameters: cloneQueryToolSchema(definition.inputSchema),
-      readOnly: true,
-      execute: run,
-      handler: run,
-    };
-  });
+  const getExecutors =
+    typeof coreOrGetter === "function"
+      ? () => createQueryExecutors(coreOrGetter())
+      : (() => {
+          const bound = createQueryExecutors(coreOrGetter);
+          return () => bound;
+        })();
+  return createPageQueryToolsFromExecutors(getSnapshot, getExecutors);
 }

@@ -1,5 +1,6 @@
 import {
-  createPageQueryToolsWithCore,
+  createPageQueryToolsFromExecutors,
+  type createQueryExecutors,
   type QueryCoreHelpers,
 } from "../../../../../packages/core/src/queries/runtime";
 import type {
@@ -7,11 +8,16 @@ import type {
   ProductQuerySnapshot,
   QueryAppEvidence,
   QueryBindingRecord,
+  QueryBoardSummary,
   QueryDocEvidence,
   QueryIdeaRecord,
   QueryVariantChoice,
   QueryVariantRecord,
 } from "../../../../../packages/core/src/queries/types";
+
+export interface PanelQueryCore extends QueryCoreHelpers {
+  createQueryExecutors?: typeof createQueryExecutors;
+}
 
 function own<T>(
   record: Readonly<Record<string, T>> | undefined | null,
@@ -33,6 +39,7 @@ export interface PanelQuerySourceFeature {
   status?: string;
   pnote?: string;
   src?: string;
+  srcs?: readonly { board?: string }[];
   bound?: number;
   steps?: number;
   boardIds?: readonly string[];
@@ -57,6 +64,7 @@ export interface PanelQuerySourceInput {
     title?: string;
     boards?: readonly { file: string; title?: string; tier?: string }[];
   }[];
+  boards?: readonly QueryBoardSummary[];
   bindings: Readonly<
     Record<
       string,
@@ -92,12 +100,18 @@ export interface PanelQuerySourceInput {
   decisions: readonly {
     id: string;
     question: string;
+    assumption?: string;
+    why?: string;
     features?: readonly string[];
   }[];
   conflicts: readonly {
     id: string;
     title: string;
+    quote?: string;
+    where?: string;
     resolution?: string;
+    decision?: string;
+    suggestion?: string;
     features?: readonly string[];
   }[];
   suggestions: readonly {
@@ -156,7 +170,7 @@ export interface PanelQuerySourceInput {
       >
     >;
   };
-  core?: QueryCoreHelpers;
+  core?: PanelQueryCore;
   helpers: {
     effectivePhase(
       feature: PanelQuerySourceFeature,
@@ -223,7 +237,10 @@ export function buildPanelQuerySnapshot(
     Object.create(null);
   const variantsByFeature: Record<
     string,
-    { variants: readonly QueryVariantRecord[]; choice?: QueryVariantChoice }
+    {
+      variants: readonly QueryVariantRecord[];
+      choice?: QueryVariantChoice | undefined;
+    }
   > = Object.create(null);
   const ideasByFeature: Record<string, QueryIdeaRecord[]> = Object.create(null);
   const appEvidenceByFeature: Record<string, QueryAppEvidence | undefined> =
@@ -253,9 +270,21 @@ export function buildPanelQuerySnapshot(
 
     const variants = source.helpers.variants(feature.id);
     if (variants.length) {
+      const choice = source.helpers.variantChoice(feature.id);
       variantsByFeature[feature.id] = {
-        variants: [...variants],
-        choice: source.helpers.variantChoice(feature.id),
+        variants: variants.map((variant) => ({
+          name: variant.name,
+          title: variant.title,
+          boards: [...variant.boards],
+          state: variant.state,
+        })),
+        choice: choice
+          ? {
+              ...(choice.chosen !== undefined ? { chosen: choice.chosen } : {}),
+              ...(choice.rejected ? { rejected: [...choice.rejected] } : {}),
+              ...(choice.why !== undefined ? { why: choice.why } : {}),
+            }
+          : undefined,
       };
     }
 
@@ -273,7 +302,15 @@ export function buildPanelQuerySnapshot(
     }
 
     const appEvidence = source.helpers.appEvidence?.(feature);
-    if (appEvidence) appEvidenceByFeature[feature.id] = appEvidence;
+    if (appEvidence) {
+      appEvidenceByFeature[feature.id] = {
+        status: appEvidence.status,
+        screens: [...appEvidence.screens],
+        examples: [...appEvidence.examples],
+        verdictNote: appEvidence.verdictNote,
+        checkedCount: appEvidence.checkedCount,
+      };
+    }
 
     const docEvidence = projectEvidence(
       own(source.evidence, feature.id),
@@ -300,7 +337,18 @@ export function buildPanelQuerySnapshot(
       source: feature.src,
       boundCount: feature.bound || 0,
       walkthroughSteps: feature.steps || 0,
-      boardIds: feature.boardIds || [],
+      boardIds: [...(feature.boardIds || [])],
+      sourceBoardIds: Array.isArray(feature.srcs)
+        ? [
+            ...new Set(
+              feature.srcs
+                .map((entry) =>
+                  typeof entry?.board === "string" ? entry.board : "",
+                )
+                .filter(Boolean),
+            ),
+          ]
+        : undefined,
       ready: !excluded && !isAdd && blockers.length === 0,
       excluded: excluded || undefined,
       blockers,
@@ -313,11 +361,21 @@ export function buildPanelQuerySnapshot(
     .filter(([, record]) => !!record && typeof record.instruction === "string")
     .map(([id, record]) => ({
       id: record!.id || id,
-      featureIds: Array.isArray(record!.featureIds) ? record!.featureIds : [],
+      featureIds: Array.isArray(record!.featureIds)
+        ? [...record!.featureIds]
+        : [],
       instruction: record!.instruction || "",
       status: record!.status || "pending",
       assignee: record!.assignee,
-      result: record!.result,
+      result: record!.result
+        ? {
+            summary: record!.result.summary,
+            details: record!.result.details,
+            proposalIds: record!.result.proposalIds
+              ? [...record!.result.proposalIds]
+              : undefined,
+          }
+        : undefined,
       error: record!.error,
       createdAt: record!.createdAt,
       updatedAt: record!.updatedAt,
@@ -328,14 +386,18 @@ export function buildPanelQuerySnapshot(
     { links?: readonly { to: string; kind: string }[] }
   > = Object.create(null);
   for (const [id, entry] of Object.entries(source.pm.feat || {})) {
-    if (entry?.links) linksByFeature[id] = { links: entry.links };
+    if (entry?.links) {
+      linksByFeature[id] = {
+        links: entry.links.map((link) => ({ to: link.to, kind: link.kind })),
+      };
+    }
   }
 
   return {
     project: {
       name: source.project.name || "",
       summary: source.project.summary,
-      rules: source.rules,
+      rules: [...source.rules],
       currentPhase: source.currentPhase,
       phases: source.phases.map((p) => ({
         key: p.k,
@@ -355,6 +417,15 @@ export function buildPanelQuerySnapshot(
         tier: b.tier,
       })),
     })),
+    boards: source.boards
+      ? source.boards.map((b) => ({
+          id: b.id,
+          title: b.title,
+          canvas: b.canvas ?? undefined,
+          files: b.files ? [...b.files] : undefined,
+          tier: b.tier,
+        }))
+      : undefined,
     bindingsByFeature,
     variantsByFeature,
     appEvidenceByFeature,
@@ -373,7 +444,7 @@ export function buildPanelQuerySnapshot(
           n: step.n,
           title: step.title,
           does: step.does,
-          features: step.features || [],
+          features: [...(step.features || [])],
           state: step.state,
           screen: step.screen,
           screenName: step.screenName,
@@ -387,7 +458,9 @@ export function buildPanelQuerySnapshot(
       return {
         id: d.id,
         question: d.question,
-        features: d.features || [],
+        assumption: d.assumption,
+        why: d.why,
+        features: [...(d.features || [])],
         status: saved?.status || "open",
         decision: saved?.text,
         note: saved?.note,
@@ -398,9 +471,13 @@ export function buildPanelQuerySnapshot(
       return {
         id: c.id,
         title: c.title,
+        quote: c.quote,
+        where: c.where,
         resolution: c.resolution,
         decision: saved?.text,
-        features: c.features || [],
+        dependsOnDecision: c.decision,
+        suggestionId: c.suggestion,
+        features: [...(c.features || [])],
         status: saved?.status || "open",
         note: saved?.note,
       };
@@ -413,10 +490,10 @@ export function buildPanelQuerySnapshot(
         title: s.title,
         area: s.area,
         phase: s.phase !== undefined ? String(s.phase) : undefined,
-        features: s.features || [],
+        features: [...(s.features || [])],
         problem: s.problem,
         proposal: s.proposal,
-        status: saved?.status || "pending",
+        status: saved?.status || "",
         taskId: s.taskId,
         proposedBy: s.proposedBy,
       };
@@ -427,13 +504,13 @@ export function buildPanelQuerySnapshot(
   };
 }
 
-/** Expose the shared read-only query registry as page tools for `PM.sample`. */
+/** Expose the shared read-only query registry as page tools for `PM.sample` via `FMCore`. */
 export function createPanelQueryTools(
   getSource: () => PanelQuerySourceInput,
-  core?: QueryCoreHelpers,
+  core?: PanelQueryCore,
 ): PageQueryTool[] {
   let activeSource: PanelQuerySourceInput | undefined;
-  return createPageQueryToolsWithCore(
+  return createPageQueryToolsFromExecutors(
     () => {
       activeSource = getSource();
       return buildPanelQuerySnapshot(activeSource);
@@ -441,14 +518,16 @@ export function createPanelQueryTools(
     () => {
       const source = activeSource;
       activeSource = undefined;
-      const resolved =
-        core ||
-        source?.core ||
-        (globalThis as { FMCore?: QueryCoreHelpers }).FMCore;
-      if (!resolved) {
-        throw new Error("FMCore helpers are required for panel query tools.");
+      const globalCore = (globalThis as { FMCore?: PanelQueryCore }).FMCore;
+      const resolved = core || source?.core || globalCore;
+      const factory =
+        resolved?.createQueryExecutors || globalCore?.createQueryExecutors;
+      if (!resolved || !factory) {
+        throw new Error(
+          "FMCore query helpers are required for panel query tools.",
+        );
       }
-      return resolved;
+      return factory(resolved);
     },
   );
 }

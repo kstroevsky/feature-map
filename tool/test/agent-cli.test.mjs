@@ -1572,3 +1572,171 @@ test("C3: vendored standalone tool runs query, propose, and task-result with no 
     fs.rmSync(consumer, { recursive: true, force: true });
   }
 });
+
+test("CLI query snapshots read plan/ boards & screens, distinguish negative vs unavailable app checks, reject blank filters, and preserve closestFeatures", () => {
+  const ws = makeWorkspace();
+  try {
+    // Store boards and screens in canonical plan/ files (merging with workspace defaults).
+    const boardsPath = path.join(ws.fmDir, "plan", "boards.json");
+    const boards = fs.existsSync(boardsPath)
+      ? JSON.parse(fs.readFileSync(boardsPath, "utf8"))
+      : [];
+    boards.push({
+      id: "source-board",
+      title: "Source Board",
+      canvas: "app",
+      files: ["Source.html"],
+    });
+    fs.writeFileSync(boardsPath, JSON.stringify(boards, null, 2) + "\n");
+
+    const screensPath = path.join(ws.fmDir, "plan", "screens.json");
+    const screens = fs.existsSync(screensPath)
+      ? JSON.parse(fs.readFileSync(screensPath, "utf8"))
+      : {};
+    screens["S-SRC"] = ["source-board", "Source Screen"];
+    fs.writeFileSync(screensPath, JSON.stringify(screens, null, 2) + "\n");
+
+    const feats = JSON.parse(fs.readFileSync(ws.featuresPath, "utf8"));
+    feats.push(
+      {
+        id: "unbound-src",
+        name: "Unbound Source Feature",
+        area: "Reports",
+        desc: "Drawn on Source Board before binding",
+        phase: "1",
+        status: "drawn",
+        src: "Source Board",
+      },
+      {
+        id: "unbound-screen",
+        name: "Unbound Screen Feature",
+        area: "Reports",
+        desc: "Referenced by screen code before binding",
+        phase: "1",
+        status: "drawn",
+        src: "S-SRC",
+      },
+    );
+    fs.writeFileSync(ws.featuresPath, JSON.stringify(feats, null, 2) + "\n");
+
+    const decPath = path.join(ws.fmDir, "plan", "decisions.json");
+    const decs = JSON.parse(fs.readFileSync(decPath, "utf8"));
+    decs[0].assumption = "Background queue";
+    decs[0].why = "Avoid timeouts";
+    fs.writeFileSync(decPath, JSON.stringify(decs, null, 2) + "\n");
+
+    const confPath = path.join(ws.fmDir, "plan", "conflicts.json");
+    const confs = JSON.parse(fs.readFileSync(confPath, "utf8"));
+    confs[0].quote = "Sign in first";
+    confs[0].where = "Export modal";
+    confs[0].decision = "dec-export-mode";
+    fs.writeFileSync(confPath, JSON.stringify(confs, null, 2) + "\n");
+
+    // Schema compliance: doctor passes on canonical plan/boards.json & plan/screens.json.
+    const doc = runCli(ws.root, BIND_BIN, ["doctor", ws.configFile]);
+    assert.equal(doc.status, 0, doc.stdout + doc.stderr);
+
+    // 1. Without log/app.json, appEvidence is unavailable (omitted); both board title and screen code resolve.
+    fs.rmSync(path.join(ws.fmDir, "log", "app.json"), { force: true });
+    const evNoApp = runJson(ws.root, BIND_BIN, [
+      "evidence",
+      ws.configFile,
+      "--feature",
+      "unbound-src",
+      "--json",
+    ]);
+    assert.equal(evNoApp.found, true);
+    assert.equal(evNoApp.appEvidence, undefined);
+    assert.equal(evNoApp.boards.length, 1);
+    assert.equal(evNoApp.boards[0].title, "Source Board");
+
+    const evScreen = runJson(ws.root, BIND_BIN, [
+      "evidence",
+      ws.configFile,
+      "--feature",
+      "unbound-screen",
+      "--json",
+    ]);
+    assert.equal(evScreen.found, true);
+    assert.equal(evScreen.boards.length, 1);
+    assert.equal(evScreen.boards[0].title, "Source Board");
+
+    // 2. With log/app.json present and feature omitted, appEvidence distinguishes a negative check (status: "none").
+    fs.mkdirSync(path.join(ws.fmDir, "log"), { recursive: true });
+    fs.writeFileSync(
+      path.join(ws.fmDir, "log", "app.json"),
+      JSON.stringify({ by: { "export-pdf": { s: "code" } } }),
+    );
+    const evWithApp = runJson(ws.root, BIND_BIN, [
+      "evidence",
+      ws.configFile,
+      "--feature",
+      "unbound-src",
+      "--json",
+    ]);
+    assert.deepEqual(evWithApp.appEvidence, {
+      status: "none",
+      screens: [],
+      examples: [],
+    });
+
+    // 3. Decision assumption/why and conflict quote/where/dependsOnDecision round-trip.
+    const decRes = runJson(ws.root, BIND_BIN, [
+      "decisions",
+      ws.configFile,
+      "--feature",
+      "export-pdf",
+      "--json",
+    ]);
+    assert.equal(decRes.found, true);
+    assert.equal(decRes.decisions[0].assumption, "Background queue");
+    assert.equal(decRes.decisions[0].why, "Avoid timeouts");
+    assert.equal(decRes.conflicts[0].quote, "Sign in first");
+    assert.equal(decRes.conflicts[0].where, "Export modal");
+    assert.equal(decRes.conflicts[0].dependsOnDecision, "dec-export-mode");
+
+    // 4. Unknown feature IDs return found: false (exit 1 on CLI) and preserve closestFeatures without overwriting suggestions.
+    const badFlowsCli = runCli(ws.root, BIND_BIN, [
+      "flows",
+      ws.configFile,
+      "--plan",
+      "--feature",
+      "missing-feature",
+      "--json",
+    ]);
+    assert.equal(badFlowsCli.status, 1);
+    const badFlows = JSON.parse(badFlowsCli.stdout);
+    assert.equal(badFlows.found, false);
+    assert.deepEqual(badFlows.flows, []);
+
+    const badDecsCli = runCli(ws.root, BIND_BIN, [
+      "decisions",
+      ws.configFile,
+      "--feature",
+      "export-pdff",
+      "--json",
+    ]);
+    assert.equal(badDecsCli.status, 1);
+    const badDecs = JSON.parse(badDecsCli.stdout);
+    assert.equal(badDecs.found, false);
+    assert.deepEqual(badDecs.decisions, []);
+    assert.deepEqual(badDecs.suggestions, []);
+    assert.ok(badDecs.closestFeatures.includes("export-pdf"));
+
+    // 5. Explicitly blank CLI filters fail with exit 1 instead of silently broadening.
+    for (const args of [
+      ["flows", ws.configFile, "--plan", "--flow", " ", "--json"],
+      ["decisions", ws.configFile, "--feature", "   ", "--json"],
+      ["search", ws.configFile, "--area", " ", "--json"],
+    ]) {
+      const res = runCli(ws.root, BIND_BIN, args);
+      assert.equal(
+        res.status,
+        1,
+        `expected blank filter rejection for ${args.join(" ")}`,
+      );
+    }
+  } finally {
+    ws.dispose();
+  }
+});
