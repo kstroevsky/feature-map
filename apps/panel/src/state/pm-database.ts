@@ -101,8 +101,39 @@ export function bindPmDatabase<T extends PmDatabaseFields>(target: T) {
   return bindLegacyFields(target, databaseFields);
 }
 
+function emptyPmFields(mode: PmSyncMode, ver: number): PmDatabaseFields {
+  return {
+    mode,
+    canWrite: false,
+    uid: null,
+    db: null,
+    user: null,
+    feat: {},
+    sugg: {},
+    dec: {},
+    flow: {},
+    task: {},
+    idea: {},
+    heal: {},
+    vari: {},
+    list: {},
+    sample: null,
+    comments: null,
+    agentTasks: null,
+    names: {},
+    loaded: {},
+    pending: 0,
+    ver,
+  };
+}
+
 /** Own PM mutations while preserving the legacy object and databaseStore contract. */
 export function createPmDatabaseState<T extends PmDatabaseFields>(target: T) {
+  const defaults = emptyPmFields("local", 0);
+  const record = target as unknown as Record<string, unknown>;
+  for (const key of databaseFields) {
+    if (record[key] === undefined) record[key] = defaults[key];
+  }
   const store = bindPmDatabase(target);
 
   return {
@@ -112,29 +143,11 @@ export function createPmDatabaseState<T extends PmDatabaseFields>(target: T) {
       if (current.pending !== 0) {
         throw new Error("Cannot reset PM state while operations are pending");
       }
-      store.setState({
-        mode: "connecting",
-        canWrite: false,
-        uid: null,
-        db: null,
-        user: null,
-        feat: {},
-        sugg: {},
-        dec: {},
-        flow: {},
-        task: {},
-        idea: {},
-        heal: {},
-        vari: {},
-        list: {},
-        sample: null,
-        comments: null,
-        agentTasks: null,
-        names: {},
-        loaded: {},
-        pending: 0,
-        ver: current.ver + 1,
-      } as Partial<Pick<T, keyof PmDatabaseFields>>);
+      store.setState(
+        emptyPmFields("connecting", current.ver + 1) as Partial<
+          Pick<T, keyof PmDatabaseFields>
+        >,
+      );
     },
     setConnection(db: PmDatabaseFields["db"], user: PmDatabaseFields["user"]) {
       store.setState({

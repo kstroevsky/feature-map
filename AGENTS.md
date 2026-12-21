@@ -13,7 +13,8 @@ Feature Map is a modular monolith evolving along three independent layers:
 | `apps/panel/src/platform/hosts/` | Claude Artifact and capability adapters. **Only place allowed to touch `window.claude`.** Compiled to `tool/panel/fm-host.js`. |
 | `apps/panel/src/state/` | Zustand stores, write coordinator, workspace graph adapter, controllers. Must depend on `ports/`, never `platform/`. Compiled to `tool/panel/fm-state.js`. |
 | `apps/panel/src/ui/`, `apps/panel/src/entries/` | React 19 views and Artifact/development island mounts. Compiled to `tool/panel/fm-islands.js`. |
-| `apps/panel/legacy/` | Editable legacy panel sources (`panel.js`, `panel.html`). Never hand-edit generated files in `tool/panel/`. |
+| `apps/panel/src/app/` | Modular TypeScript panel application shell (bootstrap, routing, selectors, commands, PM sync, views, drawer, Graph, Workspace G6 scene/chrome, `window.FeatureMapPanel`). Compiled to `tool/panel/fm-panel.js`. |
+| `apps/panel/legacy/` | Editable HTML template & stylesheet (`panel.html`). Never hand-edit generated files in `tool/panel/`. |
 | `apps/panel/dev/`, `packages/fixtures/` | Local dev host (`mock-host.js`, `legacy-preview.mjs`) and synthetic fixtures (`pnpm dev`). Never imported by production `apps/panel/src/` or `tool/`. |
 | `tool/` | Zero-dependency, self-contained CLI (`bind.mjs`, `lib/*.mjs`, `viewer.js`, `runtime/`, `schemas/`, generated `panel/`). Copied into consumer projects as `tools/feature-bind/` (C3). Type-checked via `tsc --checkJs --strict`. |
 | `hooks/` | Claude Code plugin mod (`register.ts`, `live.ts`, `artifact-port.ts`, `runtime/*.ts`). Tested via `claude plugin test .`. |
@@ -36,7 +37,7 @@ Feature Map is a modular monolith evolving along three independent layers:
 3. **No direct PM mutation by agents.** Coding agents propose changes into `plan/` (e.g., `plan/suggestions.json`) for human triage (`pmSuggestions`) and report task results into `pmTasks`. They never overwrite PM decisions directly.
 4. **Frozen contracts C1–C12.** Preserve page template markers & globals (C1), self-contained tool copy & version lockstep between `tool/bind.mjs` and `.claude-plugin/plugin.json` (C3), hash routes & Reference HTML preservation (C4), browser `localStorage` keys (C5), `window.FeatureMapPanel` & `[data-fkey]` test hooks (C6), i18n dictionaries & `FeatureMapI18n.tr` (C7), keyboard shortcuts & modifier multi-select (C8), `FeatureBind` viewer API (C9), Artifact publish verification (C10), project data schemas & reversible migrations (C11), and **AntV G6 pinned strictly to 5.1.1 with verified SRI hash** (C12 — never 5.2.1 or 5.3.1).
 5. **Generated files are rebuilt, never hand-edited.** Run `pnpm build` after editing `packages/core/src/`, `apps/panel/`, or `tool/viewer.*`. Generated assets (`tool/panel/panel.html`, `fm-core.js`, `fm-host.js`, `fm-state.js`, `fm-panel.js`, `fm-islands.js`, `fm-viewer.*`) must rebuild byte-reproducibly.
-6. **Page budgets (`scripts/check-page-budget.mjs`, ADR 0002).** Respect explicit raw & gzip caps (`PAGE_BUDGET`: 470,000 raw / 140,000 gzip; `ISLAND_BUDGET`: 420,000 raw / 125,000 gzip; `FIRST_LOAD_BUDGET`: 770,000 raw / 230,000 gzip). Never silently loosen caps without documenting why.
+6. **Page budgets (`scripts/check-page-budget.mjs`, ADR 0002).** Respect explicit raw & gzip caps (`PAGE_BUDGET`: 435,000 raw / 135,000 gzip; `ISLAND_BUDGET`: 420,000 raw / 125,000 gzip; `FIRST_LOAD_BUDGET`: 770,000 raw / 230,000 gzip). Never silently loosen caps without documenting why.
 7. **Authorization & safety.** Never push, merge, publish to a live Claude Artifact, prune existing worktrees, or modify external consumer repositories (such as `../psyght`) unless explicitly asked by the user.
 
 ## 3. Working Conventions

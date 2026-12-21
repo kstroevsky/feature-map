@@ -5,39 +5,38 @@ import { fileURLToPath } from "node:url";
 import { bundleClassicScript } from "./bundle-classic.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const source = path.join(root, "apps/panel/legacy/panel.js");
+const source = path.join(root, "apps/panel/src/app/entry.ts");
 const destination = path.join(root, "tool/panel/fm-panel.js");
 
-/** Compile the legacy panel as a compact classic script for the shipped page. */
+/** Compile the modular TypeScript panel shell as a compact classic script for the shipped page. */
 export async function generatePanel({
   check = false,
   input = source,
   output = destination,
 } = {}) {
-  const sourceText = fs.readFileSync(input, "utf8");
-  assert.doesNotMatch(
-    sourceText,
-    /^\s*(?:import|export)\s/m,
-    "legacy panel must remain a self-contained classic script",
-  );
-  assert.match(
-    sourceText,
-    /window\.FeatureMapPanel\s*=/,
-    "legacy test and integration API must be present",
-  );
   const bundled = await bundleClassicScript({
     entry: input,
     globalName: "_FeatureMapPanel",
     target: "es2020",
     minify: true,
   });
-  const contents = `/* Generated from apps/panel/legacy/panel.js. */\n${bundled}`;
+  assert.match(
+    bundled,
+    /FeatureMapPanel\s*=/,
+    "panel test and integration API (window.FeatureMapPanel) must be present",
+  );
+  assert.doesNotMatch(
+    bundled,
+    /\bimport\s*\(/,
+    "generated panel classic script must not emit dynamic imports",
+  );
+  const contents = `/* Generated from apps/panel/src/app/entry.ts. */\n${bundled}`;
 
   if (check) {
     assert.equal(
       fs.readFileSync(output, "utf8"),
       contents,
-      "generated panel script differs from apps/panel/legacy/panel.js; run pnpm build",
+      "generated panel script differs from apps/panel/src/app/entry.ts; run pnpm build",
     );
     return { changed: false };
   }

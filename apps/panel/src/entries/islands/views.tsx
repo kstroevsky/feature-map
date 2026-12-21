@@ -16,7 +16,6 @@ import {
   DecisionsTiles,
   type DecisionsOverviewProps,
   type DecisionsActivityItem,
-  type DecisionsOverviewTile,
 } from "../../ui/decisions/decisions-overview";
 import {
   DecisionsCardList,
@@ -114,10 +113,7 @@ import type { FeatureOverviewRow } from "../../../../../packages/core/src/featur
 import type { FlowStepStateCounts } from "../../../../../packages/core/src/flows/flow-summary";
 import { createSyncMount, mountIsland } from "./host";
 
-/** The board table island receives prepared rows and delegates all actions. */
-export function mountBoardTable(host: Element, props: BoardTableProps): void {
-  mountIsland(host, <BoardTableBody {...props} />);
-}
+export const mountBoardTable = createSyncMount<BoardTableProps>(BoardTableBody);
 
 /** Synced design canvas mirror and drift lists share one mount entry for Boards. */
 export function mountBoardsSync(
@@ -178,13 +174,12 @@ export const mountViewModeControls =
 export const mountKeyboardHelpDialog =
   createSyncMount<KeyboardHelpDialogProps>(KeyboardHelpDialog);
 
-/** The legacy panel prepares the feature overview projection and owns its actions. */
-export function mountFeatureOverview<T extends FeatureOverviewRow>(
+export const mountFeatureOverview = createSyncMount(FeatureOverview) as <
+  T extends FeatureOverviewRow,
+>(
   host: Element,
   props: FeatureOverviewProps<T>,
-): void {
-  flushSync(() => mountIsland(host, <FeatureOverview {...props} />));
-}
+) => () => void;
 
 interface FlowOverviewMountProps extends FlowDetailActions {
   counts: FlowStepStateCounts;
@@ -213,13 +208,6 @@ export function mountFlowOverview(
   );
 }
 
-interface LegacyDecisionsTile {
-  k: string;
-  n: number;
-  s: string;
-  to: string;
-}
-
 interface LegacyDecisionsActivityItem {
   at: string;
   by?: string | null;
@@ -229,35 +217,25 @@ interface LegacyDecisionsActivityItem {
   go: () => void;
 }
 
-type DecisionsOverviewMountProps = Omit<
-  DecisionsOverviewProps,
-  "tiles" | "activity" | "emptyMessage" | "onNavigateToSection"
-> & {
-  tiles: readonly LegacyDecisionsTile[];
-  activity: readonly LegacyDecisionsActivityItem[];
-  names: Readonly<Record<string, string>>;
-  uid: string | null;
-  seenBase: string | null | undefined;
-  formatDate: (at: string) => string;
-  localMode: boolean;
-};
-
 /** The Decisions overview keeps its two existing DOM containers as island roots. */
 export function mountDecisionsOverview(
   tilesHost: Element,
   activityHost: Element,
-  props: DecisionsOverviewMountProps,
+  props: Omit<
+    DecisionsOverviewProps,
+    "activity" | "emptyMessage" | "onNavigateToSection"
+  > & {
+    activity: readonly LegacyDecisionsActivityItem[];
+    names: Readonly<Record<string, string>>;
+    uid: string | null;
+    seenBase: string | null | undefined;
+    formatDate: (at: string) => string;
+    localMode: boolean;
+  },
 ): void {
   const onNavigateToSection = (targetId: string) => {
     document.getElementById(targetId)?.scrollIntoView({ block: "start" });
   };
-  const tiles: DecisionsOverviewTile[] = props.tiles.map((tile) => ({
-    id: tile.to,
-    title: tile.k,
-    count: tile.n,
-    summary: tile.s,
-    targetId: tile.to,
-  }));
   const activity: DecisionsActivityItem[] = props.activity.map(
     (item, index) => ({
       id: `${item.action.type}:${item.action.featureId || item.action.id || ""}:${item.at}:${index}`,
@@ -277,7 +255,7 @@ export function mountDecisionsOverview(
   mountIsland(
     tilesHost,
     <DecisionsTiles
-      tiles={tiles}
+      tiles={props.tiles}
       onNavigateToSection={onNavigateToSection}
       t={props.t}
     />,

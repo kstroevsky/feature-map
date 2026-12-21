@@ -54,9 +54,9 @@ export * from "./graph/workspace/placement";
 export * from "./graph/workspace/geometry";
 export * from "./graph/workspace/visual-state";
 // Command planners (commands/workspace-*-commands, commands/lists/*,
-// commands/workspace-replay-validation) and write-rebasing helpers
-// (persistence/document-operation, supersedeDocumentWriteFailures) are bundled
-// directly inside fm-state.js controllers rather than duplicated on FMCore.
+// commands/workspace-replay-validation) and write-failure/rebasing helpers
+// (persistence/document-operation, persistence/write-failures) are bundled
+// inside fm-state.js rather than duplicated on FMCore.
 export * from "./commands/workspace-history";
 export * from "./news/news-since";
 export * from "./news/activity-feed";
@@ -68,6 +68,5 @@ export * from "./flows/flow-markdown";
 export * from "./flows/flow-related";
 export * from "./flows/flow-summary";
 export * from "./persistence/version-order";
-export { reconcileDocumentWriteFailures } from "./persistence/write-failures";
 export * from "./plan/plan-drafts";
 export { createQueryExecutors } from "./queries/runtime";

@@ -215,4 +215,23 @@ describe("PM database state", () => {
     );
     expect(database.store.getState().pending).toBe(1);
   });
+
+  it("fills only missing fields when given an empty or partial target", () => {
+    const partial = {
+      uid: "u1",
+      feat: { export: { priority: "must" } },
+    } as unknown as PmDatabaseFields;
+    const database = createPmDatabaseState(partial);
+
+    expect(database.store.getState()).toMatchObject({
+      mode: "local",
+      canWrite: false,
+      uid: "u1",
+      feat: { export: { priority: "must" } },
+      sugg: {},
+      task: {},
+      pending: 0,
+      ver: 0,
+    });
+  });
 });

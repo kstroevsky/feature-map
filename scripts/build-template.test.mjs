@@ -215,9 +215,6 @@ describe("generated Artifact template", () => {
       expect(context.window.FMCore.appendWorkspaceCommand).toBeTypeOf(
         "function",
       );
-      expect(context.window.FMCore.reconcileDocumentWriteFailures).toBeTypeOf(
-        "function",
-      );
       for (const stateOwned of [
         "planWorkspaceFeatureCommand",
         "planWorkspaceVariantCommand",
@@ -226,6 +223,7 @@ describe("generated Artifact template", () => {
         "workspaceReplayConflict",
         "createDocumentOperation",
         "rebaseDocumentOperations",
+        "reconcileDocumentWriteFailures",
         "supersedeDocumentWriteFailures",
       ]) {
         expect(context.window.FMCore[stateOwned]).toBeUndefined();
@@ -320,6 +318,9 @@ describe("generated Artifact template", () => {
         .getState()
         .replaceHistory({ undo: [{ label: "Approve", rec: [] }], redo: [] });
       expect(history.getState().undo).toHaveLength(1);
+      expect(context.window.FMState.reconcileDocumentWriteFailures).toBeTypeOf(
+        "function",
+      );
       expect(fs.readFileSync(source, "utf8")).toContain(
         "<!-- @inline ./fm-state.js -->",
       );
@@ -335,18 +336,18 @@ describe("generated Artifact template", () => {
     }
   });
 
-  it("generates a minified classic script for the legacy panel", async () => {
+  it("generates a minified classic script for the modular TypeScript panel shell and retires legacy panel.js", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-panel-"));
     try {
       const output = path.join(root, "fm-panel.js");
       await generatePanel({ output });
       const script = fs.readFileSync(output, "utf8");
-      const sourceText = fs.readFileSync(
-        path.resolve("apps/panel/legacy/panel.js"),
-        "utf8",
-      );
 
-      expect(script.length).toBeLessThan(sourceText.length);
+      expect(fs.existsSync(path.resolve("apps/panel/legacy/panel.js"))).toBe(
+        false,
+      );
+      expect(script).toContain("FeatureMapPanel=");
+      expect(script).not.toMatch(/\bimport\s*\(/);
       expect(() => new vm.Script(script)).not.toThrow();
       expect(fs.readFileSync(source, "utf8")).toContain(
         "<!-- @inline ./fm-panel.js -->",

@@ -71,6 +71,9 @@ export function legacyPreview(configFile, hostMode = null) {
       const config = JSON.parse(fs.readFileSync(configFile, "utf8"));
       const watched = [
         source,
+        path.join(root, "apps/panel/src/app"),
+        path.join(root, "apps/panel/src/state"),
+        path.join(root, "apps/panel/src/platform"),
         path.join(root, "packages/core/src"),
         configDir,
         ...(hostMode ? [hostFile] : []),

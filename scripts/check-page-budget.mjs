@@ -11,11 +11,11 @@ import { APP_DIR, build } from "../tool/lib/build.mjs";
 // Phase 0 baseline (2026-12-04): 503,218 raw and 129,834 gzip bytes.
 // Pre-Phase-8 baseline (03e25d6): page 503,288/149,669, islands 298,933/89,211,
 // combined firstLoad 802,221 raw / 238,439 gzip.
-// Per ADR 0002 (docs/adr/0002-phase8-shell-flip.md), Phase 8 retires legacy
-// panel fallbacks from fm-panel.js while migrating the remaining chrome into
-// React, enforcing a strictly tighter combined FIRST_LOAD_BUDGET alongside
-// explicit split caps.
-export const PAGE_BUDGET = { raw: 470_000, gzip: 140_000 };
+// Per ADR 0002 (docs/adr/0002-phase8-shell-flip.md), Phase 8 retired legacy
+// panel fallbacks and apps/panel/legacy/panel.js into modular TypeScript under
+// apps/panel/src/app/ + React views under apps/panel/src/ui/, enforcing a
+// strictly tighter combined FIRST_LOAD_BUDGET alongside tightened split caps.
+export const PAGE_BUDGET = { raw: 435_000, gzip: 135_000 };
 export const ISLAND_BUDGET = { raw: 420_000, gzip: 125_000 };
 export const FIRST_LOAD_BUDGET = { raw: 770_000, gzip: 230_000 };
 

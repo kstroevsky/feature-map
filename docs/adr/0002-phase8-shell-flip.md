@@ -24,9 +24,9 @@ Keeping those dual fallback renderers in `apps/panel/legacy/panel.js` had two co
    - **Slice 25 (Phase 8D):** Complete the Shell Flip — move application bootstrap, routing (C4), Reference HTML visibility preservation (C4), Workspace G6 host controller, and the `window.FeatureMapPanel` test facade (C6) into modular TypeScript modules under `apps/panel/src/app/`, remove the legacy IIFE (`apps/panel/legacy/panel.js`), and remove the `MutationObserver` DOM pass from `tool/panel/i18n/translate.js` while keeping `window.FeatureMapI18n.tr` (C7).
 
 2. **Enforce a strictly tighter combined `FIRST_LOAD_BUDGET` alongside explicit rebalanced split caps in `scripts/check-page-budget.mjs`:**
-   - Add an enforced **`FIRST_LOAD_BUDGET`** strictly below the pre-Phase-8 `802,221 raw / 238,439 gzip` baseline (`770,000 raw / 230,000 gzip` in Slice 22; measured `756,057 raw / 226,403 gzip`, saving 46,164 raw and 12,036 gzip bytes immediately, and tightened further as `fm-panel.js` shrinks to zero).
-   - Tighten **`PAGE_BUDGET`** immediately as dead legacy code leaves `fm-panel.js` (from `560,000 / 150,000` down to `470,000 / 140,000` in Slice 22; measured `457,124 raw / 137,488 gzip`, tightening further in Slices 23–25).
-   - Explicitly rebalance **`ISLAND_BUDGET`** (from `300,000 / 90,000` to `420,000 / 125,000`) to accommodate the remaining Phase 8 React views and app shell while `FIRST_LOAD_BUDGET` guarantees net shipped first-load bytes strictly decrease.
+   - Add an enforced **`FIRST_LOAD_BUDGET`** strictly below the pre-Phase-8 `802,221 raw / 238,439 gzip` baseline (`770,000 raw / 230,000 gzip` from Slice 22 onward; Phase 8D Final Shell Flip measured `758,054 raw / 229,981 gzip`, saving `44,167 raw` and `8,458 gzip` bytes vs `03e25d6`, and `-11,926 raw` / `+60 gzip` vs Slice 26A `785685d` while replacing `apps/panel/legacy/panel.js` with modular TypeScript under `apps/panel/src/app/` — leaving 19 gzip bytes of headroom under the parity cap before post-parity features).
+   - Tighten **`PAGE_BUDGET`** as dead legacy code leaves `fm-panel.js` (from `560,000 / 150,000` -> `470,000 / 140,000` in Slice 22 -> `435,000 / 135,000` in Phase 8D; measured `412,608 raw / 129,440 gzip`).
+   - Explicitly rebalance **`ISLAND_BUDGET`** (from `300,000 / 90,000` to `420,000 / 125,000`; measured `345,446 raw / 100,920 gzip`) to accommodate the remaining Phase 8 React views while `FIRST_LOAD_BUDGET` guarantees net shipped first-load bytes strictly decrease.
 
 ## Consequences
 

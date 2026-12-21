@@ -1,4 +1,5 @@
 import type { DocumentFields } from "../../../../packages/core/src/persistence/document-operation";
+import { snapshotEntriesForKind } from "./document-cache-helpers";
 
 export interface ServerDocumentCacheStore {
   getDocument(kind: string, id: string): DocumentFields | undefined;
@@ -39,16 +40,7 @@ export function createServerDocumentCacheStore(): ServerDocumentCacheStore {
       versionsByDocument.set(key, version);
     },
     versionsForKind(kind) {
-      const prefix = `${kind}/`;
-      const entries: [string, number][] = [];
-
-      versionsByDocument.forEach((version, key) => {
-        if (key.startsWith(prefix)) {
-          entries.push([key.slice(prefix.length), version]);
-        }
-      });
-
-      return Object.fromEntries(entries);
+      return snapshotEntriesForKind(versionsByDocument, kind);
     },
   };
 }

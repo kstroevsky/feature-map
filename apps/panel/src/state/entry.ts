@@ -23,6 +23,7 @@ import { createWorkspacePositions } from "./workspace-positions";
 import { createPendingWriteQueue } from "./pending-writes";
 import { createWriteRetrier } from "./write-retry";
 import { createDocumentWriteScheduler } from "./write-scheduler";
+import { reconcileDocumentWriteFailures } from "../../../../packages/core/src/persistence/write-failures";
 import { createDocumentWriteFailureStore } from "./document-write-failures";
 import { createWorkspaceHistoryController } from "./workspace-history-controller";
 import { createWorkspaceCommandController } from "./workspace-command-controller";
@@ -76,6 +77,7 @@ const state = Object.freeze({
   createCollectionSnapshotApplier,
   createCollectionSubscriptionController,
   createDocumentWriteFailureStore,
+  reconcileDocumentWriteFailures,
   createWorkspaceHistoryController,
   createWorkspaceCommandController,
   createWorkspaceListCommandController,
@@ -102,4 +104,6 @@ const state = Object.freeze({
   bindWorkspaceSession,
 });
 
-(window as unknown as Window & { FMState: typeof state }).FMState = state;
+export type FMStateApi = typeof state;
+
+(window as unknown as Window & { FMState: FMStateApi }).FMState = state;

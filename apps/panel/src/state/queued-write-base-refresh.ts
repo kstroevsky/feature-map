@@ -1,4 +1,5 @@
 import type { DocumentFields } from "../../../../packages/core/src/persistence/document-operation";
+import { commitConfirmedServerDocument } from "./document-cache-helpers";
 import type { DocumentSnapshotRefreshStore } from "./document-snapshot-refreshes";
 import type { LocalDocumentVersionStore } from "./local-document-versions";
 import type { ServerDocumentCacheStore } from "./server-document-cache";
@@ -96,18 +97,17 @@ export function createQueuedWriteBaseRefresher(
           return false;
         }
 
-        const previous =
-          dependencies.serverDocumentCache.getDocumentsForKind(kind);
         const saved = snapshot && snapshot.exists ? snapshot.data() : null;
-        const next = { ...previous };
-        if (saved) next[id] = saved;
-        else delete next[id];
-
-        if (!dependencies.sameServerDocument(previous[id], saved)) {
-          dependencies.serverDocumentCache.setVersion(key, version + 1);
-        }
-        dependencies.serverDocumentCache.setDocumentsForKind(kind, next);
-        dependencies.localVersions.clear(key);
+        commitConfirmedServerDocument(
+          kind,
+          id,
+          key,
+          version,
+          saved,
+          dependencies.serverDocumentCache,
+          dependencies.localVersions,
+          dependencies.sameServerDocument,
+        );
         refreshes.clearPending(key);
         return true;
       })

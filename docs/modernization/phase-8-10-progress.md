@@ -4,7 +4,7 @@ Updated 2026-12-21
 
 - **Phase 9 (Agent integration):** Complete locally.
 - **Phase 10 (Preview subsystem & standalone web build):** Complete locally — C9 modularization, §11.1 CSP hardening + opaque-origin `sandbox="allow-scripts"` preview isolation with a per-frame nonce-validated `postMessage` bridge, and §15.2 standalone browser host/build are all landed and verified locally.
-- **Phase 8 (Shell flip & legacy retirement):** Remaining non-Workspace views migrated to React islands; full shell flip remains gated on Workspace visual/Psyght sign-off and retiring legacy fallback renderers inside `apps/panel/legacy/panel.js`.
+- **Phase 8 (Shell flip & legacy retirement):** Complete locally — all views, controls, dialogs, Graph overlays, Drawer shell, and Workspace chrome run in React 19; `MutationObserver` removed from `tool/panel/i18n/translate.js` (render-time i18n, C7); `apps/panel/legacy/panel.js` retired and replaced by 15 modular TypeScript modules under `apps/panel/src/app/` compiled to `tool/panel/fm-panel.js`. External `../psyght` visual comparison and hosted Claude Artifact checks remain release gates below.
 
 ## Completed
 
@@ -37,17 +37,19 @@ Updated 2026-12-21
 - Removed unused `--e-*` CSS custom properties (`plan.md §12`) from `apps/panel/legacy/panel.html`, deduplicated legacy `panel.js` helpers (`renderNews`, `formatWaitingOn`, `peekConnectionsSection`, `peekNoteSection`, `handleShiftDigitPriority`, `flowRelatedItems`, `renderKpis`, `renderFacets`, `whoLineText`, `roNoteText`, `projectFeatureChips`), and unified eleven panel island mount/unmount sites behind `mountPanelIsland` / `unmountPanelIsland`.
 - Extracted shared UI patterns (`plan.md §12.1`) into `apps/panel/src/ui/shared/feature-badges.tsx` (`SvgIcon`, `StatusBar`, `FeatureStatusBadge`, `FeatureDesignControl`, `FeatureFlags`) and `apps/panel/src/ui/shared/review-controls.tsx` (`FeatureChipList`, `DisclosureNoteSlot` with live revocation-race safety, external note-clear collapse, and unkeyed transition isolation) shared across Table, Roadmap, Flows, Decisions, Boards, Drawer, Facets, Queue, and Topbar.
 - Completed Decisions view React migration by adding `DecisionsSuggestionFilter`, `DecisionsSuggestionTableBody` (`mountDecisionsSuggestions`), and `DecisionsCardList` (`mountDecisionsCards` for `#decList` open questions and `#confList` conflicts) with full C6 `data-fkey` hooks, C7 render-time translation, synchronous `flushSync` focus/scroll semantics, undoable review commands, and legacy fallback parity.
+- Completed Phase 8A–8D Shell Flip (ADR 0002):
+  - Retired dual legacy fallback DOM renderers, migrated remaining view controls, dialogs, Graph overlays/popovers, Drawer shell & Add-Feature drawer, and Workspace chrome into React 19.
+  - Replaced `tool/panel/i18n/translate.js`'s `MutationObserver` DOM pass with boot-time static-shell localization and render-time `T(...)` translation while preserving `window.FeatureMapI18n.tr` (C7) and untouched Reference HTML (C4).
+  - Deleted `apps/panel/legacy/panel.js` and replaced it with 15 strictly typed ES modules under `apps/panel/src/app/` compiled to `tool/panel/fm-panel.js`, preserving C1–C12 (`window.FeatureMapPanel`, `data-fkey`, dynamic `window.FMCore` swaps, G6 5.1.1 SRI).
+  - Tightened `PAGE_BUDGET` to `435,000 raw / 135,000 gzip` alongside `ISLAND_BUDGET` (`420,000 / 125,000`) and `FIRST_LOAD_BUDGET` (`770,000 / 230,000`).
 
-## Remaining for Phase 8 Shell Flip, Phase 10 Isolation, and Release
+## Remaining for Post-Parity Backlog and Release
 
-### Code & architecture
+### Post-parity backlog (`plan.md §16`)
 
-1. **Workspace chrome, view controls & Graph overlays in React (gated on Shell Flip & Psyght visual sign-off):** Migrating `wsTop`, `wsRail`, `wsBar`, `wsMenu`, `wsListsPop`, `wsPeek`, `wsEdgeCard`, `wsKeyPanel`, `renderActive`, `renderOvCtl`, Graph popovers (`peekCard`, `listsPop`, `filtersPop`, `flowsPop`, `actionBar`), Drawer shell / Add-Feature drawer (`renderDrawer`, `renderAddDrawer`), and the keyboard-help dialog (`#keysPop`) into React requires retiring dual legacy fallbacks inside `apps/panel/legacy/panel.js` (and explicitly rebalancing the split `PAGE_BUDGET` / `ISLAND_BUDGET` caps as `fm-panel.js` is removed and total first-load drops by ~60+ KB gzip). Per `plan.md` Phase 7–8, deleting legacy fallbacks waits for the external `../psyght` visual parity sign-off.
-2. **Legacy panel retirement (Shell Flip):** Delete the legacy IIFE (`apps/panel/legacy/panel.js`), remove the `MutationObserver` pass in `tool/panel/i18n/translate.js` while keeping `FeatureMapI18n.tr` (C7), keep Reference HTML preservation (C4), and keep `window.FeatureMapPanel` + `data-fkey` hooks (C6) intact.
-3. **Post-parity backlog (`plan.md §16`, after parity & shell flip):**
-   - Approval becomes "outdated, needs re-review" when the design changes (`§5.2`).
-   - Additive command palette (`§12.1`).
-   - (`§6.2` conflict-aware undo checking remote changes is already implemented and tested.)
+1. **Outdated approval on design change (`§5.2`):** Keep PM's approval record intact (C2 additive), surface `"outdated — needs re-review"` when the feature's design changes after approval, and clear on re-approval.
+2. **Additive command palette (`§12.1`):** `Cmd+K` / `Ctrl+K` quick jumper with zero collision with C8 shortcuts.
+   (`§6.2` conflict-aware undo checking remote changes is already implemented and tested.)
 
 ### External & environment verification gates (not executed in local synthetic runs)
 

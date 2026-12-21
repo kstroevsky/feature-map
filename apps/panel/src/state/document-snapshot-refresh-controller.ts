@@ -1,4 +1,5 @@
 import type { DocumentFields } from "../../../../packages/core/src/persistence/document-operation";
+import { commitConfirmedServerDocument } from "./document-cache-helpers";
 import type { DocumentSnapshotRefreshStore } from "./document-snapshot-refreshes";
 import type { LocalDocumentVersionStore } from "./local-document-versions";
 import type { PendingWriteQueue } from "./pending-writes";
@@ -110,18 +111,17 @@ export function createDocumentSnapshotRefreshController(
             return false;
           }
 
-          const previous =
-            dependencies.serverDocumentCache.getDocumentsForKind(kind);
           const saved = snapshot && snapshot.exists ? snapshot.data() : null;
-          const next = Object.assign({}, previous);
-          if (saved) next[id] = saved;
-          else delete next[id];
-
-          if (!dependencies.sameServerDocument(previous[id], saved)) {
-            dependencies.serverDocumentCache.setVersion(key, version + 1);
-          }
-          dependencies.serverDocumentCache.setDocumentsForKind(kind, next);
-          dependencies.localVersions.clear(key);
+          const { previous, next } = commitConfirmedServerDocument(
+            kind,
+            id,
+            key,
+            version,
+            saved,
+            dependencies.serverDocumentCache,
+            dependencies.localVersions,
+            dependencies.sameServerDocument,
+          );
           dependencies.noticeOverwrites(kind, next, previous);
           dependencies.clearConfirmedWriteFailure(key, saved, previous[id]);
           dependencies.applyDocument(kind, id, saved);

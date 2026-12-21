@@ -194,6 +194,16 @@ export function createDocumentWriteCoordinator(
       dependencies.pendingWrites.shift(key);
       dependencies.changePendingCount(-1);
     }
+    function settleAfterWrite() {
+      if (
+        !dependencies.pendingWrites.has(key) &&
+        dependencies.documentSnapshotRefreshes.isPending(key)
+      ) {
+        refreshAfterWrite(kind, id, doc);
+      } else if (!dependencies.getPendingCount()) {
+        dependencies.updateWriteSync();
+      }
+    }
 
     return dependencies.writeScheduler.enqueue<unknown>(key, () => {
       const queued = dependencies.pendingWrites.get(key);
@@ -245,14 +255,7 @@ export function createDocumentWriteCoordinator(
               at,
               operation.operationId,
             );
-            if (
-              !dependencies.pendingWrites.has(key) &&
-              dependencies.documentSnapshotRefreshes.isPending(key)
-            ) {
-              refreshAfterWrite(kind, id, doc);
-            } else if (!dependencies.getPendingCount()) {
-              dependencies.updateWriteSync();
-            }
+            settleAfterWrite();
             return rejectOnFailure ? true : undefined;
           },
           (error: unknown) => {
@@ -369,14 +372,7 @@ export function createDocumentWriteCoordinator(
                 dependencies.setSync("saving");
               }
 
-              if (
-                !dependencies.pendingWrites.has(key) &&
-                dependencies.documentSnapshotRefreshes.isPending(key)
-              ) {
-                refreshAfterWrite(kind, id, doc);
-              } else if (!dependencies.getPendingCount()) {
-                dependencies.updateWriteSync();
-              }
+              settleAfterWrite();
             }
 
             const recovery =
