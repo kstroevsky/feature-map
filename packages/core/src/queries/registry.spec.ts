@@ -1256,4 +1256,68 @@ describe("unified product query registry", () => {
       suggestions: [{ id: "sug-untriaged" }],
     });
   });
+
+  it("preserves distinct canvas-only catalogue entries sharing a canvas regardless of source order", () => {
+    const makeSnapshot = (sourceBoardIds: string[]) => {
+      const snapshot = createSnapshot();
+      snapshot.canvases = [
+        {
+          id: "app",
+          title: "App",
+          boards: [{ file: "Main.html", title: "Main Screen" }],
+        },
+      ];
+      snapshot.boards = [
+        { id: "overview", title: "App Overview", canvas: "app", files: [] },
+        { id: "second", title: "App Flows", canvas: "app", files: [] },
+        {
+          id: "main-file",
+          title: "Main Screen",
+          canvas: "app",
+          files: ["Main.html"],
+        },
+      ];
+      snapshot.features = [
+        {
+          ...snapshot.features[0]!,
+          id: "canvas-only-feature",
+          name: "Canvas-only feature",
+          boardIds: sourceBoardIds,
+          sourceBoardIds,
+          boundCount: 0,
+        },
+      ];
+      snapshot.bindingsByFeature = {};
+      return snapshot;
+    };
+
+    const forward = executeProductQuery(
+      makeSnapshot(["overview", "second", "overview"]),
+      "get_design_evidence",
+      { featureId: "canvas-only-feature" },
+    );
+    const reversed = executeProductQuery(
+      makeSnapshot(["second", "overview"]),
+      "get_design_evidence",
+      { featureId: "canvas-only-feature" },
+    );
+    const forwardIds = (forward.boards as Array<{ id: string }>).map(
+      (b) => b.id,
+    );
+    const reversedIds = (reversed.boards as Array<{ id: string }>).map(
+      (b) => b.id,
+    );
+    expect(forwardIds).toEqual(["overview", "second"]);
+    expect(reversedIds).toEqual(["second", "overview"]);
+
+    // Once file-specific evidence covers canvas "app", both canvas-only entries are suppressed in any order.
+    const withFile = executeProductQuery(
+      makeSnapshot(["overview", "second", "main-file"]),
+      "get_design_evidence",
+      { featureId: "canvas-only-feature" },
+    );
+    expect(withFile.boards).toEqual([
+      { canvas: "app", board: "Main.html", title: "Main Screen" },
+    ]);
+  });
 });

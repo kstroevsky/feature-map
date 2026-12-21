@@ -212,6 +212,9 @@ describe("standalone web build (Phase 10 §15.2)", () => {
       expect(() =>
         parseCliArgs(["--mode", "local", "--mode", "read-only"]),
       ).toThrow(/Duplicate option: --mode/);
+      expect(
+        parseCliArgs(["--", "--fixture", "sample", "--out", outDir]),
+      ).toEqual({ fixture: "sample", out: outDir });
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

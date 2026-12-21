@@ -348,8 +348,7 @@ export function createStandaloneHost(
     }
   }
 
-  function buildSnapshot(name: string): CollectionSnapshot {
-    const map = loadCollection(name);
+  function buildSnapshotFromMap(map: CollectionMap): CollectionSnapshot {
     const docs: SnapshotDocument[] = Object.keys(map).map((id) => {
       const copy = cloneDocument(map[id]);
       return {
@@ -364,11 +363,17 @@ export function createStandaloneHost(
     };
   }
 
-  function publish(name: string): void {
+  function buildSnapshot(name: string): CollectionSnapshot {
+    return buildSnapshotFromMap(loadCollection(name));
+  }
+
+  function publish(name: string, preloaded?: CollectionMap): void {
     if (disposed) return;
     const subs = listeners.get(name);
     if (!subs || !subs.size) return;
-    const snap = buildSnapshot(name);
+    const snap = preloaded
+      ? buildSnapshotFromMap(preloaded)
+      : buildSnapshot(name);
     for (const token of [...subs]) {
       queueMicrotask(() => {
         if (!disposed && token.active) token.listener(snap);
@@ -384,16 +389,16 @@ export function createStandaloneHost(
         ...Object.keys(seedDocuments),
         ...listeners.keys(),
       ])) {
-        reloadFromStorage(name);
-        publish(name);
+        const reloaded = reloadFromStorage(name);
+        publish(name, reloaded);
       }
       return;
     }
     if (!event.key.startsWith(storagePrefix)) return;
     const name = event.key.slice(storagePrefix.length);
     if (!isValidKey(name)) return;
-    reloadFromStorage(name);
-    publish(name);
+    const reloaded = reloadFromStorage(name);
+    publish(name, reloaded);
   };
 
   if (eventTarget) {

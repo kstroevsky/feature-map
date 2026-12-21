@@ -212,6 +212,7 @@ export function parseCliArgs(argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
+    if (token === "--") continue;
     const next = () => {
       const value = argv[++i];
       if (!value || value.startsWith("--")) {

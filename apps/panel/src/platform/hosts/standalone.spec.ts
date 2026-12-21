@@ -469,5 +469,42 @@ describe("createStandaloneHost", () => {
     expect(
       (await flakyDb.collection("pmFeatures").doc("keep").get!()).data(),
     ).toEqual({ priority: "must" });
+
+    // 6. Double-fault: storage.getItem throws on initial onSnapshot AND during a later storage event
+    // without throwing synchronously inside the storage event listener.
+    const doubleFaultEvents = createMockEventTarget();
+    const alwaysFailGetStorage: StorageLike = {
+      getItem() {
+        throw new Error("storage blocked");
+      },
+      setItem() {},
+      removeItem() {},
+    };
+    const faultHost = createStandaloneHost({
+      mode: "local",
+      projectKey: "double-fault",
+      storage: alwaysFailGetStorage,
+      eventTarget: doubleFaultEvents,
+      initialDocuments: {
+        pmFeatures: { seed1: { priority: "must" } },
+      },
+    });
+    const faultDb = (await faultHost.database())!;
+    const receivedSnapshots: number[] = [];
+    const receivedErrors: unknown[] = [];
+    faultDb.collection("pmFeatures").onSnapshot(
+      (snap) => receivedSnapshots.push(snap.docs.length),
+      (err) => receivedErrors.push(err),
+    );
+    await Promise.resolve();
+    expect(receivedErrors).toHaveLength(1);
+    expect(() =>
+      doubleFaultEvents.emit({
+        key: "fmap-standalone-db:double-fault:pmFeatures",
+      }),
+    ).not.toThrow();
+    await Promise.resolve();
+    expect(receivedSnapshots).toEqual([1]);
+    faultHost.dispose();
   });
 });

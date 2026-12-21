@@ -751,12 +751,14 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
     }
 
     const seen = new Set<string>();
-    const seenCanvases = new Set<string>();
+    const seenFileCanvases = new Set<string>();
     const boards: Record<string, unknown>[] = [];
     const addBoard = (key: string, entry: Record<string, unknown>) => {
       if (seen.has(key)) return;
       seen.add(key);
-      if (typeof entry.canvas === "string") seenCanvases.add(entry.canvas);
+      if (typeof entry.board === "string" && typeof entry.canvas === "string") {
+        seenFileCanvases.add(entry.canvas);
+      }
       boards.push(entry);
     };
 
@@ -812,7 +814,7 @@ export function createQueryExecutors(core: QueryCoreHelpers) {
       }
     }
     for (const b of canvasOnlyRefs) {
-      if (!b.canvas || !seenCanvases.has(b.canvas)) {
+      if (!b.canvas || !seenFileCanvases.has(b.canvas)) {
         addBoard(
           `board:${b.id}`,
           compact({
