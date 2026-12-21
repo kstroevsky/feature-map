@@ -7,7 +7,10 @@ export interface FeatureComparisonPaneView {
 export interface FeatureComparisonProps {
   panes: readonly [FeatureComparisonPaneView, FeatureComparisonPaneView];
   onPlay: (name: string) => void;
+  t?: (text: string) => string;
 }
+
+const id = (text: string) => text;
 
 export interface FeatureComparisonPaneHost {
   name: string;
@@ -20,8 +23,12 @@ export interface FeatureComparisonMount {
   unmount: () => void;
 }
 
-/** Render comparison chrome while the legacy viewer owns board frames and interaction. */
-export function FeatureComparison({ panes, onPlay }: FeatureComparisonProps) {
+/** Render comparison chrome while the design viewer owns board frames and interaction. */
+export function FeatureComparison({
+  panes,
+  onPlay,
+  t = id,
+}: FeatureComparisonProps) {
   return (
     <>
       {panes.map((pane) => (
@@ -35,7 +42,7 @@ export function FeatureComparison({ panes, onPlay }: FeatureComparisonProps) {
             <b>{pane.title}</b>
             {pane.state ? (
               <span className={`fb-vst ${pane.state}`}>
-                {pane.state === "chosen" ? "chosen" : "not chosen"}
+                {t(pane.state === "chosen" ? "chosen" : "not chosen")}
               </span>
             ) : null}
             <button
@@ -43,7 +50,7 @@ export function FeatureComparison({ panes, onPlay }: FeatureComparisonProps) {
               className="fb-btn fb-ghost"
               onClick={() => onPlay(pane.name)}
             >
-              Play this one
+              {t("Play this one")}
             </button>
           </div>
           <div className="fb-pstage">

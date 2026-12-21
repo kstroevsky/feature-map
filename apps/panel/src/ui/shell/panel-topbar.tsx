@@ -43,7 +43,10 @@ export interface PanelTopbarProps {
     title: string;
   };
   sync: { status: string; text: string; title: string };
+  t?: (text: string) => string;
 }
+
+const id = (text: string) => text;
 
 /** Owns the page-level navigation, search and synchronization status UI. */
 export function PanelTopbar({
@@ -59,6 +62,7 @@ export function PanelTopbar({
   decisionCount,
   designSync,
   sync,
+  t = id,
 }: PanelTopbarProps) {
   const keyboardRef = useRef(keyboard);
   keyboardRef.current = keyboard;
@@ -91,9 +95,9 @@ export function PanelTopbar({
     <div className="top-in" data-react-panel-topbar>
       <a className="brand" href="#features">
         <span className="logo" dangerouslySetInnerHTML={{ __html: logoHtml }} />
-        <span>{labels.brand}</span>
+        <span>{t(labels.brand)}</span>
       </a>
-      <nav className="nav" id="nav" aria-label={labels.views}>
+      <nav className="nav" id="nav" aria-label={t(labels.views)}>
         {navItems.map(([view, label]) => (
           <a
             key={view}
@@ -101,7 +105,7 @@ export function PanelTopbar({
             data-view={view}
             aria-current={currentView === view ? "page" : undefined}
           >
-            {label}
+            {t(label)}
             {view === "features" ? (
               <span
                 className="n hot"
@@ -121,11 +125,11 @@ export function PanelTopbar({
       </nav>
       <label className="search">
         <SvgIcon name="i-search" />
-        <span className="sr">{labels.search}</span>
+        <span className="sr">{t(labels.search)}</span>
         <input
           id="q"
           type="search"
-          placeholder={labels.searchPlaceholder}
+          placeholder={t(labels.searchPlaceholder)}
           autoComplete="off"
           spellCheck={false}
           defaultValue={searchValue}
@@ -142,10 +146,10 @@ export function PanelTopbar({
         id="dsync"
         href="#boards"
         hidden={!designSync.visible}
-        title={designSync.title}
+        title={t(designSync.title)}
       >
         <i />
-        {designSync.text}
+        {t(designSync.text)}
       </a>
       <div
         className="sync"
@@ -153,10 +157,10 @@ export function PanelTopbar({
         role="status"
         aria-live="polite"
         data-s={sync.status}
-        title={sync.title}
+        title={t(sync.title)}
       >
         <i />
-        <span>{sync.text}</span>
+        <span>{t(sync.text)}</span>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { shortTitle, variantTitle, variantsOf } from "./binding-resolver";
+import { tr } from "./dom";
 import { postBridgeCommand } from "./preview-bridge";
 import type {
   RectInstance,
@@ -48,7 +49,7 @@ export function stepCaption(
         (n + 1) +
         " of " +
         cur.steps.length;
-  ui.capMeta.textContent = pos + " · " + where;
+  ui.capMeta.textContent = tr(pos) + " · " + where;
   ui.cap.textContent = captionFor(it, action, q);
 }
 
@@ -58,13 +59,15 @@ export function overviewCaption(ctx: ViewerContext): void {
   const st = cur.steps.some((x) => x.step != null)
     ? new Set(cur.steps.map((x) => x.step)).size
     : 0;
-  ui.capMeta.textContent = "Overview";
-  ui.cap.textContent = st
-    ? "Every bound element is outlined. Press Play to walk through " +
-      st +
-      (st === 1 ? " step" : " steps") +
-      "."
-    : "Every bound element is outlined. This feature has no walkthrough steps; Tour visits each element.";
+  ui.capMeta.textContent = tr("Overview");
+  ui.cap.textContent = tr(
+    st
+      ? "Every bound element is outlined. Press Play to walk through " +
+          st +
+          (st === 1 ? " step" : " steps") +
+          "."
+      : "Every bound element is outlined. This feature has no walkthrough steps; Tour visits each element.",
+  );
 }
 
 export function performAction(

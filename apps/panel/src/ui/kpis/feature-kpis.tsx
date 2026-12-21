@@ -26,7 +26,10 @@ export interface FeatureKpisProps {
   onToggleReady: () => void;
   onToggleBlocker: (key: string) => void;
   onOpenFlows: () => void;
+  t?: (text: string) => string;
 }
+
+const id = (text: string) => text;
 
 export function FeatureKpis({
   phaseOptions,
@@ -42,22 +45,23 @@ export function FeatureKpis({
   onToggleReady,
   onToggleBlocker,
   onOpenFlows,
+  t = id,
 }: FeatureKpisProps) {
   const progress = total ? (ready / total) * 100 : 0;
 
   return (
     <>
-      <div className="seg rd-seg" role="group" aria-label="Phase to check">
+      <div className="seg rd-seg" role="group" aria-label={t("Phase to check")}>
         {phaseOptions.map((phase) => (
           <button
             key={phase.id}
             type="button"
             aria-pressed={phase.id === selectedPhase}
             data-fkey={`rp:${phase.id}`}
-            title={phase.title}
+            title={t(phase.title)}
             onClick={() => onSelectPhase(phase.id)}
           >
-            {phase.label}
+            {t(phase.label)}
           </button>
         ))}
       </div>
@@ -68,17 +72,20 @@ export function FeatureKpis({
         data-fkey="rd-main"
         onClick={onToggleReady}
       >
-        <span className="k">{phaseTitle}</span>
+        <span className="k">{t(phaseTitle)}</span>
         <span className="rd-num">
           <b>{ready}</b>
-          {" of "}
-          {total} {readyText}
+          {t(` of ${total} ${t(readyText)}`)}
         </span>
         <span className="rd-bar" aria-hidden="true">
           <i style={{ width: `${progress}%` }} />
         </span>
       </button>
-      <div className="rd-chips" role="group" aria-label="What blocks the rest">
+      <div
+        className="rd-chips"
+        role="group"
+        aria-label={t("What blocks the rest")}
+      >
         {blockers.map((blocker) => (
           <button
             key={blocker.key}
@@ -89,16 +96,14 @@ export function FeatureKpis({
             data-fkey={`rc:${blocker.key}`}
             onClick={() => onToggleBlocker(blocker.key)}
           >
-            <b>{blocker.count}</b> {blocker.label}
+            <b>{blocker.count}</b> {t(blocker.label)}
           </button>
         ))}
       </div>
       {flowSummary ? (
         <button type="button" className="rd-chip" onClick={onOpenFlows}>
-          <b>
-            {flowSummary.agreed} of {flowSummary.total}
-          </b>
-          {flowSummary.total === 1 ? " flow" : " flows"} agreed
+          <b>{t(`${flowSummary.agreed} of ${flowSummary.total}`)}</b>{" "}
+          {t(flowSummary.total === 1 ? "flow agreed" : "flows agreed")}
         </button>
       ) : null}
     </>

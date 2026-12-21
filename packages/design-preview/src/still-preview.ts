@@ -6,7 +6,7 @@ import {
   defaultVariant,
   recsFor,
 } from "./binding-resolver";
-import { div, h, on, setSize, svgEl } from "./dom";
+import { div, h, on, setSize, svgEl, tr } from "./dom";
 import {
   PREVIEW_SANDBOX,
   createPreviewNonce,
@@ -87,7 +87,7 @@ export function renderStillPreview(
   });
   stage.appendChild(ifr);
   stage.appendChild(svg);
-  const waitEl = div("fb-prev-wait", null, ["Loading the design…"]);
+  const waitEl = div("fb-prev-wait", null, [tr("Loading the design…")]);
   const frame = div("fb-prev-frame", null, [stage, waitEl]);
   frame.style.height = H + "px";
   const box = h(
@@ -95,13 +95,15 @@ export function renderStillPreview(
     {
       class: "fb-prev",
       role: "img",
-      "aria-label": "How it looks on " + b.title,
+      "aria-label": tr("How it looks on " + b.title),
     },
     [
       frame,
       h("figcaption", { class: "fb-prev-cap" }, [
         b.title +
-          (keys.length > 1 ? " · and " + (keys.length - 1) + " more" : ""),
+          (keys.length > 1
+            ? " · " + tr("and " + (keys.length - 1) + " more")
+            : ""),
       ]),
     ],
   );

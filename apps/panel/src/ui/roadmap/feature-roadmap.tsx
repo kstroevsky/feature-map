@@ -41,7 +41,10 @@ export interface FeatureRoadmapProps {
   onOpenFeature: (featureId: string) => void;
   onOpenDesign: (featureId: string) => void;
   onMoveFeature: (featureId: string, phaseId: string) => void;
+  t?: (text: string) => string;
 }
+
+const identity = (text: string) => text;
 
 function FeatureCard({
   row,
@@ -54,6 +57,7 @@ function FeatureCard({
   onDragStart,
   onDragEnd,
   onKeyDown,
+  t,
 }: {
   row: FeatureRoadmapRow;
   selected: boolean;
@@ -70,6 +74,7 @@ function FeatureCard({
     featureName: string,
     phaseId: string,
   ) => void;
+  t: (text: string) => string;
 }) {
   const draggable = canWrite && row.kind === "feature";
 
@@ -103,21 +108,24 @@ function FeatureCard({
       <div className="rmeta">
         <span>{row.area}</span>
         {row.inferredTitle ? (
-          <span className="mk" title={row.inferredTitle} />
+          <span className="mk" title={t(row.inferredTitle)} />
         ) : null}
-        {row.movedTitle ? <span title={row.movedTitle}>moved</span> : null}
-        <FeatureStatusBadge status={row.status} suggestedTitle />
+        {row.movedTitle ? (
+          <span title={t(row.movedTitle)}>{t("moved")}</span>
+        ) : null}
+        <FeatureStatusBadge status={row.status} suggestedTitle t={t} />
         {row.design.kind === "bound" ? (
           <FeatureDesignControl
             design={row.design}
             featureId={row.id}
             onOpenDesign={onOpenDesign}
+            t={t}
           />
         ) : null}
         {row.priority ? (
-          <span className={row.priority.className}>{row.priority.text}</span>
+          <span className={row.priority.className}>{t(row.priority.text)}</span>
         ) : null}
-        <FeatureFlags flags={row.flags} hideEmpty />
+        <FeatureFlags flags={row.flags} hideEmpty t={t} />
       </div>
     </article>
   );
@@ -130,6 +138,7 @@ export function FeatureRoadmap({
   onOpenFeature,
   onOpenDesign,
   onMoveFeature,
+  t = identity,
 }: FeatureRoadmapProps) {
   const draggingId = useRef<string | null>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
@@ -239,7 +248,7 @@ export function FeatureRoadmap({
         <section
           key={column.id}
           className={"col" + (dropTargetId === column.id ? " drop" : "")}
-          aria-label={column.ariaLabel}
+          aria-label={t(column.ariaLabel)}
           data-phase-id={column.id}
           data-react-feature-roadmap=""
           onDragOver={(event) => {
@@ -262,10 +271,10 @@ export function FeatureRoadmap({
         >
           <div className="colh">
             <div className="colh-top">
-              <b>{column.title}</b>
+              <b>{t(column.title)}</b>
               <span className="cnt">{column.rows.length}</span>
             </div>
-            <span className="s">{column.summary}</span>
+            <span className="s">{t(column.summary)}</span>
             <StatusBar
               counts={column.statusCounts}
               total={column.rows.length}
@@ -285,16 +294,18 @@ export function FeatureRoadmap({
                 onDragStart={handleDragStart}
                 onDragEnd={handleDragEnd}
                 onKeyDown={handleKeyDown}
+                t={t}
               />
             ))
           ) : (
-            <p className="col-empty">{column.emptyText}</p>
+            <p className="col-empty">{t(column.emptyText)}</p>
           )}
         </section>
       ))}
       <span id="roadmap-keyboard-help" className="sr">
-        Press Space to pick up a feature. Use the left and right arrow keys to
-        choose a phase, Enter to move, or Escape to cancel.
+        {t(
+          "Press Space to pick up a feature. Use the left and right arrow keys to choose a phase, Enter to move, or Escape to cancel.",
+        )}
       </span>
       <span className="sr" role="status" aria-live="polite" aria-atomic="true">
         {announcement}

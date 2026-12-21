@@ -891,7 +891,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   });
   html = html.replace(/<!--\s*@project-reference\s*-->/, () => {
     if (!cfg.reference || !fs.existsSync(rel(cfg, cfg.reference)))
-      return '<section class="view" id="v-product" hidden aria-labelledby="prod-h"><div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules and notes go in reference.html, next to the feature list.</p></div></section>';
+      return '<section class="view" id="v-product" data-fallback-reference hidden aria-labelledby="prod-h"><div class="vhead"><h1 id="prod-h">Reference</h1><p>Product rules and notes go in reference.html, next to the feature list.</p></div></section>';
     const own = fs.readFileSync(rel(cfg, cfg.reference), "utf8");
     // The project's reference is most of the page's own markup. Beside the page it is read again only when it changes;
     // its script puts it back in place as the page is read, before the panel starts. One with scripts of its own stays

@@ -19,7 +19,10 @@ export interface FeatureQueueProps {
   onDragStart: (id: string) => void;
   onDragEnd: () => void;
   onDropBefore: (id: string, beforeId: string) => void;
+  t?: (text: string) => string;
 }
+
+const id = (text: string) => text;
 
 function Icon({ name }: { name: string }) {
   return <SvgIcon name={`i-${name}`} />;
@@ -35,6 +38,7 @@ export function FeatureQueue({
   onDragStart,
   onDragEnd,
   onDropBefore,
+  t = id,
 }: FeatureQueueProps) {
   const [draggedId, setDraggedId] = useState("");
   const [dropTargetId, setDropTargetId] = useState("");
@@ -44,18 +48,20 @@ export function FeatureQueue({
       <div className="g-q-h">
         <h3>
           <Icon name="queue" />
-          Your queue
+          {t("Your queue")}
           <span className="mono muted">{items.length}</span>
         </h3>
         <p>
-          The exact order to work through. Drag to reorder; t puts the selection
-          first.
+          {t(
+            "The exact order to work through. Drag to reorder; t puts the selection first.",
+          )}
         </p>
       </div>
       {!items.length ? (
         <p className="g-q-empty">
-          Nothing here yet. Select features and press t to put them first, or
-          use Make it first on a feature&apos;s card.
+          {t(
+            "Nothing here yet. Select features and press t to put them first, or use Make it first on a feature's card.",
+          )}
         </p>
       ) : (
         <ol
@@ -138,15 +144,15 @@ export function FeatureQueue({
               >
                 <span>{item.name}</span>
                 <small>
-                  {item.area} · {item.conditionLabel}
+                  {item.area} · {t(item.conditionLabel)}
                 </small>
               </button>
               <span className="acts">
                 <button
                   type="button"
                   className="ib"
-                  aria-label={`Up: ${item.name}`}
-                  title="Up"
+                  aria-label={t(`Up: ${item.name}`)}
+                  title={t("Up")}
                   disabled={index === 0}
                   onClick={() => onMove(item.id, -1)}
                 >
@@ -155,8 +161,8 @@ export function FeatureQueue({
                 <button
                   type="button"
                   className="ib"
-                  aria-label={`Down: ${item.name}`}
-                  title="Down"
+                  aria-label={t(`Down: ${item.name}`)}
+                  title={t("Down")}
                   disabled={index === items.length - 1}
                   onClick={() => onMove(item.id, 1)}
                 >
@@ -165,8 +171,8 @@ export function FeatureQueue({
                 <button
                   type="button"
                   className="ib"
-                  aria-label={`Take out of your queue: ${item.name}`}
-                  title="Take it out"
+                  aria-label={t(`Take out of your queue: ${item.name}`)}
+                  title={t("Take it out")}
                   onClick={() => onRemove(item.id)}
                 >
                   <Icon name="x" />

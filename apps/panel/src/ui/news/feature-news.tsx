@@ -30,9 +30,12 @@ export interface FeatureNewsProps {
   onOpenFeature: (featureId: string) => void;
   onShowFeatures: () => void;
   onMarkSeen: () => void;
+  t?: (text: string) => string;
 }
 
-/** Present last-visit changes while the legacy host owns their projection and actions. */
+const id = (text: string) => text;
+
+/** Present last-visit changes while the host owns their projection and actions. */
 export function FeatureNews({
   title,
   seenAt,
@@ -50,14 +53,15 @@ export function FeatureNews({
   onOpenFeature,
   onShowFeatures,
   onMarkSeen,
+  t = id,
 }: FeatureNewsProps) {
   return (
     <>
       <span className="news-h">
-        {title}
-        <small>{seenAt}</small>
+        {t(title)}
+        <small>{t(seenAt)}</small>
       </span>
-      <span className="news-n">{summary}</span>
+      <span className="news-n">{t(summary)}</span>
       <span className="news-acts">
         {featureCount ? (
           <button
@@ -67,7 +71,7 @@ export function FeatureNews({
             data-fkey="news-show"
             onClick={onShowFeatures}
           >
-            {showFeaturesLabel}
+            {t(showFeaturesLabel)}
           </button>
         ) : null}
         <button
@@ -76,39 +80,39 @@ export function FeatureNews({
           data-fkey="news-seen"
           onClick={onMarkSeen}
         >
-          {markSeenLabel}
+          {t(markSeenLabel)}
         </button>
       </span>
       <details className="news-more">
-        <summary>{whatChangedLabel}</summary>
+        <summary>{t(whatChangedLabel)}</summary>
         <ul className="qlist">
           {features.slice(0, 12).map((feature) => (
             <li key={feature.id}>
               <button type="button" onClick={() => onOpenFeature(feature.id)}>
                 <span>
                   {feature.name}
-                  <small>{feature.what}</small>
+                  <small>{t(feature.what)}</small>
                 </span>
-                <span className="who">{feature.when}</span>
+                <span className="who">{t(feature.when)}</span>
               </button>
             </li>
           ))}
           {features.length > 12 ? (
-            <li className="who">{moreFeaturesLabel}</li>
+            <li className="who">{t(moreFeaturesLabel)}</li>
           ) : null}
           {calls.slice(0, 8).map((call) => (
             <li key={call.id}>
               <button type="button" onClick={call.onActivate}>
                 <span>
                   {call.title}
-                  <small>{call.summary}</small>
+                  <small>{t(call.summary)}</small>
                 </span>
-                <span className="who">{call.byline}</span>
+                <span className="who">{t(call.byline)}</span>
               </button>
             </li>
           ))}
-          {boardsSummary ? <li className="who">{boardsSummary}</li> : null}
-          {removedSummary ? <li className="who">{removedSummary}</li> : null}
+          {boardsSummary ? <li className="who">{t(boardsSummary)}</li> : null}
+          {removedSummary ? <li className="who">{t(removedSummary)}</li> : null}
         </ul>
       </details>
     </>

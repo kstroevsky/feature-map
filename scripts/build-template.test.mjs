@@ -461,4 +461,24 @@ describe("generated Artifact template", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("keeps translate.js as a pure FeatureMapI18n.tr engine without MutationObserver DOM walking (C7)", () => {
+    const script = fs.readFileSync(
+      path.resolve("tool/panel/i18n/translate.js"),
+      "utf8",
+    );
+    expect(script).not.toContain("MutationObserver");
+    expect(script).not.toContain("createTreeWalker");
+    const dict = JSON.parse(
+      fs.readFileSync(path.resolve("tool/panel/i18n/ru.json"), "utf8"),
+    );
+    const context = {
+      window: { FEATURE_MAP_I18N: dict },
+      document: { documentElement: { lang: "en" } },
+    };
+    vm.runInNewContext(script, context);
+    expect(context.document.documentElement.lang).toBe("ru");
+    expect(context.window.FeatureMapI18n.tr("Features")).toBe("Функции");
+    expect(context.window.FeatureMapI18n.tr("5 features")).toBe("5 функций");
+  });
 });

@@ -73,4 +73,26 @@ describe("Feature KPIs React presentation", () => {
     expect(markup).toContain('style="width:0%"');
     expect(markup).not.toContain("flows agreed");
   });
+
+  it("translates both exact readyText entries and pattern-based readiness phrases", () => {
+    const tr = (text: string) =>
+      text === "ready to build"
+        ? "готово к разработке"
+        : text
+            .replace(
+              /\bof (\d+) designed and decided\b/g,
+              "из $1 нарисованы и решены",
+            )
+            .replace(/ of /g, " из ");
+
+    const exact = renderToStaticMarkup(
+      <FeatureKpis {...props} readyText="ready to build" t={tr} />,
+    );
+    expect(exact).toContain("<b>2</b> из 5 готово к разработке");
+
+    const pattern = renderToStaticMarkup(
+      <FeatureKpis {...props} readyText="designed and decided" t={tr} />,
+    );
+    expect(pattern).toContain("<b>2</b> из 5 нарисованы и решены");
+  });
 });

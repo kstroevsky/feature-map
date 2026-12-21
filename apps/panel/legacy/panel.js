@@ -9,6 +9,10 @@
   function byId(id) {
     return document.getElementById(id);
   }
+  function clearSearch() {
+    var q = byId("q");
+    if (q) q.value = "";
+  }
   (function () {
     var n = byId("sugNote");
     if (n && PROJECT.suggestionsNote)
@@ -114,7 +118,7 @@
     }
   }
   function toast(msg) {
-    var t = el("div", { class: "toast", role: "status", text: msg });
+    var t = el("div", { class: "toast", role: "status", text: T(msg) });
     document.body.appendChild(t);
     setTimeout(function () {
       t.remove();
@@ -168,6 +172,39 @@
   document.querySelectorAll("[data-word]").forEach(function (n) {
     if (WORDS[n.dataset.word]) n.textContent = WORDS[n.dataset.word];
   });
+  // Localize static shell copy inside app-owned views once at boot without a MutationObserver (C7).
+  // Project-owned Reference HTML (#v-product) and React-owned [data-i18n-skip] hosts are left untouched.
+  if (window.FeatureMapI18n && window.FeatureMapI18n.tr) {
+    ["v-work", "v-flows", "v-decisions", "v-boards", "drawer"]
+      .map(byId)
+      .concat(document.querySelector("#v-product[data-fallback-reference]"))
+      .forEach(function (root) {
+        if (!root) return;
+        var trAttrs = function (n) {
+          ["title", "aria-label", "placeholder"].forEach(function (a) {
+            var v = n.getAttribute(a);
+            if (v) n.setAttribute(a, T(v));
+          });
+        };
+        trAttrs(root);
+        var w = document.createTreeWalker(root, 4),
+          x;
+        while ((x = w.nextNode())) {
+          var p = x.parentElement;
+          if (
+            p &&
+            !/SCRIPT|STYLE/.test(p.tagName) &&
+            !p.closest("[data-i18n-skip]")
+          )
+            x.nodeValue = T(x.nodeValue);
+        }
+        root
+          .querySelectorAll("[title],[aria-label],[placeholder]")
+          .forEach(function (n) {
+            if (!n.closest("[data-i18n-skip]")) trAttrs(n);
+          });
+      });
+  }
   var STATUS = VOCAB.statuses,
     STAT = VOCAB.statusByKey;
   // Priorities in order (project.js `priorities`); one marked exclude (Won't, by default) leaves a feature out of readiness.
@@ -859,21 +896,21 @@
             "."
           : "",
       },
-      logo = host.querySelector(".brand .logo"),
+      logo = host.querySelector(".logo"),
       search = host.querySelector("#q"),
       props = {
         logoHtml: logo ? logo.innerHTML : "",
         labels: {
-          brand: T("Feature map"),
-          views: T("Views"),
-          features: T("Features"),
-          roadmap: T("Roadmap"),
-          flows: T("Flows"),
-          decisions: T("Decisions"),
-          boards: T("Boards"),
-          reference: T("Reference"),
-          search: T("Search features"),
-          searchPlaceholder: T("Search features, boards, notes"),
+          brand: "Feature map",
+          views: "Views",
+          features: "Features",
+          roadmap: "Roadmap",
+          flows: "Flows",
+          decisions: "Decisions",
+          boards: "Boards",
+          reference: "Reference",
+          search: "Search features",
+          searchPlaceholder: "Search features, boards, notes",
         },
         currentView: st.view,
         searchValue: search ? search.value : "",
@@ -957,6 +994,7 @@
         decisionCount: readiness.all,
         designSync: designSync,
         sync: panelTopbarSync,
+        t: T,
       },
       islands = window.FeatureMapIslands;
     if (islands && typeof islands.mountPanelTopbar === "function") {
@@ -986,6 +1024,7 @@
     box.hidden = !n.any;
     mountPanelIsland("featureNews", "mountFeatureNews", [box], {
       title: T("New since your last visit"),
+      t: T,
         seenAt: fmtWhen(SEEN.base),
         summary: parts.join(" · "),
         featureCount: n.order.length,
@@ -1306,7 +1345,7 @@
     st.source = "";
     st.q = "";
     featureFilters.clearOnlyFilter();
-    byId("q").value = "";
+    clearSearch();
     if (st.view !== "features" && st.view !== "roadmap") go("table");
     renderWork();
     persist();
@@ -1439,6 +1478,7 @@
       onOpenFlows: function () {
         go("flows");
       },
+      t: T,
     });
     renderReadinessSignals();
   }
@@ -1592,7 +1632,7 @@
         return n + st.f[k].length;
       }, 0) + (st.source ? 1 : 0);
     byId("clearAll").hidden = !fs && !st.q;
-    byId("fsum").textContent = fs ? fs + " on" : "";
+    byId("fsum").textContent = fs ? T(fs + " on") : "";
     var props = buildFacetProps(function (groupId) {
       var k = focusKey();
       panelViewState.toggleFacetSection(groupId);
@@ -1676,7 +1716,7 @@
         label: "“" + st.q + "”",
         onRemove: function () {
           st.q = "";
-          byId("q").value = "";
+          clearSearch();
           renderWork();
         },
       });
@@ -1691,7 +1731,7 @@
     st.source = "";
     st.q = "";
     featureFilters.clearOnlyFilter();
-    byId("q").value = "";
+    clearSearch();
     persist();
     renderWork();
   }
@@ -2001,12 +2041,13 @@
         return r.kind === "feature";
       }).length,
       na = list.length - nf;
-    byId("count").textContent =
+    byId("count").textContent = T(
       nf +
-      " of " +
-      feats.length +
-      " features" +
-      (na ? " · " + na + " suggested" : "");
+        " of " +
+        feats.length +
+        " features" +
+        (na ? " · " + na + " suggested" : ""),
+    );
     byId("empty").hidden = list.length > 0;
     if (hasFB)
       FB.sequence(
@@ -2097,17 +2138,20 @@
         });
         toast(feature.name + " → " + phase.t);
       },
+      t: T,
     });
     st.nav = nav;
     var nf = list.filter(function (r) {
       return r.kind === "feature";
     }).length;
-    byId("count").textContent = nf + " of " + feats.length + " features";
-    byId("rmHint").textContent = PM.canWrite
-      ? "Drag a card to another phase to move it. Moves are saved for everyone with edit access and shown with a dashed phase."
-      : PM.mode === "local"
-        ? "Open this page in Claude to move features between phases."
-        : "Moving features between phases needs edit access to this page.";
+    byId("count").textContent = T(nf + " of " + feats.length + " features");
+    byId("rmHint").textContent = T(
+      PM.canWrite
+        ? "Drag a card to another phase to move it. Moves are saved for everyone with edit access and shown with a dashed phase."
+        : PM.mode === "local"
+          ? "Open this page in Claude to move features between phases."
+          : "Moving features between phases needs edit access to this page.",
+    );
     if (hasFB)
       FB.sequence(
         nav.filter(function (id) {
@@ -2474,11 +2518,12 @@
       },
     });
     st.nav = nav;
-    byId("count").textContent =
+    byId("count").textContent = T(
       (on || picked ? overview.highlightedCount : feats.length) +
-      " of " +
-      feats.length +
-      " features";
+        " of " +
+        feats.length +
+        " features",
+    );
     if (hasFB)
       FB.sequence(
         nav.filter(function (id) {
@@ -3074,21 +3119,26 @@
       return [
         el("b", { text: e.group.t }),
         el("span", { class: "m", text: groupState(e.group) }),
-        el("span", { class: "d", text: plural(e.group.ids.length, "feature") }),
+        el("span", {
+          class: "d",
+          text: T(plural(e.group.ids.length, "feature")),
+        }),
       ];
     if (e.layer === "screens")
       return [
         el("b", { text: e.group.t }),
         el("span", {
           class: "m",
-          text: plural(e.group.ids.length, "feature") + " bound on this board",
+          text: T(
+            plural(e.group.ids.length, "feature") + " bound on this board",
+          ),
         }),
       ];
     return [
       el("b", {
         text: a + (e.kind === "needs" ? " needs " : " is related to ") + b,
       }),
-      el("span", { class: "m", text: "Your link" }),
+      el("span", { class: "m", text: T("Your link") }),
     ];
   }
   function gTip(r) {
@@ -3097,18 +3147,24 @@
       pos = queuePos(r.id);
     return [
       el("b", { text: r.name }),
-      el("span", { class: "m", text: r.area + " · " + (PH[p] ? PH[p].t : p) }),
+      el("span", {
+        class: "m",
+        text: r.area + " · " + (PH[p] ? T(PH[p].t) : p),
+      }),
       el("span", { class: "k" }, [
         el("span", { class: "g-sw c-" + c }),
-        CONDK[c].t,
+        T(CONDK[c].t),
         pmF(r.id).cond
-          ? el("span", { class: "m", text: " (set by you)" })
+          ? el("span", { class: "m", text: T(" (set by you)") })
           : null,
       ]),
       pos
-        ? el("span", { class: "m", text: "#" + pos + " in your queue" })
+        ? el("span", { class: "m", text: T("#" + pos + " in your queue") })
         : null,
-      el("span", { class: "m", text: "Click to read it · Enter for details" }),
+      el("span", {
+        class: "m",
+        text: T("Click to read it · Enter for details"),
+      }),
     ];
   }
   // What connects one feature, on every layer (the card lists them all, whatever is drawn).
@@ -3633,7 +3689,7 @@
   }
   function queuePanel() {
     var q = queue();
-    var box = el("aside", { class: "g-q", "aria-label": "Your queue" });
+    var box = el("aside", { class: "g-q", "aria-label": T("Your queue") });
     var islands = window.FeatureMapIslands;
     if (islands && typeof islands.mountFeatureQueue === "function") {
       box.setAttribute("data-react-feature-queue", "");
@@ -3672,6 +3728,7 @@
           panelGraphInteraction.setQueueDrag("");
           if (id) placeBefore(id, beforeId);
         },
+        t: T,
       });
     }
     return box;
@@ -3731,7 +3788,9 @@
     unmountGraphIslands();
     box.textContent = "";
     if (!feats.length) {
-      box.appendChild(el("p", { class: "g-empty", text: "No features yet." }));
+      box.appendChild(
+        el("p", { class: "g-empty", text: T("No features yet.") }),
+      );
       return;
     }
     if (st.peek && !BYID[st.peek]) panelGraphInteraction.setPeek("");
@@ -3847,7 +3906,9 @@
     box.appendChild(
       el("p", {
         class: "g-hint",
-        text: "Click a feature to read it, Enter for its details. Shift-click or drag to select several; click an area to select it. ? lists every key.",
+        text: T(
+          "Click a feature to read it, Enter for its details. Shift-click or drag to select several; click an area to select it. ? lists every key.",
+        ),
       }),
     );
     if (st.gsel.length) {
@@ -3923,11 +3984,12 @@
       if (first) first.focus({ preventScroll: true });
     }
     st.nav = nav;
-    byId("count").textContent =
+    byId("count").textContent = T(
       (on ? feats.filter(lit).length : feats.length) +
-      " of " +
-      feats.length +
-      " features";
+        " of " +
+        feats.length +
+        " features",
+    );
     if (hasFB)
       FB.sequence(
         nav.filter(function (id) {
@@ -4144,11 +4206,11 @@
             el("b", { text: b.A + " — " + b.B }),
             el("span", {
               class: "m",
-              text: plural(b.n, "connection") + " " + BUNDLE_T[b.layer],
+              text: T(plural(b.n, "connection") + " " + BUNDLE_T[b.layer]),
             }),
             el("span", {
               class: "m",
-              text: "Point at a feature to see its own",
+              text: T("Point at a feature to see its own"),
             }),
           ]);
       }
@@ -6077,7 +6139,7 @@
         el("b", { text: d.data.area }),
         el("span", {
           class: "m",
-          text: d.data.ok + " of " + d.data.n + " approved",
+          text: T(d.data.ok + " of " + d.data.n + " approved"),
         }),
       ].concat(
         WSTAT.filter(function (x) {
@@ -6085,14 +6147,14 @@
         }).map(function (x) {
           return el("span", { class: "k" }, [
             el("span", { class: "ws-sw s-" + x.k }),
-            x.t,
+            T(x.t),
             el("b", { text: " " + d.data.mix[x.k] }),
           ]);
         }),
         [
           el("span", {
             class: "m",
-            text: "Click to zoom in · Shift-click to select its features",
+            text: T("Click to zoom in · Shift-click to select its features"),
           }),
         ],
       );
@@ -6103,14 +6165,14 @@
         el("b", { text: r.name }),
         el("span", {
           class: "m",
-          text: r.area + " · " + (PH[effPhase(r)] ? PH[effPhase(r)].t : ""),
+          text: r.area + " · " + (PH[effPhase(r)] ? T(PH[effPhase(r)].t) : ""),
         }),
         el("span", { class: "k" }, [
           el("span", {
             class: "ws-sw s-" + d.data.st + (d.data.by ? " by" : ""),
           }),
-          WSTK[d.data.st].t,
-          d.data.by ? " (set by you)" : "",
+          T(WSTK[d.data.st].t),
+          d.data.by ? T(" (set by you)") : "",
         ]),
         d.data.flowSteps.length
           ? el("span", {
@@ -6118,7 +6180,7 @@
               text: T("Flow steps") + " " + d.data.flowSteps.join(", "),
             })
           : null,
-        el("span", { class: "m", text: plural(d.data.deg, "connection") }),
+        el("span", { class: "m", text: T(plural(d.data.deg, "connection")) }),
       ];
     }
     tipAt(wsAt(e), out);
@@ -6139,9 +6201,9 @@
         el("span", {
           class: "m",
           text:
-            x.label + (flow && x.layer === "flow" ? " · " + flow.title : ""),
+            T(x.label) + (flow && x.layer === "flow" ? " · " + flow.title : ""),
         }),
-        el("span", { class: "m", text: "Click to see each one" }),
+        el("span", { class: "m", text: T("Click to see each one") }),
       ];
     var rel = WREL.filter(function (r) {
       return r.k === x.layer;
@@ -6150,14 +6212,17 @@
       reason =
         why &&
         (why.flow && FLOWBY[why.flow]
-          ? FLOWBY[why.flow].title + " · " + why.s
+          ? FLOWBY[why.flow].title + " · " + T(why.s)
           : why.g
             ? why.g.t
             : why.board);
     return [
       ends,
-      el("span", { class: "m", text: rel.t + " · " + (reason || x.label) }),
-      el("span", { class: "m", text: "Click for details" }),
+      el("span", {
+        class: "m",
+        text: T(rel.t) + " · " + (reason || T(x.label)),
+      }),
+      el("span", { class: "m", text: T("Click for details") }),
     ];
   }
   // The card sits at the stage's right edge; when the feature would be under it, the graph slides left once.
@@ -6873,8 +6938,8 @@
             {
               type: "button",
               class: "ib",
-              "aria-label": "Zoom out (-)",
-              title: "Zoom out (-)",
+              "aria-label": T("Zoom out (-)"),
+              title: T("Zoom out (-)"),
               onclick: function () {
                 wsZoom(1 / 1.25);
               },
@@ -6887,8 +6952,8 @@
             {
               type: "button",
               class: "ib",
-              "aria-label": "Zoom in (+)",
-              title: "Zoom in (+)",
+              "aria-label": T("Zoom in (+)"),
+              title: T("Zoom in (+)"),
               onclick: function () {
                 wsZoom(1.25);
               },
@@ -6900,8 +6965,8 @@
             {
               type: "button",
               class: "ib",
-              "aria-label": "Fit (0)",
-              title: "Fit (0)",
+              "aria-label": T("Fit (0)"),
+              title: T("Fit (0)"),
               onclick: wsFit,
             },
             [icon("i-frame")],
@@ -6918,26 +6983,26 @@
       sEl.hidden = false;
       sEl.textContent = "";
       add(sEl, [
-        "The graph could not load here. ",
+        T("The graph could not load here. "),
         el("button", {
           type: "button",
           class: "linkbtn",
-          text: "Try again",
+          text: T("Try again"),
           onclick: function () {
             workspaceGraphLibraryController.retry();
             renderWork();
           },
         }),
         " · ",
-        el("a", { href: "#overview", text: "Overview" }),
+        el("a", { href: "#overview", text: T("Overview") }),
         " · ",
-        el("a", { href: "#table", text: "Table" }),
+        el("a", { href: "#table", text: T("Table") }),
       ]);
       return;
     }
     if (!WS.graph) {
       sEl.hidden = false;
-      sEl.textContent = "Loading the graph…";
+      sEl.textContent = T("Loading the graph…");
       workspaceGraphLibraryController.load({
         onLoaded: function (G) {
           try {
@@ -6982,15 +7047,16 @@
       return r.id;
     });
     st.nav = ids;
-    byId("count").textContent =
+    byId("count").textContent = T(
       (filtersOn()
         ? wsShown().filter(function (r) {
             return match(r);
           }).length
         : ids.length) +
-      " of " +
-      feats.length +
-      " features";
+        " of " +
+        feats.length +
+        " features",
+    );
     wsSync();
   }
   function wsWatchSize() {
@@ -7229,7 +7295,9 @@
     if (!wsm) unmountWsChromeIslands();
     document.body.classList.toggle("ws-on", wsm);
     renderOvCtl();
-    byId("work-h").textContent = st.view === "roadmap" ? "Roadmap" : "Features";
+    byId("work-h").textContent = T(
+      st.view === "roadmap" ? "Roadmap" : "Features",
+    );
     if (map) {
       renderOverview();
       restoreFocus(f);
@@ -7594,7 +7662,7 @@
       if (c !== PV.el) drawer.removeChild(c);
     });
     drawer.hidden = false;
-    drawer.setAttribute("aria-label", "Details: " + r.name);
+    drawer.setAttribute("aria-label", T("Details: " + r.name));
     PV.slot = null;
     var i = st.nav.indexOf(r.id);
     var mountDr = function (method, host, props) {
@@ -7773,14 +7841,14 @@
     };
     var noteHost = el("div");
     var noteGrid = el("div", { class: "pmgrid" }, [
-      el("span", { class: "l", text: "Note" }),
+      el("span", { class: "l", text: T("Note") }),
       noteHost,
     ]);
     var plan = el(
       "section",
       { class: "dr-sec", "aria-labelledby": "dr-plan" },
       [
-        el("h3", { class: "eyebrow", id: "dr-plan", text: "Your plan" }),
+        el("h3", { class: "eyebrow", id: "dr-plan", text: T("Your plan") }),
         planControls,
         noteGrid,
       ],
@@ -7870,9 +7938,11 @@
       t: T,
     });
     var planWho = whoLineText(rec);
-    if (planWho) plan.appendChild(el("span", { class: "who", text: planWho }));
+    if (planWho)
+      plan.appendChild(el("span", { class: "who", text: T(planWho) }));
     var planRo = roNoteText();
-    if (planRo) plan.appendChild(el("p", { class: "ro-note", text: planRo }));
+    if (planRo)
+      plan.appendChild(el("p", { class: "ro-note", text: T(planRo) }));
 
     var evid = EVID[r.id];
     if (
@@ -8614,7 +8684,9 @@
             ]),
             el("span", {
               class: "sts" + (c.chosen ? " done" : ""),
-              text: c.chosen ? "Chosen: " + vTitle(r.id, c.chosen) : "Open",
+              text: c.chosen
+                ? T("Chosen") + ": " + vTitle(r.id, c.chosen)
+                : T("Open"),
             }),
           ]),
           el("p", {
@@ -8622,7 +8694,7 @@
             text:
               r.area +
               " · " +
-              (PH[effPhase(r)] ? PH[effPhase(r)].t : effPhase(r)),
+              (PH[effPhase(r)] ? T(PH[effPhase(r)].t) : effPhase(r)),
           }),
           variantBlock(r, "dv"),
         ]),
@@ -8800,7 +8872,7 @@
     st.source = id;
     st.q = "";
     featureFilters.clearOnlyFilter();
-    byId("q").value = "";
+    clearSearch();
     go("table");
   }
   function renderBoards() {
@@ -10383,11 +10455,7 @@
     });
     renderTopbar();
     document.title =
-      (v === "features"
-        ? ""
-        : document
-            .querySelector('#nav a[data-view="' + v + '"]')
-            .firstChild.textContent.trim() + " · ") +
+      (v === "features" ? "" : T(v[0].toUpperCase() + v.slice(1)) + " · ") +
       (PROJECT.name ? PROJECT.name + " " : "") +
       "Feature Map";
     renderAll();

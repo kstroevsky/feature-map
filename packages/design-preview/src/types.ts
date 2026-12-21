@@ -258,6 +258,7 @@ export interface FeatureMapIslandsBridge {
     props: {
       panes: ComparisonPaneSpec[];
       onPlay: (name: string) => void;
+      t?: (text: string) => string;
     },
   ) => ComparisonMountResult | null | undefined;
 }

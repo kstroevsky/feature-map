@@ -130,6 +130,10 @@
 	}
 	// packages/design-preview/src/dom.ts
 	var SVG_NS = "http://www.w3.org/2000/svg";
+	function tr(text) {
+		const i18n = window.FeatureMapI18n;
+		return i18n && typeof i18n.tr === "function" ? i18n.tr(text) : text;
+	}
 	function slug(name) {
 		return String(name).replace(/\s*\([^)]*\)/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 	}
@@ -213,7 +217,7 @@
 		});
 		const close = btn({
 			class: "fb-close",
-			"aria-label": "Close design view (Esc)"
+			"aria-label": tr("Close design view (Esc)")
 		}, [svgIcon(leftArrow)]);
 		const eyebrow = div("fb-eyebrow");
 		const title = h("h2", {
@@ -225,22 +229,22 @@
 			class: "fb-open",
 			target: "_blank",
 			rel: "noopener"
-		}, ["Open canvas in Claude ", h("span", {
+		}, [tr("Open canvas in Claude") + " ", h("span", {
 			"aria-hidden": "true",
 			text: "↗"
 		})]);
 		const seqPrev = btn({
 			class: "fb-btn",
-			"aria-label": "Previous feature ([)"
+			"aria-label": tr("Previous feature ([)")
 		}, [svgIcon(leftArrow)]);
 		const seqNext = btn({
 			class: "fb-btn",
-			"aria-label": "Next feature (])"
+			"aria-label": tr("Next feature (])")
 		}, [svgIcon(rightArrow)]);
 		const seqPos = h("span", { class: "fb-seqpos" });
 		const seq = div("fb-seqnav", {
 			role: "group",
-			"aria-label": "Features in the list",
+			"aria-label": tr("Features in the list"),
 			hidden: ""
 		}, [
 			seqPrev,
@@ -256,17 +260,17 @@
 		]);
 		const vbar = div("fb-vbar", {
 			role: "group",
-			"aria-label": "Ways this feature is drawn",
+			"aria-label": tr("Ways this feature is drawn"),
 			hidden: ""
 		});
 		const tabs = div("fb-tabs", {
 			role: "tablist",
-			"aria-label": "Boards"
+			"aria-label": tr("Boards")
 		});
 		const fitEl = div("fb-fit");
 		const split = div("fb-split", { hidden: "" });
 		const loading = div("fb-loading", { role: "status" });
-		const failed = div("fb-failed", { hidden: "" }, [h("strong", { text: "This board did not render here." }), h("span", { text: "Its runtime could not start inside this page. The list on the right still shows what is bound; open the canvas in Claude to see it." })]);
+		const failed = div("fb-failed", { hidden: "" }, [h("strong", { text: tr("This board did not render here.") }), h("span", { text: tr("Its runtime could not start inside this page. The list on the right still shows what is bound; open the canvas in Claude to see it.") })]);
 		const stage = div("fb-stage", null, [
 			fitEl,
 			split,
@@ -276,49 +280,49 @@
 		const play = btn({ class: "fb-btn fb-primary" });
 		const prev = btn({
 			class: "fb-btn",
-			"aria-label": "Previous step"
+			"aria-label": tr("Previous step")
 		}, [svgIcon(leftArrow)]);
 		const next = btn({
 			class: "fb-btn",
-			"aria-label": "Next step"
+			"aria-label": tr("Next step")
 		}, [svgIcon(rightArrow)]);
 		const reset = btn({
 			class: "fb-btn fb-ghost",
-			text: "Reset boards"
+			text: tr("Reset boards")
 		});
 		const before = btn({
 			class: "fb-btn fb-ghost",
 			"aria-pressed": "false",
 			hidden: "",
-			text: "Before the last change"
+			text: tr("Before the last change")
 		});
 		const zoomWhole = btn({
 			class: "fb-btn",
 			"aria-pressed": "false",
-			text: "Whole boards",
-			title: "Zoom both out to the whole board (0)"
+			text: tr("Whole boards"),
+			title: tr("Zoom both out to the whole board (0)")
 		});
 		const zoomOut = btn({
 			class: "fb-btn",
-			"aria-label": "Zoom both out (−)",
-			title: "Zoom both out (−)",
+			"aria-label": tr("Zoom both out (−)"),
+			title: tr("Zoom both out (−)"),
 			text: "−"
 		});
 		const zoomIn = btn({
 			class: "fb-btn",
-			"aria-label": "Zoom both in (+)",
-			title: "Zoom both in (+)",
+			"aria-label": tr("Zoom both in (+)"),
+			title: tr("Zoom both in (+)"),
 			text: "+"
 		});
 		const zoomFeat = btn({
 			class: "fb-btn",
 			"aria-pressed": "true",
-			text: "Fit the feature",
-			title: "Zoom both to the feature (F)"
+			text: tr("Fit the feature"),
+			title: tr("Zoom both to the feature (F)")
 		});
 		const zoom = div("fb-zoom", {
 			role: "group",
-			"aria-label": "Zoom both boards",
+			"aria-label": tr("Zoom both boards"),
 			hidden: ""
 		}, [
 			zoomWhole,
@@ -342,13 +346,13 @@
 		const list = h("ol", { class: "fb-list" });
 		const rail = h("aside", {
 			class: "fb-rail",
-			"aria-label": "Bound elements"
+			"aria-label": tr("Bound elements")
 		}, [
-			div("fb-eyebrow", { text: "Bound elements" }),
+			div("fb-eyebrow", { text: tr("Bound elements") }),
 			list,
 			h("p", {
 				class: "fb-how",
-				text: "Numbered elements form the walkthrough; buttons and links with a number are pressed during playback. Elements marked · are bound without a step. You can also click the board itself. The element names here were written by Claude when binding; the boards are the designers'."
+				text: tr("Numbered elements form the walkthrough; buttons and links with a number are pressed during playback. Elements marked · are bound without a step. You can also click the board itself. The element names here were written by Claude when binding; the boards are the designers'.")
 			})
 		]);
 		const main = div("fb-main", null, [
@@ -397,7 +401,7 @@
 		const ui = ctx.ui;
 		const cur = ctx.cur;
 		const hasSteps = cur.steps.some((x) => x.step != null);
-		ui.play.textContent = cur.playing ? "Pause" : cur.stepIdx == null ? hasSteps ? "Play walkthrough" : "Tour elements" : cur.stepIdx >= cur.steps.length - 1 ? "Play again" : "Resume";
+		ui.play.textContent = tr(cur.playing ? "Pause" : cur.stepIdx == null ? hasSteps ? "Play walkthrough" : "Tour elements" : cur.stepIdx >= cur.steps.length - 1 ? "Play again" : "Resume");
 		ui.play.setAttribute("aria-pressed", String(!!cur.playing));
 		ui.prev.disabled = cur.stepIdx == null || cur.stepIdx <= 0;
 		ui.next.disabled = cur.stepIdx != null && cur.stepIdx >= cur.steps.length - 1;
@@ -436,7 +440,7 @@
 		if (vs.length < 2) return;
 		ui.vbar.appendChild(h("span", {
 			class: "fb-vlab",
-			text: "Ways drawn"
+			text: tr("Ways drawn")
 		}));
 		vs.forEach((v) => {
 			const stt = variantState(ctx.data, ctx.opts, fid, v.name);
@@ -444,7 +448,7 @@
 			const b = btn({
 				class: "fb-vchip" + (stt === "rejected" ? " is-rejected" : ""),
 				"aria-pressed": String(active)
-			}, [v.title, stt ? h("small", { text: stt === "chosen" ? "chosen" : "not chosen" }) : null]);
+			}, [v.title, stt ? h("small", { text: tr(stt === "chosen" ? "chosen" : "not chosen") }) : null]);
 			on(b, "click", () => {
 				const live = ctx.cur;
 				if (!live || live.token !== sessionToken) return;
@@ -457,7 +461,7 @@
 		const cmpBtn = btn({
 			class: "fb-btn fb-cmp",
 			"aria-pressed": String(!!cur.cmp),
-			text: cur.cmp ? "Show one" : "Compare side by side"
+			text: tr(cur.cmp ? "Show one" : "Compare side by side")
 		});
 		on(cmpBtn, "click", () => {
 			const live = ctx.cur;
@@ -528,7 +532,8 @@
 				onPlay: (name) => {
 					const live = ctx.cur;
 					if (live && live.token === sessionToken && live.cmp) ctx.open(fid, { variant: name });
-				}
+				},
+				t: tr
 			});
 			if (mounted && Array.isArray(mounted.panes) && mounted.panes.length === 2 && mounted.panes.every((pane) => pane && pane.fitHost && pane.errorHost) && typeof mounted.unmount === "function") {
 				cur.compareUnmount = mounted.unmount;
@@ -543,7 +548,7 @@
 			const stt = variantState(ctx.data, ctx.opts, fid, name);
 			const playBtn = btn({
 				class: "fb-btn fb-ghost",
-				text: "Play this one"
+				text: tr("Play this one")
 			});
 			on(playBtn, "click", () => {
 				const live = ctx.cur;
@@ -558,7 +563,7 @@
 				h("b", { text: variantTitle(ctx.data, fid, name) }),
 				stt ? h("span", {
 					class: "fb-vst " + stt,
-					text: stt === "chosen" ? "chosen" : "not chosen"
+					text: tr(stt === "chosen" ? "chosen" : "not chosen")
 				}) : null,
 				playBtn
 			]), div("fb-pstage", null, [fitEl, errorHost])]);
@@ -1853,14 +1858,14 @@
 		});
 		stage.appendChild(ifr);
 		stage.appendChild(svg);
-		const waitEl = div("fb-prev-wait", null, ["Loading the design…"]);
+		const waitEl = div("fb-prev-wait", null, [tr("Loading the design…")]);
 		const frame = div("fb-prev-frame", null, [stage, waitEl]);
 		frame.style.height = H + "px";
 		const box = h("figure", {
 			class: "fb-prev",
 			role: "img",
-			"aria-label": "How it looks on " + b.title
-		}, [frame, h("figcaption", { class: "fb-prev-cap" }, [b.title + (keys.length > 1 ? " · and " + (keys.length - 1) + " more" : "")])]);
+			"aria-label": tr("How it looks on " + b.title)
+		}, [frame, h("figcaption", { class: "fb-prev-cap" }, [b.title + (keys.length > 1 ? " · " + tr("and " + (keys.length - 1) + " more") : "")])]);
 		host.appendChild(box);
 		const place = (x1, y1, x2, y2) => {
 			const W = frame.clientWidth || 320;
@@ -2006,15 +2011,15 @@
 		const n = cur.steps.indexOf(it);
 		const where = shortTitle(ctx.data, it.canvas, it.board) + (it.variant && variantsOf(ctx.data, cur.fid).length > 1 ? " · " + variantTitle(ctx.data, cur.fid, it.variant) : "");
 		const pos = n < 0 ? it.step != null ? "Step " + it.step : "Bound element" : (it.step != null ? "Step " : "Element ") + (n + 1) + " of " + cur.steps.length;
-		ui.capMeta.textContent = pos + " · " + where;
+		ui.capMeta.textContent = tr(pos) + " · " + where;
 		ui.cap.textContent = captionFor(it, action, q);
 	}
 	function overviewCaption(ctx) {
 		const cur = ctx.cur;
 		const ui = ctx.ui;
 		const st = cur.steps.some((x) => x.step != null) ? new Set(cur.steps.map((x) => x.step)).size : 0;
-		ui.capMeta.textContent = "Overview";
-		ui.cap.textContent = st ? "Every bound element is outlined. Press Play to walk through " + st + (st === 1 ? " step" : " steps") + "." : "Every bound element is outlined. This feature has no walkthrough steps; Tour visits each element.";
+		ui.capMeta.textContent = tr("Overview");
+		ui.cap.textContent = tr(st ? "Every bound element is outlined. Press Play to walk through " + st + (st === 1 ? " step" : " steps") + "." : "Every bound element is outlined. This feature has no walkthrough steps; Tour visits each element.");
 	}
 	function performAction(fr, key, q, action) {
 		postBridgeCommand(fr.ifr.contentWindow, fr.nonce, {
@@ -2104,7 +2109,7 @@
 				if (!ctx.cur || ctx.cur.active !== fr || !ctx.ui) return;
 				ctx.ui.before.hidden = !p;
 				ctx.ui.before.setAttribute("aria-pressed", String(!!ctx.cur.before));
-				ctx.ui.before.textContent = ctx.cur.before ? "Back to the current design" : "Before the last change";
+				ctx.ui.before.textContent = tr(ctx.cur.before ? "Back to the current design" : "Before the last change");
 			});
 		}
 		function showBefore(onFlag) {
@@ -2126,7 +2131,7 @@
 					const c = canvasDef(ctx.data, fr.cid);
 					const w = div("fb-board");
 					const i = h("iframe", {
-						title: "Before the last change: " + fr.b.title,
+						title: tr("Before the last change: " + fr.b.title),
 						scrolling: "no",
 						sandbox: PREVIEW_SANDBOX
 					});
@@ -2144,8 +2149,8 @@
 				fr.wrap.hidden = true;
 				fr.prevWrap.hidden = false;
 				fit();
-				ctx.ui.capMeta.textContent = "Before the last design change" + (p.at ? " · replaced " + p.at.slice(0, 10) : "");
-				ctx.ui.cap.textContent = "The board as it was before the last change. Outlines show on the current design only.";
+				ctx.ui.capMeta.textContent = tr("Before the last design change" + (p.at ? " · replaced " + p.at.slice(0, 10) : ""));
+				ctx.ui.cap.textContent = tr("The board as it was before the last change. Outlines show on the current design only.");
 				syncBeforeBtn();
 			});
 		}
@@ -2163,7 +2168,7 @@
 			renderTabs();
 			fit();
 			ctx.ui.loading.hidden = false;
-			ctx.ui.loading.textContent = "Loading " + fr.b.title + "…";
+			ctx.ui.loading.textContent = tr("Loading " + fr.b.title + "…");
 			ctx.ui.failed.hidden = true;
 			return fr.ready.then((ok) => {
 				if (!ctx.cur || ctx.cur.active !== fr || !ctx.ui) return;
@@ -2258,7 +2263,7 @@
 					if (my !== runId || !ctx.cur || !ctx.ui) return;
 					if (i >= ctx.cur.steps.length) {
 						ctx.cur.playing = false;
-						ctx.ui.cap.textContent = "Done · " + ctx.cur.steps.length + (ctx.cur.steps.length === 1 ? " step" : " steps") + ". Play again, or click any element on the right.";
+						ctx.ui.cap.textContent = tr("Done · " + ctx.cur.steps.length + (ctx.cur.steps.length === 1 ? " step" : " steps") + ". Play again, or click any element on the right.");
 						renderPlayerControls(ctx);
 						return;
 					}
@@ -2313,7 +2318,7 @@
 					if (!ok) {
 						errorHost.appendChild(h("p", {
 							class: "fb-pfail",
-							text: "This board did not render here."
+							text: tr("This board did not render here.")
 						}));
 						fit();
 						return;
@@ -2326,8 +2331,8 @@
 				});
 			});
 			requestAnimationFrame(fit);
-			ctx.ui.capMeta.textContent = "Comparing " + variantTitle(ctx.data, ctx.cur.fid, cmp.a) + " and " + variantTitle(ctx.data, ctx.cur.fid, cmp.b);
-			ctx.ui.cap.textContent = "Each way is zoomed to its own elements. Zoom out to see both whole boards; drag or scroll to move one. Play one to walk through it.";
+			ctx.ui.capMeta.textContent = tr("Comparing " + variantTitle(ctx.data, ctx.cur.fid, cmp.a) + " and " + variantTitle(ctx.data, ctx.cur.fid, cmp.b));
+			ctx.ui.cap.textContent = tr("Each way is zoomed to its own elements. Zoom out to see both whole boards; drag or scroll to move one. Play one to walk through it.");
 		}
 		function ensureChrome() {
 			if (!ctx.ui) {
@@ -2490,7 +2495,7 @@
 			chrome.title.textContent = f.name;
 			const bs = boardsFor(ctx.data, id, cmp ? "" : variant);
 			const total = countBindings(ctx.data, id);
-			chrome.meta.textContent = total + (total === 1 ? " element" : " elements") + " · " + bs.length + (bs.length === 1 ? " board" : " boards");
+			chrome.meta.textContent = tr(total + (total === 1 ? " element" : " elements") + " · " + bs.length + (bs.length === 1 ? " board" : " boards"));
 			const firstBoard = bs[0];
 			const c = firstBoard ? canvasDef(ctx.data, firstBoard.canvas) : void 0;
 			chrome.open.hidden = !(c && c.url);

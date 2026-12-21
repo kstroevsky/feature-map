@@ -6,13 +6,11 @@ import { bindPanelGraphInteraction } from "./panel-graph-interaction";
 import { bindPanelDisclosureState } from "./panel-disclosure-state";
 import { bindPanelAssistantState } from "./panel-assistant-state";
 import {
-  canCancelAgentTask,
   createAgentTaskController,
   createFeatureTaskRequest,
   featureTaskHistory,
 } from "./agent-task-controller";
 import {
-  bindPmDatabase,
   createPmDatabaseState,
   PM_COLLECTIONS,
   PM_COLLECTION_KINDS,
@@ -25,7 +23,6 @@ import { createWorkspacePositions } from "./workspace-positions";
 import { createPendingWriteQueue } from "./pending-writes";
 import { createWriteRetrier } from "./write-retry";
 import { createDocumentWriteScheduler } from "./write-scheduler";
-import { reconcileCollectionSnapshot } from "./snapshot-reconciliation";
 import { createDocumentWriteFailureStore } from "./document-write-failures";
 import { createWorkspaceHistoryController } from "./workspace-history-controller";
 import { createWorkspaceCommandController } from "./workspace-command-controller";
@@ -89,7 +86,6 @@ const state = Object.freeze({
   createPendingWriteQueue,
   createWriteRetrier,
   createDocumentWriteScheduler,
-  reconcileCollectionSnapshot,
   bindPanelNavigation,
   resolvePanelRoute,
   bindFeatureFilters,
@@ -98,10 +94,8 @@ const state = Object.freeze({
   bindPanelDisclosureState,
   bindPanelAssistantState,
   createAgentTaskController,
-  canCancelAgentTask,
   createFeatureTaskRequest,
   featureTaskHistory,
-  bindPmDatabase,
   createPmDatabaseState,
   PM_COLLECTIONS,
   PM_COLLECTION_KINDS,

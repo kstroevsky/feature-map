@@ -29,6 +29,7 @@ import {
   setSize,
   sleep,
   slug,
+  tr,
 } from "./dom";
 import {
   destroyBoardFrame,
@@ -168,9 +169,11 @@ export function createDesignPreviewEngine(
       if (!ctx.cur || ctx.cur.active !== fr || !ctx.ui) return;
       ctx.ui.before.hidden = !p;
       ctx.ui.before.setAttribute("aria-pressed", String(!!ctx.cur.before));
-      ctx.ui.before.textContent = ctx.cur.before
-        ? "Back to the current design"
-        : "Before the last change";
+      ctx.ui.before.textContent = tr(
+        ctx.cur.before
+          ? "Back to the current design"
+          : "Before the last change",
+      );
     });
   }
 
@@ -193,7 +196,7 @@ export function createDesignPreviewEngine(
         const c = canvasDef(ctx.data, fr.cid)!;
         const w = div("fb-board");
         const i = h("iframe", {
-          title: "Before the last change: " + fr.b.title,
+          title: tr("Before the last change: " + fr.b.title),
           scrolling: "no",
           sandbox: PREVIEW_SANDBOX,
         });
@@ -213,11 +216,13 @@ export function createDesignPreviewEngine(
       fr.wrap.hidden = true;
       fr.prevWrap.hidden = false;
       fit();
-      ctx.ui.capMeta.textContent =
+      ctx.ui.capMeta.textContent = tr(
         "Before the last design change" +
-        (p.at ? " · replaced " + p.at.slice(0, 10) : "");
-      ctx.ui.cap.textContent =
-        "The board as it was before the last change. Outlines show on the current design only.";
+          (p.at ? " · replaced " + p.at.slice(0, 10) : ""),
+      );
+      ctx.ui.cap.textContent = tr(
+        "The board as it was before the last change. Outlines show on the current design only.",
+      );
       syncBeforeBtn();
     });
   }
@@ -236,7 +241,7 @@ export function createDesignPreviewEngine(
     renderTabs();
     fit();
     ctx.ui.loading.hidden = false;
-    ctx.ui.loading.textContent = "Loading " + fr.b.title + "…";
+    ctx.ui.loading.textContent = tr("Loading " + fr.b.title + "…");
     ctx.ui.failed.hidden = true;
     return fr.ready.then((ok) => {
       if (!ctx.cur || ctx.cur.active !== fr || !ctx.ui) return;
@@ -346,11 +351,12 @@ export function createDesignPreviewEngine(
         if (my !== runId || !ctx.cur || !ctx.ui) return;
         if (i >= ctx.cur.steps.length) {
           ctx.cur.playing = false;
-          ctx.ui.cap.textContent =
+          ctx.ui.cap.textContent = tr(
             "Done · " +
-            ctx.cur.steps.length +
-            (ctx.cur.steps.length === 1 ? " step" : " steps") +
-            ". Play again, or click any element on the right.";
+              ctx.cur.steps.length +
+              (ctx.cur.steps.length === 1 ? " step" : " steps") +
+              ". Play again, or click any element on the right.",
+          );
           renderPlayerControls(ctx);
           return;
         }
@@ -429,7 +435,7 @@ export function createDesignPreviewEngine(
           errorHost.appendChild(
             h("p", {
               class: "fb-pfail",
-              text: "This board did not render here.",
+              text: tr("This board did not render here."),
             }),
           );
           fit();
@@ -449,13 +455,15 @@ export function createDesignPreviewEngine(
       });
     });
     requestAnimationFrame(fit);
-    ctx.ui.capMeta.textContent =
+    ctx.ui.capMeta.textContent = tr(
       "Comparing " +
-      variantTitle(ctx.data, ctx.cur.fid, cmp.a) +
-      " and " +
-      variantTitle(ctx.data, ctx.cur.fid, cmp.b);
-    ctx.ui.cap.textContent =
-      "Each way is zoomed to its own elements. Zoom out to see both whole boards; drag or scroll to move one. Play one to walk through it.";
+        variantTitle(ctx.data, ctx.cur.fid, cmp.a) +
+        " and " +
+        variantTitle(ctx.data, ctx.cur.fid, cmp.b),
+    );
+    ctx.ui.cap.textContent = tr(
+      "Each way is zoomed to its own elements. Zoom out to see both whole boards; drag or scroll to move one. Play one to walk through it.",
+    );
   }
 
   function ensureChrome(): ViewerChrome {
@@ -662,12 +670,13 @@ export function createDesignPreviewEngine(
     chrome.title.textContent = f.name;
     const bs = boardsFor(ctx.data, id, cmp ? "" : variant);
     const total = countBindings(ctx.data, id);
-    chrome.meta.textContent =
+    chrome.meta.textContent = tr(
       total +
-      (total === 1 ? " element" : " elements") +
-      " · " +
-      bs.length +
-      (bs.length === 1 ? " board" : " boards");
+        (total === 1 ? " element" : " elements") +
+        " · " +
+        bs.length +
+        (bs.length === 1 ? " board" : " boards"),
+    );
     const firstBoard = bs[0];
     const c = firstBoard ? canvasDef(ctx.data, firstBoard.canvas) : undefined;
     chrome.open.hidden = !(c && c.url);

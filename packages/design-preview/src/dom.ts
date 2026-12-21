@@ -3,6 +3,15 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 export type ElementAttrs = Record<string, string | number | null | undefined>;
 export type ElementChild = Node | string | null | undefined;
 
+export function tr(text: string): string {
+  const i18n = (
+    window as unknown as {
+      FeatureMapI18n?: { tr?: (value: string) => string };
+    }
+  ).FeatureMapI18n;
+  return i18n && typeof i18n.tr === "function" ? i18n.tr(text) : text;
+}
+
 export function slug(name: string): string {
   return String(name)
     .replace(/\s*\([^)]*\)/g, "")

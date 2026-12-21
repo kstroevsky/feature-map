@@ -124,20 +124,25 @@ export function FeatureTableCopyMenu({ t, onCopy }: FeatureTableCopyMenuProps) {
 function PriorityCell({
   priority,
   featureId,
+  t,
   onSetPriority,
 }: {
   priority: FeatureTablePriority;
   featureId: string;
+  t: (text: string) => string;
   onSetPriority: (featureId: string, priority: string) => void;
 }) {
   if (priority.kind === "muted") {
-    return <span className="muted">{priority.text}</span>;
+    return <span className="muted">{t(priority.text)}</span>;
   }
 
   if (priority.kind === "text") {
     return (
-      <span className={priority.className} title={priority.title}>
-        {priority.text}
+      <span
+        className={priority.className}
+        title={priority.title ? t(priority.title) : undefined}
+      >
+        {t(priority.text)}
       </span>
     );
   }
@@ -145,7 +150,7 @@ function PriorityCell({
   return (
     <span className="psel">
       <select
-        aria-label={priority.ariaLabel}
+        aria-label={priority.ariaLabel ? t(priority.ariaLabel) : undefined}
         data-v={priority.value}
         data-fkey={priority.dataFkey}
         value={priority.value}
@@ -154,7 +159,7 @@ function PriorityCell({
       >
         {priority.options?.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {t(option.label)}
           </option>
         ))}
       </select>
@@ -206,10 +211,10 @@ function FeatureRow({
               {row.name}
             </button>
             {row.kind === "add" ? (
-              <span className="tag">{row.suggestedLabel}</span>
+              <span className="tag">{t(row.suggestedLabel)}</span>
             ) : null}
             {row.retiredTitle ? (
-              <span className="tag" title={row.retiredTitle}>
+              <span className="tag" title={t(row.retiredTitle)}>
                 {t("Not in the checklist")}
               </span>
             ) : null}
@@ -222,37 +227,39 @@ function FeatureRow({
       <td className="c-area c-area-td">{row.area}</td>
       <td>
         <span className="cellrow">
-          <span className={row.phase.className} title={row.phase.title}>
-            {row.phase.text}
+          <span className={row.phase.className} title={t(row.phase.title)}>
+            {t(row.phase.text)}
           </span>
           {row.phase.inferredTitle ? (
             <span
               className="mk"
-              title={row.phase.inferredTitle}
+              title={t(row.phase.inferredTitle)}
               aria-label={t("inferred")}
             />
           ) : null}
         </span>
       </td>
       <td>
-        <FeatureStatusBadge status={row.status} />
+        <FeatureStatusBadge status={row.status} t={t} />
       </td>
       <td>
         <FeatureDesignControl
           design={row.design}
           featureId={row.id}
           onOpenDesign={onOpenDesign}
+          t={t}
         />
       </td>
       <td>
         <PriorityCell
           priority={row.priority}
           featureId={row.id}
+          t={t}
           onSetPriority={onSetPriority}
         />
       </td>
       <td className="c-flags-td">
-        <FeatureFlags flags={row.flags} />
+        <FeatureFlags flags={row.flags} t={t} />
       </td>
     </tr>
   );
@@ -283,10 +290,10 @@ export function FeatureTableBody({
                   onClick={() => onToggleGroup(group.key)}
                 >
                   <SvgIcon name="i-chev" className="icon chev" />
-                  {group.label}
+                  {groupBy === "area" ? group.label : t(group.label)}
                   <span className="n">{group.rows.length}</span>
                   {group.subtitle ? (
-                    <span className="gsub">{group.subtitle}</span>
+                    <span className="gsub">{t(group.subtitle)}</span>
                   ) : null}
                   <StatusBar
                     counts={group.statusCounts}

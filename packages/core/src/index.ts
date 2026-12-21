@@ -1,4 +1,18 @@
-export * from "./features/feature-state";
+export {
+  countOpenFeatureIssues,
+  effectivePhase,
+  hasMoved,
+  isAppFeaturePresent,
+  isExcluded,
+  needsVariant,
+  playVariant,
+  priority,
+  projectFeatureFlags,
+  resolveAppFeatureState,
+  resolveVariantChoice,
+  variantState,
+  variantTitle,
+} from "./features/feature-state";
 export * from "./features/feature-reference";
 export * from "./features/feature-design-status";
 export * from "./features/feature-rows";
@@ -13,11 +27,20 @@ export * from "./project/design-catalogue";
 export * from "./project/board-summary";
 export * from "./features/feature-assessment";
 export * from "./decisions/decision-review";
-export * from "./features/feature-filter";
+export {
+  countFacetValues,
+  matchesRow,
+  sorted,
+} from "./features/feature-filter";
 export * from "./features/feature-queue";
 export { membersByFeature } from "./lists/list-order";
 export * from "./lists/workspace-lists";
-export * from "./graph/relationships";
+export {
+  decisionGroups,
+  flowEdges,
+  linkEdges,
+  screenGroups,
+} from "./graph/relationships";
 export * from "./graph/feature-connections";
 export * from "./graph/directional-navigation";
 export * from "./graph/geometry";

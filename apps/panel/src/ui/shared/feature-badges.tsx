@@ -140,9 +140,11 @@ export function FeatureDesignControl({
 export function FeatureFlags({
   flags,
   hideEmpty = false,
+  t = id,
 }: {
   flags: readonly FeatureTableFlag[];
   hideEmpty?: boolean;
+  t?: (text: string) => string;
 }) {
   if (hideEmpty && !flags.length) return null;
   return (
@@ -151,11 +153,11 @@ export function FeatureFlags({
         <span
           key={flag.id}
           className={flag.className}
-          title={flag.title}
-          aria-label={flag.ariaLabel}
+          title={t(flag.title)}
+          aria-label={flag.ariaLabel ? t(flag.ariaLabel) : undefined}
         >
           {flag.icon ? <SvgIcon name={flag.icon} /> : null}
-          {flag.text}
+          {flag.text ? t(flag.text) : flag.text}
         </span>
       ))}
     </span>
