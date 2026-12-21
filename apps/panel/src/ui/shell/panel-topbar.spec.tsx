@@ -251,15 +251,85 @@ describe("panel topbar", () => {
   it("does not process page keys while a floating board is open", () => {
     const navigate = vi.fn();
     const onWorkspaceKey = vi.fn(() => false);
+    const toggleCommandPalette = vi.fn();
     handlePanelKeyDown(
       keyEvent("1"),
       makeKeyboard({
         isFloatingBoardOpen: () => true,
         navigate,
         onWorkspaceKey,
+        toggleCommandPalette,
+      }),
+    );
+    handlePanelKeyDown(
+      keyEvent("k", { metaKey: true }),
+      makeKeyboard({
+        isFloatingBoardOpen: () => true,
+        toggleCommandPalette,
       }),
     );
     expect(navigate).not.toHaveBeenCalled();
     expect(onWorkspaceKey).not.toHaveBeenCalled();
+    expect(toggleCommandPalette).not.toHaveBeenCalled();
+  });
+
+  it("opens and closes the additive Cmd/Ctrl+K command palette without colliding with C8 shortcuts", () => {
+    const toggleCommandPalette = vi.fn();
+    const closeDrawer = vi.fn();
+    const navigate = vi.fn();
+    const input = { tagName: "INPUT", isContentEditable: false };
+
+    // Cmd+K and Ctrl+K toggle the palette even while focused inside an input.
+    const metaK = keyEvent("k", { metaKey: true, target: input });
+    handlePanelKeyDown(metaK, makeKeyboard({ toggleCommandPalette }));
+    expect(toggleCommandPalette).toHaveBeenCalledTimes(1);
+    expect(metaK.preventDefault).toHaveBeenCalledOnce();
+
+    const ctrlK = keyEvent("K", { ctrlKey: true });
+    handlePanelKeyDown(ctrlK, makeKeyboard({ toggleCommandPalette }));
+    expect(toggleCommandPalette).toHaveBeenCalledTimes(2);
+    expect(ctrlK.preventDefault).toHaveBeenCalledOnce();
+
+    // Works on non-Latin keyboard layouts (e.g. Cyrillic л on KeyK).
+    const cyrillicK = keyEvent("л", { metaKey: true, code: "KeyK" });
+    handlePanelKeyDown(cyrillicK, makeKeyboard({ toggleCommandPalette }));
+    expect(toggleCommandPalette).toHaveBeenCalledTimes(3);
+    expect(cyrillicK.preventDefault).toHaveBeenCalledOnce();
+
+    // Cmd+Shift+K and Alt+Cmd+K are left alone.
+    handlePanelKeyDown(
+      keyEvent("k", { metaKey: true, shiftKey: true }),
+      makeKeyboard({ toggleCommandPalette }),
+    );
+    handlePanelKeyDown(
+      keyEvent("k", { metaKey: true, altKey: true }),
+      makeKeyboard({ toggleCommandPalette }),
+    );
+    expect(toggleCommandPalette).toHaveBeenCalledTimes(3);
+
+    // While open, Escape closes the palette before touching the drawer, and background keys do not leak.
+    const esc = keyEvent("Escape");
+    handlePanelKeyDown(
+      esc,
+      makeKeyboard({
+        isCommandPaletteOpen: () => true,
+        isDrawerOpen: () => true,
+        toggleCommandPalette,
+        closeDrawer,
+        navigate,
+      }),
+    );
+    expect(toggleCommandPalette).toHaveBeenLastCalledWith(false);
+    expect(esc.preventDefault).toHaveBeenCalledOnce();
+    expect(closeDrawer).not.toHaveBeenCalled();
+
+    handlePanelKeyDown(
+      keyEvent("2"),
+      makeKeyboard({
+        isCommandPaletteOpen: () => true,
+        navigate,
+      }),
+    );
+    expect(navigate).not.toHaveBeenCalled();
   });
 });

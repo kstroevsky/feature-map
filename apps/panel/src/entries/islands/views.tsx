@@ -61,6 +61,10 @@ import {
   type ViewModeControlsProps,
 } from "../../ui/shell/panel-controls";
 import {
+  CommandPalette,
+  type CommandPaletteProps,
+} from "../../ui/shell/command-palette";
+import {
   FeatureRoadmap,
   type FeatureRoadmapProps,
 } from "../../ui/roadmap/feature-roadmap";
@@ -173,6 +177,8 @@ export const mountViewModeControls =
   createSyncMount<ViewModeControlsProps>(ViewModeControls);
 export const mountKeyboardHelpDialog =
   createSyncMount<KeyboardHelpDialogProps>(KeyboardHelpDialog);
+export const mountCommandPalette =
+  createSyncMount<CommandPaletteProps>(CommandPalette);
 
 export const mountFeatureOverview = createSyncMount(FeatureOverview) as <
   T extends FeatureOverviewRow,

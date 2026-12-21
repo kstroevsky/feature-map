@@ -839,6 +839,18 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 .keys-pop h2 { font-size: .9rem; font-weight: 600; margin-bottom: .15rem; }
 .keys-pop div { display: flex; justify-content: space-between; gap: .75rem; }
 .keys-pop:focus { outline: none; }
+.cmd-wrap { position: fixed; inset: 0; z-index: 70; }
+.cmd-backdrop { position: fixed; inset: 0; background: color-mix(in srgb, var(--ink) 28%, transparent); display: grid; place-items: start center; padding: min(14vh, 6rem) 1rem 1rem; }
+.cmd-box { width: min(36rem, 100%); max-height: min(72vh, 32rem); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+.cmd-in { width: 100%; border: 0; border-bottom: 1px solid var(--line); padding: .8rem 1rem; font: inherit; font-size: .94rem; background: transparent; color: var(--ink); outline: none; }
+.cmd-list { overflow: auto; padding: .35rem; display: grid; gap: .12rem; }
+.cmd-grp { font-size: .68rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); padding: .45rem .6rem .2rem; }
+.cmd-item { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; padding: .48rem .6rem; border-radius: 7px; font-size: .85rem; color: var(--ink); }
+.cmd-item[aria-selected="true"], .cmd-item:hover { background: var(--accent-soft); color: var(--accent-text); }
+.cmd-item small { color: var(--ink-3); font-size: .76rem; margin-left: .45rem; }
+.cmd-item[aria-selected="true"] small { color: inherit; opacity: .82; }
+.cmd-empty { padding: 1.5rem 1rem; text-align: center; color: var(--ink-3); font-size: .85rem; }
+.cmd-foot { display: flex; justify-content: space-between; gap: .75rem; padding: .45rem .85rem; border-top: 1px solid var(--line); font-size: .74rem; color: var(--ink-3); background: var(--s2); }
 .checks { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .9rem; padding: .6rem .75rem; border-radius: 8px; background: var(--s2); font-size: .8rem; color: var(--ink-3); }
 .checks-h { width: 100%; font-weight: 600; color: var(--ink); }
 .chk { display: inline-flex; align-items: center; gap: .3rem; }
@@ -1020,6 +1032,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 <header class="top"><span class="logo">__PROJECT_LOGO__</span></header>
 
 <div class="card keys-pop" id="keysPop" role="dialog" aria-label="Keyboard shortcuts" tabindex="-1" hidden data-i18n-skip></div>
+<div class="cmd-wrap" id="cmdPop" hidden data-i18n-skip></div>
 
 <div class="app" id="app">
 

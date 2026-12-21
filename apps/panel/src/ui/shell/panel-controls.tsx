@@ -258,6 +258,7 @@ export interface KeyboardHelpDialogProps {
 }
 
 const GENERAL_SHORTCUTS: readonly (readonly [string, string])[] = [
+  ["Command palette", "«⌘» «K»"],
   ["Search", "«/»"],
   ["Next or previous feature", "«j» «k»"],
   ["Open details", "«Enter»"],

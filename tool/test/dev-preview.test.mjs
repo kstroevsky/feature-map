@@ -5480,3 +5480,293 @@ test(
     );
   },
 );
+
+test(
+  "additive Cmd/Ctrl+K command palette filters, navigates, restores focus, preserves C8 keys, and translates under ru",
+  { skip: !chrome, timeout: 60000 },
+  async () => {
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "!!document.querySelector('tr.fr[data-id=\"report-export\"]')",
+          ),
+        ),
+        "table renders before opening command palette",
+      );
+
+      // Focus the topbar search input, then press Cmd+K: palette opens even from an input.
+      await page.eval(`(() => {
+        const q = document.getElementById("q");
+        q.focus();
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.activeElement?.getAttribute("data-fkey") === "cmd-input" && !document.getElementById("cmdPop").hidden',
+          ),
+        ),
+        "Cmd+K opens command palette and focuses its input",
+      );
+
+      // While open, Escape closes the palette and restores focus to #q.
+      await page.eval(`(() => {
+        const input = document.querySelector('[data-fkey="cmd-input"]');
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.getElementById("cmdPop").hidden && document.activeElement?.id === "q"',
+          ),
+        ),
+        "Escape closes command palette and restores prior focus",
+      );
+
+      // Ctrl+K opens palette again; typing filters to Report export and Enter opens its drawer.
+      await page.eval(`(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval("!!document.querySelector('[data-fkey=\"cmd-input\"]')"),
+        ),
+        "Ctrl+K opens command palette",
+      );
+      await page.eval(`(() => {
+        const input = document.querySelector('[data-fkey="cmd-input"]');
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        setter.call(input, "report-export");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.querySelectorAll("#cmdList [role=option]").length === 1 && document.querySelector(\'#cmdList [data-cmd-id="feature:report-export"]\') !== null',
+          ),
+        ),
+        "filtering narrows command palette to report-export",
+      );
+      await page.eval(`(() => {
+        const input = document.querySelector('[data-fkey="cmd-input"]');
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.getElementById("cmdPop").hidden && !document.getElementById("drawer").hidden && window.FeatureMapPanel.state.drawer === "report-export"',
+          ),
+        ),
+        "Enter executes feature jump and opens the drawer",
+      );
+
+      // Opening Cmd+K while the drawer is open and pressing Escape closes ONLY the palette, leaving drawer open.
+      await page.eval(`(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval('!document.getElementById("cmdPop").hidden'),
+        ),
+        "palette opens over drawer",
+      );
+      await page.eval(`(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.getElementById("cmdPop").hidden && !document.getElementById("drawer").hidden',
+          ),
+        ),
+        "Escape closes palette before drawer",
+      );
+
+      // ArrowDown / ArrowUp navigates options and jumping to Roadmap works cleanly.
+      await page.eval(`(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval("!!document.querySelector('[data-fkey=\"cmd-input\"]')"),
+        ),
+        "palette re-opens with fresh query",
+      );
+      await page.eval(`(() => {
+        document.querySelector('[data-fkey="cmd-input"]').dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+        );
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.querySelector(\'#cmdList [aria-selected="true"]\')?.getAttribute("data-cmd-id") === "view:graph"',
+          ),
+        ),
+        "ArrowDown advances selection from Workspace to Graph",
+      );
+      await page.eval(`(() => {
+        document.querySelector('[data-fkey="cmd-input"]').dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
+        );
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.querySelector(\'#cmdList [aria-selected="true"]\')?.getAttribute("data-cmd-id") === "view:workspace"',
+          ),
+        ),
+        "ArrowUp returns selection to Workspace",
+      );
+
+      // Tab keeps focus trapped on cmd-input, options have tabIndex=-1, and wrapping ArrowUp scrolls the list to keep the last option visible.
+      const wrapCheck = await page.eval(`(() => {
+        const input = document.querySelector('[data-fkey="cmd-input"]');
+        const options = [...document.querySelectorAll('#cmdList [role="option"]')];
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+        const stillFocused = document.activeElement === input;
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+        return {
+          stillFocused,
+          allNegativeTabIndex: options.every((opt) => opt.tabIndex === -1),
+          optionCount: options.length,
+        };
+      })()`);
+      assert.equal(wrapCheck.stillFocused, true, "Tab keeps focus in combobox");
+      assert.equal(
+        wrapCheck.allNegativeTabIndex,
+        true,
+        "options use tabIndex=-1",
+      );
+      assert.ok(wrapCheck.optionCount > 10, "palette lists >10 items");
+      assert.ok(
+        await until(() =>
+          page.eval(`(() => {
+            const list = document.getElementById("cmdList");
+            const active = list?.querySelector('[aria-selected="true"]');
+            if (!list || !active) return false;
+            const lr = list.getBoundingClientRect();
+            const ar = active.getBoundingClientRect();
+            return ar.top >= lr.top - 1 && ar.bottom <= lr.bottom + 1 && (list.scrollHeight <= list.clientHeight || list.scrollTop > 0);
+          })()`),
+        ),
+        "wrapping ArrowUp scrolls the active option into the visible listbox viewport",
+      );
+
+      await page.eval(`(() => {
+        const input = document.querySelector('[data-fkey="cmd-input"]');
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        setter.call(input, "roadmap");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "!!document.querySelector('#cmdList [data-cmd-id=\"view:roadmap\"]')",
+          ),
+        ),
+        "roadmap view command appears",
+      );
+      await page.eval(`(() => {
+        const input = document.querySelector('[data-fkey="cmd-input"]');
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'window.FeatureMapPanel.state.view === "roadmap" && document.getElementById("drawer").hidden',
+          ),
+        ),
+        "selecting Roadmap switches views cleanly",
+      );
+
+      // C8 shortcut "1" still switches back to Features once palette is closed.
+      await page.eval(`(() => {
+        document.body.focus();
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval('window.FeatureMapPanel.state.view === "features"'),
+        ),
+        "C8 view shortcut 1 still works after closing command palette",
+      );
+
+      assert.deepEqual(page.errors, []);
+    });
+
+    // Russian localization inside command palette (including open conflicts and Undo/Redo prefixes).
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel?.pm?.canWrite === true && !!document.querySelector("tr.fr")',
+            ),
+          ),
+          "localized table mounts",
+        );
+        // Perform one Workspace edit so Undo appears in the palette under ru.
+        await page.eval('location.hash = "#workspace"');
+        assert.ok(
+          await until(() =>
+            page.eval('!!document.querySelector("#wsView .ws-top")'),
+          ),
+          "localized workspace mounts",
+        );
+        await page.eval(`(() => {
+          window.FeatureMapPanel.workspaceHistory.getState().replaceHistory({
+            undo: [{ label: "Move", rec: [] }],
+            redo: [{ label: "Link", rec: [] }],
+          });
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "л", code: "KeyK", metaKey: true, bubbles: true }));
+        })()`);
+        const ruPalette = await until(() =>
+          page.eval(`(() => {
+            const box = document.querySelector("[data-react-command-palette]");
+            if (!box) return null;
+            return {
+              placeholder: box.querySelector('[data-fkey="cmd-input"]')?.getAttribute("placeholder") || "",
+              text: box.textContent || "",
+              undoText: box.querySelector('[data-cmd-id="action:undo"]')?.textContent || "",
+              redoText: box.querySelector('[data-cmd-id="action:redo"]')?.textContent || "",
+              conflictDetail: box.querySelector('[data-cmd-id^="conflict:"] small')?.textContent || "",
+            };
+          })()`),
+        );
+        assert.ok(
+          ruPalette.placeholder.includes("Перейти к разделу") &&
+            ruPalette.text.includes("Виды") &&
+            ruPalette.text.includes("Действия") &&
+            ruPalette.text.includes("навигация") &&
+            ruPalette.text.includes("закрыть") &&
+            ruPalette.undoText.includes("Отменить: ") &&
+            ruPalette.redoText.includes("Повторить: ") &&
+            !ruPalette.undoText.includes("Undo:") &&
+            !ruPalette.redoText.includes("Redo:") &&
+            !ruPalette.text.includes("to navigate") &&
+            !ruPalette.text.includes("to close"),
+          `Command palette translates under ru: ${JSON.stringify(ruPalette)}`,
+        );
+        assert.equal(ruPalette.conflictDetail, "Конфликт");
+        assert.deepEqual(page.errors, []);
+      },
+      {
+        hostMode: "concurrent-modification",
+        language: "ru",
+        conflicts: [
+          {
+            id: "conf-pal",
+            title: "Export format conflict",
+            where: "Main",
+            features: ["report-export"],
+          },
+        ],
+      },
+    );
+  },
+);

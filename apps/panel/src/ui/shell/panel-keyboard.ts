@@ -9,6 +9,8 @@ export interface PanelTopbarKeyboard {
   closeCopyMenu: () => void;
   isKeysOpen: () => boolean;
   toggleKeys: (show?: boolean) => void;
+  isCommandPaletteOpen?: () => boolean;
+  toggleCommandPalette?: (show?: boolean) => void;
   onWorkspaceKey: (event: globalThis.KeyboardEvent) => boolean;
   onGraphKey: (event: globalThis.KeyboardEvent) => boolean;
   navigate: (view: string) => void;
@@ -27,6 +29,26 @@ export function handlePanelKeyDown(
   keyboard: PanelTopbarKeyboard,
 ) {
   if (keyboard.isFloatingBoardOpen()) return;
+
+  if (
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    (event.key.toLowerCase() === "k" || event.code === "KeyK") &&
+    keyboard.toggleCommandPalette
+  ) {
+    event.preventDefault();
+    keyboard.toggleCommandPalette();
+    return;
+  }
+
+  if (keyboard.isCommandPaletteOpen?.()) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      keyboard.toggleCommandPalette?.(false);
+    }
+    return;
+  }
 
   const target = event.target as HTMLElement | null;
   const typing =

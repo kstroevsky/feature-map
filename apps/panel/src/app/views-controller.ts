@@ -1,6 +1,7 @@
 // Topbar, news, KPIs, facets, active filters, Table, Roadmap, Overview, Decisions, Boards, Flows, and routing controller.
 import {
   acceptDesignMatch,
+  historyStore,
   saveDecisionNote,
   setDecisionStatus,
   setSuggestionCall,
@@ -97,6 +98,7 @@ import {
 } from "./project-data";
 import {
   activity,
+  approvalOutdated,
   blockersOf,
   checkBucket,
   choiceOf,
@@ -189,6 +191,8 @@ interface BoardUnboundRecord {
 
 let raf = 0;
 let OVC: Record<string, OverviewEncoding> = {};
+let cmdOpen = false;
+let cmdPrevFocus: HTMLElement | null = null;
 
 export function hasTopbarIsland(): boolean {
   return isSlotMounted("mountPanelTopbar");
@@ -237,6 +241,179 @@ export function toggleKeys(show?: boolean): void {
   renderKeyboardHelp();
   pop.hidden = show === undefined ? !pop.hidden : !show;
   if (!pop.hidden) pop.focus();
+}
+
+function buildCommandPaletteItems() {
+  type CmdItem = {
+    id: string;
+    group: string;
+    label: string;
+    rawLabel?: boolean;
+    detail?: string;
+    rawDetail?: boolean;
+    keywords?: string;
+    shortcut?: string;
+    onSelect: () => void;
+  };
+  const items: CmdItem[] = [];
+  const push = (
+    id: string,
+    group: string,
+    label: string,
+    onSelect: () => void,
+    extra?: Partial<CmdItem>,
+  ) => items.push({ id, group, label, onSelect, ...extra });
+
+  for (const [routeId, label, detail, keywords, shortcut] of [
+    ["workspace", "Workspace", "Features", "ws canvas graph"],
+    ["graph", "Graph", "Features"],
+    ["overview", "Overview", "Features", "map matrix"],
+    ["table", "Table", "Features", "", "1"],
+    ["roadmap", "Roadmap", "", "", "2"],
+    ["flows", "Flows", "", "", "3"],
+    ["decisions", "Decisions", "", "", "4"],
+    ["boards", "Boards", "", "", "5"],
+    ["reference", "Reference", "", "", "6"],
+  ] as const) {
+    push(`view:${routeId}`, "Views", label, () => go(routeId), {
+      detail: detail || "",
+      keywords: keywords || "",
+      shortcut: shortcut || "",
+    });
+  }
+  push(
+    "action:search",
+    "Actions",
+    "Focus search",
+    () => {
+      const input = byId<HTMLInputElement>("q");
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    },
+    { shortcut: "/" },
+  );
+  push("action:keys", "Actions", "Keyboard shortcuts", () => toggleKeys(true), {
+    shortcut: "?",
+  });
+  if (filtersOn()) {
+    push("action:clear-filters", "Actions", "Clear all filters", clearAll);
+  }
+  const hist = historyStore?.getState();
+  const undoTop = hist?.undo[hist.undo.length - 1];
+  const redoTop = hist?.redo[hist.redo.length - 1];
+  if (PM.canWrite && undoTop) {
+    push("action:undo", "Actions", `Undo: ${undoTop.label}`, wsUndo, {
+      shortcut: "⌘Z",
+    });
+  }
+  if (PM.canWrite && redoTop) {
+    push("action:redo", "Actions", `Redo: ${redoTop.label}`, wsRedo, {
+      shortcut: "⇧⌘Z",
+    });
+  }
+  for (const r of feats) {
+    push(`feature:${r.id}`, "Features", r.name, () => openFeature(r.id), {
+      rawLabel: true,
+      detail: r.area,
+      rawDetail: true,
+      keywords: [
+        r.id,
+        r.area,
+        effPhase(r),
+        r.desc,
+        approvalOutdated(r) ? "outdated" : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    });
+  }
+  for (const fl of FLOWS) {
+    push(`flow:${fl.id}`, "User flows", fl.title, () => showFlow(fl.id), {
+      rawLabel: true,
+      detail: fl.persona || "",
+      rawDetail: true,
+      keywords: fl.id,
+    });
+  }
+  const addOpen = (
+    list: readonly PlanDecision[],
+    kind: "question" | "conflict",
+    prefix: string,
+    detail: string,
+  ) => {
+    for (const d of list) {
+      if (decisionReviewState(d.id, kind).status === "open") {
+        push(
+          `${prefix}:${d.id}`,
+          "Open decisions",
+          d.question || d.title || d.id,
+          () => showDecision(d.id),
+          { rawLabel: true, detail, keywords: d.id },
+        );
+      }
+    }
+  };
+  addOpen(DEC, "question", "decision", "Question");
+  addOpen(CONF, "conflict", "conflict", "Conflict");
+  for (const list of myLists()) {
+    items.push({
+      id: `list:${list.id}`,
+      group: "Saved lists",
+      label: list.title,
+      rawLabel: true,
+      detail: plural(list.ids.length, "feature"),
+      keywords: list.id,
+      onSelect: () => {
+        WS.list = list.id;
+        go("workspace");
+      },
+    });
+  }
+  return items;
+}
+
+function closeCommandPalette(shouldRestoreFocus: boolean): void {
+  const pop = byId("cmdPop");
+  cmdOpen = false;
+  if (pop) {
+    pop.hidden = true;
+    unmountSlot("mountCommandPalette", pop);
+  }
+  const prev = cmdPrevFocus;
+  cmdPrevFocus = null;
+  if (shouldRestoreFocus && prev && prev.isConnected) {
+    prev.focus({ preventScroll: true });
+  }
+}
+
+export function toggleCommandPalette(show?: boolean): void {
+  const pop = byId("cmdPop");
+  if (!pop) return;
+  const next = show === undefined ? !cmdOpen : !!show;
+  if (!next) {
+    if (cmdOpen) closeCommandPalette(true);
+    return;
+  }
+  if (!cmdOpen) {
+    cmdPrevFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+  }
+  cmdOpen = true;
+  pop.hidden = false;
+  mountSlot("mountCommandPalette", pop, {
+    open: true,
+    items: buildCommandPaletteItems(),
+    onSelectItem: (item: { onSelect: () => void }) => {
+      closeCommandPalette(false);
+      item.onSelect();
+    },
+    onClose: () => closeCommandPalette(true),
+    t: T,
+  });
 }
 
 export function renderTopbar(): void {
@@ -317,6 +494,8 @@ export function renderTopbar(): void {
       },
       isKeysOpen: () => !byId("keysPop")?.hidden,
       toggleKeys,
+      isCommandPaletteOpen: () => cmdOpen,
+      toggleCommandPalette,
       onWorkspaceKey: wsKey,
       onGraphKey: graphKey,
       navigate: go,
