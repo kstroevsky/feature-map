@@ -4,7 +4,8 @@ Updated 2026-12-21
 
 - **Phase 9 (Agent integration):** Complete locally.
 - **Phase 10 (Preview subsystem & standalone web build):** Complete locally — C9 modularization, §11.1 CSP hardening + opaque-origin `sandbox="allow-scripts"` preview isolation with a per-frame nonce-validated `postMessage` bridge, and §15.2 standalone browser host/build are all landed and verified locally.
-- **Phase 8 (Shell flip & legacy retirement):** Complete locally — all views, controls, dialogs, Graph overlays, Drawer shell, and Workspace chrome run in React 19; `MutationObserver` removed from `tool/panel/i18n/translate.js` (render-time i18n, C7); `apps/panel/legacy/panel.js` retired and replaced by 15 modular TypeScript modules under `apps/panel/src/app/` compiled to `tool/panel/fm-panel.js`. External `../psyght` visual comparison and hosted Claude Artifact checks remain release gates below.
+- **Phase 8 (Shell flip & legacy retirement):** Complete locally — all views, controls, dialogs, Graph overlays, Drawer shell, and Workspace chrome run in React 19; `MutationObserver` removed from `tool/panel/i18n/translate.js` (render-time i18n, C7); `apps/panel/legacy/panel.js` retired and replaced by 15 modular TypeScript modules under `apps/panel/src/app/` compiled to `tool/panel/fm-panel.js` (`52e6c36`).
+- **Post-parity backlog (`plan.md §16`):** Complete locally — §5.2 outdated-approval detection (`5b7524d`), §6.2 conflict-aware undo, and §12.1 additive `Cmd+K` / `Ctrl+K` command palette (`3523c2f`) are landed and verified locally. External `../psyght` visual comparison and hosted Claude Artifact checks remain release gates below.
 
 ## Completed
 
@@ -41,17 +42,29 @@ Updated 2026-12-21
   - Retired dual legacy fallback DOM renderers, migrated remaining view controls, dialogs, Graph overlays/popovers, Drawer shell & Add-Feature drawer, and Workspace chrome into React 19.
   - Replaced `tool/panel/i18n/translate.js`'s `MutationObserver` DOM pass with boot-time static-shell localization and render-time `T(...)` translation while preserving `window.FeatureMapI18n.tr` (C7) and untouched Reference HTML (C4).
   - Deleted `apps/panel/legacy/panel.js` and replaced it with 15 strictly typed ES modules under `apps/panel/src/app/` compiled to `tool/panel/fm-panel.js`, preserving C1–C12 (`window.FeatureMapPanel`, `data-fkey`, dynamic `window.FMCore` swaps, G6 5.1.1 SRI).
-  - Tightened `PAGE_BUDGET` to `435,000 raw / 135,000 gzip` alongside `ISLAND_BUDGET` (`420,000 / 125,000`) and `FIRST_LOAD_BUDGET` (`770,000 / 230,000`).
-
-## Remaining for Post-Parity Backlog and Release
+  - Tightened `PAGE_BUDGET` to `435,000 raw / 135,000 gzip` alongside `ISLAND_BUDGET` (`420,000 / 125,000`) and `FIRST_LOAD_BUDGET` (`770,000 / 230,000` for Phase 8 parity at `52e6c36`: `758,054 raw / 229,981 gzip`, then explicitly allocated `+3,000` gzip to `770,000 / 233,000` in ADR 0002 for post-parity §§5.2 and 12.1).
 
 ### Post-parity backlog (`plan.md §16`)
 
-1. **Outdated approval on design change (`§5.2`):** Keep PM's approval record intact (C2 additive), surface `"outdated — needs re-review"` when the feature's design changes after approval, and clear on re-approval.
-2. **Additive command palette (`§12.1`):** `Cmd+K` / `Ctrl+K` quick jumper with zero collision with C8 shortcuts.
-   (`§6.2` conflict-aware undo checking remote changes is already implemented and tested.)
+- **Outdated approval on design change (`§5.2`, `5b7524d`):** Added additive C2 `pmFeatures.approvedAt` (`string | null` in `tool/schemas/pm-documents.schema.json`, `docs/data-contracts.md`, and `planWorkspaceFeatureCommand("feature.setCondition")`), pure core selectors `latestFeatureDesignChangeAt` and `isApprovalOutdated` (using `sync.syncedAt` rather than no-op `checkedAt`, preserving `cond: "approved"`, 0.11.0 `recordAt` fallback, and Workspace undo/redo replay), `"outdated"` flag & `"Approval outdated"` facet, Table/Roadmap `"Outdated"` flag, Drawer outdated banner with `"Re-approve"`, Graph/Workspace peek card notice & `"Re-approve"`, panel/CLI query `approvalOutdated` parity (`tool/lib/agent.mjs` + `fm-queries.mjs`), and Russian i18n (`tool/panel/i18n/ru.json`).
+- **Additive command palette (`§12.1`, `3523c2f`):** Added accessible `CommandPalette` (`apps/panel/src/ui/shell/command-palette.tsx`, `mountCommandPalette`, `#cmdPop`) triggered via `Cmd+K` / `Ctrl+K` (including `KeyK` for Cyrillic layouts, suppressed while floating Design Preview boards are open, zero collision with C8 shortcuts) with live multi-token filtering across Views/Modes, Features, User Flows, Open Decisions/Conflicts, Saved Lists, and Quick Actions (including Clear all filters and Workspace Undo/Redo), `ArrowDown`/`ArrowUp` wrapping with `scrollIntoView`, `Tab` focus trap & `tabIndex={-1}`, IME `isComposing` guard, `Escape` focus restoration without clobbering command target focus, and Russian i18n (preserving frozen C7 `Views`).
+- **Conflict-aware undo (`§6.2`):** Already implemented and verified via `workspaceReplayConflict` and browser conflict tests.
 
-### External & environment verification gates (not executed in local synthetic runs)
+### Local verification summary (`3523c2f`)
+
+- `pnpm build`, `pnpm check:template`, `pnpm typecheck`, `pnpm check:legacy-types`, `pnpm lint`, `pnpm format:check`, `git diff --check`, generated-file CI guard: **all pass**.
+- `pnpm check:budget`: **pass** — `page: 418,176 / 131,116`, `islands: 349,709 / 102,214`, `firstLoad: 767,885 raw / 232,982 gzip` (under `770,000 / 233,000` caps; `34,336 raw` and `5,457 gzip` bytes below pre-Phase-8 `03e25d6`).
+- `pnpm check:architecture`: **0 violations** across 453 modules / 1,296 dependencies.
+- `pnpm test:unit`: **806/806 passed** (147 files).
+- `pnpm test:cli`: **139/139 passed**, 0 failed (1 pre-existing optional skip).
+- `pnpm test:cdp`: **1/1 passed**.
+- `pnpm test:browser`: **187/187 passed**, 0 skipped (135 `ui.test.mjs`, 4 `dev-host.test.mjs`, 44 `dev-preview.test.mjs`, 4 `historical-fixtures.test.mjs`).
+- `pnpm check:reproducibility`: **14/14 deterministic**.
+- `claude plugin validate .` & `claude plugin test .`: **44/44 passed**.
+
+## Remaining External & Environment Release Gates
+
+The following checks are intentionally outside local synthetic verification and remain external release gates:
 
 - **Consumer project (`../psyght`) visual and release gate:** Interactive Chrome comparison in light and dark themes against Phase 0 captures, deterministic dry builds on Psyght data, and authorized `/designs upgrade` rollout.
 - **Hosted Claude Artifact verification:** Live verification of all seven `PM.sample` page tools, `pmTasks` round-trip persistence across roles, and `srcdoc` board CSP behavior inside hosted Claude.
