@@ -154,6 +154,7 @@ describe("design-preview engine C9 API surface", () => {
       href: string;
       clientWidth: number;
       clientHeight: number;
+      srcdoc?: string;
       contentDocument?: unknown;
       contentWindow?: unknown;
       textContent: string;
@@ -305,14 +306,25 @@ describe("design-preview engine C9 API surface", () => {
     };
     let capturedOnPlay: ((name: string) => void) | null = null;
     let unmountCount = 0;
+    const winListeners: Record<string, Array<(e?: unknown) => void>> = {};
     const fakeWin = {
       location: fakeLoc,
       history: fakeHistory,
       scrollY: 0,
       scrollTo: () => {},
       matchMedia: () => ({ matches: false }),
-      addEventListener: () => {},
-      removeEventListener: () => {},
+      addEventListener: (ev: string, fn: (e?: unknown) => void) => {
+        (winListeners[ev] ||= []).push(fn);
+      },
+      removeEventListener: (ev: string, fn: (e?: unknown) => void) => {
+        const list = winListeners[ev];
+        if (!list) return;
+        const idx = list.indexOf(fn);
+        if (idx >= 0) list.splice(idx, 1);
+      },
+      dispatchMessage: (event: unknown) => {
+        for (const fn of [...(winListeners.message || [])]) fn(event);
+      },
       FeatureMapIslands: {
         mountFeatureComparison: (
           host: FakeNode,
@@ -481,7 +493,8 @@ describe("design-preview engine C9 API surface", () => {
       expect(api.isOpen()).toBe(false);
       expect(api.state()).toBeNull();
 
-      // 4. Still preview of an undersized 200x100 board in a 320x220 host keeps HEAD's (0,0) clamp.
+      // 4. Still preview uses sandbox="allow-scripts", validates the bridge nonce,
+      // and keeps HEAD's (0,0) clamp for an undersized 200x100 board in a 320x220 host.
       const host = makeEl("div");
       body.appendChild(host);
       const prev = api.preview("small", host as unknown as Element, {
@@ -490,25 +503,69 @@ describe("design-preview engine C9 API surface", () => {
       expect(prev).not.toBeNull();
       const stage = host.querySelector(".fb-prev-stage")!;
       const ifr = host.querySelector("iframe")!;
+      expect(ifr.getAttribute("sandbox")).toBe("allow-scripts");
       await new Promise((resolve) => setTimeout(resolve, 20));
-      const boundEl = {
-        getAttribute: (k: string) => (k === "data-fb-key" ? "1" : null),
-        getBoundingClientRect: () => ({
-          left: 20,
-          top: 20,
-          right: 60,
-          bottom: 50,
-          width: 40,
-          height: 30,
-        }),
-      };
-      ifr.contentDocument = {
-        querySelectorAll: (sel: string) =>
-          sel === "[data-fb-key]" ? [boundEl] : [],
-      };
-      ifr.dispatchEvent({ type: "load" });
-      await new Promise((resolve) => setTimeout(resolve, 320));
+      const nonceMatch = /"n":"([^"]+)"/.exec(String(ifr.srcdoc || ""));
+      expect(nonceMatch).not.toBeNull();
+      const nonce = nonceMatch![1]!;
+      const fakeFrameWin = { postMessage: () => {} };
+      ifr.contentWindow = fakeFrameWin;
+      // Forged wrong-nonce message must be ignored.
+      fakeWin.dispatchMessage({
+        source: fakeFrameWin,
+        origin: "null",
+        data: {
+          channel: "fb-preview",
+          nonce: "wrong-nonce",
+          type: "measure",
+          ready: true,
+          rects: {
+            "1": [
+              {
+                x: 20,
+                y: 20,
+                w: 40,
+                h: 30,
+                inst: 0,
+                hit: true,
+                clickable: true,
+                isLink: false,
+              },
+            ],
+          },
+        },
+      });
+      expect(
+        host.querySelector(".fb-prev")?.classList.contains("is-ready"),
+      ).toBe(false);
+      // Authenticated opaque-origin message renders the still preview and removes its listener.
+      fakeWin.dispatchMessage({
+        source: fakeFrameWin,
+        origin: "null",
+        data: {
+          channel: "fb-preview",
+          nonce,
+          type: "measure",
+          ready: true,
+          rects: {
+            "1": [
+              {
+                x: 20,
+                y: 20,
+                w: 40,
+                h: 30,
+                inst: 0,
+                hit: true,
+                clickable: true,
+                isLink: false,
+              },
+            ],
+          },
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
       expect(stage.style.transform).toBe("translate(0px,0px) scale(1)");
+      expect(winListeners.message || []).toHaveLength(0);
       prev?.destroy();
     } finally {
       Object.defineProperty(globalThis, "window", {

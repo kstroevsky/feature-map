@@ -21,7 +21,7 @@ import path from "node:path";
 /**
  * @typedef {object} CdpClient
  * @property {string[]} errors
- * @property {(method: string, params?: Record<string, unknown>) => Promise<unknown>} send
+ * @property {(method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<unknown>} send
  * @property {(url: string) => Promise<void>} goto
  * @property {(expression: string) => Promise<unknown>} eval
  * @property {(ms: number) => Promise<void>} clockOffset
@@ -354,9 +354,10 @@ export async function launch(chrome) {
     /**
      * @param {string} method
      * @param {Record<string, unknown>} [params]
+     * @param {string} [sessionId]
      * @returns {Promise<unknown>}
      */
-    const send = (method, params = {}) =>
+    const send = (method, params = {}, sessionId) =>
       new Promise((resolve, reject) => {
         const id = ++seq;
         const timer = setTimeout(() => {
@@ -369,7 +370,13 @@ export async function launch(chrome) {
         }, COMMAND_TIMEOUT_MS);
         waiting.set(id, { resolve, reject, timer });
         try {
-          socket.send(JSON.stringify({ id, method, params }));
+          socket.send(
+            JSON.stringify(
+              sessionId
+                ? { id, method, params, sessionId }
+                : { id, method, params },
+            ),
+          );
         } catch (error) {
           clearTimeout(timer);
           waiting.delete(id);

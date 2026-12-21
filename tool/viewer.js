@@ -181,21 +181,6 @@
 			setTimeout(resolve, ms);
 		});
 	}
-	function dispatchMouse(win, el, type, x, y) {
-		const Ctor = win.MouseEvent;
-		el.dispatchEvent(new Ctor(type, x != null && y != null ? {
-			bubbles: true,
-			cancelable: true,
-			view: win,
-			clientX: x,
-			clientY: y,
-			button: 0
-		} : {
-			bubbles: true,
-			cancelable: true,
-			view: win
-		}));
-	}
 	function isField(target) {
 		if (!target || !(target instanceof Element)) return false;
 		return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT";
@@ -598,13 +583,7 @@
 	function hits(fr, q) {
 		const cx = q.x + q.w / 2;
 		const cy = q.y + q.h / 2;
-		if (cx < 0 || cy < 0 || cx > fr.b.w || cy > fr.b.h || !fr.doc) return false;
-		try {
-			const target = fr.doc.elementFromPoint(cx, cy);
-			return !!target && (target === q.el || q.el.contains(target) || target.contains(q.el));
-		} catch {
-			return false;
-		}
+		return cx >= 0 && cy >= 0 && cx <= fr.b.w && cy <= fr.b.h && !!q.hit;
 	}
 	function pickInstance(fr, rec) {
 		const list = instances(fr, rec);
@@ -614,9 +593,6 @@
 		const mid = fr.b.h / 2;
 		return visible.sort((a, b) => Math.abs(a.y + a.h / 2 - mid) - Math.abs(b.y + b.h / 2 - mid))[0] || null;
 	}
-	function clickable(el) {
-		return el.matches("button, a[href], [role=button], input[type=checkbox], input[type=radio], summary") || typeof el.onclick === "function";
-	}
 	/** What a step does: "click", "select" or null. data-feature-do overrides the guess. */
 	function actionOf(it, fr) {
 		if (it.step == null || it.recs.length !== 1) return null;
@@ -624,7 +600,7 @@
 		if (!rec || rec.do === "none") return null;
 		if (rec.do === "select" || rec.do === "click") return rec.do;
 		const q = fr ? pickInstance(fr, rec) : null;
-		return q && clickable(q.el) ? "click" : null;
+		return q && q.clickable ? "click" : null;
 	}
 	function padded(fr, q) {
 		const pad = 5;
@@ -866,25 +842,6 @@
 		drawFrameOverlay(cur, fr);
 	}
 	function measureFrame(cur, fr) {
-		fr.rects = {};
-		if (!fr.doc) {
-			drawFrameOverlay(cur, fr);
-			return;
-		}
-		const els = fr.doc.querySelectorAll("[data-fb-key]");
-		for (let i = 0; i < els.length; i++) {
-			const el = els[i];
-			const r = el.getBoundingClientRect();
-			if (r.width < 1 || r.height < 1) continue;
-			const k = el.getAttribute("data-fb-key") || "";
-			(fr.rects[k] = fr.rects[k] || []).push({
-				x: r.left,
-				y: r.top,
-				w: r.width,
-				h: r.height,
-				el
-			});
-		}
 		if (cur && cur.cmp && fr.fitEl && !fr.userPanned) {
 			placeComparePane(cur, fr);
 			return;
@@ -991,219 +948,6 @@
 		}), { passive: false });
 		return layer;
 	}
-	// packages/design-preview/src/frame-manager.ts
-	function visibleBound(doc) {
-		const els = doc.querySelectorAll("[data-fb-key]");
-		for (let i = 0; i < els.length; i++) {
-			const r = els[i].getBoundingClientRect();
-			if (r.width > 0 && r.height > 0) return true;
-		}
-		return false;
-	}
-	function clickBoardView(board, doc, win, viewId) {
-		if (!viewId || !board || !board.views || !win) return false;
-		const v = board.views.find((x) => x.id === viewId);
-		let el;
-		try {
-			el = v && v.click ? doc.querySelector(v.click) : null;
-		} catch {
-			el = null;
-		}
-		if (!el) return false;
-		dispatchMouse(win, el, "click");
-		return true;
-	}
-	function isFrameShown(cur, fr) {
-		return !!cur && (cur.active === fr || !!cur.cmp && cur.cmp.frames.includes(fr));
-	}
-	function destroyBoardFrame(fr) {
-		if (fr.cancelReady) {
-			fr.cancelReady();
-			delete fr.cancelReady;
-		}
-		fr.timers.forEach(clearTimeout);
-		fr.timers.length = 0;
-		[
-			fr.wrap,
-			fr.prevWrap,
-			fr.panLayer
-		].forEach((node) => {
-			if (node && node.parentNode) node.parentNode.removeChild(node);
-		});
-		fr.doc = null;
-		fr.rects = {};
-		delete fr.prevWrap;
-		delete fr.panLayer;
-		delete fr.fitEl;
-	}
-	function hookBoardDoc(ctx, fr) {
-		const doc = fr.doc;
-		if (!doc || fr.hooked) return;
-		fr.hooked = true;
-		on(doc, "click", (e) => {
-			const target = e.target;
-			const anchor = target && target.closest ? target.closest("a[href]") : null;
-			if (!anchor) return;
-			e.preventDefault();
-			if (fr.variant) return;
-			const href = (anchor.getAttribute("href") || "").split("#")[0].replace(/^\.\//, "");
-			if (href && boardDef(ctx.data, fr.cid, href)) ctx.showBoard(fr.cid, href);
-		}, true);
-		let pending = false;
-		const soon = () => {
-			if (pending) return;
-			pending = true;
-			requestAnimationFrame(() => {
-				pending = false;
-				if (isFrameShown(ctx.cur, fr)) measureFrame(ctx.cur, fr);
-			});
-		};
-		try {
-			new MutationObserver(soon).observe(doc.body || doc.documentElement, {
-				subtree: true,
-				childList: true,
-				attributes: true,
-				characterData: true
-			});
-		} catch {}
-		on(doc, "scroll", soon, true);
-		if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(soon);
-		[
-			250,
-			900,
-			2200
-		].forEach((ms) => {
-			fr.timers.push(setTimeout(soon, ms));
-		});
-	}
-	function makeBoardFrame(ctx, cid, file, host, prefix = "") {
-		const cur = ctx.cur;
-		const key = prefix + cid + "/" + file;
-		if (cur.frames[key]) return cur.frames[key];
-		const b = boardDef(ctx.data, cid, file);
-		const c = canvasDef(ctx.data, cid);
-		const wrap = div("fb-board");
-		const ifr = h("iframe", {
-			title: b.title + " · " + c.title,
-			scrolling: "no"
-		});
-		setSize(wrap, b.w, b.h);
-		setSize(ifr, b.w, b.h);
-		const svg = svgEl("svg", {
-			class: "fb-ov",
-			width: b.w,
-			height: b.h,
-			viewBox: "0 0 " + b.w + " " + b.h,
-			"aria-hidden": "true"
-		});
-		wrap.appendChild(ifr);
-		wrap.appendChild(svg);
-		wrap.hidden = true;
-		host.appendChild(wrap);
-		const fr = {
-			key,
-			cid,
-			file,
-			b,
-			wrap,
-			ifr,
-			svg,
-			doc: null,
-			rects: {},
-			failed: false,
-			timers: [],
-			ready: Promise.resolve(false)
-		};
-		cur.frames[key] = fr;
-		fr.ready = new Promise((resolve) => {
-			let done = false;
-			let pollTimer = null;
-			let polling = false;
-			const finish = (ok) => {
-				if (done) return;
-				done = true;
-				fr.failed = !ok;
-				if (pollTimer) clearTimeout(pollTimer);
-				window.removeEventListener("message", onMsg);
-				ifr.removeEventListener("load", waitForElements);
-				resolve(ok);
-			};
-			fr.cancelReady = () => finish(false);
-			const onMsg = (e) => {
-				if (e.source === ifr.contentWindow && e.data && e.data.type === "__dc_booted") waitForElements();
-			};
-			const waitForElements = () => {
-				if (done || polling) return;
-				polling = true;
-				const t0 = Date.now();
-				const poll = () => {
-					if (done) return;
-					if (!ctx.cur || ctx.cur.frames[key] !== fr) {
-						finish(false);
-						return;
-					}
-					try {
-						fr.doc = ifr.contentDocument;
-					} catch {
-						finish(false);
-						return;
-					}
-					if (fr.doc && (visibleBound(fr.doc) || b.views && b.views.length > 0 && !!fr.doc.querySelector("[data-fb-key]"))) {
-						hookBoardDoc(ctx, fr);
-						finish(true);
-						return;
-					}
-					if (Date.now() - t0 > 9e3) {
-						finish(false);
-						return;
-					}
-					pollTimer = setTimeout(poll, 120);
-				};
-				poll();
-			};
-			on(window, "message", onMsg);
-			on(ifr, "load", waitForElements);
-			ctx.loader.loadBoardHtml(c, file).then((srcdoc) => {
-				if (done || !ctx.cur || ctx.cur.frames[key] !== fr) return;
-				ifr.srcdoc = srcdoc;
-			}).catch(() => {
-				finish(false);
-			});
-		});
-		return fr;
-	}
-	/**
-	* A board with views (tabs of one page): an element that belongs to a view needs that view open first.
-	* The view's `click` selector is pressed inside the board once, then the board is measured again.
-	*/
-	function openBoardView(ctx, fr, it) {
-		const view = it.recs && it.recs[0] && it.recs[0].view;
-		if (!view || !fr.doc || fr.view === view) return Promise.resolve();
-		if (!clickBoardView(boardDef(ctx.data, fr.cid, fr.file), fr.doc, fr.ifr.contentWindow, view)) return Promise.resolve();
-		fr.view = view;
-		return sleep(ctx.rm ? 60 : 250).then(() => {
-			if (isFrameShown(ctx.cur, fr)) measureFrame(ctx.cur, fr);
-		});
-	}
-	/** Scrolls the item's element into view when it is off screen inside a scrolling board. */
-	function revealItem(ctx, fr, it) {
-		const rec = it.recs[0];
-		const q = rec ? pickInstance(fr, rec) : null;
-		if (!rec || !q || hits(fr, q)) return Promise.resolve();
-		if (instances(fr, rec).length === 1 && q.x >= 0 && q.y >= 0 && q.x + q.w <= fr.b.w && q.y + q.h <= fr.b.h) return Promise.resolve();
-		try {
-			q.el.scrollIntoView({
-				block: "center",
-				inline: "nearest",
-				behavior: ctx.rm ? "auto" : "smooth"
-			});
-		} catch {
-			return Promise.resolve();
-		}
-		return sleep(ctx.rm ? 80 : 550).then(() => {
-			if (isFrameShown(ctx.cur, fr)) measureFrame(ctx.cur, fr);
-		});
-	}
 	var BOARD_CSP_META = `<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none';">`;
 	var WS_RE = /[ \t\n\f\r]/;
 	var TRIVIA_RE = /(?:[ \t\n\f\r]|<!-{2}(?:>|->|[\s\S]*?--!?>))*/y;
@@ -1247,7 +991,7 @@
 	* states so body markup, quoted attributes, and inert containers can never hijack
 	* `<head>` placement.
 	*/
-	function insertInHead(html, insertion, skipIfPresent = false) {
+	function findHeadInsertPos(html) {
 		let pos = skipTrivia(html, html[0] === "﻿" ? 1 : 0);
 		DOCTYPE_RE.lastIndex = pos;
 		if (DOCTYPE_RE.exec(html)) pos = skipTrivia(html, DOCTYPE_RE.lastIndex);
@@ -1255,9 +999,27 @@
 		if (htmlEnd >= 0) pos = skipTrivia(html, htmlEnd);
 		const headEnd = scanStartTag(html, pos, "head");
 		if (headEnd >= 0) pos = headEnd;
+		return {
+			pos,
+			wrapInHead: htmlEnd >= 0 && headEnd < 0
+		};
+	}
+	function insertInHead(html, insertion, skipIfPresent = false) {
+		const { pos, wrapInHead } = findHeadInsertPos(html);
 		if (skipIfPresent && html.startsWith(insertion, pos)) return html;
-		const wrapped = htmlEnd >= 0 && headEnd < 0 ? `<head>${insertion}</head>` : insertion;
+		const wrapped = wrapInHead ? `<head>${insertion}</head>` : insertion;
 		return html.slice(0, pos) + wrapped + html.slice(pos);
+	}
+	/**
+	* Ensures the preview CSP `<meta>` is first inside `<head>`, then inserts `insertion`
+	* immediately after it (ahead of all board scripts) using the same prologue scanner.
+	*/
+	function insertAfterCsp(html, insertion) {
+		if (!html) return html;
+		const hardened = hardenBoardHtml(html);
+		const { pos } = findHeadInsertPos(hardened);
+		const after = hardened.startsWith("<meta http-equiv=\"Content-Security-Policy\" content=\"object-src 'none'; base-uri 'none'; form-action 'none';\">", pos) ? pos + BOARD_CSP_META.length : pos;
+		return hardened.slice(0, after) + insertion + hardened.slice(after);
 	}
 	/**
 	* Inject the preview CSP `<meta>` at the start of `<head>` ahead of all board scripts.
@@ -1320,11 +1082,6 @@
 			return runtimeText;
 		}
 		function loadBoardHtml(canvas, file) {
-			(canvas.clearStorage || []).forEach((k) => {
-				try {
-					window.localStorage.removeItem(k);
-				} catch {}
-			});
 			return Promise.all([getCanvas(canvas.id), canvas.kind === "html" ? Promise.resolve("") : getRuntime()]).then(([payload, runtime]) => {
 				const entry = payload.boards.find((x) => x.file === file);
 				if (!entry) throw new Error("board missing");
@@ -1352,7 +1109,700 @@
 			reset
 		};
 	}
+	// packages/design-preview/src/preview-bridge.ts
+	var PREVIEW_BRIDGE_CHANNEL = "fb-preview";
+	var PREVIEW_SANDBOX = "allow-scripts";
+	var MAX_BRIDGE_KEYS = 2e3;
+	var MAX_BRIDGE_INSTANCES = 200;
+	var MAX_HREF_LENGTH = 512;
+	var fallbackNonceSeq = 0;
+	/**
+	* Generates a per-frame 128-bit nonce used alongside `event.source` and opaque
+	* `"null"` origin checks to bind bridge messages to one preview frame instance.
+	*/
+	function createPreviewNonce() {
+		const cryptoObj = typeof globalThis !== "undefined" ? globalThis.crypto : void 0;
+		if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
+			const bytes = /* @__PURE__ */ new Uint8Array(16);
+			cryptoObj.getRandomValues(bytes);
+			let out = "";
+			for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, "0");
+			return out;
+		}
+		fallbackNonceSeq += 1;
+		return Date.now().toString(16) + "-" + fallbackNonceSeq.toString(16) + "-" + Math.random().toString(16).slice(2, 14) + Math.random().toString(16).slice(2, 14);
+	}
+	function isPlainRecord(value) {
+		return !!value && typeof value === "object" && !Array.isArray(value);
+	}
+	function isOpaqueOrigin(origin) {
+		return typeof origin !== "string" || origin === "" || origin === "null";
+	}
+	function isBootedMessage(event, expectedSource) {
+		return !!expectedSource && event.source === expectedSource && isOpaqueOrigin(event.origin) && isPlainRecord(event.data) && event.data.type === "__dc_booted";
+	}
+	function sanitizeRectInstance(raw) {
+		if (!isPlainRecord(raw)) return null;
+		const { x, y, w, h, inst, hit, clickable, isLink } = raw;
+		if (typeof x !== "number" || typeof y !== "number" || typeof w !== "number" || typeof h !== "number" || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h) || w < 1 || h < 1 || typeof inst !== "number" || !Number.isInteger(inst) || inst < 0 || typeof hit !== "boolean" || typeof clickable !== "boolean" || typeof isLink !== "boolean") return null;
+		return {
+			x,
+			y,
+			w,
+			h,
+			inst,
+			hit,
+			clickable,
+			isLink
+		};
+	}
+	/**
+	* Strictly validates an incoming `MessageEvent` from a sandboxed preview frame.
+	* Enforces exact `source`, opaque origin (`"null"`), channel, per-frame nonce,
+	* discriminated schema, finite coordinates, and bounded collection sizes.
+	*/
+	function parseBridgeMessage(event, expectedSource, expectedNonce) {
+		if (!expectedSource || !expectedNonce || event.source !== expectedSource || !isOpaqueOrigin(event.origin) || !isPlainRecord(event.data) || event.data.channel !== "fb-preview" || event.data.nonce !== expectedNonce) return null;
+		const type = event.data.type;
+		if (type === "navigate") {
+			const href = event.data.href;
+			if (typeof href !== "string" || href.length === 0 || href.length > MAX_HREF_LENGTH) return null;
+			return {
+				type: "navigate",
+				href
+			};
+		}
+		if (type === "measure") {
+			const ready = event.data.ready;
+			const rawRects = event.data.rects;
+			if (typeof ready !== "boolean" || !isPlainRecord(rawRects)) return null;
+			const rawSeq = event.data.seq;
+			let seq;
+			if (rawSeq !== void 0) {
+				if (typeof rawSeq !== "number" || !Number.isInteger(rawSeq) || rawSeq < 0) return null;
+				seq = rawSeq;
+			}
+			const rawClicked = event.data.clicked;
+			let clicked;
+			if (rawClicked !== void 0) {
+				if (typeof rawClicked !== "boolean") return null;
+				clicked = rawClicked;
+			}
+			const rects = Object.create(null);
+			const keys = Object.keys(rawRects);
+			if (keys.length > MAX_BRIDGE_KEYS) return null;
+			for (let i = 0; i < keys.length; i++) {
+				const k = keys[i];
+				if (k === "__proto__" || k === "constructor" || k === "prototype") return null;
+				const list = rawRects[k];
+				if (!Array.isArray(list) || list.length > MAX_BRIDGE_INSTANCES) return null;
+				const clean = [];
+				for (let j = 0; j < list.length; j++) {
+					const item = sanitizeRectInstance(list[j]);
+					if (!item) return null;
+					clean.push(item);
+				}
+				rects[k] = clean;
+			}
+			const out = {
+				type: "measure",
+				ready,
+				rects
+			};
+			if (seq !== void 0) out.seq = seq;
+			if (clicked !== void 0) out.clicked = clicked;
+			return out;
+		}
+		return null;
+	}
+	function postBridgeCommand(target, nonce, command) {
+		if (!target || typeof target.postMessage !== "function" || !nonce) return false;
+		try {
+			target.postMessage(Object.assign({
+				channel: PREVIEW_BRIDGE_CHANNEL,
+				nonce
+			}, command), "*");
+			return true;
+		} catch {
+			return false;
+		}
+	}
+	function escapeInlineJson(value) {
+		return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+	}
+	function wrapScriptTag(body, dynamicNonEmpty) {
+		const tagName = dynamicNonEmpty ? "script" : "";
+		return `<${tagName}>${body.replace(/<\/script/gi, "<\\/script")}</${tagName}>`;
+	}
+	/**
+	* Self-contained iframe runtime serialized with `Function.prototype.toString()`
+	* so Vite/Oxc minifies it cleanly in `fm-viewer.js` while keeping it readable in
+	* `tool/viewer.js`. Must reference ONLY `C` and standard iframe globals.
+	*/
+	function previewBridgeRuntime(C) {
+		"use strict";
+		const W = window;
+		const D = document;
+		const P = W.parent;
+		const O = Object;
+		const K = O.keys;
+		const cr = O.create;
+		const cs = D.currentScript;
+		if (cs && cs.parentNode) try {
+			cs.parentNode.removeChild(cs);
+		} catch {}
+		["localStorage", "sessionStorage"].forEach((name) => {
+			try {
+				W[name];
+			} catch {
+				let map = cr(null);
+				const shim = {
+					get length() {
+						return K(map).length;
+					},
+					key(index) {
+						const keys = K(map);
+						return index >= 0 && index < keys.length ? keys[index] : null;
+					},
+					getItem(key) {
+						const k = String(key);
+						return k in map ? map[k] : null;
+					},
+					setItem(key, value) {
+						map[String(key)] = String(value);
+					},
+					removeItem(key) {
+						delete map[String(key)];
+					},
+					clear() {
+						map = cr(null);
+					}
+				};
+				try {
+					O.defineProperty(W, name, {
+						configurable: true,
+						enumerable: true,
+						get: () => shim
+					});
+				} catch {}
+			}
+		});
+		if (!C) return;
+		const post = P && P !== W && typeof P.postMessage === "function" ? P.postMessage.bind(P) : null;
+		const qsa = D.querySelectorAll.bind(D);
+		const qs = D.querySelector.bind(D);
+		const efp = typeof D.elementFromPoint === "function" ? D.elementFromPoint.bind(D) : null;
+		const raf = typeof W.requestAnimationFrame === "function" ? W.requestAnimationFrame.bind(W) : (fn) => W.setTimeout(fn, 16);
+		const st = W.setTimeout.bind(W);
+		const ct = W.clearTimeout.bind(W);
+		const MO = W.MutationObserver;
+		const ME = W.MouseEvent;
+		const CLICK = "button,a[href],[role=button],input[type=checkbox],input[type=radio],summary";
+		let last = cr(null);
+		let hooked = false;
+		let pending = false;
+		let viewed = false;
+		let pollT = null;
+		let polling = false;
+		const emit = (msg) => {
+			if (!post) return;
+			try {
+				const out = O.assign(cr(null), msg);
+				out.channel = C.c;
+				out.nonce = C.n;
+				post(out, "*");
+			} catch {}
+		};
+		const mouse = (el, type, x, y) => {
+			if (!ME) return;
+			el.dispatchEvent(new ME(type, x != null && y != null ? {
+				bubbles: true,
+				cancelable: true,
+				view: W,
+				clientX: x,
+				clientY: y,
+				button: 0
+			} : {
+				bubbles: true,
+				cancelable: true,
+				view: W
+			}));
+		};
+		const clickSel = (sel) => {
+			let el = null;
+			if (sel) try {
+				el = qs(sel);
+			} catch {
+				el = null;
+			}
+			if (!el) return false;
+			mouse(el, "click");
+			return true;
+		};
+		const soon = () => {
+			if (pending) return;
+			pending = true;
+			raf(() => {
+				pending = false;
+				measure();
+			});
+		};
+		const installHooks = () => {
+			if (hooked) return;
+			hooked = true;
+			if (pollT) {
+				ct(pollT);
+				pollT = null;
+			}
+			try {
+				if (MO) new MO(soon).observe(D.body || D.documentElement, {
+					subtree: true,
+					childList: true,
+					attributes: true,
+					characterData: true
+				});
+			} catch {}
+			D.addEventListener("scroll", soon, true);
+			if (D.fonts && D.fonts.ready) D.fonts.ready.then(soon);
+			[
+				250,
+				900,
+				2200
+			].forEach((ms) => {
+				st(soon, ms);
+			});
+		};
+		const measure = (seq, clicked) => {
+			const els = qsa("[data-fb-key]");
+			let anyVis = false;
+			const rects = cr(null);
+			const nodes = cr(null);
+			for (let i = 0; i < els.length; i++) {
+				const el = els[i];
+				const r = el.getBoundingClientRect();
+				if (r.width > 0 && r.height > 0) anyVis = true;
+				if (r.width < 1 || r.height < 1) continue;
+				const k = el.getAttribute("data-fb-key") || "";
+				const rl = rects[k] || (rects[k] = []);
+				const nl = nodes[k] || (nodes[k] = []);
+				const inst = rl.length;
+				const cx = r.left + r.width / 2;
+				const cy = r.top + r.height / 2;
+				let hit = false;
+				if (efp && cx >= 0 && cy >= 0 && cx <= C.w && cy <= C.h) try {
+					const t = efp(cx, cy);
+					hit = !!t && (t === el || el.contains(t) || t.contains(el));
+				} catch {
+					hit = false;
+				}
+				let clk = false;
+				let lnk = false;
+				try {
+					clk = el.matches(CLICK) || typeof el.onclick === "function";
+					lnk = el.matches("a[href]");
+				} catch {}
+				nl.push(el);
+				rl.push({
+					x: r.left,
+					y: r.top,
+					w: r.width,
+					h: r.height,
+					inst,
+					hit,
+					clickable: clk,
+					isLink: lnk
+				});
+			}
+			last = nodes;
+			const ready = anyVis || C.v && els.length > 0;
+			const msg = cr(null);
+			msg.type = "measure";
+			msg.ready = ready;
+			msg.rects = rects;
+			if (typeof seq === "number") msg.seq = seq;
+			if (typeof clicked === "boolean") msg.clicked = clicked;
+			emit(msg);
+			if (ready) installHooks();
+			return ready;
+		};
+		const findNode = (k, inst) => {
+			const nl = last[k];
+			if (nl && nl[inst] && nl[inst].isConnected) return nl[inst];
+			const els = qsa("[data-fb-key]");
+			let n = 0;
+			for (let i = 0; i < els.length; i++) {
+				const el = els[i];
+				if ((el.getAttribute("data-fb-key") || "") !== k) continue;
+				const r = el.getBoundingClientRect();
+				if (r.width < 1 || r.height < 1) continue;
+				if (n === inst) return el;
+				n++;
+			}
+			return null;
+		};
+		const act = (k, inst, kind) => {
+			const el = findNode(k, inst);
+			if (!el) return;
+			if (kind === "click") {
+				const r = el.getBoundingClientRect();
+				mouse(el, "click", r.left + r.width / 2, r.top + r.height / 2);
+				return;
+			}
+			if (kind === "select") {
+				const tw = D.createTreeWalker(el, 4);
+				let nd;
+				let found = null;
+				while (nd = tw.nextNode()) if (nd.nodeValue && /\S{2,}\s+\S{2,}/.test(nd.nodeValue)) {
+					found = nd;
+					break;
+				}
+				if (!found || !found.nodeValue) return;
+				const tx = found.nodeValue;
+				const s0 = tx.search(/\S/);
+				const m = /^(?:\S+\s+){0,4}\S+/.exec(tx.slice(s0));
+				const rg = D.createRange();
+				rg.setStart(found, s0);
+				rg.setEnd(found, s0 + (m ? m[0].length : Math.min(30, tx.length - s0)));
+				const sl = W.getSelection();
+				if (sl) {
+					sl.removeAllRanges();
+					sl.addRange(rg);
+				}
+				const rr = rg.getBoundingClientRect();
+				mouse(el, "mouseup", rr.right, rr.bottom);
+			}
+		};
+		D.addEventListener("click", (e) => {
+			const t = e.target;
+			const a = t && t.closest ? t.closest("a[href]") : null;
+			if (!a) return;
+			e.preventDefault();
+			if (!C.g) return;
+			const href = (a.getAttribute("href") || "").split("#")[0].replace(/^\.\//, "");
+			if (href) {
+				const nm = cr(null);
+				nm.type = "navigate";
+				nm.href = href;
+				emit(nm);
+			}
+		}, true);
+		W.addEventListener("message", (e) => {
+			if (e.source !== P) return;
+			const d = e.data;
+			if (!d || typeof d !== "object" || d.channel !== C.c || d.nonce !== C.n) return;
+			const seq = typeof d.seq === "number" ? d.seq : void 0;
+			if (d.type === "measure") {
+				measure(seq);
+				return;
+			}
+			if (d.type === "clickView") {
+				const ok = typeof d.selector === "string" && clickSel(d.selector);
+				measure(seq, ok);
+				if (ok) soon();
+				return;
+			}
+			if (d.type === "reveal") {
+				const el = typeof d.key === "string" && typeof d.inst === "number" ? findNode(d.key, d.inst) : null;
+				if (el) try {
+					el.scrollIntoView({
+						block: "center",
+						inline: "nearest",
+						behavior: d.smooth ? "smooth" : "auto"
+					});
+				} catch {}
+				measure(seq);
+				return;
+			}
+			if (d.type === "action") {
+				if (typeof d.key === "string" && typeof d.inst === "number" && (d.action === "click" || d.action === "select")) act(d.key, d.inst, d.action);
+				measure(seq);
+				soon();
+			}
+		});
+		const startPoll = () => {
+			if (polling || hooked) return;
+			polling = true;
+			const t0 = Date.now();
+			const tick = () => {
+				if (hooked) return;
+				if (C.s && !viewed && clickSel(C.s)) viewed = true;
+				if (measure()) return;
+				if (Date.now() - t0 > 9e3) return;
+				pollT = st(tick, 120);
+			};
+			tick();
+		};
+		if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", startPoll, { once: true });
+		else startPoll();
+		W.addEventListener("load", startPoll, { once: true });
+	}
+	function serializeBridge(argExpr) {
+		return `(${previewBridgeRuntime.toString()})(${argExpr});`;
+	}
+	/**
+	* Injects only the ephemeral in-memory storage shim right after CSP in `<head>`
+	* for static sandboxed preview frames (such as `showBefore`) that do not use the
+	* interactive measurement bridge.
+	*/
+	function injectStorageShim(html) {
+		if (!html) return html;
+		return insertAfterCsp(html, wrapScriptTag(serializeBridge("0"), html));
+	}
+	/**
+	* Self-contained bridge script injected at `<head>` start (right after CSP) inside
+	* every interactive sandboxed preview iframe. Installs the ephemeral in-memory
+	* storage shim, captures DOM/messaging references before board scripts run, and
+	* validates incoming parent commands against `window.parent` and the frame nonce.
+	*/
+	function buildBridgeScript(config) {
+		return serializeBridge(escapeInlineJson({
+			c: PREVIEW_BRIDGE_CHANNEL,
+			n: config.nonce,
+			w: config.bw,
+			h: config.bh,
+			v: !!config.hasViews,
+			g: !!config.canNavigate,
+			s: config.viewSelector || ""
+		}));
+	}
+	/**
+	* Injects the sandboxed preview bridge script immediately after the preview CSP
+	* `<meta>` inside `<head>`, avoiding literal script-open tokens in compiled classic bundles.
+	*/
+	function injectPreviewBridge(html, config) {
+		if (!html) return html;
+		return insertAfterCsp(html, wrapScriptTag(buildBridgeScript(config), config.nonce));
+	}
+	// packages/design-preview/src/frame-manager.ts
+	var READY_TIMEOUT_MS$1 = 9e3;
+	var MEASURE_WAIT_MS = 150;
+	function isFrameShown(cur, fr) {
+		return !!cur && (cur.active === fr || !!cur.cmp && cur.cmp.frames.includes(fr));
+	}
+	function destroyBoardFrame(fr) {
+		if (fr.dispose) {
+			fr.dispose();
+			delete fr.dispose;
+		}
+		delete fr.requestMeasure;
+		delete fr.clickView;
+		fr.timers.forEach(clearTimeout);
+		fr.timers.length = 0;
+		if (fr.prevWrap) {
+			const prevIfr = fr.prevWrap.querySelector("iframe");
+			if (prevIfr) prevIfr.srcdoc = "";
+		}
+		[
+			fr.wrap,
+			fr.prevWrap,
+			fr.panLayer
+		].forEach((node) => {
+			if (node && node.parentNode) node.parentNode.removeChild(node);
+		});
+		fr.loaded = false;
+		fr.rects = {};
+		delete fr.prevWrap;
+		delete fr.panLayer;
+		delete fr.fitEl;
+	}
+	function makeBoardFrame(ctx, cid, file, host, prefix = "", variant) {
+		const cur = ctx.cur;
+		const key = prefix + cid + "/" + file;
+		if (cur.frames[key]) return cur.frames[key];
+		const b = boardDef(ctx.data, cid, file);
+		const c = canvasDef(ctx.data, cid);
+		const nonce = createPreviewNonce();
+		const wrap = div("fb-board");
+		const ifr = h("iframe", {
+			title: b.title + " · " + c.title,
+			scrolling: "no",
+			sandbox: PREVIEW_SANDBOX
+		});
+		setSize(wrap, b.w, b.h);
+		setSize(ifr, b.w, b.h);
+		const svg = svgEl("svg", {
+			class: "fb-ov",
+			width: b.w,
+			height: b.h,
+			viewBox: "0 0 " + b.w + " " + b.h,
+			"aria-hidden": "true"
+		});
+		wrap.appendChild(ifr);
+		wrap.appendChild(svg);
+		wrap.hidden = true;
+		host.appendChild(wrap);
+		const fr = {
+			key,
+			cid,
+			file,
+			b,
+			wrap,
+			ifr,
+			svg,
+			nonce,
+			loaded: false,
+			rects: {},
+			failed: false,
+			timers: [],
+			ready: Promise.resolve(false),
+			...variant ? { variant } : {}
+		};
+		cur.frames[key] = fr;
+		let disposed = false;
+		let readyDone = false;
+		let readyTimer = null;
+		let measureSeq = 0;
+		const waiters = [];
+		const flushWaiters = (ackSeq, clicked = false, forceAll = false) => {
+			for (let i = waiters.length - 1; i >= 0; i--) {
+				const w = waiters[i];
+				if (forceAll ? true : w.exact ? ackSeq === w.seq : ackSeq === void 0 || ackSeq >= w.seq) {
+					clearTimeout(w.timer);
+					waiters.splice(i, 1);
+					w.resolve(!forceAll && ackSeq === w.seq ? clicked : false);
+				}
+			}
+		};
+		let resolveReady;
+		fr.ready = new Promise((resolve) => {
+			resolveReady = resolve;
+		});
+		const detachListeners = () => {
+			if (readyTimer) {
+				clearTimeout(readyTimer);
+				readyTimer = null;
+			}
+			window.removeEventListener("message", onMsg);
+			ifr.removeEventListener("load", onLoad);
+		};
+		const finishReady = (ok) => {
+			if (readyDone) return;
+			readyDone = true;
+			fr.loaded = ok;
+			fr.failed = !ok;
+			if (readyTimer) {
+				clearTimeout(readyTimer);
+				readyTimer = null;
+			}
+			if (!ok) detachListeners();
+			resolveReady(ok);
+		};
+		const startReadyDeadline = () => {
+			if (disposed || readyDone) return;
+			if (!readyTimer) readyTimer = setTimeout(() => {
+				if (!readyDone) finishReady(false);
+			}, READY_TIMEOUT_MS$1);
+			postBridgeCommand(ifr.contentWindow, nonce, { type: "measure" });
+		};
+		const onLoad = () => {
+			startReadyDeadline();
+		};
+		const onMsg = (e) => {
+			if (disposed) return;
+			if (!ctx.cur || ctx.cur.frames[key] !== fr) {
+				fr.dispose?.();
+				return;
+			}
+			if (isBootedMessage(e, ifr.contentWindow)) {
+				startReadyDeadline();
+				return;
+			}
+			const msg = parseBridgeMessage(e, ifr.contentWindow, nonce);
+			if (!msg) return;
+			if (msg.type === "navigate") {
+				if (!fr.variant && isFrameShown(ctx.cur, fr) && boardDef(ctx.data, fr.cid, msg.href)) ctx.showBoard(fr.cid, msg.href);
+				return;
+			}
+			fr.rects = msg.rects;
+			flushWaiters(msg.seq, msg.clicked === true);
+			if (!readyDone && msg.ready) {
+				finishReady(true);
+				return;
+			}
+			if (fr.loaded && isFrameShown(ctx.cur, fr)) measureFrame(ctx.cur, fr);
+		};
+		const sendAndWait = (command, exact) => {
+			if (disposed || !fr.loaded) return Promise.resolve(false);
+			if (!postBridgeCommand(ifr.contentWindow, nonce, command)) return Promise.resolve(false);
+			return new Promise((resolve) => {
+				const waiter = {
+					seq: command.seq,
+					exact,
+					resolve,
+					timer: setTimeout(() => {
+						const idx = waiters.indexOf(waiter);
+						if (idx >= 0) waiters.splice(idx, 1);
+						resolve(false);
+					}, MEASURE_WAIT_MS)
+				};
+				waiters.push(waiter);
+			});
+		};
+		fr.requestMeasure = () => sendAndWait({
+			type: "measure",
+			seq: ++measureSeq
+		}, false).then(() => {});
+		fr.clickView = (selector) => sendAndWait({
+			type: "clickView",
+			selector,
+			seq: ++measureSeq
+		}, true);
+		fr.dispose = () => {
+			if (disposed) return;
+			disposed = true;
+			detachListeners();
+			flushWaiters(void 0, false, true);
+			finishReady(false);
+			ifr.srcdoc = "";
+		};
+		on(window, "message", onMsg);
+		on(ifr, "load", onLoad);
+		ctx.loader.loadBoardHtml(c, file).then((srcdoc) => {
+			if (disposed || !ctx.cur || ctx.cur.frames[key] !== fr) return;
+			ifr.srcdoc = injectPreviewBridge(srcdoc, {
+				nonce,
+				bw: b.w,
+				bh: b.h,
+				hasViews: !!(b.views && b.views.length > 0),
+				canNavigate: !fr.variant
+			});
+		}).catch(() => {
+			finishReady(false);
+		});
+		return fr;
+	}
+	/**
+	* A board with views (tabs of one page): an element that belongs to a view needs that view open first.
+	* The view's `click` selector is pressed inside the sandboxed board once, then the board is measured again.
+	*/
+	function openBoardView(ctx, fr, it) {
+		const view = it.recs && it.recs[0] && it.recs[0].view;
+		if (!view || !fr.loaded || fr.view === view || !fr.clickView) return Promise.resolve();
+		const board = boardDef(ctx.data, fr.cid, fr.file);
+		const v = board && board.views && board.views.find((x) => x.id === view);
+		if (!v || !v.click) return Promise.resolve();
+		return fr.clickView(v.click).then((clicked) => {
+			if (!clicked) return;
+			fr.view = view;
+			return sleep(ctx.rm ? 60 : 250).then(() => fr.requestMeasure ? fr.requestMeasure() : Promise.resolve());
+		});
+	}
+	/** Scrolls the item's element into view when it is off screen inside a scrolling board. */
+	function revealItem(ctx, fr, it) {
+		const rec = it.recs[0];
+		const q = rec ? pickInstance(fr, rec) : null;
+		if (!rec || !q || hits(fr, q)) return Promise.resolve();
+		if (instances(fr, rec).length === 1 && q.x >= 0 && q.y >= 0 && q.x + q.w <= fr.b.w && q.y + q.h <= fr.b.h) return Promise.resolve();
+		if (!postBridgeCommand(fr.ifr.contentWindow, fr.nonce, {
+			type: "reveal",
+			key: String(rec.order),
+			inst: q.inst,
+			smooth: !ctx.rm
+		})) return Promise.resolve();
+		return sleep(ctx.rm ? 80 : 550).then(() => fr.requestMeasure ? fr.requestMeasure() : Promise.resolve());
+	}
 	// packages/design-preview/src/still-preview.ts
+	var READY_TIMEOUT_MS = 9e3;
 	/**
 	* A still preview of a feature on its board, without opening the full viewer:
 	* picks the board with most of its elements (the chosen way, else the first not rejected),
@@ -1382,13 +1832,15 @@
 		const c = canvasDef(data, cid);
 		if (!b || !c) return null;
 		let dead = false;
+		const nonce = createPreviewNonce();
 		const H = options && options.height || 220;
 		const stage = div("fb-prev-stage");
 		const ifr = h("iframe", {
 			title: "",
 			scrolling: "no",
 			tabindex: "-1",
-			"aria-hidden": "true"
+			"aria-hidden": "true",
+			sandbox: PREVIEW_SANDBOX
 		});
 		setSize(ifr, b.w, b.h);
 		const svg = svgEl("svg", {
@@ -1424,35 +1876,37 @@
 			stage.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + sc + ")";
 			svg.setAttribute("stroke-width", String(Math.max(2, 2.5 / sc)));
 		};
-		const show = (doc) => {
+		const show = (rects) => {
 			while (svg.firstChild) svg.removeChild(svg.firstChild);
 			const want = {};
 			mine.forEach((r) => {
 				want[String(r.order)] = 1;
 			});
-			const els = doc.querySelectorAll("[data-fb-key]");
 			let x1 = 1e400;
 			let y1 = 1e400;
 			let x2 = -1e400;
 			let y2 = -1e400;
-			for (let i = 0; i < els.length; i++) {
-				const el = els[i];
-				if (!want[el.getAttribute("data-fb-key") || ""]) continue;
-				const q = el.getBoundingClientRect();
-				if (q.width < 1 || q.height < 1 || q.right < 0 || q.bottom < 0 || q.left > b.w || q.top > b.h) continue;
-				svg.appendChild(svgEl("rect", {
-					class: "fb-prev-box",
-					x: q.left - 4,
-					y: q.top - 4,
-					width: q.width + 8,
-					height: q.height + 8,
-					rx: 6
-				}));
-				x1 = Math.min(x1, q.left);
-				y1 = Math.min(y1, q.top);
-				x2 = Math.max(x2, q.right);
-				y2 = Math.max(y2, q.bottom);
-			}
+			Object.keys(want).forEach((k) => {
+				const list = rects[k] || [];
+				for (let i = 0; i < list.length; i++) {
+					const q = list[i];
+					const right = q.x + q.w;
+					const bottom = q.y + q.h;
+					if (q.w < 1 || q.h < 1 || right < 0 || bottom < 0 || q.x > b.w || q.y > b.h) continue;
+					svg.appendChild(svgEl("rect", {
+						class: "fb-prev-box",
+						x: q.x - 4,
+						y: q.y - 4,
+						width: q.w + 8,
+						height: q.h + 8,
+						rx: 6
+					}));
+					x1 = Math.min(x1, q.x);
+					y1 = Math.min(y1, q.y);
+					x2 = Math.max(x2, right);
+					y2 = Math.max(y2, bottom);
+				}
+			});
 			if (!isFinite(x1)) {
 				x1 = 0;
 				y1 = 0;
@@ -1462,38 +1916,69 @@
 			place(x1, y1, x2, y2);
 			box.classList.add("is-ready");
 		};
-		const t0 = Date.now();
-		let viewed = false;
-		let pollTimer = null;
+		let failTimer = null;
 		let showTimer = null;
-		const poll = () => {
-			if (dead) return;
-			let doc;
-			try {
-				doc = ifr.contentDocument;
-			} catch {
-				doc = null;
+		let latestRects = Object.create(null);
+		let showScheduled = false;
+		const detach = () => {
+			if (failTimer) {
+				clearTimeout(failTimer);
+				failTimer = null;
 			}
-			if (doc && !viewed && clickBoardView(b, doc, ifr.contentWindow, firstRec.view)) viewed = true;
-			if (doc && visibleBound(doc)) {
-				const readyDoc = doc;
-				showTimer = setTimeout(() => {
-					if (!dead) show(readyDoc);
-				}, 250);
-				return;
-			}
-			if (Date.now() - t0 > 9e3) {
+			window.removeEventListener("message", onMsg);
+			ifr.removeEventListener("load", onLoad);
+		};
+		const startDeadline = () => {
+			if (dead || showScheduled) return;
+			if (!failTimer) failTimer = setTimeout(() => {
+				if (dead || showScheduled) return;
+				detach();
 				box.classList.add("is-failed");
 				waitEl.textContent = "The design did not load here; open it on the design.";
+			}, READY_TIMEOUT_MS);
+			postBridgeCommand(ifr.contentWindow, nonce, { type: "measure" });
+		};
+		const onLoad = () => {
+			startDeadline();
+		};
+		const onMsg = (e) => {
+			if (dead) return;
+			if (isBootedMessage(e, ifr.contentWindow)) {
+				startDeadline();
 				return;
 			}
-			pollTimer = setTimeout(poll, 150);
+			const msg = parseBridgeMessage(e, ifr.contentWindow, nonce);
+			if (!msg || msg.type !== "measure") return;
+			latestRects = msg.rects;
+			if (msg.ready && !showScheduled) {
+				showScheduled = true;
+				if (failTimer) {
+					clearTimeout(failTimer);
+					failTimer = null;
+				}
+				showTimer = setTimeout(() => {
+					if (dead) return;
+					detach();
+					show(latestRects);
+				}, 250);
+			}
 		};
-		on(ifr, "load", poll);
+		on(window, "message", onMsg);
+		on(ifr, "load", onLoad);
+		const viewDef = firstRec.view && b.views ? b.views.find((x) => x.id === firstRec.view) : void 0;
 		loader.loadBoardHtml(c, file).then((srcdoc) => {
-			if (!dead) ifr.srcdoc = srcdoc;
+			if (dead) return;
+			ifr.srcdoc = injectPreviewBridge(srcdoc, {
+				nonce,
+				bw: b.w,
+				bh: b.h,
+				hasViews: false,
+				canNavigate: false,
+				...viewDef && viewDef.click ? { viewSelector: viewDef.click } : {}
+			});
 		}).catch(() => {
 			if (dead) return;
+			detach();
 			box.classList.add("is-failed");
 			waitEl.textContent = "The design did not load here.";
 		});
@@ -1501,7 +1986,7 @@
 			board: b.title,
 			destroy: () => {
 				dead = true;
-				if (pollTimer) clearTimeout(pollTimer);
+				detach();
 				if (showTimer) clearTimeout(showTimer);
 				ifr.srcdoc = "";
 				if (box.parentNode) box.parentNode.removeChild(box);
@@ -1509,19 +1994,19 @@
 		};
 	}
 	// packages/design-preview/src/walkthrough-player.ts
-	function captionFor(it, action, el) {
+	function captionFor(it, action, q) {
 		const rec = it.recs[0];
-		const c = it.note ? it.note : action === "select" ? it.label : action === "click" ? (el && el.matches("a[href]") ? "Open" : "Press") + " “" + it.label + "”" : rec && rec.tag === "textarea" ? "Write in “" + it.label + "”" : it.label;
+		const c = it.note ? it.note : action === "select" ? it.label : action === "click" ? (q && q.isLink ? "Open" : "Press") + " “" + it.label + "”" : rec && rec.tag === "textarea" ? "Write in “" + it.label + "”" : it.label;
 		return it.prefix ? it.prefix + " — " + c : c;
 	}
-	function stepCaption(ctx, it, action, el) {
+	function stepCaption(ctx, it, action, q) {
 		const cur = ctx.cur;
 		const ui = ctx.ui;
 		const n = cur.steps.indexOf(it);
 		const where = shortTitle(ctx.data, it.canvas, it.board) + (it.variant && variantsOf(ctx.data, cur.fid).length > 1 ? " · " + variantTitle(ctx.data, cur.fid, it.variant) : "");
 		const pos = n < 0 ? it.step != null ? "Step " + it.step : "Bound element" : (it.step != null ? "Step " : "Element ") + (n + 1) + " of " + cur.steps.length;
 		ui.capMeta.textContent = pos + " · " + where;
-		ui.cap.textContent = captionFor(it, action, el);
+		ui.cap.textContent = captionFor(it, action, q);
 	}
 	function overviewCaption(ctx) {
 		const cur = ctx.cur;
@@ -1530,38 +2015,13 @@
 		ui.capMeta.textContent = "Overview";
 		ui.cap.textContent = st ? "Every bound element is outlined. Press Play to walk through " + st + (st === 1 ? " step" : " steps") + "." : "Every bound element is outlined. This feature has no walkthrough steps; Tour visits each element.";
 	}
-	function performAction(fr, q, action) {
-		const win = fr.ifr.contentWindow;
-		if (!win) return;
-		const el = q.el;
-		if (action === "click") {
-			dispatchMouse(win, el, "click", q.x + q.w / 2, q.y + q.h / 2);
-			return;
-		}
-		if (action === "select" && fr.doc) {
-			const doc = fr.doc;
-			const walker = doc.createTreeWalker(el, 4);
-			let node;
-			let found = null;
-			while (node = walker.nextNode()) if (node.nodeValue && /\S{2,}\s+\S{2,}/.test(node.nodeValue)) {
-				found = node;
-				break;
-			}
-			if (!found || !found.nodeValue) return;
-			const text = found.nodeValue;
-			const start = text.search(/\S/);
-			const m = /^(?:\S+\s+){0,4}\S+/.exec(text.slice(start));
-			const range = doc.createRange();
-			range.setStart(found, start);
-			range.setEnd(found, start + (m ? m[0].length : Math.min(30, text.length - start)));
-			const sel = win.getSelection();
-			if (sel) {
-				sel.removeAllRanges();
-				sel.addRange(range);
-			}
-			const r = range.getBoundingClientRect();
-			dispatchMouse(win, el, "mouseup", r.right, r.bottom);
-		}
+	function performAction(fr, key, q, action) {
+		postBridgeCommand(fr.ifr.contentWindow, fr.nonce, {
+			type: "action",
+			key,
+			inst: q.inst,
+			action
+		});
 	}
 	// packages/design-preview/src/engine.ts
 	var HASH = "design-";
@@ -1666,7 +2126,8 @@
 					const w = div("fb-board");
 					const i = h("iframe", {
 						title: "Before the last change: " + fr.b.title,
-						scrolling: "no"
+						scrolling: "no",
+						sandbox: PREVIEW_SANDBOX
 					});
 					setSize(w, fr.b.w, fr.b.h);
 					setSize(i, fr.b.w, fr.b.h);
@@ -1674,7 +2135,8 @@
 					ctx.ui.fit.appendChild(w);
 					fr.prevWrap = w;
 					(c.kind === "html" ? Promise.resolve("") : ctx.loader.getRuntime()).then((rt) => {
-						i.srcdoc = withRuntime(p.html, rt, c.runtimeRef);
+						if (!ctx.cur || ctx.cur.active !== fr || fr.prevWrap !== w) return;
+						i.srcdoc = injectStorageShim(withRuntime(p.html, rt, c.runtimeRef));
 					});
 				}
 				ctx.cur.before = true;
@@ -1744,11 +2206,12 @@
 					let q = action && it.recs[0] ? pickInstance(fr, it.recs[0]) : null;
 					if (!q) action = null;
 					setFocus([it.i]);
-					stepCaption(ctx, it, action, q && q.el);
+					stepCaption(ctx, it, action, q);
 					renderPlayerControls(ctx);
 					const item = ctx.ui.list.querySelector("[data-i=\"" + it.i + "\"]");
 					if (item && item.scrollIntoView) item.scrollIntoView({ block: "nearest" });
-					if (!action || !q) return;
+					if (!action || !q || !it.recs[0]) return;
+					const actionKey = String(it.recs[0].order);
 					return sleep(ctx.rm ? 500 : 1100).then(() => {
 						if (my !== runId || !ctx.cur || !q) return;
 						q = (it.recs[0] ? pickInstance(fr, it.recs[0]) : null) || q;
@@ -1758,11 +2221,14 @@
 							y: q.y + q.h / 2
 						};
 						drawFrameOverlay(ctx.cur, fr);
-						performAction(fr, q, action);
+						performAction(fr, actionKey, q, action);
 						return sleep(ctx.rm ? 150 : 500).then(() => {
 							if (!ctx.cur) return;
 							ctx.cur.press = null;
-							if (ctx.cur.active) measureFrame(ctx.cur, ctx.cur.active);
+							if (ctx.cur.active) {
+								measureFrame(ctx.cur, ctx.cur.active);
+								ctx.cur.active.requestMeasure?.();
+							}
 						});
 					});
 				});
@@ -1835,8 +2301,7 @@
 					}));
 					return;
 				}
-				const fr = makeBoardFrame(ctx, b0.canvas, b0.board, fitEl, "v" + k + ":");
-				fr.variant = name;
+				const fr = makeBoardFrame(ctx, b0.canvas, b0.board, fitEl, "v" + k + ":", name);
 				fr.fitEl = fitEl;
 				fr.wrap.hidden = false;
 				fr.panLayer = createPanLayer(ctx, fr);
@@ -2118,7 +2583,7 @@
 				step: ctx.cur.stepIdx,
 				steps: ctx.cur.steps.length,
 				board: ctx.cur.active ? ctx.cur.active.file : null,
-				ready: !!(ctx.cur.active && ctx.cur.active.doc),
+				ready: !!(ctx.cur.active && ctx.cur.active.loaded),
 				scale: ctx.cur.active ? ctx.cur.active.scale ?? null : null,
 				zoomed: !!ctx.cur.zoomed,
 				compare: !!ctx.cur.cmp

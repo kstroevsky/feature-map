@@ -27,16 +27,7 @@ export function inBoard(fr: ViewerFrame, q: Box): boolean {
 export function hits(fr: ViewerFrame, q: RectInstance): boolean {
   const cx = q.x + q.w / 2;
   const cy = q.y + q.h / 2;
-  if (cx < 0 || cy < 0 || cx > fr.b.w || cy > fr.b.h || !fr.doc) return false;
-  try {
-    const target = fr.doc.elementFromPoint(cx, cy);
-    return (
-      !!target &&
-      (target === q.el || q.el.contains(target) || target.contains(q.el))
-    );
-  } catch {
-    return false;
-  }
+  return cx >= 0 && cy >= 0 && cx <= fr.b.w && cy <= fr.b.h && !!q.hit;
 }
 
 export function pickInstance(
@@ -57,14 +48,6 @@ export function pickInstance(
   );
 }
 
-export function clickable(el: Element): boolean {
-  return (
-    el.matches(
-      "button, a[href], [role=button], input[type=checkbox], input[type=radio], summary",
-    ) || typeof (el as HTMLElement).onclick === "function"
-  );
-}
-
 /** What a step does: "click", "select" or null. data-feature-do overrides the guess. */
 export function actionOf(
   it: ViewerItem,
@@ -75,7 +58,7 @@ export function actionOf(
   if (!rec || rec.do === "none") return null;
   if (rec.do === "select" || rec.do === "click") return rec.do;
   const q = fr ? pickInstance(fr, rec) : null;
-  return q && clickable(q.el) ? "click" : null;
+  return q && q.clickable ? "click" : null;
 }
 
 export function padded(fr: ViewerFrame, q: Box): Box | null {
@@ -369,25 +352,6 @@ export function placeComparePane(cur: ViewerSession, fr: ViewerFrame): void {
 }
 
 export function measureFrame(cur: ViewerSession | null, fr: ViewerFrame): void {
-  fr.rects = {};
-  if (!fr.doc) {
-    drawFrameOverlay(cur, fr);
-    return;
-  }
-  const els = fr.doc.querySelectorAll("[data-fb-key]");
-  for (let i = 0; i < els.length; i++) {
-    const el = els[i]!;
-    const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) continue;
-    const k = el.getAttribute("data-fb-key") || "";
-    (fr.rects[k] = fr.rects[k] || []).push({
-      x: r.left,
-      y: r.top,
-      w: r.width,
-      h: r.height,
-      el,
-    });
-  }
   if (cur && cur.cmp && fr.fitEl && !fr.userPanned) {
     placeComparePane(cur, fr);
     return;

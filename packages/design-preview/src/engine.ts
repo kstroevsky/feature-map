@@ -45,6 +45,7 @@ import {
   pickInstance,
   redrawSession,
 } from "./highlight-layer";
+import { PREVIEW_SANDBOX, injectStorageShim } from "./preview-bridge";
 import { createRuntimeLoader, withRuntime } from "./runtime-loader";
 import { renderStillPreview } from "./still-preview";
 import type {
@@ -194,6 +195,7 @@ export function createDesignPreviewEngine(
         const i = h("iframe", {
           title: "Before the last change: " + fr.b.title,
           scrolling: "no",
+          sandbox: PREVIEW_SANDBOX,
         });
         setSize(w, fr.b.w, fr.b.h);
         setSize(i, fr.b.w, fr.b.h);
@@ -203,7 +205,8 @@ export function createDesignPreviewEngine(
         void (
           c.kind === "html" ? Promise.resolve("") : ctx.loader.getRuntime()
         ).then((rt) => {
-          i.srcdoc = withRuntime(p.html, rt, c.runtimeRef);
+          if (!ctx.cur || ctx.cur.active !== fr || fr.prevWrap !== w) return;
+          i.srcdoc = injectStorageShim(withRuntime(p.html, rt, c.runtimeRef));
         });
       }
       ctx.cur.before = true;
@@ -285,23 +288,27 @@ export function createDesignPreviewEngine(
           let q = action && it.recs[0] ? pickInstance(fr, it.recs[0]) : null;
           if (!q) action = null;
           setFocus([it.i]);
-          stepCaption(ctx, it, action, q && q.el);
+          stepCaption(ctx, it, action, q);
           renderPlayerControls(ctx);
           const item = ctx.ui.list.querySelector('[data-i="' + it.i + '"]');
           if (item && item.scrollIntoView) {
             item.scrollIntoView({ block: "nearest" });
           }
-          if (!action || !q) return;
+          if (!action || !q || !it.recs[0]) return;
+          const actionKey = String(it.recs[0].order);
           return sleep(ctx.rm ? 500 : 1100).then(() => {
             if (my !== runId || !ctx.cur || !q) return;
             q = (it.recs[0] ? pickInstance(fr, it.recs[0]) : null) || q;
             ctx.cur.press = { fr, x: q.x + q.w / 2, y: q.y + q.h / 2 };
             drawFrameOverlay(ctx.cur, fr);
-            performAction(fr, q, action);
+            performAction(fr, actionKey, q, action);
             return sleep(ctx.rm ? 150 : 500).then(() => {
               if (!ctx.cur) return;
               ctx.cur.press = null;
-              if (ctx.cur.active) measureFrame(ctx.cur, ctx.cur.active);
+              if (ctx.cur.active) {
+                measureFrame(ctx.cur, ctx.cur.active);
+                void ctx.cur.active.requestMeasure?.();
+              }
             });
           });
         });
@@ -402,8 +409,14 @@ export function createDesignPreviewEngine(
         );
         return;
       }
-      const fr = makeBoardFrame(ctx, b0.canvas, b0.board, fitEl, "v" + k + ":");
-      fr.variant = name;
+      const fr = makeBoardFrame(
+        ctx,
+        b0.canvas,
+        b0.board,
+        fitEl,
+        "v" + k + ":",
+        name,
+      );
       fr.fitEl = fitEl;
       fr.wrap.hidden = false;
       fr.panLayer = createPanLayer(ctx, fr);
@@ -780,7 +793,7 @@ export function createDesignPreviewEngine(
       step: ctx.cur.stepIdx,
       steps: ctx.cur.steps.length,
       board: ctx.cur.active ? ctx.cur.active.file : null,
-      ready: !!(ctx.cur.active && ctx.cur.active.doc),
+      ready: !!(ctx.cur.active && ctx.cur.active.loaded),
       scale: ctx.cur.active ? (ctx.cur.active.scale ?? null) : null,
       zoomed: !!ctx.cur.zoomed,
       compare: !!ctx.cur.cmp,

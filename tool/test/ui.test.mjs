@@ -24,6 +24,13 @@ const BOARD = `<!doctype html><html><head><title>b1</title></head><body>
 <p id="st">Not yet</p>
 <nav aria-label="Breadcrumb">Library / Session</nav>
 <button class="copy">Copy link</button>
+<script>
+const __boot = localStorage.getItem("acme-proto-ui");
+const __ui = Object.assign({ ok: true }, JSON.parse(__boot || "{}"));
+localStorage.setItem("acme-proto-ui", JSON.stringify({ board: true }));
+document.body.dataset.bootStorage = String(__boot);
+document.body.dataset.storageOk = String(__ui.ok && localStorage.getItem("acme-proto-ui") === '{"board":true}');
+</script>
 </body></html>`;
 const BOARD2 = `<!doctype html><html><head><title>b2</title></head><body><h2>Share</h2><button class="share">Share</button></body></html>`;
 // A big static board with the feature far from the corner: a walkthrough there must zoom to its steps.
@@ -468,6 +475,79 @@ const text = (sel) =>
   page.eval(
     `(document.querySelector(${JSON.stringify(sel)}) || {}).textContent || ""`,
   );
+/** Evaluates an expression inside every child iframe (including opaque-origin OOPIF targets) via CDP. */
+async function evalChildFrames(expression) {
+  const { frameTree } = await page.send("Page.getFrameTree");
+  const mainFrameId = frameTree.frame.id;
+  const values = [];
+
+  // 1. Out-of-process sandboxed iframes (Chrome OOPIF targets).
+  const { targetInfos } = await page.send("Target.getTargets");
+  const oopifs = (targetInfos || []).filter(
+    (t) =>
+      t.type === "iframe" &&
+      (t.parentFrameId === mainFrameId || t.parentId === mainFrameId),
+  );
+  for (const target of oopifs) {
+    let sessionId = null;
+    try {
+      const attached = await page.send("Target.attachToTarget", {
+        targetId: target.targetId,
+        flatten: true,
+      });
+      sessionId = attached.sessionId;
+      const res = await page.send(
+        "Runtime.evaluate",
+        {
+          expression: `(() => (${expression}))()`,
+          returnByValue: true,
+        },
+        sessionId,
+      );
+      if (!res.exceptionDetails) values.push(res.result.value);
+    } catch {
+      /* frame detached during inspection */
+    } finally {
+      if (sessionId) {
+        try {
+          await page.send("Target.detachFromTarget", { sessionId });
+        } catch {
+          /* already detached */
+        }
+      }
+    }
+  }
+
+  // 2. Same-process child frames, if any.
+  const ids = [];
+  const walk = (node) => {
+    for (const child of node.childFrames || []) {
+      ids.push(child.frame.id);
+      walk(child);
+    }
+  };
+  walk(frameTree);
+  for (const frameId of ids) {
+    try {
+      const { executionContextId } = await page.send(
+        "Page.createIsolatedWorld",
+        {
+          frameId,
+          worldName: "feature-map-test-inspect",
+        },
+      );
+      const res = await page.send("Runtime.evaluate", {
+        contextId: executionContextId,
+        expression: `(() => (${expression}))()`,
+        returnByValue: true,
+      });
+      if (!res.exceptionDetails) values.push(res.result.value);
+    } catch {
+      /* frame detached during inspection */
+    }
+  }
+  return values;
+}
 const syncText = () => page.eval("document.getElementById('sync').textContent");
 const pickPriority = (name) =>
   page.eval(
@@ -1561,18 +1641,108 @@ uiTest("a walkthrough presses the design's own button", async () => {
   await open();
   await page.eval("FeatureBind.open('export')");
   await until(() => page.eval("(FeatureBind.state() || {}).ready"));
+  assert.deepEqual(
+    await page.eval(
+      "[...document.querySelectorAll('.fb-board iframe')].map(f => ({ sandbox: f.getAttribute('sandbox'), sameOriginDoc: f.contentDocument !== null }))",
+    ),
+    [{ sandbox: "allow-scripts", sameOriginDoc: false }],
+    "viewer iframe runs in an opaque-origin sandbox",
+  );
   await page.eval(
     "[...document.querySelectorAll('button')].find(b => /Play walkthrough/.test(b.textContent)).click()",
   );
-  const done = await until(
-    () =>
-      page.eval(
-        `[...document.querySelectorAll('iframe')].map(f => f.contentDocument && f.contentDocument.getElementById('st')).filter(Boolean).some(e => e.textContent === 'Exported')`,
-      ),
-    10000,
-  );
+  const done = await until(async () => {
+    const texts = await evalChildFrames(
+      "document.getElementById('st')?.textContent || ''",
+    );
+    return texts.includes("Exported");
+  }, 10000);
   assert.equal(done, true);
 });
+
+uiTest(
+  "sandboxed design previews isolate parent DOM, host globals, and storage while letting boards use ephemeral storage",
+  async () => {
+    await open();
+    await page.eval(
+      `localStorage.setItem("acme-proto-ui", JSON.stringify({ fromParent: true }))`,
+    );
+    try {
+      await page.eval("FeatureBind.open('export')");
+      await until(() => page.eval("(FeatureBind.state() || {}).ready"));
+
+      // 1. From parent: iframe is strictly sandbox="allow-scripts" with inaccessible contentDocument.
+      assert.deepEqual(
+        await page.eval(
+          "[...document.querySelectorAll('.fb-board iframe')].map(f => ({ sandbox: f.getAttribute('sandbox'), doc: f.contentDocument }))",
+        ),
+        [{ sandbox: "allow-scripts", doc: null }],
+      );
+
+      // 2. Inside the opaque-origin frame: origin is "null", parent access throws SecurityError,
+      // and the board's boot-time localStorage read/write runs against a fresh ephemeral store.
+      const probes = await evalChildFrames(`(() => {
+        const probe = (fn) => {
+          try { fn(); return "allowed"; } catch (e) { return e && e.name ? e.name : "error"; }
+        };
+        return {
+          origin: window.origin,
+          parentDoc: probe(() => window.parent.document),
+          parentPanel: probe(() => window.parent.FeatureMapPanel),
+          parentClaude: probe(() => window.parent.claude),
+          parentStorage: probe(() => window.parent.localStorage),
+          bootStorage: document.body.dataset.bootStorage,
+          storageOk: document.body.dataset.storageOk,
+        };
+      })()`);
+      assert.equal(probes.length, 1);
+      assert.deepEqual(probes[0], {
+        origin: "null",
+        parentDoc: "SecurityError",
+        parentPanel: "SecurityError",
+        parentClaude: "SecurityError",
+        parentStorage: "SecurityError",
+        bootStorage: "null",
+        storageOk: "true",
+      });
+
+      // Parent storage is untouched by the board's setItem().
+      assert.equal(
+        await page.eval(`localStorage.getItem("acme-proto-ui")`),
+        JSON.stringify({ fromParent: true }),
+      );
+
+      // 3. Messages with a wrong nonce or from an unrelated source (parent window) are ignored.
+      const boxesBefore = await page.eval(
+        "document.querySelectorAll('.fb-board .fb-ov .fb-box').length",
+      );
+      assert.ok(
+        boxesBefore > 0,
+        "bound elements are outlined before spoof probe",
+      );
+      await evalChildFrames(`(() => {
+        window.parent.postMessage({ channel: "fb-preview", nonce: "wrong-nonce", type: "navigate", href: "Board2.html" }, "*");
+        window.parent.postMessage({ channel: "fb-preview", nonce: "wrong-nonce", type: "measure", ready: true, rects: {} }, "*");
+        return true;
+      })()`);
+      await page.eval(
+        `window.postMessage({ channel: "fb-preview", nonce: "wrong-nonce", type: "navigate", href: "Board2.html" }, "*")`,
+      );
+      await new Promise((r) => setTimeout(r, 150));
+      assert.equal(await page.eval("FeatureBind.state()?.board"), "Board.html");
+      assert.equal(
+        await page.eval(
+          "document.querySelectorAll('.fb-board .fb-ov .fb-box').length",
+        ),
+        boxesBefore,
+        "unauthenticated bridge messages leave board and highlight boxes intact",
+      );
+      await page.eval("FeatureBind.close()");
+    } finally {
+      await page.eval(`localStorage.removeItem("acme-proto-ui")`);
+    }
+  },
+);
 
 uiTest("on a big board, a walkthrough zooms to each step", async () => {
   await open();
@@ -1594,33 +1764,54 @@ uiTest("on a big board, a walkthrough zooms to each step", async () => {
 uiTest("two ways of drawing a feature show side by side", async () => {
   await open();
   await page.eval("FeatureBind.open('share-link', { compare: true })");
-  const rendered = await until(() =>
-    page.eval(`(() => {
+  const rendered = await until(async () => {
+    const panes = await page.eval(`(() => {
       const panes = [...document.querySelectorAll('.fb-pane')];
       if (panes.length !== 2) return null;
-      const result = panes.map(pane => {
+      return panes.map(pane => {
         const frame = pane.querySelector('iframe');
         const board = pane.querySelector('.fb-board');
         return {
           title: pane.querySelector('.fb-phead b')?.textContent || '',
-          content: frame?.contentDocument?.body?.textContent || '',
+          sandbox: frame?.getAttribute('sandbox') || '',
+          docNull: frame ? frame.contentDocument === null : false,
           outlined: !!pane.querySelector('.fb-ov .fb-box'),
           transform: board?.style.transform || '',
         };
       });
-      return result.every(x => x.content && x.outlined && x.transform) ? result : null;
-    })()`),
-  );
+    })()`);
+    if (
+      !panes ||
+      !panes.every(
+        (x) =>
+          x.sandbox === "allow-scripts" &&
+          x.docNull &&
+          x.outlined &&
+          x.transform,
+      )
+    ) {
+      return null;
+    }
+    const contents = await evalChildFrames("document.body?.textContent || ''");
+    if (
+      contents.length < 2 ||
+      !contents.some((c) => /Copy link/.test(c)) ||
+      !contents.some((c) => /Share/.test(c))
+    ) {
+      return null;
+    }
+    return { panes, contents };
+  });
   assert.ok(
     rendered,
     "both design frames loaded and their bound elements were outlined",
   );
   assert.deepEqual(
-    rendered.map((pane) => pane.title),
+    rendered.panes.map((pane) => pane.title),
     ["Copy a link", "Share sheet"],
   );
-  assert.match(rendered[0].content, /Copy link/);
-  assert.match(rendered[1].content, /Share/);
+  assert.ok(rendered.contents.some((c) => /Copy link/.test(c)));
+  assert.ok(rendered.contents.some((c) => /Share/.test(c)));
 
   await page.eval("document.querySelector('.fb-zoom button').click()");
   await until(() =>
@@ -1737,7 +1928,11 @@ uiTest(
       ),
       true,
     );
-    assert.equal(await page.eval("window.__fbMessageListeners.size"), 0);
+    assert.equal(
+      await page.eval("window.__fbMessageListeners.size"),
+      1,
+      "the active sandboxed board retains exactly one bridge message listener while open",
+    );
     assert.equal(
       await page.eval(
         "window.__fbCompareFrames.every(frame => !frame.getAttribute('srcdoc'))",
@@ -1784,6 +1979,11 @@ uiTest(
     assert.equal(
       await page.eval("document.querySelectorAll('.fb iframe').length"),
       0,
+    );
+    assert.equal(
+      await page.eval("window.__fbMessageListeners.size"),
+      0,
+      "closing the viewer removes all bridge message listeners",
     );
   },
 );
@@ -6366,11 +6566,12 @@ uiTest(
   async () => {
     await open();
     await page.eval("FeatureBind.open('deep-setting')");
-    const shown = await until(() =>
-      page.eval(
-        `(() => { const f = [...document.querySelectorAll('iframe')].find(x => x.contentDocument && x.contentDocument.getElementById('second')); return f && f.contentWindow.getComputedStyle(f.contentDocument.getElementById('second')).display === 'block'; })()`,
-      ),
-    );
+    const shown = await until(async () => {
+      const displays = await evalChildFrames(
+        "(() => { const el = document.getElementById('second'); return el ? window.getComputedStyle(el).display : ''; })()",
+      );
+      return displays.includes("block");
+    });
     assert.equal(shown, true, "the second tab was pressed inside the board");
   },
 );
@@ -6380,11 +6581,14 @@ uiTest(
   async () => {
     await open();
     await page.eval("FeatureBind.open('save-on-the-phone')");
-    const r = await until(() =>
-      page.eval(
-        `(() => { const f = [...document.querySelectorAll('iframe')].find(x => x.contentDocument && x.contentDocument.querySelector('[data-region="save"]')); if (!f) return null; const img = f.contentDocument.querySelector('img'); return img && img.complete && img.naturalWidth > 0 && { keyed: !!f.contentDocument.querySelector('[data-region="save"][data-fb-key]') }; })()`,
-      ),
-    );
+    const r = await until(async () => {
+      const frames = await evalChildFrames(`(() => {
+        if (!document.querySelector('[data-region="save"]')) return null;
+        const img = document.querySelector('img');
+        return img && img.complete && img.naturalWidth > 0 ? { keyed: !!document.querySelector('[data-region="save"][data-fb-key]') } : null;
+      })()`);
+      return frames.find(Boolean) || null;
+    });
     assert.deepEqual(r, { keyed: true });
   },
 );
@@ -6482,6 +6686,13 @@ uiTest(
         12000,
       ),
       "the preview outlines the feature",
+    );
+    assert.deepEqual(
+      await page.eval(
+        "[...document.querySelectorAll('.dr-prev iframe')].map(f => ({ sandbox: f.getAttribute('sandbox'), doc: f.contentDocument }))",
+      ),
+      [{ sandbox: "allow-scripts", doc: null }],
+      "the drawer still preview runs in an opaque-origin sandbox",
     );
     await page.eval(KEY("Escape"));
     assert.equal(

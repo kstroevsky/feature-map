@@ -94,7 +94,10 @@ export interface RectInstance {
   y: number;
   w: number;
   h: number;
-  el: Element;
+  inst: number;
+  hit: boolean;
+  clickable: boolean;
+  isLink: boolean;
 }
 
 export interface Box {
@@ -123,13 +126,15 @@ export interface ViewerFrame {
   wrap: HTMLDivElement;
   ifr: HTMLIFrameElement;
   svg: SVGSVGElement;
-  doc: Document | null;
+  nonce: string;
+  loaded: boolean;
   rects: Record<string, RectInstance[]>;
   failed: boolean;
   timers: ReturnType<typeof setTimeout>[];
   ready: Promise<boolean>;
-  cancelReady?: () => void;
-  hooked?: boolean;
+  dispose?: () => void;
+  requestMeasure?: () => Promise<void>;
+  clickView?: (selector: string) => Promise<boolean>;
   variant?: string;
   fitEl?: HTMLElement;
   pan?: { x: number; y: number } | null;

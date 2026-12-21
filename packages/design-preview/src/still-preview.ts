@@ -7,7 +7,14 @@ import {
   recsFor,
 } from "./binding-resolver";
 import { div, h, on, setSize, svgEl } from "./dom";
-import { clickBoardView, visibleBound } from "./frame-manager";
+import {
+  PREVIEW_SANDBOX,
+  createPreviewNonce,
+  injectPreviewBridge,
+  isBootedMessage,
+  parseBridgeMessage,
+  postBridgeCommand,
+} from "./preview-bridge";
 import type { RuntimeLoader } from "./runtime-loader";
 import type {
   BindingRecord,
@@ -15,7 +22,10 @@ import type {
   FeatureBindOptions,
   PreviewHandle,
   PreviewOptions,
+  RectInstance,
 } from "./types";
+
+const READY_TIMEOUT_MS = 9000;
 
 /**
  * A still preview of a feature on its board, without opening the full viewer:
@@ -57,6 +67,7 @@ export function renderStillPreview(
   if (!b || !c) return null;
 
   let dead = false;
+  const nonce = createPreviewNonce();
   const H = (options && options.height) || 220;
   const stage = div("fb-prev-stage");
   const ifr = h("iframe", {
@@ -64,6 +75,7 @@ export function renderStillPreview(
     scrolling: "no",
     tabindex: "-1",
     "aria-hidden": "true",
+    sandbox: PREVIEW_SANDBOX,
   });
   setSize(ifr, b.w, b.h);
   const svg = svgEl("svg", {
@@ -112,46 +124,48 @@ export function renderStillPreview(
     svg.setAttribute("stroke-width", String(Math.max(2, 2.5 / sc)));
   };
 
-  const show = (doc: Document) => {
+  const show = (rects: Record<string, RectInstance[]>) => {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     const want: Record<string, number> = {};
     mine.forEach((r) => {
       want[String(r.order)] = 1;
     });
-    const els = doc.querySelectorAll("[data-fb-key]");
     let x1 = Infinity;
     let y1 = Infinity;
     let x2 = -Infinity;
     let y2 = -Infinity;
-    for (let i = 0; i < els.length; i++) {
-      const el = els[i]!;
-      if (!want[el.getAttribute("data-fb-key") || ""]) continue;
-      const q = el.getBoundingClientRect();
-      if (
-        q.width < 1 ||
-        q.height < 1 ||
-        q.right < 0 ||
-        q.bottom < 0 ||
-        q.left > b.w ||
-        q.top > b.h
-      ) {
-        continue;
+    Object.keys(want).forEach((k) => {
+      const list = rects[k] || [];
+      for (let i = 0; i < list.length; i++) {
+        const q = list[i]!;
+        const right = q.x + q.w;
+        const bottom = q.y + q.h;
+        if (
+          q.w < 1 ||
+          q.h < 1 ||
+          right < 0 ||
+          bottom < 0 ||
+          q.x > b.w ||
+          q.y > b.h
+        ) {
+          continue;
+        }
+        svg.appendChild(
+          svgEl("rect", {
+            class: "fb-prev-box",
+            x: q.x - 4,
+            y: q.y - 4,
+            width: q.w + 8,
+            height: q.h + 8,
+            rx: 6,
+          }),
+        );
+        x1 = Math.min(x1, q.x);
+        y1 = Math.min(y1, q.y);
+        x2 = Math.max(x2, right);
+        y2 = Math.max(y2, bottom);
       }
-      svg.appendChild(
-        svgEl("rect", {
-          class: "fb-prev-box",
-          x: q.left - 4,
-          y: q.top - 4,
-          width: q.width + 8,
-          height: q.height + 8,
-          rx: 6,
-        }),
-      );
-      x1 = Math.min(x1, q.left);
-      y1 = Math.min(y1, q.top);
-      x2 = Math.max(x2, q.right);
-      y2 = Math.max(y2, q.bottom);
-    }
+    });
     if (!isFinite(x1)) {
       x1 = 0;
       y1 = 0;
@@ -162,49 +176,85 @@ export function renderStillPreview(
     box.classList.add("is-ready");
   };
 
-  const t0 = Date.now();
-  let viewed = false;
-  let pollTimer: ReturnType<typeof setTimeout> | null = null;
+  let failTimer: ReturnType<typeof setTimeout> | null = null;
   let showTimer: ReturnType<typeof setTimeout> | null = null;
-  const poll = () => {
-    if (dead) return;
-    let doc: Document | null;
-    try {
-      doc = ifr.contentDocument;
-    } catch {
-      doc = null;
+  let latestRects: Record<string, RectInstance[]> = Object.create(null);
+  let showScheduled = false;
+
+  const detach = () => {
+    if (failTimer) {
+      clearTimeout(failTimer);
+      failTimer = null;
     }
-    if (
-      doc &&
-      !viewed &&
-      clickBoardView(b, doc, ifr.contentWindow, firstRec.view)
-    ) {
-      viewed = true;
-    }
-    if (doc && visibleBound(doc)) {
-      const readyDoc = doc;
-      showTimer = setTimeout(() => {
-        if (!dead) show(readyDoc);
-      }, 250);
-      return;
-    }
-    if (Date.now() - t0 > 9000) {
-      box.classList.add("is-failed");
-      waitEl.textContent =
-        "The design did not load here; open it on the design.";
-      return;
-    }
-    pollTimer = setTimeout(poll, 150);
+    window.removeEventListener("message", onMsg);
+    ifr.removeEventListener("load", onLoad);
   };
 
-  on(ifr, "load", poll);
+  const startDeadline = () => {
+    if (dead || showScheduled) return;
+    if (!failTimer) {
+      failTimer = setTimeout(() => {
+        if (dead || showScheduled) return;
+        detach();
+        box.classList.add("is-failed");
+        waitEl.textContent =
+          "The design did not load here; open it on the design.";
+      }, READY_TIMEOUT_MS);
+    }
+    postBridgeCommand(ifr.contentWindow, nonce, { type: "measure" });
+  };
+
+  const onLoad = () => {
+    startDeadline();
+  };
+
+  const onMsg = (e: MessageEvent) => {
+    if (dead) return;
+    if (isBootedMessage(e, ifr.contentWindow)) {
+      startDeadline();
+      return;
+    }
+    const msg = parseBridgeMessage(e, ifr.contentWindow, nonce);
+    if (!msg || msg.type !== "measure") return;
+    latestRects = msg.rects;
+    if (msg.ready && !showScheduled) {
+      showScheduled = true;
+      if (failTimer) {
+        clearTimeout(failTimer);
+        failTimer = null;
+      }
+      showTimer = setTimeout(() => {
+        if (dead) return;
+        detach();
+        show(latestRects);
+      }, 250);
+    }
+  };
+
+  on(window, "message", onMsg as EventListener);
+  on(ifr, "load", onLoad);
+
+  const viewDef =
+    firstRec.view && b.views
+      ? b.views.find((x) => x.id === firstRec.view)
+      : undefined;
+
   loader
     .loadBoardHtml(c, file)
     .then((srcdoc) => {
-      if (!dead) ifr.srcdoc = srcdoc;
+      if (dead) return;
+      ifr.srcdoc = injectPreviewBridge(srcdoc, {
+        nonce,
+        bw: b.w,
+        bh: b.h,
+        hasViews: false,
+        canNavigate: false,
+        ...(viewDef && viewDef.click ? { viewSelector: viewDef.click } : {}),
+      });
     })
     .catch(() => {
       if (dead) return;
+      detach();
       box.classList.add("is-failed");
       waitEl.textContent = "The design did not load here.";
     });
@@ -213,7 +263,7 @@ export function renderStillPreview(
     board: b.title,
     destroy: () => {
       dead = true;
-      if (pollTimer) clearTimeout(pollTimer);
+      detach();
       if (showTimer) clearTimeout(showTimer);
       ifr.srcdoc = "";
       if (box.parentNode) box.parentNode.removeChild(box);

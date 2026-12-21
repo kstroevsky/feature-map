@@ -63,11 +63,10 @@ function scanStartTag(html: string, start: number, name: string): number {
  * states so body markup, quoted attributes, and inert containers can never hijack
  * `<head>` placement.
  */
-function insertInHead(
-  html: string,
-  insertion: string,
-  skipIfPresent = false,
-): string {
+function findHeadInsertPos(html: string): {
+  pos: number;
+  wrapInHead: boolean;
+} {
   let pos = skipTrivia(html, html[0] === "\ufeff" ? 1 : 0);
   DOCTYPE_RE.lastIndex = pos;
   if (DOCTYPE_RE.exec(html)) pos = skipTrivia(html, DOCTYPE_RE.lastIndex);
@@ -75,10 +74,32 @@ function insertInHead(
   if (htmlEnd >= 0) pos = skipTrivia(html, htmlEnd);
   const headEnd = scanStartTag(html, pos, "head");
   if (headEnd >= 0) pos = headEnd;
+  return { pos, wrapInHead: htmlEnd >= 0 && headEnd < 0 };
+}
+
+function insertInHead(
+  html: string,
+  insertion: string,
+  skipIfPresent = false,
+): string {
+  const { pos, wrapInHead } = findHeadInsertPos(html);
   if (skipIfPresent && html.startsWith(insertion, pos)) return html;
-  const wrapped =
-    htmlEnd >= 0 && headEnd < 0 ? `<head>${insertion}</head>` : insertion;
+  const wrapped = wrapInHead ? `<head>${insertion}</head>` : insertion;
   return html.slice(0, pos) + wrapped + html.slice(pos);
+}
+
+/**
+ * Ensures the preview CSP `<meta>` is first inside `<head>`, then inserts `insertion`
+ * immediately after it (ahead of all board scripts) using the same prologue scanner.
+ */
+export function insertAfterCsp(html: string, insertion: string): string {
+  if (!html) return html;
+  const hardened = hardenBoardHtml(html);
+  const { pos } = findHeadInsertPos(hardened);
+  const after = hardened.startsWith(BOARD_CSP_META, pos)
+    ? pos + BOARD_CSP_META.length
+    : pos;
+  return hardened.slice(0, after) + insertion + hardened.slice(after);
 }
 
 /**
@@ -171,14 +192,6 @@ export function createRuntimeLoader(
   }
 
   function loadBoardHtml(canvas: CanvasDef, file: string): Promise<string> {
-    // Boards share this page's storage; clear what a board remembers so every run starts the same.
-    (canvas.clearStorage || []).forEach((k) => {
-      try {
-        window.localStorage.removeItem(k);
-      } catch {
-        /* storage blocked */
-      }
-    });
     return Promise.all([
       getCanvas(canvas.id),
       canvas.kind === "html" ? Promise.resolve("") : getRuntime(),

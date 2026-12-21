@@ -9,13 +9,31 @@ import {
   padded,
   stepBox,
 } from "./highlight-layer";
-import type { ViewerFrame, ViewerItem, ViewerSession } from "./types";
+import type {
+  RectInstance,
+  ViewerFrame,
+  ViewerItem,
+  ViewerSession,
+} from "./types";
 
-function fakeElement(clickable: boolean): Element {
+function fakeRect(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  overrides: Partial<RectInstance> = {},
+): RectInstance {
   return {
-    matches: (selector: string) => clickable && selector.includes("button"),
-    contains: () => false,
-  } as unknown as Element;
+    x,
+    y,
+    w,
+    h,
+    inst: 0,
+    hit: true,
+    clickable: false,
+    isLink: false,
+    ...overrides,
+  };
 }
 
 function fakeFrame(
@@ -31,9 +49,8 @@ function fakeFrame(
     wrap: {} as HTMLDivElement,
     ifr: {} as HTMLIFrameElement,
     svg: {} as SVGSVGElement,
-    doc: {
-      elementFromPoint: () => null,
-    } as unknown as Document,
+    nonce: "test-nonce",
+    loaded: true,
     rects,
     failed: false,
     timers: [],
@@ -44,11 +61,9 @@ function fakeFrame(
 
 describe("design-preview highlight layer geometry", () => {
   it("computes board bounds, padded boxes, multi-part union boxes, and focus/step regions", () => {
-    const el1 = fakeElement(true);
-    const el2 = fakeElement(false);
     const fr = fakeFrame({
-      "1": [{ x: 100, y: 120, w: 80, h: 40, el: el1 }],
-      "2": [{ x: 200, y: 150, w: 60, h: 50, el: el2 }],
+      "1": [fakeRect(100, 120, 80, 40, { clickable: true })],
+      "2": [fakeRect(200, 150, 60, 50)],
     });
 
     expect(inBoard(fr, { x: -50, y: 0, w: 40, h: 40 })).toBe(false);
@@ -97,11 +112,9 @@ describe("design-preview highlight layer geometry", () => {
   });
 
   it("resolves step actions from explicit do overrides or element clickability", () => {
-    const btnEl = fakeElement(true);
-    const divEl = fakeElement(false);
     const fr = fakeFrame({
-      "1": [{ x: 10, y: 10, w: 50, h: 30, el: btnEl }],
-      "2": [{ x: 10, y: 50, w: 50, h: 30, el: divEl }],
+      "1": [fakeRect(10, 10, 50, 30, { clickable: true })],
+      "2": [fakeRect(10, 50, 50, 30, { clickable: false })],
     });
 
     const base: ViewerItem = {

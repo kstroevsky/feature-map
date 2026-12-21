@@ -3,7 +3,7 @@
 Updated 2026-12-21
 
 - **Phase 9 (Agent integration):** Complete locally.
-- **Phase 10 (Preview subsystem & standalone web build):** Substantially complete locally — C9 modularization, §11.1 CSP hardening, and §15.2 standalone browser host/build are landed; full opaque-origin `sandbox` iframe isolation with a `postMessage` bridge (`§11.1` target state) remains open.
+- **Phase 10 (Preview subsystem & standalone web build):** Complete locally — C9 modularization, §11.1 CSP hardening + opaque-origin `sandbox="allow-scripts"` preview isolation with a per-frame nonce-validated `postMessage` bridge, and §15.2 standalone browser host/build are all landed and verified locally.
 - **Phase 8 (Shell flip & legacy retirement):** Remaining non-Workspace views migrated to React islands; full shell flip remains gated on Workspace visual/Psyght sign-off and retiring legacy fallback renderers inside `apps/panel/legacy/panel.js`.
 
 ## Completed
@@ -24,8 +24,11 @@ Updated 2026-12-21
 ### Phase 10 — Preview subsystem, CSP hardening, and standalone web build
 
 - Unified all five classic Artifact script bundles (`fm-core.js`, `fm-host.js`, `fm-state.js`, `fm-panel.js` via `scripts/bundle-classic.mjs`, and `fm-viewer.js` via `scripts/build-viewer.mjs`) on Vite 8 Oxc minification, and generated the readable non-minified `tool/viewer.js` copy through `scripts/build-viewer.mjs`.
-- Modularized `tool/viewer.js` behind the frozen C9 `FeatureBind` API into `packages/design-preview/src/` (`engine.ts`, `frame-manager.ts`, `binding-resolver.ts`, `highlight-layer.ts`, `walkthrough-player.ts`, `runtime-loader.ts`, `chrome.ts`, `still-preview.ts`, `dom.ts`, `types.ts`, `entry.ts`), covered by unit tests (`binding-resolver.spec.ts`, `engine.spec.ts`, `highlight-layer.spec.ts`, `runtime-loader.spec.ts`) and build checks (`scripts/build-template.test.mjs`).
-- Implemented Phase 10 §11.1 board preview CSP hardening (`BOARD_CSP_POLICY`, `hardenBoardHtml` in `packages/design-preview/src/runtime-loader.ts`) using a linear-time WHATWG HTML5 §13.2.5 prologue and start-tag scanner, plus inline-script safety checks (no literal `<!--` or `<script` in generated viewer bundles) and case-sensitive `/\bclaude\b/` checks in `scripts/build-template.test.mjs`.
+- Modularized `tool/viewer.js` behind the frozen C9 `FeatureBind` API into `packages/design-preview/src/` (`engine.ts`, `frame-manager.ts`, `preview-bridge.ts`, `binding-resolver.ts`, `highlight-layer.ts`, `walkthrough-player.ts`, `runtime-loader.ts`, `chrome.ts`, `still-preview.ts`, `dom.ts`, `types.ts`, `entry.ts`), covered by unit tests (`binding-resolver.spec.ts`, `engine.spec.ts`, `highlight-layer.spec.ts`, `preview-bridge.spec.ts`, `runtime-loader.spec.ts`) and build checks (`scripts/build-template.test.mjs`).
+- Implemented Phase 10 §11.1 board preview isolation (`packages/design-preview/src/runtime-loader.ts` & `preview-bridge.ts`):
+  - CSP `<meta>` hardening (`BOARD_CSP_POLICY`, `hardenBoardHtml`) via a linear-time WHATWG HTML5 §13.2.5 prologue and start-tag scanner, plus inline-script safety checks (no literal `<!--` or `<script` in generated viewer bundles) and case-sensitive `/\bclaude\b/` checks in `scripts/build-template.test.mjs`.
+  - Opaque-origin `sandbox="allow-scripts"` isolation across all preview iframes (`makeBoardFrame`, variant comparison panes, `renderStillPreview`, and `showBefore`), eliminating direct parent `contentDocument` access and parent `localStorage` mutation while providing an ephemeral per-frame in-memory `localStorage`/`sessionStorage` shim so boards that read UI state at boot render cleanly without touching host storage.
+  - Per-frame 128-bit nonce + `event.source` + opaque-origin (`"null"`) validated `postMessage` bridge (`injectPreviewBridge`, `parseBridgeMessage`, `postBridgeCommand`) with null-prototype payloads, strict schema/bounds/prototype-key validation, board-whitelist navigation, `clickView` confirmation, walkthrough playback (`click`, `select`, `reveal`, `clickView`), and untouched `FeatureBind.withRuntime` compatibility for `bind.mjs render-check` (consumer Psyght and hosted Artifact verification remain external gates below).
 - Implemented Phase 10 §15.2 standalone browser host (`apps/panel/src/platform/hosts/standalone.ts`, `standalone-entry.ts`) supporting `read-only` and `local` (`localStorage` under C5-isolated `fmap-standalone-db:<project>:` prefix, emptied-seed tombstones, quota-full startup read/delete resilience, cross-tab `storage` sync, and double-fault storage guards) and the dry standalone web build CLI (`scripts/build-standalone.mjs`, `pnpm build:standalone`) producing both static web directories and self-contained single-file `<product>-feature-map.html` outputs for Layout-1 and Layout-2 projects.
 
 ### Phase 8 — Remaining view islands, shared UI patterns, and budget reclamation
@@ -41,8 +44,7 @@ Updated 2026-12-21
 
 1. **Workspace chrome, view controls & Graph overlays in React (requires retiring dual legacy fallbacks to free bundle budget):** Migrate `wsTop`, `wsRail`, `wsBar`, `wsMenu`, `wsListsPop`, `wsPeek`, `wsEdgeCard`, `wsKeyPanel`, `renderActive`, `renderOvCtl`, Graph popovers (`peekCard`, `listsPop`, `filtersPop`, `flowsPop`, `actionBar`), Drawer shell / Add-Feature drawer (`renderDrawer`, `renderAddDrawer`), and the keyboard-help dialog (`#keysPop`) into React once legacy fallback removal frees `PAGE_BUDGET` and `ISLAND_BUDGET` headroom.
 2. **Legacy panel retirement (Shell Flip):** Delete the legacy IIFE (`apps/panel/legacy/panel.js`), remove the `MutationObserver` pass in `tool/panel/i18n/translate.js` while keeping `FeatureMapI18n.tr` (C7), keep Reference HTML preservation (C4), and keep `window.FeatureMapPanel` + `data-fkey` hooks (C6) intact.
-3. **Phase 10 §11.1 full preview sandbox & message bridge:** `docs/adr/0001-artifact-runtime.md` confirmed same-origin `srcdoc` frames can reach host capabilities, and `packages/design-preview/src/frame-manager.ts` still accesses `contentDocument` directly. Moving boards to opaque-origin sandboxed iframes with a nonce-validated `postMessage` bridge (preserving walkthroughs and `render-check`) remains open.
-4. **Post-parity backlog (`plan.md §16`, after parity & shell flip):**
+3. **Post-parity backlog (`plan.md §16`, after parity & shell flip):**
    - Approval becomes "outdated, needs re-review" when the design changes (`§5.2`).
    - Additive command palette (`§12.1`).
    - (`§6.2` conflict-aware undo checking remote changes is already implemented and tested.)

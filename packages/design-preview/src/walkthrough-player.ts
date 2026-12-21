@@ -1,5 +1,5 @@
 import { shortTitle, variantTitle, variantsOf } from "./binding-resolver";
-import { dispatchMouse } from "./dom";
+import { postBridgeCommand } from "./preview-bridge";
 import type {
   RectInstance,
   ViewerContext,
@@ -10,7 +10,7 @@ import type {
 export function captionFor(
   it: ViewerItem,
   action: "click" | "select" | null,
-  el: Element | null,
+  q: RectInstance | null,
 ): string {
   const rec = it.recs[0];
   const c = it.note
@@ -18,10 +18,7 @@ export function captionFor(
     : action === "select"
       ? it.label
       : action === "click"
-        ? (el && el.matches("a[href]") ? "Open" : "Press") +
-          " “" +
-          it.label +
-          "”"
+        ? (q && q.isLink ? "Open" : "Press") + " “" + it.label + "”"
         : rec && rec.tag === "textarea"
           ? "Write in “" + it.label + "”"
           : it.label;
@@ -32,7 +29,7 @@ export function stepCaption(
   ctx: ViewerContext,
   it: ViewerItem,
   action: "click" | "select" | null,
-  el: Element | null,
+  q: RectInstance | null,
 ): void {
   const cur = ctx.cur!;
   const ui = ctx.ui!;
@@ -52,7 +49,7 @@ export function stepCaption(
         " of " +
         cur.steps.length;
   ui.capMeta.textContent = pos + " · " + where;
-  ui.cap.textContent = captionFor(it, action, el);
+  ui.cap.textContent = captionFor(it, action, q);
 }
 
 export function overviewCaption(ctx: ViewerContext): void {
@@ -72,43 +69,14 @@ export function overviewCaption(ctx: ViewerContext): void {
 
 export function performAction(
   fr: ViewerFrame,
+  key: string,
   q: RectInstance,
   action: "click" | "select",
 ): void {
-  const win = fr.ifr.contentWindow;
-  if (!win) return;
-  const el = q.el;
-  if (action === "click") {
-    dispatchMouse(win, el, "click", q.x + q.w / 2, q.y + q.h / 2);
-    return;
-  }
-  if (action === "select" && fr.doc) {
-    const doc = fr.doc;
-    const walker = doc.createTreeWalker(el, 4);
-    let node: Node | null;
-    let found: Node | null = null;
-    while ((node = walker.nextNode())) {
-      if (node.nodeValue && /\S{2,}\s+\S{2,}/.test(node.nodeValue)) {
-        found = node;
-        break;
-      }
-    }
-    if (!found || !found.nodeValue) return;
-    const text = found.nodeValue;
-    const start = text.search(/\S/);
-    const m = /^(?:\S+\s+){0,4}\S+/.exec(text.slice(start));
-    const range = doc.createRange();
-    range.setStart(found, start);
-    range.setEnd(
-      found,
-      start + (m ? m[0].length : Math.min(30, text.length - start)),
-    );
-    const sel = win.getSelection();
-    if (sel) {
-      sel.removeAllRanges();
-      sel.addRange(range);
-    }
-    const r = range.getBoundingClientRect();
-    dispatchMouse(win, el, "mouseup", r.right, r.bottom);
-  }
+  postBridgeCommand(fr.ifr.contentWindow, fr.nonce, {
+    type: "action",
+    key,
+    inst: q.inst,
+    action,
+  });
 }

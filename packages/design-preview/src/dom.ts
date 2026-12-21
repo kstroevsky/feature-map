@@ -91,31 +91,6 @@ export function sleep(ms: number): Promise<void> {
   });
 }
 
-export function dispatchMouse(
-  win: Window,
-  el: Element,
-  type: "click" | "mouseup",
-  x?: number,
-  y?: number,
-): void {
-  const Ctor = (win as Window & { MouseEvent: typeof MouseEvent }).MouseEvent;
-  el.dispatchEvent(
-    new Ctor(
-      type,
-      x != null && y != null
-        ? {
-            bubbles: true,
-            cancelable: true,
-            view: win,
-            clientX: x,
-            clientY: y,
-            button: 0,
-          }
-        : { bubbles: true, cancelable: true, view: win },
-    ),
-  );
-}
-
 export function isField(target: EventTarget | null): boolean {
   if (!target || !(target instanceof Element)) return false;
   return (
