@@ -24,19 +24,6 @@ async function withPreview(
   scenario,
   check,
   {
-    reactTable = false,
-    reactRoadmap = false,
-    reactGraph = false,
-    reactFacets = false,
-    reactKpis = false,
-    reactQueue = false,
-    reactBoards = false,
-    reactOverview = false,
-    reactDecisions = false,
-    reactFlows = false,
-    reactNews = false,
-    reactTopbar = false,
-    reactDrawer = false,
     hostMode,
     variantChoices = false,
     language,
@@ -118,51 +105,12 @@ async function withPreview(
   }
   const originalConfig = process.env.FEATURE_MAP_DEV_CONFIG;
   const originalMode = process.env.FEATURE_MAP_DEV_HOST_MODE;
-  const originalReactTable = process.env.FEATURE_MAP_DEV_REACT_TABLE;
-  const originalReactRoadmap = process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
-  const originalReactGraph = process.env.FEATURE_MAP_DEV_REACT_GRAPH;
-  const originalReactFacets = process.env.FEATURE_MAP_DEV_REACT_FACETS;
-  const originalReactKpis = process.env.FEATURE_MAP_DEV_REACT_KPIS;
-  const originalReactQueue = process.env.FEATURE_MAP_DEV_REACT_QUEUE;
-  const originalReactBoards = process.env.FEATURE_MAP_DEV_REACT_BOARDS;
-  const originalReactOverview = process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
-  const originalReactDecisions = process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
-  const originalReactFlows = process.env.FEATURE_MAP_DEV_REACT_FLOWS;
-  const originalReactNews = process.env.FEATURE_MAP_DEV_REACT_NEWS;
-  const originalReactTopbar = process.env.FEATURE_MAP_DEV_REACT_TOPBAR;
-  const originalReactDrawer = process.env.FEATURE_MAP_DEV_REACT_DRAWER;
   let server;
   let page;
   try {
     process.env.FEATURE_MAP_DEV_CONFIG = fixture.configFile;
     if (hostMode) process.env.FEATURE_MAP_DEV_HOST_MODE = hostMode;
     else delete process.env.FEATURE_MAP_DEV_HOST_MODE;
-    if (reactTable) process.env.FEATURE_MAP_DEV_REACT_TABLE = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_TABLE;
-    if (reactRoadmap) process.env.FEATURE_MAP_DEV_REACT_ROADMAP = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
-    if (reactGraph) process.env.FEATURE_MAP_DEV_REACT_GRAPH = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_GRAPH;
-    if (reactFacets) process.env.FEATURE_MAP_DEV_REACT_FACETS = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_FACETS;
-    if (reactKpis) process.env.FEATURE_MAP_DEV_REACT_KPIS = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_KPIS;
-    if (reactQueue) process.env.FEATURE_MAP_DEV_REACT_QUEUE = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_QUEUE;
-    if (reactBoards) process.env.FEATURE_MAP_DEV_REACT_BOARDS = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
-    if (reactOverview) process.env.FEATURE_MAP_DEV_REACT_OVERVIEW = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
-    if (reactDecisions) process.env.FEATURE_MAP_DEV_REACT_DECISIONS = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
-    if (reactFlows) process.env.FEATURE_MAP_DEV_REACT_FLOWS = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_FLOWS;
-    if (reactNews) process.env.FEATURE_MAP_DEV_REACT_NEWS = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_NEWS;
-    if (reactTopbar) process.env.FEATURE_MAP_DEV_REACT_TOPBAR = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_TOPBAR;
-    if (reactDrawer) process.env.FEATURE_MAP_DEV_REACT_DRAWER = "1";
-    else delete process.env.FEATURE_MAP_DEV_REACT_DRAWER;
     server = await createServer({
       configFile: path.resolve("apps/panel/vite.config.ts"),
       logLevel: "silent",
@@ -180,51 +128,12 @@ async function withPreview(
     if (originalMode === undefined)
       delete process.env.FEATURE_MAP_DEV_HOST_MODE;
     else process.env.FEATURE_MAP_DEV_HOST_MODE = originalMode;
-    if (originalReactTable === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_TABLE;
-    else process.env.FEATURE_MAP_DEV_REACT_TABLE = originalReactTable;
-    if (originalReactRoadmap === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_ROADMAP;
-    else process.env.FEATURE_MAP_DEV_REACT_ROADMAP = originalReactRoadmap;
-    if (originalReactGraph === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_GRAPH;
-    else process.env.FEATURE_MAP_DEV_REACT_GRAPH = originalReactGraph;
-    if (originalReactFacets === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_FACETS;
-    else process.env.FEATURE_MAP_DEV_REACT_FACETS = originalReactFacets;
-    if (originalReactKpis === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_KPIS;
-    else process.env.FEATURE_MAP_DEV_REACT_KPIS = originalReactKpis;
-    if (originalReactQueue === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_QUEUE;
-    else process.env.FEATURE_MAP_DEV_REACT_QUEUE = originalReactQueue;
-    if (originalReactBoards === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_BOARDS;
-    else process.env.FEATURE_MAP_DEV_REACT_BOARDS = originalReactBoards;
-    if (originalReactOverview === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_OVERVIEW;
-    else process.env.FEATURE_MAP_DEV_REACT_OVERVIEW = originalReactOverview;
-    if (originalReactDecisions === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_DECISIONS;
-    else process.env.FEATURE_MAP_DEV_REACT_DECISIONS = originalReactDecisions;
-    if (originalReactFlows === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_FLOWS;
-    else process.env.FEATURE_MAP_DEV_REACT_FLOWS = originalReactFlows;
-    if (originalReactNews === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_NEWS;
-    else process.env.FEATURE_MAP_DEV_REACT_NEWS = originalReactNews;
-    if (originalReactTopbar === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_TOPBAR;
-    else process.env.FEATURE_MAP_DEV_REACT_TOPBAR = originalReactTopbar;
-    if (originalReactDrawer === undefined)
-      delete process.env.FEATURE_MAP_DEV_REACT_DRAWER;
-    else process.env.FEATURE_MAP_DEV_REACT_DRAWER = originalReactDrawer;
     fixture.dispose();
   }
 }
 
 test(
-  "Facets stay on the legacy renderer by default in the dev preview",
+  "Facets mount on React by default in the dev preview",
   { skip: !chrome, timeout: 30000 },
   async () => {
     await withPreview("conflicting-designs", async (page, url) => {
@@ -240,8 +149,8 @@ test(
           };
         })()`),
       );
-      assert.ok(rendered, "the legacy facet groups render");
-      assert.equal(rendered.mount, "undefined");
+      assert.ok(rendered, "the React facet groups render");
+      assert.equal(rendered.mount, "function");
       assert.ok(rendered.groups > 0);
       assert.ok(rendered.options > 0);
     });
@@ -330,34 +239,22 @@ test(
       };
     };
 
-    let legacy;
     await withPreview("conflicting-designs", async (page, url) => {
       await page.goto(url);
       const ready = await until(() =>
-        page.eval('document.querySelectorAll("#facets .facet").length > 0'),
+        page.eval(`typeof window.FeatureMapIslands?.mountFeatureFacets === "function" &&
+          document.querySelectorAll("#facets .facet").length > 0`),
       );
-      assert.ok(ready, "the legacy facets are ready for comparison");
-      legacy = await exerciseFacets(page);
+      assert.ok(ready, "the React facet island mounts");
+      const react = await exerciseFacets(page);
+      assert.ok(react.initial.groups.length > 0);
+      assert.ok(react.filtered.active.length > 0);
+      assert.equal(
+        react.collapsed.groups.find((g) => g.id === "fh-phase")?.expanded,
+        "false",
+      );
+      assert.deepEqual(page.errors, []);
     });
-
-    let react;
-    await withPreview(
-      "conflicting-designs",
-      async (page, url) => {
-        await page.goto(url);
-        const ready = await until(() =>
-          page.eval(`typeof window.FeatureMapIslands?.mountFeatureFacets === "function" &&
-            document.querySelectorAll("#facets .facet").length > 0`),
-        );
-        assert.ok(ready, "the React facet island mounts");
-        react = await exerciseFacets(page);
-      },
-      { reactFacets: true },
-    );
-
-    assert.deepEqual(react.initial, legacy.initial);
-    assert.deepEqual(react.filtered, legacy.filtered);
-    assert.deepEqual(react.collapsed, legacy.collapsed);
   },
 );
 
@@ -488,25 +385,23 @@ test(
       };
     };
 
-    let legacy;
-    await withPreview(
-      "conflicting-designs",
-      async (page, url) => {
-        legacy = await exerciseQueue(page, url, false);
-      },
-      { hostMode: "concurrent-modification" },
-    );
-
     let react;
     await withPreview(
       "conflicting-designs",
       async (page, url) => {
         react = await exerciseQueue(page, url, true);
       },
-      { reactQueue: true, hostMode: "concurrent-modification" },
+      { hostMode: "concurrent-modification" },
     );
 
-    assert.deepEqual(react, { ...legacy, unmounts: react.unmounts });
+    assert.match(react.empty, /Nothing here yet/);
+    assert.deepEqual(
+      react.initial.map((item) => item.id),
+      ["report-export", "breadcrumbs"],
+    );
+    assert.deepEqual(react.moved, ["breadcrumbs", "report-export"]);
+    assert.deepEqual(react.dragged, ["report-export", "breadcrumbs"]);
+    assert.deepEqual(react.removed, ["breadcrumbs"]);
     assert.ok(
       react.unmounts >= 3,
       "queue roots unmount before graph rerenders",
@@ -569,58 +464,56 @@ test(
         );
         assert.deepEqual(page.errors, []);
       },
-      { reactQueue: true, hostMode: "read-only" },
+      { hostMode: "read-only" },
     );
   },
 );
 
 test(
-  "Feature Table stays on the legacy renderer by default in the dev preview",
+  "Feature Table mounts on React by default in the dev preview",
   { skip: !chrome, timeout: 30000 },
   async () => {
     await withPreview("early", async (page, url) => {
       await page.goto(url);
       const ready = await until(() =>
         page.eval(
-          '!!window.FeatureMapPanel && document.querySelectorAll("#ft tbody tr.fr").length > 0',
+          '!!window.FeatureMapPanel && document.querySelectorAll("#ft tbody[data-react-feature-table] tr.fr").length > 0',
         ),
       );
-      assert.ok(ready, "the default legacy feature table renders");
+      assert.ok(ready, "the default React feature table renders");
       const renderer = await page.eval(`({
         mount: typeof window.FeatureMapIslands?.mountFeatureTable,
         reactBody: !!document.querySelector("#ft tbody[data-react-feature-table]"),
         rows: document.querySelectorAll("#ft tbody tr.fr").length,
       })`);
-      assert.equal(renderer.mount, "undefined");
-      assert.equal(renderer.reactBody, false);
+      assert.equal(renderer.mount, "function");
+      assert.equal(renderer.reactBody, true);
       assert.ok(renderer.rows > 0);
     });
   },
 );
 
 test(
-  "React table copy menu delegates export and restores the legacy fallback",
+  "React table copy menu delegates TSV and Markdown export",
   { skip: !chrome, timeout: 30000 },
   async () => {
-    await withPreview(
-      "conflicting-designs",
-      async (page, url) => {
-        await page.goto(url);
-        const mounted = await until(() =>
-          page.eval(`(() => {
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url);
+      const mounted = await until(() =>
+        page.eval(`(() => {
             const host = document.querySelector("#copyMenu [data-react-copy-menu-host]");
-            const legacy = document.querySelector("#copyMenu [data-legacy-copy-menu]");
             return typeof window.FeatureMapIslands?.mountFeatureTableCopyMenu === "function" &&
-              host && !host.hidden && host.querySelector('[data-copy-format="tsv"]') &&
-              legacy?.hidden;
+              host && !host.hidden &&
+              !!host.querySelector('[data-copy-format="tsv"]') &&
+              !!host.querySelector('[data-copy-format="md"]');
           })()`),
-        );
-        assert.ok(
-          mounted,
-          "React renders the copy options beside the legacy summary",
-        );
+      );
+      assert.ok(
+        mounted,
+        "React renders the copy options beside the menu summary",
+      );
 
-        await page.eval(`(() => {
+      await page.eval(`(() => {
           window.__copiedText = "";
           Object.defineProperty(navigator, "clipboard", {
             configurable: true,
@@ -629,58 +522,32 @@ test(
           document.querySelector("#copyMenu summary").click();
           document.querySelector('#copyMenu [data-copy-format="tsv"]').click();
         })()`);
-        const copied = await until(() =>
-          page.eval("window.__copiedText || null"),
-        );
-        assert.ok(copied?.startsWith("Feature\tArea\tPhase"));
-        assert.equal(
-          await page.eval('document.getElementById("copyMenu").open'),
-          false,
-          "copying closes the native details menu",
-        );
+      const copied = await until(() =>
+        page.eval("window.__copiedText || null"),
+      );
+      assert.ok(copied?.startsWith("Feature\tArea\tPhase"));
+      assert.equal(
+        await page.eval('document.getElementById("copyMenu").open'),
+        false,
+        "copying closes the native details menu",
+      );
 
-        await page.eval(`(() => {
-          window.__testFeatureMapIslands = window.FeatureMapIslands;
-          window.FeatureMapIslands = null;
-          const group = document.getElementById("group");
-          group.dispatchEvent(new Event("change", { bubbles: true }));
+      await page.eval(`(() => {
+          window.__copiedText = "";
+          document.querySelector("#copyMenu summary").click();
+          document.querySelector('#copyMenu [data-copy-format="md"]').click();
         })()`);
-        const fallback = await until(() =>
-          page.eval(`(() => {
-            const host = document.querySelector("#copyMenu [data-react-copy-menu-host]");
-            const legacy = document.querySelector("#copyMenu [data-legacy-copy-menu]");
-            return host?.hidden && !legacy?.hidden;
-          })()`),
-        );
-        assert.ok(
-          fallback,
-          "the legacy export buttons return when React is disabled",
-        );
-        await page.eval(`(() => {
-          document.querySelector('#copyMenu [data-copy="md"]').click();
-        })()`);
-        const legacyCopy = await until(() =>
-          page.eval("window.__copiedText || null"),
-        );
-        assert.ok(legacyCopy?.startsWith("| Feature | Area | Phase |"));
-
-        await page.eval(`(() => {
-          window.FeatureMapIslands = window.__testFeatureMapIslands;
-          const group = document.getElementById("group");
-          group.dispatchEvent(new Event("change", { bubbles: true }));
-        })()`);
-        assert.ok(
-          await until(() =>
-            page.eval(
-              '!document.querySelector("#copyMenu [data-react-copy-menu-host]").hidden',
-            ),
-          ),
-          "the React copy menu can mount again after fallback",
-        );
-        assert.deepEqual(page.errors, []);
-      },
-      { reactTable: true },
-    );
+      const markdownCopy = await until(() =>
+        page.eval("window.__copiedText || null"),
+      );
+      assert.ok(markdownCopy?.startsWith("| Feature | Area | Phase |"));
+      assert.equal(
+        await page.eval('document.getElementById("copyMenu").open'),
+        false,
+        "Markdown copy also closes the native details menu",
+      );
+      assert.deepEqual(page.errors, []);
+    });
   },
 );
 
@@ -688,19 +555,17 @@ test(
   "React news island mounts the feed and delegates actions",
   { skip: !chrome, timeout: 30000 },
   async () => {
-    await withPreview(
-      "conflicting-designs",
-      async (page, url) => {
-        await page.goto(url);
-        assert.ok(
-          await until(() =>
-            page.eval(
-              'typeof window.FeatureMapIslands?.mountFeatureNews === "function"',
-            ),
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'typeof window.FeatureMapIslands?.mountFeatureNews === "function"',
           ),
-          "the opt-in preview exposes the news island",
-        );
-        const mounted = await page.eval(`(() => {
+        ),
+        "the opt-in preview exposes the news island",
+      );
+      const mounted = await page.eval(`(() => {
           const host = document.createElement("div");
           document.body.append(host);
           const actions = [];
@@ -723,30 +588,28 @@ test(
           window.__newsIslandTest = { host, actions, cleanup };
           return { text: host.textContent };
         })()`);
-        assert.match(mounted.text, /New since your last visit/);
-        assert.match(mounted.text, /Export report/);
-        await page.eval(`(() => {
+      assert.match(mounted.text, /New since your last visit/);
+      assert.match(mounted.text, /Export report/);
+      await page.eval(`(() => {
           const { host } = window.__newsIslandTest;
           host.querySelector(".news-more summary").click();
           host.querySelector(".news-more li button").click();
           host.querySelector('[data-fkey="news-show"]').click();
           host.querySelector('[data-fkey="news-seen"]').click();
         })()`);
-        assert.deepEqual(await page.eval("window.__newsIslandTest.actions"), [
-          ["open", "report-export"],
-          ["show"],
-          ["seen"],
-        ]);
-        await page.eval("window.__newsIslandTest.cleanup()");
-        assert.equal(
-          await page.eval("window.__newsIslandTest.host.childElementCount"),
-          0,
-          "unmounting clears the React feed",
-        );
-        assert.deepEqual(page.errors, []);
-      },
-      { reactNews: true },
-    );
+      assert.deepEqual(await page.eval("window.__newsIslandTest.actions"), [
+        ["open", "report-export"],
+        ["show"],
+        ["seen"],
+      ]);
+      await page.eval("window.__newsIslandTest.cleanup()");
+      assert.equal(
+        await page.eval("window.__newsIslandTest.host.childElementCount"),
+        0,
+        "unmounting clears the React feed",
+      );
+      assert.deepEqual(page.errors, []);
+    });
   },
 );
 
@@ -754,12 +617,10 @@ test(
   "React topbar owns search interactions and hash-based navigation",
   { skip: !chrome, timeout: 30000 },
   async () => {
-    await withPreview(
-      "conflicting-designs",
-      async (page, url) => {
-        await page.goto(url);
-        const mounted = await until(() =>
-          page.eval(`(() => {
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url);
+      const mounted = await until(() =>
+        page.eval(`(() => {
             const root = document.querySelector("header.top [data-react-panel-topbar]");
             const search = document.getElementById("q");
             return root && search ? {
@@ -769,17 +630,14 @@ test(
               decisionBadge: !!document.getElementById("nb-decisions"),
             } : null;
           })()`),
-        );
-        assert.ok(mounted, "the React topbar mounts before legacy listeners");
-        assert.equal(mounted.current, "features");
-        assert.equal(
-          mounted.searchPlaceholder,
-          "Search features, boards, notes",
-        );
-        assert.equal(mounted.featureBadge, true);
-        assert.equal(mounted.decisionBadge, true);
+      );
+      assert.ok(mounted, "the React topbar mounts before legacy listeners");
+      assert.equal(mounted.current, "features");
+      assert.equal(mounted.searchPlaceholder, "Search features, boards, notes");
+      assert.equal(mounted.featureBadge, true);
+      assert.equal(mounted.decisionBadge, true);
 
-        await page.eval(`(() => {
+      await page.eval(`(() => {
           const search = document.getElementById("q");
           const setValue = Object.getOwnPropertyDescriptor(
             HTMLInputElement.prototype,
@@ -792,66 +650,64 @@ test(
           }, { once: true });
           search.dispatchEvent(new Event("input", { bubbles: true }));
         })()`);
-        const searchState = await page.eval(`({
+      const searchState = await page.eval(`({
           value: document.getElementById("q")?.value,
           query: window.FeatureMapPanel?.state?.q,
           panelReady: !!window.FeatureMapPanel,
         })`);
-        assert.equal(
-          searchState.query,
-          "report",
-          `the React search handler updates panel state (${JSON.stringify(searchState)})`,
-        );
-        assert.equal(
-          await page.eval("window.__topbarInputBubbled"),
-          false,
-          "React handles search input before it reaches document-level fallback listeners",
-        );
+      assert.equal(
+        searchState.query,
+        "report",
+        `the React search handler updates panel state (${JSON.stringify(searchState)})`,
+      );
+      assert.equal(
+        await page.eval("window.__topbarInputBubbled"),
+        false,
+        "React handles search input before it reaches document-level fallback listeners",
+      );
 
-        await page.eval(
-          "document.querySelector('#nav a[data-view=\"roadmap\"]').click()",
-        );
-        assert.ok(
-          await until(() =>
-            page.eval(`location.hash === "#roadmap" &&
+      await page.eval(
+        "document.querySelector('#nav a[data-view=\"roadmap\"]').click()",
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(`location.hash === "#roadmap" &&
               document.querySelector('#nav a[aria-current="page"]')?.dataset.view === "roadmap"`),
-          ),
-          "React navigation follows the existing hash route",
-        );
-        assert.equal(
-          await page.eval('document.getElementById("q").value'),
-          "report",
-          "search text survives topbar rerenders during navigation",
-        );
-        await page.eval(`(() => {
+        ),
+        "React navigation follows the existing hash route",
+      );
+      assert.equal(
+        await page.eval('document.getElementById("q").value'),
+        "report",
+        "search text survives topbar rerenders during navigation",
+      );
+      await page.eval(`(() => {
           window.__topbarKeydownBubbled = false;
           document.addEventListener("keydown", () => {
             window.__topbarKeydownBubbled = true;
           }, { once: true });
           document.getElementById("q").focus();
         })()`);
-        await page.key("Escape");
-        assert.ok(
-          await until(() =>
-            page.eval(`window.FeatureMapPanel.state.q === "" &&
+      await page.key("Escape");
+      assert.ok(
+        await until(() =>
+          page.eval(`window.FeatureMapPanel.state.q === "" &&
               document.getElementById("q").value === ""`),
-          ),
-          "the React Escape handler clears the search field and query",
-        );
-        assert.equal(
-          await page.eval("window.__topbarKeydownBubbled"),
-          false,
-          "React handles Escape before it reaches document-level keyboard handlers",
-        );
-        assert.deepEqual(page.errors, []);
-      },
-      { reactTopbar: true },
-    );
+        ),
+        "the React Escape handler clears the search field and query",
+      );
+      assert.equal(
+        await page.eval("window.__topbarKeydownBubbled"),
+        false,
+        "React handles Escape before it reaches document-level keyboard handlers",
+      );
+      assert.deepEqual(page.errors, []);
+    });
   },
 );
 
 test(
-  "KPI strip stays on the legacy renderer by default in the dev preview",
+  "KPI strip mounts on React by default in the dev preview",
   { skip: !chrome, timeout: 30000 },
   async () => {
     await withPreview("conflicting-designs", async (page, url) => {
@@ -867,8 +723,8 @@ test(
           };
         })()`),
       );
-      assert.ok(rendered, "the legacy KPI strip renders");
-      assert.equal(rendered.mount, "undefined");
+      assert.ok(rendered, "the React KPI strip renders");
+      assert.equal(rendered.mount, "function");
       assert.ok(rendered.phaseButtons > 0);
       assert.match(
         rendered.main,
@@ -879,36 +735,24 @@ test(
 );
 
 test(
-  "React KPIs preserve legacy markup and phase-selection focus behavior",
+  "React KPIs preserve markup and phase-selection focus behavior",
   { skip: !chrome, timeout: 60000 },
   async () => {
-    let legacyMarkup;
     await withPreview("early", async (page, url) => {
       await page.goto(url);
       const rendered = await until(() =>
-        page.eval('!!document.querySelector("#kpis .rd-main")'),
+        page.eval(`typeof window.FeatureMapIslands?.mountFeatureKpis === "function" &&
+          !!document.querySelector("#kpis .rd-main")`),
       );
-      assert.ok(rendered, "the legacy KPI strip is ready for comparison");
-      legacyMarkup = await page.eval(
-        'document.getElementById("kpis").innerHTML',
+      assert.ok(rendered, "the React KPI island mounts");
+      assert.ok(
+        await page.eval(
+          'document.querySelectorAll("#kpis .rd-seg button").length > 0',
+        ),
+        "phase selector buttons render",
       );
-    });
 
-    await withPreview(
-      "early",
-      async (page, url) => {
-        await page.goto(url);
-        const rendered = await until(() =>
-          page.eval(`typeof window.FeatureMapIslands?.mountFeatureKpis === "function" &&
-            !!document.querySelector("#kpis .rd-main")`),
-        );
-        assert.ok(rendered, "the React KPI island mounts");
-        const reactMarkup = await page.eval(
-          'document.getElementById("kpis").innerHTML',
-        );
-        assert.equal(reactMarkup, legacyMarkup);
-
-        const phaseChange = await page.eval(`(() => {
+      const phaseChange = await page.eval(`(() => {
           const buttons = [...document.querySelectorAll("#kpis .rd-seg button")];
           const target = buttons.find(button => button.getAttribute("aria-pressed") !== "true");
           if (!target) return null;
@@ -921,11 +765,11 @@ test(
             focused: document.activeElement?.getAttribute("data-fkey"),
           };
         })()`);
-        assert.ok(phaseChange, "a different phase is available");
-        assert.equal(phaseChange.pressed, "true");
-        assert.equal(phaseChange.focused, phaseChange.key);
+      assert.ok(phaseChange, "a different phase is available");
+      assert.equal(phaseChange.pressed, "true");
+      assert.equal(phaseChange.focused, phaseChange.key);
 
-        const readyToggle = await page.eval(`(() => {
+      const readyToggle = await page.eval(`(() => {
           const button = document.querySelector("#kpis .rd-main");
           const before = button.getAttribute("aria-pressed");
           button.click();
@@ -934,9 +778,9 @@ test(
             after: document.querySelector("#kpis .rd-main").getAttribute("aria-pressed"),
           };
         })()`);
-        assert.notEqual(readyToggle.after, readyToggle.before);
+      assert.notEqual(readyToggle.after, readyToggle.before);
 
-        const blockerToggle = await page.eval(`(() => {
+      const blockerToggle = await page.eval(`(() => {
           const button = [...document.querySelectorAll("#kpis .rd-chips button")]
             .find(candidate => !candidate.disabled);
           if (!button) return null;
@@ -949,16 +793,15 @@ test(
             after: document.querySelector('#kpis [data-fkey="' + key + '"]').getAttribute("aria-pressed"),
           };
         })()`);
-        assert.ok(blockerToggle, "an enabled blocker filter is available");
-        assert.notEqual(blockerToggle.after, blockerToggle.before);
-      },
-      { reactKpis: true },
-    );
+      assert.ok(blockerToggle, "an enabled blocker filter is available");
+      assert.notEqual(blockerToggle.after, blockerToggle.before);
+      assert.deepEqual(page.errors, []);
+    });
   },
 );
 
 test(
-  "Graph stays on the legacy renderer by default in the dev preview",
+  "Graph mounts on React by default in the dev preview",
   { skip: !chrome, timeout: 30000 },
   async () => {
     await withPreview("conflicting-designs", async (page, url) => {
@@ -974,24 +817,22 @@ test(
           };
         })()`),
       );
-      assert.ok(rendered, "the default legacy graph renders its features");
-      assert.equal(rendered.mount, "undefined");
-      assert.equal(rendered.react, false);
+      assert.ok(rendered, "the default React graph renders its features");
+      assert.equal(rendered.mount, "function");
+      assert.equal(rendered.react, true);
       assert.ok(rendered.nodes > 0);
     });
   },
 );
 
 test(
-  "React Graph preserves SVG interactions, remounts cleanly and keeps the legacy fallback",
+  "React Graph preserves SVG interactions and remounts cleanly across route transitions",
   { skip: !chrome, timeout: 60000 },
   async () => {
-    await withPreview(
-      "conflicting-designs",
-      async (page, url) => {
-        await page.goto(url.replace("#table", "#graph"));
-        const initial = await until(() =>
-          page.eval(`(() => {
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url.replace("#table", "#graph"));
+      const initial = await until(() =>
+        page.eval(`(() => {
             const svg = document.querySelector("#gView svg.g-svg[data-react-feature-graph]");
             if (!svg || !svg.querySelectorAll(".g-n").length) return null;
             return {
@@ -1003,36 +844,36 @@ test(
               mount: typeof window.FeatureMapIslands?.mountFeatureGraph,
             };
           })()`),
-        );
-        assert.ok(initial, "the React graph mounts with its SVG projection");
-        assert.equal(initial.mount, "function");
-        assert.equal(initial.svgCount, 1);
-        assert.ok(initial.nodes > 0);
-        assert.ok(initial.areas > 0);
+      );
+      assert.ok(initial, "the React graph mounts with its SVG projection");
+      assert.equal(initial.mount, "function");
+      assert.equal(initial.svgCount, 1);
+      assert.ok(initial.nodes > 0);
+      assert.ok(initial.areas > 0);
 
-        const firstId = await page.eval(
-          'document.querySelector("#gView .g-n")?.dataset.id',
-        );
-        assert.ok(firstId, "the graph contains a feature node");
-        const firstPoint = await page.eval(`(() => {
+      const firstId = await page.eval(
+        'document.querySelector("#gView .g-n")?.dataset.id',
+      );
+      assert.ok(firstId, "the graph contains a feature node");
+      const firstPoint = await page.eval(`(() => {
           const rect = document.querySelector('#gView .g-n[data-id="${firstId}"]').getBoundingClientRect();
           return [rect.left + rect.width / 2, rect.top + rect.height / 2];
         })()`);
-        await page.mouse("down", firstPoint[0], firstPoint[1]);
-        await page.mouse("up", firstPoint[0], firstPoint[1]);
-        assert.ok(
-          await until(() =>
-            page.eval(`(() => {
+      await page.mouse("down", firstPoint[0], firstPoint[1]);
+      await page.mouse("up", firstPoint[0], firstPoint[1]);
+      assert.ok(
+        await until(() =>
+          page.eval(`(() => {
               const svg = document.querySelector("#gView svg.g-svg[data-react-feature-graph]");
               const node = svg?.querySelector('.g-n[data-id="${firstId}"]');
               return !!node?.classList.contains("is-peek") &&
                 document.querySelectorAll("#gView svg.g-svg").length === 1;
             })()`),
-          ),
-          "node activation updates the graph and remounts one React SVG",
-        );
+        ),
+        "node activation updates the graph and remounts one React SVG",
+      );
 
-        const direction = await page.eval(`(() => {
+      const direction = await page.eval(`(() => {
           const nodes = [...document.querySelectorAll("#gView .g-n")].map(node => {
             const matrix = node.transform.baseVal.consolidate().matrix;
             return { id: node.dataset.id, x: matrix.e, y: matrix.f };
@@ -1045,88 +886,54 @@ test(
           }
           return null;
         })()`);
-        assert.ok(direction, "the fixture has a right-hand graph neighbor");
-        await page.eval(
-          `document.querySelector('#gView .g-n[data-id="${direction.current}"]').focus()`,
-        );
-        await page.key("ArrowRight");
-        assert.equal(
-          await page.eval("document.activeElement.dataset.id"),
-          direction.expected,
-          "keyboard navigation still follows the shared directional target",
-        );
+      assert.ok(direction, "the fixture has a right-hand graph neighbor");
+      await page.eval(
+        `document.querySelector('#gView .g-n[data-id="${direction.current}"]').focus()`,
+      );
+      await page.key("ArrowRight");
+      assert.equal(
+        await page.eval("document.activeElement.dataset.id"),
+        direction.expected,
+        "keyboard navigation still follows the shared directional target",
+      );
 
-        const layerBefore = await page.eval(
-          'document.querySelector("#gView .g-layer[data-fkey=\\"gl:flows\\"]")?.getAttribute("aria-pressed")',
-        );
-        assert.ok(layerBefore !== null, "the flow layer control is present");
-        await page.eval(
-          'document.querySelector("#gView .g-layer[data-fkey=\\"gl:flows\\"]").click()',
-        );
-        assert.ok(
-          await until(() =>
-            page.eval(`(() => {
+      const layerBefore = await page.eval(
+        'document.querySelector("#gView .g-layer[data-fkey=\\"gl:flows\\"]")?.getAttribute("aria-pressed")',
+      );
+      assert.ok(layerBefore !== null, "the flow layer control is present");
+      await page.eval(
+        'document.querySelector("#gView .g-layer[data-fkey=\\"gl:flows\\"]").click()',
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(`(() => {
               const svg = document.querySelector("#gView svg.g-svg[data-react-feature-graph]");
               const layer = document.querySelector('#gView .g-layer[data-fkey="gl:flows"]');
               return !!svg && layer?.getAttribute("aria-pressed") !== ${JSON.stringify(layerBefore)} &&
                 document.querySelectorAll("#gView svg.g-svg").length === 1;
             })()`),
-          ),
-          "layer changes rerender the React graph without duplicate SVGs",
-        );
-        const reactMarkup = await page.eval(
-          'document.querySelector("#gView svg.g-svg[data-react-feature-graph]").innerHTML',
-        );
+        ),
+        "layer changes rerender the React graph without duplicate SVGs",
+      );
 
-        await page.eval(`(() => {
-          window.__graphIslands = window.FeatureMapIslands;
-          window.FeatureMapIslands = null;
-          location.hash = "#table";
-        })()`);
-        await until(() => page.eval('location.hash === "#table"'));
-        await page.eval('location.hash = "#graph"');
-        const fallback = await until(() =>
-          page.eval(`(() => {
-              const svg = document.querySelector("#gView svg.g-svg");
-              if (!svg?.querySelectorAll(".g-n").length ||
-                svg.hasAttribute("data-react-feature-graph")) return null;
-              return { markup: svg.innerHTML };
-            })()`),
-        );
-        assert.ok(
-          fallback,
-          "the legacy SVG renderer takes over when the React island is unavailable",
-        );
-        assert.equal(
-          fallback.markup,
-          reactMarkup,
-          "the React and legacy renderers produce identical SVG markup for the same graph state",
-        );
-
-        await page.eval(`(() => {
-          window.FeatureMapIslands = window.__graphIslands;
-          delete window.__graphIslands;
-          location.hash = "#table";
-        })()`);
-        await until(() => page.eval('location.hash === "#table"'));
-        await page.eval('location.hash = "#graph"');
-        assert.ok(
-          await until(() =>
-            page.eval(
-              '!!document.querySelector("#gView svg.g-svg[data-react-feature-graph] .g-n")',
-            ),
+      await page.eval('location.hash = "#table"');
+      await until(() => page.eval('location.hash === "#table"'));
+      await page.eval('location.hash = "#graph"');
+      assert.ok(
+        await until(() =>
+          page.eval(
+            '!!document.querySelector("#gView svg.g-svg[data-react-feature-graph] .g-n") && document.querySelectorAll("#gView svg.g-svg").length === 1',
           ),
-          "the React graph mounts again after the legacy fallback",
-        );
-        assert.deepEqual(page.errors, []);
-      },
-      { reactGraph: true },
-    );
+        ),
+        "the React graph remounts cleanly after leaving and returning to #graph",
+      );
+      assert.deepEqual(page.errors, []);
+    });
   },
 );
 
 test(
-  "React Feature Table preserves row actions, grouping, priority writes and legacy fallback",
+  "React Feature Table preserves row actions, grouping and priority writes",
   { skip: !chrome, timeout: 45000 },
   async () => {
     await withPreview(
@@ -1138,7 +945,6 @@ test(
             const body = document.querySelector("#ft tbody[data-react-feature-table]");
             const row = body?.querySelector('tr.fr[data-id="report-export"]');
             return !!window.FeatureMapIslands?.mountFeatureTable &&
-              !window.FeatureMapIslands?.mountBoardTable &&
               !!row && !!row.querySelector("button.dbtn") &&
               !!row.querySelector('select[data-fkey="p:report-export"]');
           })()`),
@@ -1252,32 +1058,9 @@ test(
           ),
           "group expansion restores its feature rows",
         );
-
-        const fallback = await page.eval(`(() => {
-          const islands = window.FeatureMapIslands;
-          window.FeatureMapIslands = null;
-          document.querySelector("#ft tbody .gh .gbtn").click();
-          const result = {
-            reactBody: !!document.querySelector("#ft tbody[data-react-feature-table]"),
-            rows: document.querySelectorAll("#ft tbody tr.fr").length,
-          };
-          window.FeatureMapIslands = islands;
-          document.querySelector("#ft tbody .gh .gbtn").click();
-          return result;
-        })()`);
-        assert.equal(fallback.reactBody, false);
-        assert.ok(fallback.rows > 0, "the legacy table remains available");
-        assert.ok(
-          await until(() =>
-            page.eval(
-              '!!document.querySelector("#ft tbody[data-react-feature-table] tr.fr[data-id=\\"report-export\\"]")',
-            ),
-          ),
-          "the React table remounts after the legacy fallback",
-        );
         assert.deepEqual(page.errors, []);
       },
-      { reactTable: true, hostMode: "concurrent-modification" },
+      { hostMode: "concurrent-modification" },
     );
   },
 );
@@ -1319,13 +1102,13 @@ test(
         assert.notEqual(priority.text, null);
         assert.deepEqual(page.errors, []);
       },
-      { reactTable: true, hostMode: "read-only" },
+      { hostMode: "read-only" },
     );
   },
 );
 
 test(
-  "React Roadmap delegates actions, supports pointer and keyboard moves, and unmounts to the legacy fallback",
+  "React Roadmap delegates actions, supports pointer and keyboard moves, and remounts cleanly",
   { skip: !chrome, timeout: 60000 },
   async () => {
     await withPreview(
@@ -1426,21 +1209,19 @@ test(
           "feature activation opens the existing drawer",
         );
 
-        await page.eval(`(() => {
-          window.FeatureMapIslands = null;
-          window.location.hash = "#table";
-        })()`);
+        await page.eval('window.location.hash = "#table"');
         await until(() => page.eval('window.location.hash === "#table"'));
         await page.eval('window.location.hash = "#roadmap"');
         assert.ok(
           await until(() =>
-            page.eval(`!!document.querySelector('#rm .rc[data-id="report-export"]') &&
-              !document.querySelector('#rm [data-react-feature-roadmap]')`),
+            page.eval(
+              "!!document.querySelector('#rm [data-react-feature-roadmap] [data-id=\"report-export\"]')",
+            ),
           ),
-          "the legacy renderer resumes after the React island is unmounted",
+          "the React roadmap remounts cleanly after leaving and returning to #roadmap",
         );
       },
-      { reactRoadmap: true, hostMode: "concurrent-modification" },
+      { hostMode: "concurrent-modification" },
     );
   },
 );
@@ -1474,29 +1255,25 @@ test(
         assert.equal(readOnly.draggable, null);
         assert.equal(readOnly.keyboardShortcuts, null);
       },
-      { reactRoadmap: true, hostMode: "read-only" },
+      { hostMode: "read-only" },
     );
 
-    await withPreview(
-      "localized",
-      async (page, url) => {
-        await page.goto(url.replace("#table", "#roadmap"));
-        const localizedMounted = await until(() =>
-          page.eval(
-            'document.querySelectorAll("#rm [data-react-feature-roadmap]").length === 3',
-          ),
-        );
-        assert.ok(
-          localizedMounted,
-          "the localized React roadmap mounts with its unassigned phase",
-        );
-        const labels = await page.eval(
-          'Array.from(document.querySelectorAll("#rm .colh b"), (node) => node.textContent)',
-        );
-        assert.deepEqual(labels, ["Готово", "Позже", "Без этапа"]);
-      },
-      { reactRoadmap: true },
-    );
+    await withPreview("localized", async (page, url) => {
+      await page.goto(url.replace("#table", "#roadmap"));
+      const localizedMounted = await until(() =>
+        page.eval(
+          'document.querySelectorAll("#rm [data-react-feature-roadmap]").length === 3',
+        ),
+      );
+      assert.ok(
+        localizedMounted,
+        "the localized React roadmap mounts with its unassigned phase",
+      );
+      const labels = await page.eval(
+        'Array.from(document.querySelectorAll("#rm .colh b"), (node) => node.textContent)',
+      );
+      assert.deepEqual(labels, ["Готово", "Позже", "Без этапа"]);
+    });
   },
 );
 
@@ -1611,36 +1388,6 @@ test(
           ),
           boardsCoverage.covRows,
           "repeated React renders do not duplicate coverage rows",
-        );
-        const fallbackRows = await page.eval(`(() => {
-          const islands = window.FeatureMapIslands;
-          window.FeatureMapIslands = null;
-          window.dispatchEvent(new Event("hashchange"));
-          const rows = document.querySelectorAll("#boardTable tbody tr").length;
-          const covRows = document.querySelectorAll("#covTable tbody tr").length;
-          const mirrorText = document.querySelector("#mirror p.who")?.textContent.trim() || "";
-          const usesLegacyMarkup =
-            !document.querySelector("#boardTable tbody .cellrow[data-i18n-skip]") &&
-            !document.querySelector("#mirror [data-boards-mirror-island]") &&
-            !document.querySelector("#covTable tbody [data-boards-coverage-island]");
-          window.FeatureMapIslands = islands;
-          window.dispatchEvent(new Event("hashchange"));
-          return { rows, covRows, mirrorText, usesLegacyMarkup };
-        })()`);
-        assert.equal(fallbackRows.rows, rowCount);
-        assert.equal(fallbackRows.covRows, boardsCoverage.covRows);
-        assert.ok(
-          fallbackRows.mirrorText.includes("Not synced yet"),
-          "legacy #mirror fallback restores the unsynced notice text",
-        );
-        assert.equal(fallbackRows.usesLegacyMarkup, true);
-        assert.ok(
-          await until(() =>
-            page.eval(
-              '!!document.querySelector("#boardTable tbody .cellrow[data-i18n-skip]") && !!document.querySelector("#mirror [data-boards-mirror-island]") && !!document.querySelector("#covTable tbody [data-boards-coverage-island]")',
-            ),
-          ),
-          "the React Boards islands remount cleanly after the legacy fallback",
         );
 
         assert.ok(
@@ -1758,45 +1505,6 @@ test(
           "accepting a drift heal writes pmHeal and renders the accepted badge",
         );
 
-        const syncedFallback = await page.eval(`(() => {
-          const islands = window.FeatureMapIslands;
-          window.FeatureMapIslands = null;
-          window.dispatchEvent(new Event("hashchange"));
-          const res = {
-            mirrorCards: document.querySelectorAll("#mirror article.mcard").length,
-            mirrorHasIsland: !!document.querySelector("#mirror [data-boards-mirror-island]"),
-            driftItems: document.querySelectorAll("#driftList li").length,
-            driftHasIsland: !!document.querySelector("#driftList [data-boards-drift-island]"),
-            driftText: document.getElementById("driftList")?.textContent || "",
-          };
-          window.FeatureMapIslands = islands;
-          window.dispatchEvent(new Event("hashchange"));
-          return res;
-        })()`);
-        assert.equal(
-          syncedFallback.mirrorCards,
-          1,
-          "legacy fallback restores synced #mirror card",
-        );
-        assert.equal(syncedFallback.mirrorHasIsland, false);
-        assert.equal(
-          syncedFallback.driftItems,
-          6,
-          "legacy fallback restores all #driftList items",
-        );
-        assert.equal(syncedFallback.driftHasIsland, false);
-        assert.ok(
-          syncedFallback.driftText.includes("Button removed from board"),
-        );
-        assert.ok(
-          await until(() =>
-            page.eval(
-              'document.querySelectorAll("#mirror [data-boards-mirror-island]").length === 1 && document.querySelectorAll("#driftList [data-boards-drift-island]").length === 6',
-            ),
-          ),
-          "synced #mirror and #driftList React islands remount cleanly after legacy fallback",
-        );
-
         const result = await page.eval(`(() => {
           const button = document.querySelector("#boardTable tbody button.linkbtn");
           const row = button.closest("tr");
@@ -1816,7 +1524,6 @@ test(
         assert.deepEqual(page.errors, []);
       },
       {
-        reactBoards: true,
         language: "ru",
         hostMode: "concurrent-modification",
       },
@@ -1825,7 +1532,7 @@ test(
 );
 
 test(
-  "React Decisions island preserves activity, navigation and legacy fallback",
+  "React Decisions island preserves activity and navigation",
   { skip: !chrome, timeout: 30000 },
   async () => {
     await withPreview(
@@ -1835,12 +1542,11 @@ test(
         const ready = await until(() =>
           page.eval(`(() =>
             !!window.FeatureMapIslands?.mountDecisionsOverview &&
-            !window.FeatureMapIslands?.mountBoardTable &&
             document.querySelectorAll("#dtiles .kpi").length >= 3 &&
             document.querySelector("#activity li.who")?.textContent.includes("Open this page in Claude")
           )()`),
         );
-        assert.ok(ready, "the opt-in Decisions island mounts independently");
+        assert.ok(ready, "the Decisions overview island mounts");
         const labels = await page.eval(`Array.from(
           document.querySelectorAll("#dtiles .kpi .k"),
           (node) => node.textContent,
@@ -1923,30 +1629,6 @@ test(
           "repeated renders keep a single copy of each activity row",
         );
 
-        const fallback = await page.eval(`(() => {
-          const islands = window.FeatureMapIslands;
-          window.FeatureMapIslands = null;
-          window.dispatchEvent(new Event("hashchange"));
-          const result = {
-            entries: document.querySelectorAll("#activity li button").length,
-            legacyMarkup: !document.querySelector("#dtiles .k[data-i18n-skip]") &&
-              !document.querySelector("#activity li button span[data-i18n-skip]"),
-          };
-          window.FeatureMapIslands = islands;
-          window.dispatchEvent(new Event("hashchange"));
-          return result;
-        })()`);
-        assert.equal(fallback.entries, 8);
-        assert.equal(fallback.legacyMarkup, true);
-        assert.ok(
-          await until(() =>
-            page.eval(
-              '!!document.querySelector("#activity li button span[data-i18n-skip]")',
-            ),
-          ),
-          "the React island remounts after the legacy fallback",
-        );
-
         const scrollCalls = await page.eval(`(() => {
           const target = document.getElementById("sec-suggestions");
           let calls = 0;
@@ -1968,13 +1650,13 @@ test(
         );
         assert.deepEqual(page.errors, []);
       },
-      { reactDecisions: true, language: "ru" },
+      { language: "ru" },
     );
   },
 );
 
 test(
-  "React Decisions suggestions island preserves filtering, triage writes, navigation and legacy fallback",
+  "React Decisions suggestions island preserves filtering, triage writes and navigation",
   { skip: !chrome, timeout: 30000 },
   async () => {
     await withPreview(
@@ -2163,42 +1845,9 @@ test(
           ),
           "read-only mode disables all six suggestion triage buttons",
         );
-
-        // Removing FeatureMapIslands restores legacy DOM, and restoring it remounts cleanly.
-        const fallback = await page.eval(`(() => {
-          const islands = window.FeatureMapIslands;
-          window.FeatureMapIslands = null;
-          window.dispatchEvent(new Event("hashchange"));
-          const result = {
-            filterButtons: document.querySelectorAll("#sugFilter button").length,
-            rows: document.querySelectorAll("#sugTable tbody tr").length,
-            addText: document.querySelector("#s-sug-add-audit .linkbtn.tt")?.textContent,
-            legacyMarkup:
-              !document.querySelector("#sugFilter [data-decisions-suggestions-island]") &&
-              !document.querySelector("#sugTable [data-decisions-suggestions-island]"),
-          };
-          window.FeatureMapIslands = islands;
-          window.dispatchEvent(new Event("hashchange"));
-          return result;
-        })()`);
-        assert.deepEqual(fallback, {
-          filterButtons: 5,
-          rows: 2,
-          addText: "Add audit log",
-          legacyMarkup: true,
-        });
-        assert.ok(
-          await until(() =>
-            page.eval(
-              'document.querySelectorAll("#sugTable tbody tr[data-decisions-suggestions-island]").length === 2',
-            ),
-          ),
-          "React suggestions island remounts cleanly after legacy fallback",
-        );
         assert.deepEqual(page.errors, []);
       },
       {
-        reactDecisions: true,
         hostMode: "concurrent-modification",
         language: "ru",
         suggestions: [
@@ -2230,7 +1879,7 @@ test(
 );
 
 test(
-  "React Decisions cards island preserves questions, conflicts, notes, links and legacy fallback",
+  "React Decisions cards island preserves questions, conflicts, notes and links",
   { skip: !chrome, timeout: 30000 },
   async () => {
     await withPreview(
@@ -2521,40 +2170,9 @@ test(
           ),
           "read-only mode disables all decision status buttons and shows ro-note",
         );
-
-        // Removing FeatureMapIslands restores legacy DOM, and restoring it remounts cleanly.
-        const fallback = await page.eval(`(() => {
-          const islands = window.FeatureMapIslands;
-          window.FeatureMapIslands = null;
-          window.dispatchEvent(new Event("hashchange"));
-          const result = {
-            qTitle: document.querySelector("#d-q-format h3")?.textContent,
-            cTitle: document.querySelector("#d-c-overlap h3")?.textContent,
-            legacyMarkup:
-              !document.querySelector("#decList [data-decisions-cards-island]") &&
-              !document.querySelector("#confList [data-decisions-cards-island]"),
-          };
-          window.FeatureMapIslands = islands;
-          window.dispatchEvent(new Event("hashchange"));
-          return result;
-        })()`);
-        assert.deepEqual(fallback, {
-          qTitle: "Which export format is default?",
-          cTitle: "Two export buttons overlap",
-          legacyMarkup: true,
-        });
-        assert.ok(
-          await until(() =>
-            page.eval(
-              '!!document.querySelector("#decList #d-q-format[data-decisions-cards-island]") && !!document.querySelector("#confList #d-c-overlap[data-decisions-cards-island]")',
-            ),
-          ),
-          "Decisions cards island remounts cleanly after legacy fallback",
-        );
         assert.deepEqual(page.errors, []);
       },
       {
-        reactDecisions: true,
         hostMode: "concurrent-modification",
         language: "ru",
         decisions: [
@@ -2596,179 +2214,142 @@ test(
 );
 
 test(
-  "React Overview island preserves matrix interactions and lifecycle in the legacy preview",
+  "React Overview island preserves matrix interactions and lifecycle in the dev preview",
   { skip: !chrome, timeout: 30000 },
   async () => {
-    await withPreview(
-      "conflicting-designs",
-      async (page, url) => {
-        await page.goto(url.replace("#table", "#overview"));
-        const mounted = await until(() =>
-          page.eval(`(() =>
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url.replace("#table", "#overview"));
+      const mounted = await until(() =>
+        page.eval(`(() =>
             !!window.FeatureMapIslands?.mountFeatureOverview &&
-            !window.FeatureMapIslands?.mountBoardTable &&
-            !window.FeatureMapIslands?.mountDecisionsOverview &&
-            !window.FeatureMapIslands?.mountFlowOverview &&
             document.querySelectorAll("#ovGrid .ot").length === 2 &&
             !!document.querySelector("#ovGrid [data-fkey='ova:Reports']")
           )()`),
-        );
-        assert.ok(mounted, "the opt-in Overview island mounts independently");
+      );
+      assert.ok(mounted, "the Overview island mounts");
 
-        const categoryKey = await page.eval(
-          `document.querySelector(".ov-key[data-fkey^='ovk:']:not([disabled])")?.dataset.fkey`,
-        );
-        assert.ok(categoryKey);
-        await page.eval(
-          `document.querySelector('[data-fkey="${categoryKey}"]').click()`,
-        );
-        assert.ok(
-          await until(() =>
-            page.eval(
-              `document.querySelector('[data-fkey="${categoryKey}"]')?.getAttribute("aria-pressed") === "true" && !!document.querySelector(".ov-note")`,
-            ),
+      const categoryKey = await page.eval(
+        `document.querySelector(".ov-key[data-fkey^='ovk:']:not([disabled])")?.dataset.fkey`,
+      );
+      assert.ok(categoryKey);
+      await page.eval(
+        `document.querySelector('[data-fkey="${categoryKey}"]').click()`,
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(
+            `document.querySelector('[data-fkey="${categoryKey}"]')?.getAttribute("aria-pressed") === "true" && !!document.querySelector(".ov-note")`,
           ),
-          "category selection updates the React legend and highlight summary",
-        );
+        ),
+        "category selection updates the React legend and highlight summary",
+      );
 
-        await page.eval(`document.querySelector('.ot[data-id="report-export"]').dispatchEvent(
+      await page.eval(`document.querySelector('.ot[data-id="report-export"]').dispatchEvent(
           new MouseEvent("mouseover", { bubbles: true })
         )`);
-        assert.equal(
-          await until(() =>
-            page.eval(`document.querySelector(".ov-tip b")?.textContent`),
-          ),
-          "Export report",
-          "the feature tooltip is projected by FMCore and rendered by React",
-        );
+      assert.equal(
+        await until(() =>
+          page.eval(`document.querySelector(".ov-tip b")?.textContent`),
+        ),
+        "Export report",
+        "the feature tooltip is projected by FMCore and rendered by React",
+      );
 
-        const ids = await page.eval(
-          `Array.from(document.querySelectorAll("#ovGrid .ot"), (button) => button.dataset.id)`,
-        );
-        await page.eval(
-          `document.querySelector("#ovGrid .ot[tabindex='0']").focus()`,
-        );
-        await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(
+      const ids = await page.eval(
+        `Array.from(document.querySelectorAll("#ovGrid .ot"), (button) => button.dataset.id)`,
+      );
+      await page.eval(
+        `document.querySelector("#ovGrid .ot[tabindex='0']").focus()`,
+      );
+      await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(
           "keydown", { key: "End", bubbles: true }
         ))`);
-        assert.equal(
-          await page.eval("document.activeElement.dataset.id"),
-          ids.at(-1),
-          "End moves focus to the final feature",
-        );
-        await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(
+      assert.equal(
+        await page.eval("document.activeElement.dataset.id"),
+        ids.at(-1),
+        "End moves focus to the final feature",
+      );
+      await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(
           "keydown", { key: "Home", bubbles: true }
         ))`);
-        assert.equal(
-          await page.eval("document.activeElement.dataset.id"),
-          ids[0],
-          "Home moves focus to the first feature",
-        );
-        await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(
+      assert.equal(
+        await page.eval("document.activeElement.dataset.id"),
+        ids[0],
+        "Home moves focus to the first feature",
+      );
+      await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(
           "keydown", { key: "ArrowDown", bubbles: true }
         ))`);
-        assert.equal(
-          await page.eval("document.activeElement.dataset.id"),
-          ids[1],
-          "ArrowDown moves to the nearest feature in the next area row",
-        );
-        await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(
+      assert.equal(
+        await page.eval("document.activeElement.dataset.id"),
+        ids[1],
+        "ArrowDown moves to the nearest feature in the next area row",
+      );
+      await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent(
           "keydown", { key: "ArrowLeft", bubbles: true }
         ))`);
-        assert.equal(
-          await page.eval("document.activeElement.dataset.id"),
-          ids[0],
-          "ArrowLeft moves to the preceding feature",
-        );
+      assert.equal(
+        await page.eval("document.activeElement.dataset.id"),
+        ids[0],
+        "ArrowLeft moves to the preceding feature",
+      );
 
-        await page.eval(
-          `document.querySelector('.ot[data-id="report-export"]').click()`,
-        );
-        assert.ok(
-          await until(() =>
-            page.eval("!document.getElementById('drawer').hidden"),
-          ),
-          "feature activation delegates to the existing drawer",
-        );
-        await page.eval(`document.dispatchEvent(new KeyboardEvent(
+      await page.eval(
+        `document.querySelector('.ot[data-id="report-export"]').click()`,
+      );
+      assert.ok(
+        await until(() =>
+          page.eval("!document.getElementById('drawer').hidden"),
+        ),
+        "feature activation delegates to the existing drawer",
+      );
+      await page.eval(`document.dispatchEvent(new KeyboardEvent(
           "keydown", { key: "Escape", bubbles: true }
         ))`);
-        assert.ok(
-          await until(() =>
-            page.eval("document.getElementById('drawer').hidden"),
-          ),
-        );
+      assert.ok(
+        await until(() =>
+          page.eval("document.getElementById('drawer').hidden"),
+        ),
+      );
 
-        await page.eval(`document.querySelector("#ovGrid .ov-ch").click()`);
-        assert.ok(
-          await until(() => page.eval("location.hash === '#table'")),
-          "phase navigation uses the legacy table route",
-        );
-        assert.equal(
-          await page.eval("document.querySelector('#ovGrid .ot') === null"),
-          true,
-          "leaving Overview unmounts its React root",
-        );
-        await page.eval(
-          `document.querySelector('#fhead [data-mode="map"]').click()`,
-        );
-        assert.ok(
-          await until(() =>
-            page.eval("document.querySelectorAll('#ovGrid .ot').length === 2"),
-          ),
-          "returning to Overview mounts a fresh island",
-        );
+      await page.eval(`document.querySelector("#ovGrid .ov-ch").click()`);
+      assert.ok(
+        await until(() => page.eval("location.hash === '#table'")),
+        "phase navigation uses the legacy table route",
+      );
+      assert.equal(
+        await page.eval("document.querySelector('#ovGrid .ot') === null"),
+        true,
+        "leaving Overview unmounts its React root",
+      );
+      await page.eval(
+        `document.querySelector('#fhead [data-mode="map"]').click()`,
+      );
+      assert.ok(
+        await until(() =>
+          page.eval("document.querySelectorAll('#ovGrid .ot').length === 2"),
+        ),
+        "returning to Overview mounts a fresh island",
+      );
 
-        await page.eval('location.hash = "#flows"');
-        assert.ok(
-          await until(() =>
-            page.eval(
-              "location.hash === '#flows' && document.querySelector('#ovGrid') === null",
-            ),
+      await page.eval('location.hash = "#flows"');
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "location.hash === '#flows' && document.querySelector('#ovGrid') === null",
           ),
-          "leaving Features unmounts the Overview island",
-        );
-        await page.eval('location.hash = "#overview"');
-        assert.ok(
-          await until(() =>
-            page.eval("document.querySelectorAll('#ovGrid .ot').length === 2"),
-          ),
-          "returning from another view mounts the Overview island again",
-        );
-
-        const fallback = await page.eval(`(() => {
-          const islands = window.FeatureMapIslands;
-          window.__overviewIslands = islands;
-          window.FeatureMapIslands = null;
-          window.dispatchEvent(new Event("hashchange"));
-          return {
-            count: document.querySelectorAll("#ovGrid .ot").length,
-            title: document.querySelector("#ovView .ov-title")?.textContent,
-          };
-        })()`);
-        assert.equal(
-          fallback.count,
-          2,
-          "the legacy renderer remains available",
-        );
-        assert.match(fallback.title, /2 features in 2 areas/);
-        await page.eval(`(() => {
-          window.FeatureMapIslands = window.__overviewIslands;
-          delete window.__overviewIslands;
-          window.dispatchEvent(new Event("hashchange"));
-        })()`);
-        assert.ok(
-          await until(() =>
-            page.eval(
-              "!!window.FeatureMapIslands?.mountFeatureOverview && document.querySelectorAll('#ovGrid .ot').length === 2",
-            ),
-          ),
-          "the React island remounts after the legacy fallback",
-        );
-        assert.deepEqual(page.errors, []);
-      },
-      { reactOverview: true },
-    );
+        ),
+        "leaving Features unmounts the Overview island",
+      );
+      await page.eval('location.hash = "#overview"');
+      assert.ok(
+        await until(() =>
+          page.eval("document.querySelectorAll('#ovGrid .ot').length === 2"),
+        ),
+        "returning from another view mounts the Overview island again",
+      );
+      assert.deepEqual(page.errors, []);
+    });
   },
 );
 
@@ -2776,50 +2357,42 @@ test(
   "React Overview island keeps localized phase and area labels",
   { skip: !chrome, timeout: 30000 },
   async () => {
-    await withPreview(
-      "localized",
-      async (page, url) => {
-        await page.goto(url.replace("#table", "#overview"));
-        assert.ok(
-          await until(() =>
-            page.eval("document.querySelectorAll('#ovGrid .ot').length === 3"),
-          ),
-        );
-        const labels = await page.eval(`({
+    await withPreview("localized", async (page, url) => {
+      await page.goto(url.replace("#table", "#overview"));
+      assert.ok(
+        await until(() =>
+          page.eval("document.querySelectorAll('#ovGrid .ot').length === 3"),
+        ),
+      );
+      const labels = await page.eval(`({
           phase: document.querySelector("#ovGrid .ov-ch .ov-pn")?.textContent,
           area: document.querySelector("#ovGrid .ov-rh .ov-an")?.textContent,
           category: document.querySelector(".ov-key[data-fkey='ovk:drawn']")?.textContent,
         })`);
-        assert.match(labels.phase, /Готово/);
-        assert.match(labels.area, /Профиль/);
-        assert.match(labels.category, /Нарисовано/);
-        assert.deepEqual(page.errors, []);
-      },
-      { reactOverview: true },
-    );
+      assert.match(labels.phase, /Готово/);
+      assert.match(labels.area, /Профиль/);
+      assert.match(labels.category, /Нарисовано/);
+      assert.deepEqual(page.errors, []);
+    });
   },
 );
 
 test(
-  "React Flows island renders steps and delegates navigation with legacy fallback",
+  "React Flows island renders steps and delegates navigation",
   { skip: !chrome, timeout: 30000 },
   async () => {
-    await withPreview(
-      "flow-preview",
-      async (page, url) => {
-        await page.goto(url.replace("#table", "#flows"));
-        const ready = await until(() =>
-          page.eval(`(() =>
+    await withPreview("flow-preview", async (page, url) => {
+      await page.goto(url.replace("#table", "#flows"));
+      const ready = await until(() =>
+        page.eval(`(() =>
             !!window.FeatureMapIslands?.mountFlowOverview &&
-            !window.FeatureMapIslands?.mountBoardTable &&
-            !window.FeatureMapIslands?.mountDecisionsOverview &&
             document.querySelectorAll("#flowList .fl-item").length === 2 &&
             document.querySelector("#flowDetail h2")?.textContent === "Export a report"
           )()`),
-        );
-        assert.ok(ready, "the opt-in Flows island mounts independently");
+      );
+      assert.ok(ready, "the Flows island mounts");
 
-        const rendered = await page.eval(`(() => ({
+      const rendered = await page.eval(`(() => ({
           legend: document.getElementById("flowLegend").textContent,
           selected: document.querySelector("#flowList [data-fkey='fl:export-report']")?.getAttribute("aria-current"),
           stepTitles: Array.from(document.querySelectorAll("#flowDetail .fstep h3"), (node) => node.textContent),
@@ -2832,49 +2405,49 @@ test(
           addNoteVisible: !!document.querySelector("#flowDetail .addnote"),
           userContentSkipsTranslation: !!document.querySelector("#flowDetail h2[data-i18n-skip]")
         }))()`);
-        assert.ok(rendered.legend.includes("1"));
-        assert.equal(rendered.selected, "true");
-        assert.deepEqual(rendered.stepTitles, [
-          "Open Reports",
-          "Choose a format",
-        ]);
-        assert.ok(rendered.stepStates[0].includes("drawn"));
-        assert.ok(rendered.stepStates[1].includes("none"));
-        assert.equal(
-          rendered.goal,
-          "Download a report and share it with teammates.",
-        );
-        assert.ok(rendered.readOnly.includes("Open this page in Claude"));
-        assert.equal(rendered.reviewControlsDisabled, true);
-        assert.equal(rendered.addNoteVisible, false);
-        assert.equal(rendered.userContentSkipsTranslation, true);
+      assert.ok(rendered.legend.includes("1"));
+      assert.equal(rendered.selected, "true");
+      assert.deepEqual(rendered.stepTitles, [
+        "Open Reports",
+        "Choose a format",
+      ]);
+      assert.ok(rendered.stepStates[0].includes("drawn"));
+      assert.ok(rendered.stepStates[1].includes("none"));
+      assert.equal(
+        rendered.goal,
+        "Download a report and share it with teammates.",
+      );
+      assert.ok(rendered.readOnly.includes("Open this page in Claude"));
+      assert.equal(rendered.reviewControlsDisabled, true);
+      assert.equal(rendered.addNoteVisible, false);
+      assert.equal(rendered.userContentSkipsTranslation, true);
 
-        await page.eval(
-          'document.querySelector("#flowList [data-fkey=\\"fl:share-report\\"]").click()',
-        );
-        assert.ok(
-          await until(() =>
-            page.eval(`(() =>
+      await page.eval(
+        'document.querySelector("#flowList [data-fkey=\\"fl:share-report\\"]").click()',
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(`(() =>
               window.FeatureMapPanel.state.flow === "share-report" &&
               document.querySelector("#flowDetail h2")?.textContent === "Share the report"
             )()`),
-          ),
-          "flow selection is delegated to the legacy navigation state",
-        );
+        ),
+        "flow selection is delegated to the legacy navigation state",
+      );
 
-        await page.eval(
-          'document.querySelector("#flowList [data-fkey=\\"fl:export-report\\"]").click()',
-        );
-        assert.ok(
-          await until(() =>
-            page.eval(`(() =>
+      await page.eval(
+        'document.querySelector("#flowList [data-fkey=\\"fl:export-report\\"]").click()',
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(`(() =>
               document.querySelector("#flowDetail h2")?.textContent === "Export a report" &&
               document.querySelectorAll("#flowDetail .stepper button").length === 2
             )()`),
-          ),
-          "the selected flow detail follows legacy navigation state",
-        );
-        const scroll = await page.eval(`(() => {
+        ),
+        "the selected flow detail follows legacy navigation state",
+      );
+      const scroll = await page.eval(`(() => {
           const target = document.getElementById("fs-export-report-2");
           let calls = 0;
           let options;
@@ -2882,39 +2455,18 @@ test(
           document.querySelector("#flowDetail .stepper li:nth-child(2) button").click();
           return { calls, block: options?.block };
         })()`);
-        assert.deepEqual(scroll, { calls: 1, block: "center" });
+      assert.deepEqual(scroll, { calls: 1, block: "center" });
 
-        const fallback = await page.eval(`(() => {
-          const islands = window.FeatureMapIslands;
-          window.FeatureMapIslands = null;
-          window.dispatchEvent(new Event("hashchange"));
-          const result = {
-            count: document.querySelectorAll("#flowList .fl-item").length,
-            reactMarkup: !!document.querySelector("#flowList .fl-item b[data-i18n-skip]"),
-            title: document.querySelector("#flowDetail h2")?.textContent,
-            view: window.FeatureMapPanel.state.view,
-          };
-          window.FeatureMapIslands = islands;
-          window.dispatchEvent(new Event("hashchange"));
-          return result;
-        })()`);
-        assert.equal(fallback.count, 2);
-        assert.equal(fallback.reactMarkup, false);
-        assert.equal(fallback.title, "Export a report");
-        assert.equal(fallback.view, "flows");
-
-        await page.eval(
-          'document.querySelector("#flowDetail .fsteps li:nth-child(2) .fchip").click()',
-        );
-        assert.equal(
-          await page.eval("window.FeatureMapPanel.state.drawer"),
-          "share-report",
-          "feature chips delegate to the owning panel drawer",
-        );
-        assert.deepEqual(page.errors, []);
-      },
-      { reactFlows: true },
-    );
+      await page.eval(
+        'document.querySelector("#flowDetail .fsteps li:nth-child(2) .fchip").click()',
+      );
+      assert.equal(
+        await page.eval("window.FeatureMapPanel.state.drawer"),
+        "share-report",
+        "feature chips delegate to the owning panel drawer",
+      );
+      assert.deepEqual(page.errors, []);
+    });
   },
 );
 
@@ -3552,22 +3104,20 @@ test(
   "React drawer header preserves navigation, copy and close behavior",
   { skip: !chrome, timeout: 30000 },
   async () => {
-    await withPreview(
-      "conflicting-designs",
-      async (page, url) => {
-        await page.goto(url);
-        const first = await until(() =>
-          page.eval(`(() => {
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url);
+      const first = await until(() =>
+        page.eval(`(() => {
             const row = document.querySelector("#ft tbody tr.fr");
             return row ? { id: row.dataset.id, name: row.querySelector(".fname")?.textContent } : null;
           })()`),
-        );
-        assert.ok(first, "the feature table has a row to open");
-        await page.eval(
-          'document.querySelector("#ft tbody tr.fr .fname").click()',
-        );
-        const header = await until(() =>
-          page.eval(`(() => {
+      );
+      assert.ok(first, "the feature table has a row to open");
+      await page.eval(
+        'document.querySelector("#ft tbody tr.fr .fname").click()',
+      );
+      const header = await until(() =>
+        page.eval(`(() => {
             const drawer = document.getElementById("drawer");
             const top = drawer.querySelector(":scope > .dr-top");
             const previous = top?.querySelector('[aria-label="Previous feature (k)"]');
@@ -3577,16 +3127,16 @@ test(
               ? { id, previousDisabled: previous.disabled, nextDisabled: next.disabled }
               : null;
           })()`),
-        );
-        assert.ok(
-          header,
-          "React renders the drawer header as a direct drawer child",
-        );
-        assert.equal(header.id, first.id);
-        assert.equal(header.previousDisabled, true);
-        assert.equal(header.nextDisabled, false);
+      );
+      assert.ok(
+        header,
+        "React renders the drawer header as a direct drawer child",
+      );
+      assert.equal(header.id, first.id);
+      assert.equal(header.previousDisabled, true);
+      assert.equal(header.nextDisabled, false);
 
-        await page.eval(`(() => {
+      await page.eval(`(() => {
           window.__copiedLink = "";
           Object.defineProperty(navigator, "clipboard", {
             configurable: true,
@@ -3594,38 +3144,36 @@ test(
           });
           document.querySelector('#drawer .dr-top [aria-label="Copy a link to this feature"]').click();
         })()`);
-        const copiedLink = await until(() =>
-          page.eval("window.__copiedLink || null"),
-        );
-        assert.ok(copiedLink?.endsWith("#f-" + first.id));
+      const copiedLink = await until(() =>
+        page.eval("window.__copiedLink || null"),
+      );
+      assert.ok(copiedLink?.endsWith("#f-" + first.id));
 
-        await page.eval(
-          "document.querySelector('#drawer .dr-top [aria-label=\"Next feature (j)\"]').click()",
-        );
-        const nextId = await until(() =>
-          page.eval(`(() => {
+      await page.eval(
+        "document.querySelector('#drawer .dr-top [aria-label=\"Next feature (j)\"]').click()",
+      );
+      const nextId = await until(() =>
+        page.eval(`(() => {
             const id = document.querySelector("#drawer > .dr-top .dr-crumb .mono")?.textContent;
             return id && id !== ${JSON.stringify(first.id)} ? id : null;
           })()`),
-        );
-        assert.ok(nextId, "next navigation opens the following feature");
-        await page.eval(
-          "document.querySelector('#drawer .dr-top [aria-label=\"Close details (Esc)\"]').click()",
-        );
-        assert.equal(
-          await page.eval('document.getElementById("drawer").hidden'),
-          true,
-          "the close action hides the drawer",
-        );
-        assert.deepEqual(page.errors, []);
-      },
-      { reactDrawer: true },
-    );
+      );
+      assert.ok(nextId, "next navigation opens the following feature");
+      await page.eval(
+        "document.querySelector('#drawer .dr-top [aria-label=\"Close details (Esc)\"]').click()",
+      );
+      assert.equal(
+        await page.eval('document.getElementById("drawer").hidden'),
+        true,
+        "the close action hides the drawer",
+      );
+      assert.deepEqual(page.errors, []);
+    });
   },
 );
 
 test(
-  "drawer header translates accessible labels and tooltips in both renderers",
+  "React drawer header translates accessible labels and tooltips",
   { skip: !chrome, timeout: 60000 },
   async () => {
     const expected = [
@@ -3635,47 +3183,45 @@ test(
       ["Закрыть подробности (Esc)", "Закрыть (Esc)"],
     ];
 
-    for (const reactDrawer of [false, true]) {
-      await withPreview(
-        "localized",
-        async (page, url) => {
-          await page.goto(url);
-          assert.ok(
-            await until(() =>
-              page.eval(
-                "!!document.querySelector('tr.fr[data-id=\"profile-settings\"] .fname')",
-              ),
+    await withPreview(
+      "localized",
+      async (page, url) => {
+        await page.goto(url);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "!!document.querySelector('tr.fr[data-id=\"profile-settings\"] .fname')",
             ),
-            "the localized fixture exposes a feature to open",
-          );
-          await page.eval(
-            "document.querySelector('tr.fr[data-id=\"profile-settings\"] .fname').click()",
-          );
-          assert.ok(
-            await until(() =>
-              page.eval(
-                'document.querySelector("#drawer .dr-top button")?.title === "Скопировать ссылку"',
-              ),
+          ),
+          "the localized fixture exposes a feature to open",
+        );
+        await page.eval(
+          "document.querySelector('tr.fr[data-id=\"profile-settings\"] .fname').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelector("#drawer .dr-top button")?.title === "Скопировать ссылку"',
             ),
-            "the drawer header finishes translating its tooltip",
-          );
-          const header = await page.eval(`(() => {
-            const top = document.querySelector("#drawer > .dr-top");
-            return top ? {
-              labels: [...top.querySelectorAll("button")].map((button) => [
-                button.getAttribute("aria-label"),
-                button.title,
-              ]),
-              skipped: top.hasAttribute("data-i18n-skip"),
-            } : null;
-          })()`);
-          assert.deepEqual(header?.labels, expected);
-          assert.equal(header.skipped, reactDrawer);
-          assert.deepEqual(page.errors, []);
-        },
-        { language: "ru", reactDrawer },
-      );
-    }
+          ),
+          "the drawer header finishes translating its tooltip",
+        );
+        const header = await page.eval(`(() => {
+          const top = document.querySelector("#drawer > .dr-top");
+          return top ? {
+            labels: [...top.querySelectorAll("button")].map((button) => [
+              button.getAttribute("aria-label"),
+              button.title,
+            ]),
+            skipped: top.hasAttribute("data-i18n-skip"),
+          } : null;
+        })()`);
+        assert.deepEqual(header?.labels, expected);
+        assert.equal(header.skipped, true);
+        assert.deepEqual(page.errors, []);
+      },
+      { language: "ru" },
+    );
   },
 );
 
@@ -3689,7 +3235,7 @@ test(
         await page.goto(url);
         const row = await until(() =>
           page.eval(
-            `!!window.FeatureMapIslands?.mountFeaturePlanControls && document.querySelector('tr.fr[data-id="report-export"] .fname')`,
+            `!!window.FeatureMapIslands?.mountFeaturePlanControls && !!document.querySelector('tr.fr[data-id="report-export"] .fname')`,
           ),
         );
         assert.ok(
@@ -3781,7 +3327,7 @@ test(
         );
         assert.deepEqual(page.errors, []);
       },
-      { reactDrawer: true, language: "ru" },
+      { language: "ru" },
     );
   },
 );
@@ -3797,7 +3343,7 @@ test(
         assert.ok(
           await until(() =>
             page.eval(
-              `!!window.FeatureMapIslands?.mountFeatureNoteEditor && window.FeatureMapPanel?.pm?.db && window.FeatureMapPanel.pm.canWrite === true && window.__featureMapDevHost && document.querySelector('tr.fr[data-id="report-export"] .fname')`,
+              `!!window.FeatureMapIslands?.mountFeatureNoteEditor && window.FeatureMapPanel?.pm?.db && window.FeatureMapPanel.pm.canWrite === true && window.__featureMapDevHost && !!document.querySelector('tr.fr[data-id="report-export"] .fname')`,
             ),
           ),
           "the feature note editor and writable mock database are ready",
@@ -3932,7 +3478,7 @@ test(
         );
         assert.deepEqual(page.errors, []);
       },
-      { reactDrawer: true, hostMode: "concurrent-modification" },
+      { hostMode: "concurrent-modification" },
     );
   },
 );
@@ -3956,7 +3502,7 @@ test(
         assert.ok(
           await until(() =>
             page.eval(
-              `!!window.FeatureMapIslands?.mountFeatureRelationships && document.querySelector('tr.fr[data-id="report-export"] .fname')`,
+              `!!window.FeatureMapIslands?.mountFeatureRelationships && !!document.querySelector('tr.fr[data-id="report-export"] .fname')`,
             ),
           ),
           "the relationship island is available for the legacy drawer",
@@ -4054,7 +3600,7 @@ test(
         );
         assert.deepEqual(page.errors, []);
       },
-      { reactDrawer: true, language: "ru" },
+      { language: "ru" },
     );
   },
 );
@@ -4213,7 +3759,7 @@ test(
         );
         assert.deepEqual(page.errors, []);
       },
-      { reactDrawer: true, language: "ru" },
+      { language: "ru" },
     );
   },
 );
@@ -4222,20 +3768,18 @@ test(
   "React feature Workspace island preserves commands, drafts and asynchronous work",
   { skip: !chrome, timeout: 30000 },
   async () => {
-    await withPreview(
-      "conflicting-designs",
-      async (page, url) => {
-        await page.goto(url);
-        assert.ok(
-          await until(() =>
-            page.eval(
-              "window.FeatureMapPanel && document.getElementById('sync')?.dataset.s === 'local'",
-            ),
+    await withPreview("conflicting-designs", async (page, url) => {
+      await page.goto(url);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "window.FeatureMapPanel && document.getElementById('sync')?.dataset.s === 'local'",
           ),
-          "the local panel connection finishes before Workspace setup",
-        );
+        ),
+        "the local panel connection finishes before Workspace setup",
+      );
 
-        await page.eval(`(() => {
+      await page.eval(`(() => {
           const pm = window.FeatureMapPanel.pm;
           const doc = {
             set: async () => ({}),
@@ -4271,19 +3815,19 @@ test(
           };
           document.querySelector('tr.fr[data-id="report-export"] .fname').click();
         })()`);
-        assert.ok(
-          await until(() =>
-            page.eval(
-              '!!document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]")',
-            ),
+      assert.ok(
+        await until(() =>
+          page.eval(
+            '!!document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]")',
           ),
-          "opening a feature exposes the Workspace tab",
-        );
-        await page.eval(
-          'document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]").click()',
-        );
-        const mounted = await until(() =>
-          page.eval(`(() => {
+        ),
+        "opening a feature exposes the Workspace tab",
+      );
+      await page.eval(
+        'document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]").click()',
+      );
+      const mounted = await until(() =>
+        page.eval(`(() => {
             const host = document.querySelector("#drawer [data-feature-workspace]");
             return host && {
               export: typeof window.FeatureMapIslands?.mountFeatureWorkspace === "function",
@@ -4291,14 +3835,14 @@ test(
               ideasHeading: host.querySelector("#ws-ideas")?.textContent.trim(),
             };
           })()`),
-        );
-        assert.deepEqual(mounted, {
-          export: true,
-          sections: 3,
-          ideasHeading: "Ideas and notes 0",
-        });
+      );
+      assert.deepEqual(mounted, {
+        export: true,
+        sections: 3,
+        ideasHeading: "Ideas and notes 0",
+      });
 
-        await page.eval(`(() => {
+      await page.eval(`(() => {
           const fill = (selector, value) => {
             const input = document.querySelector(selector);
             const setter = Object.getOwnPropertyDescriptor(
@@ -4311,89 +3855,89 @@ test(
           fill('[data-fkey="ws:new:report-export"]', "Track export duration");
           document.querySelector('[data-fkey="ws-add"]').click();
         })()`);
-        assert.ok(
-          await until(() =>
-            page.eval(`[...document.querySelectorAll("#drawer .ideas .itext")]
+      assert.ok(
+        await until(() =>
+          page.eval(`[...document.querySelectorAll("#drawer .ideas .itext")]
               .some((node) => node.textContent === "Track export duration")`),
-          ),
-          "adding an idea delegates to the legacy command and refreshes the React list",
-        );
-        await page.eval(`(() => {
+        ),
+        "adding an idea delegates to the legacy command and refreshes the React list",
+      );
+      await page.eval(`(() => {
           const row = [...document.querySelectorAll("#drawer .ideas li")]
             .find((item) => item.querySelector(".itext")?.textContent === "Track export duration");
           row.querySelector('[data-fkey^="id:"]').click();
         })()`);
-        assert.ok(
-          await until(() =>
-            page.eval(`[...document.querySelectorAll("#drawer .ideas li")]
+      assert.ok(
+        await until(() =>
+          page.eval(`[...document.querySelectorAll("#drawer .ideas li")]
               .some((row) => row.classList.contains("done") &&
                 row.querySelector(".itext")?.textContent === "Track export duration")`),
-          ),
-          "marking an idea done delegates to the legacy command",
-        );
-        await page.eval(`(() => {
+        ),
+        "marking an idea done delegates to the legacy command",
+      );
+      await page.eval(`(() => {
           const pm = window.FeatureMapPanel.pm;
           pm.agentTasks.availability = async () => "unavailable";
           window.dispatchEvent(new Event("hashchange"));
         })()`);
-        assert.ok(
-          await until(() =>
-            page.eval(
-              'document.querySelector("[data-fkey=\\\"ws-send\\\"]")?.disabled',
-            ),
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.querySelector("[data-fkey=\\\"ws-send\\\"]")?.disabled',
           ),
-          "the test can move the task destination into an unavailable state",
-        );
-        await page.eval(`(() => {
+        ),
+        "the test can move the task destination into an unavailable state",
+      );
+      await page.eval(`(() => {
           window.FeatureMapPanel.pm.agentTasks.availability = () =>
             new Promise((resolve) => {
               window.__resolveWorkspaceAvailability = resolve;
             });
           window.dispatchEvent(new Event("hashchange"));
         })()`);
-        assert.ok(
-          await until(() =>
-            page.eval(
-              'typeof window.__resolveWorkspaceAvailability === "function"',
-            ),
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'typeof window.__resolveWorkspaceAvailability === "function"',
           ),
-          "the next availability check remains pending during delete confirmation",
-        );
-        await page.eval(`(() => {
+        ),
+        "the next availability check remains pending during delete confirmation",
+      );
+      await page.eval(`(() => {
           const row = [...document.querySelectorAll("#drawer .ideas li")]
             .find((item) => item.querySelector(".itext")?.textContent === "Track export duration");
           row.querySelector("button.danger").click();
         })()`);
-        assert.ok(
-          await until(() =>
-            page.eval(`[...document.querySelectorAll("#drawer .ideas li")]
+      assert.ok(
+        await until(() =>
+          page.eval(`[...document.querySelectorAll("#drawer .ideas li")]
               .some((row) => row.querySelector("button.danger")?.textContent === "Delete for good?")`),
-          ),
-          "deletion requires its existing confirmation step",
-        );
-        await page.eval("window.__resolveWorkspaceAvailability(null)");
-        assert.ok(
-          await until(() =>
-            page.eval(`[...document.querySelectorAll("#drawer .ideas li")]
+        ),
+        "deletion requires its existing confirmation step",
+      );
+      await page.eval("window.__resolveWorkspaceAvailability(null)");
+      assert.ok(
+        await until(() =>
+          page.eval(`[...document.querySelectorAll("#drawer .ideas li")]
               .find((row) => row.querySelector(".itext")?.textContent === "Track export duration")
               ?.querySelector("button.danger")?.textContent === "Delete for good?"`),
-          ),
-          "an asynchronous availability update preserves the pending delete confirmation",
-        );
-        await page.eval(`(() => {
+        ),
+        "an asynchronous availability update preserves the pending delete confirmation",
+      );
+      await page.eval(`(() => {
           const row = [...document.querySelectorAll("#drawer .ideas li")]
             .find((item) => item.querySelector(".itext")?.textContent === "Track export duration");
           row.querySelector("button.danger").click();
         })()`);
-        assert.ok(
-          await until(() =>
-            page.eval(`![...document.querySelectorAll("#drawer .ideas .itext")]
+      assert.ok(
+        await until(() =>
+          page.eval(`![...document.querySelectorAll("#drawer .ideas .itext")]
               .some((node) => node.textContent === "Track export duration")`),
-          ),
-          "confirmed deletion removes the idea",
-        );
+        ),
+        "confirmed deletion removes the idea",
+      );
 
-        await page.eval(`(() => {
+      await page.eval(`(() => {
           const fill = (selector, value) => {
             const input = document.querySelector(selector);
             const setter = Object.getOwnPropertyDescriptor(
@@ -4408,8 +3952,8 @@ test(
           document.querySelector('[data-fkey="dt:overview"]').click();
           document.querySelector('[data-fkey="dt:work"]').click();
         })()`);
-        const restoredDrafts = await until(() =>
-          page.eval(`(() => {
+      const restoredDrafts = await until(() =>
+        page.eval(`(() => {
             const ask = document.querySelector('[data-fkey="ws:ask:report-export"]');
             const handoff = document.querySelector('[data-fkey="ws:hand:report-export"]');
             return ask?.value === "Which export format should we use?" &&
@@ -4417,20 +3961,20 @@ test(
               ? { ask: ask.value, handoff: handoff.value }
               : null;
           })()`),
-        );
-        assert.deepEqual(restoredDrafts, {
-          ask: "Which export format should we use?",
-          handoff: "Implement a progress indicator.",
-        });
+      );
+      assert.deepEqual(restoredDrafts, {
+        ask: "Which export format should we use?",
+        handoff: "Implement a progress indicator.",
+      });
 
-        await page.eval(`(() => {
+      await page.eval(`(() => {
           window.FeatureMapPanel.pm.agentTasks.availability = async () => {
             throw new Error("Task destination unavailable");
           };
           window.dispatchEvent(new Event("hashchange"));
         })()`);
-        const unavailable = await until(() =>
-          page.eval(`(() => {
+      const unavailable = await until(() =>
+        page.eval(`(() => {
             const button = document.querySelector('[data-fkey="ws-send"]');
             const status = [...document.querySelectorAll("#drawer .who")]
               .find((node) => node.textContent === "Sending is not available in this view.");
@@ -4438,94 +3982,94 @@ test(
               ? { disabled: button.disabled, status: status.textContent }
               : null;
           })()`),
-        );
-        assert.deepEqual(unavailable, {
-          disabled: true,
-          status: "Sending is not available in this view.",
-        });
-        await page.eval(`(() => {
+      );
+      assert.deepEqual(unavailable, {
+        disabled: true,
+        status: "Sending is not available in this view.",
+      });
+      await page.eval(`(() => {
           window.FeatureMapPanel.pm.agentTasks.availability = async () => null;
           window.dispatchEvent(new Event("hashchange"));
         })()`);
-        assert.ok(
-          await until(() =>
-            page.eval(
-              "!document.querySelector('[data-fkey=\"ws-send\"]')?.disabled",
-            ),
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "!document.querySelector('[data-fkey=\"ws-send\"]')?.disabled",
           ),
-          "the handoff control becomes available again after the destination recovers",
-        );
+        ),
+        "the handoff control becomes available again after the destination recovers",
+      );
 
-        await page.eval(
-          'document.querySelector("#drawer [data-fkey=\\\"ws-ask\\\"]").click()',
-        );
-        assert.ok(
-          await until(() => page.eval("!!window.__workspaceSample")),
-          "custom questions reach the existing Claude service",
-        );
-        await page.eval(
-          'window.__workspaceSample.onText({ text: "Streaming answer" })',
-        );
-        assert.ok(
-          await until(() =>
-            page.eval(
-              'document.querySelector("#drawer .answer")?.textContent === "Streaming answer"',
-            ),
+      await page.eval(
+        'document.querySelector("#drawer [data-fkey=\\\"ws-ask\\\"]").click()',
+      );
+      assert.ok(
+        await until(() => page.eval("!!window.__workspaceSample")),
+        "custom questions reach the existing Claude service",
+      );
+      await page.eval(
+        'window.__workspaceSample.onText({ text: "Streaming answer" })',
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.querySelector("#drawer .answer")?.textContent === "Streaming answer"',
           ),
-          "streamed Claude text updates through the assistant store",
-        );
+        ),
+        "streamed Claude text updates through the assistant store",
+      );
 
-        await page.eval(
-          "document.querySelector('tr.fr[data-id=\"breadcrumbs\"] .fname').click()",
-        );
-        assert.ok(
-          await until(() =>
-            page.eval(
-              'document.getElementById("drawer")?.getAttribute("aria-label") === "Details: Workspace navigation"',
-            ),
+      await page.eval(
+        "document.querySelector('tr.fr[data-id=\"breadcrumbs\"] .fname').click()",
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.getElementById("drawer")?.getAttribute("aria-label") === "Details: Workspace navigation"',
           ),
-          "the user can switch features while a Claude response is pending",
-        );
-        await page.eval(
-          'window.__resolveWorkspaceSample({ text: "Final answer" })',
-        );
-        await page.eval(
-          "document.querySelector('tr.fr[data-id=\"report-export\"] .fname').click()",
-        );
-        await page.eval(
-          'document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]").click()',
-        );
-        assert.ok(
-          await until(() =>
-            page.eval(
-              'document.querySelector("#drawer .answer")?.textContent === "Final answer"',
-            ),
+        ),
+        "the user can switch features while a Claude response is pending",
+      );
+      await page.eval(
+        'window.__resolveWorkspaceSample({ text: "Final answer" })',
+      );
+      await page.eval(
+        "document.querySelector('tr.fr[data-id=\"report-export\"] .fname').click()",
+      );
+      await page.eval(
+        'document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]").click()',
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.querySelector("#drawer .answer")?.textContent === "Final answer"',
           ),
-          "the completed answer remains attached to its original feature",
-        );
-        assert.equal(
-          await page.eval(
-            "document.querySelector('[data-fkey=\"ws:ask:report-export\"]')?.value",
-          ),
-          "Which export format should we use?",
-          "the question draft survives the asynchronous feature switch",
-        );
+        ),
+        "the completed answer remains attached to its original feature",
+      );
+      assert.equal(
         await page.eval(
-          'document.querySelector("#drawer [data-fkey=\\\"ws-save\\\"]").click()',
-        );
-        assert.ok(
-          await until(() =>
-            page.eval(`[...document.querySelectorAll("#drawer .ideas .itext")]
+          "document.querySelector('[data-fkey=\"ws:ask:report-export\"]')?.value",
+        ),
+        "Which export format should we use?",
+        "the question draft survives the asynchronous feature switch",
+      );
+      await page.eval(
+        'document.querySelector("#drawer [data-fkey=\\\"ws-save\\\"]").click()',
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(`[...document.querySelectorAll("#drawer .ideas .itext")]
               .some((node) => node.textContent.includes("Final answer"))`),
-          ),
-          "saving the answer creates an idea through the legacy command",
-        );
+        ),
+        "saving the answer creates an idea through the legacy command",
+      );
 
-        await page.eval(
-          'document.querySelector("#drawer [data-fkey=\\\"ws-send\\\"]").click()',
-        );
-        const submitted = await until(() =>
-          page.eval(`(() => {
+      await page.eval(
+        'document.querySelector("#drawer [data-fkey=\\\"ws-send\\\"]").click()',
+      );
+      const submitted = await until(() =>
+        page.eval(`(() => {
             if (window.__workspaceSubmittedTasks.length !== 1) return null;
             const task = window.__workspaceSubmittedTasks[0];
             const persisted = window.FeatureMapPanel.pm.task[task.id];
@@ -4542,53 +4086,53 @@ test(
               taskNotice: window.FeatureMapPanel.state.ws["report-export"]?.taskNotice || "",
             };
           })()`),
-        );
-        assert.ok(
-          submitted,
-          `expected exactly one task submission persisting an accepted record, got count=${await page.eval(
-            "window.__workspaceSubmittedTasks.length",
-          )} assistant=${JSON.stringify(
-            await page.eval(
-              'window.FeatureMapPanel.state.ws["report-export"] || null',
-            ),
-          )}`,
-        );
-        assert.equal(submitted.submissionCount, 1);
-        assert.ok(submitted.id, "submitted task carries a generated task ID");
-        assert.ok(
-          submitted.text.includes("Feature: Export report (report-export)"),
-        );
-        assert.ok(submitted.text.includes("#f-report-export"));
-        assert.ok(submitted.text.includes("Implement a progress indicator."));
-        assert.ok(submitted.text.length <= 3900);
-        assert.equal(submitted.instruction, "Implement a progress indicator.");
-        assert.deepEqual(submitted.featureIds, ["report-export"]);
-        assert.equal(submitted.persistedStatus, "accepted");
-        assert.equal(submitted.persistedAssignee, "Local task log");
-        assert.equal(
-          submitted.persistedInstruction,
-          "Implement a progress indicator.",
-        );
-        assert.equal(submitted.taskNotice, `Task ${submitted.id} saved.`);
-        assert.ok(
-          await until(() =>
-            page.eval(
-              'document.querySelector(\'[data-fkey="ws:hand:report-export"]\')?.value === ""',
-            ),
+      );
+      assert.ok(
+        submitted,
+        `expected exactly one task submission persisting an accepted record, got count=${await page.eval(
+          "window.__workspaceSubmittedTasks.length",
+        )} assistant=${JSON.stringify(
+          await page.eval(
+            'window.FeatureMapPanel.state.ws["report-export"] || null',
           ),
-          "successful handoff clears its draft",
-        );
-        assert.ok(
-          await until(() =>
-            page.eval(
-              `[...document.querySelectorAll('#drawer section[aria-labelledby="ws-hand"] .ideas .who')]
+        )}`,
+      );
+      assert.equal(submitted.submissionCount, 1);
+      assert.ok(submitted.id, "submitted task carries a generated task ID");
+      assert.ok(
+        submitted.text.includes("Feature: Export report (report-export)"),
+      );
+      assert.ok(submitted.text.includes("#f-report-export"));
+      assert.ok(submitted.text.includes("Implement a progress indicator."));
+      assert.ok(submitted.text.length <= 3900);
+      assert.equal(submitted.instruction, "Implement a progress indicator.");
+      assert.deepEqual(submitted.featureIds, ["report-export"]);
+      assert.equal(submitted.persistedStatus, "accepted");
+      assert.equal(submitted.persistedAssignee, "Local task log");
+      assert.equal(
+        submitted.persistedInstruction,
+        "Implement a progress indicator.",
+      );
+      assert.equal(submitted.taskNotice, `Task ${submitted.id} saved.`);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.querySelector(\'[data-fkey="ws:hand:report-export"]\')?.value === ""',
+          ),
+        ),
+        "successful handoff clears its draft",
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(
+            `[...document.querySelectorAll('#drawer section[aria-labelledby="ws-hand"] .ideas .who')]
                 .some((node) => node.textContent.startsWith("#" + ${JSON.stringify(submitted.id)} + " · Local task log ·"))`,
-            ),
           ),
-          "task history displays the accepted task ID and destination",
-        );
+        ),
+        "task history displays the accepted task ID and destination",
+      );
 
-        await page.eval(`(() => {
+      await page.eval(`(() => {
           window.__workspaceTaskFailure = true;
           const input = document.querySelector('[data-fkey="ws:hand:report-export"]');
           const setter = Object.getOwnPropertyDescriptor(
@@ -4599,9 +4143,9 @@ test(
           input.dispatchEvent(new Event("input", { bubbles: true }));
           document.querySelector('[data-fkey="ws-send"]').click();
         })()`);
-        assert.ok(
-          await until(() =>
-            page.eval(`(() => {
+      assert.ok(
+        await until(() =>
+          page.eval(`(() => {
               const input = document.querySelector('[data-fkey="ws:hand:report-export"]');
               const error = document.querySelector("#drawer .ro-note");
               const failedTask = Object.values(window.FeatureMapPanel.pm.task)
@@ -4610,16 +4154,16 @@ test(
                 error?.textContent === "Not sent: allow this page to submit tasks, then send again. Your text is kept." &&
                 failedTask?.status === "failed";
             })()`),
-          ),
-          "failed handoff preserves the request, records a failed task, and shows the authorization error",
-        );
+        ),
+        "failed handoff preserves the request, records a failed task, and shows the authorization error",
+      );
 
-        await page.eval(`(() => {
+      await page.eval(`(() => {
           window.FeatureMapPanel.pm.canWrite = false;
           window.dispatchEvent(new Event("hashchange"));
         })()`);
-        const connectedReadOnly = await until(() =>
-          page.eval(`(() => {
+      const connectedReadOnly = await until(() =>
+        page.eval(`(() => {
             const section = document.querySelector('#drawer section[aria-labelledby="ws-hand"]');
             const button = section?.querySelector('[data-fkey="ws-send"]');
             const status = [...(section?.querySelectorAll(".who") || [])]
@@ -4627,21 +4171,21 @@ test(
               .find((text) => text === "Task tracking requires edit access.");
             return button?.disabled && status ? { disabled: button.disabled, status } : null;
           })()`),
-        );
-        assert.deepEqual(connectedReadOnly, {
-          disabled: true,
-          status: "Task tracking requires edit access.",
-        });
+      );
+      assert.deepEqual(connectedReadOnly, {
+        disabled: true,
+        status: "Task tracking requires edit access.",
+      });
 
-        await page.eval(`(() => {
+      await page.eval(`(() => {
           const pm = window.FeatureMapPanel.pm;
           pm.canWrite = false;
           pm.sample = null;
           pm.agentTasks = null;
           window.dispatchEvent(new Event("hashchange"));
         })()`);
-        const readOnly = await until(() =>
-          page.eval(`(() => {
+      const readOnly = await until(() =>
+        page.eval(`(() => {
             const host = document.querySelector("#drawer [data-feature-workspace]");
             const mode = window.FeatureMapPanel.pm.mode;
             return host && {
@@ -4656,59 +4200,57 @@ test(
                 .find((text) => text.toLowerCase().includes("task")),
             };
           })()`),
-        );
-        assert.equal(readOnly.textareas, 0);
-        assert.equal(
-          readOnly.note,
-          readOnly.mode === "local"
-            ? "Open this page in Claude to record priorities, notes and decisions."
-            : readOnly.mode === "connecting"
-              ? "Connecting to saved decisions…"
-              : "Recording decisions needs edit access to this page.",
-        );
-        assert.equal(
-          readOnly.claudeMessage,
-          readOnly.mode === "local"
-            ? "Open this page in Claude to ask Claude about this feature here."
-            : "Asking Claude is not available in this view.",
-        );
-        assert.equal(
-          readOnly.handoffMessage,
-          readOnly.mode === "local"
-            ? "Open this page in a supported host to send a task."
-            : "Task handoff is unavailable here.",
-        );
+      );
+      assert.equal(readOnly.textareas, 0);
+      assert.equal(
+        readOnly.note,
+        readOnly.mode === "local"
+          ? "Open this page in Claude to record priorities, notes and decisions."
+          : readOnly.mode === "connecting"
+            ? "Connecting to saved decisions…"
+            : "Recording decisions needs edit access to this page.",
+      );
+      assert.equal(
+        readOnly.claudeMessage,
+        readOnly.mode === "local"
+          ? "Open this page in Claude to ask Claude about this feature here."
+          : "Asking Claude is not available in this view.",
+      );
+      assert.equal(
+        readOnly.handoffMessage,
+        readOnly.mode === "local"
+          ? "Open this page in a supported host to send a task."
+          : "Task handoff is unavailable here.",
+      );
 
-        await page.eval(`(() => {
+      await page.eval(`(() => {
           window.__currentWorkspaceHost = document.querySelector("#drawer [data-feature-workspace]");
           document.querySelector('#drawer [data-fkey="dr-close"]').click();
         })()`);
-        assert.deepEqual(
-          await page.eval(`({
+      assert.deepEqual(
+        await page.eval(`({
             hidden: document.getElementById("drawer").hidden,
             unmounted: window.__currentWorkspaceHost.childElementCount === 0,
           })`),
-          { hidden: true, unmounted: true },
-          "closing the drawer unmounts the Workspace root",
-        );
-        await page.eval(
-          "document.querySelector('tr.fr[data-id=\"report-export\"] .fname').click()",
-        );
-        await page.eval(
-          'document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]").click()',
-        );
-        assert.ok(
-          await until(() =>
-            page.eval(
-              '!!document.querySelector("#drawer [data-feature-workspace]")',
-            ),
+        { hidden: true, unmounted: true },
+        "closing the drawer unmounts the Workspace root",
+      );
+      await page.eval(
+        "document.querySelector('tr.fr[data-id=\"report-export\"] .fname').click()",
+      );
+      await page.eval(
+        'document.querySelector("#drawer [data-fkey=\\\"dt:work\\\"]").click()',
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(
+            '!!document.querySelector("#drawer [data-feature-workspace]")',
           ),
-          "the Workspace island mounts again when the drawer reopens",
-        );
-        assert.deepEqual(page.errors, []);
-      },
-      { reactDrawer: true },
-    );
+        ),
+        "the Workspace island mounts again when the drawer reopens",
+      );
+      assert.deepEqual(page.errors, []);
+    });
   },
 );
 
@@ -4846,23 +4388,33 @@ test(
         );
         assert.deepEqual(page.errors, []);
       },
-      { reactDrawer: true, variantChoices: true },
+      { variantChoices: true },
     );
   },
 );
 
 test(
-  "legacy Decisions variant list remains available when the React island is disabled",
+  "React feature variants island also renders inside the feature drawer",
   { skip: !chrome, timeout: 30000 },
   async () => {
     await withPreview(
       "conflicting-designs",
       async (page, url) => {
-        await page.goto(url.replace("#table", "#decisions"));
+        await page.goto(url);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              "!!document.querySelector('tr.fr[data-id=\"report-export\"] .fname')",
+            ),
+          ),
+        );
+        await page.eval(
+          "document.querySelector('tr.fr[data-id=\"report-export\"] .fname').click()",
+        );
         assert.deepEqual(
           await until(() =>
             page.eval(`(() => {
-              const rows = [...document.querySelectorAll("#varList .vrow")];
+              const rows = [...document.querySelectorAll("#drawer .vrow")];
               return rows.length === 2
                 ? rows.map((row) => row.querySelector(".vname b")?.textContent)
                 : null;
@@ -4872,8 +4424,20 @@ test(
         );
         assert.ok(
           await page.eval(
-            'document.querySelector("#varList [data-fkey=\\"dvvcmp:report-export\\"]")',
+            '!!document.querySelector("#drawer [data-fkey=\\"drvcmp:report-export\\"]")',
           ),
+        );
+        await page.eval(`(() => {
+          window.__drawerVariantHost = document.querySelector("#drawer .vblock > div[data-i18n-skip]");
+          document.querySelector('#drawer [data-fkey="dr-close"]').click();
+        })()`);
+        assert.deepEqual(
+          await page.eval(`({
+            hidden: document.getElementById("drawer").hidden,
+            unmounted: !!window.__drawerVariantHost && window.__drawerVariantHost.childElementCount === 0,
+          })`),
+          { hidden: true, unmounted: true },
+          "closing the drawer unmounts the React drawer variants island",
         );
         assert.deepEqual(page.errors, []);
       },
@@ -5031,13 +4595,13 @@ test(
         );
         assert.deepEqual(page.errors, []);
       },
-      { reactDrawer: true, variantChoices: true },
+      { variantChoices: true },
     );
   },
 );
 
 test(
-  "legacy feature drawer fallback remains translated when React is disabled",
+  "React feature drawer translates plan controls and relationships at render time",
   { skip: !chrome, timeout: 30000 },
   async () => {
     await withPreview(
@@ -5047,7 +4611,7 @@ test(
         assert.ok(
           await until(() =>
             page.eval(
-              "window.FeatureMapPanel && document.getElementById('sync')?.dataset.s === 'local'",
+              "window.FeatureMapPanel && document.getElementById('sync')?.dataset.s === 'local' && !!document.querySelector('tr.fr[data-id=\"profile-settings\"] .fname')",
             ),
           ),
           "the local panel connection finishes initializing before relationship data is prepared",
@@ -5078,13 +4642,13 @@ test(
         );
         assert.ok(
           controls,
-          "legacy fallback renders the feature plan controls",
+          "React renders the localized feature plan controls",
         );
         assert.match(controls.priorityLabel, /^Приоритет для /);
         assert.equal(controls.priorityText, "Приоритет");
         assert.equal(controls.phaseText, "Этап");
         assert.match(controls.phaseLabel, /по плану/);
-        assert.equal(controls.skipped, false);
+        assert.equal(controls.skipped, true);
 
         const relationship = await until(() =>
           page.eval(`(() => {
@@ -5112,7 +4676,7 @@ test(
             "Нужна Поиск и фильтрация пользовательских сценариев на маленьких экранах",
           description: "Ваша связь",
           removeLabel: "Убрать связь",
-          skipped: false,
+          skipped: true,
         });
         assert.deepEqual(page.errors, []);
       },
@@ -5138,13 +4702,13 @@ test(
           "the local panel connection finishes before task-result triage setup",
         );
 
-        // Verify Vite dev preview exposes createPanelQueryTools under FEATURE_MAP_DEV_REACT_DRAWER=1.
+        // Verify Vite dev preview exposes createPanelQueryTools on FeatureMapIslands.
         assert.equal(
           await page.eval(
             'typeof window.FeatureMapIslands?.createPanelQueryTools === "function"',
           ),
           true,
-          "dev preview with reactDrawer exposes createPanelQueryTools",
+          "dev preview exposes createPanelQueryTools",
         );
 
         await page.eval(`(() => {
@@ -5351,7 +4915,6 @@ test(
         assert.deepEqual(page.errors, []);
       },
       {
-        reactDrawer: true,
         suggestions: [
           {
             id: "prop-audit",

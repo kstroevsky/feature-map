@@ -118,8 +118,8 @@ export function legacyPreview(configFile, hostMode = null) {
           );
           const contents = fs.readFileSync(filename);
           if (extension === ".html") {
-            // Keep the production bundle out of development previews. The
-            // Vite module below exposes only the islands selected for a test.
+            // Keep the production bundle out of development previews so Vite
+            // serves the React application islands directly from source.
             const previewHtml = contents
               .toString("utf8")
               .replace(/<script src="app\/fm-islands\.js"><\/script>\s*/, "");
@@ -127,72 +127,13 @@ export function legacyPreview(configFile, hostMode = null) {
               ? previewHtml +
                 `\n<script>window.__FEATURE_MAP_DEV_HOST_MODE__ = ${JSON.stringify(hostMode)};</script>\n<script>${fs.readFileSync(hostFile, "utf8").replace(/<\/script/gi, "<\\/script")}</script>`
               : previewHtml;
-            // Opt-in React islands are loaded by Vite from their source entry.
-            const islandExports = [
-              ...(process.env.FEATURE_MAP_DEV_REACT_TABLE === "1"
-                ? ["mountFeatureTable", "mountFeatureTableCopyMenu"]
-                : []),
-              ...(process.env.FEATURE_MAP_DEV_REACT_ROADMAP === "1"
-                ? ["mountFeatureRoadmap"]
-                : []),
-              ...(process.env.FEATURE_MAP_DEV_REACT_GRAPH === "1"
-                ? ["mountFeatureGraph"]
-                : []),
-              ...(process.env.FEATURE_MAP_DEV_REACT_FACETS === "1"
-                ? ["mountFeatureFacets"]
-                : []),
-              ...(process.env.FEATURE_MAP_DEV_REACT_KPIS === "1"
-                ? ["mountFeatureKpis"]
-                : []),
-              ...(process.env.FEATURE_MAP_DEV_REACT_QUEUE === "1"
-                ? ["mountFeatureQueue"]
-                : []),
-              ...(process.env.FEATURE_MAP_DEV_REACT_BOARDS === "1"
-                ? ["mountBoardTable", "mountBoardsSync", "mountBoardsCoverage"]
-                : []),
-              ...(process.env.FEATURE_MAP_DEV_REACT_OVERVIEW === "1"
-                ? ["mountFeatureOverview"]
-                : []),
-              ...(process.env.FEATURE_MAP_DEV_REACT_DECISIONS === "1"
-                ? [
-                    "mountDecisionsOverview",
-                    "mountDecisionsCards",
-                    "mountDecisionsSuggestions",
-                  ]
-                : []),
-              ...(process.env.FEATURE_MAP_DEV_REACT_FLOWS === "1"
-                ? ["mountFlowOverview"]
-                : []),
-              ...(process.env.FEATURE_MAP_DEV_REACT_NEWS === "1"
-                ? ["mountFeatureNews"]
-                : []),
-              ...(process.env.FEATURE_MAP_DEV_REACT_TOPBAR === "1"
-                ? ["mountPanelTopbar"]
-                : []),
-              ...(process.env.FEATURE_MAP_DEV_REACT_DRAWER === "1"
-                ? [
-                    "mountFeatureDrawerHeader",
-                    "mountFeaturePlanControls",
-                    "mountFeatureNoteEditor",
-                    "mountFeatureRelationships",
-                    "mountFeatureVariants",
-                    "mountFeatureComparison",
-                    "mountFeatureDetails",
-                    "mountFeatureWorkspace",
-                    "createPanelQueryTools",
-                  ]
-                : []),
-              "unmountIsland",
-            ];
             const html =
-              islandExports.length > 1
-                ? htmlWithHost +
-                  `\n<script type="module">
-import { ${islandExports.join(", ")} } from "/src/entries/artifact.tsx";
-window.FeatureMapIslands = { ${islandExports.join(", ")} };
-window.dispatchEvent(new Event("hashchange"));
-</script>`
-                : htmlWithHost;
+              htmlWithHost +
+              `\n<script type="module">
+import * as islands from "/src/entries/artifact.tsx";
+window.FeatureMapIslands = Object.assign({}, islands);
+window.dispatchEvent(new Event("feature-map:islands-ready"));
+</script>`;
             response.end(
               await server.transformIndexHtml("/legacy/index.html", html),
             );

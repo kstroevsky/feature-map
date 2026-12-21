@@ -512,7 +512,7 @@ select.ctl { font: inherit; font-size: .82rem; padding: .34rem .5rem; border: 1p
 .menu-pop button { all: unset; cursor: pointer; padding: .5rem .65rem; border-radius: 6px; font-size: .82rem; display: grid; gap: .1rem; }
 .menu-pop button:hover, .menu-pop button:focus-visible { background: var(--s2); }
 .menu-pop small { color: var(--ink-3); font-size: .78rem; }
-.menu-pop [data-react-copy-menu-host]:not([hidden]), .menu-pop [data-legacy-copy-menu]:not([hidden]) { display: contents; }
+.menu-pop [data-react-copy-menu-host]:not([hidden]) { display: contents; }
 .toast { position: fixed; left: 50%; bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 70; background: var(--ink); color: var(--on-ink); padding: .55rem .9rem; border-radius: 8px; font-size: .82rem; font-weight: 500; }
 
 /* ---------- feature table ---------- */
@@ -963,6 +963,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   .search { width: auto; flex: 1 1 10rem; margin-left: 0; }
   .search kbd { display: none; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rd-main { max-width: 100%; grid-template-columns: minmax(0, 1fr); grid-template-areas: "k" "n" "bar"; }
+  .rd-num { white-space: normal; }
   .work { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
   .side { position: static; max-height: none; overflow: visible; border: 1px solid var(--line); border-radius: 12px; background: var(--s1); }
   .side > summary { display: flex; align-items: center; gap: .5rem; padding: .7rem .9rem; cursor: pointer; font-weight: 500; list-style: none; }
@@ -1103,11 +1105,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
             <details class="menu" id="copyMenu">
               <summary class="btn"><svg class="icon"><use href="#i-copy"/></svg>Copy list</summary>
               <div class="menu-pop card">
-                <div data-react-copy-menu-host hidden></div>
-                <div data-legacy-copy-menu>
-                  <button type="button" data-copy="md"><span>As a Markdown table</span><small>For issues, docs and chat</small></button>
-                  <button type="button" data-copy="tsv"><span>As rows for a spreadsheet</span><small>Paste into Sheets or Excel</small></button>
-                </div>
+                <div data-react-copy-menu-host></div>
               </div>
             </details>
           </div>

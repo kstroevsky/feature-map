@@ -9,11 +9,15 @@ import { developmentFixture } from "../packages/fixtures/development.mjs";
 import { APP_DIR, build } from "../tool/lib/build.mjs";
 
 // Phase 0 baseline (2026-12-04): 503,218 raw and 129,834 gzip bytes.
-// The page and state runtime include durable agent-task tracking as of Dec 2026.
-// React islands have a separate budget because their independently hashed asset
-// is measured separately. Keep both caps explicit as new functionality lands.
-export const PAGE_BUDGET = { raw: 560_000, gzip: 150_000 };
-export const ISLAND_BUDGET = { raw: 300_000, gzip: 90_000 };
+// Pre-Phase-8 baseline (03e25d6): page 503,288/149,669, islands 298,933/89,211,
+// combined firstLoad 802,221 raw / 238,439 gzip.
+// Per ADR 0002 (docs/adr/0002-phase8-shell-flip.md), Phase 8 retires legacy
+// panel fallbacks from fm-panel.js while migrating the remaining chrome into
+// React, enforcing a strictly tighter combined FIRST_LOAD_BUDGET alongside
+// explicit split caps.
+export const PAGE_BUDGET = { raw: 470_000, gzip: 140_000 };
+export const ISLAND_BUDGET = { raw: 420_000, gzip: 125_000 };
+export const FIRST_LOAD_BUDGET = { raw: 770_000, gzip: 230_000 };
 
 const measure = (contents) => ({
   raw: contents.byteLength,
@@ -62,6 +66,7 @@ export function checkPageBudget(configFile, out) {
 
   assertWithinBudget("page and legacy assets", pageSize, PAGE_BUDGET);
   assertWithinBudget("React island bundle", islandSize, ISLAND_BUDGET);
+  assertWithinBudget("combined first load", firstLoadSize, FIRST_LOAD_BUDGET);
   return {
     page: { ...pageSize, html: page.byteLength },
     islands: islandSize,

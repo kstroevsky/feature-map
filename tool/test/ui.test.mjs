@@ -837,76 +837,45 @@ uiTest(
 );
 
 uiTest(
-  "the legacy shell keeps its keyboard map when the island bundle is unavailable",
+  "the React shell search shortcut filters and opens the first matching feature",
   async () => {
-    const indexFile = path.join(root, "feature-map", "dist", "index.html");
-    const original = fs.readFileSync(indexFile, "utf8");
-    const withoutIslands = original.replace(
-      /<script\b(?=[^>]*\bsrc=["'][^"']*fm-islands\.[^"']+["'])[^>]*>\s*<\/script>/,
-      "",
-    );
-    assert.notEqual(
-      withoutIslands,
-      original,
-      "the fixture includes the island bundle",
+    await open();
+    assert.equal(
+      await until(() =>
+        page.eval("!!document.querySelector('[data-react-panel-topbar]')"),
+      ),
+      true,
+      "the React topbar is mounted",
     );
 
-    try {
-      fs.writeFileSync(indexFile, withoutIslands);
-      await open();
-      assert.equal(
-        await page.eval("typeof window.FeatureMapIslands"),
-        "undefined",
+    const pressPanelKey = (key) =>
+      page.eval(
+        "document.dispatchEvent(new KeyboardEvent('keydown', { key: " +
+          JSON.stringify(key) +
+          ", bubbles: true, cancelable: true }))",
       );
-      assert.equal(
-        await page.eval(
-          "!!document.querySelector('[data-react-panel-topbar]')",
-        ),
-        false,
-        "the legacy topbar remains active",
-      );
-
-      const pressPanelKey = (key) =>
-        page.eval(
-          "document.dispatchEvent(new KeyboardEvent('keydown', { key: " +
-            JSON.stringify(key) +
-            ", bubbles: true, cancelable: true }))",
-        );
-      await pressPanelKey("2");
-      assert.equal(
-        await until(() => page.eval("location.hash === '#roadmap'")),
-        true,
-        "the legacy view shortcut navigates",
-      );
-      await pressPanelKey("?");
-      assert.equal(
-        await page.eval("!document.getElementById('keysPop').hidden"),
-        true,
-      );
-      await pressPanelKey("Escape");
-      assert.equal(
-        await page.eval("document.getElementById('keysPop').hidden"),
-        true,
-      );
-
-      await pressPanelKey("/");
-      assert.equal(await page.eval("document.activeElement.id"), "q");
-      await page.eval(`(() => {
+    await pressPanelKey("/");
+    assert.equal(await page.eval("document.activeElement.id"), "q");
+    await page.eval(`(() => {
       const input = document.getElementById('q');
-      input.value = 'Export';
+      const setValue = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      ).set;
+      setValue.call(input, 'Export');
       input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     })()`);
-      assert.equal(
-        await until(() =>
-          page.eval("!document.getElementById('drawer').hidden"),
-        ),
-        true,
-        "the legacy search handler opens the first matching feature",
-      );
-    } finally {
-      fs.writeFileSync(indexFile, original);
-    }
+    assert.equal(
+      await until(() => page.eval("FeatureMapPanel.state.q === 'export'")),
+      true,
+      "typing in the React search box filters the visible feature list",
+    );
+    await page.key("Enter");
+    assert.equal(
+      await until(() => page.eval("!document.getElementById('drawer').hidden")),
+      true,
+      "pressing Enter in search opens the first matching feature",
+    );
   },
 );
 
@@ -4557,27 +4526,33 @@ uiTest(
         { hasTools: false },
       ]);
 
-      // Legacy-only fallback when FeatureMapIslands is unavailable.
+      // Fallback when createPanelQueryTools is unavailable on FeatureMapIslands.
       await page.eval(`(() => {
-        window.__savedIslands = window.FeatureMapIslands;
-        window.FeatureMapIslands = undefined;
-        window.__legacyOnlyCalls = [];
+        window.__savedQueryTools = window.FeatureMapIslands.createPanelQueryTools;
+        window.FeatureMapIslands = Object.assign({}, window.FeatureMapIslands, {
+          createPanelQueryTools: undefined,
+        });
+        window.__noToolsCalls = [];
         FeatureMapPanel.pm.sample = async (_messages, options) => {
-          window.__legacyOnlyCalls.push({ hasTools: options?.tools !== undefined });
-          return { text: "Answered in legacy-only mode." };
+          window.__noToolsCalls.push({ hasTools: options?.tools !== undefined });
+          return { text: "Answered without query tools export." };
         };
         document.querySelector('[data-fkey="ws-ask"]').click();
       })()`);
-      const legacyOnlyResult = await until(() =>
+      const noToolsResult = await until(() =>
         page.eval(`(() => {
           const answer = document.querySelector("#drawer .answer")?.textContent || "";
-          return answer === "Answered in legacy-only mode."
-            ? { answer, calls: window.__legacyOnlyCalls }
+          return answer === "Answered without query tools export."
+            ? { answer, calls: window.__noToolsCalls }
             : null;
         })()`),
       );
-      await page.eval("window.FeatureMapIslands = window.__savedIslands");
-      assert.deepEqual(legacyOnlyResult.calls, [{ hasTools: false }]);
+      await page.eval(`(() => {
+        window.FeatureMapIslands = Object.assign({}, window.FeatureMapIslands, {
+          createPanelQueryTools: window.__savedQueryTools,
+        });
+      })()`);
+      assert.deepEqual(noToolsResult.calls, [{ hasTools: false }]);
     } finally {
       if (queryServer) queryServer.close();
       fs.rmSync(outDir, { recursive: true, force: true });
