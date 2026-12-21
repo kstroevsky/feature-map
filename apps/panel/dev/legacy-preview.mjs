@@ -154,7 +154,7 @@ export function legacyPreview(configFile, hostMode = null) {
                 ? ["mountFeatureOverview"]
                 : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_DECISIONS === "1"
-                ? ["mountDecisionsOverview"]
+                ? ["mountDecisionsOverview", "mountDecisionsSuggestions"]
                 : []),
               ...(process.env.FEATURE_MAP_DEV_REACT_FLOWS === "1"
                 ? ["mountFlowOverview"]

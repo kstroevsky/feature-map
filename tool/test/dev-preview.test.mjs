@@ -1970,6 +1970,262 @@ test(
 );
 
 test(
+  "React Decisions suggestions island preserves filtering, triage writes, navigation and legacy fallback",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#decisions"));
+        const ready = await until(() =>
+          page.eval(`(() =>
+            !!window.FeatureMapIslands?.mountDecisionsSuggestions &&
+            window.FeatureMapPanel?.pm?.canWrite === true &&
+            document.querySelectorAll("#sugFilter button[data-decisions-suggestions-island]").length === 5 &&
+            document.querySelectorAll("#sugTable tbody tr[data-decisions-suggestions-island]").length === 2
+          )()`),
+        );
+        assert.ok(
+          ready,
+          "the opt-in Decisions suggestions island mounts cleanly",
+        );
+
+        const initial = await page.eval(`({
+          filterLabels: Array.from(
+            document.querySelectorAll("#sugFilter button"),
+            (button) => button.textContent,
+          ),
+          addTitle: document.querySelector("#s-sug-add-audit .linkbtn.tt")?.textContent,
+          addSub: document.querySelector("#s-sug-add-audit .sub")?.textContent,
+          impSub: document.querySelector("#s-sug-imp-export .sub")?.textContent,
+          chipText: document.querySelector('#s-sug-imp-export [data-fkey="fc:report-export"]')?.textContent,
+          triageLabels: Array.from(
+            document.querySelectorAll('#s-sug-imp-export .seg button'),
+            (button) => ({
+              key: button.getAttribute("data-fkey"),
+              text: button.textContent,
+              disabled: button.disabled,
+            }),
+          ),
+        })`);
+        assert.deepEqual(initial.filterLabels, [
+          "Ждёт вас2",
+          "Принято0",
+          "Позже0",
+          "Отклонено0",
+          "Все2",
+        ]);
+        assert.equal(initial.addTitle, "Add audit log");
+        assert.equal(initial.addSub, "New feature · Reports · claude-code");
+        assert.equal(initial.impSub, "Improves · Designer");
+        assert.equal(initial.chipText, "Export report");
+        assert.deepEqual(initial.triageLabels, [
+          {
+            key: "st:sug-imp-export:accepted",
+            text: "Принять",
+            disabled: false,
+          },
+          {
+            key: "st:sug-imp-export:later",
+            text: "Позже",
+            disabled: false,
+          },
+          {
+            key: "st:sug-imp-export:rejected",
+            text: "Отклонить",
+            disabled: false,
+          },
+        ]);
+
+        // Switch to All so rows stay visible while triaging and toggling status.
+        await page.eval(
+          "document.querySelector('#sugFilter [data-fkey=\"sf:all\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.state.sugFilter === "all" && document.querySelector(\'#sugFilter [data-fkey="sf:all"]\')?.getAttribute("aria-pressed") === "true"',
+            ),
+          ),
+          "clicking a suggestion filter updates state and aria-pressed",
+        );
+
+        // Accept, toggle back to untriaged, then reject to verify .done styling and byline.
+        await page.eval(
+          "document.querySelector('#sugTable [data-fkey=\"st:sug-imp-export:accepted\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.sugg["sug-imp-export"]?.status === "accepted" && document.querySelector(\'#sugTable [data-fkey="st:sug-imp-export:accepted"]\')?.getAttribute("aria-pressed") === "true"',
+            ),
+          ),
+          "accepting a suggestion persists to pmSuggestions",
+        );
+        await page.eval(
+          "document.querySelector('#sugTable [data-fkey=\"st:sug-imp-export:accepted\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.pm.sugg["sug-imp-export"]?.status === "" && document.querySelector(\'#sugTable [data-fkey="st:sug-imp-export:accepted"]\')?.getAttribute("aria-pressed") === "false"',
+            ),
+          ),
+          "clicking an active triage button clears the suggestion call",
+        );
+        await page.eval(
+          "document.querySelector('#sugTable [data-fkey=\"st:sug-imp-export:rejected\"]').click()",
+        );
+        const rejected = await until(() =>
+          page.eval(`(() => {
+            const row = document.getElementById("s-sug-imp-export");
+            return row && row.classList.contains("done") && row.querySelector(".who")?.textContent
+              ? {
+                  className: row.className,
+                  who: row.querySelector(".who").textContent,
+                  rejectedCount: document.querySelector('#sugFilter [data-fkey="sf:rejected"] .n')?.textContent,
+                }
+              : null;
+          })()`),
+        );
+        assert.ok(
+          rejected,
+          "rejected suggestion gets .done styling and whoLine",
+        );
+        assert.equal(rejected.rejectedCount, "1");
+
+        // Filter to Accepted -> empty state; filter to All -> both rows return.
+        await page.eval(
+          "document.querySelector('#sugFilter [data-fkey=\"sf:accepted\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelector("#sugTable tbody td.t")?.textContent === "None here."',
+            ),
+          ),
+          "filtered empty state renders cleanly",
+        );
+        await page.eval(
+          "document.querySelector('#sugFilter [data-fkey=\"sf:all\"]').click()",
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelectorAll("#sugTable tbody tr").length === 2',
+            ),
+          ),
+        );
+
+        // Feature chip opens referenced feature drawer.
+        await page.eval(
+          "document.querySelector('#s-sug-imp-export [data-fkey=\"fc:report-export\"]').click()",
+        );
+        assert.equal(
+          await page.eval("window.FeatureMapPanel.state.drawer"),
+          "report-export",
+          "feature chip opens the referenced feature drawer",
+        );
+
+        // Clicking an 'add' suggestion enables st.sugg and opens its drawer.
+        await page.eval(`(() => {
+          window.FeatureMapPanel.state.sugg = false;
+          document.getElementById("showSugg").checked = false;
+          document.querySelector("#s-sug-add-audit .linkbtn.tt").click();
+        })()`);
+        const addOpened = await page.eval(`({
+          drawer: window.FeatureMapPanel.state.drawer,
+          sugg: window.FeatureMapPanel.state.sugg,
+          checked: document.getElementById("showSugg").checked,
+        })`);
+        assert.deepEqual(addOpened, {
+          drawer: "sug-add-audit",
+          sugg: true,
+          checked: true,
+        });
+
+        // Return to Decisions and verify read-only mode disables triage buttons.
+        await page.eval(`(() => {
+          window.FeatureMapPanel.pm.canWrite = false;
+          location.hash = "#decisions";
+          window.dispatchEvent(new Event("hashchange"));
+        })()`);
+        assert.ok(
+          await until(() =>
+            page.eval(`(() => {
+              const buttons = Array.from(document.querySelectorAll("#sugTable .seg button"));
+              return buttons.length === 6 && buttons.every((button) => button.disabled);
+            })()`),
+          ),
+          "read-only mode disables all six suggestion triage buttons",
+        );
+
+        // Removing FeatureMapIslands restores legacy DOM, and restoring it remounts cleanly.
+        const fallback = await page.eval(`(() => {
+          const islands = window.FeatureMapIslands;
+          window.FeatureMapIslands = null;
+          window.dispatchEvent(new Event("hashchange"));
+          const result = {
+            filterButtons: document.querySelectorAll("#sugFilter button").length,
+            rows: document.querySelectorAll("#sugTable tbody tr").length,
+            addText: document.querySelector("#s-sug-add-audit .linkbtn.tt")?.textContent,
+            legacyMarkup:
+              !document.querySelector("#sugFilter [data-decisions-suggestions-island]") &&
+              !document.querySelector("#sugTable [data-decisions-suggestions-island]"),
+          };
+          window.FeatureMapIslands = islands;
+          window.dispatchEvent(new Event("hashchange"));
+          return result;
+        })()`);
+        assert.deepEqual(fallback, {
+          filterButtons: 5,
+          rows: 2,
+          addText: "Add audit log",
+          legacyMarkup: true,
+        });
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'document.querySelectorAll("#sugTable tbody tr[data-decisions-suggestions-island]").length === 2',
+            ),
+          ),
+          "React suggestions island remounts cleanly after legacy fallback",
+        );
+        assert.deepEqual(page.errors, []);
+      },
+      {
+        reactDecisions: true,
+        hostMode: "concurrent-modification",
+        language: "ru",
+        suggestions: [
+          {
+            id: "sug-add-audit",
+            kind: "add",
+            title: "Add audit log",
+            area: "Reports",
+            proposedBy: "claude-code",
+            phase: "later",
+            features: [],
+            problem: "Changes to exports are not traceable.",
+            proposal: "Record an audit trail for each export.",
+          },
+          {
+            id: "sug-imp-export",
+            kind: "improve",
+            title: "Clarify export defaults",
+            proposedBy: "Designer",
+            phase: "ready",
+            features: ["report-export"],
+            problem: "Default format is ambiguous.",
+            proposal: "Highlight the active export format.",
+          },
+        ],
+      },
+    );
+  },
+);
+
+test(
   "React Overview island preserves matrix interactions and lifecycle in the legacy preview",
   { skip: !chrome, timeout: 30000 },
   async () => {

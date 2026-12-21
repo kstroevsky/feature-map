@@ -19,6 +19,12 @@ import {
   type DecisionsOverviewTile,
 } from "../../ui/decisions/decisions-overview";
 import {
+  DecisionsSuggestionFilter,
+  DecisionsSuggestionTableBody,
+  type DecisionsSuggestionFilterProps,
+  type DecisionsSuggestionTableProps,
+} from "../../ui/decisions/decisions-suggestions";
+import {
   FlowDetailBottom,
   FlowDetailTop,
   FlowLegend,
@@ -306,4 +312,36 @@ export function mountDecisionsOverview(
       t={props.t}
     />,
   );
+}
+
+/** Decisions suggestions filter bar and triage table body share one synchronous mount entry. */
+export function mountDecisionsSuggestions(
+  filterHost: Element,
+  tableBodyHost: Element,
+  props: DecisionsSuggestionFilterProps &
+    Omit<DecisionsSuggestionTableProps, "activeFilter" | "t">,
+): void {
+  flushSync(() => {
+    mountIsland(
+      filterHost,
+      <DecisionsSuggestionFilter
+        options={props.options}
+        activeFilter={props.activeFilter}
+        onSelectFilter={props.onSelectFilter}
+        t={props.t}
+      />,
+    );
+    mountIsland(
+      tableBodyHost,
+      <DecisionsSuggestionTableBody
+        rows={props.rows}
+        activeFilter={props.activeFilter}
+        canWrite={props.canWrite}
+        onSelectAddFeature={props.onSelectAddFeature}
+        onOpenFeature={props.onOpenFeature}
+        onSetStatus={props.onSetStatus}
+        t={props.t}
+      />,
+    );
+  });
 }

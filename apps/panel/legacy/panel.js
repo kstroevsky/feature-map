@@ -978,13 +978,14 @@
     var nav = byId("nav");
     if (nav)
       nav.querySelectorAll("a").forEach(function (a) {
-        if (a.dataset.view === st.view)
-          a.setAttribute("aria-current", "page");
+        if (a.dataset.view === st.view) a.setAttribute("aria-current", "page");
         else a.removeAttribute("aria-current");
       });
     var featureBadge = byId("nb-features");
     if (featureBadge) {
-      featureBadge.textContent = news.order.length ? String(news.order.length) : "";
+      featureBadge.textContent = news.order.length
+        ? String(news.order.length)
+        : "";
       featureBadge.hidden = !news.order.length;
     }
     var decisionBadge = byId("nb-decisions");
@@ -997,8 +998,7 @@
       designLink.hidden = !designSync.visible;
       designLink.className = "dsync" + (designSync.warning ? " warn" : "");
       designLink.textContent = "";
-      if (designSync.visible)
-        add(designLink, [el("i"), designSync.text]);
+      if (designSync.visible) add(designLink, [el("i"), designSync.text]);
       designLink.title = designSync.title;
     }
     var syncNode = byId("sync");
@@ -1695,8 +1695,38 @@
       }),
     });
   }
+  var mountedIslands = Object.create(null);
+  function mountPanelIsland(slot, method, hosts, mount) {
+    var islands = window.FeatureMapIslands;
+    var current = mountedIslands[slot] || null;
+    if (islands && typeof islands[method] === "function") {
+      if (
+        current &&
+        current !== islands &&
+        typeof current.unmountIsland === "function"
+      ) {
+        hosts.forEach(function (h) {
+          current.unmountIsland(h);
+        });
+      }
+      if (current !== islands) {
+        hosts.forEach(function (h) {
+          h.textContent = "";
+        });
+      }
+      mountedIslands[slot] = islands;
+      mount(islands);
+      return true;
+    }
+    if (current && typeof current.unmountIsland === "function") {
+      hosts.forEach(function (h) {
+        current.unmountIsland(h);
+      });
+    }
+    mountedIslands[slot] = null;
+    return false;
+  }
   // Readiness of one phase: how many of its features could go to build today, and what blocks the rest.
-  var featureKpisIsland = null;
   function renderKpis() {
     var box = byId("kpis");
     var k = PH[st.rphase] && st.rphase !== "-" ? st.rphase : CURRENT;
@@ -1704,98 +1734,93 @@
       return effPhase(r) === k;
     });
     var readiness = window.FMCore.summarizeReadiness(scope.map(blockersOf));
-    var islands = window.FeatureMapIslands;
-    if (islands && typeof islands.mountFeatureKpis === "function") {
-      if (
-        featureKpisIsland &&
-        featureKpisIsland !== islands &&
-        typeof featureKpisIsland.unmountIsland === "function"
-      ) {
-        featureKpisIsland.unmountIsland(box);
-      }
-      if (featureKpisIsland !== islands) box.textContent = "";
-      featureKpisIsland = islands;
-      var preset = function (keys) {
-        return { phase: [k], ready: keys };
-      };
-      var mainP = preset(["ready"]),
-        mainOn = presetEq(mainP);
-      var blockers = [
-        ["noprio", "without a priority"],
-        ["undesigned", "not designed"],
-        ["variant", "with a way to choose"],
-        ["open", "with an open question"],
-        ["untriaged", "with a suggestion to triage"],
-      ]
-        .concat(
-          PLATS.length ? [["unverified", "not working everywhere yet"]] : [],
-        )
-        .filter(function (x) {
-          return x[0] !== "variant" || readiness.blockerCounts.variant;
-        })
-        .map(function (x) {
-          var count = readiness.blockerCounts[x[0]] || 0,
-            p = preset([x[0]]);
-          return {
-            key: x[0],
-            label: x[1],
-            count: count,
-            active: presetEq(p),
-            disabled: !count && !presetEq(p),
+    if (
+      mountPanelIsland(
+        "featureKpis",
+        "mountFeatureKpis",
+        [box],
+        function (islands) {
+          var preset = function (keys) {
+            return { phase: [k], ready: keys };
           };
-        });
-      var flows = FLOWS.filter(function (x) {
-        return flowPhase(x).phase === k;
-      });
-      var agreed = flows.filter(function (x) {
-        return flowState(x.id) === "agreed";
-      }).length;
-      islands.mountFeatureKpis(box, {
-        phaseOptions: PHASES.filter(function (p) {
-          return p.k !== "-";
-        }).map(function (p) {
-          return {
-            id: p.k,
-            label: phShort(p.k),
-            title: p.t + (p.s ? " · " + p.s : ""),
-          };
-        }),
-        selectedPhase: k,
-        phaseTitle: PH[k].t + (PH[k].s ? " · " + PH[k].s : ""),
-        ready: readiness.ready,
-        total: readiness.total,
-        readyText: READY_TEXT,
-        readyActive: mainOn,
-        blockers: blockers,
-        flowSummary: flows.length ? { agreed: agreed, total: flows.length } : null,
-        onSelectPhase: function (phase) {
-          st.rphase = phase;
-          persist();
-          var f = focusKey();
-          renderKpis();
-          restoreFocus(f);
+          var mainP = preset(["ready"]),
+            mainOn = presetEq(mainP);
+          var blockers = [
+            ["noprio", "without a priority"],
+            ["undesigned", "not designed"],
+            ["variant", "with a way to choose"],
+            ["open", "with an open question"],
+            ["untriaged", "with a suggestion to triage"],
+          ]
+            .concat(
+              PLATS.length
+                ? [["unverified", "not working everywhere yet"]]
+                : [],
+            )
+            .filter(function (x) {
+              return x[0] !== "variant" || readiness.blockerCounts.variant;
+            })
+            .map(function (x) {
+              var count = readiness.blockerCounts[x[0]] || 0,
+                p = preset([x[0]]);
+              return {
+                key: x[0],
+                label: x[1],
+                count: count,
+                active: presetEq(p),
+                disabled: !count && !presetEq(p),
+              };
+            });
+          var flows = FLOWS.filter(function (x) {
+            return flowPhase(x).phase === k;
+          });
+          var agreed = flows.filter(function (x) {
+            return flowState(x.id) === "agreed";
+          }).length;
+          islands.mountFeatureKpis(box, {
+            phaseOptions: PHASES.filter(function (p) {
+              return p.k !== "-";
+            }).map(function (p) {
+              return {
+                id: p.k,
+                label: phShort(p.k),
+                title: p.t + (p.s ? " · " + p.s : ""),
+              };
+            }),
+            selectedPhase: k,
+            phaseTitle: PH[k].t + (PH[k].s ? " · " + PH[k].s : ""),
+            ready: readiness.ready,
+            total: readiness.total,
+            readyText: READY_TEXT,
+            readyActive: mainOn,
+            blockers: blockers,
+            flowSummary: flows.length
+              ? { agreed: agreed, total: flows.length }
+              : null,
+            onSelectPhase: function (phase) {
+              st.rphase = phase;
+              persist();
+              var f = focusKey();
+              renderKpis();
+              restoreFocus(f);
+            },
+            onToggleReady: function () {
+              applyPreset(mainOn ? {} : mainP);
+            },
+            onToggleBlocker: function (key) {
+              var p = preset([key]);
+              applyPreset(presetEq(p) ? {} : p);
+            },
+            onOpenFlows: function () {
+              go("flows");
+            },
+          });
         },
-        onToggleReady: function () {
-          applyPreset(mainOn ? {} : mainP);
-        },
-        onToggleBlocker: function (key) {
-          var p = preset([key]);
-          applyPreset(presetEq(p) ? {} : p);
-        },
-        onOpenFlows: function () {
-          go("flows");
-        },
-      });
+      )
+    ) {
       renderReadinessSignals();
       return;
     }
-    if (
-      featureKpisIsland &&
-      typeof featureKpisIsland.unmountIsland === "function"
-    ) {
-      featureKpisIsland.unmountIsland(box);
-    }
-    featureKpisIsland = null;
     box.textContent = "";
     var cnt = function (x) {
       return readiness.blockerCounts[x] || 0;
@@ -2808,7 +2833,6 @@
 
   // ---------- roadmap ----------
   var dragId = "";
-  var featureRoadmapIsland = null;
   function renderRoad() {
     var box = byId("rm");
     var list = window.FMCore.sorted(
@@ -2830,89 +2854,83 @@
       true,
     );
 
-    var islands = window.FeatureMapIslands;
-    if (islands && typeof islands.mountFeatureRoadmap === "function") {
-      if (featureRoadmapIsland && featureRoadmapIsland !== islands) {
-        if (typeof featureRoadmapIsland.unmountIsland === "function")
-          featureRoadmapIsland.unmountIsland(box);
-        featureRoadmapIsland = null;
-      }
-      if (!featureRoadmapIsland) box.textContent = "";
-
-      var roadmapColumns = PHASES.map(function (p, index) {
-        var rows = columns[index].rows;
-        var statusCounts = { live: 0, clickable: 0, drawn: 0 };
-        var projectedRows = rows.map(function (r) {
-          var row = featureTableRow(r);
-          var priorityValue = prio(r);
-          if (Object.prototype.hasOwnProperty.call(statusCounts, r.status))
-            statusCounts[r.status] += 1;
-          return {
-            id: row.id,
-            kind: row.kind,
-            name: row.name,
-            area: row.area,
-            inferredTitle: row.phase.inferredTitle,
-            movedTitle: moved(r)
-              ? "Moved by you from " + (PH[r.phase] ? PH[r.phase].t : r.phase)
-              : undefined,
-            status: row.status,
-            design: row.design,
-            priority: priorityValue
-              ? {
-                  className: "prio-t " + priorityValue,
-                  text: priorityLabel(priorityValue),
-                }
-              : undefined,
-            flags: row.flags,
-          };
-        });
-        return {
-          id: p.k,
-          title: p.t,
-          summary: p.s,
-          ariaLabel: p.t + ", " + plural(rows.length, "feature"),
-          emptyText: "Nothing here with these filters.",
-          rows: projectedRows,
-          statusCounts: statusCounts,
-        };
-      });
-
-      featureRoadmapIsland = islands;
-      islands.mountFeatureRoadmap(box, {
-        columns: roadmapColumns,
-        selectedFeatureId: st.sel || null,
-        canWrite: !!PM.canWrite,
-        onOpenFeature: function (featureId) {
-          openDrawer(featureId, true);
-        },
-        onOpenDesign: function (featureId) {
-          FB.open(featureId);
-        },
-        onMoveFeature: function (featureId, phaseId) {
-          var feature = BYID[featureId];
-          var phase = PH[phaseId];
-          if (
-            !PM.canWrite ||
-            !feature ||
-            !phase ||
-            effPhase(feature) === phaseId
-          )
-            return;
-          wsFeatureCommand("Move “" + feature.name + "” to " + phase.t, {
-            type: "feature.moveToPhase",
-            featureIds: [featureId],
-            phaseId: phaseId,
+    if (
+      !mountPanelIsland(
+        "featureRoadmap",
+        "mountFeatureRoadmap",
+        [box],
+        function (islands) {
+          var roadmapColumns = PHASES.map(function (p, index) {
+            var rows = columns[index].rows;
+            var statusCounts = { live: 0, clickable: 0, drawn: 0 };
+            var projectedRows = rows.map(function (r) {
+              var row = featureTableRow(r);
+              var priorityValue = prio(r);
+              if (Object.prototype.hasOwnProperty.call(statusCounts, r.status))
+                statusCounts[r.status] += 1;
+              return {
+                id: row.id,
+                kind: row.kind,
+                name: row.name,
+                area: row.area,
+                inferredTitle: row.phase.inferredTitle,
+                movedTitle: moved(r)
+                  ? "Moved by you from " +
+                    (PH[r.phase] ? PH[r.phase].t : r.phase)
+                  : undefined,
+                status: row.status,
+                design: row.design,
+                priority: priorityValue
+                  ? {
+                      className: "prio-t " + priorityValue,
+                      text: priorityLabel(priorityValue),
+                    }
+                  : undefined,
+                flags: row.flags,
+              };
+            });
+            return {
+              id: p.k,
+              title: p.t,
+              summary: p.s,
+              ariaLabel: p.t + ", " + plural(rows.length, "feature"),
+              emptyText: "Nothing here with these filters.",
+              rows: projectedRows,
+              statusCounts: statusCounts,
+            };
           });
-          toast(feature.name + " → " + phase.t);
+
+          islands.mountFeatureRoadmap(box, {
+            columns: roadmapColumns,
+            selectedFeatureId: st.sel || null,
+            canWrite: !!PM.canWrite,
+            onOpenFeature: function (featureId) {
+              openDrawer(featureId, true);
+            },
+            onOpenDesign: function (featureId) {
+              FB.open(featureId);
+            },
+            onMoveFeature: function (featureId, phaseId) {
+              var feature = BYID[featureId];
+              var phase = PH[phaseId];
+              if (
+                !PM.canWrite ||
+                !feature ||
+                !phase ||
+                effPhase(feature) === phaseId
+              )
+                return;
+              wsFeatureCommand("Move “" + feature.name + "” to " + phase.t, {
+                type: "feature.moveToPhase",
+                featureIds: [featureId],
+                phaseId: phaseId,
+              });
+              toast(feature.name + " → " + phase.t);
+            },
+          });
         },
-      });
-    } else {
-      if (featureRoadmapIsland) {
-        if (typeof featureRoadmapIsland.unmountIsland === "function")
-          featureRoadmapIsland.unmountIsland(box);
-        featureRoadmapIsland = null;
-      }
+      )
+    ) {
       box.textContent = "";
 
       PHASES.forEach(function (p, index) {
@@ -3035,8 +3053,7 @@
     var nf = list.filter(function (r) {
       return r.kind === "feature";
     }).length;
-    byId("count").textContent =
-      nf + " of " + feats.length + " features";
+    byId("count").textContent = nf + " of " + feats.length + " features";
     byId("rmHint").textContent = PM.canWrite
       ? "Drag a card to another phase to move it. Moves are saved for everyone with edit access and shown with a dashed phase."
       : PM.mode === "local"
@@ -4424,7 +4441,9 @@
         radius: A.r,
         ringRadius: ringRadius,
         progressDashArray: done
-          ? ((circumference * done) / n).toFixed(1) + " " + circumference.toFixed(1)
+          ? ((circumference * done) / n).toFixed(1) +
+            " " +
+            circumference.toFixed(1)
           : null,
         progressTransform:
           "rotate(-90 " + A.x.toFixed(1) + " " + A.y.toFixed(1) + ")",
@@ -4455,10 +4474,10 @@
           y: C.y - (dy / d) * (C.r + 7),
         };
       var curve = window.FMCore.computeQuadraticCurveGeometry(p, q, {
-          bend: BEND[b.layer],
-          bendLimit: 50,
-          bendRatio: 0.12,
-        });
+        bend: BEND[b.layer],
+        bendLimit: 50,
+        bendRatio: 0.12,
+      });
       return {
         index: i,
         path: quadraticPath(curve),
@@ -4472,12 +4491,12 @@
         q = L.pos[e.b];
       if (!p || !q) return null;
       var curve = window.FMCore.computeQuadraticCurveGeometry(p, q, {
-          bend: BEND[e.layer],
-          bendLimit: 70,
-          bendRatio: 0.2,
-          startInset: DOT + 1,
-          endInset: DOT + 3,
-        });
+        bend: BEND[e.layer],
+        bendLimit: 70,
+        bendRatio: 0.2,
+        startInset: DOT + 1,
+        endInset: DOT + 3,
+      });
       return {
         index: i,
         path: quadraticPath(curve),
@@ -4524,9 +4543,13 @@
         return node.id === preferred;
       })
         ? preferred
-        : ((nodes.find(function (node) {
-            return !node.dim;
-          }) || nodes[0] || {}).id || "");
+        : (
+            nodes.find(function (node) {
+              return !node.dim;
+            }) ||
+            nodes[0] ||
+            {}
+          ).id || "";
     nodes.forEach(function (node) {
       node.tabIndex = node.id === roving ? 0 : -1;
     });
@@ -4578,7 +4601,9 @@
     var gA = sv("g", { class: "g-areas" });
     graph.areas.forEach(function (A) {
       var g = sv("g", { class: "g-area" });
-      g.appendChild(sv("circle", { class: "bg", cx: A.x, cy: A.y, r: A.radius }));
+      g.appendChild(
+        sv("circle", { class: "bg", cx: A.x, cy: A.y, r: A.radius }),
+      );
       g.appendChild(
         sv("circle", { class: "trk", cx: A.x, cy: A.y, r: A.ringRadius }),
       );
@@ -4676,7 +4701,8 @@
         "data-id": node.id,
         "data-fkey": "g:" + node.id,
         "aria-pressed": String(node.selected),
-        transform: "translate(" + node.x.toFixed(1) + " " + node.y.toFixed(1) + ")",
+        transform:
+          "translate(" + node.x.toFixed(1) + " " + node.y.toFixed(1) + ")",
         "aria-label": node.ariaLabel,
       });
       g.appendChild(sv("circle", { class: "ring", r: 12.5 }));
@@ -4878,9 +4904,11 @@
           el("span", { class: "g-ln l-" + x.layer }),
           el("span", null, [
             x.go
-              ? el("button", { type: "button", class: "who-l", onclick: x.go }, [
-                  el("b", { text: x.t }),
-                ])
+              ? el(
+                  "button",
+                  { type: "button", class: "who-l", onclick: x.go },
+                  [el("b", { text: x.t })],
+                )
               : el("b", { text: x.t }),
             el(
               "small",
@@ -6179,7 +6207,8 @@
     // that island is enabled. The legacy SVG renderer remains the fallback.
     var graph = graphSvgProjection(L, on, lit, conds, selMap),
       islands = window.FeatureMapIslands,
-      useReactGraph = islands && typeof islands.mountFeatureGraph === "function",
+      useReactGraph =
+        islands && typeof islands.mountFeatureGraph === "function",
       svg = useReactGraph
         ? sv("svg", {
             class: "g-svg",
@@ -6812,8 +6841,7 @@
   // Hit targets are derived from the current overview SVG and rebuilt on each render.
   var wsOverviewHits = [];
   var workspaceGraphRuntime = FMS.createWorkspaceGraphRuntime();
-  var workspaceForceLayoutCache =
-    FMS.createWorkspaceForceLayoutCache();
+  var workspaceForceLayoutCache = FMS.createWorkspaceForceLayoutCache();
   var workspaceGraphLibrary = FMS.createWorkspaceGraphLibrary();
   var workspaceGraphLibraryController =
     FMS.createWorkspaceGraphLibraryController({
@@ -6972,94 +7000,92 @@
     },
   });
   var historyStore = FMS.createWorkspaceHistory();
-  var workspaceHistoryController =
-    FMS.createWorkspaceHistoryController({
-      history: historyStore,
-      canAct: canAct,
-      isWorkspaceActive: function () {
-        return st.view === "features" && st.mode === "ws";
-      },
-      getDocument: function (kind, id) {
-        return PM[kind] && PM[kind][id];
-      },
-      write: function (change) {
-        write(change.kind, change.id, change.patch, change.remove);
-      },
-      onConflict: function (conflict, direction, label) {
-        var name = BYID[conflict.id] ? BYID[conflict.id].name : conflict.id;
-        toast(
-          "Can't " +
-            direction +
-            " “" +
-            label +
-            "”: “" +
-            name +
-            "” has changed since then.",
-        );
-      },
-      notify: function (direction, label) {
-        toast((direction === "undo" ? "Undone: " : "Redone: ") + label);
-      },
-      render: renderWork,
-    });
-  var workspaceCommandController =
-    FMS.createWorkspaceCommandController({
-      history: workspaceHistoryController,
-      getFeature: function (id) {
-        var r = BYID[id];
-        return r
-          ? {
-              kind: r.kind,
-              phase: r.phase,
-              note: pmF(id).note,
-              links: pmF(id).links,
-            }
-          : undefined;
-      },
-      getVariantFeature: function (id) {
-        var r = BYID[id];
-        return r
-          ? { kind: r.kind, variants: variantsOf(id), choice: choiceOf(id) }
-          : undefined;
-      },
-      isFeature: isFeat,
-      isSuggestion: function (id) {
-        return SUG.some(function (suggestion) {
-          return suggestion.id === id;
-        });
-      },
-      isDecision: function (id) {
-        return (
-          DEC.some(function (decision) {
-            return decision.id === id;
-          }) ||
-          CONF.some(function (conflict) {
-            return conflict.id === id;
-          })
-        );
-      },
-      isFlow: function (id) {
-        return !!FLOWBY[id];
-      },
-      getIdea: function (id) {
-        return PM.idea[id];
-      },
-      getQueueContext: function (command) {
-        return {
-          queueIds:
-            command.type === "remove"
-              ? []
-              : queue().map(function (r) {
-                  return r.id;
-                }),
-          navigationIds: st.nav,
-          rankOf: rankOf,
-        };
-      },
-      planQueueRankChanges: window.FMCore.planQueueRankChanges,
-    });
-  var workspaceListCommandController =
-    FMS.createWorkspaceListCommandController({
+  var workspaceHistoryController = FMS.createWorkspaceHistoryController({
+    history: historyStore,
+    canAct: canAct,
+    isWorkspaceActive: function () {
+      return st.view === "features" && st.mode === "ws";
+    },
+    getDocument: function (kind, id) {
+      return PM[kind] && PM[kind][id];
+    },
+    write: function (change) {
+      write(change.kind, change.id, change.patch, change.remove);
+    },
+    onConflict: function (conflict, direction, label) {
+      var name = BYID[conflict.id] ? BYID[conflict.id].name : conflict.id;
+      toast(
+        "Can't " +
+          direction +
+          " “" +
+          label +
+          "”: “" +
+          name +
+          "” has changed since then.",
+      );
+    },
+    notify: function (direction, label) {
+      toast((direction === "undo" ? "Undone: " : "Redone: ") + label);
+    },
+    render: renderWork,
+  });
+  var workspaceCommandController = FMS.createWorkspaceCommandController({
+    history: workspaceHistoryController,
+    getFeature: function (id) {
+      var r = BYID[id];
+      return r
+        ? {
+            kind: r.kind,
+            phase: r.phase,
+            note: pmF(id).note,
+            links: pmF(id).links,
+          }
+        : undefined;
+    },
+    getVariantFeature: function (id) {
+      var r = BYID[id];
+      return r
+        ? { kind: r.kind, variants: variantsOf(id), choice: choiceOf(id) }
+        : undefined;
+    },
+    isFeature: isFeat,
+    isSuggestion: function (id) {
+      return SUG.some(function (suggestion) {
+        return suggestion.id === id;
+      });
+    },
+    isDecision: function (id) {
+      return (
+        DEC.some(function (decision) {
+          return decision.id === id;
+        }) ||
+        CONF.some(function (conflict) {
+          return conflict.id === id;
+        })
+      );
+    },
+    isFlow: function (id) {
+      return !!FLOWBY[id];
+    },
+    getIdea: function (id) {
+      return PM.idea[id];
+    },
+    getQueueContext: function (command) {
+      return {
+        queueIds:
+          command.type === "remove"
+            ? []
+            : queue().map(function (r) {
+                return r.id;
+              }),
+        navigationIds: st.nav,
+        rankOf: rankOf,
+      };
+    },
+    planQueueRankChanges: window.FMCore.planQueueRankChanges,
+  });
+  var workspaceListCommandController = FMS.createWorkspaceListCommandController(
+    {
       history: workspaceHistoryController,
       getList: function (id) {
         return PM.list[id];
@@ -7083,7 +7109,8 @@
           },
         };
       },
-    });
+    },
+  );
   ["undo", "redo"].forEach(function (key) {
     Object.defineProperty(WS, key, {
       configurable: true,
@@ -10111,11 +10138,7 @@
         el("p", { class: "ws-state", id: "wsState", role: "status" }),
         el("div", { id: "wsLive", class: "sr", "aria-live": "polite" }),
       ]);
-      add(box, [
-        el("div", { class: "ws-body" }, [
-          stage,
-        ]),
-      ]);
+      add(box, [el("div", { class: "ws-body" }, [stage])]);
     }
     wsChrome();
     var sEl = byId("wsState");
@@ -10432,8 +10455,7 @@
     byId("wsView").hidden = !wsm;
     document.body.classList.toggle("ws-on", wsm);
     renderOvCtl();
-    byId("work-h").textContent =
-      st.view === "roadmap" ? "Roadmap" : "Features";
+    byId("work-h").textContent = st.view === "roadmap" ? "Roadmap" : "Features";
     if (map) {
       renderOverview();
       restoreFocus(f);
@@ -11004,17 +11026,19 @@
       t: T,
     };
   }
-  function whoLine(rec, verb) {
+  function whoLineText(rec, verb) {
     if (!rec || !rec.at) return null;
     var name = rec.by ? PM.names[rec.by] || "" : "";
-    return el("span", {
-      class: "who",
-      text:
-        (verb || "Changed") +
-        (name ? " by " + name : "") +
-        " · " +
-        fmtDate(rec.at),
-    });
+    return (
+      (verb || "Changed") +
+      (name ? " by " + name : "") +
+      " · " +
+      fmtDate(rec.at)
+    );
+  }
+  function whoLine(rec, verb) {
+    var text = whoLineText(rec, verb);
+    return text ? el("span", { class: "who", text: text }) : null;
   }
   function roNote() {
     if (PM.canWrite) return null;
@@ -12510,7 +12534,6 @@
     ]);
     return card;
   }
-  var decisionsOverviewIsland = null;
   function renderDecisions() {
     var f = focusKey();
     var nc = needCall();
@@ -12551,38 +12574,30 @@
     ]);
     var act = byId("activity");
     var items = activity();
-    var islands = window.FeatureMapIslands;
-    if (islands && typeof islands.mountDecisionsOverview === "function") {
-      if (decisionsOverviewIsland && decisionsOverviewIsland !== islands) {
-        decisionsOverviewIsland.unmountIsland(tiles);
-        decisionsOverviewIsland.unmountIsland(act);
-      }
-      if (decisionsOverviewIsland !== islands) {
-        tiles.textContent = "";
-        act.textContent = "";
-      }
-      decisionsOverviewIsland = islands;
-      islands.mountDecisionsOverview(tiles, act, {
-        tiles: tileItems,
-        activity: items,
-        names: PM.names,
-        uid: PM.uid,
-        seenBase: SEEN.base,
-        formatDate: fmtDate,
-        localMode: PM.mode === "local",
-        expanded: !!st.actAll,
-        onToggleActivityExpanded: function () {
-          panelDisclosureState.toggleActivityExpanded();
-          renderDecisions();
+    if (
+      !mountPanelIsland(
+        "decisionsOverview",
+        "mountDecisionsOverview",
+        [tiles, act],
+        function (islands) {
+          islands.mountDecisionsOverview(tiles, act, {
+            tiles: tileItems,
+            activity: items,
+            names: PM.names,
+            uid: PM.uid,
+            seenBase: SEEN.base,
+            formatDate: fmtDate,
+            localMode: PM.mode === "local",
+            expanded: !!st.actAll,
+            onToggleActivityExpanded: function () {
+              panelDisclosureState.toggleActivityExpanded();
+              renderDecisions();
+            },
+            t: T,
+          });
         },
-        t: T,
-      });
-    } else {
-      if (decisionsOverviewIsland) {
-        decisionsOverviewIsland.unmountIsland(tiles);
-        decisionsOverviewIsland.unmountIsland(act);
-        decisionsOverviewIsland = null;
-      }
+      )
+    ) {
       tiles.textContent = "";
       tileItems.forEach(function (t) {
         tiles.appendChild(
@@ -12706,35 +12721,18 @@
       { k: "rejected", t: "Rejected" },
       { k: "all", t: "All" },
     ];
-    var fr = byId("sugFilter");
-    fr.textContent = "";
-    opts.forEach(function (o) {
-      var n =
-        o.k === "all"
-          ? SUG.length
-          : SUG.filter(function (s) {
-              return (suggStatus(s.id) || "untriaged") === o.k;
-            }).length;
-      fr.appendChild(
-        el(
-          "button",
-          {
-            type: "button",
-            class: "fbtn",
-            "aria-pressed": String(st.sugFilter === o.k),
-            "data-fkey": "sf:" + o.k,
-            onclick: function () {
-              featureFilters.setSuggestionFilter(o.k);
-              persist();
-              renderDecisions();
-            },
-          },
-          [o.t, el("span", { class: "n", text: String(n) })],
-        ),
-      );
+    var filterOptions = opts.map(function (o) {
+      return {
+        key: o.k,
+        label: o.t,
+        count:
+          o.k === "all"
+            ? SUG.length
+            : SUG.filter(function (s) {
+                return (suggStatus(s.id) || "untriaged") === o.k;
+              }).length,
+      };
     });
-    var tb = document.querySelector("#sugTable tbody");
-    tb.textContent = "";
     var list = SUG.filter(function (s) {
       return (
         st.sugFilter === "all" ||
@@ -12747,66 +12745,148 @@
       relationship: "Relationship",
       decision: "Decision proposal",
     };
-    list.forEach(function (s) {
-      var ss = suggStatus(s.id),
-        by = s.proposedBy ? " · " + s.proposedBy : "";
-      var first =
-        s.kind === "add"
-          ? el("td", null, [
-              el("button", {
-                type: "button",
-                class: "linkbtn tt",
-                text: s.title,
-                onclick: function () {
-                  if (!st.sugg) {
-                    featureFilters.setSuggestionsIncluded(true);
-                    byId("showSugg").checked = true;
-                    persist();
-                  }
-                  openDrawer(s.id, true);
-                },
-              }),
-              el("span", {
-                class: "sub",
-                text: "New feature" + (s.area ? " · " + s.area : "") + by,
-              }),
-            ])
-          : el("td", null, [
-              el("span", { class: "tt", text: s.title }),
-              el("span", {
-                class: "sub",
+    var sugById = Object.create(null);
+    var suggestionRows = list.map(function (s) {
+      sugById[s.id] = s;
+      var by = s.proposedBy ? " · " + s.proposedBy : "";
+      var features = [];
+      (s.features || []).forEach(function (id) {
+        var r = BYID[id];
+        if (r) features.push({ id: id, name: r.name });
+      });
+      return {
+        id: s.id,
+        kind: s.kind,
+        title: s.title,
+        subtext:
+          s.kind === "add"
+            ? "New feature" + (s.area ? " · " + s.area : "") + by
+            : (ownProp(SUG_KIND, s.kind) || s.kind || "Proposal") + by,
+        features: features,
+        problem: s.problem,
+        proposal: s.proposal,
+        phaseBadge:
+          s.phase != null && s.phase !== ""
+            ? {
+                className: phCls(s.phase),
                 text:
-                  (ownProp(SUG_KIND, s.kind) || s.kind || "Proposal") + by,
-              }),
-              featChips(s.features),
-            ]);
-      tb.appendChild(
-        el(
-          "tr",
-          { id: "s-" + s.id, class: ss === "rejected" ? "done" : null },
-          [
-            first,
-            el("td", { class: "t", text: s.problem }),
-            el("td", { class: "t", text: s.proposal }),
-            el("td", null, [phaseBadge(s.phase)]),
-            el("td", null, [triage(s, "st"), whoLine(PM.sugg[s.id], "Set")]),
-          ],
-        ),
-      );
+                  String(s.phase) === "-" ? "Later" : phShort(String(s.phase)),
+              }
+            : null,
+        status: suggStatus(s.id),
+        whoLine: whoLineText(PM.sugg[s.id], "Set"),
+      };
     });
-    if (!list.length)
-      tb.appendChild(
-        el("tr", null, [
-          el("td", {
-            colspan: "5",
-            class: "t",
-            text:
-              st.sugFilter === "untriaged"
-                ? "Nothing waiting: every suggestion has a call."
-                : "None here.",
-          }),
-        ]),
-      );
+    var selectAddSuggestion = function (id) {
+      if (!st.sugg) {
+        featureFilters.setSuggestionsIncluded(true);
+        byId("showSugg").checked = true;
+        persist();
+      }
+      openDrawer(id, true);
+    };
+    var selectSuggestionFilter = function (k) {
+      featureFilters.setSuggestionFilter(k);
+      persist();
+      renderDecisions();
+    };
+    var fr = byId("sugFilter");
+    var tb = document.querySelector("#sugTable tbody");
+    if (
+      !mountPanelIsland(
+        "decisionsSuggestions",
+        "mountDecisionsSuggestions",
+        [fr, tb],
+        function (islands) {
+          islands.mountDecisionsSuggestions(fr, tb, {
+            options: filterOptions,
+            activeFilter: st.sugFilter,
+            onSelectFilter: selectSuggestionFilter,
+            rows: suggestionRows,
+            canWrite: !!PM.canWrite,
+            onSelectAddFeature: selectAddSuggestion,
+            onOpenFeature: function (id) {
+              openDrawer(id, true);
+            },
+            onSetStatus: function (id, status) {
+              var s = sugById[id];
+              if (s) setSuggestionCall(s, status);
+            },
+            t: T,
+          });
+        },
+      )
+    ) {
+      fr.textContent = "";
+      filterOptions.forEach(function (o) {
+        fr.appendChild(
+          el(
+            "button",
+            {
+              type: "button",
+              class: "fbtn",
+              "aria-pressed": String(st.sugFilter === o.key),
+              "data-fkey": "sf:" + o.key,
+              onclick: function () {
+                selectSuggestionFilter(o.key);
+              },
+            },
+            [o.label, el("span", { class: "n", text: String(o.count) })],
+          ),
+        );
+      });
+      tb.textContent = "";
+      suggestionRows.forEach(function (row) {
+        var s = sugById[row.id];
+        var first =
+          row.kind === "add"
+            ? el("td", null, [
+                el("button", {
+                  type: "button",
+                  class: "linkbtn tt",
+                  text: row.title,
+                  onclick: function () {
+                    selectAddSuggestion(row.id);
+                  },
+                }),
+                el("span", { class: "sub", text: row.subtext }),
+              ])
+            : el("td", null, [
+                el("span", { class: "tt", text: row.title }),
+                el("span", { class: "sub", text: row.subtext }),
+                featChips(s.features),
+              ]);
+        tb.appendChild(
+          el(
+            "tr",
+            {
+              id: "s-" + row.id,
+              class: row.status === "rejected" ? "done" : null,
+            },
+            [
+              first,
+              el("td", { class: "t", text: row.problem }),
+              el("td", { class: "t", text: row.proposal }),
+              el("td", null, [phaseBadge(s.phase)]),
+              el("td", null, [triage(s, "st"), whoLine(PM.sugg[s.id], "Set")]),
+            ],
+          ),
+        );
+      });
+      if (!suggestionRows.length)
+        tb.appendChild(
+          el("tr", null, [
+            el("td", {
+              colspan: "5",
+              class: "t",
+              text:
+                st.sugFilter === "untriaged"
+                  ? "Nothing waiting: every suggestion has a call."
+                  : "None here.",
+            }),
+          ]),
+        );
+    }
     restoreFocus(f);
   }
   function flashRow(id, focus) {
@@ -12843,9 +12923,6 @@
   }
 
   // ---------- boards view ----------
-  var boardTableIsland = null,
-    boardsCoverageIsland = null,
-    boardsSyncIsland = null;
   function showBoardFeatures(id) {
     featureFilters.clearFacets();
     st.source = id;
@@ -12903,31 +12980,22 @@
           });
         });
       });
-    var island = window.FeatureMapIslands;
-    if (island && typeof island.mountBoardsCoverage === "function") {
-      if (
-        boardsCoverageIsland &&
-        boardsCoverageIsland !== island &&
-        typeof boardsCoverageIsland.unmountIsland === "function"
-      )
-        boardsCoverageIsland.unmountIsland(cov);
-      if (!boardsCoverageIsland) cov.textContent = "";
-      boardsCoverageIsland = island;
-      island.mountBoardsCoverage(cov, {
-        rows: covRows,
-        onOpenDesign: function (id) {
-          FB.open(id);
+    if (
+      !mountPanelIsland(
+        "boardsCoverage",
+        "mountBoardsCoverage",
+        [cov],
+        function (island) {
+          island.mountBoardsCoverage(cov, {
+            rows: covRows,
+            onOpenDesign: function (id) {
+              FB.open(id);
+            },
+            t: T,
+          });
         },
-        t: T,
-      });
-    } else {
-      if (
-        boardsCoverageIsland &&
-        typeof boardsCoverageIsland.unmountIsland === "function"
-      ) {
-        boardsCoverageIsland.unmountIsland(cov);
-      }
-      boardsCoverageIsland = null;
+      )
+    ) {
       cov.textContent = "";
       covRows.forEach(function (row) {
         var chips = el("div", { class: "fchips" });
@@ -13019,21 +13087,21 @@
       links: LINKS,
       primaryTier: TIERS[0],
     });
-    if (island && typeof island.mountBoardTable === "function") {
-      if (boardTableIsland && boardTableIsland !== island)
-        boardTableIsland.unmountIsland(bt);
-      if (!boardTableIsland) bt.textContent = "";
-      boardTableIsland = island;
-      island.mountBoardTable(bt, {
-        rows: boardRows,
-        onSelectBoard: showBoardFeatures,
-        t: T,
-      });
+    if (
+      mountPanelIsland(
+        "boardTable",
+        "mountBoardTable",
+        [bt],
+        function (island) {
+          island.mountBoardTable(bt, {
+            rows: boardRows,
+            onSelectBoard: showBoardFeatures,
+            t: T,
+          });
+        },
+      )
+    ) {
       return;
-    }
-    if (boardTableIsland) {
-      boardTableIsland.unmountIsland(bt);
-      boardTableIsland = null;
     }
     bt.textContent = "";
     boardRows.forEach(function (b) {
@@ -13193,7 +13261,6 @@
       pageUrl: SELF_URL,
     });
   }
-  var flowOverviewIsland = null;
   function flowListItemView(fl) {
     var phase = flowPhase(fl);
     var counts = window.FMCore.countFlowStepStates(fl.steps);
@@ -13349,74 +13416,63 @@
     var lg = byId("flowLegend");
     var list = byId("flowList");
     var detail = byId("flowDetail");
-    var islands = window.FeatureMapIslands;
     var allSteps = FLOWS.reduce(function (steps, fl) {
       return steps.concat(fl.steps);
     }, []);
     var totals = window.FMCore.countFlowStepStates(allSteps);
-    if (islands && typeof islands.mountFlowOverview === "function") {
-      if (flowOverviewIsland && flowOverviewIsland !== islands) {
-        flowOverviewIsland.unmountIsland(lg);
-        flowOverviewIsland.unmountIsland(list);
-        flowOverviewIsland.unmountIsland(detail);
-      }
-      if (flowOverviewIsland !== islands) {
-        lg.textContent = "";
-        list.textContent = "";
-        detail.textContent = "";
-      }
-      flowOverviewIsland = islands;
-      islands.mountFlowOverview(lg, list, detail, {
-        counts: totals,
-        flows: FLOWS.map(flowListItemView),
-        selectedId: st.flow,
-        flow: flowDetailView(FLOWBY[st.flow]),
-        onSelectFlow: selectFlow,
-        onPlayFlow: function (id) {
-          if (FLOWBY[id]) FB.open(id);
+    if (
+      !mountPanelIsland(
+        "flowOverview",
+        "mountFlowOverview",
+        [lg, list, detail],
+        function (islands) {
+          islands.mountFlowOverview(lg, list, detail, {
+            counts: totals,
+            flows: FLOWS.map(flowListItemView),
+            selectedId: st.flow,
+            flow: flowDetailView(FLOWBY[st.flow]),
+            onSelectFlow: selectFlow,
+            onPlayFlow: function (id) {
+              if (FLOWBY[id]) FB.open(id);
+            },
+            onCopyMarkdown: function (id) {
+              var flow = FLOWBY[id];
+              if (flow) copyText(flowMarkdown(flow), "Flow copied as Markdown");
+            },
+            onCopyLink: function (id) {
+              copyText(SELF_URL + "#" + id, "Link copied");
+            },
+            onSetReviewStatus: function (id, status) {
+              var flow = FLOWBY[id];
+              if (!flow) return;
+              workspaceCommandController.applyReviewCommand(
+                "Review flow “" + flow.title + "”",
+                { type: "review.setFlowStatus", id: id, status: status },
+              );
+            },
+            onSetReviewNote: function (id, note) {
+              var flow = FLOWBY[id];
+              if (!flow) return;
+              workspaceCommandController.applyReviewCommand(
+                "Note on flow “" + flow.title + "”",
+                { type: "review.setFlowNote", id: id, note: note },
+              );
+            },
+            onOpenNote: function (id) {
+              panelDisclosureState.markTextAreaOpen("flow:" + id);
+            },
+            onSelectStep: function (id, stepNumber) {
+              var node = byId("fs-" + id + "-" + stepNumber);
+              if (node) node.scrollIntoView({ block: "center" });
+            },
+            onOpenFeature: function (id) {
+              openDrawer(id, true);
+            },
+            t: T,
+          });
         },
-        onCopyMarkdown: function (id) {
-          var flow = FLOWBY[id];
-          if (flow) copyText(flowMarkdown(flow), "Flow copied as Markdown");
-        },
-        onCopyLink: function (id) {
-          copyText(SELF_URL + "#" + id, "Link copied");
-        },
-        onSetReviewStatus: function (id, status) {
-          var flow = FLOWBY[id];
-          if (!flow) return;
-          workspaceCommandController.applyReviewCommand(
-            "Review flow “" + flow.title + "”",
-            { type: "review.setFlowStatus", id: id, status: status },
-          );
-        },
-        onSetReviewNote: function (id, note) {
-          var flow = FLOWBY[id];
-          if (!flow) return;
-          workspaceCommandController.applyReviewCommand(
-            "Note on flow “" + flow.title + "”",
-            { type: "review.setFlowNote", id: id, note: note },
-          );
-        },
-        onOpenNote: function (id) {
-          panelDisclosureState.markTextAreaOpen("flow:" + id);
-        },
-        onSelectStep: function (id, stepNumber) {
-          var node = byId("fs-" + id + "-" + stepNumber);
-          if (node) node.scrollIntoView({ block: "center" });
-        },
-        onOpenFeature: function (id) {
-          openDrawer(id, true);
-        },
-        t: T,
-      });
-    } else {
-      if (flowOverviewIsland) {
-        flowOverviewIsland.unmountIsland(lg);
-        flowOverviewIsland.unmountIsland(list);
-        flowOverviewIsland.unmountIsland(detail);
-        flowOverviewIsland = null;
-      }
+      )
+    ) {
       lg.textContent = "";
       ["play", "drawn", "none"].forEach(function (k) {
         lg.appendChild(
@@ -13722,10 +13778,7 @@
         ql.appendChild(
           el("li", null, [
             el("button", { type: "button", onclick: q.onActivate }, [
-              el("span", null, [
-                q.title,
-                el("small", { text: q.kindLabel }),
-              ]),
+              el("span", null, [q.title, el("small", { text: q.kindLabel })]),
               el("span", {
                 class: "sts" + (q.done ? " done" : ""),
                 text: q.done ? "Settled" : "Open",
@@ -14106,7 +14159,10 @@
       if (typeof draft === "string") setWorkspaceDraft(r.id, "handoff", "");
       else draft.value = "";
       panelAssistantState.completeSend(r.id, new Date().toISOString());
-      panelAssistantState.setTaskNotice(r.id, "Task " + submitted.id + " saved.");
+      panelAssistantState.setTaskNotice(
+        r.id,
+        "Task " + submitted.id + " saved.",
+      );
       addIdea(r.id, "sent", text);
     } catch (e) {
       var error =
@@ -14714,8 +14770,7 @@
   function renderMirror() {
     var box = byId("mirror"),
       dl = byId("driftList"),
-      sy = hasFB && FBD.sync,
-      island = window.FeatureMapIslands;
+      sy = hasFB && FBD.sync;
     var canvases = sy
       ? (sy.canvases || []).map(function (c, idx) {
           return {
@@ -14794,52 +14849,42 @@
         canAccept: PM.canWrite && /^[a-f0-9]{64}$/.test(x.proposalHash || ""),
       };
     });
-    if (island && typeof island.mountBoardsSync === "function") {
-      if (
-        boardsSyncIsland &&
-        boardsSyncIsland !== island &&
-        typeof boardsSyncIsland.unmountIsland === "function"
-      ) {
-        boardsSyncIsland.unmountIsland(box);
-        boardsSyncIsland.unmountIsland(dl);
-      }
-      if (!boardsSyncIsland) {
-        box.textContent = "";
-        dl.textContent = "";
-      }
-      boardsSyncIsland = island;
-      island.mountBoardsSync(box, dl, {
-        synced: !!sy,
-        canvases: canvases,
-        unboundControlCount: unboundControlCount,
-        variantsGone: variantsGone,
-        problems: probs,
-        ruleCount: (hasFB && FBD.rules) || 0,
-        syncedWhen: sy ? fmtWhen(sy.syncedAt) : "",
-        heals: heals,
-        onOpenFeatureDrawer: function (id) {
-          openDrawer(id, true);
-        },
-        onAcceptHeal: function (item) {
-          workspaceCommandController.applyReviewCommand("Accept design match", {
-            type: "review.acceptDesignMatch",
-            key: item.key,
-            feature: item.feature,
-            proposalHash: item.proposalHash,
+    if (
+      mountPanelIsland(
+        "boardsSync",
+        "mountBoardsSync",
+        [box, dl],
+        function (island) {
+          island.mountBoardsSync(box, dl, {
+            synced: !!sy,
+            canvases: canvases,
+            unboundControlCount: unboundControlCount,
+            variantsGone: variantsGone,
+            problems: probs,
+            ruleCount: (hasFB && FBD.rules) || 0,
+            syncedWhen: sy ? fmtWhen(sy.syncedAt) : "",
+            heals: heals,
+            onOpenFeatureDrawer: function (id) {
+              openDrawer(id, true);
+            },
+            onAcceptHeal: function (item) {
+              workspaceCommandController.applyReviewCommand(
+                "Accept design match",
+                {
+                  type: "review.acceptDesignMatch",
+                  key: item.key,
+                  feature: item.feature,
+                  proposalHash: item.proposalHash,
+                },
+              );
+            },
+            t: T,
           });
         },
-        t: T,
-      });
+      )
+    ) {
       return;
     }
-    if (
-      boardsSyncIsland &&
-      typeof boardsSyncIsland.unmountIsland === "function"
-    ) {
-      boardsSyncIsland.unmountIsland(box);
-      boardsSyncIsland.unmountIsland(dl);
-    }
-    boardsSyncIsland = null;
     box.textContent = "";
     dl.textContent = "";
     if (!sy) {
@@ -14913,7 +14958,9 @@
                   text:
                     item.variantTitle +
                     " is no longer on the design" +
-                    (item.rejected ? ", as decided" : "; no way was chosen yet"),
+                    (item.rejected
+                      ? ", as decided"
+                      : "; no way was chosen yet"),
                 }),
               ]),
             ],
@@ -14971,8 +15018,7 @@
     recentDocumentWrites = FMS.createRecentDocumentWriteStore(),
     localVersions = FMS.createLocalDocumentVersionStore(),
     serverDocumentCache = FMS.createServerDocumentCacheStore(),
-    documentSnapshotRefreshes =
-      FMS.createDocumentSnapshotRefreshStore();
+    documentSnapshotRefreshes = FMS.createDocumentSnapshotRefreshStore();
   // Session counters order local writes; snapshots order remote commits.
   function compareVersions(a, b) {
     return window.FMCore.compareDocumentVersions(
@@ -15043,43 +15089,41 @@
     isServerConfirmedSnapshot: isServerConfirmedSnapshot,
     sameServerDocument: sameServerDocument,
   });
-  var refreshSavedDocument =
-    FMS.createDocumentSnapshotRefreshController({
-      documentSnapshotRefreshes: documentSnapshotRefreshes,
-      pendingWrites: pendingWrites,
-      serverDocumentCache: serverDocumentCache,
-      localVersions: localVersions,
-      isServerConfirmedSnapshot: isServerConfirmedSnapshot,
-      sameServerDocument: sameServerDocument,
-      noticeOverwrites: noticeOverwrites,
-      clearConfirmedWriteFailure: clearConfirmedWriteFailure,
-      applyDocument: function (kind, id, saved) {
-        if (saved) pmDatabase.setRecord(kind, id, saved);
-        else pmDatabase.deleteRecord(kind, id);
-      },
-      changePendingCount: function (delta) {
-        pmDatabase.changePendingCount(delta);
-      },
-      getPendingCount: function () {
-        return PM.pending;
-      },
-      canWrite: function () {
-        return PM.canWrite;
-      },
-      setSync: setSync,
-      updateWriteSync: updateWriteSync,
-      bumpVersionAndRender: function () {
-        pmDatabase.bumpVersion();
-        scheduleRender();
-      },
-    });
-  var planDocumentOverwriteNotices =
-    FMS.createDocumentOverwriteNoticePlanner({
-      recentDocumentWrites: recentDocumentWrites,
-      pendingWrites: pendingWrites,
-      localVersions: localVersions,
-      getWriteFailures: writeFailureList,
-    });
+  var refreshSavedDocument = FMS.createDocumentSnapshotRefreshController({
+    documentSnapshotRefreshes: documentSnapshotRefreshes,
+    pendingWrites: pendingWrites,
+    serverDocumentCache: serverDocumentCache,
+    localVersions: localVersions,
+    isServerConfirmedSnapshot: isServerConfirmedSnapshot,
+    sameServerDocument: sameServerDocument,
+    noticeOverwrites: noticeOverwrites,
+    clearConfirmedWriteFailure: clearConfirmedWriteFailure,
+    applyDocument: function (kind, id, saved) {
+      if (saved) pmDatabase.setRecord(kind, id, saved);
+      else pmDatabase.deleteRecord(kind, id);
+    },
+    changePendingCount: function (delta) {
+      pmDatabase.changePendingCount(delta);
+    },
+    getPendingCount: function () {
+      return PM.pending;
+    },
+    canWrite: function () {
+      return PM.canWrite;
+    },
+    setSync: setSync,
+    updateWriteSync: updateWriteSync,
+    bumpVersionAndRender: function () {
+      pmDatabase.bumpVersion();
+      scheduleRender();
+    },
+  });
+  var planDocumentOverwriteNotices = FMS.createDocumentOverwriteNoticePlanner({
+    recentDocumentWrites: recentDocumentWrites,
+    pendingWrites: pendingWrites,
+    localVersions: localVersions,
+    getWriteFailures: writeFailureList,
+  });
   var connectionDrainAllowsRetries = false;
   var writeCoordinator = FMS.createDocumentWriteCoordinator({
     operationClock: documentOperationClock,
@@ -15379,48 +15423,47 @@
     pmDatabase.setUserId(userId);
     pmDatabase.setCanWrite(writeAccess.canWrite);
     loadSeen(isCurrentConnection).catch(function () {});
-    var applyCollectionSnapshot =
-      FMS.createCollectionSnapshotApplier({
-        pendingWrites: pendingWrites,
-        localVersions: localVersions,
-        serverDocumentCache: serverDocumentCache,
-        documentSnapshotRefreshes: documentSnapshotRefreshes,
-        isCollectionLoaded: function (kind) {
-          return !!PM.loaded[kind];
-        },
-        markCollectionLoaded: function (kind) {
-          pmDatabase.markCollectionLoaded(kind);
-        },
-        sameSessionVersion: sameSessionVersion,
-        compareVersions: compareVersions,
-        sameServerDocument: sameServerDocument,
-        isServerConfirmedSnapshot: isServerConfirmedSnapshot,
-        noticeOverwrites: noticeOverwrites,
-        clearConfirmedWriteFailures: function (kind, documents, previous) {
-          var prefix = kind + "/";
-          writeFailureStore
-            .getState()
-            .documentKeys()
-            .forEach(function (key) {
-              if (key.slice(0, prefix.length) !== prefix) return;
-              var id = key.slice(prefix.length);
-              clearConfirmedWriteFailure(key, documents[id], previous[id]);
-            });
-        },
-        onSnapshotApplied: function (kind, documents) {
-          if (!isCurrentConnection()) return;
-          pmDatabase.replaceRecords(kind, documents);
-          pmDatabase.bumpVersion();
-          if (kind === "vari") registerFlows();
-          if (Object.keys(PM.loaded).length === KINDS.length) {
-            clearTimeout(timer);
-            if (connectionTimeout === timer) connectionTimeout = null;
-            if (!PM.pending) updateWriteSync("Decisions saved");
-          }
-          resolveNames(isCurrentConnection);
-          scheduleRender();
-        },
-      });
+    var applyCollectionSnapshot = FMS.createCollectionSnapshotApplier({
+      pendingWrites: pendingWrites,
+      localVersions: localVersions,
+      serverDocumentCache: serverDocumentCache,
+      documentSnapshotRefreshes: documentSnapshotRefreshes,
+      isCollectionLoaded: function (kind) {
+        return !!PM.loaded[kind];
+      },
+      markCollectionLoaded: function (kind) {
+        pmDatabase.markCollectionLoaded(kind);
+      },
+      sameSessionVersion: sameSessionVersion,
+      compareVersions: compareVersions,
+      sameServerDocument: sameServerDocument,
+      isServerConfirmedSnapshot: isServerConfirmedSnapshot,
+      noticeOverwrites: noticeOverwrites,
+      clearConfirmedWriteFailures: function (kind, documents, previous) {
+        var prefix = kind + "/";
+        writeFailureStore
+          .getState()
+          .documentKeys()
+          .forEach(function (key) {
+            if (key.slice(0, prefix.length) !== prefix) return;
+            var id = key.slice(prefix.length);
+            clearConfirmedWriteFailure(key, documents[id], previous[id]);
+          });
+      },
+      onSnapshotApplied: function (kind, documents) {
+        if (!isCurrentConnection()) return;
+        pmDatabase.replaceRecords(kind, documents);
+        pmDatabase.bumpVersion();
+        if (kind === "vari") registerFlows();
+        if (Object.keys(PM.loaded).length === KINDS.length) {
+          clearTimeout(timer);
+          if (connectionTimeout === timer) connectionTimeout = null;
+          if (!PM.pending) updateWriteSync("Decisions saved");
+        }
+        resolveNames(isCurrentConnection);
+        scheduleRender();
+      },
+    });
     function reportReadError(e) {
       if (!isCurrentConnection()) return;
       clearTimeout(timer);
@@ -15432,22 +15475,21 @@
       scheduleRender();
     }
     try {
-      stopCollectionSubscriptions =
-        FMS.createCollectionSubscriptionController({
-          isCurrentDatabase: function (candidate) {
-            return isCurrentConnection() && PM.db === candidate;
-          },
-          isPending: function () {
-            return !!PM.pending;
-          },
-          currentOperationSequence: function () {
-            return documentOperationClock.currentSequence();
-          },
-          applySnapshot: function (kind, snap) {
-            applyCollectionSnapshot(kind, snap);
-          },
-          reportReadError: reportReadError,
-        })(db, KINDS, COL, writeAccess.permission);
+      stopCollectionSubscriptions = FMS.createCollectionSubscriptionController({
+        isCurrentDatabase: function (candidate) {
+          return isCurrentConnection() && PM.db === candidate;
+        },
+        isPending: function () {
+          return !!PM.pending;
+        },
+        currentOperationSequence: function () {
+          return documentOperationClock.currentSequence();
+        },
+        applySnapshot: function (kind, snap) {
+          applyCollectionSnapshot(kind, snap);
+        },
+        reportReadError: reportReadError,
+      })(db, KINDS, COL, writeAccess.permission);
     } catch (e) {
       reportReadError(e);
     }
@@ -15535,9 +15577,7 @@
   function showView(v) {
     st.view = v;
     if (v !== "features") unmountOverviewIsland();
-    byId("v-work").hidden = !(
-      v === "features" || v === "roadmap"
-    );
+    byId("v-work").hidden = !(v === "features" || v === "roadmap");
     ["flows", "decisions", "boards"].forEach(function (k) {
       byId("v-" + k).hidden = v !== k;
     });
