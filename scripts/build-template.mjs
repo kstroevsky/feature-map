@@ -55,7 +55,7 @@ export async function generateTemplate({
   output = destination,
 } = {}) {
   await generateCore({ check });
-  generateHost({ check });
+  await generateHost({ check });
   await generatePanel({ check });
   generateQueries({ check });
   await generateState({ check });

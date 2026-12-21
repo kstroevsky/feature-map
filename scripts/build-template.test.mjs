@@ -76,6 +76,14 @@ describe("generated Artifact template", () => {
         ]) {
           expect(context.window.FeatureBind[name]).toBeTypeOf("function");
         }
+        expect(bundle).not.toMatch(/\bclaude\b/);
+        const hardened = context.window.FeatureBind.withRuntime(
+          "<html><head><title>Board</title></head><body><button>Go</button></body></html>",
+          "",
+        );
+        expect(hardened).toContain(
+          "<meta http-equiv=\"Content-Security-Policy\" content=\"object-src 'none'; base-uri 'none'; form-action 'none';\">",
+        );
       }
       const editable = fs.readFileSync(source, "utf8");
       expect(editable).toContain("<!-- @inline ./fm-viewer.js -->");
@@ -240,7 +248,7 @@ describe("generated Artifact template", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-host-"));
     try {
       const output = path.join(root, "fm-host.js");
-      generateHost({ output });
+      await generateHost({ output });
       const context = { window: {} };
       vm.runInNewContext(fs.readFileSync(output, "utf8"), context);
       expect(context.window.FMHost.detect()).toBeNull();
@@ -252,9 +260,11 @@ describe("generated Artifact template", () => {
       expect(fs.readFileSync(source, "utf8")).toContain(
         "<!-- @inline ./fm-host.js -->",
       );
-      generateHost({ check: true, output });
+      await expect(generateHost({ check: true, output })).resolves.toEqual({
+        changed: false,
+      });
       fs.appendFileSync(output, "// modified\n");
-      expect(() => generateHost({ check: true, output })).toThrow(
+      await expect(generateHost({ check: true, output })).rejects.toThrow(
         /generated host differs/,
       );
     } finally {

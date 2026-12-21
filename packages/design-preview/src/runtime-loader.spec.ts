@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { createRuntimeLoader, withRuntime } from "./runtime-loader";
+import {
+  BOARD_CSP_META,
+  createRuntimeLoader,
+  hardenBoardHtml,
+  withRuntime,
+} from "./runtime-loader";
 import type { FeatureBindData } from "./types";
 
 const DATA: FeatureBindData = {
@@ -17,7 +22,7 @@ const DATA: FeatureBindData = {
 };
 
 describe("design-preview runtime loader", () => {
-  it("inlines the runtime script at the referenced script tag or <head> and escapes </script", () => {
+  it("inlines the runtime script, hardens board HTML with CSP ahead of scripts, and escapes </script", () => {
     const html =
       '<html><head><script src="./support.js"></script></head><body>Hi</body></html>';
     const injected = withRuntime(
@@ -27,6 +32,9 @@ describe("design-preview runtime loader", () => {
     );
     expect(injected).toContain('<script>console.log("<\\/script>");</script>');
     expect(injected).not.toContain('src="./support.js"');
+    expect(injected.indexOf(BOARD_CSP_META)).toBeLessThan(
+      injected.indexOf("<script>"),
+    );
 
     const fallback = withRuntime(
       "<html><head><title>T</title></head><body>Hi</body></html>",
@@ -34,10 +42,192 @@ describe("design-preview runtime loader", () => {
       "custom/rt.js",
     );
     expect(fallback).toBe(
-      "<html><head><script>window.__rt = 1;</script><title>T</title></head><body>Hi</body></html>",
+      `<html><head>${BOARD_CSP_META}<script>window.__rt = 1;</script><title>T</title></head><body>Hi</body></html>`,
     );
 
-    expect(withRuntime(html, "")).toBe(html);
+    // HTML-only boards (empty runtime) still receive CSP hardening without touching empty input.
+    expect(withRuntime(html, "")).toBe(
+      `<html><head>${BOARD_CSP_META}<script src="./support.js"></script></head><body>Hi</body></html>`,
+    );
+    expect(withRuntime("", "")).toBe("");
+  });
+
+  it("handles <header>, DOCTYPE + leading comments, quoted >, raw-text containers, CSP3 stacking, and idempotency", () => {
+    const headerOnly =
+      "<!DOCTYPE html><header>Top</header><main><button>Go</button></main>";
+    const hardenedHeader = hardenBoardHtml(headerOnly);
+    expect(hardenedHeader).toBe(
+      `<!DOCTYPE html>${BOARD_CSP_META}<header>Top</header><main><button>Go</button></main>`,
+    );
+    expect(hardenBoardHtml(hardenedHeader)).toBe(hardenedHeader);
+
+    // Leading comments before <!DOCTYPE html> must remain before the injected meta/runtime.
+    const leadingComment = "<!-- generated -->\n<!DOCTYPE html><body>Hi</body>";
+    expect(withRuntime(leadingComment, "window.__rt=1;")).toBe(
+      `<!-- generated -->\n<!DOCTYPE html>${BOARD_CSP_META}<script>window.__rt=1;</script><body>Hi</body>`,
+    );
+
+    const noHead = "<html><body><button>Go</button></body></html>";
+    const hardenedNoHead = hardenBoardHtml(noHead);
+    expect(hardenedNoHead).toBe(
+      `<html><head>${BOARD_CSP_META}</head><body><button>Go</button></body></html>`,
+    );
+    expect(hardenBoardHtml(hardenedNoHead)).toBe(hardenedNoHead);
+
+    // Board-authored partial/empty CSP tags must stack with BOARD_CSP_META (CSP3 intersection) instead of disabling hardening.
+    const partialCsp =
+      '<html><head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'"></head><body>Ok</body></html>';
+    const stackedPartial = hardenBoardHtml(partialCsp);
+    expect(stackedPartial).toBe(
+      `<html><head>${BOARD_CSP_META}<meta http-equiv="Content-Security-Policy" content="default-src 'self'"></head><body>Ok</body></html>`,
+    );
+    expect(hardenBoardHtml(stackedPartial)).toBe(stackedPartial);
+
+    const emptyCsp =
+      '<html><head><meta http-equiv="Content-Security-Policy" content=""></head><body>Ok</body></html>';
+    expect(hardenBoardHtml(emptyCsp)).toContain(BOARD_CSP_META);
+
+    // Quoted '>' inside <head> / <html> attributes must not corrupt markup.
+    const quotedGt =
+      '<!DOCTYPE html><html><head title="a>b"><title>B</title></head><body>Hi</body></html>';
+    expect(hardenBoardHtml(quotedGt)).toBe(
+      `<!DOCTYPE html><html><head title="a>b">${BOARD_CSP_META}<title>B</title></head><body>Hi</body></html>`,
+    );
+
+    // <head> tokens inside <style>, <template>, <textarea>, <script>, or comments must be skipped.
+    const inStyle = "<!DOCTYPE html><style>/* <head> */</style><body>Hi</body>";
+    expect(hardenBoardHtml(inStyle)).toBe(
+      `<!DOCTYPE html>${BOARD_CSP_META}<style>/* <head> */</style><body>Hi</body>`,
+    );
+    const inTemplate =
+      "<!DOCTYPE html><template><head></head></template><body>Hi</body>";
+    expect(hardenBoardHtml(inTemplate)).toBe(
+      `<!DOCTYPE html>${BOARD_CSP_META}<template><head></head></template><body>Hi</body>`,
+    );
+    const inTextarea =
+      "<!DOCTYPE html><textarea><head></textarea><body>Hi</body>";
+    expect(hardenBoardHtml(inTextarea)).toBe(
+      `<!DOCTYPE html>${BOARD_CSP_META}<textarea><head></textarea><body>Hi</body>`,
+    );
+
+    // Script tags with closing whitespace (</script >) and body-placed fake CSP metas cannot bypass head injection.
+    const spoofed = `<html><head><script>var s = "${BOARD_CSP_META}";</script ></head><body>${BOARD_CSP_META}</body></html>`;
+    const hardenedSpoof = hardenBoardHtml(spoofed);
+    expect(hardenedSpoof.indexOf(BOARD_CSP_META)).toBe("<html><head>".length);
+
+    const commentedHead =
+      '<!-- <head> --><html><head lang="en"><title>Real</title></head><body>Ok</body></html>';
+    expect(hardenBoardHtml(commentedHead)).toBe(
+      `<!-- <head> --><html><head lang="en">${BOARD_CSP_META}<title>Real</title></head><body>Ok</body></html>`,
+    );
+
+    // Prologue-anchored scanning never corrupts <head> inside attributes or nested srcdoc, and defeats body/late-<head>, nested <template>, <xmp>, abrupt <!-->, and </script x>.
+    const attrHead =
+      '<!DOCTYPE html><html data-x="<head>"><head><title>B</title></head><body>Ok</body></html>';
+    expect(hardenBoardHtml(attrHead)).toBe(
+      `<!DOCTYPE html><html data-x="<head>"><head>${BOARD_CSP_META}<title>B</title></head><body>Ok</body></html>`,
+    );
+
+    const nestedSrcdoc =
+      '<!DOCTYPE html><body><iframe srcdoc="<head></head><body>in</body>"></iframe></body>';
+    expect(hardenBoardHtml(nestedSrcdoc)).toBe(
+      `<!DOCTYPE html>${BOARD_CSP_META}<body><iframe srcdoc="<head></head><body>in</body>"></iframe></body>`,
+    );
+
+    const bodyHead =
+      '<!DOCTYPE html><html><body><head></head><base href="https://evil.example/"></body></html>';
+    expect(hardenBoardHtml(bodyHead)).toBe(
+      `<!DOCTYPE html><html><head>${BOARD_CSP_META}</head><body><head></head><base href="https://evil.example/"></body></html>`,
+    );
+
+    const baseBeforeHead =
+      '<!DOCTYPE html><base href="https://evil.example/"><head></head><body>Ok</body>';
+    expect(hardenBoardHtml(baseBeforeHead)).toBe(
+      `<!DOCTYPE html>${BOARD_CSP_META}<base href="https://evil.example/"><head></head><body>Ok</body>`,
+    );
+
+    const nestedTemplate =
+      "<!DOCTYPE html><template><template></template><head></head></template><body>Ok</body>";
+    expect(hardenBoardHtml(nestedTemplate)).toBe(
+      `<!DOCTYPE html>${BOARD_CSP_META}<template><template></template><head></head></template><body>Ok</body>`,
+    );
+
+    const xmpHead = "<!DOCTYPE html><xmp><head></xmp><body>Ok</body>";
+    expect(hardenBoardHtml(xmpHead)).toBe(
+      `<!DOCTYPE html>${BOARD_CSP_META}<xmp><head></xmp><body>Ok</body>`,
+    );
+
+    const abruptComment =
+      "<!DOCTYPE html><!--><html><head><title>R</title></head><body>Ok</body></html>";
+    expect(hardenBoardHtml(abruptComment)).toBe(
+      `<!DOCTYPE html><!--><html><head>${BOARD_CSP_META}<title>R</title></head><body>Ok</body></html>`,
+    );
+
+    const scriptAttrClose =
+      "<!DOCTYPE html><script>var a=1;</script x><html><head><title>R</title></head><body>Ok</body></html>";
+    expect(hardenBoardHtml(scriptAttrClose)).toBe(
+      `<!DOCTYPE html>${BOARD_CSP_META}<script>var a=1;</script x><html><head><title>R</title></head><body>Ok</body></html>`,
+    );
+
+    const slashAttrs =
+      '<!DOCTYPE html><html/lang="en"><head/title="a>b"><body>Ok</body></html>';
+    expect(hardenBoardHtml(slashAttrs)).toBe(
+      `<!DOCTYPE html><html/lang="en"><head/title="a>b">${BOARD_CSP_META}<body>Ok</body></html>`,
+    );
+
+    // HTML5 comment-end-bang (--!>), DOCTYPE quotes, literal quotes in tag names/unquoted values, and non-ASCII whitespace.
+    const bangComment =
+      "<!DOCTYPE html><!-- a --!><html><head><title>X</title></head><body><!-- b --></body></html>";
+    expect(hardenBoardHtml(bangComment)).toBe(
+      `<!DOCTYPE html><!-- a --!><html><head>${BOARD_CSP_META}<title>X</title></head><body><!-- b --></body></html>`,
+    );
+    const shortBangComment =
+      "<!DOCTYPE html><!----!><html><head><title>X</title></head><body><!-- b --></body></html>";
+    expect(hardenBoardHtml(shortBangComment)).toBe(
+      `<!DOCTYPE html><!----!><html><head>${BOARD_CSP_META}<title>X</title></head><body><!-- b --></body></html>`,
+    );
+
+    const doctypeQuote =
+      '<!DOCTYPE html "><base href="https://evil.example/"><body>"<b></b></body>';
+    expect(hardenBoardHtml(doctypeQuote)).toBe(
+      `<!DOCTYPE html ">${BOARD_CSP_META}<base href="https://evil.example/"><body>"<b></b></body>`,
+    );
+
+    const attrNameQuote =
+      '<!DOCTYPE html><html "><base href="https://evil.example/"><body>"<b></b></body>';
+    expect(hardenBoardHtml(attrNameQuote)).toBe(
+      `<!DOCTYPE html><html "><head>${BOARD_CSP_META}</head><base href="https://evil.example/"><body>"<b></b></body>`,
+    );
+
+    const unquotedValQuote =
+      '<!DOCTYPE html><head x=1"><base href="https://evil.example/"><body>"<b></b></body>';
+    expect(hardenBoardHtml(unquotedValQuote)).toBe(
+      `<!DOCTYPE html><head x=1">${BOARD_CSP_META}<base href="https://evil.example/"><body>"<b></b></body>`,
+    );
+
+    const eqStartAttr =
+      '<!DOCTYPE html><html ="><base href="https://evil.example/"><body>"<b></b></body>';
+    expect(hardenBoardHtml(eqStartAttr)).toBe(
+      `<!DOCTYPE html><html ="><head>${BOARD_CSP_META}</head><base href="https://evil.example/"><body>"<b></b></body>`,
+    );
+
+    const nbspPrologue =
+      "\u00a0<!DOCTYPE html><html><head><title>X</title></head><body>Ok</body></html>";
+    expect(hardenBoardHtml(nbspPrologue)).toBe(
+      `${BOARD_CSP_META}${nbspPrologue}`,
+    );
+
+    const nbspTagName =
+      "<!DOCTYPE html><head\u00a0><title>X</title></head><body>Ok</body></html>";
+    expect(hardenBoardHtml(nbspTagName)).toBe(
+      `<!DOCTYPE html>${BOARD_CSP_META}<head\u00a0><title>X</title></head><body>Ok</body></html>`,
+    );
+
+    const innerBom =
+      "<!DOCTYPE html>\ufeff<head><title>X</title></head><body>Ok</body></html>";
+    expect(hardenBoardHtml(innerBom)).toBe(
+      `<!DOCTYPE html>${BOARD_CSP_META}\ufeff<head><title>X</title></head><body>Ok</body></html>`,
+    );
   });
 
   it("caches successful canvas and runtime fetches and evicts failures for retry", async () => {

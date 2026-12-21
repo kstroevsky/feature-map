@@ -1204,18 +1204,84 @@
 			if (isFrameShown(ctx.cur, fr)) measureFrame(ctx.cur, fr);
 		});
 	}
-	// packages/design-preview/src/runtime-loader.ts
+	var BOARD_CSP_META = `<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none';">`;
+	var WS_RE = /[ \t\n\f\r]/;
+	var TRIVIA_RE = /(?:[ \t\n\f\r]|<!--(?:>|->|[\s\S]*?--!?>))*/y;
+	var DOCTYPE_RE = /<!doctype[^>]*>/iy;
+	function skipTrivia(html, pos) {
+		TRIVIA_RE.lastIndex = pos;
+		TRIVIA_RE.exec(html);
+		return TRIVIA_RE.lastIndex;
+	}
 	/**
-	* A board's HTML with the design runtime inlined, as the viewer renders it
-	* (used by `bind.mjs render-check` as well as iframe srcdoc playback).
+	* Linear-time WHATWG HTML5 §13.2.5.32–40 start-tag scanner for `<name ...>` at `start`.
+	* Handles quoted values strictly after `=`, literal quotes in names/unquoted values,
+	* ASCII whitespace boundaries, and self-closing slashes without regex backtracking.
+	*/
+	function scanStartTag(html, start, name) {
+		const end = start + 1 + name.length;
+		if (html[start] !== "<" || end >= html.length || html.slice(start + 1, end).toLowerCase() !== name) return -1;
+		const sep = html[end];
+		if (sep === ">") return end + 1;
+		if (sep !== "/" && !WS_RE.test(sep)) return -1;
+		for (let i = end, s = 0; i < html.length; i++) {
+			const ch = html[i];
+			if (ch === ">") return i + 1;
+			if (s === 3) {
+				if (ch === "\"" || ch === "'") {
+					i = html.indexOf(ch, i + 1);
+					if (i < 0) return -1;
+					s = 0;
+				} else if (!WS_RE.test(ch)) s = 4;
+			} else if (s === 4) {
+				if (WS_RE.test(ch)) s = 0;
+			} else if (ch === "/") s = 0;
+			else if (ch === "=" && s > 0) s = 3;
+			else if (WS_RE.test(ch)) {
+				if (s === 1) s = 2;
+			} else s = 1;
+		}
+		return -1;
+	}
+	/**
+	* Prologue-anchored insertion following HTML5's initial / before-html / before-head
+	* states so body markup, quoted attributes, and inert containers can never hijack
+	* `<head>` placement.
+	*/
+	function insertInHead(html, insertion, skipIfPresent = false) {
+		let pos = skipTrivia(html, html[0] === "﻿" ? 1 : 0);
+		DOCTYPE_RE.lastIndex = pos;
+		if (DOCTYPE_RE.exec(html)) pos = skipTrivia(html, DOCTYPE_RE.lastIndex);
+		const htmlEnd = scanStartTag(html, pos, "html");
+		if (htmlEnd >= 0) pos = skipTrivia(html, htmlEnd);
+		const headEnd = scanStartTag(html, pos, "head");
+		if (headEnd >= 0) pos = headEnd;
+		if (skipIfPresent && html.startsWith(insertion, pos)) return html;
+		const wrapped = htmlEnd >= 0 && headEnd < 0 ? `<head>${insertion}</head>` : insertion;
+		return html.slice(0, pos) + wrapped + html.slice(pos);
+	}
+	/**
+	* Inject the preview CSP `<meta>` at the start of `<head>` ahead of all board scripts.
+	* Stacks alongside any board-authored CSP (CSP3 intersection) and stays idempotent
+	* while preserving `<!DOCTYPE>` and quoted attributes.
+	*/
+	function hardenBoardHtml(html) {
+		return html ? insertInHead(html, BOARD_CSP_META, true) : html;
+	}
+	/**
+	* A board's HTML with the design runtime inlined and preview CSP hardening applied,
+	* as the viewer renders it (used by `bind.mjs render-check` as well as iframe srcdoc playback).
 	*/
 	function withRuntime(html, rt, ref) {
-		if (!rt) return html;
-		const tag = "<script>" + rt.replace(/<\/script/gi, "<\\/script") + "<\/script>";
-		const name = String(ref || "support.js").replace(/^\.?\//, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		const re = new RegExp("<script\\s+src=[\"']\\.?/?" + name + "[\"']\\s*>\\s*<\/script>", "i");
-		if (re.test(html)) return html.replace(re, () => tag);
-		return html.replace(/<head[^>]*>/i, (match) => match + tag);
+		if (!html) return html;
+		let result = html;
+		if (rt) {
+			const tag = "<script>" + rt.replace(/<\/script/gi, "<\\/script") + "<\/script>";
+			const name = String(ref || "support.js").replace(/^\.?\//, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+			const re = new RegExp("<script\\s+src=[\"']\\.?/?" + name + "[\"']\\s*>\\s*<\/script>", "i");
+			result = re.test(result) ? result.replace(re, () => tag) : insertInHead(result, tag);
+		}
+		return hardenBoardHtml(result);
 	}
 	function createRuntimeLoader(getData, fetchFn = (...args) => fetch(...args)) {
 		let runtimeText = null;

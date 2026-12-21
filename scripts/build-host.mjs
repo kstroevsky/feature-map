@@ -2,30 +2,25 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildSync } from "esbuild";
+import { bundleClassicScript } from "./bundle-classic.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const source = path.join(root, "apps/panel/src/platform/hosts/entry.ts");
 const destination = path.join(root, "tool/panel/fm-host.js");
 
-export function generateHost({ check = false, output = destination } = {}) {
-  const result = buildSync({
-    absWorkingDir: root,
-    entryPoints: [source],
-    bundle: true,
-    format: "iife",
+/** Bundle the Claude host adapter into a classic Artifact script. */
+export async function generateHost({
+  check = false,
+  input = source,
+  output = destination,
+} = {}) {
+  const bundled = await bundleClassicScript({
+    entry: input,
     globalName: "FeatureMapHostExports",
-    platform: "browser",
-    target: "es2018",
-    write: false,
-    legalComments: "none",
+    target: "es2020",
     minify: true,
-    sourcemap: false,
-    charset: "utf8",
-    logLevel: "silent",
   });
-  assert.equal(result.outputFiles.length, 1, "host must be self-contained");
-  const contents = `/* Generated from apps/panel/src/platform/hosts/entry.ts. */\n(function (global) {\n  "use strict";\n${result.outputFiles[0].text}  global.FMHost = Object.freeze(FeatureMapHostExports);\n})(window);\n`;
+  const contents = `/* Generated from apps/panel/src/platform/hosts/entry.ts. */\n(function (global) {\n  "use strict";\n${bundled}  global.FMHost = Object.freeze(FeatureMapHostExports);\n})(window);\n`;
   if (check) {
     assert.equal(
       fs.readFileSync(output, "utf8"),
