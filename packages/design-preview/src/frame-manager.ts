@@ -18,6 +18,7 @@ import type {
 
 const READY_TIMEOUT_MS = 9000;
 const MEASURE_WAIT_MS = 150;
+const CLICK_VIEW_WAIT_MS = 1000;
 
 export function isFrameShown(
   cur: ViewerSession | null,
@@ -211,6 +212,7 @@ export function makeBoardFrame(
       | { type: "measure"; seq: number }
       | { type: "clickView"; selector: string; seq: number },
     exact: boolean,
+    timeoutMs: number,
   ): Promise<boolean> => {
     if (disposed || !fr.loaded) return Promise.resolve(false);
     if (!postBridgeCommand(ifr.contentWindow, nonce, command)) {
@@ -225,17 +227,25 @@ export function makeBoardFrame(
           const idx = waiters.indexOf(waiter);
           if (idx >= 0) waiters.splice(idx, 1);
           resolve(false);
-        }, MEASURE_WAIT_MS),
+        }, timeoutMs),
       };
       waiters.push(waiter);
     });
   };
 
   fr.requestMeasure = () =>
-    sendAndWait({ type: "measure", seq: ++measureSeq }, false).then(() => {});
+    sendAndWait(
+      { type: "measure", seq: ++measureSeq },
+      false,
+      MEASURE_WAIT_MS,
+    ).then(() => {});
 
   fr.clickView = (selector: string) =>
-    sendAndWait({ type: "clickView", selector, seq: ++measureSeq }, true);
+    sendAndWait(
+      { type: "clickView", selector, seq: ++measureSeq },
+      true,
+      CLICK_VIEW_WAIT_MS,
+    );
 
   fr.dispose = () => {
     if (disposed) return;

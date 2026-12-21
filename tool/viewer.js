@@ -1576,6 +1576,7 @@
 	// packages/design-preview/src/frame-manager.ts
 	var READY_TIMEOUT_MS$1 = 9e3;
 	var MEASURE_WAIT_MS = 150;
+	var CLICK_VIEW_WAIT_MS = 1e3;
 	function isFrameShown(cur, fr) {
 		return !!cur && (cur.active === fr || !!cur.cmp && cur.cmp.frames.includes(fr));
 	}
@@ -1721,7 +1722,7 @@
 			}
 			if (fr.loaded && isFrameShown(ctx.cur, fr)) measureFrame(ctx.cur, fr);
 		};
-		const sendAndWait = (command, exact) => {
+		const sendAndWait = (command, exact, timeoutMs) => {
 			if (disposed || !fr.loaded) return Promise.resolve(false);
 			if (!postBridgeCommand(ifr.contentWindow, nonce, command)) return Promise.resolve(false);
 			return new Promise((resolve) => {
@@ -1733,7 +1734,7 @@
 						const idx = waiters.indexOf(waiter);
 						if (idx >= 0) waiters.splice(idx, 1);
 						resolve(false);
-					}, MEASURE_WAIT_MS)
+					}, timeoutMs)
 				};
 				waiters.push(waiter);
 			});
@@ -1741,12 +1742,12 @@
 		fr.requestMeasure = () => sendAndWait({
 			type: "measure",
 			seq: ++measureSeq
-		}, false).then(() => {});
+		}, false, MEASURE_WAIT_MS).then(() => {});
 		fr.clickView = (selector) => sendAndWait({
 			type: "clickView",
 			selector,
 			seq: ++measureSeq
-		}, true);
+		}, true, CLICK_VIEW_WAIT_MS);
 		fr.dispose = () => {
 			if (disposed) return;
 			disposed = true;

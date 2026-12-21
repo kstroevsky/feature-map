@@ -1,6 +1,10 @@
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
-import { openBoardView } from "./frame-manager";
+import {
+  destroyBoardFrame,
+  makeBoardFrame,
+  openBoardView,
+} from "./frame-manager";
 import {
   PREVIEW_BRIDGE_CHANNEL,
   PREVIEW_SANDBOX,
@@ -682,5 +686,186 @@ describe("design-preview opaque-origin sandbox bridge", () => {
     // Third attempt: already open -> skipped cleanly.
     await openBoardView(ctx, fr, { recs: [{ view: "second" }] });
     expect(calls).toHaveLength(2);
+  });
+
+  it("makeBoardFrame waiter matching keeps exact clickView waiters isolated from unsequenced measure messages", async () => {
+    const winListeners: Record<string, Array<(e: unknown) => void>> = {};
+    const sentCommands: Array<Record<string, unknown>> = [];
+    const fakeFrameWin = {
+      postMessage: (msg: Record<string, unknown>) => {
+        sentCommands.push(msg);
+      },
+    };
+    const makeFakeEl = (tag: string) => {
+      const el: Record<string, unknown> = {
+        tagName: tag.toUpperCase(),
+        style: {},
+        attrs: {} as Record<string, string>,
+        children: [] as Array<Record<string, unknown>>,
+        parentNode: null as Record<string, unknown> | null,
+        hidden: false,
+        contentWindow: tag === "iframe" ? fakeFrameWin : undefined,
+        firstChild: null,
+        setAttribute(k: string, v: string) {
+          (el.attrs as Record<string, string>)[k] = String(v);
+        },
+        appendChild(c: Record<string, unknown>) {
+          c.parentNode = el;
+          (el.children as Array<Record<string, unknown>>).push(c);
+          return c;
+        },
+        removeChild(c: Record<string, unknown>) {
+          const list = el.children as Array<Record<string, unknown>>;
+          const i = list.indexOf(c);
+          if (i >= 0) list.splice(i, 1);
+          c.parentNode = null;
+          return c;
+        },
+        addEventListener() {},
+        removeEventListener() {},
+        querySelector: () => null,
+      };
+      return el;
+    };
+
+    const savedWindow = globalThis.window;
+    const savedDocument = globalThis.document;
+    try {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: {
+          addEventListener: (ev: string, fn: (e: unknown) => void) => {
+            (winListeners[ev] ||= []).push(fn);
+          },
+          removeEventListener: (ev: string, fn: (e: unknown) => void) => {
+            const list = winListeners[ev];
+            if (!list) return;
+            const i = list.indexOf(fn);
+            if (i >= 0) list.splice(i, 1);
+          },
+        },
+      });
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        value: {
+          createElement: (tag: string) => makeFakeEl(tag),
+          createElementNS: (_ns: string, tag: string) => makeFakeEl(tag),
+        },
+      });
+
+      const cur = {
+        frames: {} as Record<string, unknown>,
+        items: [],
+        active: null as unknown,
+      };
+      const ctx = {
+        cur,
+        rm: true,
+        data: {
+          canvases: [
+            {
+              id: "app",
+              title: "App",
+              src: "boards/app.json",
+              kind: "html",
+              boards: [
+                {
+                  file: "B4.html",
+                  title: "B4",
+                  w: 900,
+                  h: 600,
+                  views: [{ id: "second", click: '[data-tab="second"]' }],
+                },
+              ],
+            },
+          ],
+          bindings: {},
+          features: {},
+        },
+        loader: {
+          loadBoardHtml: async () => "<html><body></body></html>",
+        },
+        showBoard: async () => {},
+      } as unknown as Parameters<typeof makeBoardFrame>[0];
+
+      const host = makeFakeEl("div") as unknown as HTMLElement;
+      const fr = makeBoardFrame(ctx, "app", "B4.html", host);
+      cur.active = fr;
+
+      const emitFromFrame = (data: Record<string, unknown>) => {
+        for (const fn of [...(winListeners.message || [])]) {
+          fn({ source: fakeFrameWin, origin: "null", data });
+        }
+      };
+
+      // Become ready via authenticated measure message.
+      emitFromFrame({
+        channel: PREVIEW_BRIDGE_CHANNEL,
+        nonce: fr.nonce,
+        type: "measure",
+        ready: true,
+        rects: {},
+      });
+      expect(await fr.ready).toBe(true);
+
+      // Start an exact clickView waiter (seq: 1).
+      let resolved: boolean | null = null;
+      const clickPromise = fr.clickView!('[data-tab="second"]').then((v) => {
+        resolved = v;
+        return v;
+      });
+      const cmd = sentCommands[sentCommands.length - 1]!;
+      expect(cmd.type).toBe("clickView");
+      expect(cmd.seq).toBe(1);
+
+      // An intervening unsequenced measure (e.g. MutationObserver) must update rects WITHOUT resolving clickView.
+      emitFromFrame({
+        channel: PREVIEW_BRIDGE_CHANNEL,
+        nonce: fr.nonce,
+        type: "measure",
+        ready: true,
+        rects: {
+          "1": [
+            {
+              x: 10,
+              y: 10,
+              w: 40,
+              h: 20,
+              inst: 0,
+              hit: true,
+              clickable: true,
+              isLink: false,
+            },
+          ],
+        },
+      });
+      await Promise.resolve();
+      expect(resolved).toBeNull();
+      expect(fr.rects["1"]).toHaveLength(1);
+
+      // Exact matching seq reply resolves clickView with clicked: true.
+      emitFromFrame({
+        channel: PREVIEW_BRIDGE_CHANNEL,
+        nonce: fr.nonce,
+        type: "measure",
+        ready: true,
+        seq: 1,
+        clicked: true,
+        rects: fr.rects,
+      });
+      expect(await clickPromise).toBe(true);
+
+      destroyBoardFrame(fr);
+      expect(winListeners.message || []).toHaveLength(0);
+    } finally {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: savedWindow,
+      });
+      Object.defineProperty(globalThis, "document", {
+        configurable: true,
+        value: savedDocument,
+      });
+    }
   });
 });
