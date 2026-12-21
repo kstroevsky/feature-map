@@ -21,12 +21,16 @@ export interface FeatureFacetsProps {
   groups: readonly FeatureFacetGroup[];
   onToggleGroup: (groupId: string) => void;
   onToggleOption: (groupId: string, optionId: string, checked: boolean) => void;
+  t?: (text: string) => string;
 }
+
+const identity = (text: string) => text;
 
 export function FeatureFacets({
   groups,
   onToggleGroup,
   onToggleOption,
+  t = identity,
 }: FeatureFacetsProps) {
   return (
     <>
@@ -47,7 +51,7 @@ export function FeatureFacets({
               onClick={() => onToggleGroup(group.id)}
             >
               <SvgIcon name="i-chev" className="icon chev" />
-              {group.label}
+              {t(group.label)}
               {group.selectedCount ? (
                 <span className="fh-n">{group.selectedCount}</span>
               ) : null}
@@ -60,7 +64,7 @@ export function FeatureFacets({
                   className={
                     "fc" + (option.count || option.selected ? "" : " zero")
                   }
-                  title={option.title || undefined}
+                  title={option.title ? t(option.title) : undefined}
                 >
                   <input
                     type="checkbox"
@@ -76,9 +80,11 @@ export function FeatureFacets({
                   />
                   <span className="lab">
                     {option.dot ? (
-                      <span className={`st ${option.id}`}>{option.label}</span>
+                      <span className={`st ${option.id}`}>
+                        {t(option.label)}
+                      </span>
                     ) : (
-                      option.label
+                      t(option.label)
                     )}
                   </span>
                   <span className="n">{option.count}</span>

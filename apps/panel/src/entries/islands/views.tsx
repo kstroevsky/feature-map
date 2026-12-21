@@ -70,6 +70,18 @@ import {
   type FeatureGraphProps,
 } from "../../ui/graph/feature-graph";
 import {
+  GraphActionBar,
+  GraphHeader,
+  GraphPeekCard,
+  type GraphActionBarProps,
+  type GraphHeaderProps,
+  type GraphPeekCardProps,
+} from "../../ui/graph/feature-graph-overlays";
+import {
+  GraphPopover,
+  type GraphPopoverProps,
+} from "../../ui/graph/feature-graph-popovers";
+import {
   FeatureFacets,
   type FeatureFacetsProps,
 } from "../../ui/facets/feature-facets";
@@ -80,7 +92,7 @@ import {
 } from "../../ui/queue/feature-queue";
 import type { FeatureOverviewRow } from "../../../../../packages/core/src/features/feature-overview";
 import type { FlowStepStateCounts } from "../../../../../packages/core/src/flows/flow-summary";
-import { mountIsland, unmountIsland } from "./host";
+import { createSyncMount, mountIsland } from "./host";
 
 /** The board table island receives prepared rows and delegates all actions. */
 export function mountBoardTable(host: Element, props: BoardTableProps): void {
@@ -94,134 +106,43 @@ export function mountBoardsSync(
   props: BoardsMirrorProps & Omit<BoardsDriftListProps, "synced" | "t">,
 ): void {
   flushSync(() => {
-    mountIsland(
-      mirrorHost,
-      <BoardsMirror
-        synced={props.synced}
-        canvases={props.canvases}
-        t={props.t}
-      />,
-    );
-    mountIsland(
-      driftHost,
-      <BoardsDriftList
-        synced={props.synced}
-        unboundControlCount={props.unboundControlCount}
-        variantsGone={props.variantsGone}
-        problems={props.problems}
-        ruleCount={props.ruleCount}
-        syncedWhen={props.syncedWhen}
-        heals={props.heals}
-        onOpenFeatureDrawer={props.onOpenFeatureDrawer}
-        onAcceptHeal={props.onAcceptHeal}
-        t={props.t}
-      />,
-    );
+    mountIsland(mirrorHost, <BoardsMirror {...props} />);
+    mountIsland(driftHost, <BoardsDriftList {...props} />);
   });
 }
 
-/** Per-board binding coverage table body island for the Boards view. */
-export function mountBoardsCoverage(
-  host: Element,
-  props: BoardsCoverageProps,
-): void {
-  flushSync(() => mountIsland(host, <BoardsCoverageBody {...props} />));
-}
-
-/** The legacy feature list prepares its rows and retains ownership of commands. */
-export function mountFeatureTable(
-  host: Element,
-  props: FeatureTableProps,
-): void {
-  flushSync(() => mountIsland(host, <FeatureTableBody {...props} />));
-}
-
-/** Render table export controls while the legacy host prepares and copies rows. */
-export function mountFeatureTableCopyMenu(
-  host: Element,
-  props: FeatureTableCopyMenuProps,
-): void {
-  flushSync(() => mountIsland(host, <FeatureTableCopyMenu {...props} />));
-}
-
-/** The legacy roadmap prepares feature cards and retains ownership of commands. */
-export function mountFeatureRoadmap(
-  host: Element,
-  props: FeatureRoadmapProps,
-): void {
-  flushSync(() => mountIsland(host, <FeatureRoadmap {...props} />));
-}
-
-/** The legacy host prepares graph geometry and retains all graph interactions. */
-export function mountFeatureGraph(
-  host: SVGSVGElement,
-  props: FeatureGraphProps,
-): void {
-  flushSync(() => mountIsland(host, <FeatureGraph {...props} />));
-}
-
-/** The legacy host prepares facet counts and retains filter-state actions. */
-export function mountFeatureFacets(
-  host: Element,
-  props: FeatureFacetsProps,
-): void {
-  flushSync(() => mountIsland(host, <FeatureFacets {...props} />));
-}
-
-/** The legacy host prepares readiness data and retains filter and navigation actions. */
-export function mountFeatureKpis(host: Element, props: FeatureKpisProps): void {
-  flushSync(() => mountIsland(host, <FeatureKpis {...props} />));
-}
-
-/** The legacy host prepares queue rows and retains navigation and command actions. */
-export function mountFeatureQueue(
-  host: Element,
-  props: FeatureQueueProps,
-): void {
-  flushSync(() => mountIsland(host, <FeatureQueue {...props} />));
-}
-
-/** Render the last-visit feed while the legacy host owns its state and actions. */
-export function mountFeatureNews(
-  host: Element,
-  props: FeatureNewsProps,
-): () => void {
-  flushSync(() => mountIsland(host, <FeatureNews {...props} />));
-  return () => unmountIsland(host);
-}
-
-/** The legacy controller owns topbar state and supplies each rendered update. */
-export function mountPanelTopbar(
-  host: Element,
-  props: PanelTopbarProps,
-): () => void {
-  flushSync(() => mountIsland(host, <PanelTopbar {...props} />));
-  return () => unmountIsland(host);
-}
-
-/** Render active filter removal chips inside #active. */
-export function mountActiveFilterBar(
-  host: Element,
-  props: ActiveFilterBarProps,
-): void {
-  flushSync(() => mountIsland(host, <ActiveFilterBar {...props} />));
-}
-
-/** Render mode-specific toolbar controls inside #ovCtl. */
-export function mountViewModeControls(
-  host: Element,
-  props: ViewModeControlsProps,
-): void {
-  flushSync(() => mountIsland(host, <ViewModeControls {...props} />));
-}
-
-/** Render the translated keyboard shortcuts reference inside #keysPop. */
-export function mountKeyboardHelpDialog(
-  host: Element,
-  props: KeyboardHelpDialogProps,
-): void {
-  flushSync(() => mountIsland(host, <KeyboardHelpDialog {...props} />));
-}
+export const mountBoardsCoverage =
+  createSyncMount<BoardsCoverageProps>(BoardsCoverageBody);
+export const mountFeatureTable =
+  createSyncMount<FeatureTableProps>(FeatureTableBody);
+export const mountFeatureTableCopyMenu =
+  createSyncMount<FeatureTableCopyMenuProps>(FeatureTableCopyMenu);
+export const mountFeatureRoadmap =
+  createSyncMount<FeatureRoadmapProps>(FeatureRoadmap);
+export const mountFeatureGraph = createSyncMount<
+  FeatureGraphProps,
+  SVGSVGElement
+>(FeatureGraph);
+export const mountGraphHeader = createSyncMount<GraphHeaderProps>(GraphHeader);
+export const mountGraphActionBar =
+  createSyncMount<GraphActionBarProps>(GraphActionBar);
+export const mountGraphPeekCard =
+  createSyncMount<GraphPeekCardProps>(GraphPeekCard);
+export const mountGraphPopover =
+  createSyncMount<GraphPopoverProps>(GraphPopover);
+export const mountFeatureFacets =
+  createSyncMount<FeatureFacetsProps>(FeatureFacets);
+export const mountFeatureKpis = createSyncMount<FeatureKpisProps>(FeatureKpis);
+export const mountFeatureQueue =
+  createSyncMount<FeatureQueueProps>(FeatureQueue);
+export const mountFeatureNews = createSyncMount<FeatureNewsProps>(FeatureNews);
+export const mountPanelTopbar = createSyncMount<PanelTopbarProps>(PanelTopbar);
+export const mountActiveFilterBar =
+  createSyncMount<ActiveFilterBarProps>(ActiveFilterBar);
+export const mountViewModeControls =
+  createSyncMount<ViewModeControlsProps>(ViewModeControls);
+export const mountKeyboardHelpDialog =
+  createSyncMount<KeyboardHelpDialogProps>(KeyboardHelpDialog);
 
 /** The legacy panel prepares the feature overview projection and owns its actions. */
 export function mountFeatureOverview<T extends FeatureOverviewRow>(
@@ -247,16 +168,8 @@ export function mountFlowOverview(
   detailHost: Element,
   props: FlowOverviewMountProps,
 ): void {
-  mountIsland(legendHost, <FlowLegend counts={props.counts} t={props.t} />);
-  mountIsland(
-    listHost,
-    <FlowList
-      flows={props.flows}
-      selectedId={props.selectedId}
-      onSelectFlow={props.onSelectFlow}
-      t={props.t}
-    />,
-  );
+  mountIsland(legendHost, <FlowLegend {...props} />);
+  mountIsland(listHost, <FlowList {...props} />);
   mountIsland(
     detailHost,
     <>
@@ -359,27 +272,8 @@ export function mountDecisionsSuggestions(
     Omit<DecisionsSuggestionTableProps, "activeFilter" | "t">,
 ): void {
   flushSync(() => {
-    mountIsland(
-      filterHost,
-      <DecisionsSuggestionFilter
-        options={props.options}
-        activeFilter={props.activeFilter}
-        onSelectFilter={props.onSelectFilter}
-        t={props.t}
-      />,
-    );
-    mountIsland(
-      tableBodyHost,
-      <DecisionsSuggestionTableBody
-        rows={props.rows}
-        activeFilter={props.activeFilter}
-        canWrite={props.canWrite}
-        onSelectAddFeature={props.onSelectAddFeature}
-        onOpenFeature={props.onOpenFeature}
-        onSetStatus={props.onSetStatus}
-        t={props.t}
-      />,
-    );
+    mountIsland(filterHost, <DecisionsSuggestionFilter {...props} />);
+    mountIsland(tableBodyHost, <DecisionsSuggestionTableBody {...props} />);
   });
 }
 

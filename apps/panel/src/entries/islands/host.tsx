@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { createElement, type ComponentType, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 
 // Used by the incremental island migration. The old panel remains the entry
@@ -17,4 +18,13 @@ export function mountIsland(host: Element, contents: ReactNode): void {
 export function unmountIsland(host: Element): void {
   roots.get(host)?.unmount();
   roots.delete(host);
+}
+
+export function createSyncMount<P extends object, H extends Element = Element>(
+  Component: ComponentType<P>,
+): (host: H, props: P) => () => void {
+  return (host: H, props: P) => {
+    flushSync(() => mountIsland(host, createElement(Component, props)));
+    return () => unmountIsland(host);
+  };
 }

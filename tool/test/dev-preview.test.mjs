@@ -4931,3 +4931,171 @@ test(
     );
   },
 );
+
+test(
+  "React Graph overlays and popovers translate facets/peek badges and preserve list focus and selection rules",
+  { skip: !chrome, timeout: 45000 },
+  async () => {
+    await withPreview("localized", async (page, url) => {
+      await page.goto(url.replace("#table", "#graph"));
+      assert.ok(
+        await until(() =>
+          page.eval('!!document.querySelector("#gView .g-head .g-legend")'),
+        ),
+        "localized Graph header mounts",
+      );
+
+      // Open Filters popover and verify facets translate even under data-i18n-skip.
+      await page.eval("document.querySelector('[data-fkey=\"gt:.\"]').click()");
+      const filterText = await until(() =>
+        page.eval(
+          'document.querySelector("#gView .g-pop.at-left")?.textContent || ""',
+        ),
+      );
+      assert.ok(
+        filterText.includes("Этап") && !filterText.includes("Phase"),
+        `Filters popover translates facet headers under ru: ${filterText}`,
+      );
+
+      // Close Filters, select one feature on the Graph to open Peek Card, verify Design status translates.
+      await page.eval("document.querySelector('[data-fkey=\"gt:.\"]').click()");
+      await page.eval(`(() => {
+        const node = document.querySelector('#gView .g-n');
+        const r = node.getBoundingClientRect();
+        const e = { bubbles: true, button: 0, pointerId: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+        node.dispatchEvent(new PointerEvent("pointerdown", e));
+        node.dispatchEvent(new PointerEvent("pointerup", e));
+      })()`);
+      const peek = await until(() =>
+        page.eval(`(() => {
+          const card = document.querySelector("#gView .g-peek");
+          if (!card) return null;
+          return {
+            text: card.textContent,
+            readOnlyPrio: !!card.querySelector(".prio-t"),
+          };
+        })()`),
+      );
+      assert.ok(peek, "peek card opens for a graph node");
+      assert.equal(
+        peek.readOnlyPrio,
+        true,
+        "local mode shows read-only priority",
+      );
+      assert.ok(
+        !peek.text.includes("Not drawn") && !peek.text.includes("Condition"),
+        `Peek card translates labels and design status under ru: ${peek.text}`,
+      );
+
+      // Select one node with Shift-click, verify ActionBar Link button is disabled for 1 and enabled for 2.
+      await page.eval(`(() => {
+        const node = document.querySelector('#gView .g-n');
+        const r = node.getBoundingClientRect();
+        const e = { bubbles: true, button: 0, pointerId: 1, shiftKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+        node.dispatchEvent(new PointerEvent("pointerdown", e));
+        node.dispatchEvent(new PointerEvent("pointerup", e));
+      })()`);
+      assert.equal(
+        await until(() =>
+          page.eval(
+            "document.querySelector('[data-fkey=\"gb:Link\"]')?.disabled === true",
+          ),
+        ),
+        true,
+        "Link button is disabled when only 1 feature is selected",
+      );
+      await page.eval(`(() => {
+        const node = document.querySelectorAll('#gView .g-n')[1];
+        const r = node.getBoundingClientRect();
+        const e = { bubbles: true, button: 0, pointerId: 1, shiftKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+        node.dispatchEvent(new PointerEvent("pointerdown", e));
+        node.dispatchEvent(new PointerEvent("pointerup", e));
+      })()`);
+      assert.equal(
+        await until(() =>
+          page.eval(
+            "document.querySelector('[data-fkey=\"gb:Link\"]')?.disabled === false",
+          ),
+        ),
+        true,
+        "Link button is enabled when 2 features are selected",
+      );
+
+      // Open New List, submit empty input -> input keeps/receives focus; then direct .value + Enter creates list.
+      await page.eval(`(() => {
+        const pm = window.FeatureMapPanel.pm;
+        const doc = { set: async () => ({}), delete: async () => ({}) };
+        pm.db = { collection: () => ({ doc: () => doc }) };
+        pm.uid = "u-graph-test";
+        pm.canWrite = true;
+        document.querySelector('[data-fkey="gb:New list"]').click();
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval("!!document.querySelector('[data-fkey=\"gl-new\"]')"),
+        ),
+        "new list input mounts",
+      );
+      const refocusedOnEmpty = await page.eval(`(() => {
+        const btn = document.querySelector('#gView .g-new button');
+        btn.focus();
+        btn.click();
+        return document.activeElement?.getAttribute("data-fkey");
+      })()`);
+      assert.equal(
+        refocusedOnEmpty,
+        "gl-new",
+        "saving an empty list name refocuses the input",
+      );
+
+      // Direct .value assignment + Enter (without input event) creates the list and two-click delete removes it.
+      await page.eval(`(() => {
+        const input = document.querySelector('[data-fkey="gl-new"]');
+        input.value = "Sprint A";
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      })()`);
+      await page.eval("document.querySelector('[data-fkey=\"gt:l\"]').click()");
+      assert.ok(
+        await until(() =>
+          page.eval(
+            'document.querySelector("#gView .g-pop")?.textContent.includes("Sprint A")',
+          ),
+        ),
+        "created list appears in Lists popover",
+      );
+      await page.eval(`(() => {
+        const row = [...document.querySelectorAll("#gView .g-lists li")]
+          .find((li) => li.textContent.includes("Sprint A"));
+        const del = row.querySelectorAll("button.ib");
+        del[del.length - 1].click();
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval(`(() => {
+            const row = [...document.querySelectorAll("#gView .g-lists li")]
+              .find((li) => li.textContent.includes("Sprint A"));
+            const del = row?.querySelectorAll("button.ib");
+            return del?.[del.length - 1]?.querySelector("use")?.getAttribute("href") === "#i-check";
+          })()`),
+        ),
+        "first delete click arms confirmation icon",
+      );
+      await page.eval(`(() => {
+        const row = [...document.querySelectorAll("#gView .g-lists li")]
+          .find((li) => li.textContent.includes("Sprint A"));
+        const del = row.querySelectorAll("button.ib");
+        del[del.length - 1].click();
+      })()`);
+      assert.ok(
+        await until(() =>
+          page.eval(
+            '!document.querySelector("#gView .g-pop")?.textContent.includes("Sprint A")',
+          ),
+        ),
+        "second delete click deletes the list",
+      );
+
+      assert.deepEqual(page.errors, []);
+    });
+  },
+);

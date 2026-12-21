@@ -54,43 +54,39 @@ import {
   type DrawerReferenceSectionsProps,
   type DrawerTabsProps,
 } from "../../ui/drawer/feature-drawer-sections";
-import { mountIsland, unmountIsland } from "./host";
+import { createSyncMount, mountIsland, unmountIsland } from "./host";
 
-/** The legacy feature drawer keeps command ownership and mounts its plan controls here. */
-export function mountFeaturePlanControls(
-  host: Element,
-  props: FeaturePlanControlsProps,
-): () => void {
-  flushSync(() => mountIsland(host, <FeaturePlanControls {...props} />));
-  return () => unmountIsland(host);
-}
-
-/** The legacy host retains feature-note drafts and their save debounce. */
-export function mountFeatureNoteEditor(
-  host: Element,
-  props: FeatureNoteEditorProps,
-): () => void {
-  flushSync(() => mountIsland(host, <FeatureNoteEditor {...props} />));
-  return () => unmountIsland(host);
-}
-
-/** The legacy feature drawer keeps relationship actions in its command layer. */
-export function mountFeatureRelationships(
-  host: Element,
-  props: FeatureRelationshipsProps,
-): () => void {
-  flushSync(() => mountIsland(host, <FeatureRelationships {...props} />));
-  return () => unmountIsland(host);
-}
-
-/** The legacy feature drawer keeps variant decisions and preview actions in its command layer. */
-export function mountFeatureVariants(
-  host: Element,
-  props: FeatureVariantsProps,
-): () => void {
-  flushSync(() => mountIsland(host, <FeatureVariants {...props} />));
-  return () => unmountIsland(host);
-}
+export const mountFeaturePlanControls =
+  createSyncMount<FeaturePlanControlsProps>(FeaturePlanControls);
+export const mountFeatureNoteEditor =
+  createSyncMount<FeatureNoteEditorProps>(FeatureNoteEditor);
+export const mountFeatureRelationships =
+  createSyncMount<FeatureRelationshipsProps>(FeatureRelationships);
+export const mountFeatureVariants =
+  createSyncMount<FeatureVariantsProps>(FeatureVariants);
+export const mountFeatureDetails =
+  createSyncMount<FeatureDrawerDetailsProps>(FeatureDrawerDetails);
+export const mountFeatureDrawerHeader =
+  createSyncMount<FeatureDrawerHeaderProps>(FeatureDrawerHeader);
+export const mountFeatureWorkspace =
+  createSyncMount<FeatureWorkspaceProps>(FeatureWorkspace);
+export const mountAddFeatureDrawer =
+  createSyncMount<AddFeatureDrawerProps>(AddFeatureDrawer);
+export const mountDrawerTabs = createSyncMount<DrawerTabsProps>(DrawerTabs);
+export const mountDrawerOverviewBanners =
+  createSyncMount<DrawerOverviewBannersProps>(DrawerOverviewBanners);
+export const mountDrawerReadinessChecklist =
+  createSyncMount<DrawerReadinessChecklistProps>(DrawerReadinessChecklist);
+export const mountDrawerProjectEvidence =
+  createSyncMount<DrawerProjectEvidenceProps>(DrawerProjectEvidence);
+export const mountDrawerAppEvidence =
+  createSyncMount<DrawerAppEvidenceProps>(DrawerAppEvidence);
+export const mountDrawerDesignSection =
+  createSyncMount<DrawerDesignSectionProps>(DrawerDesignSection);
+export const mountDrawerReferenceSections =
+  createSyncMount<DrawerReferenceSectionsProps>(DrawerReferenceSections);
+export const mountDrawerFooterNav =
+  createSyncMount<DrawerFooterNavProps>(DrawerFooterNav);
 
 /** Mount comparison chrome and return the frame hosts to the legacy viewer. */
 export function mountFeatureComparison(
@@ -145,103 +141,4 @@ export function mountFeatureComparison(
     restoreI18nSkip();
     throw error;
   }
-}
-
-/** The legacy feature drawer keeps confirmation writes in its command layer. */
-export function mountFeatureDetails(
-  host: Element,
-  props: FeatureDrawerDetailsProps,
-): () => void {
-  flushSync(() => mountIsland(host, <FeatureDrawerDetails {...props} />));
-  return () => unmountIsland(host);
-}
-
-/** Render drawer navigation while the legacy panel owns navigation and copy actions. */
-export function mountFeatureDrawerHeader(
-  host: Element,
-  props: FeatureDrawerHeaderProps,
-): () => void {
-  flushSync(() => mountIsland(host, <FeatureDrawerHeader {...props} />));
-  return () => unmountIsland(host);
-}
-
-/** Mount the feature Workspace while the legacy panel keeps its command ownership. */
-export function mountFeatureWorkspace(
-  host: Element,
-  props: FeatureWorkspaceProps,
-): () => void {
-  flushSync(() => mountIsland(host, <FeatureWorkspace {...props} />));
-  return () => unmountIsland(host);
-}
-
-export function mountAddFeatureDrawer(
-  host: Element,
-  props: AddFeatureDrawerProps,
-): () => void {
-  flushSync(() => mountIsland(host, <AddFeatureDrawer {...props} />));
-  return () => unmountIsland(host);
-}
-
-export function mountDrawerTabs(
-  host: Element,
-  props: DrawerTabsProps,
-): () => void {
-  flushSync(() => mountIsland(host, <DrawerTabs {...props} />));
-  return () => unmountIsland(host);
-}
-
-export function mountDrawerOverviewBanners(
-  host: Element,
-  props: DrawerOverviewBannersProps,
-): () => void {
-  flushSync(() => mountIsland(host, <DrawerOverviewBanners {...props} />));
-  return () => unmountIsland(host);
-}
-
-export function mountDrawerReadinessChecklist(
-  host: Element,
-  props: DrawerReadinessChecklistProps,
-): () => void {
-  flushSync(() => mountIsland(host, <DrawerReadinessChecklist {...props} />));
-  return () => unmountIsland(host);
-}
-
-export function mountDrawerProjectEvidence(
-  host: Element,
-  props: DrawerProjectEvidenceProps,
-): () => void {
-  flushSync(() => mountIsland(host, <DrawerProjectEvidence {...props} />));
-  return () => unmountIsland(host);
-}
-
-export function mountDrawerAppEvidence(
-  host: Element,
-  props: DrawerAppEvidenceProps,
-): () => void {
-  flushSync(() => mountIsland(host, <DrawerAppEvidence {...props} />));
-  return () => unmountIsland(host);
-}
-
-export function mountDrawerDesignSection(
-  host: Element,
-  props: DrawerDesignSectionProps,
-): () => void {
-  flushSync(() => mountIsland(host, <DrawerDesignSection {...props} />));
-  return () => unmountIsland(host);
-}
-
-export function mountDrawerReferenceSections(
-  host: Element,
-  props: DrawerReferenceSectionsProps,
-): () => void {
-  flushSync(() => mountIsland(host, <DrawerReferenceSections {...props} />));
-  return () => unmountIsland(host);
-}
-
-export function mountDrawerFooterNav(
-  host: Element,
-  props: DrawerFooterNavProps,
-): () => void {
-  flushSync(() => mountIsland(host, <DrawerFooterNav {...props} />));
-  return () => unmountIsland(host);
 }

@@ -73,6 +73,53 @@ export type ViewModeControlsProps =
       t: (text: string) => string;
     };
 
+function ModeButton({
+  fkey,
+  label,
+  icon,
+  count,
+  kbd,
+  pop,
+  expanded,
+  pressed,
+  disabled,
+  title,
+  onClick,
+  t,
+}: {
+  fkey: string;
+  label: string;
+  icon?: string;
+  count?: number;
+  kbd?: string;
+  pop?: boolean;
+  expanded?: boolean;
+  pressed?: boolean;
+  disabled?: boolean;
+  title?: string;
+  onClick: () => void;
+  t: (text: string) => string;
+}) {
+  return (
+    <button
+      type="button"
+      className="btn"
+      data-fkey={fkey}
+      data-pop={pop ? "1" : undefined}
+      aria-expanded={expanded}
+      aria-pressed={pressed}
+      disabled={disabled}
+      title={title}
+      onClick={onClick}
+    >
+      {icon ? <SvgIcon name={icon} /> : null}
+      {t(label)}
+      {count ? <span className="n mono">{count}</span> : null}
+      {kbd ? <kbd>{kbd}</kbd> : null}
+    </button>
+  );
+}
+
 export function ViewModeControls(props: ViewModeControlsProps) {
   const { t } = props;
   if (props.mode === "table") return null;
@@ -80,70 +127,58 @@ export function ViewModeControls(props: ViewModeControlsProps) {
   if (props.mode === "ws") {
     return (
       <>
-        <button
-          type="button"
-          className="btn"
-          aria-expanded={props.menu === "lists"}
-          data-fkey="wt:lists"
+        <ModeButton
+          fkey="wt:lists"
+          label="Lists"
+          icon="i-list"
+          expanded={props.menu === "lists"}
           onClick={props.onToggleLists}
-        >
-          <SvgIcon name="i-list" />
-          {t("Lists")}
-        </button>
-        <button
-          type="button"
-          className="btn"
-          aria-pressed={props.railOpen}
-          data-fkey="wt:rail"
+          t={t}
+        />
+        <ModeButton
+          fkey="wt:rail"
+          label="Order"
+          pressed={props.railOpen}
           title={t("Show or hide the list order")}
           onClick={props.onToggleRail}
-        >
-          {t("Order")}
-        </button>
-        <button
-          type="button"
-          className="btn"
-          data-pop="1"
-          aria-expanded={props.menu === "filters"}
-          data-fkey="wt:filters"
+          t={t}
+        />
+        <ModeButton
+          fkey="wt:filters"
+          label="Filters"
+          icon="i-filter"
+          pop
+          expanded={props.menu === "filters"}
+          count={props.filterCount}
+          kbd="."
           onClick={props.onToggleFilters}
-        >
-          <SvgIcon name="i-filter" />
-          {t("Filters")}
-          {props.filterCount ? (
-            <span className="n mono">{props.filterCount}</span>
-          ) : null}
-          <kbd>.</kbd>
-        </button>
-        <button
-          type="button"
-          className="btn"
+          t={t}
+        />
+        <ModeButton
+          fkey="wt:undo"
+          label="Undo"
+          kbd="⌘Z"
           disabled={props.undoLabel === null}
-          data-fkey="wt:undo"
           title={
             props.undoLabel !== null
               ? t("Undo: " + props.undoLabel + " (⌘Z)")
               : t("Nothing to undo")
           }
           onClick={props.onUndo}
-        >
-          {t("Undo")}
-          <kbd>⌘Z</kbd>
-        </button>
-        <button
-          type="button"
-          className="btn"
+          t={t}
+        />
+        <ModeButton
+          fkey="wt:redo"
+          label="Redo"
           disabled={props.redoLabel === null}
-          data-fkey="wt:redo"
           title={
             props.redoLabel !== null
               ? t("Redo: " + props.redoLabel + " (⇧⌘Z)")
               : t("Nothing to redo")
           }
           onClick={props.onRedo}
-        >
-          {t("Redo")}
-        </button>
+          t={t}
+        />
       </>
     );
   }
@@ -151,50 +186,38 @@ export function ViewModeControls(props: ViewModeControlsProps) {
   if (props.mode === "graph") {
     return (
       <>
-        <button
-          type="button"
-          className="btn"
-          data-pop="1"
-          aria-expanded={props.popup === "filters"}
-          data-fkey="gt:."
+        <ModeButton
+          fkey="gt:."
+          label="Filters"
+          icon="i-filter"
+          pop
+          expanded={props.popup === "filters"}
+          count={props.filterCount}
+          kbd="."
           onClick={props.onToggleFilters}
-        >
-          <SvgIcon name="i-filter" />
-          {t("Filters")}
-          {props.filterCount ? (
-            <span className="n mono">{props.filterCount}</span>
-          ) : null}
-          <kbd>.</kbd>
-        </button>
-        <button
-          type="button"
-          className="btn"
-          data-pop="1"
-          aria-expanded={props.popup === "lists"}
-          data-fkey="gt:l"
+          t={t}
+        />
+        <ModeButton
+          fkey="gt:l"
+          label="Lists"
+          icon="i-list"
+          pop
+          expanded={props.popup === "lists"}
+          count={props.listCount}
+          kbd="l"
           onClick={props.onToggleLists}
-        >
-          <SvgIcon name="i-list" />
-          {t("Lists")}
-          {props.listCount ? (
-            <span className="n mono">{props.listCount}</span>
-          ) : null}
-          <kbd>l</kbd>
-        </button>
-        <button
-          type="button"
-          className="btn"
-          aria-pressed={props.queueOpen}
-          data-fkey="gt:q"
+          t={t}
+        />
+        <ModeButton
+          fkey="gt:q"
+          label="Queue"
+          icon="i-queue"
+          pressed={props.queueOpen}
+          count={props.queueCount}
+          kbd="q"
           onClick={props.onToggleQueue}
-        >
-          <SvgIcon name="i-queue" />
-          {t("Queue")}
-          {props.queueCount ? (
-            <span className="n mono">{props.queueCount}</span>
-          ) : null}
-          <kbd>q</kbd>
-        </button>
+          t={t}
+        />
       </>
     );
   }
@@ -234,112 +257,65 @@ export interface KeyboardHelpDialogProps {
   t: (text: string) => string;
 }
 
+const GENERAL_SHORTCUTS: readonly (readonly [string, string])[] = [
+  ["Search", "«/»"],
+  ["Next or previous feature", "«j» «k»"],
+  ["Open details", "«Enter»"],
+  ["Show on the design", "«s»"],
+  ["Previous or next on the design", "«[» «]»"],
+  ["Switch view", "«1»–«6»"],
+  ["Close", "«Esc»"],
+];
+
+const GRAPH_SHORTCUTS: readonly (readonly [string, string])[] = [
+  ["Read a feature, then its details", "click, «Enter»"],
+  ["Select more", "«Shift»-click, drag, «Space»"],
+  ["Select every feature lit", "«⌘» «A»"],
+  ["Move to the top of your queue", "«t»"],
+  ["Up or down in your queue", "«Alt» «↑» «↓»"],
+  ["Approve", "«a»"],
+  ["Mark as…", "«m»"],
+  ["Must, Should, Could, Won't, none", "«Shift» «1»–«4», «0»"],
+  ["Lists; a new list from the selection", "«l» «n»"],
+  ["Link two features", "«c»"],
+  ["Queue; filters", "«q» «.»"],
+  ["Layers: flows, decisions, same screen, your links", "«f» «d» «w» «y»"],
+];
+
+function renderKeyRow(
+  label: string,
+  spec: string,
+  t: (text: string) => string,
+) {
+  const parts = spec.split(/(«[^»]+»)/).filter(Boolean);
+  const first = parts[0];
+  return (
+    <div key={label}>
+      <span>{t(label)}</span>
+      {parts.length === 1 && first && first.startsWith("«") ? (
+        <kbd>{first.slice(1, -1)}</kbd>
+      ) : (
+        <span>
+          {parts.map((part, i) =>
+            part.startsWith("«") ? (
+              <kbd key={i}>{part.slice(1, -1)}</kbd>
+            ) : (
+              t(part)
+            ),
+          )}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function KeyboardHelpDialog({ t }: KeyboardHelpDialogProps) {
   return (
     <>
       <h2>{t("Keyboard shortcuts")}</h2>
-      <div>
-        <span>{t("Search")}</span>
-        <kbd>/</kbd>
-      </div>
-      <div>
-        <span>{t("Next or previous feature")}</span>
-        <span>
-          <kbd>j</kbd> <kbd>k</kbd>
-        </span>
-      </div>
-      <div>
-        <span>{t("Open details")}</span>
-        <kbd>Enter</kbd>
-      </div>
-      <div>
-        <span>{t("Show on the design")}</span>
-        <kbd>s</kbd>
-      </div>
-      <div>
-        <span>{t("Previous or next on the design")}</span>
-        <span>
-          <kbd>[</kbd> <kbd>]</kbd>
-        </span>
-      </div>
-      <div>
-        <span>{t("Switch view")}</span>
-        <span>
-          <kbd>1</kbd>–<kbd>6</kbd>
-        </span>
-      </div>
-      <div>
-        <span>{t("Close")}</span>
-        <kbd>Esc</kbd>
-      </div>
+      {GENERAL_SHORTCUTS.map(([label, spec]) => renderKeyRow(label, spec, t))}
       <h2 className="keys-sub">{t("On the graph")}</h2>
-      <div>
-        <span>{t("Read a feature, then its details")}</span>
-        <span>
-          {t("click, ")}
-          <kbd>Enter</kbd>
-        </span>
-      </div>
-      <div>
-        <span>{t("Select more")}</span>
-        <span>
-          <kbd>Shift</kbd>
-          {t("-click, drag, ")}
-          <kbd>Space</kbd>
-        </span>
-      </div>
-      <div>
-        <span>{t("Select every feature lit")}</span>
-        <span>
-          <kbd>⌘</kbd> <kbd>A</kbd>
-        </span>
-      </div>
-      <div>
-        <span>{t("Move to the top of your queue")}</span>
-        <kbd>t</kbd>
-      </div>
-      <div>
-        <span>{t("Up or down in your queue")}</span>
-        <span>
-          <kbd>Alt</kbd> <kbd>↑</kbd> <kbd>↓</kbd>
-        </span>
-      </div>
-      <div>
-        <span>{t("Approve")}</span>
-        <kbd>a</kbd>
-      </div>
-      <div>
-        <span>{t("Mark as…")}</span>
-        <kbd>m</kbd>
-      </div>
-      <div>
-        <span>{t("Must, Should, Could, Won't, none")}</span>
-        <span>
-          <kbd>Shift</kbd> <kbd>1</kbd>–<kbd>4</kbd>, <kbd>0</kbd>
-        </span>
-      </div>
-      <div>
-        <span>{t("Lists; a new list from the selection")}</span>
-        <span>
-          <kbd>l</kbd> <kbd>n</kbd>
-        </span>
-      </div>
-      <div>
-        <span>{t("Link two features")}</span>
-        <kbd>c</kbd>
-      </div>
-      <div>
-        <span>{t("Queue; filters")}</span>
-        <span>
-          <kbd>q</kbd> <kbd>.</kbd>
-        </span>
-      </div>
-      <div>
-        <span>{t("Layers: flows, decisions, same screen, your links")}</span>
-        <span>
-          <kbd>f</kbd> <kbd>d</kbd> <kbd>w</kbd> <kbd>y</kbd>
-        </span>
-      </div>
+      {GRAPH_SHORTCUTS.map(([label, spec]) => renderKeyRow(label, spec, t))}
     </>
   );
 }

@@ -41,46 +41,53 @@ export function StatusBar({
   );
 }
 
+const id = (text: string) => text;
+
 export function FeatureStatusBadge({
   status,
   suggestedTitle = false,
+  t = id,
 }: {
   status: FeatureTableStatus;
   suggestedTitle?: boolean;
+  t?: (text: string) => string;
 }) {
+  const tr = (text?: string) => (text ? t(text) : text);
   if (status.kind === "suggested" || status.kind === "quality") {
     return (
       <span
         className={status.className}
         title={
-          status.kind === "quality" || suggestedTitle ? status.title : undefined
+          status.kind === "quality" || suggestedTitle
+            ? tr(status.title)
+            : undefined
         }
       >
-        {status.text}
+        {t(status.text)}
       </span>
     );
   }
 
   return (
     <span className="cellrow">
-      <span className={status.className} title={status.title}>
-        {status.text}
+      <span className={status.className} title={tr(status.title)}>
+        {t(status.text)}
       </span>
       {status.platforms?.map((platform) => (
         <span
           key={platform.id}
           className={platform.className}
-          title={platform.title}
-          aria-label={platform.ariaLabel}
+          title={tr(platform.title)}
+          aria-label={tr(platform.ariaLabel)}
         >
-          {platform.text}
+          {t(platform.text)}
         </span>
       ))}
       {status.gap ? (
         <span
           className="gap"
-          title={status.gap.title}
-          aria-label={status.gap.ariaLabel}
+          title={tr(status.gap.title)}
+          aria-label={tr(status.gap.ariaLabel)}
         >
           <SvgIcon name="i-gap" />
         </span>
@@ -93,19 +100,22 @@ export function FeatureDesignControl({
   design,
   featureId,
   onOpenDesign,
+  t = id,
 }: {
   design: FeatureTableDesign;
   featureId: string;
   onOpenDesign: (featureId: string) => void;
+  t?: (text: string) => string;
 }) {
+  const tr = (text?: string) => (text ? t(text) : text);
   if (design.kind !== "bound") {
     return (
       <span
         className="muted"
-        title={design.title}
-        aria-label={design.ariaLabel}
+        title={tr(design.title)}
+        aria-label={tr(design.ariaLabel)}
       >
-        {design.text}
+        {t(design.text)}
       </span>
     );
   }
@@ -115,14 +125,14 @@ export function FeatureDesignControl({
       type="button"
       className={design.className || "dbtn"}
       data-fkey={design.dataFkey}
-      aria-label={design.ariaLabel}
+      aria-label={tr(design.ariaLabel)}
       onClick={(event) => {
         event.stopPropagation();
         onOpenDesign(featureId);
       }}
     >
       <SvgIcon name={design.icon || "i-frame"} />
-      {design.text}
+      {t(design.text)}
     </button>
   );
 }
