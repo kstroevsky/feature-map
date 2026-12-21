@@ -82,6 +82,26 @@ import {
   type GraphPopoverProps,
 } from "../../ui/graph/feature-graph-popovers";
 import {
+  WorkspaceActionBar,
+  WorkspaceKeyPanel,
+  WorkspaceTopBar,
+  type WorkspaceActionBarProps,
+  type WorkspaceKeyPanelProps,
+  type WorkspaceTopBarProps,
+} from "../../ui/workspace/workspace-chrome";
+import {
+  WorkspaceEdgeCard,
+  WorkspacePeekCard,
+  WorkspacePopover,
+  type WorkspaceEdgeCardProps,
+  type WorkspacePeekCardProps,
+  type WorkspacePopoverProps,
+} from "../../ui/workspace/workspace-overlays";
+import {
+  WorkspaceRail,
+  type WorkspaceRailProps,
+} from "../../ui/workspace/workspace-rail";
+import {
   FeatureFacets,
   type FeatureFacetsProps,
 } from "../../ui/facets/feature-facets";
@@ -130,6 +150,20 @@ export const mountGraphPeekCard =
   createSyncMount<GraphPeekCardProps>(GraphPeekCard);
 export const mountGraphPopover =
   createSyncMount<GraphPopoverProps>(GraphPopover);
+export const mountWorkspaceTopBar =
+  createSyncMount<WorkspaceTopBarProps>(WorkspaceTopBar);
+export const mountWorkspaceActionBar =
+  createSyncMount<WorkspaceActionBarProps>(WorkspaceActionBar);
+export const mountWorkspaceKeyPanel =
+  createSyncMount<WorkspaceKeyPanelProps>(WorkspaceKeyPanel);
+export const mountWorkspaceRail =
+  createSyncMount<WorkspaceRailProps>(WorkspaceRail);
+export const mountWorkspacePeekCard =
+  createSyncMount<WorkspacePeekCardProps>(WorkspacePeekCard);
+export const mountWorkspaceEdgeCard =
+  createSyncMount<WorkspaceEdgeCardProps>(WorkspaceEdgeCard);
+export const mountWorkspacePopover =
+  createSyncMount<WorkspacePopoverProps>(WorkspacePopover);
 export const mountFeatureFacets =
   createSyncMount<FeatureFacetsProps>(FeatureFacets);
 export const mountFeatureKpis = createSyncMount<FeatureKpisProps>(FeatureKpis);

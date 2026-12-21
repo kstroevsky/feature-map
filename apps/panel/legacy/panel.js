@@ -984,9 +984,8 @@
       parts.push(plural(n.calls.length, "call") + " by others");
     var showOn = presetEq({ flags: ["new"] });
     box.hidden = !n.any;
-    mountPanelIsland("featureNews", "mountFeatureNews", [box], function (isl) {
-      isl.mountFeatureNews(box, {
-        title: T("New since your last visit"),
+    mountPanelIsland("featureNews", "mountFeatureNews", [box], {
+      title: T("New since your last visit"),
         seenAt: fmtWhen(SEEN.base),
         summary: parts.join(" · "),
         featureCount: n.order.length,
@@ -1051,7 +1050,6 @@
           applyPreset(showOn ? {} : { flags: ["new"] });
         },
         onMarkSeen: markSeen,
-      });
     });
   }
   function newsWhat(n, id) {
@@ -1293,126 +1291,6 @@
     return window.FMCore.groupRowsByOrder(s, g.order(), g.of);
   }
 
-  // ---------- small renderers ----------
-  function statusEl(r) {
-    if (r.kind === "add")
-      return el("span", { class: "st sugg", text: "Suggested" });
-    if (r.quality && r.status === "none")
-      return el("span", {
-        class: "st quality",
-        title:
-          "A quality of the product, not a screen: it is checked in the build, not on the design",
-        text: "Quality",
-      });
-    var s = el("span", {
-      class: "st " + r.status,
-      title: STAT[r.status].s + (r.statusFrom ? " · from " + r.statusFrom : ""),
-      text: STAT[r.status].t,
-    });
-    var wrap = el("span", { class: "cellrow" }, [s]);
-    PLATS.forEach(function (p) {
-      var c = checkOf(r.id, p.k);
-      wrap.appendChild(
-        el(
-          "span",
-          {
-            class: "plat " + (c ? c.v : "none"),
-            title: checkLine(p, c),
-            "aria-label": checkLine(p, c),
-          },
-          [p.t + " " + (c ? CHECK_T[c.v].m : "—")],
-        ),
-      );
-    });
-    if (r.gap)
-      wrap.appendChild(
-        el(
-          "span",
-          {
-            class: "gap",
-            title: WORDS.liveNote + r.pnote,
-            "aria-label": "Gap: " + r.pnote,
-          },
-          [icon("i-gap")],
-        ),
-      );
-    return wrap;
-  }
-  function designBtn(r, compact) {
-    if (r.quality && !r.bound)
-      return el("span", {
-        class: "muted",
-        text: "Not a screen",
-        title: "A quality: nothing on the design to outline",
-      });
-    if (!r.bound || !hasFB)
-      return el("span", {
-        class: "muted",
-        text: "—",
-        "aria-label": "Not on the design",
-      });
-    var b = el(
-      "button",
-      {
-        type: "button",
-        class: "dbtn" + (r.steps ? "" : " outl"),
-        "data-fkey": "d:" + r.id,
-        "aria-label":
-          "Show " +
-          r.name +
-          " on the design: " +
-          plural(r.bound, "element") +
-          (r.steps ? ", " + r.steps + "-step walkthrough" : ""),
-        onclick: function (e) {
-          e.stopPropagation();
-          FB.open(r.id);
-        },
-      },
-      [
-        icon(r.steps ? "i-play" : "i-frame"),
-        r.steps
-          ? compact
-            ? String(r.steps)
-            : plural(r.steps, "step")
-          : compact
-            ? String(r.bound)
-            : r.bound + " outlined",
-      ],
-    );
-    return b;
-  }
-  function prioCtl(r, ctx) {
-    var v = prio(r);
-    if (r.kind !== "feature") return el("span", { class: "muted", text: "—" });
-    if (!PM.canWrite)
-      return el("span", {
-        class: "prio-t " + v,
-        text: priorityLabel(v),
-        title: v ? "" : "No priority set",
-      });
-    var s = el("select", {
-      "aria-label": "Priority for " + r.name,
-      "data-v": v,
-      "data-fkey": ctx + ":" + r.id,
-      onclick: function (e) {
-        e.stopPropagation();
-      },
-      onchange: function (e) {
-        wsFeatureCommand("Set priority for “" + r.name + "”", {
-          type: "feature.setPriority",
-          featureIds: [r.id],
-          priority: e.target.value,
-        });
-      },
-    });
-    PRIO.forEach(function (p) {
-      var o = el("option", { value: p.k, text: p.k ? p.t : "—" });
-      if (p.k === v) o.selected = true;
-      s.appendChild(o);
-    });
-    return el("span", { class: "psel" }, [s]);
-  }
-
   // ---------- KPI strip ----------
   function presetEq(p) {
     var keys = Object.keys(st.f);
@@ -1459,7 +1337,7 @@
     }
     mountedIslands[slot] = null;
   }
-  function mountPanelIsland(slot, method, hosts, mount) {
+  function mountPanelIsland(slot, method, hosts, props) {
     var islands = window.FeatureMapIslands;
     var current = mountedIslands[slot] || null;
     if (islands && typeof islands[method] === "function") {
@@ -1470,7 +1348,7 @@
         });
       }
       mountedIslands[slot] = islands;
-      mount(islands);
+      islands[method].apply(islands, hosts.concat([props]));
       return true;
     }
     unmountPanelIsland(slot, hosts);
@@ -1543,60 +1421,29 @@
       var p = preset([key]);
       applyPreset(presetEq(p) ? {} : p);
     };
-    mountPanelIsland(
-      "featureKpis",
-      "mountFeatureKpis",
-      [box],
-      function (islands) {
-        islands.mountFeatureKpis(box, {
-          phaseOptions: phaseOptions,
-          selectedPhase: k,
-          phaseTitle: phaseTitleText,
-          ready: readiness.ready,
-          total: readiness.total,
-          readyText: READY_TEXT,
-          readyActive: mainOn,
-          blockers: blockers,
-          flowSummary: flows.length
-            ? { agreed: agreed, total: flows.length }
-            : null,
-          onSelectPhase: selectPhase,
-          onToggleReady: toggleReady,
-          onToggleBlocker: toggleBlocker,
-          onOpenFlows: function () {
-            go("flows");
-          },
-        });
+    mountPanelIsland("featureKpis", "mountFeatureKpis", [box], {
+      phaseOptions: phaseOptions,
+      selectedPhase: k,
+      phaseTitle: phaseTitleText,
+      ready: readiness.ready,
+      total: readiness.total,
+      readyText: READY_TEXT,
+      readyActive: mainOn,
+      blockers: blockers,
+      flowSummary: flows.length
+        ? { agreed: agreed, total: flows.length }
+        : null,
+      onSelectPhase: selectPhase,
+      onToggleReady: toggleReady,
+      onToggleBlocker: toggleBlocker,
+      onOpenFlows: function () {
+        go("flows");
       },
-    );
+    });
     renderReadinessSignals();
   }
   function renderReadinessSignals() {
     renderNews();
-  }
-  // A note box shows when it has text, when the person opens it, or while typing; otherwise a one-line link.
-  function noteSlot(key, value, placeholder, label, save, cta) {
-    var t = TA[key];
-    if (
-      value ||
-      st.openTA[key] ||
-      (t && (t.dirty || document.activeElement === t.el))
-    )
-      return noteArea(key, value, placeholder, label, save);
-    if (!PM.canWrite) return null;
-    var btn = el("button", {
-      type: "button",
-      class: "linkbtn addnote",
-      "data-fkey": "an:" + key,
-      text: cta || "Add a note",
-    });
-    btn.addEventListener("click", function () {
-      panelDisclosureState.markTextAreaOpen(key);
-      var ta = noteArea(key, value, placeholder, label, save);
-      btn.replaceWith(ta);
-      ta.focus();
-    });
-    return btn;
   }
   function activity() {
     var entries = window.FMCore.projectActivityFeed({
@@ -1653,14 +1500,9 @@
     var pop = byId("keysPop");
     if (!pop) return;
     pop.setAttribute("aria-label", T("Keyboard shortcuts"));
-    mountPanelIsland(
-      "keyboardHelp",
-      "mountKeyboardHelpDialog",
-      [pop],
-      function (islands) {
-        islands.mountKeyboardHelpDialog(pop, { t: T });
-      },
-    );
+    mountPanelIsland("keyboardHelp", "mountKeyboardHelpDialog", [pop], {
+      t: T,
+    });
   }
   function toggleKeys(show) {
     var pop = byId("keysPop");
@@ -1839,14 +1681,10 @@
         },
       });
     }
-    mountPanelIsland(
-      "activeFilterBar",
-      "mountActiveFilterBar",
-      [box],
-      function (islands) {
-        islands.mountActiveFilterBar(box, { chips: chips, t: T });
-      },
-    );
+    mountPanelIsland("activeFilterBar", "mountActiveFilterBar", [box], {
+      chips: chips,
+      t: T,
+    });
   }
   function clearAll() {
     featureFilters.clearFacets();
@@ -2091,7 +1929,6 @@
       statusCounts: statusCounts,
     };
   }
-  var featureTableIsland = null;
   function renderList() {
     var table = byId("ft");
     table.classList.toggle("by-area", st.group === "area");
@@ -2105,7 +1942,6 @@
     var list = visible();
     var groups = grouped(list);
     var nav = [];
-    var islands = window.FeatureMapIslands;
     var copyMenu = byId("copyMenu"),
       copyMenuHost =
         copyMenu && copyMenu.querySelector("[data-react-copy-menu-host]");
@@ -2114,12 +1950,7 @@
         "featureTableCopyMenu",
         "mountFeatureTableCopyMenu",
         [copyMenuHost],
-        function (targetIslands) {
-          targetIslands.mountFeatureTableCopyMenu(copyMenuHost, {
-            t: T,
-            onCopy: copyList,
-          });
-        },
+        { t: T, onCopy: copyList },
       );
     }
     var tableGroups = groups.map(featureTableGroup);
@@ -2130,59 +1961,41 @@
         });
       }
     });
-    if (islands && typeof islands.mountFeatureTable === "function") {
-      var body = table.querySelector("tbody[data-react-feature-table]");
-      if (featureTableIsland && featureTableIsland !== islands) {
-        if (body && typeof featureTableIsland.unmountIsland === "function")
-          featureTableIsland.unmountIsland(body);
-        featureTableIsland = null;
-      }
-      if (!body) {
-        Array.prototype.slice.call(table.tBodies).forEach(function (b) {
-          b.remove();
-        });
-        body = document.createElement("tbody");
-        body.setAttribute("data-react-feature-table", "");
-        table.appendChild(body);
-      } else {
-        Array.prototype.slice.call(table.tBodies).forEach(function (b) {
-          if (b !== body) b.remove();
-        });
-      }
-      featureTableIsland = islands;
-      islands.mountFeatureTable(body, {
-        groups: tableGroups,
-        groupBy: st.group,
-        selectedFeatureId: st.sel || null,
-        t: T,
-        onOpenFeature: function (featureId) {
-          openDrawer(featureId, true);
-        },
-        onOpenDesign: function (featureId) {
-          FB.open(featureId);
-        },
-        onSetPriority: function (featureId, priority) {
-          var feature = BYID[featureId];
-          if (!feature) return;
-          wsFeatureCommand("Set priority for “" + feature.name + "”", {
-            type: "feature.setPriority",
-            featureIds: [featureId],
-            priority: priority,
-          });
-        },
-        onToggleGroup: function (groupKey) {
-          panelViewState.toggleFeatureGroup(st.group + ":" + groupKey);
-          persist();
-          renderList();
-        },
-      });
-    } else if (featureTableIsland) {
-      var reactBody = table.querySelector("tbody[data-react-feature-table]");
-      if (reactBody && typeof featureTableIsland.unmountIsland === "function") {
-        featureTableIsland.unmountIsland(reactBody);
-      }
-      featureTableIsland = null;
+    var body = table.querySelector("tbody[data-react-feature-table]");
+    if (!body) {
+      body = document.createElement("tbody");
+      body.setAttribute("data-react-feature-table", "");
+      table.appendChild(body);
     }
+    Array.prototype.slice.call(table.tBodies).forEach(function (b) {
+      if (b !== body) b.remove();
+    });
+    mountPanelIsland("featureTable", "mountFeatureTable", [body], {
+      groups: tableGroups,
+      groupBy: st.group,
+      selectedFeatureId: st.sel || null,
+      t: T,
+      onOpenFeature: function (featureId) {
+        openDrawer(featureId, true);
+      },
+      onOpenDesign: function (featureId) {
+        FB.open(featureId);
+      },
+      onSetPriority: function (featureId, priority) {
+        var feature = BYID[featureId];
+        if (!feature) return;
+        wsFeatureCommand("Set priority for “" + feature.name + "”", {
+          type: "feature.setPriority",
+          featureIds: [featureId],
+          priority: priority,
+        });
+      },
+      onToggleGroup: function (groupKey) {
+        panelViewState.toggleFeatureGroup(st.group + ":" + groupKey);
+        persist();
+        renderList();
+      },
+    });
     st.nav = nav;
     var nf = list.filter(function (r) {
         return r.kind === "feature";
@@ -2225,80 +2038,66 @@
       true,
     );
 
-    mountPanelIsland(
-      "featureRoadmap",
-      "mountFeatureRoadmap",
-      [box],
-      function (islands) {
-        var roadmapColumns = PHASES.map(function (p, index) {
-          var rows = columns[index].rows;
-          var statusCounts = { live: 0, clickable: 0, drawn: 0 };
-          var projectedRows = rows.map(function (r) {
-            var row = featureTableRow(r);
-            var priorityValue = prio(r);
-            if (Object.prototype.hasOwnProperty.call(statusCounts, r.status))
-              statusCounts[r.status] += 1;
-            return {
-              id: row.id,
-              kind: row.kind,
-              name: row.name,
-              area: row.area,
-              inferredTitle: row.phase.inferredTitle,
-              movedTitle: moved(r)
-                ? "Moved by you from " + (PH[r.phase] ? PH[r.phase].t : r.phase)
-                : undefined,
-              status: row.status,
-              design: row.design,
-              priority: priorityValue
-                ? {
-                    className: "prio-t " + priorityValue,
-                    text: priorityLabel(priorityValue),
-                  }
-                : undefined,
-              flags: row.flags,
-            };
-          });
+    mountPanelIsland("featureRoadmap", "mountFeatureRoadmap", [box], {
+      columns: PHASES.map(function (p, index) {
+        var rows = columns[index].rows;
+        var statusCounts = { live: 0, clickable: 0, drawn: 0 };
+        var projectedRows = rows.map(function (r) {
+          var row = featureTableRow(r);
+          var priorityValue = prio(r);
+          if (Object.prototype.hasOwnProperty.call(statusCounts, r.status))
+            statusCounts[r.status] += 1;
           return {
-            id: p.k,
-            title: p.t,
-            summary: p.s,
-            ariaLabel: p.t + ", " + plural(rows.length, "feature"),
-            emptyText: "Nothing here with these filters.",
-            rows: projectedRows,
-            statusCounts: statusCounts,
+            id: row.id,
+            kind: row.kind,
+            name: row.name,
+            area: row.area,
+            inferredTitle: row.phase.inferredTitle,
+            movedTitle: moved(r)
+              ? "Moved by you from " + (PH[r.phase] ? PH[r.phase].t : r.phase)
+              : undefined,
+            status: row.status,
+            design: row.design,
+            priority: priorityValue
+              ? {
+                  className: "prio-t " + priorityValue,
+                  text: priorityLabel(priorityValue),
+                }
+              : undefined,
+            flags: row.flags,
           };
         });
-
-        islands.mountFeatureRoadmap(box, {
-          columns: roadmapColumns,
-          selectedFeatureId: st.sel || null,
-          canWrite: !!PM.canWrite,
-          onOpenFeature: function (featureId) {
-            openDrawer(featureId, true);
-          },
-          onOpenDesign: function (featureId) {
-            FB.open(featureId);
-          },
-          onMoveFeature: function (featureId, phaseId) {
-            var feature = BYID[featureId];
-            var phase = PH[phaseId];
-            if (
-              !PM.canWrite ||
-              !feature ||
-              !phase ||
-              effPhase(feature) === phaseId
-            )
-              return;
-            wsFeatureCommand("Move “" + feature.name + "” to " + phase.t, {
-              type: "feature.moveToPhase",
-              featureIds: [featureId],
-              phaseId: phaseId,
-            });
-            toast(feature.name + " → " + phase.t);
-          },
-        });
+        return {
+          id: p.k,
+          title: p.t,
+          summary: p.s,
+          ariaLabel: p.t + ", " + plural(rows.length, "feature"),
+          emptyText: "Nothing here with these filters.",
+          rows: projectedRows,
+          statusCounts: statusCounts,
+        };
+      }),
+      selectedFeatureId: st.sel || null,
+      canWrite: !!PM.canWrite,
+      onOpenFeature: function (featureId) {
+        openDrawer(featureId, true);
       },
-    );
+      onOpenDesign: function (featureId) {
+        FB.open(featureId);
+      },
+      onMoveFeature: function (featureId, phaseId) {
+        var feature = BYID[featureId];
+        var phase = PH[phaseId];
+        if (!PM.canWrite || !feature || !phase || effPhase(feature) === phaseId)
+          return;
+        wsFeatureCommand("Move “" + feature.name + "” to " + phase.t, {
+          type: "feature.moveToPhase",
+          featureIds: [featureId],
+          phaseId: phaseId,
+        });
+        toast(feature.name + " → " + phase.t);
+      },
+    });
     st.nav = nav;
     var nf = list.filter(function (r) {
       return r.kind === "feature";
@@ -2554,14 +2353,7 @@
         t: T,
       };
     }
-    mountPanelIsland(
-      "viewModeControls",
-      "mountViewModeControls",
-      [box],
-      function (islands) {
-        islands.mountViewModeControls(box, props);
-      },
-    );
+    mountPanelIsland("viewModeControls", "mountViewModeControls", [box], props);
   }
   function renderOverview() {
     var box = byId("ovView");
@@ -2601,94 +2393,86 @@
         });
       });
     });
-    mountPanelIsland(
-      "featureOverview",
-      "mountFeatureOverview",
-      [box],
-      function (islands) {
-        var currentPhase = PH[CURRENT];
-        var islandCalls = needCall();
-        islands.mountFeatureOverview(box, {
-          projection: overview,
-          currentPhase: CURRENT,
-          currentPhaseTitle: currentPhase ? currentPhase.t : "",
-          currentPhaseSummary: currentPhase ? currentPhase.s || "" : "",
-          selectedCategory: st.ovPick == null ? null : st.ovPick,
-          selectedFeatureId: st.sel || null,
-          showNames: !!st.ovNames,
-          filtersActive: on,
-          readyText: READY_TEXT,
-          waitingCallsCount: islandCalls.all,
-          t: T,
-          plural: plural,
-          tooltipFor: function (feature) {
-            var r = feature.row;
-            var p = effPhase(r);
-            var priority = prio(r);
-            var newsForFeature = news.ids[r.id];
-            return window.FMCore.projectFeatureOverviewTooltip({
-              row: r,
-              encodingKey: ek,
-              categoryKey: feature.categoryKey,
-              categories: cats,
-              designCategoryKey: OVC.design.of(r),
-              designCategories: OVC.design.cats(),
-              phaseLabel: PH[p] ? PH[p].t : p,
-              priorityLabel: priority ? priorityLabel(priority) : undefined,
-              blockers: blockersOf(r),
-              blockerLabels: READY.map(function (item) {
-                return { k: item.k, t: T(item.t) };
-              }),
-              newReasons: newsForFeature ? newsForFeature.what : [],
-            });
-          },
-          onReadyClick: function () {
-            panelViewState.setOverviewColor("ready");
-            featureFilters.setOverviewPick("ready");
-            persist();
-            renderWork();
-          },
-          onCallsClick: function () {
-            go("decisions");
-          },
-          onToggleCategory: function (categoryKey) {
-            featureFilters.setOverviewPick(
-              st.ovPick === categoryKey ? null : categoryKey,
-            );
-            renderWork();
-          },
-          onShowHighlighted: function () {
-            if (picked)
-              featureFilters.setOnlyFilter({
-                t: CAT[st.ovPick] ? CAT[st.ovPick].t : st.ovPick,
-                ids: overview.highlightedRows.map(function (r) {
-                  return r.id;
-                }),
-              });
-            featureFilters.setOverviewPick(null);
-            go("table");
-          },
-          onClear: function () {
-            featureFilters.setOverviewPick(null);
-            clearAll();
-          },
-          onSelectPhase: function (phaseKey) {
-            applyPreset({ phase: [phaseKey] });
-            go("table");
-          },
-          onSelectArea: function (area) {
-            applyPreset({ area: [area] });
-            go("table");
-          },
-          onOpenFeature: function (featureId) {
-            openDrawer(featureId, true);
-          },
-          onSelectFeature: function (featureId) {
-            st.sel = featureId;
-          },
+    var currentPhase = PH[CURRENT];
+    mountPanelIsland("featureOverview", "mountFeatureOverview", [box], {
+      projection: overview,
+      currentPhase: CURRENT,
+      currentPhaseTitle: currentPhase ? currentPhase.t : "",
+      currentPhaseSummary: currentPhase ? currentPhase.s || "" : "",
+      selectedCategory: st.ovPick == null ? null : st.ovPick,
+      selectedFeatureId: st.sel || null,
+      showNames: !!st.ovNames,
+      filtersActive: on,
+      readyText: READY_TEXT,
+      waitingCallsCount: needCall().all,
+      t: T,
+      plural: plural,
+      tooltipFor: function (feature) {
+        var r = feature.row;
+        var p = effPhase(r);
+        var priority = prio(r);
+        var newsForFeature = news.ids[r.id];
+        return window.FMCore.projectFeatureOverviewTooltip({
+          row: r,
+          encodingKey: ek,
+          categoryKey: feature.categoryKey,
+          categories: cats,
+          designCategoryKey: OVC.design.of(r),
+          designCategories: OVC.design.cats(),
+          phaseLabel: PH[p] ? PH[p].t : p,
+          priorityLabel: priority ? priorityLabel(priority) : undefined,
+          blockers: blockersOf(r),
+          blockerLabels: READY.map(function (item) {
+            return { k: item.k, t: T(item.t) };
+          }),
+          newReasons: newsForFeature ? newsForFeature.what : [],
         });
       },
-    );
+      onReadyClick: function () {
+        panelViewState.setOverviewColor("ready");
+        featureFilters.setOverviewPick("ready");
+        persist();
+        renderWork();
+      },
+      onCallsClick: function () {
+        go("decisions");
+      },
+      onToggleCategory: function (categoryKey) {
+        featureFilters.setOverviewPick(
+          st.ovPick === categoryKey ? null : categoryKey,
+        );
+        renderWork();
+      },
+      onShowHighlighted: function () {
+        if (picked)
+          featureFilters.setOnlyFilter({
+            t: CAT[st.ovPick] ? CAT[st.ovPick].t : st.ovPick,
+            ids: overview.highlightedRows.map(function (r) {
+              return r.id;
+            }),
+          });
+        featureFilters.setOverviewPick(null);
+        go("table");
+      },
+      onClear: function () {
+        featureFilters.setOverviewPick(null);
+        clearAll();
+      },
+      onSelectPhase: function (phaseKey) {
+        applyPreset({ phase: [phaseKey] });
+        go("table");
+      },
+      onSelectArea: function (area) {
+        applyPreset({ area: [area] });
+        go("table");
+      },
+      onOpenFeature: function (featureId) {
+        openDrawer(featureId, true);
+      },
+      onSelectFeature: function (featureId) {
+        st.sel = featureId;
+      },
+    });
     st.nav = nav;
     byId("count").textContent =
       (on || picked ? overview.highlightedCount : feats.length) +
@@ -3390,26 +3174,6 @@
   }
 
   // ---------- the card beside a feature ----------
-  function mini(label, key, fn, o) {
-    o = o || {};
-    return el(
-      "button",
-      {
-        type: "button",
-        class: "g-mini" + (o.primary ? " primary" : ""),
-        disabled: !!o.disabled,
-        "data-fkey": o.fkey || null,
-        title: o.title || null,
-        "aria-label": o.aria || null,
-        onclick: fn,
-      },
-      [
-        o.icon ? icon(o.icon) : null,
-        label,
-        key ? el("kbd", { text: key }) : null,
-      ],
-    );
-  }
   function formatWaitingOn(blockers) {
     return blockers
       .map(function (k) {
@@ -3420,101 +3184,25 @@
       })
       .join(", ");
   }
-  function peekConnectionsSection(r, opts) {
-    var conns = connectionsOf(r.id);
-    if (!conns.length) return null;
-    var ul = el("ul", { class: "g-conn" });
-    var shown = opts.limit ? conns.slice(0, opts.limit) : conns;
-    shown.forEach(function (x) {
-      var names = x.ids.slice(0, 3).map(function (id, k) {
-        return [
-          k ? ", " : "",
-          el("button", {
-            type: "button",
-            class: "who-l",
-            text: BYID[id].name,
-            onclick: function () {
-              opts.onPickFeature(id);
-            },
-          }),
-        ];
-      });
-      ul.appendChild(
-        el("li", null, [
-          el("span", { class: "g-ln l-" + x.layer }),
-          el("span", null, [
-            x.go
-              ? el(
-                  "button",
-                  { type: "button", class: "who-l", onclick: x.go },
-                  [el("b", { text: x.t })],
-                )
-              : el("b", { text: x.t }),
-            el(
-              "small",
-              null,
-              [x.s].concat(
-                x.ids.length && x.layer !== "links"
-                  ? [" · with "].concat(
-                      [].concat.apply([], names),
-                      x.ids.length > 3
-                        ? [" and " + (x.ids.length - 3) + " more"]
-                        : [],
-                    )
-                  : [],
-              ),
-            ),
-          ]),
-          opts.allowUnlink && x.other
-            ? el(
-                "button",
-                {
-                  type: "button",
-                  class: "ib",
-                  "aria-label": "Remove this link",
-                  title: "Remove this link",
-                  onclick: function () {
-                    unlink(r.id, x.other);
-                  },
-                },
-                [icon("i-x")],
-              )
-            : el("span"),
-        ]),
-      );
+  function mapPeekConnections(conns) {
+    return conns.map(function (x, idx) {
+      return {
+        key: x.layer + ":" + (x.other || x.t) + ":" + idx,
+        layer: x.layer,
+        title: x.t,
+        subtitle: x.s,
+        peers:
+          x.ids.length && x.layer !== "links"
+            ? x.ids.slice(0, 3).map(function (id) {
+                return { id: id, name: BYID[id].name };
+              })
+            : [],
+        morePeers:
+          x.ids.length > 3 && x.layer !== "links" ? x.ids.length - 3 : 0,
+        otherId: x.other || null,
+        onNavigate: x.go || null,
+      };
     });
-    if (opts.limit && conns.length > opts.limit)
-      ul.appendChild(
-        el("li", {
-          class: "who",
-          text: "and " + (conns.length - opts.limit) + " more in the details",
-        }),
-      );
-    return el("div", { class: "g-pk-sec" }, [
-      el("h4", { class: "eyebrow", text: opts.title }),
-      ul,
-    ]);
-  }
-  function peekNoteSection(r, prefix) {
-    var note = noteSlot(
-      prefix + ":" + r.id,
-      pmF(r.id).note,
-      "Scope, open questions, links to issues",
-      "Your note on " + r.name,
-      function (v) {
-        wsFeatureCommand("Note on “" + r.name + "”", {
-          type: "feature.setNote",
-          featureIds: [r.id],
-          note: v,
-        });
-      },
-    );
-    return note
-      ? el("div", { class: "g-pk-sec" }, [
-          el("h4", { class: "eyebrow", text: "Note" }),
-          note,
-        ])
-      : null;
   }
   function handleShiftDigitPriority(e, tg, applyPriority) {
     var real = PRIO.filter(function (p) {
@@ -3530,51 +3218,67 @@
     applyPriority(tg, d ? real[d - 1].k : "");
     return true;
   }
-  function buildGraphPeekProps(r) {
-    var c = condOf(r),
-      p = effPhase(r),
+  function basePeekProps(r, prefix, extra) {
+    var p = effPhase(r),
       b = blockersOf(r) || [],
       row = featureTableRow(r),
       pv = prio(r);
-    return {
-      id: r.id,
-      name: r.name,
-      crumb: T(r.area) + " · " + T(PH[p] ? PH[p].t : p),
-      desc: r.desc || "",
+    return Object.assign(
+      {
+        id: r.id,
+        name: r.name,
+        crumb: T(r.area) + " · " + T(PH[p] ? PH[p].t : p),
+        desc: r.desc || "",
+        prio: pv,
+        prioLabel: priorityLabel(pv),
+        prios: PRIO,
+        status: row.status,
+        design: row.design,
+        bound: !!(r.bound && hasFB),
+        waitingOn: b.length ? formatWaitingOn(b) : null,
+        note: pmF(r.id).note || "",
+        noteOpen: !!st.openTA[prefix + ":" + r.id],
+        canWrite: !!PM.canWrite,
+        onPrio: function (value) {
+          wsFeatureCommand("Set priority for “" + r.name + "”", {
+            type: "feature.setPriority",
+            featureIds: [r.id],
+            priority: value,
+          });
+        },
+        onDesign: function () {
+          FB.open(r.id);
+        },
+        onNoteOpen: function () {
+          panelDisclosureState.markTextAreaOpen(prefix + ":" + r.id);
+        },
+        onNoteSave: function (text) {
+          if (!PM.canWrite) return false;
+          wsFeatureCommand("Note on “" + r.name + "”", {
+            type: "feature.setNote",
+            featureIds: [r.id],
+            note: text,
+          });
+          return true;
+        },
+        onDetails: function () {
+          openDrawer(r.id, true);
+        },
+        t: T,
+      },
+      extra,
+    );
+  }
+  function buildGraphPeekProps(r) {
+    var c = condOf(r);
+    return basePeekProps(r, "pk", {
       cond: c,
       savedCond: pmF(r.id).cond || "",
       autoCond: CONDK[condAuto(r)].t,
       conds: COND,
       queuePos: queuePos(r.id),
       queueLen: queue().length,
-      prio: pv,
-      prioLabel: priorityLabel(pv),
-      prios: PRIO,
-      status: row.status,
-      design: row.design,
-      bound: !!(r.bound && hasFB),
-      waitingOn: b.length ? formatWaitingOn(b) : null,
-      conns: connectionsOf(r.id).map(function (x, idx) {
-        return {
-          key: x.layer + ":" + (x.other || x.t) + ":" + idx,
-          layer: x.layer,
-          title: x.t,
-          subtitle: x.s,
-          peers:
-            x.ids.length && x.layer !== "links"
-              ? x.ids.slice(0, 3).map(function (id) {
-                  return { id: id, name: BYID[id].name };
-                })
-              : [],
-          morePeers:
-            x.ids.length > 3 && x.layer !== "links" ? x.ids.length - 3 : 0,
-          otherId: x.other || null,
-          onNavigate: x.go || null,
-        };
-      }),
-      note: pmF(r.id).note || "",
-      noteOpen: !!st.openTA["pk:" + r.id],
-      canWrite: !!PM.canWrite,
+      conns: mapPeekConnections(connectionsOf(r.id)),
       canApprove: doneDesign(r) && c !== "approved",
       onClose: function () {
         panelGraphInteraction.setPeek("");
@@ -3590,16 +3294,6 @@
         else if (action === "drop") dropFromQueue([r.id]);
         else toQueueEnd([r.id]);
       },
-      onPrio: function (value) {
-        wsFeatureCommand("Set priority for “" + r.name + "”", {
-          type: "feature.setPriority",
-          featureIds: [r.id],
-          priority: value,
-        });
-      },
-      onDesign: function () {
-        FB.open(r.id);
-      },
       onPickPeer: function (id) {
         panelGraphInteraction.setPeek(id);
         st.sel = id;
@@ -3608,29 +3302,13 @@
       onUnlink: function (otherId) {
         unlink(r.id, otherId);
       },
-      onNoteOpen: function () {
-        panelDisclosureState.markTextAreaOpen("pk:" + r.id);
-      },
-      onNoteSave: function (text) {
-        if (!PM.canWrite) return false;
-        wsFeatureCommand("Note on “" + r.name + "”", {
-          type: "feature.setNote",
-          featureIds: [r.id],
-          note: text,
-        });
-        return true;
-      },
-      onDetails: function () {
-        openDrawer(r.id, true);
-      },
       onLink: function () {
         togglePop("link");
       },
       onApprove: function () {
         setCond([r.id], "approved");
       },
-      t: T,
-    };
+    });
   }
   function placePeek(card, wrap) {
     var n = wrap.querySelector('.g-n[data-id="' + st.peek + '"]');
@@ -3660,14 +3338,6 @@
     panelGraphInteraction.toggleGraphPopup(name);
     renderWork();
   }
-  function filterRows(input, list) {
-    input.addEventListener("input", function () {
-      var q = input.value.trim().toLowerCase();
-      list.querySelectorAll("li").forEach(function (li) {
-        li.hidden = !!q && (li.dataset.q || "").indexOf(q) < 0;
-      });
-    });
-  }
   function projectListsFor(opts) {
     var phase = PH[CURRENT],
       news = NEWS().ids;
@@ -3695,6 +3365,67 @@
       isFeature: isFeat,
       includeOut: !!opts.includeOut,
     });
+  }
+  function buildFilterPopover(onClose) {
+    return {
+      kind: "filters",
+      hasFilters: filtersOn(),
+      facets: buildFacetProps(function (groupId) {
+        var k = focusKey();
+        panelViewState.toggleFacetSection(groupId);
+        persist();
+        renderWork();
+        restoreFocus(k);
+      }),
+      onClearAll: clearAll,
+      onClose: onClose,
+      t: T,
+    };
+  }
+  function buildPrioMenuItems(tg, pick, apply) {
+    return PRIO.map(function (p, i) {
+      return {
+        label: p.k ? p.t : "No priority",
+        shortcut: "⇧" + (p.k ? i + 1 : 0),
+        onSelect: pick(function () {
+          apply(tg, p.k);
+        }),
+      };
+    });
+  }
+  function buildPhaseMenuItems(tg, pick, apply) {
+    return PHASES.map(function (p) {
+      return {
+        label: p.t + (p.s ? " · " + p.s : ""),
+        onSelect: pick(function () {
+          apply(tg, p.k);
+        }),
+      };
+    });
+  }
+  function buildPairLinkItems(tg, pick, apply) {
+    var a = BYID[tg[0]].name,
+      b = BYID[tg[1]].name;
+    return [
+      {
+        label: a + " needs " + b,
+        onSelect: pick(function () {
+          apply(tg[0], tg[1], "needs");
+        }),
+      },
+      {
+        label: b + " needs " + a,
+        onSelect: pick(function () {
+          apply(tg[1], tg[0], "needs");
+        }),
+      },
+      {
+        label: "They are related",
+        onSelect: pick(function () {
+          apply(tg[0], tg[1], "related");
+        }),
+      },
+    ];
   }
   function closeGraphPopover() {
     panelGraphInteraction.setGraphPopup("");
@@ -3780,22 +3511,7 @@
         t: T,
       };
     }
-    if (st.gpop === "filters") {
-      return {
-        kind: "filters",
-        hasFilters: filtersOn(),
-        facets: buildFacetProps(function (groupId) {
-          var k = focusKey();
-          panelViewState.toggleFacetSection(groupId);
-          persist();
-          renderWork();
-          restoreFocus(k);
-        }),
-        onClearAll: clearAll,
-        onClose: closeGraphPopover,
-        t: T,
-      };
-    }
+    if (st.gpop === "filters") return buildFilterPopover(closeGraphPopover);
     if (st.gpop === "flows") {
       return {
         kind: "flows",
@@ -3830,32 +3546,11 @@
     }
     if (st.gpop === "link") {
       if (tg.length === 2) {
-        var a = BYID[tg[0]].name,
-          b = BYID[tg[1]].name;
         return {
           kind: "menu",
           title: "Link two features",
           atBar: atBar,
-          items: [
-            {
-              label: a + " needs " + b,
-              onSelect: pickMenu(function () {
-                linkTo(tg[0], tg[1], "needs");
-              }),
-            },
-            {
-              label: b + " needs " + a,
-              onSelect: pickMenu(function () {
-                linkTo(tg[1], tg[0], "needs");
-              }),
-            },
-            {
-              label: "They are related",
-              onSelect: pickMenu(function () {
-                linkTo(tg[0], tg[1], "related");
-              }),
-            },
-          ],
+          items: buildPairLinkItems(tg, pickMenu, linkTo),
           onClose: closeGraphPopover,
           t: T,
         };
@@ -3919,15 +3614,7 @@
         kind: "menu",
         title: "Priority of " + plural(tg.length, "feature"),
         atBar: atBar,
-        items: PRIO.map(function (p, i) {
-          return {
-            label: p.k ? p.t : "No priority",
-            shortcut: "⇧" + (p.k ? i + 1 : 0),
-            onSelect: pickMenu(function () {
-              setPrio(tg, p.k);
-            }),
-          };
-        }),
+        items: buildPrioMenuItems(tg, pickMenu, setPrio),
         onClose: closeGraphPopover,
         t: T,
       };
@@ -3937,14 +3624,7 @@
         kind: "menu",
         title: "Move " + plural(tg.length, "feature") + " to",
         atBar: atBar,
-        items: PHASES.map(function (p) {
-          return {
-            label: p.t + (p.s ? " · " + p.s : ""),
-            onSelect: pickMenu(function () {
-              setPhase(tg, p.k);
-            }),
-          };
-        }),
+        items: buildPhaseMenuItems(tg, pickMenu, setPhase),
         onClose: closeGraphPopover,
         t: T,
       };
@@ -6508,159 +6188,19 @@
       );
     }
   }
-  function wsPeek(r) {
-    var s = wsStatus(r),
-      L = WS.list ? wsList(WS.list) : null,
-      pos = L ? L.ids.indexOf(r.id) + 1 : 0,
-      b = blockersOf(r) || [];
-    var card = el("section", {
-      class: "g-peek ws-peek",
-      role: "dialog",
-      "aria-label": r.name,
-      "data-id": r.id,
-    });
-    card.appendChild(
-      el("div", { class: "g-pk-h" }, [
-        el("div", null, [
-          el("span", {
-            class: "g-pk-crumb",
-            text: r.area + " · " + (PH[effPhase(r)] ? PH[effPhase(r)].t : ""),
-          }),
-          el("h3", { class: "g-pk-t", tabindex: "-1", text: r.name }),
-        ]),
-        el(
-          "button",
-          {
-            type: "button",
-            class: "ib",
-            "aria-label": "Close (Esc)",
-            title: "Close (Esc)",
-            onclick: function () {
-              WS.peek = "";
-              renderWork();
-            },
-          },
-          [icon("i-x")],
-        ),
-      ]),
-    );
-    if (r.desc) card.appendChild(el("p", { class: "g-pk-d", text: r.desc }));
-    var ss = el("select", {
-      class: "g-cond",
-      "aria-label": "Status of " + r.name,
-      "data-fkey": "wpk-st",
-      disabled: !PM.canWrite,
-      onchange: function (e) {
-        wsSetStatus([r.id], e.target.value);
-      },
-    });
-    ss.appendChild(
-      el("option", {
-        value: "",
-        text: T("From the map") + ": " + T(WSTK[wsStatusAuto(r)].t),
-      }),
-    );
-    WSTAT.forEach(function (x) {
-      if (x.k === "out") return;
-      var o = el("option", { value: x.k, text: x.t });
-      if (wsSetBy(r) && s === x.k) o.selected = true;
-      ss.appendChild(o);
-    });
-    card.appendChild(
-      el("div", { class: "g-pk-grid" }, [
-        el("span", { class: "l", text: "Status" }),
-        el("span", { class: "cellrow nw" }, [
-          el("span", { class: "ws-sw s-" + s + (wsSetBy(r) ? " by" : "") }),
-          ss,
-        ]),
-        el("span", { class: "l", text: L ? "Position" : "Queue" }),
-        el(
-          "span",
-          { class: "g-pk-q" },
-          L
-            ? [
-                el("b", {
-                  text: pos ? "#" + pos + " of " + L.ids.length : "Not in it",
-                }),
-                el("span", { class: "who", text: L.t }),
-                mini(
-                  "",
-                  "",
-                  function () {
-                    wsNudge(r.id, -1);
-                  },
-                  {
-                    icon: "i-up",
-                    aria: "Up (Alt ↑)",
-                    title: "Up (Alt ↑)",
-                    disabled: pos === 1,
-                  },
-                ),
-                mini(
-                  "",
-                  "",
-                  function () {
-                    wsNudge(r.id, 1);
-                  },
-                  {
-                    icon: "i-down",
-                    aria: "Down (Alt ↓)",
-                    title: "Down (Alt ↓)",
-                    disabled: !pos || pos === L.ids.length,
-                  },
-                ),
-              ]
-            : [
-                el("b", { text: queuePos(r.id) ? "#" + queuePos(r.id) : "—" }),
-                mini("To the top", "t", function () {
-                  wsMove([r.id], 1);
-                }),
-              ],
-        ),
-        el("span", { class: "l", text: "Priority" }),
-        prioCtl(r, "wpk"),
-        el("span", { class: "l", text: "Design" }),
-        el("span", { class: "cellrow" }, [statusEl(r), designBtn(r)]),
-        b.length ? el("span", { class: "l", text: "Waiting on" }) : null,
-        b.length ? el("span", { text: formatWaitingOn(b) }) : null,
-      ]),
-    );
-    var connSec = peekConnectionsSection(r, {
-      title: "Relationships",
-      limit: 6,
-      onPickFeature: wsGo,
-    });
-    if (connSec) card.appendChild(connSec);
-    var noteSec = peekNoteSection(r, "wpk");
-    if (noteSec) card.appendChild(noteSec);
-    card.appendChild(
-      el("div", { class: "g-pk-foot" }, [
-        mini(
-          "Details",
-          "↵",
-          function () {
-            openDrawer(r.id, true);
-          },
-          { primary: true, fkey: "wpk-details" },
-        ),
-        r.bound && hasFB
-          ? mini("Show on the design", "s", function () {
-              FB.open(r.id);
-            })
-          : null,
-        s !== "approved" || !wsSetBy(r)
-          ? mini(
-              "Approve",
-              "a",
-              function () {
-                wsSetStatus([r.id], "approved");
-              },
-              { fkey: "wpk-approve" },
-            )
-          : null,
-      ]),
-    );
-    return card;
+  var wsChromeUnmounts = [],
+    wsKeyHost = null,
+    wsKeyUnmount = null;
+  function trackWsChrome(unmount) {
+    if (typeof unmount === "function") wsChromeUnmounts.push(unmount);
+  }
+  function unmountWsChromeIslands() {
+    if (wsKeyUnmount) wsKeyUnmount();
+    wsKeyUnmount = null;
+    wsKeyHost = null;
+    var unmounts = wsChromeUnmounts;
+    wsChromeUnmounts = [];
+    for (var i = unmounts.length - 1; i >= 0; i--) unmounts[i]();
   }
   function wsStatusAuto(r) {
     return wsStatusWithCondition(r, "");
@@ -6673,1047 +6213,11 @@
     renderWork();
     wsFlyTo([id]);
   }
-  function wsEdgeCard() {
-    var d = WS.edge,
-      card = el("section", {
-        class: "g-peek ws-ecard",
-        role: "dialog",
-        "aria-label": "Relationship",
-      });
-    var close = el(
-      "button",
-      {
-        type: "button",
-        class: "ib",
-        "aria-label": "Close (Esc)",
-        title: "Close (Esc)",
-        onclick: function () {
-          WS.edge = null;
-          wsChrome();
-        },
-      },
-      [icon("i-x")],
-    );
-    var x = d.data,
-      rows = [];
-    if (x.kind === "area") {
-      var A = d.source.slice(2),
-        B = d.target.slice(2);
-      wsVisibleRelationships(wsShown()).forEach(function (e) {
-        if (x.layer !== e.layer) return;
-        var a1 = BYID[e.a].area,
-          b1 = BYID[e.b].area;
-        if ((a1 === A && b1 === B) || (a1 === B && b1 === A)) rows.push(e);
-      });
-      card.appendChild(
-        el("div", { class: "g-pk-h" }, [
-          el("div", null, [
-            el("span", { class: "g-pk-crumb", text: x.label }),
-            el("h3", {
-              class: "g-pk-t",
-              text: A + (x.dir ? " → " : " — ") + B,
-            }),
-          ]),
-          close,
-        ]),
-      );
-    } else {
-      rows = [
-        {
-          layer: x.layer,
-          a: featOf(d.source),
-          b: featOf(d.target),
-          dir: x.dir,
-          why: x.why,
-        },
-      ];
-      var rel = WREL.filter(function (r) {
-        return r.k === x.layer;
-      })[0];
-      card.appendChild(
-        el("div", { class: "g-pk-h" }, [
-          el("div", null, [
-            el("span", { class: "g-pk-crumb", text: rel.t }),
-            el("h3", { class: "g-pk-t", text: rel.s }),
-          ]),
-          close,
-        ]),
-      );
-    }
-    var ul = el("ul", { class: "g-conn" });
-    rows.slice(0, 40).forEach(function (e) {
-      var why = e.why
-        .map(function (w) {
-          return w.flow && FLOWBY[w.flow]
-            ? FLOWBY[w.flow].title + " · " + w.s
-            : w.g
-              ? w.g.t + " · " + groupState(w.g)
-              : w.board;
-        })
-        .filter(Boolean);
-      ul.appendChild(
-        el("li", null, [
-          el("span", {
-            class:
-              "g-ln l-" +
-              {
-                flow: "flows",
-                decision: "decisions",
-                screen: "screens",
-                needs: "links",
-                related: "related",
-              }[e.layer],
-          }),
-          el(
-            "span",
-            null,
-            [
-              el("button", {
-                type: "button",
-                class: "who-l",
-                text: BYID[e.a].name,
-                onclick: function () {
-                  wsGo(e.a);
-                },
-              }),
-              e.dir ? " → " : " — ",
-              el("button", {
-                type: "button",
-                class: "who-l",
-                text: BYID[e.b].name,
-                onclick: function () {
-                  wsGo(e.b);
-                },
-              }),
-            ].concat(
-              why.length
-                ? [el("small", { text: why.slice(0, 3).join("; ") })]
-                : [],
-            ),
-          ),
-          e.layer === "needs" || e.layer === "related"
-            ? el(
-                "button",
-                {
-                  type: "button",
-                  class: "ib",
-                  "aria-label": "Remove this link",
-                  title: "Remove this link",
-                  onclick: function () {
-                    unlinkPair(e.a, e.b);
-                  },
-                },
-                [icon("i-x")],
-              )
-            : el("span"),
-        ]),
-      );
-    });
-    card.appendChild(ul);
-    return card;
-  }
   function unlinkPair(a, b) {
     wsFeatureCommand("Remove a link", {
       type: "relationship.removePair",
       featureIds: [a, b],
     });
-  }
-
-  // ---- menus ----
-  function wsListsPop() {
-    var close = function () {
-      WS.menu = "";
-      WS.confirmDeleteList = "";
-      renderWork();
-      var button = document.querySelector('[data-fkey="wt:lists"]');
-      if (button) button.focus({ preventScroll: true });
-    };
-    var q = el("input", {
-      type: "search",
-      placeholder: "Find a list",
-      "aria-label": "Find a list",
-      "data-fkey": "wl-query",
-      value: WS.listQuery || "",
-    });
-    var body = el("div", { class: "g-pop-lists" }),
-      lists = wsLists();
-    q.addEventListener("input", function () {
-      WS.listQuery = q.value;
-    });
-    q.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-      }
-      if (e.key === "Enter") {
-        var button = body.querySelector(
-          "li:not([hidden]) button.pick:not([disabled])",
-        );
-        if (button) {
-          e.preventDefault();
-          button.click();
-        }
-      }
-    });
-    [
-      ["Your lists", ["mine", "queue"]],
-      ["Smart lists", ["smart"]],
-      ["User flows", ["flow"]],
-    ].forEach(function (section) {
-      var rows = lists.filter(function (L) {
-        return section[1].includes(L.kind);
-      });
-      if (!rows.length) return;
-      var ul = el("ul", { class: "g-lists" });
-      rows.forEach(function (L) {
-        var title = L.t,
-          search = (T(title) + " " + title).toLowerCase();
-        var pick = el(
-          "button",
-          {
-            type: "button",
-            class: "pick",
-            "data-fkey": "wlp:" + L.id,
-            disabled: !L.ids.length,
-            title: "Select these features (Shift adds them to the selection)",
-            onclick: function (e) {
-              WS.peek = "";
-              WS.list = L.id;
-              wsSelect(L.ids, e.shiftKey);
-              var trigger = document.querySelector('[data-fkey="wt:lists"]');
-              if (trigger) trigger.focus({ preventScroll: true });
-            },
-          },
-          [
-            el("span", { text: title }),
-            el("small", { text: String(L.ids.length) }),
-          ],
-        );
-        var confirming = WS.confirmDeleteList === L.id;
-        var remove =
-          L.kind === "mine" && PM.canWrite
-            ? el(
-                "button",
-                {
-                  type: "button",
-                  class: "ib",
-                  "data-confirm": confirming ? "1" : null,
-                  "aria-label":
-                    (confirming
-                      ? T("Press again to delete")
-                      : T("Delete the list")) +
-                    " “" +
-                    title +
-                    "”",
-                  title: confirming
-                    ? T("Press again to delete")
-                    : "Delete the list",
-                  onclick: function (e) {
-                    var button = e.currentTarget;
-                    if (WS.confirmDeleteList !== L.id) {
-                      WS.confirmDeleteList = L.id;
-                      button.dataset.confirm = "1";
-                      button.title = T("Press again to delete");
-                      button.setAttribute(
-                        "aria-label",
-                        button.title + " “" + title + "”",
-                      );
-                      button.replaceChildren(icon("i-check"));
-                      return;
-                    }
-                    WS.confirmDeleteList = "";
-                    wsDeleteList(L.id, title, function () {
-                      if (WS.list === L.id) WS.list = "";
-                    });
-                  },
-                },
-                [icon(confirming ? "i-check" : "i-x")],
-              )
-            : null;
-        ul.appendChild(el("li", { "data-q": search }, [pick, remove]));
-      });
-      add(body, [el("h4", { class: "eyebrow", text: section[0] }), ul]);
-    });
-    filterRows(q, body);
-    q.dispatchEvent(new Event("input"));
-    return el(
-      "div",
-      { class: "g-pop at-right", role: "dialog", "aria-label": "Lists" },
-      [
-        el("div", { class: "g-pop-h" }, [
-          el("h3", { text: "Lists" }),
-          el(
-            "button",
-            {
-              type: "button",
-              class: "ib",
-              "aria-label": "Close (Esc)",
-              onclick: close,
-            },
-            [icon("i-x")],
-          ),
-        ]),
-        q,
-        body,
-      ],
-    );
-  }
-  function wsMenu() {
-    var tg = wsTargets(),
-      m = WS.menu,
-      n = tg.length;
-    if (!m) return null;
-    var pop = function (title, kids, wide) {
-      return el(
-        "div",
-        {
-          class: "g-pop at-bar" + (wide ? " wide" : ""),
-          role: "dialog",
-          "aria-label": title,
-        },
-        [
-          el("div", { class: "g-pop-h" }, [
-            el("h3", { text: title }),
-            el(
-              "button",
-              {
-                type: "button",
-                class: "ib",
-                "aria-label": "Close (Esc)",
-                onclick: function () {
-                  WS.menu = "";
-                  renderWork();
-                },
-              },
-              [icon("i-x")],
-            ),
-          ]),
-        ].concat(kids),
-      );
-    };
-    var items = function (list) {
-      var ul = el("ul", { class: "g-menu" });
-      list.forEach(function (it, i) {
-        if (it)
-          ul.appendChild(
-            el("li", null, [
-              el(
-                "button",
-                {
-                  type: "button",
-                  "data-fkey": "wm:" + i,
-                  disabled: !!it.disabled,
-                  onclick: function () {
-                    WS.menu = "";
-                    it.fn();
-                  },
-                },
-                [
-                  it.sw ? el("span", { class: "ws-sw s-" + it.sw }) : null,
-                  it.t,
-                  it.n != null
-                    ? el("small", { class: "mono muted", text: String(it.n) })
-                    : null,
-                  it.key ? el("kbd", { text: it.key }) : null,
-                ],
-              ),
-            ]),
-          );
-      });
-      return ul;
-    };
-    if (m === "lists") return wsListsPop();
-    if (m === "status")
-      return pop(T("Status of") + " " + wsCount(n), [
-        items(
-          WSTAT.filter(function (x) {
-            return x.k !== "out";
-          })
-            .map(function (x) {
-              return {
-                t: x.t,
-                sw: x.k,
-                key: x.k === "approved" ? "a" : "",
-                fn: function () {
-                  wsSetStatus(tg, x.k);
-                },
-              };
-            })
-            .concat([
-              {
-                t: "As the map works it out",
-                fn: function () {
-                  wsSetStatus(tg, "");
-                },
-              },
-            ]),
-        ),
-      ]);
-    if (m === "prio")
-      return pop(T("Priority of") + " " + wsCount(n), [
-        items(
-          PRIO.map(function (p, i) {
-            return {
-              t: p.k ? p.t : "No priority",
-              key: "⇧" + (p.k ? i + 1 : 0),
-              fn: function () {
-                wsSetPrio(tg, p.k);
-              },
-            };
-          }),
-        ),
-      ]);
-    if (m === "phase")
-      return pop(T("Move to phase"), [
-        items(
-          PHASES.map(function (p) {
-            return {
-              t: p.t + (p.s ? " · " + p.s : ""),
-              fn: function () {
-                wsSetPhase(tg, p.k);
-              },
-            };
-          }),
-        ),
-      ]);
-    if (m === "add") {
-      var own = wsLists().filter(function (l) {
-        return l.kind === "mine" || l.kind === "queue";
-      });
-      var name = el("input", {
-        type: "text",
-        placeholder: "New list from the " + plural(n, "selected feature"),
-        "aria-label": "Name of the new list",
-        "data-fkey": "wm-new",
-      });
-      name.addEventListener("keydown", function (e) {
-        if (e.key === "Enter" && name.value.trim()) {
-          e.preventDefault();
-          WS.menu = "";
-          wsNewList(name.value.trim(), tg);
-        }
-      });
-      return pop(T("Add to a list"), [
-        el("div", { class: "g-new" }, [
-          name,
-          el("button", {
-            type: "button",
-            class: "btn",
-            text: "Create",
-            onclick: function () {
-              if (name.value.trim()) {
-                WS.menu = "";
-                wsNewList(name.value.trim(), tg);
-              }
-            },
-          }),
-        ]),
-        items(
-          own.map(function (L) {
-            return {
-              t: L.t,
-              n: L.ids.length,
-              fn: function () {
-                wsAddTo(L, tg);
-              },
-            };
-          }),
-        ),
-      ]);
-    }
-    if (m === "pos") {
-      var L = wsList(WS.list) || wsList("smart:queue");
-      var inp = el("input", {
-        type: "number",
-        min: "1",
-        max: String(L.ids.length + 1),
-        value: "1",
-        "aria-label": "Position in " + L.t,
-        "data-fkey": "wm-pos",
-      });
-      var go2 = function () {
-        var v = parseInt(inp.value, 10);
-        if (v >= 1) {
-          WS.menu = "";
-          wsMove(tg, v);
-        }
-      };
-      inp.addEventListener("keydown", function (e) {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          go2();
-        }
-      });
-      return pop(T("Move to position in") + " “" + L.t + "”", [
-        el("div", { class: "g-new" }, [
-          inp,
-          el("button", {
-            type: "button",
-            class: "btn",
-            text: "Move",
-            onclick: go2,
-          }),
-        ]),
-        el("p", {
-          class: "who",
-          text:
-            L.ids.length +
-            " in this list now. Pick a list on the left to order another one.",
-        }),
-      ]);
-    }
-    if (m === "note" || m === "comment") {
-      var ta = el("textarea", {
-        rows: "3",
-        placeholder:
-          m === "note"
-            ? "Added to each feature's note"
-            : "Added as a comment on each feature",
-        "aria-label": m === "note" ? "Note" : "Comment",
-        "data-fkey": "wm-text",
-      });
-      var kind = el("select", {
-        class: "ctl",
-        "aria-label": "Kind of comment",
-      });
-      IDEA_KINDS.forEach(function (x) {
-        kind.appendChild(el("option", { value: x.k, text: x.t }));
-      });
-      var save = function () {
-        var v = ta.value.trim();
-        if (!v) {
-          ta.focus();
-          return;
-        }
-        WS.menu = "";
-        if (m === "note") wsNote(tg, v);
-        else wsComment(tg, kind.value, v);
-      };
-      ta.addEventListener("keydown", function (e) {
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          save();
-        }
-      });
-      return pop(
-        (m === "note" ? T("Note on") : T("Comment on")) + " " + wsCount(n),
-        [
-          ta,
-          el("div", { class: "g-new" }, [
-            m === "comment" ? kind : null,
-            el("button", {
-              type: "button",
-              class: "btn",
-              text: "Save",
-              onclick: save,
-            }),
-            el("span", { class: "who", text: "⌘ Enter" }),
-          ]),
-        ],
-      );
-    }
-    if (m === "link") {
-      if (n !== 2)
-        return pop(T("Link two features"), [
-          el("p", {
-            class: "who",
-            text: "Select exactly two features, then press x.",
-          }),
-        ]);
-      var a = BYID[tg[0]].name,
-        b = BYID[tg[1]].name;
-      return pop(T("Link two features"), [
-        items([
-          {
-            t: a + " needs " + b,
-            fn: function () {
-              wsLink(tg[0], tg[1], "needs");
-            },
-          },
-          {
-            t: b + " needs " + a,
-            fn: function () {
-              wsLink(tg[1], tg[0], "needs");
-            },
-          },
-          {
-            t: "They are related",
-            fn: function () {
-              wsLink(tg[0], tg[1], "related");
-            },
-          },
-        ]),
-      ]);
-    }
-    if (m === "filters") {
-      var box = el("div", { class: "side-in" });
-      box.style.padding = "0";
-      renderFacets(box);
-      return el(
-        "div",
-        {
-          class: "g-pop at-left",
-          role: "dialog",
-          "aria-label": "Filter features",
-        },
-        [
-          el("div", { class: "g-pop-h" }, [
-            el("h3", { text: "Filter features" }),
-            el("span", { class: "cellrow" }, [
-              filtersOn()
-                ? el("button", {
-                    type: "button",
-                    class: "linkbtn",
-                    text: "Clear all",
-                    onclick: clearAll,
-                  })
-                : null,
-              el(
-                "button",
-                {
-                  type: "button",
-                  class: "ib",
-                  "aria-label": "Close (Esc)",
-                  onclick: function () {
-                    WS.menu = "";
-                    renderWork();
-                  },
-                },
-                [icon("i-x")],
-              ),
-            ]),
-          ]),
-          el("p", {
-            class: "who",
-            text: "Features that do not match stay on the graph, dimmed. Layers are not filters.",
-          }),
-          box,
-        ],
-      );
-    }
-    return null;
-  }
-
-  // ---- the chrome around the graph ----
-  function wsBar() {
-    var ids = WS.sel;
-    if (!ids.length) return null;
-    var L = WS.list ? wsList(WS.list) : null;
-    var b = function (label, key, fn, o) {
-      o = o || {};
-      return el(
-        "button",
-        {
-          type: "button",
-          "data-fkey": "wb:" + label,
-          "data-pop": o.pop ? "1" : null,
-          "aria-expanded": o.pop ? String(WS.menu === o.pop) : null,
-          disabled: !!o.disabled,
-          title: o.title || null,
-          onclick: fn,
-        },
-        [label, key ? el("kbd", { text: key }) : null],
-      );
-    };
-    var menu = function (k) {
-      return function () {
-        WS.menu = WS.menu === k ? "" : k;
-        renderWork();
-      };
-    };
-    return el(
-      "div",
-      {
-        class: "g-bar ws-bar",
-        role: "toolbar",
-        "aria-label": "Actions for the selected features",
-      },
-      [
-        el("b", { text: ids.length + " selected" }),
-        b("Approve", "a", function () {
-          wsSetStatus(ids, "approved");
-        }),
-        b("Status…", "m", menu("status"), { pop: "status" }),
-        b("Priority…", "⇧1–4", menu("prio"), { pop: "prio" }),
-        b("Phase…", "", menu("phase"), { pop: "phase" }),
-        el("span", { class: "sep" }),
-        b("Add to list…", "l", menu("add"), { pop: "add" }),
-        L && (L.kind === "mine" || L.kind === "queue")
-          ? b("Remove from “" + L.t + "”", "", function () {
-              wsRemoveFrom(L, ids);
-            })
-          : null,
-        b("Position…", "p", menu("pos"), { pop: "pos" }),
-        b("To the top", "t", function () {
-          wsMove(ids, 1);
-        }),
-        el("span", { class: "sep" }),
-        b("Note", "n", menu("note"), { pop: "note" }),
-        b("Comment", "c", menu("comment"), { pop: "comment" }),
-        b("Link", "x", menu("link"), {
-          pop: "link",
-          disabled: ids.length !== 2,
-        }),
-        b("Table", "", function () {
-          featureFilters.setOnlyFilter({
-            t: "Selected in the workspace",
-            ids: ids.slice(),
-          });
-          go("table");
-        }),
-        el("span", { class: "sep" }),
-        el(
-          "button",
-          {
-            type: "button",
-            "aria-label": "Clear the selection (Esc)",
-            title: "Clear (Esc)",
-            onclick: function () {
-              WS.sel = [];
-              WS.menu = "";
-              renderWork();
-            },
-          },
-          [icon("i-x")],
-        ),
-      ],
-    );
-  }
-  function wsRail() {
-    var lists = wsLists(),
-      rail = el("aside", { class: "ws-rail", "aria-label": "Lists" });
-    var row = function (L) {
-      return el("li", { class: WS.list === L.id ? "on" : null }, [
-        el(
-          "button",
-          {
-            type: "button",
-            class: "pick",
-            "data-fkey": "wl:" + L.id,
-            "aria-pressed": String(WS.list === L.id),
-            title:
-              "Click to order it and light it up; Shift-click to select its features",
-            onclick: function (e) {
-              wsFocusList(L.id, e);
-            },
-          },
-          [
-            el("span", { text: L.t }),
-            el("small", { text: String(L.ids.length) }),
-          ],
-        ),
-      ]);
-    };
-    var sec = function (title, ls, extra) {
-      if (!ls.length && !extra) return;
-      rail.appendChild(
-        el("div", { class: "ws-rail-h" }, [
-          el("h3", { class: "eyebrow", text: title }),
-          extra || null,
-        ]),
-      );
-      var ul = el("ul", { class: "g-lists" });
-      ls.forEach(function (L) {
-        ul.appendChild(row(L));
-      });
-      rail.appendChild(ul);
-    };
-    var newBtn = el("button", {
-      type: "button",
-      class: "linkbtn",
-      text: "+ New",
-      onclick: function () {
-        WS.menu = "add";
-        if (!WS.sel.length) toast("Select features first, then name the list.");
-        renderWork();
-      },
-    });
-    sec(
-      "Your lists",
-      lists.filter(function (L) {
-        return L.kind === "mine" || L.kind === "queue";
-      }),
-      newBtn,
-    );
-    sec(
-      "Smart lists",
-      lists.filter(function (L) {
-        return L.kind === "smart";
-      }),
-    );
-    sec(
-      "User flows",
-      lists.filter(function (L) {
-        return L.kind === "flow";
-      }),
-    );
-    var L = WS.list ? wsList(WS.list) : null;
-    if (L) {
-      var ol = el("ol", { class: "ws-order" });
-      L.ids.forEach(function (id, i) {
-        var r = BYID[id],
-          s = wsStatus(r);
-        var li = el(
-          "li",
-          {
-            draggable: PM.canWrite ? "true" : null,
-            "data-id": id,
-            class: WS.sel.indexOf(id) >= 0 ? "sel" : null,
-          },
-          [
-            el("span", { class: "pos", text: String(i + 1) }),
-            el("span", { class: "ws-sw s-" + s + (wsSetBy(r) ? " by" : "") }),
-            el(
-              "button",
-              {
-                type: "button",
-                class: "nm",
-                "data-fkey": "wo:" + id,
-                onclick: function (e) {
-                  if (e.shiftKey) wsSelect([id], true);
-                  else wsGo(id);
-                },
-              },
-              [el("span", { text: r.name }), el("small", { text: r.area })],
-            ),
-          ],
-        );
-        li.addEventListener("dragstart", function (e) {
-          WS.drag = id;
-          try {
-            e.dataTransfer.setData("text/plain", id);
-            e.dataTransfer.effectAllowed = "move";
-          } catch (x) {
-            /* ignore */
-          }
-        });
-        li.addEventListener("dragover", function (e) {
-          if (WS.drag) {
-            e.preventDefault();
-            li.classList.add("drop");
-          }
-        });
-        li.addEventListener("dragleave", function () {
-          li.classList.remove("drop");
-        });
-        li.addEventListener("drop", function (e) {
-          e.preventDefault();
-          li.classList.remove("drop");
-          var mv = WS.drag;
-          WS.drag = "";
-          if (!mv || mv === id) return;
-          var at =
-            L.ids
-              .filter(function (x) {
-                return x !== mv;
-              })
-              .indexOf(id) + 1;
-          wsMoveTo(
-            "Move “" + BYID[mv].name + "” to #" + at + " in “" + L.t + "”",
-            L,
-            [mv],
-            at,
-          );
-        });
-        ol.appendChild(li);
-      });
-      rail.appendChild(
-        el("div", { class: "ws-focus" }, [
-          el("div", { class: "ws-rail-h" }, [
-            el("h3", { class: "eyebrow", text: "Order of “" + L.t + "”" }),
-            el(
-              "button",
-              {
-                type: "button",
-                class: "ib",
-                "aria-label": "Stop focusing this list",
-                title: "Stop focusing it",
-                onclick: function () {
-                  WS.list = "";
-                  renderWork();
-                },
-              },
-              [icon("i-x")],
-            ),
-          ]),
-          L.ids.length
-            ? ol
-            : el("p", {
-                class: "who",
-                text:
-                  L.kind === "mine"
-                    ? "Empty. Select features and press l to add them."
-                    : "Nothing in it right now.",
-              }),
-        ]),
-      );
-    }
-    return rail;
-  }
-  function wsTop() {
-    var bar = el("div", { class: "ws-top" });
-    var lv = el("div", {
-      class: "seg",
-      role: "group",
-      "aria-label": "Zoom level",
-    });
-    [
-      ["macro", "Areas", "e"],
-      ["micro", "Features", "e"],
-    ].forEach(function (x) {
-      lv.appendChild(
-        el(
-          "button",
-          {
-            type: "button",
-            "aria-pressed": String(WS.level === x[0]),
-            "data-fkey": "wlv:" + x[0],
-            onclick: function () {
-              wsSetLevel(x[0]);
-            },
-          },
-          [x[1]],
-        ),
-      );
-    });
-    var seg = el("div", {
-      class: "seg",
-      role: "group",
-      "aria-label": "Layout",
-    });
-    [
-      ["force", "Force", "f"],
-      ["hierarchy", "Hierarchy", "h"],
-    ].forEach(function (x) {
-      seg.appendChild(
-        el(
-          "button",
-          {
-            type: "button",
-            "aria-pressed": String(WSV.layout === x[0]),
-            "data-fkey": "wly:" + x[0],
-            onclick: function () {
-              wsSetLayout(x[0]);
-            },
-          },
-          [x[1], el("kbd", { text: x[2] })],
-        ),
-      );
-    });
-    var lay = el(
-      "div",
-      { class: "g-layers", role: "group", "aria-label": "Relationship layers" },
-      [el("span", { class: "eyebrow", text: "Relationships" })],
-    );
-    WREL.forEach(function (x) {
-      lay.appendChild(
-        el(
-          "button",
-          {
-            type: "button",
-            class: "g-layer",
-            "aria-pressed": String(!!WSV.layers[x.k]),
-            "data-fkey": "wr:" + x.k,
-            title: x.s,
-            onclick: function () {
-              wsLayer(x.k);
-            },
-          },
-          [
-            el("span", {
-              class:
-                "g-ln l-" +
-                {
-                  flow: "flows",
-                  decision: "decisions",
-                  screen: "screens",
-                  needs: "links",
-                  related: "related",
-                }[x.k],
-            }),
-            x.t,
-            el("kbd", { text: x.key }),
-          ],
-        ),
-      );
-      if (x.k === "flow" && FLOWS.length) {
-        var picker = el(
-          "select",
-          {
-            class: "ctl ws-flow",
-            "aria-label": "User flow to show",
-            "data-fkey": "wflow",
-            onchange: function (e) {
-              wsViewer.getState().chooseFlow(e.target.value);
-              WS.edge = null;
-              wsSave();
-              renderWork();
-            },
-          },
-          [el("option", { value: "", text: "All flows" })].concat(
-            FLOWS.map(function (fl) {
-              return el("option", { value: fl.id, text: fl.title });
-            }),
-          ),
-        );
-        picker.value = FLOWBY[WSV.flow] ? WSV.flow : "";
-        lay.appendChild(picker);
-      }
-    });
-    var tog = function (k, label, key, title) {
-      return el("label", { class: "switch", title: title }, [
-        (function () {
-          var c = el("input", { type: "checkbox", "data-fkey": "wsw:" + k });
-          c.checked = !!WSV[k];
-          c.addEventListener("change", function () {
-            WSV[k] = c.checked;
-            WS.edge = null;
-            wsSave();
-            renderWork();
-          });
-          return c;
-        })(),
-        el("span", null, [label, key ? el("kbd", { text: key }) : null]),
-      ]);
-    };
-    add(bar, [
-      lv,
-      seg,
-      el(
-        "button",
-        {
-          type: "button",
-          class: "btn",
-          "data-fkey": "wre",
-          title: "Lay everything out again",
-          onclick: wsRelayout,
-        },
-        ["Re-arrange"],
-      ),
-      tog(
-        "lines",
-        "All lines",
-        "6",
-        "Draw every relationship faintly, not only those of the feature in focus",
-      ),
-      tog(
-        "areaLinks",
-        "Between areas",
-        "7",
-        "Zoomed out: separate lines for each relationship layer",
-      ),
-      WSV.layers.screen
-        ? tog(
-            "screenLines",
-            "Screen lines",
-            "",
-            "Draw dotted lines between features on the same board",
-          )
-        : null,
-      lay,
-    ]);
-    return bar;
   }
   function wsSetLevel(lv) {
     if (lv === "macro") {
@@ -7737,308 +6241,614 @@
     wsSave();
     renderWork();
   }
-  // The key: every mark drawn as the graph draws it, for areas (zoomed out) and features (zoomed in); the relationship
-  // chips above the graph are the key to its lines. The section for the level on screen is open; a status in it is
-  // also a filter (click to show only those).
-  function km(kids, w) {
-    var g = sv("svg", {
-      class: "ws-km",
-      width: w || 28,
-      height: 20,
-      viewBox: "0 0 " + (w || 28) + " 20",
-      "aria-hidden": "true",
-    });
-    kids.forEach(function (k) {
-      g.appendChild(k);
-    });
-    return g;
+  function splitWsLists(toEntry) {
+    var lists = wsLists();
+    var pick = function (fn) {
+      return lists.filter(fn).map(toEntry);
+    };
+    return {
+      ownLists: pick(function (L) {
+        return L.kind === "mine" || L.kind === "queue";
+      }),
+      smartLists: pick(function (L) {
+        return L.kind === "smart";
+      }),
+      flowLists: pick(function (L) {
+        return L.kind === "flow";
+      }),
+    };
   }
-  function kText(x, y, t, cls) {
-    var e = sv("text", {
-      x: x,
-      y: y,
-      class: cls || "k-t",
-      "text-anchor": "middle",
-      "dominant-baseline": "central",
+  function buildWsPeekProps(r) {
+    var s = wsStatus(r),
+      L = WS.list ? wsList(WS.list) : null,
+      pos = L ? L.ids.indexOf(r.id) + 1 : 0,
+      conns = connectionsOf(r.id),
+      ph = effPhase(r);
+    return basePeekProps(r, "wpk", {
+      crumb: T(r.area) + " · " + T(PH[ph] ? PH[ph].t : ""),
+      stKey: s,
+      setBy: !!wsSetBy(r),
+      autoSt: WSTK[wsStatusAuto(r)].t,
+      stOpts: WSTAT.filter(function (x) {
+        return x.k !== "out";
+      }),
+      list: L
+        ? { title: L.t, mine: L.kind === "mine", pos: pos, total: L.ids.length }
+        : null,
+      queuePos: queuePos(r.id),
+      isFeature: r.kind === "feature",
+      conns: mapPeekConnections(conns.slice(0, 6)),
+      moreConns: conns.length > 6 ? conns.length - 6 : 0,
+      canApprove: s !== "approved" || !wsSetBy(r),
+      onClose: function () {
+        WS.peek = "";
+        renderWork();
+      },
+      onSt: function (value) {
+        wsSetStatus([r.id], value);
+      },
+      onNudge: function (delta) {
+        wsNudge(r.id, delta);
+      },
+      onTop: function () {
+        wsMove([r.id], 1);
+      },
+      onPickPeer: wsGo,
+      onApprove: function () {
+        wsSetStatus([r.id], "approved");
+      },
     });
-    e.textContent = t;
-    return e;
   }
-  function kPill(x, w, t, cls) {
-    return [
-      sv("rect", { x: x, y: 4, width: w, height: 12, rx: 6, class: cls }),
-      kText(x + w / 2, 10.5, t, "k-pt"),
-    ];
+  function buildWsEdgeProps() {
+    var d = WS.edge,
+      x = d.data,
+      rows = [],
+      crumb = "",
+      title = "";
+    var layerMap = {
+      flow: "flows",
+      decision: "decisions",
+      screen: "screens",
+      needs: "links",
+      related: "related",
+    };
+    if (x.kind === "area") {
+      var A = d.source.slice(2),
+        B = d.target.slice(2);
+      wsVisibleRelationships(wsShown()).forEach(function (e) {
+        if (x.layer !== e.layer) return;
+        var a1 = BYID[e.a].area,
+          b1 = BYID[e.b].area;
+        if ((a1 === A && b1 === B) || (a1 === B && b1 === A)) rows.push(e);
+      });
+      crumb = x.label;
+      title = T(A) + (x.dir ? " → " : " — ") + T(B);
+    } else {
+      rows = [
+        {
+          layer: x.layer,
+          a: featOf(d.source),
+          b: featOf(d.target),
+          dir: x.dir,
+          why: x.why,
+        },
+      ];
+      var rel = WREL.filter(function (r) {
+        return r.k === x.layer;
+      })[0];
+      crumb = rel.t;
+      title = rel.s;
+    }
+    return {
+      crumb: crumb,
+      title: title,
+      rows: rows.slice(0, 40).map(function (e, idx) {
+        var why = e.why
+          .map(function (w) {
+            return w.flow && FLOWBY[w.flow]
+              ? T(FLOWBY[w.flow].title) + " · " + T(w.s)
+              : w.g
+                ? T(w.g.t) + " · " + T(groupState(w.g))
+                : T(w.board);
+          })
+          .filter(Boolean);
+        return {
+          key: e.layer + ":" + e.a + ":" + e.b + ":" + idx,
+          layerClass: layerMap[e.layer] || e.layer,
+          aId: e.a,
+          aName: BYID[e.a].name,
+          bId: e.b,
+          bName: BYID[e.b].name,
+          directed: !!e.dir,
+          why: why.length ? why.slice(0, 3).join("; ") : null,
+          removable: e.layer === "needs" || e.layer === "related",
+        };
+      }),
+      onClose: function () {
+        WS.edge = null;
+        wsChrome();
+      },
+      onPick: wsGo,
+      onUnlink: unlinkPair,
+      t: T,
+    };
+  }
+  function buildWsPopoverProps() {
+    var tg = wsTargets(),
+      m = WS.menu,
+      n = tg.length;
+    if (!m) return null;
+    var closeMenu = function () {
+      WS.menu = "";
+      renderWork();
+    };
+    var pick = function (fn) {
+      return function () {
+        WS.menu = "";
+        fn();
+      };
+    };
+    if (m === "lists") {
+      var focusListsTrigger = function () {
+        var btn = document.querySelector('[data-fkey="wt:lists"]');
+        if (btn) btn.focus({ preventScroll: true });
+      };
+      return Object.assign(
+        {
+          kind: "lists",
+          initQ: WS.listQuery || "",
+          delId: WS.confirmDeleteList || "",
+          onQ: function (q) {
+            WS.listQuery = q;
+          },
+          onSelect: function (id, additive) {
+            var L = wsList(id);
+            if (!L) return;
+            WS.peek = "";
+            WS.list = L.id;
+            WS.confirmDeleteList = "";
+            wsSelect(L.ids, additive);
+            focusListsTrigger();
+          },
+          onArmDel: function (id) {
+            WS.confirmDeleteList = id;
+          },
+          onDel: function (id, title) {
+            WS.confirmDeleteList = "";
+            wsDeleteList(id, title, function () {
+              if (WS.list === id) WS.list = "";
+            });
+          },
+          onClose: function () {
+            WS.menu = "";
+            WS.confirmDeleteList = "";
+            renderWork();
+            focusListsTrigger();
+          },
+          t: T,
+        },
+        splitWsLists(function (L) {
+          return {
+            id: L.id,
+            title: L.t,
+            count: L.ids.length,
+            mine: L.kind === "mine",
+            deletable: L.kind === "mine" && !!PM.canWrite,
+          };
+        }),
+      );
+    }
+    var menuPop = function (title, items, extra) {
+      return Object.assign(
+        { kind: "menu", title: title, items: items, onClose: closeMenu, t: T },
+        extra,
+      );
+    };
+    if (m === "status") {
+      return menuPop(
+        T("Status of") + " " + wsCount(n),
+        WSTAT.filter(function (x) {
+          return x.k !== "out";
+        })
+          .map(function (x) {
+            return {
+              label: x.t,
+              swatch: x.k,
+              shortcut: x.k === "approved" ? "a" : undefined,
+              onSelect: pick(function () {
+                wsSetStatus(tg, x.k);
+              }),
+            };
+          })
+          .concat([
+            {
+              label: "As the map works it out",
+              onSelect: pick(function () {
+                wsSetStatus(tg, "");
+              }),
+            },
+          ]),
+      );
+    }
+    if (m === "prio") {
+      return menuPop(
+        T("Priority of") + " " + wsCount(n),
+        buildPrioMenuItems(tg, pick, wsSetPrio),
+      );
+    }
+    if (m === "phase") {
+      return menuPop(
+        T("Move to phase"),
+        buildPhaseMenuItems(tg, pick, wsSetPhase),
+      );
+    }
+    if (m === "add") {
+      var own = wsLists().filter(function (l) {
+        return l.kind === "mine" || l.kind === "queue";
+      });
+      return {
+        kind: "add",
+        placeholder: "New list from the " + plural(n, "selected feature"),
+        items: own.map(function (L) {
+          return {
+            label: L.t,
+            raw: L.kind === "mine",
+            count: L.ids.length,
+            onSelect: pick(function () {
+              wsAddTo(L, tg);
+            }),
+          };
+        }),
+        onCreate: function (title) {
+          WS.menu = "";
+          wsNewList(title, tg);
+        },
+        onClose: closeMenu,
+        t: T,
+      };
+    }
+    if (m === "pos") {
+      var L = wsList(WS.list) || wsList("smart:queue");
+      var listLabel = L.kind === "mine" ? L.t : T(L.t);
+      return {
+        kind: "pos",
+        title: T("Move to position in") + " “" + listLabel + "”",
+        listTitle: listLabel,
+        listLength: L.ids.length,
+        onMove: function (v) {
+          WS.menu = "";
+          wsMove(tg, v);
+        },
+        onClose: closeMenu,
+        t: T,
+      };
+    }
+    if (m === "note" || m === "comment") {
+      return {
+        kind: m,
+        title:
+          (m === "note" ? T("Note on") : T("Comment on")) + " " + wsCount(n),
+        kinds: m === "comment" ? IDEA_KINDS : undefined,
+        onSave: function (text, kind) {
+          WS.menu = "";
+          if (m === "note") wsNote(tg, text);
+          else wsComment(tg, kind, text);
+        },
+        onClose: closeMenu,
+        t: T,
+      };
+    }
+    if (m === "link") {
+      return menuPop(
+        T("Link two features"),
+        n === 2 ? buildPairLinkItems(tg, pick, wsLink) : [],
+        {
+          emptyText:
+            n !== 2 ? "Select exactly two features, then press x." : undefined,
+        },
+      );
+    }
+    if (m === "filters") return buildFilterPopover(closeMenu);
+    return null;
+  }
+  function buildWsRailProps() {
+    var L = WS.list ? wsList(WS.list) : null;
+    return Object.assign(
+      {
+        activeListId: WS.list || "",
+        focusedList: L
+          ? {
+              id: L.id,
+              title: L.t,
+              mine: L.kind === "mine",
+              items: L.ids.map(function (id) {
+                var r = BYID[id];
+                return {
+                  id: id,
+                  name: r.name,
+                  area: r.area,
+                  status: wsStatus(r),
+                  setBy: !!wsSetBy(r),
+                  selected: WS.sel.indexOf(id) >= 0,
+                };
+              }),
+            }
+          : null,
+        canWrite: !!PM.canWrite,
+        onNewList: function () {
+          WS.menu = "add";
+          if (!WS.sel.length)
+            toast("Select features first, then name the list.");
+          renderWork();
+        },
+        onFocusList: function (id, additive) {
+          wsFocusList(id, { shiftKey: additive });
+        },
+        onCloseFocus: function () {
+          WS.list = "";
+          renderWork();
+        },
+        onPickFeature: function (id, additive) {
+          if (additive) wsSelect([id], true);
+          else wsGo(id);
+        },
+        onDragStart: function (id) {
+          WS.drag = id;
+        },
+        onDropOn: function (targetId) {
+          var mv = WS.drag;
+          WS.drag = "";
+          if (!mv || mv === targetId || !L) return;
+          var at =
+            L.ids
+              .filter(function (x) {
+                return x !== mv;
+              })
+              .indexOf(targetId) + 1;
+          wsMoveTo(
+            "Move “" + BYID[mv].name + "” to #" + at + " in “" + L.t + "”",
+            L,
+            [mv],
+            at,
+          );
+        },
+        t: T,
+      },
+      splitWsLists(function (x) {
+        return {
+          id: x.id,
+          title: x.t,
+          count: x.ids.length,
+          mine: x.kind === "mine",
+        };
+      }),
+    );
+  }
+  function buildWsKeyProps() {
+    var micro = WS.level === "micro",
+      flip = WS.keyFlip || {},
+      counts = {
+        decision: 0,
+        approved: 0,
+        approvedByYou: 0,
+        refine: 0,
+        experimental: 0,
+      };
+    wsShown().forEach(function (r) {
+      var s = wsStatus(r);
+      if (s in counts) counts[s]++;
+      if (s === "approved" && wsSetBy(r)) counts.approvedByYou++;
+    });
+    return {
+      open: !!WSV.key,
+      micro: micro,
+      areasOpen: !!(flip.areas ? micro : !micro),
+      featsOpen: !!(flip.feats ? !micro : micro),
+      counts: counts,
+      filters: st.f.cond || [],
+      onToggle: function () {
+        WSV.key = !WSV.key;
+        wsSave();
+        renderWork();
+      },
+      onSec: function (id) {
+        WS.keyFlip = Object.assign({}, WS.keyFlip, {
+          [id]: !(WS.keyFlip && WS.keyFlip[id]),
+        });
+        wsKeyRefresh();
+      },
+      onFilter: function (cond) {
+        var a = st.f.cond,
+          i = a.indexOf(cond);
+        featureFilters.setFacet(
+          "cond",
+          i >= 0
+            ? a.filter(function (v) {
+                return v !== cond;
+              })
+            : a.concat(cond),
+        );
+        persist();
+        renderWork();
+      },
+      onClear: function () {
+        featureFilters.setFacet("cond", []);
+        persist();
+        renderWork();
+      },
+      t: T,
+    };
+  }
+  function mountWsKey(host) {
+    host.className = "ws-key" + (WSV.key ? "" : " shut");
+    wsKeyHost = host;
+    mountTrackedIsland(
+      function (unmount) {
+        wsKeyUnmount = unmount;
+      },
+      "mountWorkspaceKeyPanel",
+      host,
+      buildWsKeyProps(),
+    );
   }
   function wsKeyRefresh() {
-    var old = document.querySelector("#wsView .ws-key");
-    if (old) old.replaceWith(wsKeyPanel());
-  }
-  function wsKeyPanel() {
-    var micro = WS.level === "micro",
-      shown = wsShown();
-    var cnt = function (f) {
-      return shown.filter(f).length;
-    };
-    var on = st.f.cond || [];
-    var panel = el("section", {
-      class: "ws-key" + (WSV.key ? "" : " shut"),
-      "aria-label": "Key",
-    });
-    panel.appendChild(
-      el(
-        "button",
-        {
-          type: "button",
-          class: "ws-key-h",
-          "aria-expanded": String(!!WSV.key),
-          "data-fkey": "wkey",
-          onclick: function () {
-            WSV.key = !WSV.key;
-            wsSave();
-            renderWork();
-          },
-        },
-        [icon("i-help"), el("span", { text: "Key" }), icon("i-chev", "chev")],
-      ),
-    );
-    if (!WSV.key) return panel;
-    var row = function (mark, label, n, o) {
-      o = o || {};
-      var kids = [
-        mark,
-        el("span", { class: "lab" }, [
-          label,
-          o.sub ? el("small", { text: o.sub }) : null,
-        ]),
-        n != null ? el("b", { text: String(n) }) : el("span"),
-      ];
-      if (!o.filter)
-        return el("div", { class: "ws-key-row" + (o.off ? " off" : "") }, kids);
-      var pressed = on.indexOf(o.filter) >= 0;
-      return el(
-        "button",
-        {
-          type: "button",
-          class: "ws-key-row",
-          "aria-pressed": String(pressed),
-          "data-fkey": "wkf:" + o.filter,
-          title: pressed ? "Show every feature again" : "Show only these",
-          onclick: function () {
-            var a = st.f.cond,
-              i = a.indexOf(o.filter);
-            featureFilters.setFacet(
-              "cond",
-              i >= 0
-                ? a.filter(function (value) {
-                    return value !== o.filter;
-                  })
-                : a.concat(o.filter),
-            );
-            persist();
-            renderWork();
-          },
-        },
-        kids,
-      );
-    };
-    // The sections for the level on screen are open; the others fold to a header that opens them.
-    WS.keyFlip = WS.keyFlip || {};
-    var sec = function (id, title, sub, lit, rows) {
-      var open = WS.keyFlip[id] ? !lit : lit;
-      var h = el(
-        "button",
-        {
-          type: "button",
-          class: "ws-key-sh",
-          "aria-expanded": String(open),
-          "data-fkey": "wks:" + id,
-          onclick: function () {
-            WS.keyFlip = Object.assign({}, WS.keyFlip, {
-              [id]: !WS.keyFlip[id],
-            });
-            wsKeyRefresh();
-          },
-        },
-        [
-          el("span", { class: "eyebrow", text: title }),
-          el("span", { class: "s", text: sub }),
-          icon("i-chev", "chev"),
-        ],
-      );
-      return el(
-        "div",
-        { class: "ws-key-sec" + (lit ? "" : " dim") },
-        [h].concat(open ? rows : []),
-      );
-    };
-    var dec = cnt(function (r) {
-        return wsStatus(r) === "decision";
-      }),
-      ref = cnt(function (r) {
-        return wsStatus(r) === "refine";
-      });
-    var apr = cnt(function (r) {
-        return wsStatus(r) === "approved";
-      }),
-      byYou = cnt(function (r) {
-        return wsStatus(r) === "approved" && wsSetBy(r);
-      }),
-      exp = cnt(function (r) {
-        return wsStatus(r) === "experimental";
-      });
-    var grid = function (cells) {
-      return el(
-        "div",
-        { class: "ws-key-grid" },
-        cells.map(function (c) {
-          return el("div", { class: "ws-key-cell" }, [
-            c[0],
-            el("span", { text: c[1] }),
-          ]);
-        }),
-      );
-    };
-    // Areas: a glyph's parts.
-    panel.appendChild(
-      sec("areas", "Areas", "zoomed out", !micro, [
-        row(
-          km([
-            sv("circle", { cx: 14, cy: 10, r: 8.5, class: "k-trk" }),
-            sv("path", {
-              d: "M14 1.5 A8.5 8.5 0 0 1 22.1 12.6",
-              class: "k-arc",
-            }),
-            sv("circle", { cx: 11, cy: 10, r: 1.7, class: "k-ok" }),
-            sv("circle", { cx: 17, cy: 10, r: 2, class: "k-dec" }),
-          ]),
-          "One dot per feature",
-          null,
-          { sub: "Green arc: features ready or approved" },
-        ),
-        grid([
-          [km(kPill(1, 26, "3", "k-p-dec")), "To decide"],
-          [km(kPill(1, 26, "1", "k-p-ref")), "To refine"],
-        ]),
-      ]),
-    );
-    // Features: colour is the status (a filter on click); size, shape and badges add the rest.
-    panel.appendChild(
-      sec("feats", "Features", "zoomed in", micro, [
-        row(
-          km([
-            sv("circle", { cx: 7, cy: 10, r: 5.5, class: "k-dec" }),
-            sv("circle", { cx: 20, cy: 10, r: 7, class: "k-dec" }),
-            kText(20, 10.5, "2", "k-in"),
-          ]),
-          "Needs decision",
-          dec,
-          { filter: "decision", sub: "a number: its open calls" },
-        ),
-        row(
-          km([
-            sv("circle", { cx: 7, cy: 10, r: 5, class: "k-ok" }),
-            sv("circle", { cx: 20, cy: 10, r: 5, class: "k-okby" }),
-          ]),
-          "Approved",
-          apr,
-          {
-            filter: "approved",
-            sub: byYou
-              ? "filled: by you (" + byYou + ")"
-              : "filled once you approve",
-          },
-        ),
-        row(
-          km([sv("circle", { cx: 14, cy: 10, r: 6.5, class: "k-ref" })]),
-          "Needs refinement",
-          ref,
-          { filter: "refine" },
-        ),
-        row(
-          km([sv("circle", { cx: 14, cy: 10, r: 6.5, class: "k-exp" })]),
-          "Experimental",
-          exp,
-          { filter: "experimental" },
-        ),
-        grid([
-          [
-            km([
-              sv("circle", { cx: 7, cy: 10, r: 3.5, class: "k-neu" }),
-              sv("circle", { cx: 19, cy: 10, r: 7.5, class: "k-neu" }),
-            ]),
-            "More links",
-          ],
-          [
-            km([
-              sv("rect", {
-                x: 8,
-                y: 4,
-                width: 12,
-                height: 12,
-                rx: 2.5,
-                class: "k-neu",
-              }),
-            ]),
-            "A quality",
-          ],
-          [km(kPill(1, 26, "#2", "k-p-ink")), "List place"],
-          [km(kPill(1, 26, "new", "k-p-new")), "Since last visit"],
-        ]),
-      ]),
-    );
-    if (on.length)
-      panel.appendChild(
-        el("button", {
-          type: "button",
-          class: "linkbtn ws-key-clear",
-          text: "Show every status again",
-          onclick: function () {
-            featureFilters.setFacet("cond", []);
-            persist();
-            renderWork();
-          },
-        }),
-      );
-    return panel;
+    if (wsKeyHost && wsKeyHost.isConnected) mountWsKey(wsKeyHost);
   }
   // Everything but the graph itself: drawn again on each change; the canvas element stays.
   function wsChrome() {
     var box = byId("wsView");
     if (!box || box.hidden) return;
-    var keep = byId("wsStage"),
-      overlay = workspaceGraphLayers && workspaceGraphLayers.overlay;
-    ["ws-top", "ws-rail", "ws-bar", "g-pop", "ws-legend", "ws-key"].forEach(
-      function (c) {
-        box.querySelectorAll("." + c).forEach(function (n) {
-          n.remove();
-        });
-      },
-    );
+    var overlay = workspaceGraphLayers && workspaceGraphLayers.overlay;
+    unmountWsChromeIslands();
+    [
+      "[data-ws-slot]",
+      ".ws-top",
+      ".ws-rail",
+      ".ws-bar",
+      ".g-pop",
+      ".ws-legend",
+      ".ws-key",
+    ].forEach(function (sel) {
+      box.querySelectorAll(sel).forEach(function (n) {
+        n.remove();
+      });
+    });
     var body = box.querySelector(".ws-body");
-    box.insertBefore(wsTop(), body);
+    var mountWs = function (method, host, props) {
+      return mountTrackedIsland(trackWsChrome, method, host, props);
+    };
+    var mkKeyHost = function (parent) {
+      var h = el("section", {
+        class: "ws-key",
+        "aria-label": T("Key"),
+        "data-i18n-skip": "",
+      });
+      parent.appendChild(h);
+      mountWsKey(h);
+    };
+    var topHost = el("div", { class: "ws-top", "data-i18n-skip": "" });
+    box.insertBefore(topHost, body);
+    mountWs("mountWorkspaceTopBar", topHost, {
+      level: WS.level,
+      layout: WSV.layout,
+      lines: !!WSV.lines,
+      areaLinks: !!WSV.areaLinks,
+      screenLines: !!WSV.screenLines,
+      hasScreen: !!WSV.layers.screen,
+      layers: WREL.map(function (x) {
+        return {
+          key: x.k,
+          label: x.t,
+          summary: x.s,
+          shortcut: x.key,
+          active: !!WSV.layers[x.k],
+        };
+      }),
+      flows: FLOWS.map(function (fl) {
+        return { id: fl.id, title: fl.title };
+      }),
+      activeFlow: FLOWBY[WSV.flow] ? WSV.flow : "",
+      onLevel: wsSetLevel,
+      onLayout: wsSetLayout,
+      onRelayout: wsRelayout,
+      onToggle: function (k, value) {
+        WSV[k] = value;
+        WS.edge = null;
+        wsSave();
+        renderWork();
+      },
+      onLayer: wsLayer,
+      onFlow: function (flowId) {
+        wsViewer.getState().chooseFlow(flowId);
+        WS.edge = null;
+        wsSave();
+        renderWork();
+      },
+      t: T,
+    });
     body.classList.toggle("no-rail", !WSV.rail);
     // The key sits under the lists, so it never covers the graph; with the rail hidden it floats on the stage.
     if (WSV.rail) {
-      var rl = wsRail(),
-        sc = el("div", { class: "ws-rail-sc" });
-      while (rl.firstChild) sc.appendChild(rl.firstChild);
+      var rl = el("aside", {
+        class: "ws-rail",
+        "aria-label": T("Lists"),
+        "data-i18n-skip": "",
+      });
+      var sc = el("div", { class: "ws-rail-sc" });
       rl.appendChild(sc);
-      rl.appendChild(wsKeyPanel());
       body.insertBefore(rl, body.firstChild);
+      mountWs("mountWorkspaceRail", sc, buildWsRailProps());
+      mkKeyHost(rl);
     }
-    overlay.querySelectorAll(".g-peek").forEach(function (n) {
+    overlay.querySelectorAll(".g-peek, .ws-key").forEach(function (n) {
       n.remove();
     });
-    if (WS.peek && BYID[WS.peek] && !st.drawer)
-      overlay.appendChild(wsPeek(BYID[WS.peek]));
-    if (WS.edge) overlay.appendChild(wsEdgeCard());
-    var bar = wsBar();
-    if (bar) box.appendChild(bar);
-    var pop = wsMenu();
-    if (pop) {
-      box.appendChild(pop);
-      if (WS.menuFocus) {
+    if (WS.peek && BYID[WS.peek] && !st.drawer) {
+      var peekRow = BYID[WS.peek];
+      var peekHost = el("section", {
+        class: "g-peek ws-peek",
+        role: "dialog",
+        "aria-label": peekRow.name,
+        "data-id": peekRow.id,
+        "data-i18n-skip": "",
+      });
+      overlay.appendChild(peekHost);
+      mountWs("mountWorkspacePeekCard", peekHost, buildWsPeekProps(peekRow));
+    }
+    if (WS.edge) {
+      var edgeHost = el("section", {
+        class: "g-peek ws-ecard",
+        role: "dialog",
+        "aria-label": T("Relationship"),
+        "data-i18n-skip": "",
+      });
+      overlay.appendChild(edgeHost);
+      mountWs("mountWorkspaceEdgeCard", edgeHost, buildWsEdgeProps());
+    }
+    if (WS.sel.length) {
+      var ids = WS.sel,
+        L = WS.list ? wsList(WS.list) : null;
+      var barHost = el("div", { "data-ws-slot": "", "data-i18n-skip": "" });
+      box.appendChild(barHost);
+      mountWs("mountWorkspaceActionBar", barHost, {
+        selectedCount: ids.length,
+        activeMenu: WS.menu,
+        rmList: L && (L.kind === "mine" || L.kind === "queue") ? L.t : null,
+        onApprove: function () {
+          wsSetStatus(ids, "approved");
+        },
+        onMenu: function (k) {
+          WS.menu = WS.menu === k ? "" : k;
+          renderWork();
+        },
+        onRmList: function () {
+          if (L) wsRemoveFrom(L, ids);
+        },
+        onTop: function () {
+          wsMove(ids, 1);
+        },
+        onTable: function () {
+          featureFilters.setOnlyFilter({
+            t: "Selected in the workspace",
+            ids: ids.slice(),
+          });
+          go("table");
+        },
+        onClear: function () {
+          WS.sel = [];
+          WS.menu = "";
+          renderWork();
+        },
+        t: T,
+      });
+    }
+    var popProps = buildWsPopoverProps();
+    if (popProps) {
+      var popHost = el("div", { "data-ws-slot": "", "data-i18n-skip": "" });
+      box.appendChild(popHost);
+      mountWs("mountWorkspacePopover", popHost, popProps);
+      var pop = popHost.querySelector(".g-pop");
+      if (pop && WS.menuFocus) {
         WS.menuFocus = false;
         var f = pop.querySelector(
           "textarea, input, .g-menu button:not([disabled])",
@@ -8046,7 +6856,7 @@
         if (f) f.focus({ preventScroll: true });
       }
     }
-    if (!WSV.rail) overlay.appendChild(wsKeyPanel());
+    if (!WSV.rail) mkKeyHost(overlay);
     wsPlaceCards();
     box.classList.toggle("docked", !!st.drawer);
   }
@@ -8416,6 +7226,7 @@
     byId("gView").hidden = !graph;
     if (!graph) unmountGraphIslands();
     byId("wsView").hidden = !wsm;
+    if (!wsm) unmountWsChromeIslands();
     document.body.classList.toggle("ws-on", wsm);
     renderOvCtl();
     byId("work-h").textContent = st.view === "roadmap" ? "Roadmap" : "Features";
@@ -8462,7 +7273,6 @@
   }
 
   // ---------- reusable text areas (kept while typing) ----------
-  var TA = {};
   var featureNoteDrafts = Object.create(null);
   function featureNoteDraft(id, persistedValue, save) {
     var draft = featureNoteDrafts[id];
@@ -8495,36 +7305,6 @@
     draft.timer = setTimeout(function () {
       flushFeatureNoteDraft(id);
     }, 900);
-  }
-  function noteArea(key, value, placeholder, label, save) {
-    var t = TA[key];
-    if (!t) {
-      t = {
-        el: el("textarea", {
-          placeholder: placeholder,
-          "aria-label": label,
-          "data-fkey": "ta:" + key,
-        }),
-        dirty: false,
-        timer: 0,
-      };
-      var flush = function () {
-        if (!t.dirty) return;
-        t.dirty = false;
-        clearTimeout(t.timer);
-        save(t.el.value.trim());
-      };
-      t.el.addEventListener("input", function () {
-        t.dirty = true;
-        clearTimeout(t.timer);
-        t.timer = setTimeout(flush, 900);
-      });
-      t.el.addEventListener("blur", flush);
-      TA[key] = t;
-    }
-    if (document.activeElement !== t.el && !t.dirty) t.el.value = value || "";
-    t.el.disabled = !PM.canWrite;
-    return t.el;
   }
   // What the project's own documents and code say about a feature, found by its code at each build (bind.mjs evidence).
   var EVID = (hasFB && FBD.evidence) || {};
@@ -8675,10 +7455,6 @@
       fmtDate(rec.at)
     );
   }
-  function whoLine(rec, verb) {
-    var text = whoLineText(rec, verb);
-    return text ? el("span", { class: "who", text: text }) : null;
-  }
   function roNoteText(always) {
     if (!always && PM.canWrite) return "";
     return PM.mode === "local"
@@ -8686,10 +7462,6 @@
       : PM.mode === "connecting"
         ? "Connecting to saved decisions…"
         : "Recording decisions needs edit access to this page.";
-  }
-  function roNote() {
-    var text = roNoteText();
-    return text ? el("p", { class: "ro-note", text: text }) : null;
   }
 
   // ---------- detail drawer ----------
@@ -9097,10 +7869,10 @@
             }),
       t: T,
     });
-    var planWho = whoLine(rec);
-    if (planWho) plan.appendChild(planWho);
-    var planRo = roNote();
-    if (planRo) plan.appendChild(planRo);
+    var planWho = whoLineText(rec);
+    if (planWho) plan.appendChild(el("span", { class: "who", text: planWho }));
+    var planRo = roNoteText();
+    if (planRo) plan.appendChild(el("p", { class: "ro-note", text: planRo }));
 
     var evid = EVID[r.id];
     if (
@@ -9542,62 +8314,14 @@
     var vs = variantsOf(r.id),
       c = choiceOf(r.id),
       gone = GONE[r.id] || [];
-    var islands = window.FeatureMapIslands;
     var variantHost = el("div", { "data-i18n-skip": "" });
+    var block = el("div", { class: "vblock" }, [variantHost]);
     var gRej = gone.filter(function (n) {
         return vState(r.id, n) === "rejected";
       }),
       gOpen = gone.filter(function (n) {
         return vState(r.id, n) !== "rejected";
       });
-    var block = add(el("div", { class: "vblock" }), [
-      variantHost,
-      noteSlot(
-        "vari:" + r.id,
-        c.why,
-        "Why this way: what it does better, what to take from the others",
-        "Why, for " + r.name,
-        function (v) {
-          saveVariantWhy(r.id, v);
-        },
-        "Write why",
-      ),
-      c.file
-        ? el("p", {
-            class: "who",
-            text:
-              "Recorded in the bindings" +
-              (c.chosen ? ": " + vTitle(r.id, c.chosen) + " chosen." : "."),
-          })
-        : whoLine(PM.vari[r.id], c.chosen ? "Chosen" : "Changed"),
-      gRej.length
-        ? el("p", {
-            class: "who",
-            text:
-              gRej
-                .map(function (n) {
-                  return vTitle(r.id, n);
-                })
-                .join(", ") +
-              " left the design, as decided; its rules can be cleared (bind.mjs variants --prune).",
-          })
-        : null,
-      gOpen.length
-        ? el("div", { class: "note-box" }, [
-            icon("i-gap"),
-            el("span", null, [
-              el("b", { text: "Left the design without a choice: " }),
-              gOpen
-                .map(function (n) {
-                  return vTitle(r.id, n);
-                })
-                .join(", ") +
-                ". Choose another way, or ask Claude to bind it again.",
-            ]),
-          ])
-        : null,
-      roNote(),
-    ]);
     mountTrackedIsland(
       function (unmount) {
         if (ctx === "dr") trackDrawerIsland(unmount);
@@ -9626,6 +8350,40 @@
         chosenVariantName: c.chosen || "",
         canClearChoice: !!(c.chosen || c.rejected.length),
         canWrite: !!PM.canWrite,
+        whyNote: {
+          value: c.why || "",
+          open: !!st.openTA["vari:" + r.id],
+          featureName: r.name,
+          onOpen: function () {
+            panelDisclosureState.markTextAreaOpen("vari:" + r.id);
+          },
+          onSave: function (v) {
+            if (!PM.canWrite) return false;
+            saveVariantWhy(r.id, v);
+            return true;
+          },
+        },
+        statusLine: c.file
+          ? "Recorded in the bindings" +
+            (c.chosen ? ": " + vTitle(r.id, c.chosen) + " chosen." : ".")
+          : whoLineText(PM.vari[r.id], c.chosen ? "Chosen" : "Changed"),
+        goneRejected: gRej.length
+          ? gRej
+              .map(function (n) {
+                return vTitle(r.id, n);
+              })
+              .join(", ") +
+            " left the design, as decided; its rules can be cleared (bind.mjs variants --prune)."
+          : null,
+        goneOpen: gOpen.length
+          ? gOpen
+              .map(function (n) {
+                return vTitle(r.id, n);
+              })
+              .join(", ") +
+            ". Choose another way, or ask Claude to bind it again."
+          : null,
+        readOnlyMessage: roNoteText(),
         onOpenVariant: function (name) {
           FB.open(r.id, { variant: name });
         },
@@ -9820,28 +8578,21 @@
     ]);
     var act = byId("activity");
     var items = activity();
-    mountPanelIsland(
-      "decisionsOverview",
-      "mountDecisionsOverview",
-      [tiles, act],
-      function (islands) {
-        islands.mountDecisionsOverview(tiles, act, {
-          tiles: tileItems,
-          activity: items,
-          names: PM.names,
-          uid: PM.uid,
-          seenBase: SEEN.base,
-          formatDate: fmtDate,
-          localMode: PM.mode === "local",
-          expanded: !!st.actAll,
-          onToggleActivityExpanded: function () {
-            panelDisclosureState.toggleActivityExpanded();
-            renderDecisions();
-          },
-          t: T,
-        });
+    mountPanelIsland("decisionsOverview", "mountDecisionsOverview", [tiles, act], {
+      tiles: tileItems,
+      activity: items,
+      names: PM.names,
+      uid: PM.uid,
+      seenBase: SEEN.base,
+      formatDate: fmtDate,
+      localMode: PM.mode === "local",
+      expanded: !!st.actAll,
+      onToggleActivityExpanded: function () {
+        panelDisclosureState.toggleActivityExpanded();
+        renderDecisions();
       },
-    );
+      t: T,
+    });
     var vl = byId("varList");
     unmountDecisionVariantIslands();
     vl.textContent = "";
@@ -9877,46 +8628,40 @@
         ]),
       );
     });
-    var dl = byId("decList");
-    var cl = byId("confList");
+    var cardSource = Object.create(null);
     mountPanelIsland(
       "decisionsCards",
       "mountDecisionsCards",
-      [dl, cl],
-      function (islands) {
-        var cardSource = Object.create(null);
-        var questions = DEC.map(function (d) {
+      [byId("decList"), byId("confList")],
+      {
+        questions: DEC.map(function (d) {
           cardSource["dec:" + d.id] = d;
           return projectDecisionCard(d, "dec");
-        });
-        var conflicts = CONF.map(function (c) {
+        }),
+        conflicts: CONF.map(function (c) {
           cardSource["conf:" + c.id] = c;
           return projectDecisionCard(c, "conf");
-        });
-        islands.mountDecisionsCards(dl, cl, {
-          questions: questions,
-          conflicts: conflicts,
-          designsAssumeLabel: WORDS.designsAssume,
-          canWrite: !!PM.canWrite,
-          readOnlyMessage: roNoteText(),
-          onOpenFeature: function (id) {
-            openDrawer(id, true);
-          },
-          onShowDecision: showDecision,
-          onShowSuggestion: jumpToSuggestionRow,
-          onSetStatus: function (id, kind, status) {
-            var item = cardSource[kind + ":" + id];
-            if (item) setDecisionStatus(item, kind, status);
-          },
-          onOpenNote: function (id) {
-            panelDisclosureState.markTextAreaOpen("dec:" + id);
-          },
-          onSaveNote: function (id, kind, text) {
-            var item = cardSource[kind + ":" + id];
-            return item ? saveDecisionNote(item, text) : false;
-          },
-          t: T,
-        });
+        }),
+        designsAssumeLabel: WORDS.designsAssume,
+        canWrite: !!PM.canWrite,
+        readOnlyMessage: roNoteText(),
+        onOpenFeature: function (id) {
+          openDrawer(id, true);
+        },
+        onShowDecision: showDecision,
+        onShowSuggestion: jumpToSuggestionRow,
+        onSetStatus: function (id, kind, status) {
+          var item = cardSource[kind + ":" + id];
+          if (item) setDecisionStatus(item, kind, status);
+        },
+        onOpenNote: function (id) {
+          panelDisclosureState.markTextAreaOpen("dec:" + id);
+        },
+        onSaveNote: function (id, kind, text) {
+          var item = cardSource[kind + ":" + id];
+          return item ? saveDecisionNote(item, text) : false;
+        },
+        t: T,
       },
     );
 
@@ -9997,23 +8742,21 @@
       "decisionsSuggestions",
       "mountDecisionsSuggestions",
       [fr, tb],
-      function (islands) {
-        islands.mountDecisionsSuggestions(fr, tb, {
-          options: filterOptions,
-          activeFilter: st.sugFilter,
-          onSelectFilter: selectSuggestionFilter,
-          rows: suggestionRows,
-          canWrite: !!PM.canWrite,
-          onSelectAddFeature: selectAddSuggestion,
-          onOpenFeature: function (id) {
-            openDrawer(id, true);
-          },
-          onSetStatus: function (id, status) {
-            var s = sugById[id];
-            if (s) setSuggestionCall(s, status);
-          },
-          t: T,
-        });
+      {
+        options: filterOptions,
+        activeFilter: st.sugFilter,
+        onSelectFilter: selectSuggestionFilter,
+        rows: suggestionRows,
+        canWrite: !!PM.canWrite,
+        onSelectAddFeature: selectAddSuggestion,
+        onOpenFeature: function (id) {
+          openDrawer(id, true);
+        },
+        onSetStatus: function (id, status) {
+          var s = sugById[id];
+          if (s) setSuggestionCall(s, status);
+        },
+        t: T,
       },
     );
     restoreFocus(f);
@@ -10109,20 +8852,13 @@
           });
         });
       });
-    mountPanelIsland(
-      "boardsCoverage",
-      "mountBoardsCoverage",
-      [cov],
-      function (island) {
-        island.mountBoardsCoverage(cov, {
-          rows: covRows,
-          onOpenDesign: function (id) {
-            FB.open(id);
-          },
-          t: T,
-        });
+    mountPanelIsland("boardsCoverage", "mountBoardsCoverage", [cov], {
+      rows: covRows,
+      onOpenDesign: function (id) {
+        FB.open(id);
       },
-    );
+      t: T,
+    });
     var bt = document.querySelector("#boardTable tbody");
     var boardRows = window.FMCore.projectBoardSummaries({
       boards: BOARDS,
@@ -10131,12 +8867,10 @@
       links: LINKS,
       primaryTier: TIERS[0],
     });
-    mountPanelIsland("boardTable", "mountBoardTable", [bt], function (island) {
-      island.mountBoardTable(bt, {
-        rows: boardRows,
-        onSelectBoard: showBoardFeatures,
-        t: T,
-      });
+    mountPanelIsland("boardTable", "mountBoardTable", [bt], {
+      rows: boardRows,
+      onSelectBoard: showBoardFeatures,
+      t: T,
     });
   }
 
@@ -10267,7 +9001,6 @@
     })[0];
     var counts = window.FMCore.countFlowStepStates(fl.steps);
     var record = PM.flow[fl.id] || {};
-    var byline = whoLine(record);
     var relatedItems = flowRelatedItems(fl);
     return {
       id: fl.id,
@@ -10296,7 +9029,7 @@
       canWrite: !!PM.canWrite,
       note: record.note || "",
       noteOpen: !!st.openTA["flow:" + fl.id],
-      reviewByline: byline ? byline.textContent || "" : "",
+      reviewByline: whoLineText(record),
       readOnlyMessage: roNoteText(),
       playable: !!fl.playable,
       playCount: counts.play,
@@ -10346,58 +9079,51 @@
       return steps.concat(fl.steps);
     }, []);
     var totals = window.FMCore.countFlowStepStates(allSteps);
-    mountPanelIsland(
-      "flowOverview",
-      "mountFlowOverview",
-      [lg, list, detail],
-      function (islands) {
-        islands.mountFlowOverview(lg, list, detail, {
-          counts: totals,
-          flows: FLOWS.map(flowListItemView),
-          selectedId: st.flow,
-          flow: flowDetailView(FLOWBY[st.flow]),
-          onSelectFlow: selectFlow,
-          onPlayFlow: function (id) {
-            if (FLOWBY[id]) FB.open(id);
-          },
-          onCopyMarkdown: function (id) {
-            var flow = FLOWBY[id];
-            if (flow) copyText(flowMarkdown(flow), "Flow copied as Markdown");
-          },
-          onCopyLink: function (id) {
-            copyText(SELF_URL + "#" + id, "Link copied");
-          },
-          onSetReviewStatus: function (id, status) {
-            var flow = FLOWBY[id];
-            if (!flow) return;
-            workspaceCommandController.applyReviewCommand(
-              "Review flow “" + flow.title + "”",
-              { type: "review.setFlowStatus", id: id, status: status },
-            );
-          },
-          onSetReviewNote: function (id, note) {
-            var flow = FLOWBY[id];
-            if (!flow || !PM.canWrite) return false;
-            workspaceCommandController.applyReviewCommand(
-              "Note on flow “" + flow.title + "”",
-              { type: "review.setFlowNote", id: id, note: note },
-            );
-            return true;
-          },
-          onOpenNote: function (id) {
-            panelDisclosureState.markTextAreaOpen("flow:" + id);
-          },
-          onSelectStep: function (id, stepNumber) {
-            var node = byId("fs-" + id + "-" + stepNumber);
-            if (node) node.scrollIntoView({ block: "center" });
-          },
-          onOpenFeature: function (id) {
-            openDrawer(id, true);
-          },
-          t: T,
-        });
+    mountPanelIsland("flowOverview", "mountFlowOverview", [lg, list, detail], {
+      counts: totals,
+      flows: FLOWS.map(flowListItemView),
+      selectedId: st.flow,
+      flow: flowDetailView(FLOWBY[st.flow]),
+      onSelectFlow: selectFlow,
+      onPlayFlow: function (id) {
+        if (FLOWBY[id]) FB.open(id);
       },
-    );
+      onCopyMarkdown: function (id) {
+        var flow = FLOWBY[id];
+        if (flow) copyText(flowMarkdown(flow), "Flow copied as Markdown");
+      },
+      onCopyLink: function (id) {
+        copyText(SELF_URL + "#" + id, "Link copied");
+      },
+      onSetReviewStatus: function (id, status) {
+        var flow = FLOWBY[id];
+        if (!flow) return;
+        workspaceCommandController.applyReviewCommand(
+          "Review flow “" + flow.title + "”",
+          { type: "review.setFlowStatus", id: id, status: status },
+        );
+      },
+      onSetReviewNote: function (id, note) {
+        var flow = FLOWBY[id];
+        if (!flow || !PM.canWrite) return false;
+        workspaceCommandController.applyReviewCommand(
+          "Note on flow “" + flow.title + "”",
+          { type: "review.setFlowNote", id: id, note: note },
+        );
+        return true;
+      },
+      onOpenNote: function (id) {
+        panelDisclosureState.markTextAreaOpen("flow:" + id);
+      },
+      onSelectStep: function (id, stepNumber) {
+        var node = byId("fs-" + id + "-" + stepNumber);
+        if (node) node.scrollIntoView({ block: "center" });
+      },
+      onOpenFeature: function (id) {
+        openDrawer(id, true);
+      },
+      t: T,
+    });
     if (hasFB)
       FB.sequence(
         FLOWS.filter(function (fl) {
@@ -11052,38 +9778,28 @@
         canAccept: PM.canWrite && /^[a-f0-9]{64}$/.test(x.proposalHash || ""),
       };
     });
-    mountPanelIsland(
-      "boardsSync",
-      "mountBoardsSync",
-      [box, dl],
-      function (island) {
-        island.mountBoardsSync(box, dl, {
-          synced: !!sy,
-          canvases: canvases,
-          unboundControlCount: unboundControlCount,
-          variantsGone: variantsGone,
-          problems: probs,
-          ruleCount: (hasFB && FBD.rules) || 0,
-          syncedWhen: sy ? fmtWhen(sy.syncedAt) : "",
-          heals: heals,
-          onOpenFeatureDrawer: function (id) {
-            openDrawer(id, true);
-          },
-          onAcceptHeal: function (item) {
-            workspaceCommandController.applyReviewCommand(
-              "Accept design match",
-              {
-                type: "review.acceptDesignMatch",
-                key: item.key,
-                feature: item.feature,
-                proposalHash: item.proposalHash,
-              },
-            );
-          },
-          t: T,
+    mountPanelIsland("boardsSync", "mountBoardsSync", [box, dl], {
+      synced: !!sy,
+      canvases: canvases,
+      unboundControlCount: unboundControlCount,
+      variantsGone: variantsGone,
+      problems: probs,
+      ruleCount: (hasFB && FBD.rules) || 0,
+      syncedWhen: sy ? fmtWhen(sy.syncedAt) : "",
+      heals: heals,
+      onOpenFeatureDrawer: function (id) {
+        openDrawer(id, true);
+      },
+      onAcceptHeal: function (item) {
+        workspaceCommandController.applyReviewCommand("Accept design match", {
+          type: "review.acceptDesignMatch",
+          key: item.key,
+          feature: item.feature,
+          proposalHash: item.proposalHash,
         });
       },
-    );
+      t: T,
+    });
   }
 
   // ---------- writes ----------
@@ -11655,6 +10371,7 @@
     if (v !== "features") {
       unmountOverviewIsland();
       unmountGraphIslands();
+      unmountWsChromeIslands();
     }
     byId("v-work").hidden = !(v === "features" || v === "roadmap");
     ["flows", "decisions", "boards"].forEach(function (k) {

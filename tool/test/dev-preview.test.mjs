@@ -4983,7 +4983,9 @@ test(
         "local mode shows read-only priority",
       );
       assert.ok(
-        !peek.text.includes("Not drawn") && !peek.text.includes("Condition"),
+        !peek.text.includes("Not drawn") &&
+          !peek.text.includes("Condition") &&
+          (peek.text.includes("Приоритет") || peek.text.includes("Дизайн")),
         `Peek card translates labels and design status under ru: ${peek.text}`,
       );
 
@@ -5089,10 +5091,105 @@ test(
       assert.ok(
         await until(() =>
           page.eval(
-            '!document.querySelector("#gView .g-pop")?.textContent.includes("Sprint A")',
+            '!!document.querySelector("#gView .g-pop") && !document.querySelector("#gView .g-pop").textContent.includes("Sprint A")',
           ),
         ),
-        "second delete click deletes the list",
+        "second delete click deletes the list while keeping Lists popover open",
+      );
+
+      assert.deepEqual(page.errors, []);
+    });
+  },
+);
+
+test(
+  "React Workspace chrome translates under ru and handles non-bubbling list search, filters, and key toggles",
+  { skip: !chrome, timeout: 45000 },
+  async () => {
+    await withPreview("localized", async (page, url) => {
+      await page.goto(url.replace("#table", "#ws"));
+      assert.ok(
+        await until(() =>
+          page.eval('!!document.querySelector("#wsView .ws-top")'),
+        ),
+        "Workspace view mounts React top bar",
+      );
+
+      const chromeText = await page.eval(`(() => {
+        const top = document.querySelector("#wsView .ws-top")?.textContent || "";
+        const rail = document.querySelector("#wsView .ws-rail")?.textContent || "";
+        const key = document.querySelector("#wsView .ws-key")?.textContent || "";
+        return { top, rail, key };
+      })()`);
+      assert.ok(
+        chromeText.top.includes("Все линии") &&
+          !chromeText.top.includes("All lines"),
+        `Workspace top bar translates under ru: ${chromeText.top}`,
+      );
+      assert.ok(
+        !chromeText.key.includes("Areas"),
+        `Workspace key panel translates under ru: ${chromeText.key}`,
+      );
+
+      // Toggle Key panel section without breaking rail layout (both directions).
+      const beforeKey = await page.eval(
+        'document.querySelector("#wsView [data-fkey=\\"wks:feats\\"]")?.getAttribute("aria-expanded")',
+      );
+      assert.ok(
+        beforeKey === "true" || beforeKey === "false",
+        `Workspace key section exposes aria-expanded: ${beforeKey}`,
+      );
+      await page.eval(
+        'document.querySelector("#wsView [data-fkey=\\"wks:feats\\"]").click()',
+      );
+      const expectedToggled = beforeKey === "true" ? "false" : "true";
+      assert.equal(
+        await until(() =>
+          page.eval(
+            `document.querySelector('#wsView [data-fkey="wks:feats"]')?.getAttribute("aria-expanded") === "${expectedToggled}" ? "${expectedToggled}" : null`,
+          ),
+        ),
+        expectedToggled,
+        "Workspace key section toggles cleanly via React refresh",
+      );
+
+      // Open Workspace Filters popover and verify Russian translation.
+      await page.eval(
+        'document.querySelector("[data-fkey=\\"wt:filters\\"]").click()',
+      );
+      const wsFilterText = await until(() =>
+        page.eval(
+          'document.querySelector("#wsView .g-pop.at-left")?.textContent || ""',
+        ),
+      );
+      assert.ok(
+        wsFilterText.includes("Этап") && !wsFilterText.includes("Phase"),
+        `Workspace Filters popover translates facet headers under ru: ${wsFilterText}`,
+      );
+
+      // Open Workspace Lists popover and verify non-bubbling input event filters rows.
+      await page.eval(
+        'document.querySelector("[data-fkey=\\"wt:lists\\"]").click()',
+      );
+      assert.ok(
+        await until(() =>
+          page.eval(
+            '!!document.querySelector("#wsView [data-fkey=\\"wl-query\\"]")',
+          ),
+        ),
+        "Workspace Lists popover opens with search input",
+      );
+      const filteredCounts = await page.eval(`(() => {
+        const q = document.querySelector('#wsView [data-fkey="wl-query"]');
+        const before = document.querySelectorAll('#wsView .g-pop-lists li:not([hidden])').length;
+        q.value = "zzzz-no-such-list";
+        q.dispatchEvent(new Event("input"));
+        const after = document.querySelectorAll('#wsView .g-pop-lists li:not([hidden])').length;
+        return { before, after };
+      })()`);
+      assert.ok(
+        filteredCounts.before > 0 && filteredCounts.after === 0,
+        `Non-bubbling input filters Workspace lists popover: ${JSON.stringify(filteredCounts)}`,
       );
 
       assert.deepEqual(page.errors, []);

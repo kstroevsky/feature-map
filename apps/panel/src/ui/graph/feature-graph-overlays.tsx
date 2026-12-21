@@ -1,13 +1,18 @@
+import { SvgIcon } from "../shared/feature-badges";
 import {
-  FeatureDesignControl,
-  FeatureStatusBadge,
-  SvgIcon,
-} from "../shared/feature-badges";
-import { DisclosureNoteSlot } from "../shared/review-controls";
+  FloatingActionBar,
+  PeekCardShell,
+  type ActionBarButtonSpec,
+  type PeekConnectionItem,
+  type PeekConnectionPeer,
+  type PeekFooterButton,
+} from "../shared/overlay-primitives";
 import type {
   FeatureTableDesign,
   FeatureTableStatus,
 } from "../table/feature-table";
+
+export type { PeekConnectionItem, PeekConnectionPeer };
 
 export interface GraphLegendCondition {
   key: string;
@@ -144,80 +149,72 @@ export function GraphActionBar({
   onClear,
   t,
 }: GraphActionBarProps) {
-  const buttons: (
-    | null
-    | [
-        label: string,
-        key: string,
-        onClick: () => void,
-        popup?: string,
-        disabled?: boolean,
-      ]
-  )[] = [
-    ["Approve", "a", onApprove],
-    ["Mark as…", "m", () => onTogglePop("mark"), "mark"],
-    ["Priority…", "⇧1–4", () => onTogglePop("prio"), "prio"],
-    ["Phase…", "", () => onTogglePop("phase"), "phase"],
+  const buttons: ActionBarButtonSpec[] = [
+    ["gb:Approve", t("Approve"), "a", onApprove],
+    [
+      "gb:Mark as…",
+      t("Mark as…"),
+      "m",
+      () => onTogglePop("mark"),
+      true,
+      activePopup === "mark",
+    ],
+    [
+      "gb:Priority…",
+      t("Priority…"),
+      "⇧1–4",
+      () => onTogglePop("prio"),
+      true,
+      activePopup === "prio",
+    ],
+    [
+      "gb:Phase…",
+      t("Phase…"),
+      "",
+      () => onTogglePop("phase"),
+      true,
+      activePopup === "phase",
+    ],
     null,
-    ["To the top", "t", onToTop],
-    ["Lists…", "l", () => onTogglePop("lists"), "lists"],
-    ["New list", "n", onNewList, "lists"],
-    ["Link", "c", () => onTogglePop("link"), "link", selectedCount !== 2],
-    ["Show in the table", "", onShowTable],
+    ["gb:To the top", t("To the top"), "t", onToTop],
+    [
+      "gb:Lists…",
+      t("Lists…"),
+      "l",
+      () => onTogglePop("lists"),
+      true,
+      activePopup === "lists",
+    ],
+    [
+      "gb:New list",
+      t("New list"),
+      "n",
+      onNewList,
+      true,
+      activePopup === "lists",
+    ],
+    [
+      "gb:Link",
+      t("Link"),
+      "c",
+      () => onTogglePop("link"),
+      true,
+      activePopup === "link",
+      selectedCount !== 2,
+    ],
+    ["gb:Show in the table", t("Show in the table"), "", onShowTable],
     null,
   ];
   return (
-    <div
+    <FloatingActionBar
       className="g-bar"
-      role="toolbar"
-      aria-label={t("Actions for the selected features")}
-    >
-      <b>{t(selectedCount + " selected")}</b>
-      {buttons.map((spec, i) =>
-        spec ? (
-          <button
-            key={spec[0]}
-            type="button"
-            data-fkey={"gb:" + spec[0]}
-            data-pop={spec[3] ? "1" : undefined}
-            aria-expanded={spec[3] ? activePopup === spec[3] : undefined}
-            disabled={spec[4]}
-            onClick={spec[2]}
-          >
-            {t(spec[0])}
-            {spec[1] ? <kbd>{spec[1]}</kbd> : null}
-          </button>
-        ) : (
-          <span key={"sep:" + i} className="sep" />
-        ),
-      )}
-      <button
-        type="button"
-        aria-label={t("Clear the selection (Esc)")}
-        title={t("Clear (Esc)")}
-        data-fkey="gb-clear"
-        onClick={onClear}
-      >
-        <SvgIcon name="i-x" />
-      </button>
-    </div>
+      selectedCount={selectedCount}
+      buttons={buttons}
+      clearFkey="gb-clear"
+      onClear={onClear}
+      t={t}
+    />
   );
-}
-
-export interface PeekConnectionPeer {
-  id: string;
-  name: string;
-}
-
-export interface PeekConnectionItem {
-  key: string;
-  layer: string;
-  title: string;
-  subtitle: string;
-  peers: readonly PeekConnectionPeer[];
-  morePeers: number;
-  otherId: string | null;
-  onNavigate: (() => void) | null;
 }
 
 export type PeekQueueAction = "top" | "up" | "down" | "drop" | "end";
@@ -261,264 +258,106 @@ export interface GraphPeekCardProps {
 }
 
 export function GraphPeekCard(props: GraphPeekCardProps) {
-  const { id, name, prio, queuePos, queueLen, canWrite, t } = props;
-  const showNote = !!(props.note || props.noteOpen || canWrite);
-  const queueButtons: [
-    fkey: string,
-    icon: "i-top" | "i-up" | "i-down" | "i-x",
-    label: string,
-    disabled: boolean,
-    action: PeekQueueAction,
-  ][] = [
+  const { name, queuePos, queueLen, canWrite, t } = props;
+  const queueButtons: [string, string, string, boolean, PeekQueueAction][] = [
     ["pk-top", "i-top", "Move to the top (t)", queuePos === 1, "top"],
     ["pk-up", "i-up", "Up (Alt ↑)", queuePos === 1, "up"],
     ["pk-down", "i-down", "Down (Alt ↓)", queuePos === queueLen, "down"],
     ["pk-drop", "i-x", "Take it out of your queue", false, "drop"],
   ];
-  const footerButtons: [
-    fkey: string,
-    label: string,
-    key: string,
-    onClick: () => void,
-    primary?: boolean,
-  ][] = [
+  const footerButtons: PeekFooterButton[] = [
     ["pk-details", "Details", "↵", props.onDetails, true],
     ...(props.bound
       ? ([
           ["pk-show", "Show on the design", "s", props.onDesign],
-        ] as typeof footerButtons)
+        ] as PeekFooterButton[])
       : []),
     ["pk-link", "Link to…", "c", props.onLink],
     ...(props.canApprove
       ? ([
           ["pk-approve", "Approve", "a", props.onApprove],
-        ] as typeof footerButtons)
+        ] as PeekFooterButton[])
       : []),
   ];
 
   return (
-    <>
-      <div className="g-pk-h">
-        <div>
-          <span className="g-pk-crumb">{props.crumb}</span>
-          <h3 className="g-pk-t" tabIndex={-1}>
-            {name}
-          </h3>
-        </div>
-        <button
-          type="button"
-          className="ib"
-          aria-label={t("Close (Esc)")}
-          title={t("Close (Esc)")}
-          data-fkey="pk-close"
-          onClick={props.onClose}
-        >
-          <SvgIcon name="i-x" />
-        </button>
-      </div>
-      {props.desc ? <p className="g-pk-d">{t(props.desc)}</p> : null}
-      <div className="g-pk-grid">
-        <span className="l">{t("Condition")}</span>
-        <span className="cellrow nw">
-          <span className={"g-sw c-" + props.cond} />
-          <select
-            className="g-cond"
-            aria-label={t("Condition of " + name)}
-            data-fkey="pk-cond"
-            disabled={!canWrite}
-            value={props.savedCond}
-            onChange={(event) => props.onCond(event.currentTarget.value)}
-          >
-            <option value="">
-              {t("From the map") + ": " + t(props.autoCond)}
-            </option>
-            {props.conds.map((opt) => (
-              <option key={opt.k} value={opt.k}>
-                {t(opt.t)}
-              </option>
-            ))}
-          </select>
-        </span>
-        <span className="l">{t("Order")}</span>
-        <div className="g-pk-q">
-          {queuePos ? (
-            <>
-              <span>
-                <b>{"#" + queuePos}</b>
-                {t(" in your queue")}
-              </span>
-              {queueButtons.map(([fkey, icon, label, disabled, action]) => (
-                <button
-                  key={fkey}
-                  type="button"
-                  className="g-mini"
-                  disabled={disabled}
-                  data-fkey={fkey}
-                  aria-label={t(label)}
-                  title={t(label)}
-                  onClick={() => props.onQueue(action)}
-                >
-                  <SvgIcon name={icon} />
-                </button>
-              ))}
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="g-mini"
-                data-fkey="pk-first"
-                onClick={() => props.onQueue("top")}
-              >
-                {t("Make it first")}
-                <kbd>t</kbd>
-              </button>
-              <button
-                type="button"
-                className="g-mini"
-                data-fkey="pk-end"
-                onClick={() => props.onQueue("end")}
-              >
-                {t("Add to the end")}
-              </button>
-            </>
-          )}
-        </div>
-        <span className="l">{t("Priority")}</span>
-        {canWrite ? (
-          <span className="psel">
+    <PeekCardShell
+      {...props}
+      closeFkey="pk-close"
+      prioPrefix="pk"
+      connsTitle="Connected"
+      notePrefix="pk"
+      footerButtons={footerButtons}
+      topGridRows={
+        <>
+          <span className="l">{t("Condition")}</span>
+          <span className="cellrow nw">
+            <span className={"g-sw c-" + props.cond} />
             <select
-              aria-label={t("Priority for " + name)}
-              data-v={prio}
-              data-fkey={"pk:" + id}
-              value={prio}
-              onClick={(event) => event.stopPropagation()}
-              onChange={(event) => props.onPrio(event.currentTarget.value)}
+              className="g-cond"
+              aria-label={t("Condition of " + name)}
+              data-fkey="pk-cond"
+              disabled={!canWrite}
+              value={props.savedCond}
+              onChange={(event) => props.onCond(event.currentTarget.value)}
             >
-              {props.prios.map((opt) => (
+              <option value="">
+                {t("From the map") + ": " + t(props.autoCond)}
+              </option>
+              {props.conds.map((opt) => (
                 <option key={opt.k} value={opt.k}>
-                  {opt.k ? t(opt.t) : "—"}
+                  {t(opt.t)}
                 </option>
               ))}
             </select>
           </span>
-        ) : (
-          <span
-            className={"prio-t " + prio}
-            title={prio ? undefined : t("No priority set")}
-          >
-            {t(props.prioLabel)}
-          </span>
-        )}
-        <span className="l">{t("Design")}</span>
-        <span className="cellrow">
-          <FeatureStatusBadge status={props.status} t={t} />
-          <FeatureDesignControl
-            design={props.design}
-            featureId={id}
-            onOpenDesign={props.onDesign}
-            t={t}
-          />
-        </span>
-        {props.waitingOn ? (
-          <>
-            <span className="l">{t("Waiting on")}</span>
-            <span>{props.waitingOn}</span>
-          </>
-        ) : null}
-      </div>
-      {props.conns.length ? (
-        <div className="g-pk-sec">
-          <h4 className="eyebrow">{t("Connected")}</h4>
-          <ul className="g-conn">
-            {props.conns.map((item) => (
-              <li key={item.key}>
-                <span className={"g-ln l-" + item.layer} />
+          <span className="l">{t("Order")}</span>
+          <div className="g-pk-q">
+            {queuePos ? (
+              <>
                 <span>
-                  {item.onNavigate ? (
-                    <button
-                      type="button"
-                      className="who-l"
-                      onClick={item.onNavigate}
-                    >
-                      <b>{t(item.title)}</b>
-                    </button>
-                  ) : (
-                    <b>{t(item.title)}</b>
-                  )}
-                  <small>
-                    {t(item.subtitle)}
-                    {item.peers.length ? (
-                      <>
-                        {t(" · with ")}
-                        {item.peers.map((peer, index) => (
-                          <span key={peer.id}>
-                            {index ? ", " : ""}
-                            <button
-                              type="button"
-                              className="who-l"
-                              onClick={() => props.onPickPeer(peer.id)}
-                            >
-                              {peer.name}
-                            </button>
-                          </span>
-                        ))}
-                        {item.morePeers
-                          ? t(" and " + item.morePeers + " more")
-                          : null}
-                      </>
-                    ) : null}
-                  </small>
+                  <b>{"#" + queuePos}</b>
+                  {t(" in your queue")}
                 </span>
-                {item.otherId ? (
+                {queueButtons.map(([fkey, icon, label, disabled, action]) => (
                   <button
+                    key={fkey}
                     type="button"
-                    className="ib"
-                    aria-label={t("Remove this link")}
-                    title={t("Remove this link")}
-                    onClick={() => props.onUnlink(item.otherId!)}
+                    className="g-mini"
+                    disabled={disabled}
+                    data-fkey={fkey}
+                    aria-label={t(label)}
+                    title={t(label)}
+                    onClick={() => props.onQueue(action)}
                   >
-                    <SvgIcon name="i-x" />
+                    <SvgIcon name={icon} />
                   </button>
-                ) : (
-                  <span />
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {showNote ? (
-        <div className="g-pk-sec">
-          <h4 className="eyebrow">{t("Note")}</h4>
-          <DisclosureNoteSlot
-            key={"pk:" + id}
-            noteKey={"pk:" + id}
-            value={props.note}
-            open={props.noteOpen}
-            canWrite={canWrite}
-            placeholder={t("Scope, open questions, links to issues")}
-            label={t("Your note on " + name)}
-            cta={t("Add a note")}
-            onOpen={props.onNoteOpen}
-            onSave={props.onNoteSave}
-          />
-        </div>
-      ) : null}
-      <div className="g-pk-foot">
-        {footerButtons.map(([fkey, label, key, onClick, primary]) => (
-          <button
-            key={fkey}
-            type="button"
-            className={"g-mini" + (primary ? " primary" : "")}
-            data-fkey={fkey}
-            onClick={onClick}
-          >
-            {t(label)}
-            <kbd>{key}</kbd>
-          </button>
-        ))}
-      </div>
-    </>
+                ))}
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="g-mini"
+                  data-fkey="pk-first"
+                  onClick={() => props.onQueue("top")}
+                >
+                  {t("Make it first")}
+                  <kbd>t</kbd>
+                </button>
+                <button
+                  type="button"
+                  className="g-mini"
+                  data-fkey="pk-end"
+                  onClick={() => props.onQueue("end")}
+                >
+                  {t("Add to the end")}
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      }
+    />
   );
 }

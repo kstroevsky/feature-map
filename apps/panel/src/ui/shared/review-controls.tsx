@@ -133,6 +133,17 @@ export function DisclosureNoteSlot({
     };
   }, [noteKey]);
 
+  const updateDraft = (nextValue: string) => {
+    if (nextValue === state.draft && state.dirty) return;
+    state.draft = nextValue;
+    setDraft(nextValue);
+    state.dirty = true;
+    setDirty(true);
+    state.pendingSave = state.save;
+    clearTimer();
+    state.timer = setTimeout(flush, 900);
+  };
+
   if (clickedOpen || open || dirty || focused || !!value) {
     return (
       <textarea
@@ -143,16 +154,8 @@ export function DisclosureNoteSlot({
         data-fkey={`ta:${noteKey}`}
         disabled={!canWrite}
         onFocus={() => setFocused(true)}
-        onChange={(event) => {
-          const nextValue = event.currentTarget.value;
-          state.draft = nextValue;
-          setDraft(nextValue);
-          state.dirty = true;
-          setDirty(true);
-          state.pendingSave = state.save;
-          clearTimer();
-          state.timer = setTimeout(flush, 900);
-        }}
+        onInput={(event) => updateDraft(event.currentTarget.value)}
+        onChange={(event) => updateDraft(event.currentTarget.value)}
         onBlur={() => {
           setFocused(false);
           flush();

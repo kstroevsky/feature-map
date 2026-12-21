@@ -1,4 +1,5 @@
 import { SvgIcon } from "../shared/feature-badges";
+import { DisclosureNoteSlot } from "../shared/review-controls";
 
 export interface FeatureVariantItemView {
   name: string;
@@ -16,6 +17,17 @@ export interface FeatureVariantsProps {
   chosenVariantName: string;
   canClearChoice: boolean;
   canWrite: boolean;
+  whyNote?: {
+    value: string;
+    open: boolean;
+    featureName: string;
+    onOpen: () => void;
+    onSave: (value: string) => boolean;
+  };
+  statusLine?: string | null;
+  goneRejected?: string | null;
+  goneOpen?: string | null;
+  readOnlyMessage?: string | null;
   onOpenVariant: (name: string) => void;
   onChooseVariant: (name: string) => void;
   onToggleRejection: (name: string) => void;
@@ -32,6 +44,11 @@ export function FeatureVariants({
   chosenVariantName,
   canClearChoice,
   canWrite,
+  whyNote,
+  statusLine,
+  goneRejected,
+  goneOpen,
+  readOnlyMessage,
   onOpenVariant,
   onChooseVariant,
   onToggleRejection,
@@ -122,6 +139,34 @@ export function FeatureVariants({
           </button>
         ) : null}
       </div>
+      {whyNote ? (
+        <DisclosureNoteSlot
+          key={"vari:" + featureId}
+          noteKey={"vari:" + featureId}
+          value={whyNote.value}
+          open={whyNote.open}
+          canWrite={canWrite}
+          placeholder={t(
+            "Why this way: what it does better, what to take from the others",
+          )}
+          label={t("Why, for " + whyNote.featureName)}
+          cta={t("Write why")}
+          onOpen={whyNote.onOpen}
+          onSave={whyNote.onSave}
+        />
+      ) : null}
+      {statusLine ? <p className="who">{t(statusLine)}</p> : null}
+      {goneRejected ? <p className="who">{t(goneRejected)}</p> : null}
+      {goneOpen ? (
+        <div className="note-box">
+          <SvgIcon name="i-gap" />
+          <span>
+            <b>{t("Left the design without a choice: ")}</b>
+            {t(goneOpen)}
+          </span>
+        </div>
+      ) : null}
+      {readOnlyMessage ? <p className="ro-note">{t(readOnlyMessage)}</p> : null}
     </>
   );
 }

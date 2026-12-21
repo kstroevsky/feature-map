@@ -90,4 +90,36 @@ describe("FeatureVariants", () => {
     );
     expect(markup).toContain("translated:Clear the choice");
   });
+
+  it("renders optional why note, status, gone variant notices, and read-only note", () => {
+    const markup = renderToStaticMarkup(
+      <FeatureVariants
+        {...baseProps}
+        canWrite={false}
+        whyNote={{
+          value: "Faster for triage",
+          open: false,
+          featureName: "Report export",
+          onOpen: vi.fn(),
+          onSave: vi.fn(() => true),
+        }}
+        statusLine="Chosen by Alex · Dec 20"
+        goneRejected="Old left the design, as decided."
+        goneOpen="Legacy. Choose another way."
+        readOnlyMessage="Recording decisions needs edit access to this page."
+      />,
+    );
+
+    expect(markup).toContain('aria-label="Why, for Report export"');
+    expect(markup).toContain("Faster for triage");
+    expect(markup).toContain('<p class="who">Chosen by Alex · Dec 20</p>');
+    expect(markup).toContain(
+      '<p class="who">Old left the design, as decided.</p>',
+    );
+    expect(markup).toContain("Left the design without a choice: ");
+    expect(markup).toContain("Legacy. Choose another way.");
+    expect(markup).toContain(
+      '<p class="ro-note">Recording decisions needs edit access to this page.</p>',
+    );
+  });
 });

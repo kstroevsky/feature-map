@@ -1,9 +1,11 @@
 import { useRef, useState, type ReactNode } from "react";
+import type { FeatureFacetsProps } from "../facets/feature-facets";
 import {
-  FeatureFacets,
-  type FeatureFacetsProps,
-} from "../facets/feature-facets";
-import { SvgIcon } from "../shared/feature-badges";
+  PopoverDialog,
+  PopoverFiltersBody,
+  PopoverListSections,
+  PopoverMenuList,
+} from "../shared/overlay-primitives";
 
 export interface GraphListEntry {
   id: string;
@@ -165,75 +167,28 @@ export function GraphPopover(props: GraphPopoverProps) {
               )}
             </p>
           ) : null}
-          {sections.map(([title, entries]) =>
-            entries.length ? (
-              <div key={title} style={{ display: "contents" }}>
-                <h4 className="eyebrow">{t(title)}</h4>
-                <ul className="g-lists">
-                  {entries.map((item) => {
-                    const confirming = props.delId === item.id;
-                    return (
-                      <li
-                        key={item.id}
-                        hidden={!!q && !item.title.toLowerCase().includes(q)}
-                      >
-                        <button
-                          type="button"
-                          className="pick"
-                          data-fkey={"gl:" + item.id}
-                          disabled={!item.count}
-                          title={t(
-                            "Select these features (Shift adds them to the selection)",
-                          )}
-                          onClick={(event) =>
-                            props.onSelect(item.id, item.title, event.shiftKey)
-                          }
-                        >
-                          <span>{item.mine ? item.title : t(item.title)}</span>
-                          <small>{item.count}</small>
-                        </button>
-                        {item.mine && props.targetCount ? (
-                          <button
-                            type="button"
-                            className="ib"
-                            aria-label={t(
-                              "Add the " +
-                                props.selPlural +
-                                " to " +
-                                item.title,
-                            )}
-                            title={t("Add the selected")}
-                            onClick={() => props.onAdd(item.id)}
-                          >
-                            <SvgIcon name="i-check" />
-                          </button>
-                        ) : null}
-                        {item.mine ? (
-                          <button
-                            type="button"
-                            className="ib"
-                            aria-label={t(
-                              (confirming
-                                ? "Press again to delete "
-                                : "Delete ") + item.title,
-                            )}
-                            title={t(
-                              confirming
-                                ? "Press again to delete"
-                                : "Delete the list",
-                            )}
-                            onClick={() => props.onDelete(item.id, item.title)}
-                          >
-                            <SvgIcon name={confirming ? "i-check" : "i-x"} />
-                          </button>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ) : null,
-          )}
+          <PopoverListSections
+            sections={sections.map(([title, entries]) => [
+              title,
+              entries.map((item) => ({ ...item, deletable: item.mine })),
+            ])}
+            query={query}
+            fkeyPrefix="gl:"
+            delId={props.delId}
+            addCount={props.targetCount}
+            addAria={(title) =>
+              t("Add the " + props.selPlural + " to " + title)
+            }
+            delAria={(title, confirming) =>
+              t((confirming ? "Press again to delete " : "Delete ") + title)
+            }
+            onSelect={(item, additive) =>
+              props.onSelect(item.id, item.title, additive)
+            }
+            onAdd={props.onAdd}
+            onDelete={(item) => props.onDelete(item.id, item.title)}
+            t={t}
+          />
         </div>
       </>
     );
@@ -246,14 +201,11 @@ export function GraphPopover(props: GraphPopoverProps) {
       </button>
     ) : null;
     body = (
-      <>
-        <p className="who">
-          {t("Features that do not match stay on the graph, dimmed.")}
-        </p>
-        <div className="side-in" style={{ padding: 0 }}>
-          <FeatureFacets {...props.facets} t={props.facets.t || t} />
-        </div>
-      </>
+      <PopoverFiltersBody
+        hint="Features that do not match stay on the graph, dimmed."
+        facets={props.facets}
+        t={t}
+      />
     );
   } else if (props.kind === "flows") {
     ariaLabel = heading = t("User flows to show");
@@ -299,19 +251,12 @@ export function GraphPopover(props: GraphPopoverProps) {
     posClass = props.atBar ? "at-bar" : "at-right";
     ariaLabel = heading = t(props.title);
     body = (
-      <ul className="g-menu">
-        {props.items.map((item, i) => (
-          <li key={i}>
-            <button type="button" data-fkey={"gm:" + i} onClick={item.onSelect}>
-              {item.swatch ? (
-                <span className={"g-sw c-" + item.swatch} />
-              ) : null}
-              {t(item.label)}
-              {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <PopoverMenuList
+        items={props.items}
+        fkeyPrefix="gm:"
+        swatchClass="g-sw c-"
+        t={t}
+      />
     );
   } else {
     posClass = props.atBar ? "at-bar" : "at-right";
@@ -370,23 +315,15 @@ export function GraphPopover(props: GraphPopoverProps) {
   }
 
   return (
-    <div className={"g-pop " + posClass} role="dialog" aria-label={ariaLabel}>
-      <div className="g-pop-h">
-        <h3>{heading}</h3>
-        <span className="cellrow">
-          {extra}
-          <button
-            type="button"
-            className="ib"
-            aria-label={t("Close (Esc)")}
-            title={t("Close (Esc)")}
-            onClick={props.onClose}
-          >
-            <SvgIcon name="i-x" />
-          </button>
-        </span>
-      </div>
+    <PopoverDialog
+      posClass={posClass}
+      ariaLabel={ariaLabel}
+      heading={heading}
+      extra={extra}
+      onClose={props.onClose}
+      t={t}
+    >
       {body}
-    </div>
+    </PopoverDialog>
   );
 }
