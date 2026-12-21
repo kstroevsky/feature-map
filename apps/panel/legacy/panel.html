@@ -512,7 +512,7 @@ select.ctl { font: inherit; font-size: .82rem; padding: .34rem .5rem; border: 1p
 .menu-pop button { all: unset; cursor: pointer; padding: .5rem .65rem; border-radius: 6px; font-size: .82rem; display: grid; gap: .1rem; }
 .menu-pop button:hover, .menu-pop button:focus-visible { background: var(--s2); }
 .menu-pop small { color: var(--ink-3); font-size: .78rem; }
-.menu-pop [data-react-copy-menu-host]:not([hidden]) { display: contents; }
+.menu-pop [data-react-copy-menu-host]:not([hidden]), .drawer > [data-drawer-slot], .dr-sec > [data-drawer-slot] { display: contents; }
 .toast { position: fixed; left: 50%; bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 70; background: var(--ink); color: var(--on-ink); padding: .55rem .9rem; border-radius: 8px; font-size: .82rem; font-weight: 500; }
 
 /* ---------- feature table ---------- */
@@ -1035,29 +1035,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   </div>
 </header>
 
-<div class="card keys-pop" id="keysPop" role="dialog" aria-label="Keyboard shortcuts" tabindex="-1" hidden>
-  <h2>Keyboard shortcuts</h2>
-  <div><span>Search</span><kbd>/</kbd></div>
-  <div><span>Next or previous feature</span><span><kbd>j</kbd> <kbd>k</kbd></span></div>
-  <div><span>Open details</span><kbd>Enter</kbd></div>
-  <div><span>Show on the design</span><kbd>s</kbd></div>
-  <div><span>Previous or next on the design</span><span><kbd>[</kbd> <kbd>]</kbd></span></div>
-  <div><span>Switch view</span><span><kbd>1</kbd>–<kbd>6</kbd></span></div>
-  <div><span>Close</span><kbd>Esc</kbd></div>
-  <h2 class="keys-sub">On the graph</h2>
-  <div><span>Read a feature, then its details</span><span>click, <kbd>Enter</kbd></span></div>
-  <div><span>Select more</span><span><kbd>Shift</kbd>-click, drag, <kbd>Space</kbd></span></div>
-  <div><span>Select every feature lit</span><span><kbd>⌘</kbd> <kbd>A</kbd></span></div>
-  <div><span>Move to the top of your queue</span><kbd>t</kbd></div>
-  <div><span>Up or down in your queue</span><span><kbd>Alt</kbd> <kbd>↑</kbd> <kbd>↓</kbd></span></div>
-  <div><span>Approve</span><kbd>a</kbd></div>
-  <div><span>Mark as…</span><kbd>m</kbd></div>
-  <div><span>Must, Should, Could, Won't, none</span><span><kbd>Shift</kbd> <kbd>1</kbd>–<kbd>4</kbd>, <kbd>0</kbd></span></div>
-  <div><span>Lists; a new list from the selection</span><span><kbd>l</kbd> <kbd>n</kbd></span></div>
-  <div><span>Link two features</span><kbd>c</kbd></div>
-  <div><span>Queue; filters</span><span><kbd>q</kbd> <kbd>.</kbd></span></div>
-  <div><span>Layers: flows, decisions, same screen, your links</span><span><kbd>f</kbd> <kbd>d</kbd> <kbd>w</kbd> <kbd>y</kbd></span></div>
-</div>
+<div class="card keys-pop" id="keysPop" role="dialog" aria-label="Keyboard shortcuts" tabindex="-1" hidden data-i18n-skip></div>
 
 <div class="app" id="app">
 
@@ -1072,7 +1050,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         <button type="button" data-mode="map" data-fkey="mode:map">Overview</button>
         <button type="button" data-mode="table" data-fkey="mode:table">Table</button>
       </div>
-      <div class="fhead-r" id="ovCtl"></div>
+      <div class="fhead-r" id="ovCtl" data-i18n-skip></div>
     </div>
     <div class="ready" id="kpis" role="region" aria-label="Readiness of a phase. Each number filters the list."></div>
     <div class="ws" id="wsView" hidden></div>
@@ -1089,7 +1067,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
       </details>
       <div class="pane">
         <div class="bar">
-          <div class="active" id="active" aria-label="Active filters"></div>
+          <div class="active" id="active" aria-label="Active filters" data-i18n-skip></div>
           <div class="right">
             <span class="count num" id="count" aria-live="polite"></span>
             <label class="ctl-l" id="groupWrap">Group by

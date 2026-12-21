@@ -972,6 +972,7 @@
       } else {
         islands.mountPanelTopbar(host, props);
       }
+      renderKeyboardHelp();
     }
   }
   function renderNews() {
@@ -1313,32 +1314,6 @@
   }
 
   // ---------- small renderers ----------
-  function phasePill(r) {
-    var p = effPhase(r);
-    var mv = moved(r);
-    var pill = el("span", {
-      class: phCls(p) + (mv ? " moved" : ""),
-      title: mv
-        ? "Moved by you from " + (PH[r.phase] ? PH[r.phase].t : r.phase)
-        : PH[p]
-          ? PH[p].t + (PH[p].s ? " · " + PH[p].s : "")
-          : p,
-      text: phShort(p),
-    });
-    var wrap = el("span", { class: "cellrow" }, [pill]);
-    if (r.inf && !mv)
-      wrap.appendChild(
-        el("span", {
-          class: "mk",
-          title:
-            r.phaseFrom === "app"
-              ? "Placed here because the app already has it; the roadmap does not name it"
-              : "Phase inferred by Claude; the roadmap does not name it",
-          "aria-label": "inferred",
-        }),
-      );
-    return wrap;
-  }
   function statusEl(r) {
     if (r.kind === "add")
       return el("span", { class: "st sugg", text: "Suggested" });
@@ -1619,68 +1594,6 @@
   function renderReadinessSignals() {
     renderNews();
   }
-  function readyList(r) {
-    var b = blockersOf(r);
-    if (b == null)
-      return r.kind === "feature"
-        ? el("p", {
-            class: "who",
-            text:
-              (PRI[prio(r)] ? PRI[prio(r)].t : "Left out") +
-              ": left out of readiness.",
-          })
-        : null;
-    var items = [
-      ["unplaced", "In a phase"],
-      ["noprio", "Has a priority"],
-      [
-        "undesigned",
-        r.quality ? "Designed: a quality, not a screen" : "Designed",
-      ],
-    ]
-      .concat(
-        PLATS.length
-          ? [
-              [
-                "unverified",
-                "Works on " +
-                  PLATS.map(function (p) {
-                    return p.t;
-                  }).join(", "),
-              ],
-            ]
-          : [],
-      )
-      .concat(
-        variantsOf(r.id).length > 1 ? [["variant", "One way chosen"]] : [],
-        [
-          ["open", "No open questions"],
-          ["untriaged", "Suggestions triaged"],
-        ],
-      );
-    var RT = READY_TEXT.charAt(0).toUpperCase() + READY_TEXT.slice(1);
-    return el(
-      "div",
-      {
-        class: "checks",
-        role: "group",
-        "aria-label": b.length ? "Not " + READY_TEXT : RT,
-      },
-      [
-        el("span", { class: "checks-h" }, [
-          b.length ? "Not " + READY_TEXT + " yet" : RT,
-        ]),
-      ].concat(
-        items.map(function (x) {
-          var ok = b.indexOf(x[0]) < 0;
-          return el("span", { class: "chk" + (ok ? " ok" : "") }, [
-            icon(ok ? "i-check" : "i-dash"),
-            x[1],
-          ]);
-        }),
-      ),
-    );
-  }
   // A note box shows when it has text, when the person opens it, or while typing; otherwise a one-line link.
   function noteSlot(key, value, placeholder, label, save, cta) {
     var t = TA[key];
@@ -1756,8 +1669,22 @@
       return Object.assign({}, item, { go: go });
     });
   }
+  function renderKeyboardHelp() {
+    var pop = byId("keysPop");
+    if (!pop) return;
+    pop.setAttribute("aria-label", T("Keyboard shortcuts"));
+    mountPanelIsland(
+      "keyboardHelp",
+      "mountKeyboardHelpDialog",
+      [pop],
+      function (islands) {
+        islands.mountKeyboardHelpDialog(pop, { t: T });
+      },
+    );
+  }
   function toggleKeys(show) {
     var pop = byId("keysPop");
+    renderKeyboardHelp();
     pop.hidden = show === undefined ? !pop.hidden : !show;
     if (!pop.hidden) pop.focus();
   }
@@ -1868,19 +1795,8 @@
   }
   function renderActive() {
     var box = byId("active");
-    box.textContent = "";
-    var chip = function (label, onrm) {
-      return el(
-        "button",
-        {
-          type: "button",
-          class: "achip",
-          "aria-label": "Remove filter " + label,
-          onclick: onrm,
-        },
-        [label, icon("i-x")],
-      );
-    };
+    box.setAttribute("aria-label", T("Active filters"));
+    var chips = [];
     FACETS.forEach(function (fc) {
       st.f[fc.k].forEach(function (v) {
         var val = fc.vals.filter(function (x) {
@@ -1888,12 +1804,12 @@
         })[0];
         var label =
           fc.k === "phase" || fc.k === "area"
-            ? val
-              ? val.t
-              : v
-            : fc.t + ": " + (val ? val.t : v);
-        box.appendChild(
-          chip(label, function () {
+            ? T(val ? val.t : v)
+            : T(fc.t) + ": " + T(val ? val.t : v);
+        chips.push({
+          key: "f:" + fc.k + ":" + v,
+          label: label,
+          onRemove: function () {
             featureFilters.setFacet(
               fc.k,
               st.f[fc.k].filter(function (x) {
@@ -1902,42 +1818,56 @@
             );
             persist();
             renderWork();
-          }),
-        );
+          },
+        });
       });
     });
-    if (st.only)
-      box.appendChild(
-        chip(
-          "Picked on the overview: " +
-            st.only.t +
-            " (" +
-            st.only.ids.length +
-            ")",
-          function () {
-            featureFilters.clearOnlyFilter();
-            renderWork();
-          },
-        ),
-      );
-    if (st.source)
-      box.appendChild(
-        chip(
-          "Drawn on " + (BMAP[st.source] ? BMAP[st.source].title : st.source),
-          function () {
-            st.source = "";
-            renderWork();
-          },
-        ),
-      );
-    if (st.q)
-      box.appendChild(
-        chip("“" + st.q + "”", function () {
+    if (st.only) {
+      chips.push({
+        key: "only",
+        label:
+          T("Picked on the overview: ") +
+          T(st.only.t) +
+          " (" +
+          st.only.ids.length +
+          ")",
+        onRemove: function () {
+          featureFilters.clearOnlyFilter();
+          renderWork();
+        },
+      });
+    }
+    if (st.source) {
+      chips.push({
+        key: "source",
+        label:
+          T("Drawn on ") +
+          (BMAP[st.source] ? BMAP[st.source].title : st.source),
+        onRemove: function () {
+          st.source = "";
+          renderWork();
+        },
+      });
+    }
+    if (st.q) {
+      chips.push({
+        key: "q",
+        label: "“" + st.q + "”",
+        onRemove: function () {
           st.q = "";
           byId("q").value = "";
           renderWork();
-        }),
-      );
+        },
+      });
+    }
+    mountPanelIsland(
+      "activeFilterBar",
+      "mountActiveFilterBar",
+      [box],
+      function (islands) {
+        islands.mountActiveFilterBar(box, { chips: chips, t: T });
+      },
+    );
   }
   function clearAll() {
     featureFilters.clearFacets();
@@ -2561,196 +2491,98 @@
   }
   function renderOvCtl() {
     var box = byId("ovCtl");
-    box.textContent = "";
-    if (st.mode === "table") return;
-    if (st.mode === "ws") {
-      var nfw =
-        Object.keys(st.f).reduce(function (n, k) {
-          return n + st.f[k].length;
-        }, 0) +
-        (st.source ? 1 : 0) +
-        (st.q ? 1 : 0) +
-        (st.only ? 1 : 0);
+    var filterCount =
+      Object.keys(st.f).reduce(function (n, k) {
+        return n + st.f[k].length;
+      }, 0) +
+      (st.source ? 1 : 0) +
+      (st.q ? 1 : 0) +
+      (st.only ? 1 : 0);
+    var props;
+    if (st.mode === "table") {
+      props = { mode: "table", t: T };
+    } else if (st.mode === "ws") {
       var u = WS.undo[WS.undo.length - 1],
         rd = WS.redo[WS.redo.length - 1];
-      add(box, [
-        el(
-          "button",
-          {
-            type: "button",
-            class: "btn",
-            "aria-expanded": String(WS.menu === "lists"),
-            "data-fkey": "wt:lists",
-            onclick: function () {
-              WS.menu = WS.menu === "lists" ? "" : "lists";
-              WS.listQuery = "";
-              WS.confirmDeleteList = "";
-              renderWork();
-              var q = document.querySelector('[data-fkey="wl-query"]');
-              if (q) q.focus({ preventScroll: true });
-            },
-          },
-          [icon("i-list"), "Lists"],
-        ),
-        el(
-          "button",
-          {
-            type: "button",
-            class: "btn",
-            "aria-pressed": String(!!WSV.rail),
-            "data-fkey": "wt:rail",
-            title: "Show or hide the list order",
-            onclick: function () {
-              WSV.rail = !WSV.rail;
-              wsSave();
-              renderWork();
-            },
-          },
-          ["Order"],
-        ),
-        el(
-          "button",
-          {
-            type: "button",
-            class: "btn",
-            "data-pop": "1",
-            "aria-expanded": String(WS.menu === "filters"),
-            "data-fkey": "wt:filters",
-            onclick: function () {
-              WS.menu = WS.menu === "filters" ? "" : "filters";
-              renderWork();
-            },
-          },
-          [
-            icon("i-filter"),
-            "Filters",
-            nfw ? el("span", { class: "n mono", text: String(nfw) }) : null,
-            el("kbd", { text: "." }),
-          ],
-        ),
-        el(
-          "button",
-          {
-            type: "button",
-            class: "btn",
-            disabled: !u,
-            "data-fkey": "wt:undo",
-            title: u ? "Undo: " + u.label + " (⌘Z)" : "Nothing to undo",
-            onclick: wsUndo,
-          },
-          ["Undo", el("kbd", { text: "⌘Z" })],
-        ),
-        el(
-          "button",
-          {
-            type: "button",
-            class: "btn",
-            disabled: !rd,
-            "data-fkey": "wt:redo",
-            title: rd ? "Redo: " + rd.label + " (⇧⌘Z)" : "Nothing to redo",
-            onclick: wsRedo,
-          },
-          ["Redo"],
-        ),
-      ]);
-      return;
-    }
-    if (st.mode === "graph") {
-      var nf =
-        Object.keys(st.f).reduce(function (n, k) {
-          return n + st.f[k].length;
-        }, 0) +
-        (st.source ? 1 : 0) +
-        (st.q ? 1 : 0) +
-        (st.only ? 1 : 0);
-      var tool = function (ic, label, n, key, fn, o) {
-        return el(
-          "button",
-          {
-            type: "button",
-            class: "btn",
-            "data-pop": o.pop ? "1" : null,
-            "aria-expanded": o.pop ? String(st.gpop === o.pop) : null,
-            "aria-pressed": o.pressed != null ? String(o.pressed) : null,
-            "data-fkey": "gt:" + key,
-            onclick: fn,
-          },
-          [
-            icon(ic),
-            label,
-            n ? el("span", { class: "n mono", text: String(n) }) : null,
-            el("kbd", { text: key }),
-          ],
-        );
+      props = {
+        mode: "ws",
+        menu: WS.menu,
+        railOpen: !!WSV.rail,
+        filterCount: filterCount,
+        undoLabel: u ? u.label || "" : null,
+        redoLabel: rd ? rd.label || "" : null,
+        onToggleLists: function () {
+          WS.menu = WS.menu === "lists" ? "" : "lists";
+          WS.listQuery = "";
+          WS.confirmDeleteList = "";
+          renderWork();
+          var q = document.querySelector('[data-fkey="wl-query"]');
+          if (q) q.focus({ preventScroll: true });
+        },
+        onToggleRail: function () {
+          WSV.rail = !WSV.rail;
+          wsSave();
+          renderWork();
+        },
+        onToggleFilters: function () {
+          WS.menu = WS.menu === "filters" ? "" : "filters";
+          renderWork();
+        },
+        onUndo: wsUndo,
+        onRedo: wsRedo,
+        t: T,
       };
-      add(box, [
-        tool(
-          "i-filter",
-          "Filters",
-          nf,
-          ".",
-          function () {
-            togglePop("filters");
-          },
-          { pop: "filters" },
-        ),
-        tool(
-          "i-list",
-          "Lists",
-          myLists().length,
-          "l",
-          function () {
-            togglePop("lists");
-          },
-          { pop: "lists" },
-        ),
-        tool(
-          "i-queue",
-          "Queue",
-          queue().length,
-          "q",
-          function () {
-            panelViewState.toggleQueue();
-            persist();
-            renderWork();
-          },
-          { pressed: !!st.qOpen },
-        ),
-      ]);
-      return;
-    }
-    var g = el("div", {
-      class: "seg",
-      role: "group",
-      "aria-label": "Color by",
-    });
-    Object.keys(OVC).forEach(function (k) {
-      g.appendChild(
-        el("button", {
-          type: "button",
-          "aria-pressed": String(ovEnc() === k),
-          "data-fkey": "ovc:" + k,
-          text: OVC[k].t,
-          onclick: function () {
-            panelViewState.setOverviewColor(k);
-            featureFilters.setOverviewPick(null);
-            persist();
-            renderWork();
-          },
+    } else if (st.mode === "graph") {
+      props = {
+        mode: "graph",
+        popup: st.gpop,
+        filterCount: filterCount,
+        listCount: myLists().length,
+        queueCount: queue().length,
+        queueOpen: !!st.qOpen,
+        onToggleFilters: function () {
+          togglePop("filters");
+        },
+        onToggleLists: function () {
+          togglePop("lists");
+        },
+        onToggleQueue: function () {
+          panelViewState.toggleQueue();
+          persist();
+          renderWork();
+        },
+        t: T,
+      };
+    } else {
+      props = {
+        mode: "map",
+        colorOptions: Object.keys(OVC).map(function (k) {
+          return { key: k, label: OVC[k].t };
         }),
-      );
-    });
-    var names = el("input", { type: "checkbox", "data-fkey": "ov-names" });
-    names.checked = !!st.ovNames;
-    names.addEventListener("change", function () {
-      panelViewState.setOverviewNames(names.checked);
-      persist();
-      renderWork();
-    });
-    add(box, [
-      el("span", { class: "ctl-l" }, ["Color by", g]),
-      el("label", { class: "switch" }, [names, el("span", { text: "Names" })]),
-    ]);
+        selectedColor: ovEnc(),
+        showNames: !!st.ovNames,
+        onSelectColor: function (k) {
+          panelViewState.setOverviewColor(k);
+          featureFilters.setOverviewPick(null);
+          persist();
+          renderWork();
+        },
+        onToggleNames: function (checked) {
+          panelViewState.setOverviewNames(checked);
+          persist();
+          renderWork();
+        },
+        t: T,
+      };
+    }
+    mountPanelIsland(
+      "viewModeControls",
+      "mountViewModeControls",
+      [box],
+      function (islands) {
+        islands.mountViewModeControls(box, props);
+      },
+    );
   }
   function renderOverview() {
     var box = byId("ovView");
@@ -9173,101 +9005,6 @@
       })[0];
     return b ? b.title.split(" (")[0] : file.replace(/(\.dc)?\.html?$/i, "");
   }
-  function evidenceSection(r) {
-    var e = EVID[r.id];
-    if (!e || !(e.d.length || e.c.length || e.b.length || e.r.length))
-      return null;
-    var sec = el("section", { class: "dr-sec", "aria-labelledby": "dr-evid" }, [
-      el("h3", { class: "eyebrow", id: "dr-evid", text: "In the project" }),
-    ]);
-    var all = !!st.allEls["ev:" + r.id],
-      LIM = 3;
-    if (e.d.length) {
-      var ul = el("ul", {
-        class: "elist evlist",
-        "aria-label": "Where it is described",
-      });
-      e.d.slice(0, all ? e.d.length : LIM).forEach(function (x) {
-        ul.appendChild(
-          el("li", null, [
-            el("span", { class: "stepn plain", text: "§" }),
-            el("span", { "data-i18n-skip": "" }, [
-              x[2],
-              el("small", { class: "mono", text: x[0] + ":" + x[1] }),
-            ]),
-          ]),
-        );
-      });
-      sec.appendChild(ul);
-      if (e.d.length > LIM)
-        sec.appendChild(
-          el("button", {
-            type: "button",
-            class: "linkbtn",
-            "data-fkey": "dr-ev",
-            text: all ? "Show fewer" : "Show all " + e.d.length + " places",
-            onclick: function () {
-              panelDisclosureState.toggleExpanded("ev:" + r.id);
-              renderDrawer();
-            },
-          }),
-        );
-    }
-    if (e.b.length) {
-      var bl = el("p", { class: "evrow" }, [
-        el("span", { class: "l", text: "Boards named" }),
-      ]);
-      e.b.forEach(function (x) {
-        bl.appendChild(
-          el("span", {
-            class: "tag",
-            "data-i18n-skip": "",
-            text: evBoardName(x[0], x[1]),
-          }),
-        );
-      });
-      sec.appendChild(bl);
-    }
-    if (e.c.length) {
-      var tests = e.c.filter(function (x) {
-        return x[2];
-      }).length;
-      var cl = el("p", { class: "evrow" }, [
-        el("span", { class: "l", text: tests ? "Code and tests" : "Code" }),
-      ]);
-      e.c.forEach(function (x) {
-        cl.appendChild(
-          el("span", {
-            class: "tag mono" + (x[2] ? " evtest" : ""),
-            "data-i18n-skip": "",
-            title: x[0] + ":" + x[1] + (x[2] ? " (test)" : ""),
-            text: x[0].split("/").pop(),
-          }),
-        );
-      });
-      sec.appendChild(cl);
-    }
-    var rel = e.r.filter(function (id) {
-      return BYID[id];
-    });
-    if (rel.length) {
-      var rl = el("p", { class: "evrow" }, [
-        el("span", { class: "l", text: "Related" }),
-      ]);
-      rel.forEach(function (id) {
-        rl.appendChild(
-          el("a", {
-            class: "tag",
-            "data-i18n-skip": "",
-            href: "#f-" + id,
-            text: BYID[id].name,
-          }),
-        );
-      });
-      sec.appendChild(rl);
-    }
-    return sec;
-  }
   var APPK = {
     code: "Code names it",
     test: "A test names it",
@@ -9277,121 +9014,10 @@
     term: "Mentions",
     ui: "On a built-app screen",
   };
-  function appSection(r) {
-    var a = appRec(r);
-    if (!APPD) return null;
-    var stt = appState(r),
-      def =
-        APPV.filter(function (x) {
-          return x.k === stt;
-        })[0] || APPV[6];
-    var sec = el("section", { class: "dr-sec", "aria-labelledby": "dr-app" }, [
-      el("h3", { class: "eyebrow", id: "dr-app", text: "In the app" }),
-    ]);
-    var head = el("p", { class: "evrow" }, [
-      el("span", { class: "tag appst app-" + stt, text: def.t }),
-    ]);
-    if (a && a.w.length) {
-      head.appendChild(el("span", { class: "l", text: "Screens" }));
-      a.w.forEach(function (w) {
-        head.appendChild(
-          el("span", { class: "tag", "data-i18n-skip": "", text: w }),
-        );
-      });
-    }
-    sec.appendChild(head);
-    if (a && a.v)
-      sec.appendChild(
-        el("p", { class: "who" }, [
-          "Checked by reading the code" +
-            (a.v.by ? " (" + a.v.by + ")" : "") +
-            (a.v.at ? " · " + a.v.at : "") +
-            (a.v.n ? ": " : "."),
-          a.v.n ? el("span", { "data-i18n-skip": "", text: a.v.n }) : null,
-        ]),
-      );
-    else if (stt === "none" || stt === "mention")
-      sec.appendChild(
-        el("p", {
-          class: "who",
-          text: "Reading the code will tell whether it is there.",
-        }),
-      );
-    var places = a
-      ? a.h.filter(function (h) {
-          return !(a.v && a.v.s !== "in" && h[0] === "term");
-        })
-      : [];
-    if (a && a.v && a.v.f && a.v.f.length)
-      a.v.f.forEach(function (f) {
-        places.unshift(["checked", f, 0, "", 0]);
-      });
-    if (places.length) {
-      var all = !!st.allEls["app:" + r.id],
-        LIM = 3;
-      var ul = el("ul", {
-        class: "elist evlist",
-        "aria-label": "Where it is in the app",
-      });
-      places.slice(0, all ? places.length : LIM).forEach(function (h) {
-        var loc = h[1] + (h[2] ? ":" + h[2] : "");
-        ul.appendChild(
-          el("li", { class: h[4] ? "apneg" : "" }, [
-            el("span", {
-              class: "stepn plain",
-              text: h[0] === "checked" ? "✓" : h[4] ? "✗" : "·",
-            }),
-            el("span", null, [
-              el("span", {
-                class: "l",
-                text: h[0] === "checked" ? "Read" : APPK[h[0]] || h[0],
-              }),
-              h[3]
-                ? el("span", { "data-i18n-skip": "", text: " " + h[3] })
-                : null,
-              el("small", { class: "mono", "data-i18n-skip": "", text: loc }),
-            ]),
-          ]),
-        );
-      });
-      sec.appendChild(ul);
-      if (places.length > LIM)
-        sec.appendChild(
-          el("button", {
-            type: "button",
-            class: "linkbtn",
-            "data-fkey": "dr-app",
-            text: all ? "Show fewer" : "Show all " + places.length + " places",
-            onclick: function () {
-              panelDisclosureState.toggleExpanded("app:" + r.id);
-              renderDrawer();
-            },
-          }),
-        );
-    }
-    var rel = a
-      ? a.r.filter(function (id) {
-          return BYID[id];
-        })
-      : [];
-    if (rel.length) {
-      var rl = el("p", { class: "evrow" }, [
-        el("span", { class: "l", text: "Built with" }),
-      ]);
-      rel.forEach(function (id) {
-        rl.appendChild(
-          el("a", {
-            class: "tag",
-            "data-i18n-skip": "",
-            href: "#f-" + id,
-            title: "Shares the app's files with this feature",
-            text: BYID[id].name,
-          }),
-        );
-      });
-      sec.appendChild(rl);
-    }
-    return sec;
+  function drawerSlot(parent) {
+    var slot = el("div", { "data-drawer-slot": "", "data-i18n-skip": "" });
+    parent.appendChild(slot);
+    return slot;
   }
   function drawerDetailsProps(r) {
     var phase = effPhase(r),
@@ -9528,25 +9154,6 @@
   function roNote() {
     var text = roNoteText();
     return text ? el("p", { class: "ro-note", text: text }) : null;
-  }
-  function seg(label, opts, value, onpick, key) {
-    var g = el("div", { class: "seg", role: "group", "aria-label": label });
-    opts.forEach(function (o) {
-      var on = value === o.k;
-      g.appendChild(
-        el("button", {
-          type: "button",
-          "aria-pressed": String(on),
-          disabled: !PM.canWrite,
-          "data-fkey": key + ":" + o.k,
-          text: o.t,
-          onclick: function () {
-            onpick(on && o.clear !== false ? "" : o.k);
-          },
-        }),
-      );
-    });
-    return g;
   }
 
   // ---------- detail drawer ----------
@@ -9709,118 +9316,148 @@
       );
     }
 
-    if (r.kind === "feature") {
-      var detailsHost = el("div", {
-        class: "dr-head",
-        "data-i18n-skip": "",
-      });
-      drawer.appendChild(detailsHost);
-      if (islands && typeof islands.mountFeatureDetails === "function") {
+    if (r.kind === "add") {
+      if (islands && typeof islands.mountAddFeatureDrawer === "function") {
+        var s = r.s,
+          p = effPhase(r),
+          sp = PH[String(s.phase || "-")];
         trackDrawerIsland(
-          islands.mountFeatureDetails(detailsHost, drawerDetailsProps(r)),
+          islands.mountAddFeatureDrawer(drawerSlot(drawer), {
+            name: r.name,
+            phaseClass: phCls(p),
+            phaseText: phShort(p),
+            phaseTitle: PH[p] ? PH[p].t + (PH[p].s ? " · " + PH[p].s : "") : p,
+            statusKey: "sugg",
+            statusLabel: "Suggested",
+            statusTitle: null,
+            problem: s.problem,
+            proposal: s.proposal,
+            suggestionId: s.id,
+            suggestionTitle: s.title,
+            status: suggStatus(s.id),
+            canWrite: !!PM.canWrite,
+            whoLine: whoLineText(PM.sugg[s.id], "Set"),
+            readOnlyMessage: roNoteText(),
+            proposedSummary:
+              "Proposed" +
+              (sp ? " for " + sp.t : "") +
+              (s.area ? " in " + s.area : "") +
+              ". An accepted addition joins the feature list when you ask Claude to update it.",
+            onSetStatus: function (status) {
+              setSuggestionCall(s, status);
+            },
+            t: T,
+          }),
         );
       }
-    } else {
-      var pills = el("div", { class: "dr-pills" }, [
-        phasePill(r),
-        statusEl(r),
-        el("span", { class: "tag", text: "Suggested addition" }),
-      ]);
-      drawer.appendChild(
-        el("div", { class: "dr-head" }, [
-          el("h2", { class: "dr-title", tabindex: "-1", text: r.name }),
-          pills,
-        ]),
-      );
-    }
-
-    if (r.kind === "add") {
-      renderAddDrawer(r);
       placePreview();
       restoreFocus(f);
       return;
     }
 
+    var detailsHost = el("div", {
+      class: "dr-head",
+      "data-i18n-skip": "",
+    });
+    drawer.appendChild(detailsHost);
+    if (islands && typeof islands.mountFeatureDetails === "function") {
+      trackDrawerIsland(
+        islands.mountFeatureDetails(detailsHost, drawerDetailsProps(r)),
+      );
+    }
+
     var nIdeas = ideasOf(r.id).length;
-    var tabBtn = function (k, label, n) {
-      return el(
-        "button",
-        {
-          type: "button",
-          role: "tab",
-          class: "dr-tab",
-          "aria-selected": String((st.drTab || "overview") === k),
-          "data-fkey": "dt:" + k,
-          onclick: function () {
+    if (islands && typeof islands.mountDrawerTabs === "function") {
+      trackDrawerIsland(
+        islands.mountDrawerTabs(drawerSlot(drawer), {
+          activeTab: st.drTab || "overview",
+          ideaCount: nIdeas,
+          onSelectTab: function (k) {
             if (st.drTab === "work" && k !== "work")
               clearWorkspaceDeleteConfirmation(r.id);
             st.drTab = k;
             renderDrawer();
           },
-        },
-        [label, n ? el("span", { class: "n", text: String(n) }) : null],
+          t: T,
+        }),
       );
-    };
-    drawer.appendChild(
-      el(
-        "div",
-        { class: "dr-tabs", role: "tablist", "aria-label": "Feature views" },
-        [tabBtn("overview", "Overview"), tabBtn("work", "Workspace", nIdeas)],
-      ),
-    );
+    }
     if (st.drTab === "work") {
       renderWorkspace(r);
       placePreview();
       restoreFocus(f);
       return;
     }
-    ((hasFB && FBD.heal) || [])
-      .filter(function (x) {
-        return window.FMCore.featureIdsFromReference(x.feature).includes(r.id);
-      })
-      .forEach(function (x) {
-        drawer.appendChild(healItem(x));
-      });
-    if (DRIFT[r.id])
-      drawer.appendChild(
-        el("div", { class: "note-box" }, [
-          icon("i-gap"),
-          el("span", null, [
-            el("b", { text: "The design changed under this feature. " }),
-            DRIFT[r.id]
-              .map(function (x) {
-                return (
-                  (x.kind === "broken" ? "Lost: " : "May point elsewhere: ") +
-                  x.detail
-                );
-              })
-              .join("; ") +
-              ". Its walkthrough may miss steps until the binding rule is fixed.",
-          ]),
-        ]),
-      );
 
+    var rawDrawerHeals = ((hasFB && FBD.heal) || []).filter(function (x) {
+      return window.FMCore.featureIdsFromReference(x.feature).includes(r.id);
+    });
+    var drawerHealMap = Object.create(null);
+    var drawerHeals = rawDrawerHeals.map(function (x) {
+      drawerHealMap[x.key] = x;
+      var accepted = PM.heal[x.key];
+      var done = !!(
+        accepted &&
+        accepted.accepted &&
+        accepted.feature === x.feature &&
+        accepted.proposalHash === x.proposalHash
+      );
+      return {
+        key: x.key,
+        label: x.label,
+        file: x.file,
+        tag: x.tag,
+        to: x.to,
+        scorePercent: Math.round(x.score * 100),
+        accepted: done,
+        canAccept: PM.canWrite && /^[a-f0-9]{64}$/.test(x.proposalHash || ""),
+      };
+    });
     var nwr = NEWS().ids[r.id];
-    if (nwr)
-      drawer.appendChild(
-        el("div", { class: "note-box news-box" }, [
-          icon("i-bookmark"),
-          el("span", null, [
-            el("b", { text: "Since your last visit: " }),
-            nwr.what.join("; ") + ".",
-          ]),
-        ]),
+    var driftDetails = DRIFT[r.id]
+      ? DRIFT[r.id]
+          .map(function (x) {
+            return (
+              (x.kind === "broken" ? "Lost: " : "May point elsewhere: ") +
+              x.detail
+            );
+          })
+          .join("; ")
+      : null;
+    if (
+      (drawerHeals.length || driftDetails || nwr || r.pnote) &&
+      islands &&
+      typeof islands.mountDrawerOverviewBanners === "function"
+    ) {
+      trackDrawerIsland(
+        islands.mountDrawerOverviewBanners(drawerSlot(drawer), {
+          heals: drawerHeals,
+          driftDetails: driftDetails,
+          newsWhat: nwr ? nwr.what.join("; ") : null,
+          projectNote: r.pnote
+            ? {
+                isGap: !!r.gap,
+                prefix: r.gap ? WORDS.liveNote : WORDS.canvasNote,
+                text: r.pnote,
+              }
+            : null,
+          onAcceptHeal: function (key) {
+            var item = drawerHealMap[key];
+            if (!item) return;
+            workspaceCommandController.applyReviewCommand(
+              "Accept design match",
+              {
+                type: "review.acceptDesignMatch",
+                key: item.key,
+                feature: item.feature,
+                proposalHash: item.proposalHash,
+              },
+            );
+          },
+          t: T,
+        }),
       );
-    if (r.pnote)
-      drawer.appendChild(
-        el("div", { class: "note-box" }, [
-          icon(r.gap ? "i-gap" : "i-frame"),
-          el("span", null, [
-            el("b", { text: r.gap ? WORDS.liveNote : WORDS.canvasNote }),
-            r.pnote,
-          ]),
-        ]),
-      );
+    }
 
     // Plan: the PM's own fields.
     var rec = PM.feat[r.id];
@@ -9864,9 +9501,6 @@
         el("h3", { class: "eyebrow", id: "dr-plan", text: "Your plan" }),
         planControls,
         noteGrid,
-        readyList(r),
-        whoLine(rec),
-        roNote(),
       ],
     );
     drawer.appendChild(plan);
@@ -9907,121 +9541,254 @@
         }),
       );
     }
-    var evs = evidenceSection(r);
-    if (evs) drawer.appendChild(evs);
-    var aps = appSection(r);
-    if (aps) drawer.appendChild(aps);
+    if (
+      islands &&
+      typeof islands.mountDrawerReadinessChecklist === "function"
+    ) {
+      var blockers = blockersOf(r);
+      var RT = READY_TEXT.charAt(0).toUpperCase() + READY_TEXT.slice(1);
+      var checkItems = [
+        ["unplaced", "In a phase"],
+        ["noprio", "Has a priority"],
+        [
+          "undesigned",
+          r.quality ? "Designed: a quality, not a screen" : "Designed",
+        ],
+      ]
+        .concat(
+          PLATS.length
+            ? [
+                [
+                  "unverified",
+                  "Works on " +
+                    PLATS.map(function (p) {
+                      return p.t;
+                    }).join(", "),
+                ],
+              ]
+            : [],
+        )
+        .concat(
+          variantsOf(r.id).length > 1 ? [["variant", "One way chosen"]] : [],
+          [
+            ["open", "No open questions"],
+            ["untriaged", "Suggestions triaged"],
+          ],
+        );
+      trackDrawerIsland(
+        islands.mountDrawerReadinessChecklist(drawerSlot(plan), {
+          excludedMessage:
+            blockers == null
+              ? r.kind === "feature"
+                ? (PRI[prio(r)] ? PRI[prio(r)].t : "Left out") +
+                  ": left out of readiness."
+                : ""
+              : null,
+          ready: blockers != null && blockers.length === 0,
+          readyLabel: RT,
+          notReadyLabel: "Not " + READY_TEXT,
+          notReadyHeading: "Not " + READY_TEXT + " yet",
+          items:
+            blockers == null
+              ? []
+              : checkItems.map(function (x) {
+                  return {
+                    key: x[0],
+                    label: x[1],
+                    ok: blockers.indexOf(x[0]) < 0,
+                  };
+                }),
+          t: T,
+        }),
+      );
+    }
+    var planWho = whoLine(rec);
+    if (planWho) plan.appendChild(planWho);
+    var planRo = roNote();
+    if (planRo) plan.appendChild(planRo);
+
+    var evid = EVID[r.id];
+    if (
+      evid &&
+      (evid.d.length || evid.c.length || evid.b.length || evid.r.length) &&
+      islands &&
+      typeof islands.mountDrawerProjectEvidence === "function"
+    ) {
+      var allEv = !!st.allEls["ev:" + r.id];
+      trackDrawerIsland(
+        islands.mountDrawerProjectEvidence(drawerSlot(drawer), {
+          docs: evid.d
+            .slice(0, allEv ? evid.d.length : 3)
+            .map(function (x, idx) {
+              return {
+                key: x[0] + ":" + x[1] + ":" + idx,
+                summary: x[2],
+                location: x[0] + ":" + x[1],
+              };
+            }),
+          totalDocs: evid.d.length,
+          expanded: allEv,
+          boards: evid.b.map(function (x) {
+            return evBoardName(x[0], x[1]);
+          }),
+          codeFiles: evid.c.map(function (x, idx) {
+            return {
+              key: x[0] + ":" + x[1] + ":" + idx,
+              fileName: x[0].split("/").pop(),
+              title: x[0] + ":" + x[1] + (x[2] ? " (test)" : ""),
+              isTest: !!x[2],
+            };
+          }),
+          hasTests: evid.c.some(function (x) {
+            return !!x[2];
+          }),
+          related: evid.r
+            .filter(function (id) {
+              return !!BYID[id];
+            })
+            .map(function (id) {
+              return { id: id, name: BYID[id].name };
+            }),
+          onToggleExpand: function () {
+            panelDisclosureState.toggleExpanded("ev:" + r.id);
+            renderDrawer();
+          },
+          t: T,
+        }),
+      );
+    }
+
+    if (
+      APPD &&
+      islands &&
+      typeof islands.mountDrawerAppEvidence === "function"
+    ) {
+      var appRecord = appRec(r);
+      var appSt = appState(r);
+      var appDef =
+        APPV.filter(function (x) {
+          return x.k === appSt;
+        })[0] || APPV[6];
+      var places = appRecord
+        ? appRecord.h.filter(function (h) {
+            return !(appRecord.v && appRecord.v.s !== "in" && h[0] === "term");
+          })
+        : [];
+      if (appRecord && appRecord.v && appRecord.v.f && appRecord.v.f.length) {
+        appRecord.v.f.forEach(function (file) {
+          places.unshift(["checked", file, 0, "", 0]);
+        });
+      }
+      var allApp = !!st.allEls["app:" + r.id];
+      trackDrawerIsland(
+        islands.mountDrawerAppEvidence(drawerSlot(drawer), {
+          statusKey: appSt,
+          statusLabel: appDef.t,
+          screens: appRecord && appRecord.w ? appRecord.w : [],
+          verdictPrefix:
+            appRecord && appRecord.v
+              ? "Checked by reading the code" +
+                (appRecord.v.by ? " (" + appRecord.v.by + ")" : "") +
+                (appRecord.v.at ? " · " + appRecord.v.at : "") +
+                (appRecord.v.n ? ": " : ".")
+              : null,
+          verdictNote:
+            appRecord && appRecord.v && appRecord.v.n ? appRecord.v.n : null,
+          unverifiedHint: appSt === "none" || appSt === "mention",
+          places: places
+            .slice(0, allApp ? places.length : 3)
+            .map(function (h, idx) {
+              return {
+                key: h[0] + ":" + h[1] + ":" + h[2] + ":" + idx,
+                marker: h[0] === "checked" ? "✓" : h[4] ? "✗" : "·",
+                negative: !!h[4],
+                kindLabel: h[0] === "checked" ? "Read" : APPK[h[0]] || h[0],
+                detail: h[3] || null,
+                location: h[1] + (h[2] ? ":" + h[2] : ""),
+              };
+            }),
+          totalPlaces: places.length,
+          expanded: allApp,
+          related: appRecord
+            ? appRecord.r
+                .filter(function (id) {
+                  return !!BYID[id];
+                })
+                .map(function (id) {
+                  return { id: id, name: BYID[id].name };
+                })
+            : [],
+          onToggleExpand: function () {
+            panelDisclosureState.toggleExpanded("app:" + r.id);
+            renderDrawer();
+          },
+          t: T,
+        }),
+      );
+    }
 
     // On the design.
-    var dsec = el(
-      "section",
-      { class: "dr-sec", "aria-labelledby": "dr-design" },
-      [el("h3", { class: "eyebrow", id: "dr-design", text: "On the design" })],
-    );
-    if (r.bound && hasFB) {
-      var binds = FBD.bindings[r.id] || [];
-      var boardTitle = function (b) {
-        var c = FBD.canvases.filter(function (x) {
-          return x.id === b.canvas;
-        })[0];
-        var bd =
-          c &&
-          c.boards.filter(function (x) {
-            return x.file === b.board;
+    if (islands && typeof islands.mountDrawerDesignSection === "function") {
+      var designBound = !!(r.bound && hasFB);
+      var designElements = [];
+      if (designBound) {
+        var binds = FBD.bindings[r.id] || [];
+        var boardTitle = function (b) {
+          var c = FBD.canvases.filter(function (x) {
+            return x.id === b.canvas;
           })[0];
-        return (bd ? bd.title : b.board) + (c ? " · " + c.title : "");
-      };
-      dsec.appendChild(
-        el("div", { class: "cellrow" }, [
-          el(
-            "button",
-            {
-              type: "button",
-              class: "btn primary",
-              "data-fkey": "dr-show",
-              onclick: function () {
-                FB.open(r.id);
-              },
-            },
-            [
-              icon(r.steps ? "i-play" : "i-frame"),
-              r.steps
-                ? "Play the " + r.steps + "-step walkthrough"
-                : "Show the outlined elements",
-            ],
-          ),
-          el("span", { class: "who", text: plural(r.bound, "element") }),
-        ]),
-      );
-      PV.slot = el("div", { class: "dr-prev-slot", "aria-hidden": "true" });
-      dsec.appendChild(PV.slot);
-      var seen = {},
-        ul = el("ol", { class: "elist" }),
-        lis = [];
-      binds
-        .slice()
-        .sort(function (a, b) {
-          return (
-            (a.step == null ? 99 : a.step) - (b.step == null ? 99 : b.step)
-          );
-        })
-        .forEach(function (b) {
-          var key = b.canvas + "|" + b.board + "|" + b.order;
-          if (seen[key]) return;
-          seen[key] = 1;
-          lis.push(
-            el("li", null, [
-              el("span", {
-                class: "stepn" + (b.step == null ? " plain" : ""),
-                text: b.step == null ? "·" : String(b.step),
-              }),
-              el("span", null, [
-                b.label || b.tag,
-                el("small", {
-                  text:
-                    boardTitle(b) +
-                    (b.variant &&
-                    variantsOf(r.id).length > 1 &&
-                    boardTitle(b).indexOf(vTitle(r.id, b.variant)) < 0
-                      ? " · " + vTitle(r.id, b.variant)
-                      : ""),
-                }),
-              ]),
-            ]),
-          );
-        });
-      var LIM = 5,
-        allEls = !!st.allEls[r.id];
-      lis.slice(0, allEls ? lis.length : LIM).forEach(function (li) {
-        ul.appendChild(li);
-      });
-      dsec.appendChild(ul);
-      if (lis.length > LIM)
-        dsec.appendChild(
-          el("button", {
-            type: "button",
-            class: "linkbtn",
-            "data-fkey": "dr-els",
-            text: allEls
-              ? "Show fewer"
-              : "Show all " + lis.length + " elements",
-            onclick: function () {
-              panelDisclosureState.toggleExpanded(r.id);
-              renderDrawer();
-            },
-          }),
-        );
-    } else {
+          var bd =
+            c &&
+            c.boards.filter(function (x) {
+              return x.file === b.board;
+            })[0];
+          return (bd ? bd.title : b.board) + (c ? " · " + c.title : "");
+        };
+        var seenEl = {};
+        binds
+          .slice()
+          .sort(function (a, b) {
+            return (
+              (a.step == null ? 99 : a.step) - (b.step == null ? 99 : b.step)
+            );
+          })
+          .forEach(function (b) {
+            var key = b.canvas + "|" + b.board + "|" + b.order;
+            if (seenEl[key]) return;
+            seenEl[key] = 1;
+            var bt = boardTitle(b);
+            designElements.push({
+              key: key,
+              step: b.step == null ? null : b.step,
+              label: b.label || b.tag,
+              detail:
+                bt +
+                (b.variant &&
+                variantsOf(r.id).length > 1 &&
+                bt.indexOf(vTitle(r.id, b.variant)) < 0
+                  ? " · " + vTitle(r.id, b.variant)
+                  : ""),
+            });
+          });
+      }
+      var allEls = !!st.allEls[r.id];
       var drawnOn = r.boardIds
         .filter(function (b) {
           return BMAP[b];
         })
         .map(boardName);
-      dsec.appendChild(
-        el("p", {
-          class: "who",
-          text:
-            r.status === "none"
+      var designHost = drawerSlot(drawer);
+      trackDrawerIsland(
+        islands.mountDrawerDesignSection(designHost, {
+          bound: designBound,
+          steps: r.steps || 0,
+          boundCountLabel: plural(r.bound || 0, "element"),
+          elements: designElements.slice(0, allEls ? designElements.length : 5),
+          totalElements: designElements.length,
+          expanded: allEls,
+          unboundText: designBound
+            ? null
+            : r.status === "none"
               ? "Not drawn yet. Only the spec describes it."
               : "Not bound to a design yet" +
                 (drawnOn.length
@@ -10029,10 +9796,18 @@
                     drawnOn.join(", ") +
                     "; open it from Sources below."
                   : "."),
+          onOpenDesign: function () {
+            FB.open(r.id);
+          },
+          onToggleExpand: function () {
+            panelDisclosureState.toggleExpanded(r.id);
+            renderDrawer();
+          },
+          t: T,
         }),
       );
+      if (designBound) PV.slot = designHost.querySelector(".dr-prev-slot");
     }
-    drawer.appendChild(dsec);
 
     // Ways it is drawn.
     if (variantsOf(r.id).length > 1)
@@ -10052,94 +9827,70 @@
         ]),
       );
 
-    // Sources.
-    if (r.srcs.length) {
-      var sl = el("ul", { class: "srcl" });
-      r.srcs.forEach(function (s) {
-        if (s.board && BMAP[s.board]) {
-          var b = BMAP[s.board];
-          sl.appendChild(
-            el("li", null, [
-              el("span", null, [
-                el("b", {
-                  text: (s.code ? s.code + " · " : "") + (s.label || b.title),
-                }),
-                el("small", {
-                  text: [s.label ? b.title : "", b.tier, b.use]
-                    .filter(Boolean)
-                    .join(" · "),
-                }),
-              ]),
-              LINKS[b.url]
-                ? el(
-                    "a",
-                    {
-                      class: "ext",
-                      href: LINKS[b.url],
-                      target: "_blank",
-                      rel: "noopener",
-                    },
-                    ["Open", icon("i-ext")],
-                  )
-                : null,
-            ]),
-          );
-        } else if (s.doc) {
-          var d = P.docs[s.doc];
-          sl.appendChild(
-            el("li", null, [
-              el("span", null, [
-                el("b", { text: d.title }),
-                el("small", { class: "mono", text: d.path }),
-              ]),
-              d.url && LINKS[d.url]
-                ? el(
-                    "a",
-                    {
-                      class: "ext",
-                      href: LINKS[d.url],
-                      target: "_blank",
-                      rel: "noopener",
-                    },
-                    ["Open", icon("i-ext")],
-                  )
-                : null,
-            ]),
-          );
-        } else sl.appendChild(el("li", null, [el("span", { text: s.raw })]));
-      });
-      drawer.appendChild(
-        el("section", { class: "dr-sec" }, [
-          el("h3", { class: "eyebrow", text: "Where it is specified" }),
-          sl,
-        ]),
-      );
-    }
-
-    // Suggestions on this feature.
-    if (r.sugg.length) {
-      var ss = el("section", { class: "dr-sec" }, [
-        el("h3", { class: "eyebrow" }, [
-          "Claude's suggestions ",
-          el("span", { class: "n", text: String(r.sugg.length) }),
-        ]),
-      ]);
-      r.sugg.forEach(function (s) {
-        ss.appendChild(suggCard(s, "dr"));
-      });
-      drawer.appendChild(ss);
-    }
-
-    // Open questions.
-    var qs = r.decs
+    // Sources, suggestions, open questions/conflicts, and user flows.
+    var drawerSources = r.srcs.map(function (s, idx) {
+      if (s.board && BMAP[s.board]) {
+        var b = BMAP[s.board];
+        return {
+          key: "b:" + s.board + ":" + idx,
+          title: (s.code ? s.code + " · " : "") + (s.label || b.title),
+          detail:
+            [s.label ? b.title : "", b.tier, b.use]
+              .filter(Boolean)
+              .join(" · ") || null,
+          monoDetail: false,
+          raw: null,
+          url: LINKS[b.url] || null,
+        };
+      }
+      if (s.doc) {
+        var d = P.docs[s.doc];
+        return {
+          key: "d:" + s.doc + ":" + idx,
+          title: d.title,
+          detail: d.path || null,
+          monoDetail: true,
+          raw: null,
+          url: (d.url && LINKS[d.url]) || null,
+        };
+      }
+      return {
+        key: "r:" + idx,
+        title: null,
+        detail: null,
+        monoDetail: false,
+        raw: s.raw,
+        url: null,
+      };
+    });
+    var drawerSuggMap = Object.create(null);
+    var drawerSuggestions = r.sugg.map(function (s) {
+      drawerSuggMap[s.id] = s;
+      return {
+        id: s.id,
+        title: s.title,
+        problem: s.problem,
+        proposal: s.proposal,
+        status: suggStatus(s.id),
+        phaseClass: s.phase != null && s.phase !== "" ? phCls(s.phase) : null,
+        phaseText:
+          s.phase != null && s.phase !== ""
+            ? String(s.phase) === "-"
+              ? "Later"
+              : phShort(String(s.phase))
+            : null,
+        whoLine: whoLineText(PM.sugg[s.id], "Set"),
+      };
+    });
+    var drawerDecisions = r.decs
       .map(function (d) {
         var review = decisionReviewState(d.id, "question");
         return {
           id: d.id,
-          t: d.question,
-          k: "Question",
+          title: d.question,
+          kindLabel: "Question",
           done: review.status !== "open",
-          lab: review.status === "open" ? "Open" : "Decided",
+          statusLabel: review.status === "open" ? "Open" : "Decided",
         };
       })
       .concat(
@@ -10147,89 +9898,64 @@
           var review = decisionReviewState(c.id, "conflict");
           return {
             id: c.id,
-            t: c.title,
-            k: "Conflict · " + c.where,
+            title: c.title,
+            kindLabel: "Conflict · " + c.where,
             done: review.status !== "open",
-            lab: review.status === "open" ? "Open" : "Resolved",
+            statusLabel: review.status === "open" ? "Open" : "Resolved",
           };
         }),
       );
-    if (qs.length) {
-      var ql = el("ul", { class: "qlist" });
-      qs.forEach(function (q) {
-        ql.appendChild(
-          el("li", null, [
-            el(
-              "button",
-              {
-                type: "button",
-                onclick: function () {
-                  showDecision(q.id);
-                },
-              },
-              [
-                el("span", null, [q.t, el("small", { text: q.k })]),
-                el("span", {
-                  class: "sts" + (q.done ? " done" : ""),
-                  text: q.lab,
-                }),
-              ],
-            ),
-          ]),
-        );
-      });
-      drawer.appendChild(
-        el("section", { class: "dr-sec" }, [
-          el("h3", { class: "eyebrow", text: "Decisions that touch it" }),
-          ql,
-        ]),
+    var drawerFlows = flowsOf(r.id).map(function (fl) {
+      var at = fl.steps
+        .filter(function (s) {
+          return s.features.indexOf(r.id) >= 0;
+        })
+        .map(function (s) {
+          return s.n;
+        });
+      var fs = flowState(fl.id);
+      return {
+        id: fl.id,
+        firstStep: at[0],
+        title: fl.title,
+        meta:
+          (at.length > 1 ? "Steps " : "Step ") +
+          at.join(", ") +
+          " · " +
+          fl.persona,
+        stateClass:
+          "sts" + (fs === "agreed" ? " done" : fs === "proposed" ? " off" : ""),
+        stateLabel: FLOW_ST.filter(function (x) {
+          return x.k === fs;
+        })[0].t,
+      };
+    });
+    if (
+      (drawerSources.length ||
+        drawerSuggestions.length ||
+        drawerDecisions.length ||
+        drawerFlows.length) &&
+      islands &&
+      typeof islands.mountDrawerReferenceSections === "function"
+    ) {
+      trackDrawerIsland(
+        islands.mountDrawerReferenceSections(drawerSlot(drawer), {
+          sources: drawerSources,
+          suggestions: drawerSuggestions,
+          canWrite: !!PM.canWrite,
+          decisions: drawerDecisions,
+          flows: drawerFlows,
+          onSetSuggestionStatus: function (id, status) {
+            var item = drawerSuggMap[id];
+            if (item) setSuggestionCall(item, status);
+          },
+          onShowDecision: showDecision,
+          onShowFlow: showFlow,
+          t: T,
+        }),
       );
     }
-    var fls = flowsOf(r.id);
-    if (fls.length) {
-      var fll = el("ul", { class: "qlist" });
-      fls.forEach(function (fl) {
-        var at = fl.steps
-          .filter(function (s) {
-            return s.features.indexOf(r.id) >= 0;
-          })
-          .map(function (s) {
-            return s.n;
-          });
-        fll.appendChild(
-          el("li", null, [
-            el(
-              "button",
-              {
-                type: "button",
-                onclick: function () {
-                  showFlow(fl.id, at[0]);
-                },
-              },
-              [
-                el("span", null, [
-                  fl.title,
-                  el("small", {
-                    text:
-                      (at.length > 1 ? "Steps " : "Step ") +
-                      at.join(", ") +
-                      " · " +
-                      fl.persona,
-                  }),
-                ]),
-                flowStateEl(fl.id),
-              ],
-            ),
-          ]),
-        );
-      });
-      drawer.appendChild(
-        el("section", { class: "dr-sec" }, [
-          el("h3", { class: "eyebrow", text: "In user flows" }),
-          fll,
-        ]),
-      );
-    }
+
     var rels = connectionsOf(r.id).filter(function (x) {
       return x.layer !== "flows";
     });
@@ -10274,24 +10000,17 @@
         );
       }
     }
-    drawer.appendChild(
-      el("p", { class: "dr-nav" }, [
-        el("span", {
-          text:
+    if (islands && typeof islands.mountDrawerFooterNav === "function") {
+      trackDrawerIsland(
+        islands.mountDrawerFooterNav(drawerSlot(drawer), {
+          positionText:
             i >= 0
               ? i + 1 + " of " + st.nav.length + " in this list"
               : "Not in the current list",
+          t: T,
         }),
-        el("span", null, [
-          el("kbd", { text: "j" }),
-          " ",
-          el("kbd", { text: "k" }),
-          " move · ",
-          el("kbd", { text: "s" }),
-          " show",
-        ]),
-      ]),
-    );
+      );
+    }
     placePreview();
     restoreFocus(f);
   }
@@ -10480,43 +10199,6 @@
   window.addEventListener("resize", function () {
     if (st.drawer) placePreview();
   });
-  function renderAddDrawer(r) {
-    var s = r.s;
-    drawer.appendChild(
-      el("section", { class: "dr-sec" }, [
-        el("h3", { class: "eyebrow", text: "Why it is needed" }),
-        el("p", { class: "dr-desc", text: s.problem }),
-      ]),
-    );
-    drawer.appendChild(
-      el("section", { class: "dr-sec" }, [
-        el("h3", { class: "eyebrow", text: "What it does" }),
-        el("p", { class: "dr-desc", text: s.proposal }),
-      ]),
-    );
-    var sp = PH[String(s.phase || "-")];
-    drawer.appendChild(
-      el("section", { class: "dr-sec" }, [
-        el("h3", { class: "eyebrow", text: "Your call" }),
-        triage(s, "dra"),
-        whoLine(PM.sugg[s.id], "Set"),
-        roNote(),
-        el("p", {
-          class: "who",
-          text:
-            "Proposed" +
-            (sp ? " for " + sp.t : "") +
-            (s.area ? " in " + s.area : "") +
-            ". An accepted addition joins the feature list when you ask Claude to update it.",
-        }),
-      ]),
-    );
-  }
-  var TRIAGE = [
-    { k: "accepted", t: "Accept" },
-    { k: "later", t: "Later" },
-    { k: "rejected", t: "Reject" },
-  ];
   function setSuggestionCall(s, v) {
     workspaceCommandController.applyReviewCommand(
       "Set suggestion “" + s.title + "” to " + (v || "waiting"),
@@ -10526,41 +10208,6 @@
         status: v,
       },
     );
-  }
-  function triage(s, ctx) {
-    return seg(
-      "Your call on " + s.title,
-      TRIAGE,
-      suggStatus(s.id),
-      function (v) {
-        setSuggestionCall(s, v);
-      },
-      ctx + ":" + s.id,
-    );
-  }
-  function phaseBadge(p) {
-    return p != null && p !== ""
-      ? el("span", {
-          class: phCls(p),
-          text: String(p) === "-" ? "Later" : phShort(String(p)),
-        })
-      : "";
-  }
-  function suggCard(s, ctx) {
-    return el("article", { class: "sg" }, [
-      el("h4", { text: s.title }),
-      el("dl", null, [
-        el("dt", { text: "What is weak now" }),
-        el("dd", { text: s.problem }),
-        el("dt", { text: "Proposal" }),
-        el("dd", { text: s.proposal }),
-      ]),
-      el("div", { class: "sg-foot" }, [
-        triage(s, ctx),
-        phaseBadge(s.phase),
-        whoLine(PM.sugg[s.id], "Set"),
-      ]),
-    ]);
   }
 
   // ---------- decisions view ----------
@@ -11033,16 +10680,6 @@
     return window.FMCore.resolveFlowReviewStatus(
       PM.flow[id] && PM.flow[id].status,
     );
-  }
-  function flowStateEl(id) {
-    var s = flowState(id);
-    return el("span", {
-      class:
-        "sts" + (s === "agreed" ? " done" : s === "proposed" ? " off" : ""),
-      text: FLOW_ST.filter(function (x) {
-        return x.k === s;
-      })[0].t,
-    });
   }
   // A flow is possible from the latest phase among its features, in the phases' own order.
   function flowPhase(fl) {
@@ -11852,59 +11489,6 @@
       );
       refreshAgentTaskAvailability(r);
     }
-  }
-
-  // A lost binding with a close match left in the design: accepting it is saved here, and the mod applies it at the next check.
-  function healItem(x) {
-    var accepted = PM.heal[x.key];
-    var done =
-      accepted &&
-      accepted.accepted &&
-      accepted.feature === x.feature &&
-      accepted.proposalHash === x.proposalHash;
-    return el("div", { class: "heal" }, [
-      el("span", null, [
-        el("b", { text: "Fix offered: " }),
-        "“" +
-          x.label +
-          "” is gone from " +
-          x.file +
-          "; the closest element now is " +
-          x.tag +
-          " “" +
-          x.to +
-          "” (" +
-          Math.round(x.score * 100) +
-          "% alike).",
-      ]),
-      done
-        ? el("span", {
-            class: "sts done",
-            text: "Accepted · queued for the next design check",
-          })
-        : el(
-            "button",
-            {
-              type: "button",
-              class: "btn",
-              disabled:
-                !PM.canWrite || !/^[a-f0-9]{64}$/.test(x.proposalHash || ""),
-              "data-fkey": "heal:" + x.key,
-              onclick: function () {
-                workspaceCommandController.applyReviewCommand(
-                  "Accept design match",
-                  {
-                    type: "review.acceptDesignMatch",
-                    key: x.key,
-                    feature: x.feature,
-                    proposalHash: x.proposalHash,
-                  },
-                );
-              },
-            },
-            ["Use this match"],
-          ),
-    ]);
   }
 
   // ---------- design mirror ----------

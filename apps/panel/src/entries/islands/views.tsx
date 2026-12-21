@@ -54,6 +54,14 @@ import {
   type PanelTopbarProps,
 } from "../../ui/shell/panel-topbar";
 import {
+  ActiveFilterBar,
+  KeyboardHelpDialog,
+  ViewModeControls,
+  type ActiveFilterBarProps,
+  type KeyboardHelpDialogProps,
+  type ViewModeControlsProps,
+} from "../../ui/shell/panel-controls";
+import {
   FeatureRoadmap,
   type FeatureRoadmapProps,
 } from "../../ui/roadmap/feature-roadmap";
@@ -189,6 +197,30 @@ export function mountPanelTopbar(
 ): () => void {
   flushSync(() => mountIsland(host, <PanelTopbar {...props} />));
   return () => unmountIsland(host);
+}
+
+/** Render active filter removal chips inside #active. */
+export function mountActiveFilterBar(
+  host: Element,
+  props: ActiveFilterBarProps,
+): void {
+  flushSync(() => mountIsland(host, <ActiveFilterBar {...props} />));
+}
+
+/** Render mode-specific toolbar controls inside #ovCtl. */
+export function mountViewModeControls(
+  host: Element,
+  props: ViewModeControlsProps,
+): void {
+  flushSync(() => mountIsland(host, <ViewModeControls {...props} />));
+}
+
+/** Render the translated keyboard shortcuts reference inside #keysPop. */
+export function mountKeyboardHelpDialog(
+  host: Element,
+  props: KeyboardHelpDialogProps,
+): void {
+  flushSync(() => mountIsland(host, <KeyboardHelpDialog {...props} />));
 }
 
 /** The legacy panel prepares the feature overview projection and owns its actions. */

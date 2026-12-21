@@ -32,6 +32,28 @@ import {
   FeatureWorkspace,
   type FeatureWorkspaceProps,
 } from "../../ui/drawer/feature-workspace";
+import {
+  DrawerAppEvidence,
+  DrawerProjectEvidence,
+  DrawerReadinessChecklist,
+  type DrawerAppEvidenceProps,
+  type DrawerProjectEvidenceProps,
+  type DrawerReadinessChecklistProps,
+} from "../../ui/drawer/feature-drawer-evidence";
+import {
+  AddFeatureDrawer,
+  DrawerDesignSection,
+  DrawerFooterNav,
+  DrawerOverviewBanners,
+  DrawerReferenceSections,
+  DrawerTabs,
+  type AddFeatureDrawerProps,
+  type DrawerDesignSectionProps,
+  type DrawerFooterNavProps,
+  type DrawerOverviewBannersProps,
+  type DrawerReferenceSectionsProps,
+  type DrawerTabsProps,
+} from "../../ui/drawer/feature-drawer-sections";
 import { mountIsland, unmountIsland } from "./host";
 
 /** The legacy feature drawer keeps command ownership and mounts its plan controls here. */
@@ -149,5 +171,77 @@ export function mountFeatureWorkspace(
   props: FeatureWorkspaceProps,
 ): () => void {
   flushSync(() => mountIsland(host, <FeatureWorkspace {...props} />));
+  return () => unmountIsland(host);
+}
+
+export function mountAddFeatureDrawer(
+  host: Element,
+  props: AddFeatureDrawerProps,
+): () => void {
+  flushSync(() => mountIsland(host, <AddFeatureDrawer {...props} />));
+  return () => unmountIsland(host);
+}
+
+export function mountDrawerTabs(
+  host: Element,
+  props: DrawerTabsProps,
+): () => void {
+  flushSync(() => mountIsland(host, <DrawerTabs {...props} />));
+  return () => unmountIsland(host);
+}
+
+export function mountDrawerOverviewBanners(
+  host: Element,
+  props: DrawerOverviewBannersProps,
+): () => void {
+  flushSync(() => mountIsland(host, <DrawerOverviewBanners {...props} />));
+  return () => unmountIsland(host);
+}
+
+export function mountDrawerReadinessChecklist(
+  host: Element,
+  props: DrawerReadinessChecklistProps,
+): () => void {
+  flushSync(() => mountIsland(host, <DrawerReadinessChecklist {...props} />));
+  return () => unmountIsland(host);
+}
+
+export function mountDrawerProjectEvidence(
+  host: Element,
+  props: DrawerProjectEvidenceProps,
+): () => void {
+  flushSync(() => mountIsland(host, <DrawerProjectEvidence {...props} />));
+  return () => unmountIsland(host);
+}
+
+export function mountDrawerAppEvidence(
+  host: Element,
+  props: DrawerAppEvidenceProps,
+): () => void {
+  flushSync(() => mountIsland(host, <DrawerAppEvidence {...props} />));
+  return () => unmountIsland(host);
+}
+
+export function mountDrawerDesignSection(
+  host: Element,
+  props: DrawerDesignSectionProps,
+): () => void {
+  flushSync(() => mountIsland(host, <DrawerDesignSection {...props} />));
+  return () => unmountIsland(host);
+}
+
+export function mountDrawerReferenceSections(
+  host: Element,
+  props: DrawerReferenceSectionsProps,
+): () => void {
+  flushSync(() => mountIsland(host, <DrawerReferenceSections {...props} />));
+  return () => unmountIsland(host);
+}
+
+export function mountDrawerFooterNav(
+  host: Element,
+  props: DrawerFooterNavProps,
+): () => void {
+  flushSync(() => mountIsland(host, <DrawerFooterNav {...props} />));
   return () => unmountIsland(host);
 }
