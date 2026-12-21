@@ -597,10 +597,13 @@ async function main() {
     if (opts.json) {
       console.log(JSON.stringify(result, null, 2));
     } else if (failed) {
-      const hint =
-        Array.isArray(result.suggestions) && result.suggestions.length
-          ? ` (closest: ${result.suggestions.join(", ")})`
-          : "";
+      const closest =
+        Array.isArray(result.closestFeatures) && result.closestFeatures.length
+          ? result.closestFeatures
+          : Array.isArray(result.suggestions) && result.suggestions.length
+            ? result.suggestions
+            : [];
+      const hint = closest.length ? ` (closest: ${closest.join(", ")})` : "";
       console.error(
         `feature-bind: ${String(result.error || "query failed")}${hint}`,
       );
@@ -647,10 +650,10 @@ async function main() {
     return;
   }
   if (cmd === "search") {
-    const text = pos.slice(1).join(" ").trim() || opts.query;
     /** @type {Record<string, unknown>} */
     const input = {};
-    if (text) input.query = text;
+    if (pos.length > 1) input.query = pos.slice(1).join(" ");
+    else if (opts.query !== undefined) input.query = opts.query;
     if (opts.area !== undefined) input.area = opts.area;
     if (opts.phase !== undefined) input.phase = opts.phase;
     if (opts.priority !== undefined) input.priority = opts.priority;

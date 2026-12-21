@@ -1723,11 +1723,23 @@ test("CLI query snapshots read plan/ boards & screens, distinguish negative vs u
     assert.deepEqual(badDecs.suggestions, []);
     assert.ok(badDecs.closestFeatures.includes("export-pdf"));
 
-    // 5. Explicitly blank CLI filters fail with exit 1 instead of silently broadening.
+    const badDecsTextCli = runCli(ws.root, BIND_BIN, [
+      "decisions",
+      ws.configFile,
+      "--feature",
+      "export-pdff",
+    ]);
+    assert.equal(badDecsTextCli.status, 1);
+    assert.match(badDecsTextCli.stderr, /\(closest: .*export-pdf.*\)/);
+
+    // 5. Explicitly blank CLI filters and search queries fail with exit 1 instead of silently broadening.
     for (const args of [
       ["flows", ws.configFile, "--plan", "--flow", " ", "--json"],
       ["decisions", ws.configFile, "--feature", "   ", "--json"],
       ["search", ws.configFile, "--area", " ", "--json"],
+      ["search", ws.configFile, "   ", "--json"],
+      ["search", ws.configFile, "--query", "", "--json"],
+      ["search", ws.configFile, "--query", "   ", "--json"],
     ]) {
       const res = runCli(ws.root, BIND_BIN, args);
       assert.equal(
