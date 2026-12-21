@@ -1013,6 +1013,62 @@
     var box = byId("news"),
       n = NEWS();
     renderTopbar();
+    var parts = [];
+    if (n.order.length)
+      parts.push(plural(n.order.length, "feature") + " changed");
+    if (n.removed.length) parts.push(n.removed.length + " removed");
+    if (n.boards.length)
+      parts.push(plural(n.boards.length, "board") + " updated");
+    if (n.calls.length)
+      parts.push(plural(n.calls.length, "call") + " by others");
+    var showOn = presetEq({ flags: ["new"] });
+    var featureItems = n.order.map(function (id) {
+      var r = BYID[id];
+      return {
+        id: id,
+        name: r.name,
+        what: newsWhat(n, id),
+        when: fmtWhen(n.ids[id].at),
+      };
+    });
+    var callItems = n.calls
+      .filter(function (a) {
+        return !a.fid;
+      })
+      .slice(0, 8)
+      .map(function (a, index) {
+        return {
+          id: [a.at, a.by || "", a.t || "", a.s || "", index].join("|"),
+          title: a.t,
+          summary: a.s,
+          byline:
+            (PM.names[a.by] ? PM.names[a.by] + " · " : "") + fmtWhen(a.at),
+          onActivate: a.go,
+        };
+      });
+    var boardsSummary = n.boards.length
+      ? "Boards updated: " +
+        n.boards
+          .map(function (b) {
+            return (
+              b.title +
+              (b.new
+                ? " (new)"
+                : b.added != null
+                  ? " (+" + b.added + " / −" + b.removed + ")"
+                  : "")
+            );
+          })
+          .join(", ") +
+        "."
+      : null;
+    var removedSummary = n.removed.length
+      ? "Removed from the list: " + n.removed.join(", ") + "."
+      : null;
+    var moreLabel =
+      "and " +
+      (n.order.length - 12) +
+      " more: Show these features lists them all.";
     var islands = window.FeatureMapIslands;
     if (islands && typeof islands.mountFeatureNews === "function") {
       if (newsIsland && newsIsland !== islands && newsIslandUnmount) {
@@ -1020,58 +1076,6 @@
         newsIslandUnmount = null;
         newsIsland = null;
       }
-      var parts = [];
-      if (n.order.length)
-        parts.push(plural(n.order.length, "feature") + " changed");
-      if (n.removed.length) parts.push(n.removed.length + " removed");
-      if (n.boards.length)
-        parts.push(plural(n.boards.length, "board") + " updated");
-      if (n.calls.length)
-        parts.push(plural(n.calls.length, "call") + " by others");
-      var showOn = presetEq({ flags: ["new"] });
-      var featureItems = n.order.map(function (id) {
-        var r = BYID[id];
-        return {
-          id: id,
-          name: r.name,
-          what: newsWhat(n, id),
-          when: fmtWhen(n.ids[id].at),
-        };
-      });
-      var callItems = n.calls
-        .filter(function (a) {
-          return !a.fid;
-        })
-        .slice(0, 8)
-        .map(function (a, index) {
-          return {
-            id: [a.at, a.by || "", a.t || "", a.s || "", index].join("|"),
-            title: a.t,
-            summary: a.s,
-            byline:
-              (PM.names[a.by] ? PM.names[a.by] + " · " : "") + fmtWhen(a.at),
-            onActivate: a.go,
-          };
-        });
-      var boardsSummary = n.boards.length
-        ? "Boards updated: " +
-          n.boards
-            .map(function (b) {
-              return (
-                b.title +
-                (b.new
-                  ? " (new)"
-                  : b.added != null
-                    ? " (+" + b.added + " / −" + b.removed + ")"
-                    : "")
-              );
-            })
-            .join(", ") +
-          "."
-        : null;
-      var removedSummary = n.removed.length
-        ? "Removed from the list: " + n.removed.join(", ") + "."
-        : null;
       box.hidden = !n.any;
       newsIsland = islands;
       newsIslandUnmount = islands.mountFeatureNews(box, {
@@ -1089,11 +1093,7 @@
         ),
         markSeenLabel: T("Mark as seen"),
         whatChangedLabel: T("What changed"),
-        moreFeaturesLabel: T(
-          "and " +
-            (n.order.length - 12) +
-            " more: Show these features lists them all.",
-        ),
+        moreFeaturesLabel: T(moreLabel),
         onOpenFeature: function (id) {
           openDrawer(id, true);
         },
@@ -1112,18 +1112,8 @@
     box.textContent = "";
     box.hidden = !n.any;
     if (!n.any) return;
-    var parts = [];
-    if (n.order.length)
-      parts.push(plural(n.order.length, "feature") + " changed");
-    if (n.removed.length) parts.push(n.removed.length + " removed");
-    if (n.boards.length)
-      parts.push(plural(n.boards.length, "board") + " updated");
-    if (n.calls.length)
-      parts.push(plural(n.calls.length, "call") + " by others");
-    var showOn = presetEq({ flags: ["new"] });
     var list = el("ul", { class: "qlist" });
-    n.order.slice(0, 12).forEach(function (id) {
-      var r = BYID[id];
+    featureItems.slice(0, 12).forEach(function (item) {
       list.appendChild(
         el("li", null, [
           el(
@@ -1131,78 +1121,33 @@
             {
               type: "button",
               onclick: function () {
-                openDrawer(id, true);
+                openDrawer(item.id, true);
               },
             },
             [
-              el("span", null, [
-                r.name,
-                el("small", { text: newsWhat(n, id) }),
-              ]),
-              el("span", { class: "who", text: fmtWhen(n.ids[id].at) }),
+              el("span", null, [item.name, el("small", { text: item.what })]),
+              el("span", { class: "who", text: item.when }),
             ],
           ),
         ]),
       );
     });
-    if (n.order.length > 12)
+    if (featureItems.length > 12)
+      list.appendChild(el("li", { class: "who", text: moreLabel }));
+    callItems.forEach(function (a) {
       list.appendChild(
-        el("li", {
-          class: "who",
-          text:
-            "and " +
-            (n.order.length - 12) +
-            " more: Show these features lists them all.",
-        }),
-      );
-    n.calls
-      .filter(function (a) {
-        return !a.fid;
-      })
-      .slice(0, 8)
-      .forEach(function (a) {
-        list.appendChild(
-          el("li", null, [
-            el("button", { type: "button", onclick: a.go }, [
-              el("span", null, [a.t, el("small", { text: a.s })]),
-              el("span", {
-                class: "who",
-                text:
-                  (PM.names[a.by] ? PM.names[a.by] + " · " : "") +
-                  fmtWhen(a.at),
-              }),
-            ]),
+        el("li", null, [
+          el("button", { type: "button", onclick: a.onActivate }, [
+            el("span", null, [a.title, el("small", { text: a.summary })]),
+            el("span", { class: "who", text: a.byline }),
           ]),
-        );
-      });
-    if (n.boards.length)
-      list.appendChild(
-        el("li", {
-          class: "who",
-          text:
-            "Boards updated: " +
-            n.boards
-              .map(function (b) {
-                return (
-                  b.title +
-                  (b.new
-                    ? " (new)"
-                    : b.added != null
-                      ? " (+" + b.added + " / −" + b.removed + ")"
-                      : "")
-                );
-              })
-              .join(", ") +
-            ".",
-        }),
+        ]),
       );
-    if (n.removed.length)
-      list.appendChild(
-        el("li", {
-          class: "who",
-          text: "Removed from the list: " + n.removed.join(", ") + ".",
-        }),
-      );
+    });
+    if (boardsSummary)
+      list.appendChild(el("li", { class: "who", text: boardsSummary }));
+    if (removedSummary)
+      list.appendChild(el("li", { class: "who", text: removedSummary }));
     add(box, [
       el("span", { class: "news-h" }, [
         "New since your last visit",
@@ -4899,6 +4844,124 @@
       ],
     );
   }
+  function formatWaitingOn(blockers) {
+    return blockers
+      .map(function (k) {
+        var x = READY.filter(function (y) {
+          return y.k === k;
+        })[0];
+        return x ? T(x.t) : k;
+      })
+      .join(", ");
+  }
+  function peekConnectionsSection(r, opts) {
+    var conns = connectionsOf(r.id);
+    if (!conns.length) return null;
+    var ul = el("ul", { class: "g-conn" });
+    var shown = opts.limit ? conns.slice(0, opts.limit) : conns;
+    shown.forEach(function (x) {
+      var names = x.ids.slice(0, 3).map(function (id, k) {
+        return [
+          k ? ", " : "",
+          el("button", {
+            type: "button",
+            class: "who-l",
+            text: BYID[id].name,
+            onclick: function () {
+              opts.onPickFeature(id);
+            },
+          }),
+        ];
+      });
+      ul.appendChild(
+        el("li", null, [
+          el("span", { class: "g-ln l-" + x.layer }),
+          el("span", null, [
+            x.go
+              ? el("button", { type: "button", class: "who-l", onclick: x.go }, [
+                  el("b", { text: x.t }),
+                ])
+              : el("b", { text: x.t }),
+            el(
+              "small",
+              null,
+              [x.s].concat(
+                x.ids.length && x.layer !== "links"
+                  ? [" · with "].concat(
+                      [].concat.apply([], names),
+                      x.ids.length > 3
+                        ? [" and " + (x.ids.length - 3) + " more"]
+                        : [],
+                    )
+                  : [],
+              ),
+            ),
+          ]),
+          opts.allowUnlink && x.other
+            ? el(
+                "button",
+                {
+                  type: "button",
+                  class: "ib",
+                  "aria-label": "Remove this link",
+                  title: "Remove this link",
+                  onclick: function () {
+                    unlink(r.id, x.other);
+                  },
+                },
+                [icon("i-x")],
+              )
+            : el("span"),
+        ]),
+      );
+    });
+    if (opts.limit && conns.length > opts.limit)
+      ul.appendChild(
+        el("li", {
+          class: "who",
+          text: "and " + (conns.length - opts.limit) + " more in the details",
+        }),
+      );
+    return el("div", { class: "g-pk-sec" }, [
+      el("h4", { class: "eyebrow", text: opts.title }),
+      ul,
+    ]);
+  }
+  function peekNoteSection(r, prefix) {
+    var note = noteSlot(
+      prefix + ":" + r.id,
+      pmF(r.id).note,
+      "Scope, open questions, links to issues",
+      "Your note on " + r.name,
+      function (v) {
+        wsFeatureCommand("Note on “" + r.name + "”", {
+          type: "feature.setNote",
+          featureIds: [r.id],
+          note: v,
+        });
+      },
+    );
+    return note
+      ? el("div", { class: "g-pk-sec" }, [
+          el("h4", { class: "eyebrow", text: "Note" }),
+          note,
+        ])
+      : null;
+  }
+  function handleShiftDigitPriority(e, tg, applyPriority) {
+    var real = PRIO.filter(function (p) {
+        return p.k;
+      }),
+      d = +e.code.slice(5);
+    if (d > real.length) return false;
+    e.preventDefault();
+    if (!tg.length) {
+      toast("Select a feature first: click it, or Shift-click several.");
+      return true;
+    }
+    applyPriority(tg, d ? real[d - 1].k : "");
+    return true;
+  }
   function peekCard(r) {
     var c = condOf(r),
       p = effPhase(r),
@@ -5048,110 +5111,21 @@
         el("span", { class: "l", text: "Design" }),
         el("span", { class: "cellrow" }, [statusEl(r), designBtn(r)]),
         b.length ? el("span", { class: "l", text: "Waiting on" }) : null,
-        b.length
-          ? el("span", {
-              text: b
-                .map(function (k) {
-                  var x = READY.filter(function (y) {
-                    return y.k === k;
-                  })[0];
-                  return x ? T(x.t) : k;
-                })
-                .join(", "),
-            })
-          : null,
+        b.length ? el("span", { text: formatWaitingOn(b) }) : null,
       ]),
     );
-    var conns = connectionsOf(r.id);
-    if (conns.length) {
-      var ul = el("ul", { class: "g-conn" });
-      conns.forEach(function (x) {
-        var names = x.ids.slice(0, 3).map(function (id, k) {
-          return [
-            k ? ", " : "",
-            el("button", {
-              type: "button",
-              class: "who-l",
-              text: BYID[id].name,
-              onclick: function () {
-                panelGraphInteraction.setPeek(id);
-                st.sel = id;
-                renderWork();
-              },
-            }),
-          ];
-        });
-        ul.appendChild(
-          el("li", null, [
-            el("span", { class: "g-ln l-" + x.layer }),
-            el("span", null, [
-              x.go
-                ? el(
-                    "button",
-                    { type: "button", class: "who-l", onclick: x.go },
-                    [el("b", { text: x.t })],
-                  )
-                : el("b", { text: x.t }),
-              el(
-                "small",
-                null,
-                [x.s].concat(
-                  x.ids.length && x.layer !== "links"
-                    ? [" · with "].concat(
-                        [].concat.apply([], names),
-                        x.ids.length > 3
-                          ? [" and " + (x.ids.length - 3) + " more"]
-                          : [],
-                      )
-                    : [],
-                ),
-              ),
-            ]),
-            x.other
-              ? el(
-                  "button",
-                  {
-                    type: "button",
-                    class: "ib",
-                    "aria-label": "Remove this link",
-                    title: "Remove this link",
-                    onclick: function () {
-                      unlink(r.id, x.other);
-                    },
-                  },
-                  [icon("i-x")],
-                )
-              : el("span"),
-          ]),
-        );
-      });
-      card.appendChild(
-        el("div", { class: "g-pk-sec" }, [
-          el("h4", { class: "eyebrow", text: "Connected" }),
-          ul,
-        ]),
-      );
-    }
-    var note = noteSlot(
-      "pk:" + r.id,
-      pmF(r.id).note,
-      "Scope, open questions, links to issues",
-      "Your note on " + r.name,
-      function (v) {
-        wsFeatureCommand("Note on “" + r.name + "”", {
-          type: "feature.setNote",
-          featureIds: [r.id],
-          note: v,
-        });
+    var connSec = peekConnectionsSection(r, {
+      title: "Connected",
+      allowUnlink: true,
+      onPickFeature: function (id) {
+        panelGraphInteraction.setPeek(id);
+        st.sel = id;
+        renderWork();
       },
-    );
-    if (note)
-      card.appendChild(
-        el("div", { class: "g-pk-sec" }, [
-          el("h4", { class: "eyebrow", text: "Note" }),
-          note,
-        ]),
-      );
+    });
+    if (connSec) card.appendChild(connSec);
+    var noteSec = peekNoteSection(r, "pk");
+    if (noteSec) card.appendChild(noteSec);
     card.appendChild(
       el("div", { class: "g-pk-foot" }, [
         mini(
@@ -6604,20 +6578,8 @@
       }
       return false;
     }
-    if (e.shiftKey && /^Digit[0-9]$/.test(e.code)) {
-      var real = PRIO.filter(function (p) {
-          return p.k;
-        }),
-        d = +e.code.slice(5);
-      if (d > real.length) return false;
-      e.preventDefault();
-      if (!tg.length) {
-        toast("Select a feature first: click it, or Shift-click several.");
-        return true;
-      }
-      setPrio(tg, d ? real[d - 1].k : "");
-      return true;
-    }
+    if (e.shiftKey && /^Digit[0-9]$/.test(e.code))
+      return handleShiftDigitPriority(e, tg, setPrio);
     if (e.shiftKey) return false;
     var acts = {
       t: function () {
@@ -8671,105 +8633,17 @@
         el("span", { class: "l", text: "Design" }),
         el("span", { class: "cellrow" }, [statusEl(r), designBtn(r)]),
         b.length ? el("span", { class: "l", text: "Waiting on" }) : null,
-        b.length
-          ? el("span", {
-              text: b
-                .map(function (k) {
-                  var x = READY.filter(function (y) {
-                    return y.k === k;
-                  })[0];
-                  return x ? T(x.t) : k;
-                })
-                .join(", "),
-            })
-          : null,
+        b.length ? el("span", { text: formatWaitingOn(b) }) : null,
       ]),
     );
-    var conns = connectionsOf(r.id);
-    if (conns.length) {
-      var ul = el("ul", { class: "g-conn" });
-      conns.slice(0, 6).forEach(function (x) {
-        ul.appendChild(
-          el("li", null, [
-            el("span", {
-              class: "g-ln l-" + (x.layer === "flows" ? "flows" : x.layer),
-            }),
-            el("span", null, [
-              x.go
-                ? el(
-                    "button",
-                    { type: "button", class: "who-l", onclick: x.go },
-                    [el("b", { text: x.t })],
-                  )
-                : el("b", { text: x.t }),
-              el(
-                "small",
-                null,
-                [x.s].concat(
-                  x.ids.length && x.layer !== "links"
-                    ? [" · with "].concat(
-                        [].concat.apply(
-                          [],
-                          x.ids.slice(0, 3).map(function (id, k) {
-                            return [
-                              k ? ", " : "",
-                              el("button", {
-                                type: "button",
-                                class: "who-l",
-                                text: BYID[id].name,
-                                onclick: function () {
-                                  wsGo(id);
-                                },
-                              }),
-                            ];
-                          }),
-                        ),
-                        x.ids.length > 3
-                          ? [" and " + (x.ids.length - 3) + " more"]
-                          : [],
-                      )
-                    : [],
-                ),
-              ),
-            ]),
-            el("span"),
-          ]),
-        );
-      });
-      if (conns.length > 6)
-        ul.appendChild(
-          el("li", {
-            class: "who",
-            text: "and " + (conns.length - 6) + " more in the details",
-          }),
-        );
-      card.appendChild(
-        el("div", { class: "g-pk-sec" }, [
-          el("h4", { class: "eyebrow", text: "Relationships" }),
-          ul,
-        ]),
-      );
-    }
-    var note = noteSlot(
-      "wpk:" + r.id,
-      pmF(r.id).note,
-      "Scope, open questions, links to issues",
-      "Your note on " + r.name,
-      function (v) {
-        wsFeatureCommand("Note on “" + r.name + "”", {
-          type: "feature.setNote",
-          featureIds: [r.id],
-          note: v,
-        });
-      },
-    );
-    if (note)
-      card.appendChild(
-        el("div", { class: "g-pk-sec" }, [
-          el("h4", { class: "eyebrow", text: "Note" }),
-          note,
-        ]),
-      );
+    var connSec = peekConnectionsSection(r, {
+      title: "Relationships",
+      limit: 6,
+      onPickFeature: wsGo,
+    });
+    if (connSec) card.appendChild(connSec);
+    var noteSec = peekNoteSection(r, "wpk");
+    if (noteSec) card.appendChild(noteSec);
     card.appendChild(
       el("div", { class: "g-pk-foot" }, [
         mini(
@@ -10437,20 +10311,8 @@
       }
       return false;
     }
-    if (e.shiftKey && /^Digit[0-9]$/.test(e.code)) {
-      var real = PRIO.filter(function (p) {
-          return p.k;
-        }),
-        d = +e.code.slice(5);
-      if (d > real.length) return false;
-      e.preventDefault();
-      if (!tg.length) {
-        toast("Select a feature first: click it, or Shift-click several.");
-        return true;
-      }
-      wsSetPrio(tg, d ? real[d - 1].k : "");
-      return true;
-    }
+    if (e.shiftKey && /^Digit[0-9]$/.test(e.code))
+      return handleShiftDigitPriority(e, tg, wsSetPrio);
     if (e.shiftKey) return false;
     if (/^[1-5]$/.test(k)) {
       e.preventDefault();
@@ -13355,17 +13217,8 @@
       }),
     };
   }
-  function flowDetailView(fl) {
-    if (!fl) return null;
-    var phase = flowPhase(fl);
-    var status = flowState(fl.id);
-    var review = FLOW_ST.filter(function (item) {
-      return item.k === status;
-    })[0];
-    var counts = window.FMCore.countFlowStepStates(fl.steps);
-    var record = PM.flow[fl.id] || {};
-    var byline = whoLine(record);
-    var relatedItems = window.FMCore.projectFlowRelatedItems(
+  function flowRelatedItems(fl) {
+    return window.FMCore.projectFlowRelatedItems(
       fl.related,
       DEC,
       CONF,
@@ -13405,6 +13258,18 @@
         },
       };
     });
+  }
+  function flowDetailView(fl) {
+    if (!fl) return null;
+    var phase = flowPhase(fl);
+    var status = flowState(fl.id);
+    var review = FLOW_ST.filter(function (item) {
+      return item.k === status;
+    })[0];
+    var counts = window.FMCore.countFlowStepStates(fl.steps);
+    var record = PM.flow[fl.id] || {};
+    var byline = whoLine(record);
+    var relatedItems = flowRelatedItems(fl);
     return {
       id: fl.id,
       title: fl.title,
@@ -13850,51 +13715,17 @@
       );
     });
     add(box, [head, actions, pm, stepper, ol]);
-    var rel = window.FMCore.projectFlowRelatedItems(
-      fl.related,
-      DEC,
-      CONF,
-      SUG,
-      function (id) {
-        return !window.FMCore.isDecisionReviewOpen(decState(id));
-      },
-      function (id) {
-        return !!suggStatus(id);
-      },
-    ).map(function (item) {
-      if (item.kind === "suggestion")
-        return {
-          t: item.title,
-          k: "Suggestion",
-          go: function () {
-            featureFilters.setSuggestionFilter("all");
-            go("decisions");
-            requestAnimationFrame(function () {
-              var n = byId("s-" + item.id);
-              if (n) n.scrollIntoView({ block: "center" });
-            });
-          },
-          done: item.done,
-        };
-      return {
-        t: item.title,
-        k:
-          item.kind === "decision"
-            ? "Open question"
-            : "Conflict · " + item.where,
-        go: function () {
-          showDecision(item.id);
-        },
-        done: item.done,
-      };
-    });
+    var rel = flowRelatedItems(fl);
     if (rel.length) {
       var ql = el("ul", { class: "qlist" });
       rel.forEach(function (q) {
         ql.appendChild(
           el("li", null, [
-            el("button", { type: "button", onclick: q.go }, [
-              el("span", null, [q.t, el("small", { text: q.k })]),
+            el("button", { type: "button", onclick: q.onActivate }, [
+              el("span", null, [
+                q.title,
+                el("small", { text: q.kindLabel }),
+              ]),
               el("span", {
                 class: "sts" + (q.done ? " done" : ""),
                 text: q.done ? "Settled" : "Open",
