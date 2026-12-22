@@ -28,7 +28,10 @@ export interface CommandPaletteProps {
 
 const MAX_RESULTS = 50;
 
-/** Filter palette items by multi-token substring match across translated and source labels. */
+/**
+ * Filter palette items by multi-token substring match across translated and source labels.
+ * The closest name comes first; items of one group stay together, as the list shows them.
+ */
 export function filterCommandPaletteItems(
   items: readonly CommandPaletteItem[],
   query: string,
@@ -36,24 +39,42 @@ export function filterCommandPaletteItems(
 ): CommandPaletteItem[] {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return items.slice(0, MAX_RESULTS);
-  const matched: CommandPaletteItem[] = [];
+  const phrase = terms.join(" ");
+  const ranked: Array<{ item: CommandPaletteItem; rank: number }> = [];
   for (const item of items) {
-    const labelText = item.rawLabel
-      ? item.label
-      : `${t(item.label)} ${item.label}`;
+    const names = (
+      item.rawLabel ? item.label : `${t(item.label)}\n${item.label}`
+    ).toLowerCase();
     const detailText = item.detail
       ? item.rawDetail
         ? item.detail
         : `${t(item.detail)} ${item.detail}`
       : "";
     const haystack =
-      `${labelText} ${detailText} ${t(item.group)} ${item.group} ${item.keywords || ""}`.toLowerCase();
+      `${names} ${detailText} ${t(item.group)} ${item.group} ${item.keywords || ""}`.toLowerCase();
     if (terms.every((term) => haystack.includes(term))) {
-      matched.push(item);
-      if (matched.length >= MAX_RESULTS) break;
+      const lines = `\n${names}\n`;
+      ranked.push({
+        item,
+        rank: lines.includes(`\n${phrase}\n`)
+          ? 0
+          : lines.includes("\n" + phrase)
+            ? 1
+            : lines.includes(" " + phrase)
+              ? 2
+              : terms.every((term) => names.includes(term))
+                ? 3
+                : 4,
+      });
     }
   }
-  return matched;
+  const best = ranked
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, MAX_RESULTS)
+    .map(({ item }) => item);
+  return [...new Set(best.map((item) => item.group))].flatMap((group) =>
+    best.filter((item) => item.group === group),
+  );
 }
 
 export function CommandPalette({
