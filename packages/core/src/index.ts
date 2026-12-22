@@ -57,7 +57,6 @@ export * from "./graph/workspace/visual-state";
 // commands/workspace-replay-validation) and write-failure/rebasing helpers
 // (persistence/document-operation, persistence/write-failures) are bundled
 // inside fm-state.js rather than duplicated on FMCore.
-export * from "./commands/workspace-history";
 export * from "./news/news-since";
 export * from "./news/activity-feed";
 export * from "./news/seen-state";

@@ -510,7 +510,6 @@ export function wsChrome(): void {
     ".ws-rail",
     ".ws-bar",
     ".g-pop",
-    ".ws-legend",
     ".ws-key",
   ]) {
     box.querySelectorAll(selector).forEach((n) => n.remove());

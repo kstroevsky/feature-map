@@ -7246,17 +7246,18 @@ const connectDb = async () => {
 };
 const seedWorkspaceHistory = async () =>
   page.eval(`(() => {
-    const first = window.FMCore.appendWorkspaceCommand(
-      { undo: [], redo: [] },
-      "Earlier workspace change",
-      [window.FMCore.captureWorkspaceChange("feat", "history-sentinel", { priority: 1 }, { priority: 0 })],
-    );
-    const second = window.FMCore.appendWorkspaceCommand(
-      first,
-      "Undone workspace change",
-      [window.FMCore.captureWorkspaceChange("feat", "history-sentinel", { priority: 2 }, { priority: 1 })],
-    );
-    const history = window.FMCore.stepWorkspaceHistory(second, "undo").history;
+    const step = (label, from, to) => ({
+      label,
+      rec: [{
+        kind: "feat", id: "history-sentinel",
+        before: { priority: from }, after: { priority: to },
+        beforeExists: true, afterExists: true,
+      }],
+    });
+    const history = {
+      undo: [step("Earlier workspace change", 0, 1)],
+      redo: [step("Undone workspace change", 1, 2)],
+    };
     FeatureMapPanel.workspaceHistory.getState().replaceHistory(history);
     return history;
   })()`);

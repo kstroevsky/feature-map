@@ -212,10 +212,10 @@ describe("generated Artifact template", () => {
       );
       expect(activity[0].by).toBeUndefined();
       // Keep FMCore focused on browser selectors without re-bundling fm-state.js-owned command planners.
-      expect(context.window.FMCore.appendWorkspaceCommand).toBeTypeOf(
-        "function",
-      );
       for (const stateOwned of [
+        "appendWorkspaceCommand",
+        "captureWorkspaceChange",
+        "stepWorkspaceHistory",
         "planWorkspaceFeatureCommand",
         "planWorkspaceVariantCommand",
         "planWorkspaceIdeaCommand",
