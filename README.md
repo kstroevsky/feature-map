@@ -72,7 +72,7 @@ The map does not change while no Claude Code session runs in the project; design
 
 ## Development
 
-The modernization workspace runs on Node 22 and pnpm 11. The shared panel is still the existing Claude-compatible page. During the incremental migration, edit `apps/panel/legacy/panel.html` and run `pnpm build` to regenerate the checked-in `tool/panel/panel.html`. The separate React bundle is preparatory and is not shipped with the legacy page yet.
+The modernization workspace runs on Node 22 and pnpm 11. The map ships as a page template plus scripts, all generated into `tool/panel/`: the template and styles come from `apps/panel/legacy/panel.html`, the panel and its React views from `apps/panel/src/`, the domain logic from `packages/core/src/`. Edit those sources and run `pnpm build`; never edit `tool/panel/` by hand.
 
 ```sh
 pnpm install --frozen-lockfile
