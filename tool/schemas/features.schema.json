@@ -18,6 +18,10 @@
    "area": {
     "type": "string"
    },
+   "section": {
+    "type": "string",
+    "description": "The checklist heading the row sits under, when its area is another (set by import.areas)."
+   },
    "phase": {
     "type": [
      "string",

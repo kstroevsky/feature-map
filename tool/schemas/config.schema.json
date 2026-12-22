@@ -240,6 +240,95 @@
     },
     "parity": {
      "type": "string"
+    },
+    "evidence": {
+     "anyOf": [
+      {
+       "type": "boolean",
+       "enum": [
+        false
+       ]
+      },
+      {
+       "type": "object",
+       "properties": {
+        "root": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false
+      }
+     ]
+    },
+    "app": {
+     "description": "The app check: folders of the app's source to read for the features it has, saved screens of a built app, and the phase for features it finds that the list leaves unplaced.",
+     "type": "object",
+     "properties": {
+      "code": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "ui": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "phase": {
+       "type": "string"
+      },
+      "exclude": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "code"
+     ],
+     "additionalProperties": false
+    },
+    "areas": {
+     "description": "How a checklist's headings become areas (level, map, deltas, move), and the limits the areas check advises by (max areas, min features in one).",
+     "type": "object",
+     "properties": {
+      "level": {
+       "type": "number",
+       "enum": [
+        2
+       ]
+      },
+      "map": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "deltas": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "move": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "max": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "min": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     "additionalProperties": false
     }
    },
    "additionalProperties": false

@@ -1,0 +1,673 @@
+export type CanvasKind = "dc" | "html" | "images";
+
+export type RuleStatus = "broken" | "shifted" | "ok";
+
+export interface FeatureToken {
+  id: string;
+  step: number | null;
+  variant?: string;
+}
+
+export interface HtmlNode {
+  tag: string;
+  start: number;
+  openEnd: number;
+  closeStart?: number;
+  end?: number;
+  attrsSrc: string;
+  children: HtmlNode[];
+  parent: HtmlNode | null;
+}
+
+export type HtmlAttributes = Record<string, string>;
+
+export interface FindLocator {
+  tag: string;
+  nth?: number;
+  of?: number;
+  text?: string;
+  textStarts?: string;
+  attr?: string;
+}
+
+export interface HtmlBindingRule {
+  canvas?: string;
+  file?: string;
+  find: FindLocator;
+  feature: string;
+  label?: string;
+  note?: string;
+  do?: string;
+  view?: string;
+}
+
+export interface ScriptBindingRule {
+  canvas?: string;
+  file?: string;
+  after: string;
+  insert: string;
+}
+
+export interface StoredHtmlBindingRule extends HtmlBindingRule {
+  canvas: string;
+  file: string;
+}
+
+export interface StoredScriptBindingRule extends ScriptBindingRule {
+  canvas: string;
+  file: string;
+}
+
+/** A rule that finds its element by the text it shows once the board has rendered: for controls a script draws. */
+export interface LiveBindingRule {
+  canvas: string;
+  file: string;
+  live: { text: string; tag?: string };
+  feature: string;
+  label?: string;
+  note?: string;
+  do?: string;
+  view?: string;
+}
+
+export type BindingRule =
+  | StoredHtmlBindingRule
+  | StoredScriptBindingRule
+  | LiveBindingRule;
+export type ExtractedBindingRule = HtmlBindingRule | ScriptBindingRule;
+
+export interface RuleApplyReport<
+  TRule extends ExtractedBindingRule = ExtractedBindingRule,
+> {
+  rule: TRule;
+  status: RuleStatus;
+  found: number;
+}
+
+export interface HtmlRuleApplyResult {
+  out: string;
+  report: RuleApplyReport<HtmlBindingRule>[];
+}
+
+export interface ScriptRuleApplyResult {
+  out: string;
+  report: RuleApplyReport<ScriptBindingRule>[];
+}
+
+export interface DriftEntry {
+  canvas: string;
+  file: string;
+  status: RuleStatus;
+  found: number;
+  orphan?: boolean;
+  feature: string;
+  label?: string;
+}
+
+export interface FeatureSourceConfig {
+  file: string;
+  global?: string;
+  columns?: Record<string, number>;
+}
+
+export interface WorkspacePathConfig {
+  __dir: string;
+}
+
+export interface ProjectFileConfig extends WorkspacePathConfig {
+  project?: string;
+}
+
+export interface FeatureWorkspaceConfig extends WorkspacePathConfig {
+  features: FeatureSourceConfig;
+}
+
+export interface ProjectPhase {
+  k: string;
+  short?: string;
+  t?: string;
+}
+
+export interface ProjectStatus {
+  k: string;
+  t?: string;
+}
+
+export interface ProjectPlatform {
+  k: string;
+  t?: string;
+  match?: string;
+}
+
+export interface ProjectSettings {
+  name?: string;
+  url?: string;
+  logo?: string;
+  boardsIntro?: string;
+  language?: string;
+  phases?: ProjectPhase[];
+  statuses?: ProjectStatus[];
+  platforms?: ProjectPlatform[];
+  pmFeatures?: Record<string, { phase?: string | number }>;
+  pmSuggestions?: Record<string, { status?: string }>;
+}
+
+export interface PlanSuggestion {
+  id: string;
+  kind: string;
+  title: string;
+  area?: string;
+  phase?: string | number;
+  features?: string[];
+  problem?: string;
+  proposal?: string;
+}
+
+export interface PlanDecision {
+  id: string;
+  question: string;
+  features?: string[];
+}
+
+export interface PlanConflict {
+  id: string;
+  title: string;
+  features?: string[];
+}
+
+export interface PlanFlowStep {
+  title?: string;
+  screen?: string;
+  features?: string[];
+  play?: string[];
+}
+
+export interface PlanFlow {
+  id: string;
+  steps?: PlanFlowStep[];
+}
+
+export interface PlanBoard {
+  id: string;
+  screens?: string[];
+}
+
+export interface PlanData {
+  [key: string]: unknown;
+  screens?: Record<string, unknown>;
+  suggestions?: PlanSuggestion[];
+  decisions?: PlanDecision[];
+  conflicts?: PlanConflict[];
+  flows?: PlanFlow[];
+  boards?: PlanBoard[];
+}
+
+export interface BoardViewConfig {
+  id: string;
+  title?: string;
+  click: string;
+}
+
+export interface BoardConfig {
+  file: string;
+  title?: string;
+  w?: number;
+  h?: number;
+  live?: boolean;
+  open?: { click?: string };
+  views?: BoardViewConfig[];
+}
+
+export interface CanvasConfig {
+  id: string;
+  dir: string;
+  title?: string;
+  url?: string;
+  kind?: CanvasKind;
+  canvas?: string;
+  artifact?: { root?: string };
+  boards?: Array<string | BoardConfig>;
+  clearStorage?: string[];
+  runtime?: string;
+  runtimeFrom?: string;
+  images?: string;
+  regions?: string;
+}
+
+export interface WorkspaceConfig extends FeatureWorkspaceConfig {
+  __file: string;
+  layout?: number;
+  canvases?: CanvasConfig[];
+  rules?: string;
+  historyDir?: string;
+  project?: string;
+  reference?: string;
+  plan?: string;
+  pmData?: string;
+  heal?: string;
+  snapshot?: string;
+  changelog?: string;
+  syncFile?: string;
+  cache?: string;
+  checks?: string;
+  issues?: string;
+  runtimeDir?: string;
+  page?: string;
+  out?: string;
+  views?: boolean;
+  import?: {
+    checklist?: string;
+    runs?: string;
+    tests?: Array<{ path: string; platform: string }>;
+    issues?: boolean;
+    parity?: string;
+    evidence?: false | { root?: string };
+    app?: { code: string[]; ui?: string[]; phase?: string; exclude?: string[] };
+    areas?: AreaOptions;
+  };
+}
+
+/** How a checklist's headings become areas, and the limits the areas check advises by. */
+export interface AreaOptions {
+  /** 2: the `##` section; leave out for the nearest heading (`##` to `####`). */
+  level?: 2;
+  /** A heading (a section or a sub-section) → the area its items go to. */
+  map?: Record<string, string>;
+  /** Sections of changes to other parts (a changelog): their items go to the area most of their code family is in. */
+  deltas?: string[];
+  /** One item to an area, by its code. */
+  move?: Record<string, string>;
+  /** The areas check advises past this many areas (default 15) and below this many features in one (default 4). */
+  max?: number;
+  min?: number;
+}
+
+export interface FeatureSourceRecord {
+  [key: string]: unknown;
+}
+
+export type FeatureSourceRow = FeatureSourceRecord | unknown[];
+
+export interface FeatureRecord {
+  i: number;
+  id: string;
+  name: string;
+  area: string;
+  phase: string;
+  desc: string;
+  inferred: boolean;
+  status: string;
+  note: string;
+  src: string;
+  quality: boolean;
+  retired?: string;
+}
+
+export interface ImageRegion {
+  id: string;
+  label?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface ImageRegionSpec {
+  title?: string;
+  w?: number;
+  h?: number;
+  regions?: ImageRegion[];
+}
+
+export interface CanvasManifest {
+  order?: string[];
+  boards?: Record<string, { title?: string; w?: number; h?: number }>;
+}
+
+export interface LoadedBoardDraft {
+  file: string;
+  title: string;
+  w: number;
+  h: number;
+  image?: boolean;
+  regions?: ImageRegion[];
+  live?: boolean;
+  views?: BoardViewConfig[];
+  path?: string;
+  missing?: boolean;
+}
+
+export interface LoadedBoard extends LoadedBoardDraft {
+  path: string;
+  missing: boolean;
+}
+
+export interface LoadedCanvas {
+  id: string;
+  title: string;
+  url: string;
+  kind: CanvasKind;
+  dir: string;
+  clearStorage: string[];
+  runtime: string | null;
+  boards: LoadedBoard[];
+}
+
+export interface FeatureBinding {
+  canvas: string;
+  board: string;
+  step: number | null;
+  variant?: string;
+  label: string;
+  note: string;
+  do?: string;
+  view?: string;
+  tag: string;
+  order: number;
+  sig: string;
+}
+
+export type BindingIndex = Record<string, FeatureBinding[]>;
+
+export interface BindingContext {
+  rules: BindingRule[] | null;
+  report?: DriftEntry[];
+}
+
+export interface ScanResult {
+  canvases: LoadedCanvas[];
+  bindings: BindingIndex;
+  drift: DriftEntry[];
+  rules: BindingRule[] | null;
+}
+
+export interface CheckProblem {
+  kind: "variant-gone" | RuleStatus | "unknown" | "step-gap" | "missing-board";
+  id: string;
+  detail?: string;
+  where?: string[];
+  hint?: string[];
+}
+
+export interface CheckResult extends ScanResult {
+  features: FeatureRecord[];
+  problems: CheckProblem[];
+  bound: FeatureRecord[];
+  variantsGone: Array<{ id: string; variant: string }>;
+}
+
+export interface BuildChange {
+  canvas: string;
+  board: string;
+  title: string;
+  at: string;
+  added: ElementChange[];
+  removed: ElementChange[];
+}
+
+export interface CanvasDependency {
+  canvas: LoadedCanvas;
+  root: string;
+  files: Array<{
+    abs: string;
+    rel: string;
+    sha: string | null;
+  }>;
+}
+
+export interface LiveCanvasState {
+  version?: string;
+  files: Record<string, string>;
+}
+
+export type LiveState = Record<string, LiveCanvasState>;
+
+export interface SyncCanvasRecord {
+  id: string;
+  title?: string;
+  url?: string;
+  version?: string | null;
+  files?: Record<string, string | null>;
+  runtime?: { path: string; sha: string } | null;
+  changedInLastSync?: string[];
+  gone?: string[];
+}
+
+export interface SyncState {
+  syncedAt?: string;
+  checkedAt?: string;
+  canvases?: SyncCanvasRecord[];
+}
+
+export interface CanvasSyncStatus {
+  id: string;
+  title: string;
+  url: string;
+  version: string | null | undefined;
+  lastVersion: string | null | undefined;
+  files: Record<string, string | null>;
+  pull: string[];
+  gone: string[];
+  newBoards: string[];
+  changedSinceLast: string[];
+  runtime: { path: string; sha: string } | null;
+  runtimeChanged: boolean;
+}
+
+export interface HealProposal {
+  key: string;
+  proposalHash: string;
+  canvas: string;
+  file: string;
+  feature: string;
+  label: string;
+  old: FindLocator;
+  find: FindLocator;
+  to: string;
+  tag: string;
+  score: number;
+  margin: number;
+  auto: boolean;
+}
+
+export interface BuildNews {
+  at: string;
+  changed?: string[];
+  bound?: string[];
+  unbound?: string[];
+  added?: string[];
+  removed?: Array<{ id: string; name: string }>;
+  moved?: Array<{ id: string; from: string; to: string }>;
+  edited?: string[];
+  boards?: Array<{
+    canvas: string;
+    board: string;
+    title: string;
+    new?: true;
+    added?: number;
+    removed?: number;
+  }>;
+}
+
+export type BuildNewsChanges = Omit<BuildNews, "at">;
+
+export interface BuildNewsLog {
+  prints?: Record<string, string>;
+  rows?: Record<string, [string, string, string]>;
+  boards?: Record<string, string>;
+  entries?: BuildNews[];
+}
+
+export interface BuildResult extends CheckResult {
+  out: string;
+  files: Record<string, string>;
+  changes: BuildChange[];
+  unbound: Array<{
+    canvas: string;
+    board: string;
+    title: string;
+    items: Array<{ tag: string; label: string }>;
+  }>;
+  heal: HealProposal[];
+  variants: unknown;
+  screens: unknown[];
+  news: BuildNews | null;
+  buildId: string;
+  /** Like buildId, without the record of the last sync with the designs: equal ids show viewers the same map. */
+  contentId: string;
+  summary: string[];
+  page: string;
+  /** The map as one self-contained HTML file, to send outside Claude. */
+  standalone: string;
+  /** What the project's docs say: features they describe, unbound features they place, codes the list lacks. */
+  evidence: {
+    features: number;
+    proposed: string[];
+    unknownCodes: string[];
+  } | null;
+  /** The app check: features found in the app, checked by reading the code, and placed by it. */
+  app: {
+    inApp: number;
+    features: number;
+    checked: number;
+    placed: number;
+    phase: string;
+  } | null;
+  /** The grouping into areas: its score now, and before when this build changed it (null on older layouts). */
+  areas?: {
+    areas: number;
+    modularity: number | null;
+    changed: boolean;
+    /** Whether the previous score used the same feature relationship graph. */
+    comparable: boolean;
+    was: number | null;
+    wasAreas: number | null;
+    warnings: number;
+  } | null;
+  areasError?: string | null;
+}
+
+export interface PullResult {
+  dest: string;
+  relPath: string;
+  changed: boolean;
+  kept: boolean;
+}
+
+export interface BoundElement {
+  el: HtmlNode;
+  tokens: FeatureToken[];
+  label: string;
+  note: string;
+  do: string;
+  view: string;
+  tag: string;
+}
+
+export interface ScriptAttributeBinding {
+  pos: number;
+  kind: "attr";
+  tokens: FeatureToken[];
+  tag: string;
+  label: string;
+  note: string;
+  do: string;
+}
+
+export interface ScriptSetterBinding {
+  pos: number;
+  kind: "set";
+  target: string;
+  tokens: FeatureToken[];
+  tag: string;
+  label: string;
+  note: string;
+  do: string;
+}
+
+export type ScriptBinding = ScriptAttributeBinding | ScriptSetterBinding;
+
+export type LocalAsset =
+  | { el: HtmlNode; kind: "css"; path: string }
+  | { el: HtmlNode; kind: "js"; path: string };
+
+export interface BoardRecord {
+  tokens: FeatureToken[];
+  label: string;
+  note: string;
+  do?: string;
+  view?: string;
+  tag: string;
+  sig: string;
+}
+
+export interface ScriptAsset {
+  path: string;
+  js: string;
+  list: ScriptBinding[];
+  first: number;
+}
+
+export interface CollectBoardOptions {
+  build?: boolean;
+  ctx?: BindingContext | null;
+  src?: string | null;
+}
+
+export interface CollectBoardResult {
+  records: BoardRecord[];
+  html?: string;
+}
+
+export interface FindTargetOptions {
+  nth?: number | string;
+  attr?: string;
+  text?: string;
+  up?: number | string;
+}
+
+export interface TagOptions extends FindTargetOptions {
+  label?: string;
+  note?: string;
+  do?: string;
+}
+
+export interface ElementInventory {
+  el: HtmlNode;
+  tag: string;
+  label: string;
+  kind: "heading" | "control";
+  sig: string;
+}
+
+export interface ElementChange {
+  tag: string;
+  label: string;
+  kind: "heading" | "control";
+}
+
+export interface BindingVariantChoice {
+  chosen?: string;
+  rejected?: string[];
+  why?: string;
+  at?: string;
+}
+
+export interface BindingFile {
+  rules: BindingRule[];
+  variants: {
+    names: Record<string, string>;
+    chosen: Record<string, BindingVariantChoice>;
+  };
+}
+
+export interface ExtractedFile {
+  path: string;
+  stripped: string;
+  rules: number;
+}
+
+export interface ExtractResult {
+  rules: BindingRule[];
+  files: ExtractedFile[];
+}

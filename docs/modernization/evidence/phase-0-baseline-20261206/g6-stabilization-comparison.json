@@ -1,0 +1,1154 @@
+{
+  "date": "2026-12-07",
+  "method": "AntV G6 5.1.1 internal instrumentation on bounded fixtures, same current panel with wsStablePayloads helper and invocation removed for the before case. Alternating before and after runs with repetition 0 as warm-up and repetitions 1-3 measured. Fresh Chrome profile and unique server origin per sample. Timings are end-to-end single interactions, not paired browser-level frame metrics.",
+  "fixtures": {
+    "500-features-decision-10": {
+      "featureCount": 500,
+      "decisionGroupSize": 10,
+      "subjects": {
+        "before": {
+          "samples": [
+            {
+              "warmup": true,
+              "panelSha256": "21eb9a47d29501ef779eb4bb689cee064ab6b892359f7991ef2e388c7a0909ab",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 893.6,
+                  "updated": {
+                    "node": 508,
+                    "edge": 2730
+                  },
+                  "created": {
+                    "edge": 2250
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 2730
+                  },
+                  "styleMs": 6.8
+                },
+                "decision-disable": {
+                  "elapsedMs": 304.8,
+                  "updated": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 2250
+                  },
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 3.1
+                },
+                "flow-disable": {
+                  "elapsedMs": 85.2,
+                  "updated": {
+                    "node": 508
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 480
+                  },
+                  "callbacks": {
+                    "node": 508
+                  },
+                  "styleMs": 2.4
+                },
+                "flow-enable": {
+                  "elapsedMs": 239.3,
+                  "updated": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "created": {
+                    "edge": 480
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 2.8
+                }
+              }
+            },
+            {
+              "warmup": false,
+              "panelSha256": "21eb9a47d29501ef779eb4bb689cee064ab6b892359f7991ef2e388c7a0909ab",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 934.6,
+                  "updated": {
+                    "node": 508,
+                    "edge": 2730
+                  },
+                  "created": {
+                    "edge": 2250
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 2730
+                  },
+                  "styleMs": 6.8
+                },
+                "decision-disable": {
+                  "elapsedMs": 315.4,
+                  "updated": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 2250
+                  },
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 3.1
+                },
+                "flow-disable": {
+                  "elapsedMs": 87.7,
+                  "updated": {
+                    "node": 508
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 480
+                  },
+                  "callbacks": {
+                    "node": 508
+                  },
+                  "styleMs": 2.7
+                },
+                "flow-enable": {
+                  "elapsedMs": 249.4,
+                  "updated": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "created": {
+                    "edge": 480
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 2.8
+                }
+              }
+            },
+            {
+              "warmup": false,
+              "panelSha256": "21eb9a47d29501ef779eb4bb689cee064ab6b892359f7991ef2e388c7a0909ab",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 912.3,
+                  "updated": {
+                    "node": 508,
+                    "edge": 2730
+                  },
+                  "created": {
+                    "edge": 2250
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 2730
+                  },
+                  "styleMs": 7
+                },
+                "decision-disable": {
+                  "elapsedMs": 319.9,
+                  "updated": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 2250
+                  },
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 3.2
+                },
+                "flow-disable": {
+                  "elapsedMs": 102.2,
+                  "updated": {
+                    "node": 508
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 480
+                  },
+                  "callbacks": {
+                    "node": 508
+                  },
+                  "styleMs": 3.4
+                },
+                "flow-enable": {
+                  "elapsedMs": 251.7,
+                  "updated": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "created": {
+                    "edge": 480
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 3.1
+                }
+              }
+            },
+            {
+              "warmup": false,
+              "panelSha256": "21eb9a47d29501ef779eb4bb689cee064ab6b892359f7991ef2e388c7a0909ab",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 907.1,
+                  "updated": {
+                    "node": 508,
+                    "edge": 2730
+                  },
+                  "created": {
+                    "edge": 2250
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 2730
+                  },
+                  "styleMs": 6.6
+                },
+                "decision-disable": {
+                  "elapsedMs": 310.8,
+                  "updated": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 2250
+                  },
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 3.3
+                },
+                "flow-disable": {
+                  "elapsedMs": 86.5,
+                  "updated": {
+                    "node": 508
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 480
+                  },
+                  "callbacks": {
+                    "node": 508
+                  },
+                  "styleMs": 2.5
+                },
+                "flow-enable": {
+                  "elapsedMs": 248,
+                  "updated": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "created": {
+                    "edge": 480
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 2.9
+                }
+              }
+            }
+          ],
+          "summary": {
+            "decision-enable": {
+              "medianMs": 912.3,
+              "minMs": 907.1,
+              "maxMs": 934.6
+            },
+            "decision-disable": {
+              "medianMs": 315.4,
+              "minMs": 310.8,
+              "maxMs": 319.9
+            },
+            "flow-disable": {
+              "medianMs": 87.7,
+              "minMs": 86.5,
+              "maxMs": 102.2
+            },
+            "flow-enable": {
+              "medianMs": 249.4,
+              "minMs": 248,
+              "maxMs": 251.7
+            }
+          }
+        },
+        "after": {
+          "samples": [
+            {
+              "warmup": true,
+              "panelSha256": "9a24424c85af11af09776d92897203b12a390fe7ca0817a8aa0f75d059ea667f",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 506.9,
+                  "updated": {},
+                  "created": {
+                    "edge": 2250
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 2730
+                  },
+                  "styleMs": 7.9
+                },
+                "decision-disable": {
+                  "elapsedMs": 240,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 2250
+                  },
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 3.1
+                },
+                "flow-disable": {
+                  "elapsedMs": 36.1,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 480
+                  },
+                  "callbacks": {
+                    "node": 508
+                  },
+                  "styleMs": 2.3
+                },
+                "flow-enable": {
+                  "elapsedMs": 131,
+                  "updated": {},
+                  "created": {
+                    "edge": 480
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 2.8
+                }
+              }
+            },
+            {
+              "warmup": false,
+              "panelSha256": "9a24424c85af11af09776d92897203b12a390fe7ca0817a8aa0f75d059ea667f",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 505.8,
+                  "updated": {},
+                  "created": {
+                    "edge": 2250
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 2730
+                  },
+                  "styleMs": 7.8
+                },
+                "decision-disable": {
+                  "elapsedMs": 192.5,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 2250
+                  },
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 4.2
+                },
+                "flow-disable": {
+                  "elapsedMs": 36.4,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 480
+                  },
+                  "callbacks": {
+                    "node": 508
+                  },
+                  "styleMs": 2.4
+                },
+                "flow-enable": {
+                  "elapsedMs": 127.6,
+                  "updated": {},
+                  "created": {
+                    "edge": 480
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 2.8
+                }
+              }
+            },
+            {
+              "warmup": false,
+              "panelSha256": "9a24424c85af11af09776d92897203b12a390fe7ca0817a8aa0f75d059ea667f",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 501.8,
+                  "updated": {},
+                  "created": {
+                    "edge": 2250
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 2730
+                  },
+                  "styleMs": 7.4
+                },
+                "decision-disable": {
+                  "elapsedMs": 191.5,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 2250
+                  },
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 3
+                },
+                "flow-disable": {
+                  "elapsedMs": 35.9,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 480
+                  },
+                  "callbacks": {
+                    "node": 508
+                  },
+                  "styleMs": 2.3
+                },
+                "flow-enable": {
+                  "elapsedMs": 128.2,
+                  "updated": {},
+                  "created": {
+                    "edge": 480
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 2.8
+                }
+              }
+            },
+            {
+              "warmup": false,
+              "panelSha256": "9a24424c85af11af09776d92897203b12a390fe7ca0817a8aa0f75d059ea667f",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 556.4,
+                  "updated": {},
+                  "created": {
+                    "edge": 2250
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 2730
+                  },
+                  "styleMs": 8
+                },
+                "decision-disable": {
+                  "elapsedMs": 197.1,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 2250
+                  },
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 3
+                },
+                "flow-disable": {
+                  "elapsedMs": 39,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 480
+                  },
+                  "callbacks": {
+                    "node": 508
+                  },
+                  "styleMs": 2.5
+                },
+                "flow-enable": {
+                  "elapsedMs": 126.9,
+                  "updated": {},
+                  "created": {
+                    "edge": 480
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 508,
+                    "edge": 480
+                  },
+                  "styleMs": 3.1
+                }
+              }
+            }
+          ],
+          "summary": {
+            "decision-enable": {
+              "medianMs": 505.8,
+              "minMs": 501.8,
+              "maxMs": 556.4
+            },
+            "decision-disable": {
+              "medianMs": 192.5,
+              "minMs": 191.5,
+              "maxMs": 197.1
+            },
+            "flow-disable": {
+              "medianMs": 36.4,
+              "minMs": 35.9,
+              "maxMs": 39
+            },
+            "flow-enable": {
+              "medianMs": 127.6,
+              "minMs": 126.9,
+              "maxMs": 128.2
+            }
+          }
+        }
+      }
+    },
+    "100-features-decision-100": {
+      "featureCount": 100,
+      "decisionGroupSize": 100,
+      "subjects": {
+        "before": {
+          "samples": [
+            {
+              "warmup": true,
+              "panelSha256": "21eb9a47d29501ef779eb4bb689cee064ab6b892359f7991ef2e388c7a0909ab",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 1664.5,
+                  "updated": {
+                    "node": 104,
+                    "edge": 5046
+                  },
+                  "created": {
+                    "edge": 4950
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 5046
+                  },
+                  "styleMs": 9.1
+                },
+                "decision-disable": {
+                  "elapsedMs": 566.6,
+                  "updated": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 4950
+                  },
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 2
+                },
+                "flow-disable": {
+                  "elapsedMs": 23.7,
+                  "updated": {
+                    "node": 104
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 96
+                  },
+                  "callbacks": {
+                    "node": 104
+                  },
+                  "styleMs": 1.4
+                },
+                "flow-enable": {
+                  "elapsedMs": 55.8,
+                  "updated": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "created": {
+                    "edge": 96
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 1.6
+                }
+              }
+            },
+            {
+              "warmup": false,
+              "panelSha256": "21eb9a47d29501ef779eb4bb689cee064ab6b892359f7991ef2e388c7a0909ab",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 1670.8,
+                  "updated": {
+                    "node": 104,
+                    "edge": 5046
+                  },
+                  "created": {
+                    "edge": 4950
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 5046
+                  },
+                  "styleMs": 9.5
+                },
+                "decision-disable": {
+                  "elapsedMs": 562.6,
+                  "updated": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 4950
+                  },
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 2.1
+                },
+                "flow-disable": {
+                  "elapsedMs": 25.8,
+                  "updated": {
+                    "node": 104
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 96
+                  },
+                  "callbacks": {
+                    "node": 104
+                  },
+                  "styleMs": 3
+                },
+                "flow-enable": {
+                  "elapsedMs": 56.1,
+                  "updated": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "created": {
+                    "edge": 96
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 1.5
+                }
+              }
+            },
+            {
+              "warmup": false,
+              "panelSha256": "21eb9a47d29501ef779eb4bb689cee064ab6b892359f7991ef2e388c7a0909ab",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 1673.7,
+                  "updated": {
+                    "node": 104,
+                    "edge": 5046
+                  },
+                  "created": {
+                    "edge": 4950
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 5046
+                  },
+                  "styleMs": 9.2
+                },
+                "decision-disable": {
+                  "elapsedMs": 568.5,
+                  "updated": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 4950
+                  },
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 2
+                },
+                "flow-disable": {
+                  "elapsedMs": 22.9,
+                  "updated": {
+                    "node": 104
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 96
+                  },
+                  "callbacks": {
+                    "node": 104
+                  },
+                  "styleMs": 1.4
+                },
+                "flow-enable": {
+                  "elapsedMs": 63.5,
+                  "updated": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "created": {
+                    "edge": 96
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 1.7
+                }
+              }
+            },
+            {
+              "warmup": false,
+              "panelSha256": "21eb9a47d29501ef779eb4bb689cee064ab6b892359f7991ef2e388c7a0909ab",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 1633.6,
+                  "updated": {
+                    "node": 104,
+                    "edge": 5046
+                  },
+                  "created": {
+                    "edge": 4950
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 5046
+                  },
+                  "styleMs": 9.2
+                },
+                "decision-disable": {
+                  "elapsedMs": 560.2,
+                  "updated": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 4950
+                  },
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 2.3
+                },
+                "flow-disable": {
+                  "elapsedMs": 25.4,
+                  "updated": {
+                    "node": 104
+                  },
+                  "created": {},
+                  "destroyed": {
+                    "edge": 96
+                  },
+                  "callbacks": {
+                    "node": 104
+                  },
+                  "styleMs": 1.4
+                },
+                "flow-enable": {
+                  "elapsedMs": 57.4,
+                  "updated": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "created": {
+                    "edge": 96
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 1.5
+                }
+              }
+            }
+          ],
+          "summary": {
+            "decision-enable": {
+              "medianMs": 1670.8,
+              "minMs": 1633.6,
+              "maxMs": 1673.7
+            },
+            "decision-disable": {
+              "medianMs": 562.6,
+              "minMs": 560.2,
+              "maxMs": 568.5
+            },
+            "flow-disable": {
+              "medianMs": 25.4,
+              "minMs": 22.9,
+              "maxMs": 25.8
+            },
+            "flow-enable": {
+              "medianMs": 57.4,
+              "minMs": 56.1,
+              "maxMs": 63.5
+            }
+          }
+        },
+        "after": {
+          "samples": [
+            {
+              "warmup": true,
+              "panelSha256": "9a24424c85af11af09776d92897203b12a390fe7ca0817a8aa0f75d059ea667f",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 1031.4,
+                  "updated": {},
+                  "created": {
+                    "edge": 4950
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 5046
+                  },
+                  "styleMs": 10.9
+                },
+                "decision-disable": {
+                  "elapsedMs": 521.5,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 4950
+                  },
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 2
+                },
+                "flow-disable": {
+                  "elapsedMs": 15.6,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 96
+                  },
+                  "callbacks": {
+                    "node": 104
+                  },
+                  "styleMs": 1.7
+                },
+                "flow-enable": {
+                  "elapsedMs": 33.5,
+                  "updated": {},
+                  "created": {
+                    "edge": 96
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 1.4
+                }
+              }
+            },
+            {
+              "warmup": false,
+              "panelSha256": "9a24424c85af11af09776d92897203b12a390fe7ca0817a8aa0f75d059ea667f",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 1026.6,
+                  "updated": {},
+                  "created": {
+                    "edge": 4950
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 5046
+                  },
+                  "styleMs": 11.3
+                },
+                "decision-disable": {
+                  "elapsedMs": 519.3,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 4950
+                  },
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 1.7
+                },
+                "flow-disable": {
+                  "elapsedMs": 17.1,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 96
+                  },
+                  "callbacks": {
+                    "node": 104
+                  },
+                  "styleMs": 1.4
+                },
+                "flow-enable": {
+                  "elapsedMs": 35,
+                  "updated": {},
+                  "created": {
+                    "edge": 96
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 1.6
+                }
+              }
+            },
+            {
+              "warmup": false,
+              "panelSha256": "9a24424c85af11af09776d92897203b12a390fe7ca0817a8aa0f75d059ea667f",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 1032.3,
+                  "updated": {},
+                  "created": {
+                    "edge": 4950
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 5046
+                  },
+                  "styleMs": 10.5
+                },
+                "decision-disable": {
+                  "elapsedMs": 513.7,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 4950
+                  },
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 1.8
+                },
+                "flow-disable": {
+                  "elapsedMs": 16.9,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 96
+                  },
+                  "callbacks": {
+                    "node": 104
+                  },
+                  "styleMs": 1.6
+                },
+                "flow-enable": {
+                  "elapsedMs": 33.2,
+                  "updated": {},
+                  "created": {
+                    "edge": 96
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 1.8
+                }
+              }
+            },
+            {
+              "warmup": false,
+              "panelSha256": "9a24424c85af11af09776d92897203b12a390fe7ca0817a8aa0f75d059ea667f",
+              "browserProduct": "Chrome/158.0.8127.108",
+              "g6Sha384": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+              "results": {
+                "decision-enable": {
+                  "elapsedMs": 1074,
+                  "updated": {},
+                  "created": {
+                    "edge": 4950
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 5046
+                  },
+                  "styleMs": 10.3
+                },
+                "decision-disable": {
+                  "elapsedMs": 527.3,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 4950
+                  },
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 2
+                },
+                "flow-disable": {
+                  "elapsedMs": 17.5,
+                  "updated": {},
+                  "created": {},
+                  "destroyed": {
+                    "edge": 96
+                  },
+                  "callbacks": {
+                    "node": 104
+                  },
+                  "styleMs": 1.5
+                },
+                "flow-enable": {
+                  "elapsedMs": 33.7,
+                  "updated": {},
+                  "created": {
+                    "edge": 96
+                  },
+                  "destroyed": {},
+                  "callbacks": {
+                    "node": 104,
+                    "edge": 96
+                  },
+                  "styleMs": 1.5
+                }
+              }
+            }
+          ],
+          "summary": {
+            "decision-enable": {
+              "medianMs": 1032.3,
+              "minMs": 1026.6,
+              "maxMs": 1074
+            },
+            "decision-disable": {
+              "medianMs": 519.3,
+              "minMs": 513.7,
+              "maxMs": 527.3
+            },
+            "flow-disable": {
+              "medianMs": 17.1,
+              "minMs": 16.9,
+              "maxMs": 17.5
+            },
+            "flow-enable": {
+              "medianMs": 33.7,
+              "minMs": 33.2,
+              "maxMs": 35
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -6,6 +6,8 @@
   "Flows": "Сценарии",
   "Decisions": "Решения",
   "Boards": "Макеты",
+  "Not bound": "Нет привязки",
+  "Open in Claude": "Открыть в Claude",
   "Reference": "Справка",
   "Feature map": "Карта функций",
   "Feature": "Функция",
@@ -95,6 +97,8 @@
   "Close (Esc)": "Закрыть (Esc)",
   "Previous (k)": "Предыдущая (k)",
   "Next (j)": "Следующая (j)",
+  "Previous feature (k)": "Предыдущая функция (k)",
+  "Next feature (j)": "Следующая функция (j)",
   "Note": "Заметка",
   "Add a note": "Добавить заметку",
   "Your plan": "Ваш план",
@@ -235,6 +239,15 @@
   "Not checked yet": "Ещё не проверено",
   "Not set": "Не задан",
   "Not phased": "Без этапа",
+  "Possible from": "Возможен с этапа",
+  "because of": "из-за",
+  "flow agreed": "сценария согласовано",
+  "flows agreed": "сценариев согласовано",
+  "Drag a card to another phase to move it. Moves are saved for everyone with edit access and shown with a dashed phase.": "Перетащите карточку в другой этап, чтобы перенести её. Перенос сохраняется для всех, у кого есть право редактирования; этап отмечается пунктиром.",
+  "Open this page in Claude to move features between phases.": "Откройте эту страницу в Claude, чтобы переносить функции между этапами.",
+  "Moving features between phases needs edit access to this page.": "Чтобы переносить функции между этапами, нужно право редактирования этой страницы.",
+  "Press Space to pick up a feature. Use the left and right arrow keys to choose a phase, Enter to move, or Escape to cancel.": "Нажмите пробел, чтобы взять функцию. Стрелками влево и вправо выберите этап, Enter — перенести, Escape — отменить.",
+  "Phase inferred by Claude; the roadmap does not name it": "Этап предположил Claude; в плане он не назван",
   "No phase yet": "Этап ещё не назначен",
   "Show them in the table": "Показать их в таблице",
   "Show in the table": "Показать в таблице",
@@ -244,7 +257,7 @@
   "Decided and designed; not placed in a phase, or no priority yet": "Решено и нарисовано; нет этапа или приоритета",
   "An open question, a way to choose or a suggestion to triage": "Открытый вопрос, выбор варианта или предложение на решение",
   "Nothing drawn for it yet": "Для неё пока ничего не нарисовано",
-  "Won't do, or no longer in the checklist": "Не будем делать, или больше нет в чек-листе",
+  "Won't do, removed from the app, or no longer in the checklist": "Не будем делать, убрано из приложения, или больше нет в чек-листе",
   "What the colors mean. Press one to light up those features.": "Что значат цвета. Нажмите, чтобы подсветить эти функции.",
   "Each square is one feature. Point at it to read it, click it to open it. Click an area or a phase to list it in the table.": "Каждый квадрат — одна функция. Наведите, чтобы прочитать, нажмите, чтобы открыть. Нажмите на раздел или этап, чтобы увидеть его в таблице.",
   "Point at a feature to read about it, click it to open it. Click an area or a phase to list it in the table.": "Наведите на функцию, чтобы прочитать о ней, нажмите, чтобы открыть. Нажмите на раздел или этап, чтобы увидеть его в таблице.",
@@ -258,7 +271,6 @@
   "Designed and decided, with nothing open: waiting for your approval": "Нарисовано и решено, ничего не открыто: ждёт вашего одобрения",
   "An open question, a way to choose, a conflict or a suggestion waits for a call": "Открытый вопрос, выбор варианта, противоречие или предложение ждут решения",
   "Not designed yet: only described": "Ещё не нарисовано: только описано",
-  "Not in the plan yet: no phase, or marked experimental": "Ещё не в плане: нет этапа или отмечено как эксперимент",
   "Connections": "Связи",
   "Shared decisions": "Общие решения",
   "Same screen": "Один экран",
@@ -451,7 +463,58 @@
   "More links": "Больше связей",
   "A quality": "Качество",
   "List place": "Место в списке",
-  "Since last visit": "С прошлого визита"
+  "Since last visit": "С прошлого визита",
+  "In the project": "В проекте",
+  "Boards named": "Названные макеты",
+  "Code and tests": "Код и тесты",
+  "Code": "Код",
+  "Where it is described": "Где описано",
+  "Not in the plan yet: no phase and not found in the app, or marked experimental": "Ещё не в плане: нет этапа и не найдено в приложении, или отмечено как эксперимент",
+  "In the app": "В приложении",
+  "Seen in the built app": "Видно в собранном приложении",
+  "In the app's code": "В коде приложения",
+  "Partly in the app": "Частично в приложении",
+  "Possibly in the code": "Возможно, в коде",
+  "Not in the app": "Нет в приложении",
+  "Removed from the app": "Убрано из приложения",
+  "Not found in the app": "Не найдено в приложении",
+  "Built with": "Сделано вместе с",
+  "Shares the app's files with this feature": "Общие файлы приложения с этой функцией",
+  "Where it is in the app": "Где это в приложении",
+  "Read": "Прочитано",
+  "Code names it": "Код называет её",
+  "A test names it": "Тест называет её",
+  "Shows its label": "Показывает её подпись",
+  "Shows the design's words": "Показывает слова из макета",
+  "Shows matching words": "Показывает совпадающие слова",
+  "Mentions": "Упоминает",
+  "On a built-app screen": "На экране собранного приложения",
+  "Checked by reading the code.": "Проверено по коду.",
+  "Placed here because the app already has it; the roadmap does not name it": "Здесь, потому что в приложении это уже есть; в плане этап не назван",
+  "Placed here because the app already has it": "Здесь, потому что в приложении это уже есть",
+  "Reading the code will tell whether it is there.": "Есть ли она, покажет чтение кода.",
+  "Approval outdated": "Одобрение устарело",
+  "Approval outdated.": "Одобрение устарело.",
+  "Approval outdated:": "Одобрение устарело:",
+  "Outdated": "Устарело",
+  "Re-approve": "Одобрить снова",
+  "design changed since approval; needs re-review.": "дизайн изменился после одобрения; нужна повторная проверка.",
+  "Design changed since you approved this feature; needs re-review": "Дизайн изменился после вашего одобрения; нужна повторная проверка",
+  "Approval outdated: design changed since approval": "Одобрение устарело: дизайн изменился после одобрения",
+  "The design changed after you approved this feature. Re-review and re-approve when ready.": "Дизайн изменился после вашего одобрения. Проверьте изменения и одобрите снова, когда будет готово.",
+  "Command palette": "Палитра команд",
+  "Conflict": "Конфликт",
+  "Filter commands": "Поиск команд",
+  "Jump to a view, feature, flow, decision, or action…": "Перейти к разделу, функции, сценарию, решению или действию…",
+  "No matching commands": "Ничего не найдено",
+  "Actions": "Действия",
+  "Open decisions": "Открытые решения",
+  "Saved lists": "Сохранённые списки",
+  "Focus search": "Перейти к поиску",
+  "Clear all filters": "Сбросить все фильтры",
+  "to navigate": "навигация",
+  "to open": "открыть",
+  "to close": "закрыть"
  },
  "phrases": {
   "Moved by you from ": "Перенесено вами из ",
@@ -521,10 +584,15 @@
   "Take out of your queue: ": "Убрать из очереди: ",
   "Undone: ": "Отменено: ",
   "Redone: ": "Повторено: ",
+  "Undo: ": "Отменить: ",
+  "Redo: ": "Повторить: ",
   "The graph could not load here. ": "Граф здесь не загрузился. ",
   "Remove from “": "Убрать из «",
   "Order of “": "Порядок «",
-  "Size: connections · ": "Размер: связи · "
+  "Size: connections · ": "Размер: связи · ",
+  " (in the app)": " (есть в приложении)",
+  " (roadmap, inferred)": " (по плану, предположительно)",
+  " (roadmap)": " (по плану)"
  },
  "patterns": [
   [
@@ -550,6 +618,10 @@
   [
    "^(\\d+) decisions?$",
    "$1 {plural $1|решение|решения|решений}"
+  ],
+  [
+   "^Also needs (\\d+) features? with no phase yet$",
+   "Также {plural $1|нужна|нужны|нужно} $1 {plural $1|функция|функции|функций} без этапа"
   ],
   [
    "^(\\d+) needs?$",
@@ -664,6 +736,18 @@
    "$1 {plural $1|функция привязана|функции привязаны|функций привязаны} к этому макету"
   ],
   [
+   "^(\\d+) bound$",
+   "$1 {plural $1|привязанный элемент|привязанных элемента|привязанных элементов}"
+  ],
+  [
+   "^(\\d+) walkthroughs?$",
+   "$1 {plural $1|проход по шагам|прохода по шагам|проходов по шагам}"
+  ],
+  [
+   "^Show the (\\d+) features? drawn on (.+)$",
+   "Показать $1 {plural $1|функцию|функции|функций} на макете $2"
+  ],
+  [
    "^Steps? ([\\d, ]+) of (\\d+)$",
    "Шаг $1 из $2"
   ],
@@ -766,6 +850,22 @@
   [
    "^filled: by you \\((\\d+)\\)$",
    "заполнены: вами ($1)"
+  ],
+  [
+   "^Show all (\\d+) places$",
+   "Показать все $1 {plural $1|место|места|мест}"
+  ],
+  [
+   "^Checked by reading the code \\(([^)]*)\\)( · [0-9-]+)?(: |\\.)$",
+   "Проверено по коду ($1)$2$3"
+  ],
+  [
+   "^Checked by reading the code( · [0-9-]+)?(: |\\.)$",
+   "Проверено по коду$1$2"
+  ],
+  [
+   "^The design changed on (.+) after you approved this feature\\. Re-review and re-approve when ready\\.$",
+   "Дизайн изменился $1 после вашего одобрения. Проверьте изменения и одобрите снова, когда будет готово."
   ]
  ]
 }

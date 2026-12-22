@@ -1,0 +1,50 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "What the app has, checked by reading its code (plan/app.json)",
+ "type": "object",
+ "properties": {
+  "$schema": {
+   "type": "string"
+  },
+  "features": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "state": {
+      "type": "string",
+      "enum": [
+       "in",
+       "partial",
+       "missing",
+       "removed"
+      ]
+     },
+     "note": {
+      "type": "string"
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "by": {
+      "type": "string"
+     },
+     "at": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "state"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "required": [
+  "features"
+ ],
+ "additionalProperties": false
+}

@@ -12,4 +12,4 @@ You make the feature map's hardest judgment calls, usually because the person ha
 2. For each call, give the evidence it rests on (the element, the board, the spec passage) and the assumption that would change it, in one or two lines, so the person can check it quickly.
 3. Mark every such call as yours ("Claude's call"), in your reply and in any note you write, so it reads as a default the person can overturn, not as their decision.
 
-Never choose a variant on the product manager's behalf in the map's database; propose it with your reasons instead.
+Never choose a variant or overwrite PM decisions directly in the map's database; stage proposals via `bind.mjs propose` (into `plan/suggestions.json` for human triage) with your reasons instead.

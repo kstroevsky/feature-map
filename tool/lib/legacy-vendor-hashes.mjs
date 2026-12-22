@@ -1,0 +1,61 @@
+// SHA-256 of the pristine 0.11.0 tool vendored by release commit 5cf2831.
+// Older tool copies have no .feature-map-vendor.json manifest.
+/** @type {Record<string, Record<string, string>>} */
+export const legacyVendorHashes = {
+  "0.11.0": {
+    "bind.mjs":
+      "35ab6a4009f7f6085bf54fb6ae2b7f189beebe2eb06eda00996f64026690c0b4",
+    "cdp.mjs":
+      "8aadb373fc4a1a77ea1ef819d93ac27defbda0bed211e182078441f2465bf951",
+    "lib/build.mjs":
+      "864db9430424f5df688a5976780d30af30c6c7411b70dd25713404240e432ed1",
+    "lib/checks.mjs":
+      "4d6bb1d4f26311f55b0ff902a26cc5300981edc2a5f99d36194d05800a3e5514",
+    "lib/heal.mjs":
+      "ae386e715a61e4a77b53851b06ebdc003ea480667384b6884a178ff50314fd1c",
+    "lib/html.mjs":
+      "6f589c2ea30a73565b7b4bea23d356b1b2d7378e1bf9c79e2f4f5f6765bc3197",
+    "lib/imports.mjs":
+      "a107dfa6d279870907179fa3bdeeb73d970f2645f4becac178a057026dbf6687",
+    "lib/layout.mjs":
+      "5a97adc86da57b6535c1614b43ba57572673a79b43d1eb52d42844715b09c05e",
+    "lib/project.mjs":
+      "d95452221c3e8b9d5bd17d65504d3964d5e7f051a347c9fa14a6b282e65df700",
+    "lib/rules.mjs":
+      "47ef26e63c5b1813d24604c0880ed711bb11bc75a96a135fec2f313524dcb3eb",
+    "lib/setup.mjs":
+      "cb15e062972b46f21d13177f5b3642247456cba6bf91c4fc62b761e1cee9c76f",
+    "panel/i18n/ru.json":
+      "0582ef79c5507a5cd28e2200c89813a84aa392040ec7ab9218a532cd3684473d",
+    "panel/i18n/translate.js":
+      "2fab5c1366aa7d87702698e674b9ed2c8b41e5d08d1634b6b5dc51bb016f8b18",
+    "panel/panel.html":
+      "e39a144779613b6ad5dd2af37690dd5eb68b8b1cb05abf8e848669621e142476",
+    "README.md":
+      "8ad7c8129c0e91a1e2cfe31a88936b396b02dcc2d98666781c709fce114ee3c1",
+    "runtime/dc-support.js":
+      "c60c49083997f51a592df118c0068475337afd20b8cfd8e1cd9d5eb0c7e254f6",
+    "schemas/boards.schema.json":
+      "5f6a80068aa56d3174433120ad750085cc0b6090e5298b1e2ed83a52a4a33ffd",
+    "schemas/config.schema.json":
+      "1f7b627a4f6767b9bd1ff121df12d6b23a73ad8fa7ce9b65afba130499a038dd",
+    "schemas/conflicts.schema.json":
+      "7dbeed7d00c9f1c53297e2f7f42dc6b230bff6d55446a8cca3e41e726a13b156",
+    "schemas/decisions.schema.json":
+      "7e54d70704d4d286d1b0fa5610d4b72c4f722088ab19d28b93a4a5cf4a82266a",
+    "schemas/features.schema.json":
+      "356e51542b9aaf50c698bc3a15d8600cd2473461f68233db67a91da0e8a4e5e8",
+    "schemas/flows.schema.json":
+      "a4b33a32222ff7f1eb31ac958db45a64f581d888b293b5a89052a5c37c05ed98",
+    "schemas/project.schema.json":
+      "57c1b5b61d930298ea5b88020c59203e5e1f7d8708b50e997e8d3bd020689558",
+    "schemas/suggestions.schema.json":
+      "121320728d0c97b18380306c6a2b826e13ba1de5bb8e63eab73a4c2d58844303",
+    "SYNC.md":
+      "55b35a8e23ce71ff108b6480e38aca6fcd5b51acaeb03c04cd4f67705d98fdbb",
+    "viewer.css":
+      "1a7ae18db2d452d3c0df4a696a7289287a9e63aac9d837336b94adc4f0603c6b",
+    "viewer.js":
+      "36b77600bd6b3e4d7319c94007e6e099512f696528ed4a9aa303407824f65759",
+  },
+};

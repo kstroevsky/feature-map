@@ -1,0 +1,29 @@
+{
+  "surface": "private synthetic Claude Artifact preview",
+  "scope": "one owner session, one document subscription",
+  "collection": "fmp0_probe_mxbnuizs",
+  "id": "scratch",
+  "initialPayload": {"kind":"phase0-probe","n":1,"note":"synthetic"},
+  "events": [
+    {"time":"09:50:10.874Z","exists":false,"fromCache":false,"hasPendingWrites":false},
+    {"time":"09:50:10.881Z","exists":true,"n":1,"fromCache":false,"hasPendingWrites":true},
+    {"time":"09:50:11.222Z","exists":true,"n":1,"fromCache":true,"hasPendingWrites":true},
+    {"time":"09:50:11.223Z","exists":true,"n":1,"fromCache":false,"hasPendingWrites":true},
+    {"time":"09:50:11.224Z","exists":true,"n":1,"fromCache":false,"hasPendingWrites":false},
+    {"time":"09:50:11.440Z","exists":true,"n":2,"fromCache":false,"hasPendingWrites":true},
+    {"time":"09:50:11.747Z","exists":true,"n":2,"fromCache":false,"hasPendingWrites":false},
+    {"time":"09:50:12.177Z","exists":false,"fromCache":false,"hasPendingWrites":true},
+    {"time":"09:50:12.595Z","exists":false,"fromCache":false,"hasPendingWrites":false}
+  ],
+  "operationResults": [
+    {"time":"09:50:11.224Z","operation":"set","result":"acknowledged"},
+    {"time":"09:50:11.434Z","operation":"get","result":{"kind":"phase0-probe","n":1,"note":"synthetic"}},
+    {"time":"09:50:11.748Z","operation":"update","result":"acknowledged"},
+    {"time":"09:50:11.971Z","operation":"get after update","result":{"kind":"phase0-probe","n":2,"note":"synthetic"}},
+    {"time":"09:50:12.169Z","operation":"collection.get","result":{"size":1}},
+    {"time":"09:50:12.494Z","operation":"delete","result":"acknowledged"},
+    {"time":"09:50:12.995Z","operation":"get after delete","result":{"exists":false}},
+    {"time":"09:50:12.998Z","operation":"unsubscribe","result":"called"}
+  ],
+  "date": "2026-12-06"
+}

@@ -1,7 +1,7 @@
 // The map's interface in another language (project.json "language"): the build adds the dictionary as
-// window.FEATURE_MAP_I18N and this script. Text and the title, aria-label and placeholder attributes are translated
-// as the page renders them: whole phrases first, then count patterns (with plural forms), then fragments, longest
-// first. The designs inside boards are separate documents and are never touched.
+// window.FEATURE_MAP_I18N and this script. Components translate UI strings at render time through
+// window.FeatureMapI18n.tr: whole phrases first, then count patterns (with plural forms), then fragments,
+// longest first. The designs inside boards are separate documents and are never touched.
 (function () {
   var L = window.FEATURE_MAP_I18N;
   if (!L) return;
@@ -20,29 +20,6 @@
     for (var j = 0; j < frags.length; j++) if (s.indexOf(frags[j]) >= 0) s = s.split(frags[j]).join(frag[frags[j]]);
     return s;
   }
-  var ATTRS = ["title", "aria-label", "placeholder"];
-  function skip(node) { var p = node.nodeType === 1 ? node : node.parentNode; return !p || p.tagName === "SCRIPT" || p.tagName === "STYLE" || (p.closest && p.closest("[data-i18n-skip]")); }
-  function text(n) { if (skip(n)) return; var v = tr(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
-  function attrs(el) { ATTRS.forEach(function (a) { var v = el.getAttribute && el.getAttribute(a); if (v) { var t = tr(v); if (t !== v) el.setAttribute(a, t); } }); }
-  function walk(root) {
-    if (root.nodeType === 3) { text(root); return; }
-    if (root.nodeType !== 1 || skip(root)) return;
-    attrs(root);
-    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n;
-    while ((n = w.nextNode())) text(n);
-    root.querySelectorAll("[title],[aria-label],[placeholder]").forEach(attrs);
-  }
   window.FeatureMapI18n = { tr: tr };
-  function start() {
-    document.documentElement.lang = L.lang || document.documentElement.lang;
-    walk(document.body);
-    new MutationObserver(function (list) {
-      list.forEach(function (m) {
-        if (m.type === "characterData") text(m.target);
-        else if (m.type === "attributes") attrs(m.target);
-        else m.addedNodes.forEach(walk);
-      });
-    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+  if (L.lang) document.documentElement.lang = L.lang;
 })();

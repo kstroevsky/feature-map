@@ -1,0 +1,191 @@
+{
+  "viewport": [
+    1440,
+    900
+  ],
+  "browser": "Chrome/158.0.8127.108",
+  "mode": "screenshots",
+  "exportedPageSha256": "8005d5d4f641b702fb209a00950397bfd333408e34d3f3fbee8046a676f31048",
+  "result": [
+    {
+      "file": "psyght-published-light-workspace.png",
+      "theme": "light",
+      "route": "workspace",
+      "path": "#workspace",
+      "color": "",
+      "graph": true,
+      "heading": "Features",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-light-graph.png",
+      "theme": "light",
+      "route": "graph",
+      "path": "#graph",
+      "color": "",
+      "graph": false,
+      "heading": "Features",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-light-overview.png",
+      "theme": "light",
+      "route": "overview",
+      "path": "#overview",
+      "color": "",
+      "graph": false,
+      "heading": "Features",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-light-table.png",
+      "theme": "light",
+      "route": "table",
+      "path": "#table",
+      "color": "",
+      "graph": false,
+      "heading": "Features",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-light-roadmap.png",
+      "theme": "light",
+      "route": "roadmap",
+      "path": "#roadmap",
+      "color": "",
+      "graph": false,
+      "heading": "Roadmap",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-light-flows.png",
+      "theme": "light",
+      "route": "flows",
+      "path": "#flows",
+      "color": "",
+      "graph": false,
+      "heading": "User flows",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-light-decisions.png",
+      "theme": "light",
+      "route": "decisions",
+      "path": "#decisions",
+      "color": "",
+      "graph": false,
+      "heading": "Decisions",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-light-boards.png",
+      "theme": "light",
+      "route": "boards",
+      "path": "#boards",
+      "color": "",
+      "graph": false,
+      "heading": "Boards",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-light-reference.png",
+      "theme": "light",
+      "route": "reference",
+      "path": "#reference",
+      "color": "",
+      "graph": false,
+      "heading": "Reference",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-dark-workspace.png",
+      "theme": "dark",
+      "route": "workspace",
+      "path": "#workspace",
+      "color": "",
+      "graph": true,
+      "heading": "Features",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-dark-graph.png",
+      "theme": "dark",
+      "route": "graph",
+      "path": "#graph",
+      "color": "",
+      "graph": false,
+      "heading": "Features",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-dark-overview.png",
+      "theme": "dark",
+      "route": "overview",
+      "path": "#overview",
+      "color": "",
+      "graph": false,
+      "heading": "Features",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-dark-table.png",
+      "theme": "dark",
+      "route": "table",
+      "path": "#table",
+      "color": "",
+      "graph": false,
+      "heading": "Features",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-dark-roadmap.png",
+      "theme": "dark",
+      "route": "roadmap",
+      "path": "#roadmap",
+      "color": "",
+      "graph": false,
+      "heading": "Roadmap",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-dark-flows.png",
+      "theme": "dark",
+      "route": "flows",
+      "path": "#flows",
+      "color": "",
+      "graph": false,
+      "heading": "User flows",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-dark-decisions.png",
+      "theme": "dark",
+      "route": "decisions",
+      "path": "#decisions",
+      "color": "",
+      "graph": false,
+      "heading": "Decisions",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-dark-boards.png",
+      "theme": "dark",
+      "route": "boards",
+      "path": "#boards",
+      "color": "",
+      "graph": false,
+      "heading": "Boards",
+      "errors": []
+    },
+    {
+      "file": "psyght-published-dark-reference.png",
+      "theme": "dark",
+      "route": "reference",
+      "path": "#reference",
+      "color": "",
+      "graph": false,
+      "heading": "Reference",
+      "errors": []
+    }
+  ]
+}

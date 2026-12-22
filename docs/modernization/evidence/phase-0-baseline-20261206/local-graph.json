@@ -1,0 +1,180 @@
+{
+  "viewport": [
+    1440,
+    900
+  ],
+  "browser": "Chrome/158.0.8127.108",
+  "mode": "graph",
+  "result": [
+    {
+      "fixture": "psyght",
+      "features": 97,
+      "subjects": {
+        "0.11.0": {
+          "bytes": 637228,
+          "gzipBytes": 161459,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 31.7,
+              "frameCount": 48,
+              "elapsedMs": 783.1999999999999,
+              "panFramesPerSecond": 60,
+              "errors": []
+            }
+          ]
+        },
+        "current": {
+          "bytes": 681710,
+          "gzipBytes": 173363,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 88.5,
+              "frameCount": 49,
+              "elapsedMs": 799.9000000000001,
+              "panFramesPerSecond": 60,
+              "errors": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fixture": "synthetic-100",
+      "features": 100,
+      "subjects": {
+        "0.11.0": {
+          "bytes": 524645,
+          "gzipBytes": 132321,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 21.8,
+              "frameCount": 48,
+              "elapsedMs": 783.3000000000001,
+              "panFramesPerSecond": 60,
+              "errors": []
+            }
+          ]
+        },
+        "current": {
+          "bytes": 569122,
+          "gzipBytes": 144262,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 21.2,
+              "frameCount": 48,
+              "elapsedMs": 783.3,
+              "panFramesPerSecond": 60,
+              "errors": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fixture": "synthetic-500",
+      "features": 500,
+      "subjects": {
+        "0.11.0": {
+          "bytes": 615305,
+          "gzipBytes": 141604,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 67.8,
+              "frameCount": 49,
+              "elapsedMs": 799.9999999999999,
+              "panFramesPerSecond": 60,
+              "errors": []
+            }
+          ]
+        },
+        "current": {
+          "bytes": 659782,
+          "gzipBytes": 153191,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 71.8,
+              "frameCount": 48,
+              "elapsedMs": 783.3,
+              "panFramesPerSecond": 60,
+              "errors": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fixture": "synthetic-2000",
+      "features": 2000,
+      "subjects": {
+        "0.11.0": {
+          "bytes": 958893,
+          "gzipBytes": 169483,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 230.4,
+              "frameCount": 56,
+              "elapsedMs": 1066.6000000000001,
+              "panFramesPerSecond": 51.6,
+              "errors": []
+            }
+          ]
+        },
+        "current": {
+          "bytes": 1003370,
+          "gzipBytes": 181204,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 240.5,
+              "frameCount": 48,
+              "elapsedMs": 1083.2,
+              "panFramesPerSecond": 43.4,
+              "errors": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "fixture": "synthetic-10000",
+      "features": 10000,
+      "subjects": {
+        "0.11.0": {
+          "bytes": 2802397,
+          "gzipBytes": 306451,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 1095.1,
+              "frameCount": 27,
+              "elapsedMs": 4366.500000000001,
+              "panFramesPerSecond": 6,
+              "errors": []
+            }
+          ]
+        },
+        "current": {
+          "bytes": 2846874,
+          "gzipBytes": 318064,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 1099.1,
+              "frameCount": 27,
+              "elapsedMs": 4149.799999999999,
+              "panFramesPerSecond": 6.3,
+              "errors": []
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

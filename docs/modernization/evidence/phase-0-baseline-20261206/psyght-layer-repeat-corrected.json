@@ -1,0 +1,383 @@
+{
+  "viewport": [
+    1440,
+    900
+  ],
+  "browser": "Chrome/158.0.8127.108",
+  "mode": "graph",
+  "config": "/Users/kstroevsky/Desktop/dev/psyght/feature-map/config.json",
+  "currentPanel": {
+    "path": "/Users/kstroevsky/Desktop/dev/feature-map/tool/panel/panel.html",
+    "sha256": "068217b1712e48cde7f2ebd6f9ac94009e9427d9f2d233ed3e9bd98374a6c1bc"
+  },
+  "result": [
+    {
+      "fixture": "psyght",
+      "features": 97,
+      "subjects": {
+        "0.11.0": {
+          "bytes": 637135,
+          "gzipBytes": 161409,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 32.3,
+              "layerSwitchEnableMs": 80.7,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 32.3,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 80.7,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 48,
+              "elapsedMs": 783.1999999999999,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 31.6,
+              "layerSwitchEnableMs": 74.7,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 31.6,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 74.7,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 50,
+              "elapsedMs": 816.6,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 32.8,
+              "layerSwitchEnableMs": 79.2,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 32.8,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 79.2,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 48,
+              "elapsedMs": 783.3000000000001,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 33.9,
+              "layerSwitchEnableMs": 73.6,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 33.9,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 73.6,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 51,
+              "elapsedMs": 833.3999999999999,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 28,
+              "layerSwitchEnableMs": 79,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 28,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 79,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 48,
+              "elapsedMs": 783.3,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 31,
+              "layerSwitchEnableMs": 73.6,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 31,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 73.6,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 48,
+              "elapsedMs": 783.3,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 35,
+              "layerSwitchEnableMs": 73.3,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 35,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 73.3,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 48,
+              "elapsedMs": 783.3000000000001,
+              "panFramesPerSecond": 60,
+              "errors": []
+            }
+          ]
+        },
+        "current": {
+          "bytes": 681617,
+          "gzipBytes": 173313,
+          "samples": [
+            {
+              "initialized": true,
+              "layerSwitchMs": 31.6,
+              "layerSwitchEnableMs": 81.3,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 31.6,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 81.3,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 49,
+              "elapsedMs": 799.9000000000001,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 31.9,
+              "layerSwitchEnableMs": 78.5,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 31.9,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 78.5,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 48,
+              "elapsedMs": 783.3,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 32.8,
+              "layerSwitchEnableMs": 77.6,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 32.8,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 77.6,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 48,
+              "elapsedMs": 783.3000000000001,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 32.7,
+              "layerSwitchEnableMs": 81.5,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 32.7,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 81.5,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 48,
+              "elapsedMs": 783.3000000000001,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 31.3,
+              "layerSwitchEnableMs": 77.6,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 31.3,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 77.6,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 48,
+              "elapsedMs": 783.1999999999999,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 34.6,
+              "layerSwitchEnableMs": 76,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 34.6,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 76,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 48,
+              "elapsedMs": 783.3,
+              "panFramesPerSecond": 60,
+              "errors": []
+            },
+            {
+              "initialized": true,
+              "layerSwitchMs": 31.4,
+              "layerSwitchEnableMs": 75.7,
+              "flowLayerSwitches": [
+                {
+                  "elapsedMs": 31.4,
+                  "before": true,
+                  "after": false,
+                  "beforePressed": "true",
+                  "afterPressed": "false"
+                },
+                {
+                  "elapsedMs": 75.7,
+                  "before": false,
+                  "after": true,
+                  "beforePressed": "false",
+                  "afterPressed": "true"
+                }
+              ],
+              "frameCount": 48,
+              "elapsedMs": 783.3,
+              "panFramesPerSecond": 60,
+              "errors": []
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

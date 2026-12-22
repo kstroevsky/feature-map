@@ -1,0 +1,121 @@
+{
+  "contract": "0.2.103",
+  "providerVersion": "1796551347-9d67",
+  "browserProbeStartedAt": "2026-12-06T10:02:52.976Z",
+  "react": {
+    "rows": 97,
+    "matchingRowsAfterSearch": 1,
+    "search": "Upload a recording",
+    "reactVersion": "18.3.1",
+    "reactDOMVersion": "18.3.1-next-f1338f8080-20240426",
+    "reactURL": "https://unpkg.com/react@18.3.1/umd/react.production.min.js",
+    "reactDOMURL": "https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js",
+    "navigationStartToCommitMs": 732.3,
+    "inlineScriptStartToCommitMs": 346.4
+  },
+  "assets": {
+    "probe.mjs": {
+      "httpStatus": 200,
+      "mime": "text/javascript; charset=utf-8",
+      "bytes": 131,
+      "dynamicImportAnswer": 42
+    },
+    "worker.mjs": {
+      "httpStatus": 200,
+      "mime": "text/javascript; charset=utf-8",
+      "bytes": 151,
+      "moduleWorkerReply": {
+        "known": "phase0-worker-known-message",
+        "echo": "ping",
+        "answer": 42
+      }
+    },
+    "data.json": {
+      "httpStatus": 200,
+      "mime": "application/json; charset=utf-8",
+      "bytes": 20934,
+      "sha256": "cc88bf00d47a351788b6e9c4415cba68ceec91b91f53bb855ff70d85764fa8b2",
+      "rows": 97
+    },
+    "font": {
+      "url": "https://fonts.googleapis.com/css2?family=Onest:wght@400;500&display=swap",
+      "cssLoaded": true,
+      "fontCheck": true
+    },
+    "G6": {
+      "url": "https://cdn.jsdelivr.net/npm/@antv/g6@5.1.1/dist/g6.min.js",
+      "integrity": "sha384-UD8c5szelcdeclSWhUiFuz1tiZeIweaJygrWmWcSllSAfocHUyRyQZ5iiQ0J1MGm",
+      "crossorigin": "anonymous",
+      "loaded": true,
+      "reportedVersion": "5.1.1"
+    }
+  },
+  "database": {
+    "serializedBytesEachWrittenAndReadBack": [
+      1024,
+      16384,
+      65536
+    ],
+    "secondSetOmittedFieldWasRemoved": true,
+    "nestedObjectFormResult": {
+      "a": {
+        "b": {
+          "c": 9,
+          "d": 2
+        },
+        "e": 3
+      },
+      "keep": "k",
+      "list": [
+        4
+      ]
+    },
+    "dottedKeyUpdateResult": {
+      "a": {
+        "b": {
+          "c": 9,
+          "d": 2
+        },
+        "e": 3
+      },
+      "a.b.d": 7,
+      "keep": "k",
+      "list": [
+        4
+      ]
+    },
+    "missingDocumentUpdate": {
+      "code": "invalid_argument",
+      "message": "The request was malformed or exceeds a limit.",
+      "existsAfter": false
+    },
+    "collectionSizeAfterCleanup": 0
+  },
+  "canSendToClaude": {
+    "onRender": "available",
+    "onClick": "available"
+  },
+  "readOnlyFrameVisibility": {
+    "opaqueOrigin": "SecurityError reading a named property claude from Window",
+    "sameOrigin": "parent.claude.use is visible as a function"
+  },
+  "historicalContractRepeat": {
+    "contract": "0.2.100",
+    "providerVersion": "1796551419-7589",
+    "checkStartedAt": "2026-12-06T10:04:24.399Z",
+    "reactRows": 97,
+    "navigationStartToCommitMs": 773.8,
+    "inlineScriptStartToCommitMs": 388.0,
+    "companionDataHashMatched": true,
+    "adjacentJSAndDataFetchStatus": 200,
+    "importAnswer": 42,
+    "workerAnswer": 42,
+    "onestLoaded": true,
+    "g6LoadedVersion": "5.1.1",
+    "opaqueFrame": "SecurityError",
+    "sameOriginFrame": "function",
+    "canSendToClaudeOnRender": "available",
+    "canSendToClaudeOnClick": "available",
+    "databaseBehavior": "Same values and cleanup as the 0.2.103 sample, including 64 KiB, nested update, literal dotted key, and absent-document invalid_argument."
+  }
+}

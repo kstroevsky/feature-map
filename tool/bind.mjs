@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 // feature-bind: bind design elements to product features, check the bindings,
 // and build a feature-map page that shows each feature on the design itself.
 // Plain Node (18+), no dependencies. Run `node bind.mjs help` for usage.
@@ -6,46 +7,312 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { boundElements, collectBoard, labelOf, parseAttrs, parseHtml, parseTokens, scriptBindings, scriptWithKeys, slug, tagSource, textOf, tokenString, untagSource } from "./lib/html.mjs";
-import { applyHtmlRules, applyJsRules, extract, extractHtmlRules, extractJsRules, loadRules, locatorFor, readBoard, stripHtml, stripJs } from "./lib/rules.mjs";
-import { check, elementChanges, inventoryOf, loadCanvas, loadConfig, loadFeatures, pull, rel, scan, unboundOf } from "./lib/project.mjs";
+import {
+  boundElements,
+  labelOf,
+  parseAttrs,
+  parseHtml,
+  parseTokens,
+  scriptBindings,
+  scriptWithKeys,
+  slug,
+  tagSource,
+  textOf,
+  tokenString,
+  untagSource,
+} from "./lib/html.mjs";
+import { collectBoard } from "./lib/board.mjs";
+import {
+  applyHtmlRules,
+  applyJsRules,
+  extract,
+  extractHtmlRules,
+  extractJsRules,
+  loadRules,
+  readBindings,
+  locatorFor,
+  readBoard,
+  stripHtml,
+  stripJs,
+} from "./lib/rules.mjs";
+import {
+  check,
+  elementChanges,
+  inventoryOf,
+  loadCanvas,
+  loadConfig,
+  loadFeatures,
+  pull,
+  rel,
+  scan,
+  unboundOf,
+} from "./lib/project.mjs";
 import { compareVersions, init, vendor, versionAt } from "./lib/setup.mjs";
-import { checksPath, importChecklist, importIssues, importParity, importRuns, issuesPath, junitRun, parityPath, parseChecklist, shortName } from "./lib/imports.mjs";
-import { LAYOUT, bindRule, doctor, featureRowsJson, fold, inventory, layoutReadme, loadPlan, loadProject, migrate, snapshotPath, stableJson, unbindRule } from "./lib/layout.mjs";
-import { AUTO_FIX, applyHeal, applyRenames, boardRenames, healProposals, impactOf, markVariant, pruneVariants, ruleKey, variantGroups } from "./lib/heal.mjs";
+import {
+  checklistAreas,
+  checksPath,
+  importChecklist,
+  importIssues,
+  importParity,
+  importRuns,
+  issuesPath,
+  junitRun,
+  parityPath,
+  parseChecklist,
+  shortName,
+} from "./lib/imports.mjs";
+import {
+  EVIDENCE_NOTE,
+  applyEvidence,
+  dropEvidenceRules,
+  evidencePath,
+  gatherEvidence,
+} from "./lib/evidence.mjs";
+import {
+  appOptions,
+  appPath,
+  captureWeb,
+  gatherApp,
+  inApp,
+  writeVerdict,
+} from "./lib/app.mjs";
+import { gatherJourneys, journeysPath, mergeFlows } from "./lib/journeys.mjs";
+import { gatherAreas } from "./lib/areas.mjs";
+import {
+  LAYOUT,
+  bindLiveRule,
+  bindRule,
+  doctor,
+  featureRowsJson,
+  fold,
+  inventory,
+  layoutReadme,
+  loadPlan,
+  loadProject,
+  migrate,
+  snapshotPath,
+  stableJson,
+  unbindRule,
+} from "./lib/layout.mjs";
+import {
+  AUTO_FIX,
+  applyHeal,
+  applyRenames,
+  boardRenames,
+  healProposals,
+  impactOf,
+  markVariant,
+  pruneVariants,
+  ruleKey,
+  variantGroups,
+} from "./lib/heal.mjs";
 import { RENDERS, dataProblems, renderCheck, validate } from "./lib/checks.mjs";
-import { RUNTIME_PATHS, build, deps, designPrints, newsLine, readSync, recordNews, status, summaryOf, withKeys, writeViews } from "./lib/build.mjs";
+import {
+  RUNTIME_PATHS,
+  build,
+  deps,
+  designPrints,
+  newsLine,
+  readSync,
+  recordNews,
+  status,
+  summaryOf,
+  withKeys,
+  writeViews,
+} from "./lib/build.mjs";
+import {
+  buildProjectQuerySnapshot,
+  buildTaskResultRecord,
+  listAgentQueryTools,
+  loadPmSnapshot,
+  proposeChange,
+  runAgentQuery,
+} from "./lib/agent.mjs";
 
 /** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
-export const VERSION = "0.11.0";
+export const VERSION = "0.12.0";
 
 export {
-  AUTO_FIX, LAYOUT, RENDERS, RUNTIME_PATHS, applyHeal, applyHtmlRules, applyJsRules, applyRenames,
-  bindRule, boardRenames, boundElements, build, check, checksPath, collectBoard, compareVersions,
-  dataProblems, deps, designPrints, doctor, elementChanges, extract, extractHtmlRules, extractJsRules,
-  featureRowsJson, fold, healProposals, impactOf, importChecklist, importIssues, importParity, importRuns,
-  init, inventory, inventoryOf, issuesPath, junitRun, labelOf, layoutReadme, loadCanvas,
-  loadFeatures, loadPlan, loadProject, locatorFor, markVariant, migrate, newsLine, parityPath,
-  parseAttrs, parseChecklist, parseHtml, parseTokens, pruneVariants, pull, readBoard, recordNews,
-  renderCheck, ruleKey, scan, scriptBindings, scriptWithKeys, shortName, slug, snapshotPath,
-  stableJson, status, stripHtml, stripJs, summaryOf, tagSource, textOf, tokenString,
-  unbindRule, unboundOf, untagSource, validate, variantGroups, vendor, versionAt, withKeys,
+  AUTO_FIX,
+  LAYOUT,
+  RENDERS,
+  RUNTIME_PATHS,
+  applyHeal,
+  applyHtmlRules,
+  applyJsRules,
+  applyRenames,
+  applyEvidence,
+  bindLiveRule,
+  bindRule,
+  boardRenames,
+  boundElements,
+  build,
+  buildProjectQuerySnapshot,
+  buildTaskResultRecord,
+  check,
+  checksPath,
+  collectBoard,
+  compareVersions,
+  dataProblems,
+  deps,
+  designPrints,
+  doctor,
+  elementChanges,
+  extract,
+  extractHtmlRules,
+  extractJsRules,
+  featureRowsJson,
+  fold,
+  checklistAreas,
+  gatherApp,
+  gatherAreas,
+  gatherEvidence,
+  gatherJourneys,
+  healProposals,
+  mergeFlows,
+  impactOf,
+  importChecklist,
+  importIssues,
+  importParity,
+  importRuns,
+  init,
+  inventory,
+  inventoryOf,
+  issuesPath,
+  junitRun,
+  labelOf,
+  layoutReadme,
+  listAgentQueryTools,
+  loadCanvas,
+  loadFeatures,
+  loadPlan,
+  loadPmSnapshot,
+  loadProject,
+  locatorFor,
+  markVariant,
+  migrate,
+  newsLine,
+  parityPath,
+  parseAttrs,
+  parseChecklist,
+  parseHtml,
+  parseTokens,
+  proposeChange,
+  pruneVariants,
+  pull,
+  readBindings,
+  readBoard,
+  recordNews,
+  renderCheck,
+  ruleKey,
+  runAgentQuery,
+  scan,
+  scriptBindings,
+  scriptWithKeys,
+  shortName,
+  slug,
+  snapshotPath,
+  stableJson,
+  status,
+  stripHtml,
+  stripJs,
+  summaryOf,
+  tagSource,
+  textOf,
+  tokenString,
+  unbindRule,
+  unboundOf,
+  untagSource,
+  validate,
+  variantGroups,
+  vendor,
+  versionAt,
+  withKeys,
   writeViews,
 };
 
 // ---------- CLI ----------
 
+/** A grouping score as printed. @param {number | null} x */
+const score = (x) => (x == null ? "–" : x.toFixed(3));
+
+/** @typedef {import("./lib/types.js").BuildNews} BuildNews */
+/**
+ * @typedef {{
+ *   dry?: boolean, json?: boolean, record?: boolean, force?: boolean,
+ *   write?: boolean, auto?: boolean, all?: boolean, prune?: boolean,
+ *   list?: boolean, plan?: boolean, suggestions?: boolean,
+ *   accept?: string, as?: string, attr?: string, board?: string,
+ *   canvas?: string | string[], current?: string, from?: string,
+ *   issues?: string, live?: string, map?: string, mark?: string,
+ *   name?: string, path?: string, phases?: string, platform?: string,
+ *   pm?: string, runtime?: string, sha?: string, text?: string,
+ *   title?: string, try?: string, variant?: string, nth?: string,
+ *   up?: string, label?: string, note?: string, do?: string,
+ *   shows?: string, tag?: string, view?: string, bind?: boolean,
+ *   save?: boolean, todo?: boolean, capture?: string, verdict?: string,
+ *   state?: string, files?: string, by?: string, code?: string | string[],
+ *   ui?: string | string[], phase?: string, feature?: string,
+ *   journey?: string, apply?: string,
+ *   query?: string, area?: string, priority?: string, status?: string,
+ *   kind?: string, flow?: string, ready?: string, limit?: string,
+ *   id?: string, features?: string, problem?: string, proposal?: string,
+ *   task?: string, to?: string, relation?: string, decision?: string,
+ *   summary?: string, details?: string, proposals?: string, error?: string,
+ *   assignee?: string, out?: string, input?: string, changes?: string,
+ * }} CliOptions
+ */
+
+/** @param {string[]} argv @returns {{ opts: CliOptions, pos: string[] }} */
 function parseArgs(argv) {
-  const opts = {}, pos = [];
+  /** @type {Record<string, string | string[] | boolean | undefined>} */
+  const parsed = {};
+  /** @type {string[]} */
+  const pos = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith("--")) {
       const k = a.slice(2);
-      if (["dry", "json", "record", "force", "write", "auto", "all", "prune"].includes(k)) opts[k] = true;
-      else { const v = argv[++i]; opts[k] = k in opts ? [].concat(opts[k], v) : v; }
+      if (
+        [
+          "dry",
+          "json",
+          "record",
+          "force",
+          "write",
+          "auto",
+          "all",
+          "bind",
+          "prune",
+          "save",
+          "todo",
+          "list",
+          "plan",
+          "suggestions",
+        ].includes(k)
+      ) {
+        if (parsed[k] !== undefined)
+          throw new Error(`--${k} may only be specified once`);
+        parsed[k] = true;
+      } else {
+        const v = argv[++i];
+        if (v === undefined || v.startsWith("--"))
+          throw new Error(`missing value for --${k}`);
+        const previous = parsed[k];
+        parsed[k] =
+          previous === undefined
+            ? v
+            : Array.isArray(previous)
+              ? [...previous, v]
+              : [String(previous), v];
+      }
     } else pos.push(a);
   }
-  return { opts, pos };
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!["canvas", "code", "ui"].includes(key) && Array.isArray(value))
+      throw new Error(`--${key} may only be specified once`);
+  }
+  return { opts: /** @type {CliOptions} */ (parsed), pos };
 }
 
 const HELP = `feature-bind: bind design elements to features and build a feature map that shows them.
@@ -71,12 +338,51 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 Every button, link, field and heading, with a ready rule.
   node bind.mjs bind <config> <board file> (--text ... | --attr ...) [--nth N] [--label ...] [--variant <name>] [--view <id>] <feature[:step]>...
                                                 Adds a rule for one element, checked against the design as it is.
+  node bind.mjs bind <config> <board file> --shows "<words>" [--tag <tag>] [--label ...] <feature[:step]>...
+                                                Adds a text rule: the element the board renders with these words
+                                                (tabs, switches and lists a script draws have no element in the file).
+  node bind.mjs evidence <config> [--bind [--all]] [--json]
+                                                What the project's docs and code say about each feature (by its code):
+                                                where it is described, which boards and labels they name, the code that
+                                                mentions it. --bind turns the proposals that name their board into
+                                                rules marked "evidence:", replacing earlier ones; --all adds the rest.
+  node bind.mjs app <config> [--code <dir>]... [--ui <file|dir>]... [--phase <phase>] [--save] [--todo] [--feature <id>] [--json]
+                                                What the app itself has, for features the canvas does not make plain:
+                                                reads the app's source (its on-screen words, element ids, feature codes,
+                                                screens) and saved screens of a built app, and matches each feature by
+                                                its code, the labels it quotes, the words of its bound design elements
+                                                and the app's strings its description holds. --save keeps the folders in
+                                                the config (import.app) so every build runs it; --phase places features
+                                                the app has and the list leaves unplaced; --todo lists features no match
+                                                settles, with the files to read.
+  node bind.mjs app <config> --capture <url> [--as <name>]
+                                                Saves what a web build shows (headless Chrome) as a built-app screen.
+  node bind.mjs app <config> --verdict <id> --state in|partial|missing|removed [--note "..."] [--files a,b] [--by claude]
+                                                Records what reading the code showed (plan/app.json); --state clear
+                                                removes it. A verdict wins over the match.
+  node bind.mjs areas <config> [--all] [--json]   Whether the areas group features that belong together: scores the grouping
+                                                against the app screens, boards and flow steps the features share
+                                                (modularity: 0 is no better than chance), and lists features whose
+                                                neighbours sit in another area, areas split in two or spread across the
+                                                product, and areas past import.areas.max or below .min. Advice only:
+                                                regroup with import.areas (level: 2, map, deltas, move).
+  node bind.mjs flows <config> [--journey <name>] [--json]
+                                                How people move through the app: reads its device flows (Maestro), UI
+                                                tests that press controls and its docs' flowcharts, resolves each step
+                                                through the control's element id or words to the screen, the features
+                                                and the design element (for replay), proposes a user flow per journey
+                                                and lists the features and screens no journey reaches. Writes
+                                                log/journeys.json. Needs import.app (see app).
+  node bind.mjs flows <config> --apply <drafted.json> [--write]
+                                                Merges drafted user flows into plan/flows.json by id (new ones added,
+                                                known ones replaced), after checking them as doctor does: features,
+                                                screens, and that every replay names a binding the map can find.
   node bind.mjs variants <config> [--json]      Features drawn more than one way, and proposals for features bound
                                                 on several designs without a variant mark.
   node bind.mjs variants <config> --mark <feature> (--canvas <id> | --board <file>) --as <name> [--title "..."]
                                                 Marks that feature's bindings on one design as a variant.
   node bind.mjs variants <config> --prune       Removes rules of rejected variants that have left the design.
-  node bind.mjs heal <config> [--accept <key,...> | --all | --auto]
+  node bind.mjs heal <config> [--accept <key=proposalHash,...> | --all | --auto]
                                                 Lists, or applies, the closest-match fixes offered for lost bindings.
   node bind.mjs unbind <config> <feature> [--board <file>] [--variant <name>]
   node bind.mjs fold <config> --pm <export.json> [--write]
@@ -105,6 +411,33 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs runtime <config> [--try <file> [--canvas <id>]]
                                                 The runtime each canvas ships; --try adopts one only if every board
                                                 renders at least as well with it.
+  node bind.mjs query [config] --list [--json]  Lists the read-only product query tools shared with page inference.
+  node bind.mjs query <config> <tool> [--input '<json>' | --feature <id> ...] [--pm <file>] [--json]
+                                                Runs a registered read-only product query tool.
+  node bind.mjs context <config> [feature-id] [--pm <file>] [--json]
+                                                Product overview (get_project_context) or full feature context (get_feature).
+  node bind.mjs search <config> [text] [--area <name>] [--phase <key>] [--priority <key>] [--status <key>]
+                [--ready true|false] [--suggestions] [--limit N] [--pm <file>] [--json]
+                                                Searches and filters features (search_features).
+  node bind.mjs relations <config> <feature-id> [--pm <file>] [--json]
+                                                Feature relationships across flows, decisions, screens, and links.
+  node bind.mjs decisions <config> [--feature <id>] [--kind all|decision|conflict|suggestion]
+                [--status <status>] [--pm <file>] [--json]
+                                                Product decisions, conflicts, and suggestions with triage status.
+  node bind.mjs flows <config> --plan [--flow <id>] [--feature <id>] [--pm <file>] [--json]
+                                                Read-only user flows query (get_user_flows).
+  node bind.mjs evidence <config> --feature <id> [--pm <file>] [--json]
+                                                Read-only design and app evidence query (get_design_evidence).
+  node bind.mjs propose <config> --kind improve|add|feature-change|relationship|decision --title "..."
+                [--id <id>] [--feature <id>] [--features a,b] [--area <name>] [--phase <key>]
+                [--problem "..."] [--proposal "..."] [--task <id>] [--by <agent>] [--decision <id>]
+                [--from <id> --to <id> --relation <kind>] [--changes '<json>'] [--write] [--json]
+                                                Validates and stages (or writes with --write) an additive proposal in
+                                                plan/suggestions.json for human triage; never mutates PM decisions.
+  node bind.mjs task-result <config> --task <id> --status accepted|running|completed|failed|cancelled
+                [--summary "..."] [--details "..."] [--proposals a,b] [--error "..."]
+                [--assignee "..."] [--by "..."] [--pm <file>] [--out <file>] [--json]
+                                                Validates and emits a structured pmTasks result record.
   node bind.mjs version                         This copy's version.
   node <newer copy>/bind.mjs upgrade [project root] [--force]
                                                 Replaces the project's tools/feature-bind with this copy;
@@ -114,84 +447,430 @@ const HELP = `feature-bind: bind design elements to features and build a feature
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { opts, pos } = parseArgs(rest);
-  if (!cmd || cmd === "help" || cmd === "--help") { process.stdout.write(HELP); return; }
+  const selectedCanvas = Array.isArray(opts.canvas)
+    ? opts.canvas[0]
+    : opts.canvas;
+  if (cmd !== "init" && Array.isArray(opts.canvas))
+    throw new Error("--canvas may only be specified once for this command");
+  if (!cmd || cmd === "help" || cmd === "--help") {
+    process.stdout.write(HELP);
+    return;
+  }
   if (cmd === "tag") {
     const [file, ...tokens] = pos;
-    if (!file || !tokens.length) throw new Error("usage: tag <file> --attr|--text ... <feature[:step]>");
+    if (!file || !tokens.length)
+      throw new Error("usage: tag <file> --attr|--text ... <feature[:step]>");
     const src = fs.readFileSync(file, "utf8");
     const { out, el, label } = tagSource(src, opts, tokens);
     if (!opts.dry) fs.writeFileSync(file, out);
-    console.log(`${opts.dry ? "would tag" : "tagged"} ${path.basename(file)}  <${el.tag}> "${label}"  ← ${tokens.join(" ")}`);
+    console.log(
+      `${opts.dry ? "would tag" : "tagged"} ${path.basename(file)}  <${el.tag}> "${label}"  ← ${tokens.join(" ")}`,
+    );
     return;
   }
   if (cmd === "untag") {
     const [file, id] = pos;
     const { out, count } = untagSource(fs.readFileSync(file, "utf8"), id);
     if (!opts.dry) fs.writeFileSync(file, out);
-    console.log(`removed ${id} from ${count} element(s) in ${path.basename(file)}`);
+    console.log(
+      `removed ${id} from ${count} element(s) in ${path.basename(file)}`,
+    );
     return;
   }
-  if (cmd === "version") { console.log(VERSION); return; }
+  if (cmd === "version") {
+    console.log(VERSION);
+    return;
+  }
+  if (cmd === "query" && opts.list) {
+    const tools = listAgentQueryTools();
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: true, tools }, null, 2));
+      return;
+    }
+    for (const tool of tools) {
+      console.log(`  ${tool.name} (${tool.cliCommand}) — ${tool.description}`);
+    }
+    return;
+  }
   if (cmd === "upgrade") {
     // Run from the newer copy (the plugin's): node <plugin>/tool/bind.mjs upgrade [project root]
     const root = path.resolve(pos[0] || ".");
     const here = versionAt(path.join(root, "tools", "feature-bind"));
-    if (!here) throw new Error(`no tools/feature-bind in ${root}: run init there first`);
-    if (compareVersions(here, VERSION) > 0 && !opts.force) throw new Error(`the project's tool (${here}) is newer than this one (${VERSION}); add --force to replace it anyway`);
-    const r = vendor(root);
-    console.log(r.copied ? `tools/feature-bind: ${r.from} → ${r.to}. Your feature map's data was not touched; rebuild to see the change.` : `tools/feature-bind is this copy (${VERSION}); nothing to do.`);
+    if (!here)
+      throw new Error(`no tools/feature-bind in ${root}: run init there first`);
+    if (compareVersions(here, VERSION) > 0 && !opts.force)
+      throw new Error(
+        `the project's tool (${here}) is newer than this one (${VERSION}); add --force to replace it anyway`,
+      );
+    const r = vendor(root, { force: !!opts.force });
+    console.log(
+      r.copied
+        ? `tools/feature-bind: ${r.from} → ${r.to}. Your feature map's data was not touched; rebuild to see the change.`
+        : `tools/feature-bind is this copy (${VERSION}); nothing to do.`,
+    );
     return;
   }
   if (cmd === "init") {
     const folder = pos[0] || "feature-map";
-    const canvases = [].concat(opts.canvas || []).filter(Boolean).map((v) => {
+    const canvasSpecs = Array.isArray(opts.canvas)
+      ? opts.canvas
+      : opts.canvas
+        ? [opts.canvas]
+        : [];
+    const canvases = canvasSpecs.filter(Boolean).map((v) => {
       const [head, ...rest] = String(v).split(",");
       const eq = head.indexOf("=");
+      /** @type {{ id: string, url: string, [key: string]: string }} */
       const c = { id: head.slice(0, eq), url: head.slice(eq + 1) };
-      for (const kv of rest) { const [k, val] = kv.split("="); if (k) c[k] = val; }
-      if (!c.id || !c.url) throw new Error("--canvas takes id=<design url>[,kind=html][,title=...]");
+      for (const kv of rest) {
+        const [k, val] = kv.split("=");
+        if (k) c[k] = val;
+      }
+      if (!c.id || !c.url)
+        throw new Error(
+          "--canvas takes id=<design url>[,kind=html][,title=...]",
+        );
       return c;
     });
-    const phases = opts.phases ? String(opts.phases).split(",").map((x) => x.trim()).filter(Boolean) : [];
-    const r = init(folder, { name: opts.name, map: opts.map || "", canvases, phases, current: opts.current || "" });
-    console.log(`created ${path.relative(process.cwd(), r.dir)}/: config.json, product/, plan/, bindings/, README.md; and .feature-map.json`);
-    console.log("next: /designs in Claude Code pulls the designs; add features to features.json; then bind (see README).");
+    const phases = opts.phases
+      ? String(opts.phases)
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean)
+      : [];
+    const r = init(folder, {
+      name: opts.name,
+      map: opts.map || "",
+      canvases,
+      phases,
+      current: opts.current || "",
+    });
+    console.log(
+      `created ${path.relative(process.cwd(), r.dir)}/: config.json, product/, plan/, bindings/, README.md; and .feature-map.json`,
+    );
+    console.log(
+      "next: /designs in Claude Code pulls the designs; add features to features.json; then bind (see README).",
+    );
     return;
   }
-  const cfg = loadConfig(pos[0] || (fs.existsSync("feature-map/config.json") ? "feature-map/config.json" : "feature-bind.config.json"));
+  const cfg = loadConfig(
+    pos[0] ||
+      (fs.existsSync("feature-map/config.json")
+        ? "feature-map/config.json"
+        : "feature-bind.config.json"),
+  );
+  /** @param {string | undefined} raw @returns {boolean | undefined} */
+  const parseReadyOption = (raw) => {
+    if (raw === undefined) return undefined;
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+    throw new Error('--ready must be "true" or "false"');
+  };
+  /** @param {string | undefined} raw @returns {number | undefined} */
+  const parseLimitOption = (raw) => {
+    if (raw === undefined) return undefined;
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 1)
+      throw new Error("--limit must be a positive integer");
+    return n;
+  };
+  /** @param {string | undefined} raw @param {string} flag @returns {Record<string, unknown>} */
+  const parseJsonObjectOption = (raw, flag) => {
+    if (raw === undefined) return {};
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      throw new Error(
+        `invalid JSON for ${flag}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      throw new Error(`${flag} must be a JSON object`);
+    return /** @type {Record<string, unknown>} */ (parsed);
+  };
+  /** @param {Record<string, unknown>} result */
+  const emitQueryResult = (result) => {
+    const failed = Boolean(
+      result && (result.ok === false || result.found === false),
+    );
+    if (opts.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else if (failed) {
+      const closest =
+        Array.isArray(result.closestFeatures) && result.closestFeatures.length
+          ? result.closestFeatures
+          : Array.isArray(result.suggestions) && result.suggestions.length
+            ? result.suggestions
+            : [];
+      const hint = closest.length ? ` (closest: ${closest.join(", ")})` : "";
+      console.error(
+        `feature-bind: ${String(result.error || "query failed")}${hint}`,
+      );
+    } else {
+      console.log(JSON.stringify(result, null, 2));
+    }
+    if (failed) process.exitCode = 1;
+  };
+  if (cmd === "query") {
+    const toolName = pos[1];
+    if (!toolName)
+      throw new Error(
+        "usage: query <config> (--list | <tool-name>) [--input '<json>' | --feature <id> ...]",
+      );
+    const input = parseJsonObjectOption(opts.input, "--input");
+    if (opts.feature !== undefined) input.featureId = opts.feature;
+    if (opts.query !== undefined) input.query = opts.query;
+    if (opts.area !== undefined) input.area = opts.area;
+    if (opts.phase !== undefined) input.phase = opts.phase;
+    if (opts.priority !== undefined) input.priority = opts.priority;
+    if (opts.status !== undefined) input.status = opts.status;
+    if (opts.kind !== undefined) input.kind = opts.kind;
+    if (opts.flow !== undefined) input.flowId = opts.flow;
+    const ready = parseReadyOption(opts.ready);
+    if (ready !== undefined) input.ready = ready;
+    if (opts.suggestions) input.includeSuggestions = true;
+    const limit = parseLimitOption(opts.limit);
+    if (limit !== undefined) input.limit = limit;
+    emitQueryResult(runAgentQuery(cfg, toolName, input, { pmFile: opts.pm }));
+    return;
+  }
+  if (cmd === "context") {
+    const hasFeature = pos.length > 1 || opts.feature !== undefined;
+    const featureId = pos.length > 1 ? pos[1] : opts.feature;
+    const result = hasFeature
+      ? runAgentQuery(
+          cfg,
+          "get_feature",
+          { featureId: featureId ?? "" },
+          { pmFile: opts.pm },
+        )
+      : runAgentQuery(cfg, "get_project_context", {}, { pmFile: opts.pm });
+    emitQueryResult(result);
+    return;
+  }
+  if (cmd === "search") {
+    /** @type {Record<string, unknown>} */
+    const input = {};
+    if (pos.length > 1) input.query = pos.slice(1).join(" ");
+    else if (opts.query !== undefined) input.query = opts.query;
+    if (opts.area !== undefined) input.area = opts.area;
+    if (opts.phase !== undefined) input.phase = opts.phase;
+    if (opts.priority !== undefined) input.priority = opts.priority;
+    if (opts.status !== undefined) input.status = opts.status;
+    const ready = parseReadyOption(opts.ready);
+    if (ready !== undefined) input.ready = ready;
+    if (opts.suggestions) input.includeSuggestions = true;
+    const limit = parseLimitOption(opts.limit);
+    if (limit !== undefined) input.limit = limit;
+    emitQueryResult(
+      runAgentQuery(cfg, "search_features", input, { pmFile: opts.pm }),
+    );
+    return;
+  }
+  if (cmd === "relations") {
+    const hasFeature = pos.length > 1 || opts.feature !== undefined;
+    const featureId = pos.length > 1 ? pos[1] : opts.feature;
+    if (!hasFeature)
+      throw new Error("usage: relations <config> <feature-id> [--pm <file>]");
+    emitQueryResult(
+      runAgentQuery(
+        cfg,
+        "get_relationships",
+        { featureId: featureId ?? "" },
+        { pmFile: opts.pm },
+      ),
+    );
+    return;
+  }
+  if (cmd === "decisions") {
+    /** @type {Record<string, unknown>} */
+    const input = {};
+    if (opts.feature !== undefined) input.featureId = opts.feature;
+    if (opts.kind !== undefined) input.kind = opts.kind;
+    if (opts.status !== undefined) input.status = opts.status;
+    emitQueryResult(
+      runAgentQuery(cfg, "get_decisions", input, { pmFile: opts.pm }),
+    );
+    return;
+  }
+  if (cmd === "propose") {
+    if (!opts.kind || !opts.title)
+      throw new Error(
+        'usage: propose <config> --kind improve|add|feature-change|relationship|decision --title "..." [--write]',
+      );
+    const features = [
+      ...(opts.feature ? [opts.feature] : []),
+      ...(opts.features
+        ? String(opts.features)
+            .split(",")
+            .map((item) => item.trim())
+            .filter(Boolean)
+        : []),
+    ];
+    const hasRelation = Boolean(opts.from || opts.to || opts.relation);
+    const relation = hasRelation
+      ? {
+          from: String(opts.from || ""),
+          to: String(opts.to || ""),
+          kind: String(opts.relation || ""),
+        }
+      : undefined;
+    const changes =
+      opts.changes !== undefined
+        ? parseJsonObjectOption(opts.changes, "--changes")
+        : undefined;
+    const result = proposeChange(
+      cfg,
+      {
+        id: opts.id,
+        kind: opts.kind,
+        title: opts.title,
+        area: opts.area,
+        phase: opts.phase,
+        features: features.length ? features : undefined,
+        problem: opts.problem,
+        proposal: opts.proposal,
+        taskId: opts.task,
+        proposedBy: opts.by,
+        decisionId: opts.decision,
+        relation,
+        changes,
+      },
+      { write: !!opts.write },
+    );
+    if (opts.json) {
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    console.log(
+      `${result.written ? "wrote" : "staged (dry run: add --write)"} proposal ${String(result.proposal.id)} (${String(result.proposal.kind)}) → ${path.relative(process.cwd(), result.file)} (${result.totalProposals} total)`,
+    );
+    return;
+  }
+  if (cmd === "task-result") {
+    if (!opts.task || !opts.status)
+      throw new Error(
+        'usage: task-result <config> --task <id> --status accepted|running|completed|failed|cancelled [--summary "..."] [--proposals a,b]',
+      );
+    const proposalIds = opts.proposals
+      ? String(opts.proposals)
+          .split(",")
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : undefined;
+    const payload = buildTaskResultRecord(
+      cfg,
+      {
+        taskId: opts.task,
+        status: opts.status,
+        summary: opts.summary,
+        details: opts.details,
+        proposalIds,
+        error: opts.error,
+        assignee: opts.assignee,
+        by: opts.by,
+      },
+      { pmFile: opts.pm, out: opts.out },
+    );
+    if (opts.json) {
+      console.log(JSON.stringify(payload, null, 2));
+      return;
+    }
+    console.log(
+      `pmTasks/${payload.id}: ${payload.previousStatus ? `${payload.previousStatus} → ` : ""}${opts.status}${opts.out ? ` → ${path.relative(process.cwd(), path.resolve(opts.out))}` : ""}`,
+    );
+    return;
+  }
   if (cmd === "render-check") {
     const r = await renderCheck(cfg, { runtime: opts.runtime || null });
-    if (!r.chrome) { console.log("no Chrome found (set CHROME_PATH): nothing checked"); return; }
-    for (const b of r.boards) console.log(`  ${RENDERS(b) ? "✓" : "✗"} ${b.canvas} · ${b.board}: ${b.rendered} of ${b.expected} bound elements appear`);
+    if (!r.chrome) {
+      console.log("no Chrome found (set CHROME_PATH): nothing checked");
+      return;
+    }
+    for (const b of r.boards)
+      console.log(
+        `  ${RENDERS(b) ? "✓" : "✗"} ${b.canvas} · ${b.board}: ${b.rendered} of ${b.expected} bound elements appear${b.live ? ` · text rules: ${b.liveFound} of ${b.live} shown on opening${b.liveMissing && b.liveMissing.length ? " (not yet: " + b.liveMissing.join(", ") + ")" : ""}` : ""}`,
+      );
     const bad = r.boards.filter((b) => !RENDERS(b));
-    console.log(bad.length ? `${bad.length} board(s) do not render their elements` : `every board renders (${r.boards.length} checked)`);
+    console.log(
+      bad.length
+        ? `${bad.length} board(s) do not render their elements`
+        : `every board renders (${r.boards.length} checked)`,
+    );
     if (bad.length) process.exitCode = 1;
     return;
   }
   if (cmd === "runtime") {
-    if (!opts.try) { for (const c of (readSync(cfg) || { canvases: [] }).canvases) if (c.runtime) console.log(`${c.title || c.id}: the canvas ships ${c.runtime.path} (${c.runtime.sha.slice(0, 12)}); the map uses ${(cfg.canvases.find((x) => x.id === c.id) || {}).runtime || "no runtime"}`); return; }
+    if (!opts.try) {
+      for (const c of readSync(cfg)?.canvases || [])
+        if (c.runtime)
+          console.log(
+            `${c.title || c.id}: the canvas ships ${c.runtime.path} (${c.runtime.sha.slice(0, 12)}); the map uses ${cfg.canvases?.find((x) => x.id === c.id)?.runtime || "no runtime"}`,
+          );
+      return;
+    }
     // A candidate runtime is adopted only if every board renders at least as many bound elements as with the current one.
-    const now = await renderCheck(cfg), cand = await renderCheck(cfg, { runtime: opts.try });
-    if (!now.chrome) throw new Error("no Chrome found (set CHROME_PATH): a runtime is never switched unchecked");
-    const worse = cand.boards.filter((b) => { const o = now.boards.find((x) => x.canvas === b.canvas && x.board === b.board); return o && b.rendered < o.rendered; });
-    for (const b of worse) console.log(`  ✗ ${b.canvas} · ${b.board}: ${b.rendered} bound elements appear with it, ${now.boards.find((x) => x.canvas === b.canvas && x.board === b.board).rendered} with the current one`);
-    if (worse.length) { console.log("not adopted: the boards render worse with it"); process.exitCode = 1; return; }
-    const canvasId = opts.canvas || (cfg.canvases.find((c) => (c.kind || "dc") === "dc") || {}).id;
-    const dest = rel(cfg, path.join(cfg.runtimeDir || "runtime", canvasId + ".js"));
-    fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(opts.try, dest);
+    const now = await renderCheck(cfg),
+      cand = await renderCheck(cfg, { runtime: opts.try });
+    if (!now.chrome)
+      throw new Error(
+        "no Chrome found (set CHROME_PATH): a runtime is never switched unchecked",
+      );
+    const worse = cand.boards.flatMap((b) => {
+      const current = now.boards.find(
+        (x) => x.canvas === b.canvas && x.board === b.board,
+      );
+      return current && b.rendered < current.rendered
+        ? [{ board: b, current }]
+        : [];
+    });
+    for (const { board: b, current } of worse)
+      console.log(
+        `  ✗ ${b.canvas} · ${b.board}: ${b.rendered} bound elements appear with it, ${current.rendered} with the current one`,
+      );
+    if (worse.length) {
+      console.log("not adopted: the boards render worse with it");
+      process.exitCode = 1;
+      return;
+    }
+    const canvasId =
+      selectedCanvas ||
+      cfg.canvases?.find((c) => (c.kind || "dc") === "dc")?.id;
+    if (!canvasId) throw new Error("no Claude Design canvas is configured");
+    const dest = rel(
+      cfg,
+      path.join(cfg.runtimeDir || "runtime", canvasId + ".js"),
+    );
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(opts.try, dest);
     const raw = JSON.parse(fs.readFileSync(cfg.__file, "utf8"));
-    for (const c of raw.canvases) if (c.id === canvasId) c.runtime = path.relative(cfg.__dir, dest).split(path.sep).join("/");
+    for (const c of raw.canvases)
+      if (c.id === canvasId)
+        c.runtime = path.relative(cfg.__dir, dest).split(path.sep).join("/");
     fs.writeFileSync(cfg.__file, JSON.stringify(raw, null, 2) + "\n");
-    console.log(`adopted: every board renders at least as well (${cand.boards.length} checked); ${canvasId} now uses ${path.relative(process.cwd(), dest)}`);
+    console.log(
+      `adopted: every board renders at least as well (${cand.boards.length} checked); ${canvasId} now uses ${path.relative(process.cwd(), dest)}`,
+    );
     return;
   }
   if (cmd === "impact") {
-    if (!pos[1] || !pos[2]) throw new Error("usage: impact <config> <board file> <draft of that board>");
+    if (!pos[1] || !pos[2])
+      throw new Error(
+        "usage: impact <config> <board file> <draft of that board>",
+      );
     const r = impactOf(cfg, pos[1], fs.readFileSync(pos[2], "utf8"));
-    for (const x of r.breaks) console.log(`  ✗ ${x.status === "broken" ? "breaks" : "may move"} ${x.features.join(", ")} (“${x.label}”)`);
+    for (const x of r.breaks)
+      console.log(
+        `  ✗ ${x.status === "broken" ? "breaks" : "may move"} ${x.features.join(", ")} (“${x.label}”)`,
+      );
     r.changes.added.forEach((x) => console.log(`  + ${x.tag} “${x.label}”`));
     r.changes.removed.forEach((x) => console.log(`  − ${x.tag} “${x.label}”`));
-    console.log(r.breaks.length ? `${r.breaks.length} binding(s) on ${r.board} would break: rebind after publishing, or keep their words` : `no binding on ${r.board} would break`);
+    console.log(
+      r.breaks.length
+        ? `${r.breaks.length} binding(s) on ${r.board} would break: rebind after publishing, or keep their words`
+        : `no binding on ${r.board} would break`,
+    );
     if (r.breaks.length) process.exitCode = 1;
     return;
   }
@@ -199,50 +878,182 @@ async function main() {
     // import <config> [checklist <file> | runs <dir> | tests <report> --platform <k> | issues <gh.json> | parity <file>];
     // with none, the sources named in the config's "import" (paths relative to the config).
     const I = cfg.import || {};
-    const what = pos[1] ? { [pos[1]]: pos[2] } : { checklist: I.checklist && rel(cfg, I.checklist), runs: I.runs && rel(cfg, I.runs), tests: I.tests, parity: I.parity && rel(cfg, I.parity), issues: opts.issues || null };
-    if (pos[1] === "tests") { what.tests = [{ path: path.relative(cfg.__dir, path.resolve(pos[2])), platform: opts.platform }]; what.runs = I.runs && rel(cfg, I.runs); }
-    if (!what.checklist && !what.runs && !what.tests && !what.parity && !what.issues) throw new Error('usage: import <config> checklist <file.md> | runs <folder> | tests <junit.xml> --platform <k> | issues <gh.json> | parity <file.md>, or set "import" in the config');
+    const what = pos[1]
+      ? { [pos[1]]: pos[2] }
+      : {
+          checklist: I.checklist && rel(cfg, I.checklist),
+          runs: I.runs && rel(cfg, I.runs),
+          tests: I.tests,
+          parity: I.parity && rel(cfg, I.parity),
+          issues: opts.issues || null,
+        };
+    if (pos[1] === "tests") {
+      if (!opts.platform) throw new Error("tests requires --platform <k>");
+      what.tests = [
+        {
+          path: path.relative(cfg.__dir, path.resolve(pos[2])),
+          platform: opts.platform,
+        },
+      ];
+      what.runs = I.runs && rel(cfg, I.runs);
+    }
+    if (
+      !what.checklist &&
+      !what.runs &&
+      !what.tests &&
+      !what.parity &&
+      !what.issues
+    )
+      throw new Error(
+        'usage: import <config> checklist <file.md> | runs <folder> | tests <junit.xml> --platform <k> | issues <gh.json> | parity <file.md>, or set "import" in the config',
+      );
     let changed = false;
     if (what.checklist) {
+      // The grouping before this import, to say how it changes (nothing to compare on a first import).
+      /** @type {ReturnType<typeof gatherAreas> | null} */
+      let before = null;
+      /** @type {string | null} */
+      let beforeError = null;
+      try {
+        before = gatherAreas(cfg);
+      } catch (error) {
+        beforeError = error instanceof Error ? error.message : String(error);
+      }
       const r = importChecklist(cfg, what.checklist, { write: !!opts.write });
       const c = r.changes;
-      for (const [k, t] of [["added", "added"], ["updated", "updated"], ["retired", "no longer in the checklist"], ["back", "back in the checklist"]]) if (c[k].length) console.log(`  ${t}: ${c[k].join(", ")}`);
+      for (const n of r.notes) console.log("  ! " + n);
+      /** @type {Array<[keyof typeof c, string]>} */
+      const categories = [
+        ["added", "added"],
+        ["updated", "updated"],
+        ["retired", "no longer in the checklist"],
+        ["back", "back in the checklist"],
+      ];
+      for (const [k, t] of categories)
+        if (c[k].length) console.log(`  ${t}: ${c[k].join(", ")}`);
       changed = changed || Object.values(c).some((x) => x.length);
-      console.log(`checklist: ${r.count} items · ${c.added.length} added, ${c.updated.length} updated, ${c.retired.length} retired${opts.write ? "" : " (dry run: add --write)"}`);
+      console.log(
+        `checklist: ${r.count} items · ${c.added.length} added, ${c.updated.length} updated, ${c.retired.length} retired${opts.write ? "" : " (dry run: add --write)"}`,
+      );
+      // How the grouping changes with this import: the areas and their score, before and after.
+      try {
+        const after = gatherAreas(cfg, {
+          features: /** @type {Array<{ id: string }>} */ (r.rows),
+        });
+        const b = before && before.score,
+          a = after.score;
+        if (b && (b.areas !== a.areas || b.modularity !== a.modularity))
+          console.log(
+            `areas: ${b.areas} → ${a.areas}; grouping score ${score(b.modularity)} → ${score(a.modularity)} (\`areas <config>\` explains it)`,
+          );
+        else if (beforeError)
+          console.log("  ! area comparison unavailable: " + beforeError);
+      } catch (error) {
+        console.log(
+          "  ! area comparison unavailable: " +
+            (error instanceof Error ? error.message : String(error)),
+        );
+      }
     }
-    const changedFile = (f, fn) => { const b = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : ""; const r = fn(); if (opts.write && fs.existsSync(f) && fs.readFileSync(f, "utf8") !== b) changed = true; return r; };
-    if (what.issues) {
-      const r = changedFile(issuesPath(cfg), () => importIssues(cfg, JSON.parse(fs.readFileSync(what.issues, "utf8")), { write: !!opts.write }));
-      console.log(`issues: ${r.matched} of ${r.total} name a feature · ${Object.keys(r.byFeature).length} features have issues${opts.write ? "" : " (dry run: add --write)"}`);
+    /** @template T @param {string} f @param {() => T} fn @returns {T} */
+    const changedFile = (f, fn) => {
+      const b = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
+      const r = fn();
+      if (opts.write && fs.existsSync(f) && fs.readFileSync(f, "utf8") !== b)
+        changed = true;
+      return r;
+    };
+    const issuesFile = what.issues;
+    if (issuesFile) {
+      const r = changedFile(issuesPath(cfg), () =>
+        importIssues(cfg, JSON.parse(fs.readFileSync(issuesFile, "utf8")), {
+          write: !!opts.write,
+        }),
+      );
+      console.log(
+        `issues: ${r.matched} of ${r.total} name a feature · ${Object.keys(r.byFeature).length} features have issues${opts.write ? "" : " (dry run: add --write)"}`,
+      );
     }
-    if (what.parity) {
-      const r = changedFile(parityPath(cfg), () => importParity(cfg, what.parity, { write: !!opts.write }));
-      console.log(`parity: ${r.baseline} baseline entries · ${r.different} features intentionally different${opts.write ? "" : " (dry run: add --write)"}`);
+    const parityFile = what.parity;
+    if (parityFile) {
+      const r = changedFile(parityPath(cfg), () =>
+        importParity(cfg, parityFile, { write: !!opts.write }),
+      );
+      console.log(
+        `parity: ${r.baseline} baseline entries · ${r.different} features intentionally different${opts.write ? "" : " (dry run: add --write)"}`,
+      );
     }
-    if ((what.runs && fs.existsSync(what.runs)) || (what.tests && what.tests.length)) {
-      const before = fs.existsSync(checksPath(cfg)) ? fs.readFileSync(checksPath(cfg), "utf8") : "";
-      const r = importRuns(cfg, what.runs, { write: !!opts.write, tests: what.tests || [] });
-      for (const u of r.unmapped) console.log(`  ! ${u}: no platform in project.js matches its device line`);
-      if (opts.write && fs.readFileSync(checksPath(cfg), "utf8") !== before) changed = true;
-      console.log(`runs: ${r.runs.length} · ${Object.keys(r.status).length} features checked${opts.write ? "" : " (dry run: add --write)"}`);
+    if (
+      (what.runs && fs.existsSync(what.runs)) ||
+      (what.tests && what.tests.length)
+    ) {
+      const before = fs.existsSync(checksPath(cfg))
+        ? fs.readFileSync(checksPath(cfg), "utf8")
+        : "";
+      const r = importRuns(cfg, what.runs, {
+        write: !!opts.write,
+        tests: what.tests || [],
+      });
+      for (const u of r.unmapped)
+        console.log(
+          `  ! ${u}: no platform in project.js matches its device line`,
+        );
+      if (opts.write && fs.readFileSync(checksPath(cfg), "utf8") !== before)
+        changed = true;
+      console.log(
+        `runs: ${r.runs.length} · ${Object.keys(r.status).length} features checked${opts.write ? "" : " (dry run: add --write)"}`,
+      );
     }
-    console.log(changed ? "the feature map's data changed: rebuild" : "nothing changed");
+    console.log(
+      changed ? "the feature map's data changed: rebuild" : "nothing changed",
+    );
     return;
   }
   if (cmd === "migrate") {
     const r = migrate(cfg, { write: !!opts.write });
-    if (r.already) { console.log("already in the layout"); return; }
-    for (const m of r.moves) console.log(`  move  ${path.relative(process.cwd(), m.from)} → ${path.relative(process.cwd(), m.to)}`);
-    for (const f of r.planFiles) console.log(`  plan  ${path.relative(process.cwd(), f)}`);
-    for (const c of r.converts) console.log(`  as JSON  ${path.relative(process.cwd(), c.from)} → ${path.relative(process.cwd(), c.to)}`);
-    console.log(`  config  ${path.relative(process.cwd(), r.config.from)} → ${path.relative(process.cwd(), r.config.to)}`);
-    console.log(r.written ? "moved; everything reads back the same (checked)" : "dry run: add --write");
+    if (r.already) {
+      console.log("already in the layout");
+      return;
+    }
+    if (!r.planFiles || !r.config)
+      throw new Error("migration returned no file plan");
+    for (const m of r.moves)
+      console.log(
+        `  move  ${path.relative(process.cwd(), m.from)} → ${path.relative(process.cwd(), m.to)}`,
+      );
+    for (const f of r.planFiles)
+      console.log(`  plan  ${path.relative(process.cwd(), f)}`);
+    for (const c of r.converts)
+      console.log(
+        `  as JSON  ${path.relative(process.cwd(), c.from)} → ${path.relative(process.cwd(), c.to)}`,
+      );
+    console.log(
+      `  config  ${path.relative(process.cwd(), r.config.from)} → ${path.relative(process.cwd(), r.config.to)}`,
+    );
+    console.log(
+      r.written
+        ? "moved; everything reads back the same (checked)"
+        : "dry run: add --write",
+    );
     return;
   }
   if (cmd === "doctor") {
     const ps = doctor(cfg);
     for (const p of ps) console.log("  ✗ " + p);
-    console.log(ps.length ? `${ps.length} problem(s)` : "the structure and every reference check out");
+    // The grouping into areas: advice, never a problem.
+    try {
+      for (const w of gatherAreas(cfg).warnings) console.log("  ! " + w);
+    } catch (error) {
+      console.log(
+        "  ! area analysis unavailable: " +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
+    console.log(
+      ps.length
+        ? `${ps.length} problem(s)`
+        : "the structure and every reference check out",
+    );
     if (ps.length) process.exitCode = 1;
     return;
   }
@@ -250,164 +1061,866 @@ async function main() {
     const { rules, files } = extract(cfg, { write: !opts.dry });
     const target = rel(cfg, cfg.rules || "bindings.json");
     const kept = loadRules(cfg) || [];
-    if (!opts.dry) fs.writeFileSync(target, JSON.stringify({ about: "feature-bind rules: each finds one element in the design as it is now and binds it to a feature. Made by bind.mjs extract; edit by hand or with bind.mjs.", rules: kept.concat(rules) }, null, 1) + "\n");
-    for (const f of files) console.log(`${opts.dry ? "would strip" : "stripped"} ${path.relative(process.cwd(), f.path)} · ${f.rules} rule(s)`);
-    console.log(`${rules.length} new rule(s) ${opts.dry ? "(dry run)" : "added to " + path.relative(process.cwd(), target) + " (" + (kept.length + rules.length) + " in all)"}`);
+    if (!opts.dry)
+      fs.writeFileSync(
+        target,
+        JSON.stringify(
+          {
+            about:
+              "feature-bind rules: each finds one element in the design as it is now and binds it to a feature. Made by bind.mjs extract; edit by hand or with bind.mjs.",
+            rules: kept.concat(rules),
+          },
+          null,
+          1,
+        ) + "\n",
+      );
+    for (const f of files)
+      console.log(
+        `${opts.dry ? "would strip" : "stripped"} ${path.relative(process.cwd(), f.path)} · ${f.rules} rule(s)`,
+      );
+    console.log(
+      `${rules.length} new rule(s) ${opts.dry ? "(dry run)" : "added to " + path.relative(process.cwd(), target) + " (" + (kept.length + rules.length) + " in all)"}`,
+    );
     return;
   }
   if (cmd === "inventory") {
     const inv = inventory(cfg, { board: opts.board });
-    if (opts.json) { console.log(JSON.stringify(inv, null, 1)); return; }
+    if (opts.json) {
+      console.log(JSON.stringify(inv, null, 1));
+      return;
+    }
     for (const b of inv) {
       console.log(`${b.title}  (${b.canvas} · ${b.board})`);
-      for (const x of b.items) console.log(`  ${x.bound ? "[" + x.bound.join(" ") + "]" : "[ ]"} ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”  ${x.find.text != null ? "--text " + JSON.stringify(x.find.text) : x.find.attr ? "--attr " + JSON.stringify(x.find.attr) : ""}${x.find.of > 1 ? " --nth " + x.find.nth : ""}`);
+      for (const x of b.items) {
+        const foundText = "text" in x.find ? x.find.text : undefined;
+        const foundAttr = "attr" in x.find ? x.find.attr : undefined;
+        const locator =
+          foundText != null
+            ? "--text " + JSON.stringify(foundText)
+            : foundAttr
+              ? "--attr " + JSON.stringify(foundAttr)
+              : "";
+        console.log(
+          `  ${x.bound ? "[" + x.bound.join(" ") + "]" : "[ ]"} ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”  ${locator}${(x.find.of || 1) > 1 ? " --nth " + x.find.nth : ""}`,
+        );
+      }
     }
+    return;
+  }
+  if (cmd === "bind" && opts.shows) {
+    const [file, ...tokens] = pos.slice(1);
+    if (!file || !tokens.length || typeof opts.shows !== "string")
+      throw new Error(
+        'usage: bind <config> <board file> --shows "<words>" [--tag <tag>] <feature[:step]>...',
+      );
+    const r = bindLiveRule(cfg, file, opts.shows, tokens, {
+      canvas: selectedCanvas,
+      tag: typeof opts.tag === "string" ? opts.tag : undefined,
+      label: opts.label,
+      note: opts.note,
+      do: opts.do,
+      view: opts.view,
+    });
+    console.log(
+      `${r.merged ? "added to" : "bound"} the element showing "${r.rule.live.text}" ← ${r.rule.feature}   (${r.found} place${r.found === 1 ? "" : "s"} in the file)${r.unknown.length ? "   (not in the feature list: " + r.unknown.join(", ") + ")" : ""}`,
+    );
+    return;
+  }
+  if (cmd === "evidence") {
+    if (opts.feature !== undefined) {
+      if (opts.bind)
+        throw new Error("--feature query cannot be combined with --bind");
+      emitQueryResult(
+        runAgentQuery(
+          cfg,
+          "get_design_evidence",
+          { featureId: opts.feature },
+          { pmFile: opts.pm },
+        ),
+      );
+      return;
+    }
+    const r = gatherEvidence(cfg);
+    if (!r.root) {
+      console.log(
+        "evidence: no project root (no .feature-map.json above the config); set import.evidence.root in the config",
+      );
+      return;
+    }
+    fs.mkdirSync(path.dirname(evidencePath(cfg)), { recursive: true });
+    fs.writeFileSync(evidencePath(cfg), JSON.stringify(r, null, 1) + "\n");
+    if (opts.json) {
+      console.log(JSON.stringify(r, null, 1));
+      return;
+    }
+    const e = Object.values(r.byFeature);
+    const high = r.proposals.filter((x) => x.confidence === "high");
+    console.log(
+      `read ${r.scanned.docs.length} documents that use feature codes and ${r.scanned.code} source files`,
+    );
+    console.log(
+      `${e.filter((x) => x.docs.length).length} features described · ${e.filter((x) => x.boards.length).length} with boards named · ${e.filter((x) => x.code.length).length} mentioned in code`,
+    );
+    console.log(
+      `${r.proposals.length} proposed bindings for ${new Set(r.proposals.map((x) => x.feature)).size} features (${high.length} name their board)`,
+    );
+    for (const x of r.proposals)
+      console.log(
+        `  ${x.confidence === "high" ? "●" : "○"} ${x.feature}${x.step ? ":" + x.step : ""} on ${x.file}: ${x.find ? "<" + x.find.tag + ">" : "shows"} “${x.label}”   (${x.from})`,
+      );
+    if (r.unknownCodes.length)
+      console.log(
+        `codes the docs use that the feature list lacks: ${r.unknownCodes.map((x) => x.code + " (" + x.refs[0].path + ":" + x.refs[0].line + ")").join(", ")}`,
+      );
+    if (opts.bind) {
+      const a = applyEvidence(cfg, r.proposals, { medium: !!opts.all });
+      console.log(
+        `bound ${a.features.length} features with ${a.added} evidence rules${a.removed ? ` (replacing ${a.removed})` : ""}; rules without an "evidence:" note are left as they are`,
+      );
+      // Checked on the rendered boards: a rule whose element does not appear when its board opens shows nothing, unless
+      // it is a later step of a walkthrough whose first step appears (clicking it may reveal the rest).
+      const rc = await renderCheck(cfg);
+      if (!rc.chrome)
+        console.log(
+          "no Chrome found (set CHROME_PATH): the new rules were not checked on the rendered boards",
+        );
+      else {
+        const gone = new Set(
+          rc.boards.flatMap((b) =>
+            (b.missing || []).map((k) => b.canvas + "|" + b.board + "|" + k),
+          ),
+        );
+        const sc = scan(cfg);
+        /** @type {Set<string>} */
+        const drop = new Set();
+        for (const list of Object.values(sc.bindings))
+          for (const x of list) {
+            if (!String(x.note || "").startsWith(EVIDENCE_NOTE)) continue;
+            const at = x.canvas + "|" + x.board + "|";
+            if (!gone.has(at + x.order)) continue;
+            if (x.step != null && x.step > 1) {
+              const first = list.find(
+                (y) =>
+                  y.canvas === x.canvas && y.board === x.board && y.step === 1,
+              );
+              if (first && !gone.has(at + first.order)) continue;
+            }
+            drop.add(at + x.note);
+          }
+        const n = dropEvidenceRules(cfg, drop);
+        console.log(
+          n
+            ? `checked on the rendered boards: removed ${n} rules whose element does not appear (it sits behind a menu or state the docs do not name)`
+            : "checked on the rendered boards: every rule finds its element",
+        );
+      }
+    }
+    console.log(`wrote ${path.relative(process.cwd(), evidencePath(cfg))}`);
+    return;
+  }
+  if (cmd === "app") {
+    /** @param {unknown} v @returns {string[]} */
+    const list = (v) =>
+      v == null ? [] : Array.isArray(v) ? v.map(String) : [String(v)];
+    if (opts.capture) {
+      const url = String(opts.capture);
+      const name = String(
+        opts.as || new URL(url).host.replace(/[^\w.-]+/g, "-") || "web",
+      );
+      const file = rel(
+        cfg,
+        path.join(
+          (cfg.layout || 1) >= 2 ? "log/app-ui" : "app-ui",
+          name + ".json",
+        ),
+      );
+      const got = await captureWeb(url, file);
+      if (!got) {
+        console.log("no Chrome found (set CHROME_PATH): nothing captured");
+        process.exitCode = 1;
+        return;
+      }
+      console.log(
+        `saved what ${url} shows: ${got.texts} texts, ${got.ids} element ids → ${path.relative(process.cwd(), file)}`,
+      );
+      console.log(
+        "add its folder to import.app.ui (or pass --ui) so the check reads it",
+      );
+      return;
+    }
+    if (opts.verdict) {
+      const id = String(opts.verdict);
+      const ids = new Set(loadFeatures(cfg).map((f) => f.id));
+      if (!ids.has(id)) throw new Error(`unknown feature "${id}"`);
+      const state = String(opts.state || "");
+      if (state === "clear") {
+        writeVerdict(cfg, id, null);
+        console.log(`cleared the app verdict of ${id}`);
+        return;
+      }
+      if (!["in", "partial", "missing", "removed"].includes(state))
+        throw new Error(
+          "--state must be in, partial, missing, removed or clear",
+        );
+      /** @type {import("./lib/app.mjs").AppVerdict} */
+      const v = { state: /** @type {any} */ (state) };
+      if (opts.note) v.note = String(opts.note);
+      if (opts.files)
+        v.files = String(opts.files)
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean);
+      v.by = String(opts.by || "claude");
+      v.at = new Date().toISOString().slice(0, 10);
+      writeVerdict(cfg, id, v);
+      console.log(`${id}: ${state}${v.note ? " · " + v.note : ""}`);
+      return;
+    }
+    const saved = appOptions(cfg);
+    const code = list(opts.code);
+    const ui = list(opts.ui);
+    if (!saved && !code.length) {
+      const root = path.resolve(cfg.__dir, "..");
+      const guess = ["src", "app", "lib", "apps", "packages", "ios", "android"]
+        .filter((d) => fs.existsSync(path.join(root, d)))
+        .flatMap((d) =>
+          d === "apps" || d === "packages"
+            ? fs
+                .readdirSync(path.join(root, d))
+                .filter((x) => fs.existsSync(path.join(root, d, x, "src")))
+                .map((x) => d + "/" + x + "/src")
+            : [d],
+        );
+      console.log(
+        "the app check needs the app's source: pass --code <folder> (once per folder; --save keeps them)",
+      );
+      if (guess.length)
+        console.log("folders that look like source here: " + guess.join(", "));
+      process.exitCode = 1;
+      return;
+    }
+    /** @param {string} p */
+    const real = (/** @type {string} */ p) => {
+      try {
+        return fs.realpathSync(p);
+      } catch {
+        return p;
+      }
+    };
+    const fromCfg = (/** @type {string} */ p) =>
+      path
+        .relative(real(cfg.__dir), real(path.resolve(process.cwd(), p)))
+        .split(path.sep)
+        .join("/");
+    const options = {
+      code: code.length
+        ? code.map((p) => path.resolve(process.cwd(), p))
+        : saved
+          ? saved.code
+          : [],
+      ui: ui.length
+        ? ui.map((p) => path.resolve(process.cwd(), p))
+        : saved
+          ? saved.ui
+          : [],
+      phase: opts.phase != null ? String(opts.phase) : saved ? saved.phase : "",
+      exclude: saved ? saved.exclude : [],
+    };
+    if (opts.save) {
+      const raw = JSON.parse(fs.readFileSync(cfg.__file, "utf8"));
+      raw.import = raw.import || {};
+      raw.import.app = {
+        ...(raw.import.app || {}),
+        code: code.length
+          ? code.map(fromCfg)
+          : (raw.import.app || {}).code || [],
+        ...(ui.length ? { ui: ui.map(fromCfg) } : {}),
+        ...(opts.phase != null ? { phase: String(opts.phase) } : {}),
+      };
+      if (raw.import.app.phase === "") delete raw.import.app.phase;
+      fs.writeFileSync(cfg.__file, JSON.stringify(raw, null, 2) + "\n");
+      console.log(
+        `saved import.app in ${path.relative(process.cwd(), cfg.__file)}: every build runs the check`,
+      );
+    }
+    const r = /** @type {import("./lib/app.mjs").AppReport} */ (
+      gatherApp(cfg, { options })
+    );
+    fs.mkdirSync(path.dirname(appPath(cfg)), { recursive: true });
+    fs.writeFileSync(appPath(cfg), JSON.stringify(r, null, 1) + "\n");
+    if (opts.json) {
+      console.log(JSON.stringify(r, null, 1));
+      return;
+    }
+    const names = new Map(loadFeatures(cfg).map((f) => [f.id, f.name]));
+    if (opts.feature) {
+      const id = String(opts.feature);
+      const x = r.byFeature[id];
+      if (!x) throw new Error(`unknown feature "${id}"`);
+      console.log(`${id} · ${names.get(id)}`);
+      console.log(
+        `  ${x.state}${x.verdict ? ` (checked by ${x.verdict.by || "someone"}${x.verdict.note ? ": " + x.verdict.note : ""}; the match says ${x.auto})` : ""}${x.screens.length ? " · screens: " + x.screens.join(", ") : ""}`,
+      );
+      for (const h of x.hits)
+        console.log(
+          `  ${h.neg ? "✗" : "·"} ${h.kind.padEnd(6)} ${h.path}${h.line ? ":" + h.line : ""}  ${h.text.slice(0, 120)}`,
+        );
+      if (x.related.length)
+        console.log(`  shares files with: ${x.related.join(", ")}`);
+      return;
+    }
+    const c = r.counts;
+    console.log(
+      `read ${r.files.source} source files, ${r.files.tests} tests and flows, ${r.files.dicts} dictionaries in ${r.dirs.join(", ")}${r.ui.length ? `; ${r.ui.length} screen${r.ui.length === 1 ? "" : "s"} of a built app (${r.ui.map((u) => u.name).join(", ")})` : ""}`,
+    );
+    console.log(
+      `in the app: ${c.inApp} of ${c.features} features (${c.ui} seen in the built app, ${c.code} in the code${c.partial ? `, ${c.partial} partly` : ""})${c.checked ? ` · ${c.checked} checked by reading the code` : ""}`,
+    );
+    console.log(
+      `not settled: ${c.mention} only hinted at, ${c.none} not found${c.missing ? ` · ${c.missing} checked and missing` : ""}${c.removed ? ` · ${c.removed} removed on purpose` : ""}`,
+    );
+    if (r.screens.length) console.log(`screens: ${r.screens.join(", ")}`);
+    const open = Object.entries(r.byFeature).filter(
+      ([, x]) => !x.verdict && !inApp(x.state),
+    );
+    if (opts.todo) {
+      console.log(
+        `to check by reading the code (${open.length}); record each with --verdict <id> --state …:`,
+      );
+      for (const [id, x] of open)
+        console.log(
+          `  ${id} · ${String(names.get(id) || "").slice(0, 90)}${x.hits.length ? "\n      look at: " + [...new Set(x.hits.map((h) => h.path + (h.kind === "term" ? " (" + h.text + ")" : "")))].slice(0, 4).join(", ") : ""}`,
+        );
+    } else if (open.length)
+      console.log(
+        `${open.length} features no match settles: list them with --todo, read the code, record each with --verdict`,
+      );
+    console.log(`wrote ${path.relative(process.cwd(), appPath(cfg))}`);
+    return;
+  }
+  if (cmd === "areas") {
+    const r = gatherAreas(cfg, { fresh: true });
+    if (opts.json) {
+      console.log(JSON.stringify(r, null, 1));
+      return;
+    }
+    const s = r.score;
+    console.log(
+      `${s.features} features in ${s.areas} areas (${s.smallest}–${s.largest} each); grouping score ${score(s.modularity)} (0: no better than chance; one area for all also scores 0)`,
+    );
+    console.log(
+      `checked by ${r.signals.screens} app screens, ${r.signals.boards} boards and ${r.signals.flows} flow steps the features share; ${r.noSignal.length} features share none, so nothing checks their area`,
+    );
+    console.log("  features · links kept inside · screens and boards · area");
+    for (const a of r.byArea)
+      console.log(
+        `  ${String(a.n).padStart(4)} ${(a.kept == null ? "–" : Math.round(a.kept * 100) + "%").padStart(6)} ${String(a.places).padStart(4)}  ${a.area || "(no area)"}${a.mostlyTo && a.kept != null && a.kept < 0.5 ? ` → mostly «${a.mostlyTo.area}» (${Math.round(a.mostlyTo.share * 100)}% of the rest)` : ""}`,
+      );
+    if (r.pulled.length) {
+      console.log(
+        `features whose neighbours are mostly in another area (${r.pulled.length}):`,
+      );
+      for (const p of opts.all ? r.pulled : r.pulled.slice(0, 30)) {
+        const why = [
+          p.screens.length ? "screens " + p.screens.join(", ") : "",
+          p.boards.length ? "boards " + p.boards.join(", ") : "",
+          p.flows.length ? "flows " + p.flows.join(", ") : "",
+        ]
+          .filter(Boolean)
+          .join("; ");
+        console.log(
+          `  ${p.id} «${p.name}» in «${p.area}» → «${p.to}» (${p.other} vs ${p.own}): ${why}`,
+        );
+      }
+      if (!opts.all && r.pulled.length > 30)
+        console.log(`  … and ${r.pulled.length - 30} more (--all)`);
+    }
+    for (const w of r.warnings) console.log("  ! " + w);
+    console.log(
+      "regroup in the config's import.areas (level, map, deltas, move): `import <config>` shows the new score, --write applies it",
+    );
+    return;
+  }
+  if (cmd === "flows" && opts.plan) {
+    if (opts.apply) throw new Error("--plan cannot be combined with --apply");
+    /** @type {Record<string, unknown>} */
+    const input = {};
+    if (opts.flow !== undefined) input.flowId = opts.flow;
+    if (opts.feature !== undefined) input.featureId = opts.feature;
+    emitQueryResult(
+      runAgentQuery(cfg, "get_user_flows", input, { pmFile: opts.pm }),
+    );
+    return;
+  }
+  if (cmd === "flows" && opts.apply) {
+    const drafted = JSON.parse(
+      fs.readFileSync(path.resolve(String(opts.apply)), "utf8"),
+    );
+    const m = mergeFlows(cfg, drafted, { write: !!opts.write });
+    for (const p of m.problems) console.log("  ✗ " + p);
+    console.log(
+      `${m.added.length} new flow(s)${m.added.length ? ": " + m.added.join(", ") : ""}; ${m.replaced.length} replaced${m.replaced.length ? ": " + m.replaced.join(", ") : ""}; ${m.flows.length} in all`,
+    );
+    if (m.problems.length) {
+      console.log("nothing written: fix the drafts first");
+      process.exitCode = 1;
+    } else if (!opts.write)
+      console.log(
+        "checked; --write merges them into " +
+          path.relative(process.cwd(), m.file),
+      );
+    else console.log("wrote " + path.relative(process.cwd(), m.file));
+    return;
+  }
+  if (cmd === "flows") {
+    const r = gatherJourneys(cfg);
+    if (!r) {
+      console.log(
+        "the flows need the app check's folders: run `app <config> --code <folder> --save` first",
+      );
+      process.exitCode = 1;
+      return;
+    }
+    if (!opts.dry) {
+      fs.mkdirSync(path.dirname(journeysPath(cfg)), { recursive: true });
+      fs.writeFileSync(journeysPath(cfg), JSON.stringify(r, null, 1) + "\n");
+    }
+    if (opts.json) {
+      console.log(JSON.stringify(r, null, 1));
+      return;
+    }
+    if (opts.journey) {
+      const want = String(opts.journey).toLowerCase();
+      const j = r.journeys.find(
+        (x) => x.id === want || x.path.toLowerCase().endsWith(want),
+      );
+      if (!j) throw new Error(`no journey "${opts.journey}"`);
+      const p = r.proposals.find((x) => x.id === "fl-" + j.id);
+      console.log(`${j.title}  (${j.path}:${j.line})`);
+      for (const s of j.steps) {
+        const what = s.target
+          ? s.target.id
+            ? "#" + s.target.id
+            : "«" + s.target.text + "»"
+          : s.value || "";
+        const at = s.at
+          ? `${s.at.path}:${s.at.line}${s.at.labels.length ? " «" + s.at.labels[0] + "»" : ""} · ${[...s.at.screens, s.at.sheet].filter(Boolean).join(" › ") || "?"}`
+          : s.target
+            ? "not found in the app"
+            : "";
+        console.log(
+          `  ${String(s.line).padStart(4)} ${s.action.padEnd(6)} ${what}${s.optional ? " (if shown)" : ""}${at ? "  → " + at : ""}${s.features.length ? "  [" + s.features.join(" ") + "]" : ""}${s.play.length ? "  ▶ " + s.play.join(" ") : ""}`,
+        );
+      }
+      if (p) {
+        console.log("as a user flow:");
+        p.steps.forEach((s, i) =>
+          console.log(
+            `  ${i + 1}. ${s.title} · ${[s.surface, s.sheet].filter(Boolean).join(" › ")}${s.screen ? " (" + s.screen + ")" : ""}${s.features.length ? "  [" + s.features.join(" ") + "]" : ""}${s.play.length ? "  ▶ " + s.play.join(" ") : ""}`,
+          ),
+        );
+      }
+      return;
+    }
+    const c = r.coverage;
+    console.log(
+      `read ${r.read.device} device flows, ${r.read.tests} UI test files and ${r.read.docs} docs with flowcharts: ${r.journeys.length} journeys, ${r.counts.resolved} of ${r.counts.steps} steps found in the app`,
+    );
+    console.log(
+      `features the app has that a journey reaches: ${c.features.reached} of ${c.features.inApp}; screens and sheets opened: ${c.surfaces.reached.length} of ${c.surfaces.all.length}`,
+    );
+    for (const p of r.proposals.slice(0, 40)) {
+      const feats = new Set(p.steps.flatMap((s) => s.features));
+      console.log(
+        `  ${p.id}: ${p.steps.length} steps, ${feats.size} features · ${p.title.slice(0, 90)}`,
+      );
+    }
+    if (r.proposals.length > 40)
+      console.log(`  … and ${r.proposals.length - 40} more (--json)`);
+    if (c.surfaces.missed.length)
+      console.log(`no journey opens: ${c.surfaces.missed.join(", ")}`);
+    if (c.features.missed.length)
+      console.log(
+        `no journey reaches ${c.features.missed.length} features: ${c.features.missed.slice(0, 30).join(" ")}${c.features.missed.length > 30 ? " …" : ""}`,
+      );
+    for (const n of r.navigation)
+      console.log(`flowchart: ${n.path}, ${n.edges.length} edges`);
+    console.log(
+      `wrote ${path.relative(process.cwd(), journeysPath(cfg))}; one journey step by step: --journey <name>`,
+    );
     return;
   }
   if (cmd === "bind") {
     const [file, ...tokens] = pos.slice(1);
-    if (!file || !tokens.length || (!opts.text && !opts.attr)) throw new Error("usage: bind <config> <board file> (--text ... | --attr ...) [--nth N] [--up N] [--label ...] [--do click|select|none] <feature[:step]>...");
-    const r = bindRule(cfg, file, opts, tokens);
-    console.log(`${r.merged ? "added to" : "bound"} <${r.rule.find.tag}> "${r.label}" ← ${r.rule.feature}${r.unknown.length ? "   (not in the feature list: " + r.unknown.join(", ") + ")" : ""}`);
+    if (!file || !tokens.length || (!opts.text && !opts.attr))
+      throw new Error(
+        "usage: bind <config> <board file> (--text ... | --attr ...) [--nth N] [--up N] [--label ...] [--do click|select|none] <feature[:step]>...",
+      );
+    const r = bindRule(cfg, file, { ...opts, canvas: selectedCanvas }, tokens);
+    console.log(
+      `${r.merged ? "added to" : "bound"} <${r.rule.find.tag}> "${r.label}" ← ${r.rule.feature}${r.unknown.length ? "   (not in the feature list: " + r.unknown.join(", ") + ")" : ""}`,
+    );
     return;
   }
   if (cmd === "heal") {
     if (opts.auto) {
       // The rule alone: same kind of element, near-identical words, no close second (AUTO_FIX). Anything else waits for a person.
       const moved = boardRenames(cfg).filter((x) => x.auto);
-      for (const x of moved) { const n = applyRenames(cfg, [x]); console.log(`  moved by rule  ${n} rule(s) from ${x.from} to ${x.to} (${x.found} of ${x.rules} found there)`); }
-      const keys = healProposals(cfg).filter((x) => x.auto).map((x) => x.key);
-      const r = keys.length ? applyHeal(cfg, keys) : { applied: [] };
-      for (const x of r.applied) console.log(`  fixed by rule  ${x.feature} on ${x.file}: now <${x.tag}> “${x.to}”`);
-      console.log(r.applied.length || moved.length ? `${r.applied.length} fix(es) applied by rule${moved.length ? `, ${moved.length} board rename(s) followed` : ""}` : "no fix met the rule");
+      for (const x of moved) {
+        const n = applyRenames(cfg, [x]);
+        console.log(
+          `  moved by rule  ${n} rule(s) from ${x.from} to ${x.to} (${x.found} of ${x.rules} found there)`,
+        );
+      }
+      const approvals = healProposals(cfg)
+        .filter((x) => x.auto)
+        .map(({ key, proposalHash }) => ({ key, proposalHash }));
+      const r = approvals.length ? applyHeal(cfg, approvals) : { applied: [] };
+      for (const x of r.applied)
+        console.log(
+          `  fixed by rule  ${x.feature} on ${x.file}: now <${x.tag}> “${x.to}”`,
+        );
+      console.log(
+        r.applied.length || moved.length
+          ? `${r.applied.length} fix(es) applied by rule${moved.length ? `, ${moved.length} board rename(s) followed` : ""}`
+          : "no fix met the rule",
+      );
     } else if (opts.accept || opts.all) {
-      const keys = opts.all ? "all" : String(opts.accept).split(",").map((k) => k.trim()).filter(Boolean);
-      const r = applyHeal(cfg, keys);
-      for (const x of r.applied) console.log(`  fixed  ${x.feature} on ${x.file}: now <${x.tag}> “${x.to}”`);
-      console.log(r.applied.length ? `${r.applied.length} rule(s) updated in ${cfg.rules || "bindings.json"}` : "nothing to fix");
-    } else for (const x of healProposals(cfg)) console.log(`${x.key}\n  “${x.label}” → <${x.tag}> “${x.to}” (${x.score})`);
+      const approvals = opts.all
+        ? "all"
+        : String(opts.accept)
+            .split(",")
+            .map((k) => k.trim())
+            .filter(Boolean)
+            .map((value) => {
+              const separator = value.lastIndexOf("=");
+              if (separator < 0)
+                throw new Error(
+                  `exact heal approval required (KEY=PROPOSAL_HASH): ${value}`,
+                );
+              const key = value.slice(0, separator);
+              const proposalHash = value.slice(separator + 1);
+              if (!key || !/^[a-f0-9]{64}$/.test(proposalHash))
+                throw new Error(`invalid exact heal approval: ${value}`);
+              return { key, proposalHash };
+            });
+      const r = applyHeal(cfg, approvals);
+      for (const x of r.applied)
+        console.log(
+          `  fixed  ${x.feature} on ${x.file}: now <${x.tag}> “${x.to}”`,
+        );
+      console.log(
+        r.applied.length
+          ? `${r.applied.length} rule(s) updated in ${cfg.rules || "bindings.json"}`
+          : "nothing to fix",
+      );
+    } else
+      for (const x of healProposals(cfg))
+        console.log(
+          `${x.key}\n  “${x.label}” → <${x.tag}> “${x.to}” (${x.score})\n  proposal hash: ${x.proposalHash}`,
+        );
     return;
   }
   if (cmd === "unbind") {
-    const r = unbindRule(cfg, pos[1], { board: opts.board, variant: opts.variant });
-    console.log(`removed ${pos[1]}${opts.variant ? "~" + opts.variant : ""} from ${r.removed} binding(s)`);
+    const r = unbindRule(cfg, pos[1], {
+      board: opts.board,
+      variant: opts.variant,
+    });
+    console.log(
+      `removed ${pos[1]}${opts.variant ? "~" + opts.variant : ""} from ${r.removed} binding(s)`,
+    );
     return;
   }
   if (cmd === "variants") {
     if (opts.mark) {
-      const r = markVariant(cfg, opts.mark, { canvas: opts.canvas, board: opts.board, variant: opts.as, title: opts.title });
-      console.log(`marked ${r.marked} binding(s) of ${opts.mark} as variant "${r.name}"`);
+      const r = markVariant(cfg, opts.mark, {
+        canvas: selectedCanvas,
+        board: opts.board,
+        variant: opts.as,
+        title: opts.title,
+      });
+      console.log(
+        `marked ${r.marked} binding(s) of ${opts.mark} as variant "${r.name}"`,
+      );
       return;
     }
     if (opts.prune) {
       const r = pruneVariants(cfg);
-      for (const x of r.removed) console.log(`  removed ${x.feature || "script rule"} on ${x.file}`);
-      console.log(r.removed.length ? `${r.removed.length} rule(s) of rejected variants removed` : "nothing to prune: no rejected variant has left the design");
+      for (const x of r.removed) {
+        const label = "feature" in x && x.feature ? x.feature : "script rule";
+        console.log(`  removed ${label} on ${x.file}`);
+      }
+      console.log(
+        r.removed.length
+          ? `${r.removed.length} rule(s) of rejected variants removed`
+          : "nothing to prune: no rejected variant has left the design",
+      );
       return;
     }
     const v = variantGroups(cfg);
-    if (opts.json) { console.log(JSON.stringify(v, null, 1)); return; }
+    if (opts.json) {
+      console.log(JSON.stringify(v, null, 1));
+      return;
+    }
     for (const [id, g] of Object.entries(v.groups)) {
       const c = g.chosen && g.chosen.chosen;
-      console.log(`${id}: ${g.variants.map((x) => x.title + (x.name === c ? " (chosen)" : (g.chosen && (g.chosen.rejected || []).includes(x.name)) || (c && x.name !== c) ? " (rejected)" : "")).join(" · ")}${g.shared ? " · " + g.shared + " shared element(s)" : ""}`);
+      console.log(
+        `${id}: ${g.variants.map((x) => x.title + (x.name === c ? " (chosen)" : (g.chosen && (g.chosen.rejected || []).includes(x.name)) || (c && x.name !== c) ? " (rejected)" : "")).join(" · ")}${g.shared ? " · " + g.shared + " shared element(s)" : ""}`,
+      );
     }
-    if (v.proposals.length) console.log("\nBound in more than one design, not marked as variants:");
+    if (v.proposals.length)
+      console.log("\nBound in more than one design, not marked as variants:");
     for (const x of v.proposals) {
-      console.log(`  ${x.id}${x.reuse ? "   (same elements: probably reused, not a variant)" : ""}`);
-      for (const f of x.families) console.log(`    ${f.title}: ${f.labels.slice(0, 4).map((l) => "“" + l + "”").join(", ")}${f.labels.length > 4 ? " …" : ""}   → variants --mark ${x.id} ${f.whole ? "--canvas " + f.canvas : "--board " + JSON.stringify(f.boards[0])} --as ${f.name} --title ${JSON.stringify(f.title)}`);
+      console.log(
+        `  ${x.id}${x.reuse ? "   (same elements: probably reused, not a variant)" : ""}`,
+      );
+      for (const f of x.families)
+        console.log(
+          `    ${f.title}: ${f.labels
+            .slice(0, 4)
+            .map((l) => "“" + l + "”")
+            .join(
+              ", ",
+            )}${f.labels.length > 4 ? " …" : ""}   → variants --mark ${x.id} ${f.whole ? "--canvas " + f.canvas : "--board " + JSON.stringify(f.boards[0])} --as ${f.name} --title ${JSON.stringify(f.title)}`,
+        );
     }
     return;
   }
   if (cmd === "fold") {
-    if (!opts.pm) throw new Error("usage: fold <config> --pm <export.json> [--write]");
-    const r = fold(cfg, JSON.parse(fs.readFileSync(opts.pm, "utf8")), { write: !!opts.write });
-    for (const c of r.changes) console.log(c.kind === "phase" ? `  phase  ${c.id}: ${c.from} → ${c.to}` : c.kind === "variant" ? `  variant ${c.id}: ${c.chosen ? "chose " + c.chosen : "no choice"}${c.rejected.length ? ", rejected " + c.rejected.join(", ") : ""}` : `  add    ${c.id} (${c.area}, phase ${c.phase})`);
-    console.log(r.changes.length ? `${r.changes.length} change(s) ${opts.write ? "written to " + path.relative(process.cwd(), r.file) : "(dry run: add --write)"}` : "nothing to fold");
-    if (r.snapshot) console.log(`snapshot of the map's calls written to ${path.relative(process.cwd(), snapshotPath(cfg))}`);
+    if (!opts.pm)
+      throw new Error("usage: fold <config> --pm <export.json> [--write]");
+    const r = fold(cfg, JSON.parse(fs.readFileSync(opts.pm, "utf8")), {
+      write: !!opts.write,
+    });
+    for (const c of r.changes)
+      console.log(
+        c.kind === "phase"
+          ? `  phase  ${c.id}: ${c.from} → ${c.to}`
+          : c.kind === "variant"
+            ? `  variant ${c.id}: ${c.chosen ? "chose " + c.chosen : "no choice"}${c.rejected.length ? ", rejected " + c.rejected.join(", ") : ""}`
+            : `  add    ${c.id} (${c.area}, phase ${c.phase})`,
+      );
+    console.log(
+      r.changes.length
+        ? `${r.changes.length} change(s) ${opts.write ? "written to " + path.relative(process.cwd(), r.file) : "(dry run: add --write)"}`
+        : "nothing to fold",
+    );
+    if (r.snapshot)
+      console.log(
+        `snapshot of the map's calls written to ${path.relative(process.cwd(), snapshotPath(cfg))}`,
+      );
     return;
   }
   if (cmd === "pull") {
-    if (!opts.canvas || !opts.path || !opts.from) throw new Error("usage: pull <config> --canvas <id> --path <published path> --from <downloaded file> [--sha <listed sha256>]");
-    const r = pull(cfg, opts.canvas, opts.path, opts.from, opts.sha);
-    console.log(r.changed ? `pulled ${r.relPath}${r.kept ? " (previous copy kept for before/after)" : " (new file)"}` : `unchanged ${r.relPath}`);
+    if (!selectedCanvas || !opts.path || !opts.from)
+      throw new Error(
+        "usage: pull <config> --canvas <id> --path <published path> --from <downloaded file> [--sha <listed sha256>]",
+      );
+    const r = pull(cfg, selectedCanvas, opts.path, opts.from, opts.sha);
+    console.log(
+      r.changed
+        ? `pulled ${r.relPath}${r.kept ? " (previous copy kept for before/after)" : " (new file)"}`
+        : `unchanged ${r.relPath}`,
+    );
     return;
   }
   if (cmd === "status") {
-    const live = opts.live ? JSON.parse(fs.readFileSync(opts.live, "utf8")) : null;
+    const live = opts.live
+      ? JSON.parse(fs.readFileSync(opts.live, "utf8"))
+      : null;
     const st = status(cfg, live);
     let pending = 0;
     for (const s of st) {
       const same = s.version && s.version === s.lastVersion;
-      console.log(`${s.title}: version ${s.version || "?"}${s.lastVersion ? (same ? " (unchanged since the last sync)" : " (last synced " + s.lastVersion + ")") : " (never synced)"}`);
+      console.log(
+        `${s.title}: version ${s.version || "?"}${s.lastVersion ? (same ? " (unchanged since the last sync)" : " (last synced " + s.lastVersion + ")") : " (never synced)"}`,
+      );
       s.pull.forEach((f) => console.log("  pull  " + f));
       s.newBoards.forEach((f) => console.log("  new   " + f));
       s.gone.forEach((f) => console.log("  gone  " + f));
-      if (s.runtimeChanged) console.log("  runtime changed  " + s.runtime.path);
-      if (!s.pull.length && !s.newBoards.length && !s.gone.length && live) console.log("  local copies match the design");
+      if (s.runtimeChanged && s.runtime)
+        console.log("  runtime changed  " + s.runtime.path);
+      if (!s.pull.length && !s.newBoards.length && !s.gone.length && live)
+        console.log("  local copies match the design");
       pending += s.pull.length + s.newBoards.length;
     }
     if (opts.record) {
-      if (pending && !opts.force) { console.log("not recorded: pull the files above first"); process.exitCode = 2; return; }
+      if (pending && !opts.force) {
+        console.log("not recorded: pull the files above first");
+        process.exitCode = 2;
+        return;
+      }
       const prev = readSync(cfg) || {};
-      const out = { syncedAt: new Date().toISOString(), checkedAt: new Date().toISOString(), canvases: st.map((s) => ({ id: s.id, title: s.title, url: s.url, version: s.version, files: s.files, runtime: s.runtime || undefined, changedInLastSync: s.changedSinceLast.length ? s.changedSinceLast : (((prev.canvases || []).find((x) => x.id === s.id) || {}).changedInLastSync || []), gone: s.gone })) };
-      if (!st.some((s) => s.changedSinceLast.length) && prev.syncedAt) out.syncedAt = prev.syncedAt;
-      fs.mkdirSync(path.dirname(rel(cfg, cfg.syncFile || "sync.json")), { recursive: true });
-      fs.writeFileSync(rel(cfg, cfg.syncFile || "sync.json"), JSON.stringify(out, null, 1) + "\n");
-      console.log("recorded " + path.relative(process.cwd(), rel(cfg, cfg.syncFile || "sync.json")));
+      const out = {
+        syncedAt: new Date().toISOString(),
+        checkedAt: new Date().toISOString(),
+        canvases: st.map((s) => ({
+          id: s.id,
+          title: s.title,
+          url: s.url,
+          version: s.version,
+          files: s.files,
+          runtime: s.runtime || undefined,
+          changedInLastSync: s.changedSinceLast.length
+            ? s.changedSinceLast
+            : prev.canvases?.find((x) => x.id === s.id)?.changedInLastSync ||
+              [],
+          gone: s.gone,
+        })),
+      };
+      if (!st.some((s) => s.changedSinceLast.length) && prev.syncedAt)
+        out.syncedAt = prev.syncedAt;
+      fs.mkdirSync(path.dirname(rel(cfg, cfg.syncFile || "sync.json")), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        rel(cfg, cfg.syncFile || "sync.json"),
+        JSON.stringify(out, null, 1) + "\n",
+      );
+      console.log(
+        "recorded " +
+          path.relative(process.cwd(), rel(cfg, cfg.syncFile || "sync.json")),
+      );
     }
     return;
   }
   if (cmd === "list") {
     const { bindings, features } = check(cfg);
-    if (opts.json) { console.log(JSON.stringify(bindings, null, 2)); return; }
+    if (opts.json) {
+      console.log(JSON.stringify(bindings, null, 2));
+      return;
+    }
     for (const f of features) {
       const b = bindings[f.id];
       if (!b) continue;
       console.log(`${f.id}  (${f.name})`);
-      for (const x of b) console.log(`   ${x.step != null ? String(x.step).padStart(2) : " ·"}  ${x.board.padEnd(34)} <${x.tag}> ${x.label}${x.variant ? "   ~" + x.variant : ""}`);
+      for (const x of b)
+        console.log(
+          `   ${x.step != null ? String(x.step).padStart(2) : " ·"}  ${x.board.padEnd(34)} <${x.tag}> ${x.label}${x.variant ? "   ~" + x.variant : ""}`,
+        );
     }
     return;
   }
   if (cmd === "check" || cmd === "build") {
-    const r = cmd === "build" ? build(cfg) : check(cfg);
-    const walk = r.bound.filter((f) => r.bindings[f.id].some((b) => b.step != null)).length;
+    const built = cmd === "build" ? build(cfg) : null;
+    const r = built || check(cfg);
+    const walk = r.bound.filter((f) =>
+      r.bindings[f.id].some((b) => b.step != null),
+    ).length;
     const els = Object.values(r.bindings).reduce((n, l) => n + l.length, 0);
     const nq = r.features.filter((f) => f.quality && !r.bindings[f.id]).length;
-    console.log(`${r.bound.length} of ${r.features.length - nq} features bound${nq ? ` (${nq} more ${nq === 1 ? "is a quality" : "are qualities"} with no screen)` : ""} · ${walk} with a walkthrough · ${els} bindings on ${r.canvases.reduce((n, c) => n + c.boards.length, 0)} boards`);
+    console.log(
+      `${r.bound.length} of ${r.features.length - nq} features bound${nq ? ` (${nq} more ${nq === 1 ? "is a quality" : "are qualities"} with no screen)` : ""} · ${walk} with a walkthrough · ${els} bindings on ${r.canvases.reduce((n, c) => n + c.boards.length, 0)} boards`,
+    );
     for (const p of r.problems) {
-      if (p.kind === "broken") console.log(`  ✗ binding lost: ${p.id} on ${p.detail}`);
-      else if (p.kind === "variant-gone") console.log(`  ◦ variant no longer on the design: ${p.id} on ${p.detail}`);
-      else if (p.kind === "shifted") console.log(`  ! binding may point elsewhere: ${p.id} on ${p.detail}`);
-      else if (p.kind === "unknown") console.log(`  ✗ unknown feature "${p.id}" on ${p.where.join(", ")}${p.hint.length ? ` (did you mean ${p.hint.join(", ")}?)` : ""}`);
-      else console.log(`  ! ${p.id}: ${p.detail}`);
+      if (p.kind === "broken")
+        console.log(`  ✗ binding lost: ${p.id} on ${p.detail}`);
+      else if (p.kind === "variant-gone")
+        console.log(
+          `  ◦ variant no longer on the design: ${p.id} on ${p.detail}`,
+        );
+      else if (p.kind === "shifted")
+        console.log(`  ! binding may point elsewhere: ${p.id} on ${p.detail}`);
+      else if (p.kind === "unknown") {
+        const where = p.where || [],
+          hint = p.hint || [];
+        console.log(
+          `  ✗ unknown feature "${p.id}" on ${where.join(", ")}${hint.length ? ` (did you mean ${hint.join(", ")}?)` : ""}`,
+        );
+      } else console.log(`  ! ${p.id}: ${p.detail}`);
     }
-    if (cmd === "build") {
-      for (const ch of r.changes) {
-        ch.added.forEach((x) => console.log(`  + ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`));
-        ch.removed.forEach((x) => console.log(`  − ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`));
+    if (built) {
+      for (const ch of built.changes) {
+        ch.added.forEach((x) =>
+          console.log(
+            `  + ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`,
+          ),
+        );
+        ch.removed.forEach((x) =>
+          console.log(
+            `  − ${ch.board}: ${x.kind === "heading" ? "heading" : x.tag} “${x.label}”`,
+          ),
+        );
       }
-      for (const x of boardRenames(cfg)) console.log(`  ↪ board renamed? ${x.from} → ${x.to}: ${x.found} of ${x.rules} rules find their element there${x.auto ? " · meets the rule" : ""}`);
-      for (const x of r.heal) console.log(`  ~ fix offered: ${x.feature} on ${x.file}: “${x.label}” → <${x.tag}> “${x.to}” (${x.score})${x.auto ? " · meets the rule" : ""}`);
-      const nUnbound = r.unbound.reduce((n, b) => n + b.items.length, 0);
-      if (nUnbound) console.log(`${nUnbound} controls on ${r.unbound.filter((b) => b.items.length).length} boards are not bound to any feature (Boards view)`);
-      if (r.news) {
-        console.log(`news recorded: ${newsLine(r.news)}`);
-        const ids = (k) => (r.news[k] || []).map((x) => (typeof x === "string" ? x : x.id));
-        for (const [k, t] of [["changed", "changed on the design"], ["bound", "now on the design"], ["unbound", "no longer on the design"], ["added", "added"], ["removed", "removed"], ["moved", "moved to another phase"], ["edited", "edited in the list"]])
+      for (const x of boardRenames(cfg))
+        console.log(
+          `  ↪ board renamed? ${x.from} → ${x.to}: ${x.found} of ${x.rules} rules find their element there${x.auto ? " · meets the rule" : ""}`,
+        );
+      for (const x of built.heal)
+        console.log(
+          `  ~ fix offered: ${x.feature} on ${x.file}: “${x.label}” → <${x.tag}> “${x.to}” (${x.score})${x.auto ? " · meets the rule" : ""}`,
+        );
+      const nUnbound = built.unbound.reduce((n, b) => n + b.items.length, 0);
+      if (nUnbound)
+        console.log(
+          `${nUnbound} controls on ${built.unbound.filter((b) => b.items.length).length} boards are not bound to any feature (Boards view)`,
+        );
+      const news = built.news;
+      if (news) {
+        console.log(`news recorded: ${newsLine(news)}`);
+        /** @typedef {"changed" | "bound" | "unbound" | "added" | "removed" | "moved" | "edited"} NewsKind */
+        /** @param {NewsKind} k @returns {string[]} */
+        const ids = (k) =>
+          (news[k] || []).map((x) => (typeof x === "string" ? x : x.id));
+        /** @type {Array<[NewsKind, string]>} */
+        const descriptions = [
+          ["changed", "changed on the design"],
+          ["bound", "now on the design"],
+          ["unbound", "no longer on the design"],
+          ["added", "added"],
+          ["removed", "removed"],
+          ["moved", "moved to another phase"],
+          ["edited", "edited in the list"],
+        ];
+        for (const [k, t] of descriptions)
           if (ids(k).length) console.log(`  · ${t}: ${ids(k).join(", ")}`);
       }
+      const ap = built.app;
+      if (ap)
+        console.log(
+          `app check: ${ap.inApp} of ${ap.features} features found in the app${ap.checked ? ` (${ap.checked} checked by reading the code)` : ""}${ap.placed ? `; ${ap.placed} unplaced ones shown in ${ap.phase}` : ""}: details with \`bind.mjs app <config>\``,
+        );
+      // The grouping's score, when this build changed it (the first build records it).
+      const ar = built.areas;
+      if (built.areasError)
+        console.log("  ! area analysis unavailable: " + built.areasError);
+      if (ar && ar.changed)
+        console.log(
+          ar.was !== null
+            ? `areas: ${ar.wasAreas} → ${ar.areas}; grouping score ${score(ar.was)} → ${score(ar.modularity)}${!ar.comparable ? " (feature relationships changed; scores are not directly comparable)" : ar.modularity !== null && ar.modularity < ar.was - 0.02 ? " (worse: features that belong together sit further apart)" : ""}: \`areas <config>\` explains it`
+            : `areas: ${ar.areas}, grouping score ${score(ar.modularity)}${ar.warnings ? `; ${ar.warnings} thing${ar.warnings === 1 ? "" : "s"} to look at` : ""}: \`areas <config>\` explains it`,
+        );
+      const ev = built.evidence;
+      if (ev && ev.proposed.length)
+        console.log(
+          `the project's docs place ${ev.proposed.length} unbound features on named boards (${ev.proposed.slice(0, 8).join(", ")}${ev.proposed.length > 8 ? ", …" : ""}): see them with \`bind.mjs evidence <config>\`, apply with --bind`,
+        );
+      if (ev && ev.unknownCodes.length)
+        console.log(
+          `the docs use codes the feature list lacks: ${ev.unknownCodes.join(", ")}`,
+        );
       console.log("summary:");
-      for (const l of r.summary) console.log("  » " + l);
-      console.log(`build id: ${r.buildId}`);
-      console.log(`wrote ${path.relative(process.cwd(), r.page)}`);
-      console.log("publish files: " + JSON.stringify(r.files));
+      for (const l of built.summary) console.log("  » " + l);
+      console.log(`build id: ${built.buildId}`);
+      console.log(`wrote ${path.relative(process.cwd(), built.page)}`);
+      console.log(
+        `one file to share outside Claude: ${path.relative(process.cwd(), built.standalone)}`,
+      );
+      console.log("publish files: " + JSON.stringify(built.files));
     }
-    if (r.problems.some((p) => p.kind === "unknown" || p.kind === "broken")) process.exitCode = 1;
+    if (r.problems.some((p) => p.kind === "unknown" || p.kind === "broken"))
+      process.exitCode = 1;
     return;
   }
   throw new Error(`unknown command "${cmd}"\n\n${HELP}`);
 }
 
-if (import.meta.url === "file://" + process.argv[1] || process.argv[1]?.endsWith("bind.mjs")) {
-  main().catch((e) => { console.error("feature-bind: " + e.message); process.exit(1); });
+if (
+  import.meta.url === "file://" + process.argv[1] ||
+  process.argv[1]?.endsWith("bind.mjs")
+) {
+  main().catch((e) => {
+    console.error("feature-bind: " + e.message);
+    process.exit(1);
+  });
 }

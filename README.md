@@ -37,7 +37,7 @@ This repository is private: the install works only for people who can read it on
 | The mod | `hooks/` | When a Claude Code session starts in a project with `.feature-map.json`, and every few minutes after (`every`, default 5), it lists the designs' files and compares their hashes with the local copies. Nothing changed: only the status line moves, with no model call. Something changed: it waits until the files hold still for one check (at most half an hour, so a run of edits is handled once), pulls them, rebuilds and hands the map to the agent its problems need. |
 | The agents | `agents/` | Who does the work, at a cost that fits it: `publisher` (Sonnet, medium effort) publishes a clean rebuild; `fixer` (Sonnet, extra-high effort) checks offered fixes for lost bindings; `analyst` (Opus, medium effort) rebinds when no fix was offered and does the feature map's judgment calls; `deep-analyst` (Opus, extra-high effort) decides calls the person handed to Claude. Their reports go to the status line and `/designs status`; the chat hears only of a call that needs the person, or a run that did not finish. |
 | The tool | `tool/` | `bind.mjs`: binding rules, checks, drift and fixes, pulls, the build. Each project keeps its own copy in `tools/feature-bind/`, so a build never depends on the installed plugin version. |
-| The panel | `tool/panel/panel.html` | The page template. A project supplies only data: `product/features.json`, `product/project.json`, `plan/*.json`, `product/reference.html`, `bindings/bindings.json`. Its interface can be in the project's language (`"language": "ru"`; dictionaries in `tool/panel/i18n/`). |
+| The panel | `tool/panel/panel.html` | Generated page template (editable source: `apps/panel/legacy/panel.html`). A project supplies only data: `product/features.json`, `product/project.json`, `plan/*.json`, `product/reference.html`, `bindings/bindings.json`. Its interface can be in the project's language (`"language": "ru"`; dictionaries in `tool/panel/i18n/`). |
 | The skill | `skills/feature-map/` | How Claude sets up a project, binds elements, handles drift and folds decisions back. |
 
 **Ways of drawing one feature.** When a feature is drawn more than one way (two boards, two options), its bindings are marked as variants. The map shows them side by side, the product manager chooses one, and walkthroughs, flows and readiness follow that choice.
@@ -71,6 +71,18 @@ The map does not change while no Claude Code session runs in the project; design
 - A file that still differs after it was pulled stops the check, so a mismatch cannot cause a pull, and a prompt to Claude, every few minutes.
 
 ## Development
+
+The modernization workspace runs on Node 22 and pnpm 11. The map ships as a page template plus scripts, all generated into `tool/panel/`: the template and styles come from `apps/panel/legacy/panel.html`, the panel and its React views from `apps/panel/src/`, the domain logic from `packages/core/src/`. Edit those sources and run `pnpm build`; never edit `tool/panel/` by hand.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev                                 # sample fixture, /legacy/index.html for the full map
+pnpm dev --project /path/to/project      # read-only preview of an existing project
+pnpm typecheck && pnpm lint && pnpm check:architecture && pnpm test:unit
+pnpm build && pnpm check:template && pnpm check:budget
+```
+
+The development preview uses dry builds in temporary directories, leaving project data and published artifacts intact. The size check enforces the fixture's shipped HTML budget in raw and gzip bytes.
 
 ```
 node --test tool/test/bind.test.mjs                              # the tool

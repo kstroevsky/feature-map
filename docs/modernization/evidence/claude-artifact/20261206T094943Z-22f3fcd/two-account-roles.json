@@ -1,0 +1,89 @@
+{
+  "date": "2026-12-06",
+  "panel": "0.11.0",
+  "contract": "0.2.100",
+  "accounts": "Owner in regular Chrome; separately signed-in invited account in incognito Chrome",
+  "editor": {
+    "phaseWritten": "2",
+    "ownerSawLive": "2",
+    "ownerReset": "1",
+    "editorSawReset": "after reload"
+  },
+  "commenter": {
+    "phaseControlInitiallyEnabled": true,
+    "attemptedPhase": "3",
+    "settledStatus": "View only",
+    "commentComposerOpened": true,
+    "attemptedValueVisibleLocallyUntilReload": true
+  },
+  "viewer": {
+    "phaseControlInitiallyEnabled": true,
+    "attemptedPhase": "4",
+    "settledStatus": "View only",
+    "ownerPersistedPhase": "1",
+    "commentButton": false,
+    "attemptedValueVisibleLocallyUntilReload": true
+  },
+  "conflict": {
+    "editorSubmitted": "2",
+    "ownerSubmitted": "3",
+    "browserActionWindowMs": 58,
+    "liveEditor": "2",
+    "liveOwner": "3",
+    "bothAfterReload": "3"
+  },
+  "cleanup": {
+    "roleRestored": "Editor",
+    "phaseRestored": "1",
+    "bothAccountsVerified": true
+  },
+  "limits": "No raw denial codes collected. One cross-account contention trial.",
+  "modDoctor": {
+    "runtime": "interactive Claude Code 2.1.337",
+    "mcpConfig": "empty strict MCP config",
+    "plugin": "Feature Map working checkout",
+    "provider": "built-in Artifact / ArtifactData",
+    "fileListing": "pass",
+    "databaseRead": "pass",
+    "localReferenceCheck": "pass",
+    "publication": "not performed by the mod"
+  },
+  "currentPanel": {
+    "buildId": "77615d649bad26e8",
+    "providerVersion": "1796558797-980d",
+    "baseVersion": "1796551018-47d7",
+    "contract": "0.2.100",
+    "sameArtifactAndDatabase": true,
+    "companionHashesMatched": true,
+    "publicationNote": "Claude web reported the first request was refused because other people may be able to open the Artifact and an identical resend succeeded. No further publish was attempted.",
+    "viewer": {
+      "initialPhaseControlEnabled": true,
+      "initialStatus": "Decisions saved",
+      "attemptedPhase": "4",
+      "settledStatus": "View only",
+      "rolledBackTo": "1",
+      "ownerPersistedPhase": "1"
+    },
+    "commenter": {
+      "initialPhaseControlEnabled": true,
+      "initialStatus": "Decisions saved",
+      "attemptedPhase": "3",
+      "settledStatus": "View only",
+      "rolledBackTo": "1",
+      "ownerPersistedPhase": "1"
+    },
+    "conflict": {
+      "editorSubmitted": "2",
+      "ownerSubmitted": "3",
+      "browserActionWindowMs": 34,
+      "liveEditor": "2",
+      "liveOwner": "3",
+      "bothAfterReload": "2"
+    },
+    "cleanup": {
+      "roleRestored": "Editor",
+      "phaseRestored": "1",
+      "bothAccountsVerified": true
+    }
+  }
+}

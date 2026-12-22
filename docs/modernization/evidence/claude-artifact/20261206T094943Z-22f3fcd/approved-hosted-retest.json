@@ -1,0 +1,53 @@
+{
+  "buildId": "b63dc645792481cd",
+  "codeCommit": "d49eb9d",
+  "contract": "0.2.103",
+  "providerVersion": "1796574242-64d2",
+  "publication": {
+    "userApprovedInManualMode": true,
+    "servedBuildIdConfirmedInBothAccounts": true,
+    "companionHashesReportedMatching": true,
+    "providerNote": "Claude web reported one attempt failed with 422 due to an extra request parameter. Removing it allowed the user-approved update."
+  },
+  "roles": {
+    "owner": {
+      "phaseControlEnabled": true,
+      "phase3WriteAcknowledged": true
+    },
+    "invitedEditor": {
+      "configuredRole": "Editor",
+      "settledStatus": "View only",
+      "phaseControlEnabled": false
+    },
+    "commenter": {
+      "settledStatus": "View only",
+      "phaseControlEnabled": false,
+      "nativeCommentButton": true
+    },
+    "viewer": {
+      "settledStatus": "View only",
+      "phaseControlEnabled": false,
+      "nativeCommentButton": false
+    }
+  },
+  "twoAccountSync": {
+    "concurrentWriteTrial": "Blocked by invited Editor being read-only.",
+    "guestBeforeOwnerWrite": "1",
+    "ownerAcknowledgedPhase": "3",
+    "guestAfterBoundedLiveWait": "1",
+    "guestAfterReload": "3"
+  },
+  "cleanup": {
+    "invitedRoleRestored": "Editor",
+    "phaseSeenInBothAccounts": "1"
+  },
+  "ownerOnlyMod": {
+    "entryPoint": "/designs",
+    "targetBaseVersion": "1796550707-2c54",
+    "parentReadCurrentVersion": true,
+    "publisherDispatched": true,
+    "publishRequestApproved": true,
+    "providerRejection": "The current Artifact version had not been viewed in the publishing subagent session.",
+    "publishedBuildVerification": "Not reached. The mod issued NEEDS DECISION and did not write a published.json receipt."
+  }
+}

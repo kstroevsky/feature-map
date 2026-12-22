@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-06",
+  "fixtureFeatures": 97,
+  "runtimeContract": "0.2.103",
+  "scope": "Two owner-only Claude Artifacts in the same signed-in Chrome tab, alternating full navigations, cached browser session, 1512x756 content frame.",
+  "metric": "Browser automation wall time from requesting navigation to the first visible feature-count label. Includes host and driver overhead. Browser API did not expose first-contentful-paint in the embedded frame.",
+  "legacy": {
+    "buildId": "cb7ee3b43d74bf83",
+    "firstVisibleMs": [
+      1202,
+      1027,
+      926
+    ],
+    "medianMs": 1027
+  },
+  "reactC1": {
+    "buildId": "f9ea0946ca8c89cd",
+    "firstVisibleMs": [
+      1403,
+      884,
+      863
+    ],
+    "medianMs": 884
+  },
+  "warmupExcludedMs": 1662,
+  "nativeHandoff": "On the owner-only published current panel, the Send to Claude action asked for consent and returned Sent; the synthetic request appeared in Ideas and notes. Native Claude Code Artifact comments read back the anchored request, the exact reply PHASE0_PROJECT_HANDOFF_OK and resolved-by-Claude status. The process that handled the asynchronous reply was not identified.",
+  "sameCliTemplateOnLegacyContract": {
+    "contract": "0.2.100",
+    "providerVersion": "1796581269-2519",
+    "buildId": "f9ea0946ca8c89cd",
+    "renderedRows": 97
+  }
+}
