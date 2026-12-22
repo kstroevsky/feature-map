@@ -97,9 +97,14 @@ const ALLOWED_TRANSITIONS: Readonly<
 };
 
 function errorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) return error.message;
   if (typeof error === "string" && error) return error;
-  return "Task submission failed";
+  // Hosts reject with plain { code, message } objects, not only with Errors.
+  const { message, code } = (error || {}) as {
+    message?: unknown;
+    code?: unknown;
+  };
+  if (typeof message === "string" && message) return message;
+  return typeof code === "string" && code ? code : "Task submission failed";
 }
 
 function requireWrite(
@@ -169,6 +174,8 @@ export function createAgentTaskController(
       }
       if (!id) throw new Error("Could not create a unique agent task ID.");
 
+      const anchor = await taskPort.resolveAnchor?.(request.source);
+
       const timestamp = dependencies.now();
       const record: AgentTaskRecord = {
         id,
@@ -187,6 +194,7 @@ export function createAgentTaskController(
       try {
         const submitted = await taskPort.submit({
           ...request,
+          ...(anchor === undefined ? {} : { anchor }),
           id,
           text,
           featureIds,

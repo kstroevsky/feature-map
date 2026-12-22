@@ -168,9 +168,17 @@ function claudeAgentTaskPort(comments: CommentsPort): AgentTaskPort {
         ? "Task handoff is disabled here."
         : "Task handoff is unavailable in this view.";
     },
+    async resolveAnchor(source) {
+      try {
+        return await comments.anchorFor(source);
+      } catch (error) {
+        throw normalizeTaskSubmissionError(error);
+      }
+    },
     async submit(request) {
       try {
-        const anchor = await comments.anchorFor(request.source);
+        const anchor =
+          request.anchor ?? (await comments.anchorFor(request.source));
         await comments.sendToClaude({
           anchor,
           text: claudeTaskText(request),

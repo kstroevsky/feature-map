@@ -132,6 +132,46 @@ describe("agent task controller", () => {
     });
   });
 
+  it("anchors the source before the first write can replace it", async () => {
+    const harness = createHarness();
+    const anchor = { path: "h2" };
+    const writesWhenAnchored: number[] = [];
+    harness.taskPort.resolveAnchor = vi.fn(async (source: Element) => {
+      expect(source).toBe(request.source);
+      writesWhenAnchored.push(harness.writes.length);
+      return anchor;
+    });
+
+    await harness.controller.submit(request);
+
+    expect(writesWhenAnchored).toEqual([0]);
+    expect(harness.taskPort.submit).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "task-1", anchor }),
+    );
+  });
+
+  it("saves no task when the source cannot be anchored", async () => {
+    const harness = createHarness();
+    const failure = { code: "invalid", message: "Element is not connected" };
+    harness.taskPort.resolveAnchor = () => Promise.reject(failure);
+
+    await expect(harness.controller.submit(request)).rejects.toBe(failure);
+    expect(harness.writes).toHaveLength(0);
+    expect(harness.taskPort.submit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ code: "thread_limit", message: "Too many threads" }, "Too many threads"],
+    [{ code: "upstream_error" }, "upstream_error"],
+    [{}, "Task submission failed"],
+  ])("records why the host rejected a task: %j", async (failure, expected) => {
+    const harness = createHarness();
+    vi.mocked(harness.taskPort.submit).mockRejectedValueOnce(failure);
+
+    await expect(harness.controller.submit(request)).rejects.toBe(failure);
+    expect(harness.records.get("task-1")?.error).toBe(expected);
+  });
+
   it("does not dispatch when the task cannot be persisted", async () => {
     const harness = createHarness({ canWrite: false });
 

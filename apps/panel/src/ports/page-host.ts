@@ -113,6 +113,8 @@ export interface AgentTaskRecord {
 export interface AgentTaskSubmission {
   id: string;
   source: Element;
+  /** Where to attach the request, when the port resolved it before the task was saved. */
+  anchor?: unknown;
   /** The user's instruction, kept separately from the formatted handoff text. */
   instruction: string;
   /** The complete message sent through the host's task transport. */
@@ -129,6 +131,11 @@ export interface AgentTaskPort {
   description: string;
   /** Null means available. A string explains why submission is unavailable. */
   availability(): Promise<string | null>;
+  /**
+   * Resolves the request's place on the page. Called before the task is saved,
+   * because saving redraws the page and can detach the source element.
+   */
+  resolveAnchor?(source: Element): Promise<unknown>;
   submit(request: AgentTaskSubmission): Promise<{ id: string }>;
   /** Optional transport-level cancellation. Without it, cancellation is recorded locally. */
   cancel?(id: string): Promise<void>;

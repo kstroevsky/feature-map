@@ -4356,6 +4356,72 @@ uiTest(
 );
 
 uiTest(
+  "a task reaches Claude although saving it redraws the feature title",
+  async () => {
+    await open("", "f-export");
+    await page.eval(FAKE_DB("u1", true));
+    await until(() =>
+      page.eval(
+        "Object.keys(FeatureMapPanel.pm.loaded).length === window.FMState.PM_COLLECTION_KINDS.length",
+      ),
+    );
+    await page.eval(`(async () => {
+      window.__sentToClaude = [];
+      const before = window.claude;
+      window.claude = { use: async name => name === "comments" ? {
+        canSendToClaude: async () => "available",
+        // Claude refuses an element that is no longer on the page.
+        anchorFor: async element => {
+          if (!element.isConnected) throw { code: "invalid", message: "The element is not on the page" };
+          return { path: element.className };
+        },
+        sendToClaude: async request => { window.__sentToClaude.push(request); return { threadId: "t1", commentId: "c1" }; }
+      } : null };
+      FeatureMapPanel.pm.agentTasks = await FMHost.detect().agentTasks();
+      window.claude = before;
+      document.querySelector('.dr-tabs [data-fkey="dt:work"]').click();
+    })()`);
+    assert.equal(
+      await until(() =>
+        page.eval(
+          `!!document.querySelector('[data-fkey="ws-send"]:not(:disabled)')`,
+        ),
+      ),
+      true,
+      "Claude is available",
+    );
+    await page.eval(`(() => {
+      window.__titleAtSend = document.querySelector(".dr-title");
+      window.__holdWrites = true;
+      document.querySelector('section[aria-labelledby="ws-hand"] textarea').value = "Check this task";
+      document.querySelector('[data-fkey="ws-send"]').click();
+    })()`);
+    assert.equal(
+      await until(() =>
+        page.eval(
+          "window.__heldWrites.length > 0 && !window.__titleAtSend.isConnected",
+        ),
+      ),
+      true,
+      "saving the task replaces the title before the write is confirmed",
+    );
+    await page.eval(
+      "(() => { window.__holdWrites = false; window.__releaseWrites(); })()",
+    );
+    const status = await until(() =>
+      page.eval(
+        `(Object.values(FeatureMapPanel.pm.task).find(task => task.status !== "pending") || {}).status`,
+      ),
+    );
+    assert.equal(status, "accepted");
+    const sent = await page.eval("window.__sentToClaude");
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].anchor, { path: "dr-title" });
+    assert.match(sent[0].text, /Check this task/);
+  },
+);
+
+uiTest(
   "Claude inference receives read-only query page tools backed by live panel state",
   async () => {
     const planDir = path.resolve(LOAD().__dir, LOAD().plan);
