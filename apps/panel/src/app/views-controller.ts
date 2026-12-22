@@ -1883,7 +1883,7 @@ function flowDetailView(fl: ResolvedFlow | undefined) {
         state: step.state,
         title: step.title,
         does: step.does,
-        screenLabel: `${step.screen} · ${step.screenName}`,
+        screenLabel: fmCore().dotted(step.screen, step.screenName),
         boardTitle: board ? board.title : "",
         boardUrl:
           board && board.url && LINKS[board.url] ? LINKS[board.url] : "",

@@ -9917,6 +9917,57 @@ wsTest(
   },
 );
 
+uiTest(
+  "a flow without a persona, or a step without a screen, never reads undefined",
+  async () => {
+    const cfg = LOAD(),
+      file = path.join(cfg.__dir, cfg.plan, "flows.json"),
+      before = fs.readFileSync(file, "utf8");
+    fs.writeFileSync(
+      file,
+      JSON.stringify([
+        {
+          id: "bare",
+          title: "Bare flow",
+          steps: [
+            { title: "Only a title" },
+            { title: "Export", features: ["export"], play: ["export@1"] },
+          ],
+        },
+      ]),
+    );
+    try {
+      B.build(cfg);
+      await open("", "flows");
+      assert.ok(
+        await until(() =>
+          page.eval(
+            "document.querySelectorAll('#flowDetail .fstep').length === 2",
+          ),
+        ),
+      );
+      assert.equal(await text("#flowDetail .eyebrow"), "User flow");
+      assert.equal(
+        await page.eval(
+          "document.querySelectorAll('#flowDetail .where b').length",
+        ),
+        0,
+        "no empty place label is left behind",
+      );
+      await open("", "f-export");
+      await until(() => page.eval("!!document.querySelector('.dr-title')"));
+      assert.match(await text("#drawer"), /Bare flow/);
+      assert.doesNotMatch(
+        await page.eval("document.body.textContent"),
+        /undefined/,
+      );
+    } finally {
+      fs.writeFileSync(file, before);
+      B.build(cfg);
+    }
+  },
+);
+
 wsTest(
   "named flows isolate shared links and number steps without changing the other layers",
   async () => {

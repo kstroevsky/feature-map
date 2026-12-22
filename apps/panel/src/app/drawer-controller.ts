@@ -1187,7 +1187,10 @@ export function renderDrawer(): void {
       id: fl.id,
       firstStep: at[0],
       title: fl.title,
-      meta: `${at.length > 1 ? "Steps " : "Step "}${at.join(", ")} · ${fl.persona}`,
+      meta: fmCore().dotted(
+        `${at.length > 1 ? "Steps " : "Step "}${at.join(", ")}`,
+        fl.persona,
+      ),
       stateClass:
         "sts" + (fs === "agreed" ? " done" : fs === "proposed" ? " off" : ""),
       stateLabel: FLOW_ST.find((x) => x.k === fs)?.t || fs,

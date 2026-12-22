@@ -232,7 +232,7 @@ export function FlowList({
             </span>
           </span>
           <span className="meta">
-            <span data-i18n-skip="">{flow.persona}</span>
+            {flow.persona && <span data-i18n-skip="">{flow.persona}</span>}
             <span data-i18n-skip="">
               {t(flow.playCount + " of " + flow.stepCount + " steps play")}
             </span>
@@ -283,7 +283,7 @@ export function FlowDetailTop({
     <>
       <div className="fl-head">
         <span className="eyebrow" data-i18n-skip="">
-          User flow · {flow.persona}
+          User flow{flow.persona && " · " + flow.persona}
         </span>
         <h2 data-i18n-skip="">{flow.title}</h2>
         <p className="goal" data-i18n-skip="">
@@ -402,10 +402,12 @@ export function FlowDetailBottom({
                 {step.does}
               </p>
               <div className="where">
-                <span data-i18n-skip="">
-                  <b>{step.screenLabel}</b>
-                  {step.boardTitle ? " · " + step.boardTitle : ""}
-                </span>
+                {step.screenLabel && (
+                  <span data-i18n-skip="">
+                    <b>{step.screenLabel}</b>
+                    {step.boardTitle ? " · " + step.boardTitle : ""}
+                  </span>
+                )}
                 <span
                   className={"dstate" + (step.state === "play" ? " play" : "")}
                 >

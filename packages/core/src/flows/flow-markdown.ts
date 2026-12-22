@@ -27,6 +27,10 @@ export interface FlowMarkdownOptions {
   pageUrl: string;
 }
 
+/** Join the parts that are present; a plan may leave some out. */
+export const dotted = (...parts: string[]): string =>
+  parts.filter(Boolean).join(" · ");
+
 /** Format the existing flow copy action from resolved, read-only flow data. */
 export function formatFlowMarkdown(
   flow: FlowMarkdownSource,
@@ -35,23 +39,22 @@ export function formatFlowMarkdown(
   const output = [
     "## " + flow.title,
     "",
-    flow.persona + " · " + options.phaseLabel + " · " + options.reviewLabel,
+    dotted(flow.persona, options.phaseLabel, options.reviewLabel),
     "",
     flow.goal,
     "",
   ];
   for (const step of flow.steps) {
+    const place = dotted(step.screen, step.screenName);
     output.push(
       step.n +
         ". **" +
         step.title +
-        "** (" +
-        step.screen +
-        " · " +
-        step.screenName +
-        "). " +
-        step.does +
-        " Features: " +
+        "**" +
+        (place && " (" + place + ")") +
+        ". " +
+        (step.does && step.does + " ") +
+        "Features: " +
         step.features.map(options.featureName).join(", ") +
         ". Design: " +
         options.stateNames[step.state].toLowerCase() +

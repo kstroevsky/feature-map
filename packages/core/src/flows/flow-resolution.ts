@@ -1,7 +1,7 @@
 export interface RawFlowStep {
   title: string;
-  does: string;
-  screen: string;
+  does?: string;
+  screen?: string;
   features: string[];
   play?: string[];
   gap?: string;
@@ -10,8 +10,8 @@ export interface RawFlowStep {
 export interface RawFlow {
   id: string;
   title: string;
-  persona: string;
-  goal: string;
+  persona?: string;
+  goal?: string;
   related?: string[];
   steps: RawFlowStep[];
 }
@@ -32,6 +32,8 @@ export type FlowStepState = "play" | "drawn" | "none";
 export interface ResolvedFlowStep<T extends PlaybackBinding>
   extends RawFlowStep {
   n: number;
+  does: string;
+  screen: string;
   screenName: string;
   board: string;
   refs: Array<{ id: string; recs: T[] }>;
@@ -41,6 +43,8 @@ export interface ResolvedFlowStep<T extends PlaybackBinding>
 
 export interface ResolvedFlow<T extends PlaybackBinding>
   extends Omit<RawFlow, "steps" | "related"> {
+  persona: string;
+  goal: string;
   steps: Array<ResolvedFlowStep<T>>;
   related: string[];
   parts: number;
@@ -58,7 +62,8 @@ export function resolveFlows<T extends PlaybackBinding>(
 ): Array<ResolvedFlow<T>> {
   return flows.map((flow) => {
     const steps = flow.steps.map((step, index): ResolvedFlowStep<T> => {
-      const screen = screens[step.screen];
+      const code = step.screen || "";
+      const screen = screens[code];
       const board = screen ? screen.board : "";
       const refs = (step.play || [])
         .map((reference) => {
@@ -78,9 +83,9 @@ export function resolveFlows<T extends PlaybackBinding>(
       return {
         n: index + 1,
         title: step.title,
-        does: step.does,
-        screen: step.screen,
-        screenName: screen ? screen.label : step.screen,
+        does: step.does || "",
+        screen: code,
+        screenName: screen ? screen.label : code,
         board,
         features: step.features.filter(featureExists),
         refs,
@@ -99,8 +104,8 @@ export function resolveFlows<T extends PlaybackBinding>(
     return {
       id: flow.id,
       title: flow.title,
-      persona: flow.persona,
-      goal: flow.goal,
+      persona: flow.persona || "",
+      goal: flow.goal || "",
       related: flow.related || [],
       steps,
       parts: steps.reduce((count, step) => count + step.refs.length, 0),

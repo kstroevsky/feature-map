@@ -66,6 +66,34 @@ describe("flow Markdown export", () => {
     );
   });
 
+  it("leaves out a missing persona, screen and description", () => {
+    const text = formatFlowMarkdown(
+      {
+        id: "bare",
+        title: "Bare",
+        persona: "",
+        goal: "Go",
+        steps: [
+          {
+            n: 1,
+            title: "Step",
+            screen: "",
+            screenName: "",
+            does: "",
+            features: ["a"],
+            state: "none",
+            gap: "",
+          },
+        ],
+      },
+      options,
+    );
+    expect(text).toContain("\n\npossible from Later · Needs changes\n\n");
+    expect(text).toContain(
+      "\n1. **Step**. Features: Export. Design: not drawn.\n",
+    );
+  });
+
   it("prints unphased and empty flows without inventing steps or notes", () => {
     expect(
       formatFlowMarkdown(

@@ -152,7 +152,11 @@ export function registerFlows(): void {
     );
     fl.playable = FB.register(
       fl.id,
-      { name: fl.title, area: "User flow · " + fl.persona, phase: "" },
+      {
+        name: fl.title,
+        area: fmCore().dotted("User flow", fl.persona),
+        phase: "",
+      },
       recs as Parameters<typeof FB.register>[2],
     );
   }

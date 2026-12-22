@@ -50,6 +50,24 @@ const featureExists = (id: string) => id === "a" || id === "b";
 const boardExists = (board: string) => board === "main";
 
 describe("core flow resolution", () => {
+  it("reads details a plan leaves out as empty text", () => {
+    const [resolved] = resolveFlows(
+      [{ id: "bare", title: "Bare", steps: [{ title: "Step", features: [] }] }],
+      screens,
+      featureExists,
+      bindings,
+      boardExists,
+    );
+    expect(resolved).toMatchObject({ persona: "", goal: "" });
+    expect(resolved!.steps[0]).toMatchObject({
+      does: "",
+      screen: "",
+      screenName: "",
+      board: "",
+      state: "none",
+    });
+  });
+
   it("resolves play references exactly, keeping groups of alternative binding records", () => {
     const [resolved] = resolveFlows(
       [flow],
