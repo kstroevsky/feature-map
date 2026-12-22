@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { SvgIcon } from "../shared/feature-badges";
 import {
   FloatingActionBar,
@@ -79,7 +79,7 @@ function SegGroup({
 export function WorkspaceTopBar(props: WorkspaceTopBarProps) {
   const { t, onFlow } = props;
   const flowSelectRef = useRef<HTMLSelectElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const select = flowSelectRef.current;
     if (!select) return;
     const onChange = () => onFlow(select.value);

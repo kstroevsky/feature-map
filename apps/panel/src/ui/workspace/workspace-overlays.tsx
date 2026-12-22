@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { FeatureFacetsProps } from "../facets/feature-facets";
 import { SvgIcon } from "../shared/feature-badges";
@@ -318,7 +318,7 @@ export function WorkspacePopover(props: WorkspacePopoverProps) {
 
   const isLists = props.kind === "lists";
   const onQ = isLists ? props.onQ : null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const input = queryInputRef.current;
     if (!isLists || !input) return;
     const handleInput = () => {

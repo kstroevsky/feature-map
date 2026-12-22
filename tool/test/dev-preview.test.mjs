@@ -2247,6 +2247,9 @@ test(
       await page.eval(`document.querySelector('.ot[data-id="report-export"]').dispatchEvent(
           new MouseEvent("mouseover", { bubbles: true })
         )`);
+      await page.eval(
+        `document.querySelector('.ot[data-id="report-export"]').dispatchEvent(new MouseEvent("mouseenter"))`,
+      );
       assert.equal(
         await until(() =>
           page.eval(`document.querySelector(".ov-tip b")?.textContent`),

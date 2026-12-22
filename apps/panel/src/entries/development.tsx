@@ -28,7 +28,7 @@ function Development() {
           View
           <select
             value={view}
-            onChange={(event) => setView(event.target.value)}
+            onChange={(event) => setView(event.currentTarget.value)}
           >
             {VIEWS.map((name) => (
               <option key={name} value={name}>

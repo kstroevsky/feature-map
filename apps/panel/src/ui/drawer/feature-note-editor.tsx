@@ -24,7 +24,7 @@ export function FeatureNoteEditor({
       data-fkey={dataFkey}
       disabled={!canWrite}
       onBlur={onBlur}
-      onChange={(event) => onChange(event.currentTarget.value)}
+      onInput={(event) => onChange(event.currentTarget.value)}
       placeholder={placeholder}
       value={value}
     />

@@ -1,4 +1,4 @@
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render-markup";
 import { describe, expect, it } from "vitest";
 import { FeatureFacets, type FeatureFacetsProps } from "./feature-facets";
 
@@ -60,7 +60,9 @@ describe("Feature facets React presentation", () => {
       'id="fh-phase" aria-expanded="true" data-fkey="fh:phase"',
     );
     expect(markup).toContain('class="fh-n">1</span>');
-    expect(markup).toContain('data-fkey="f:phase:mvp" checked=""');
+    expect(markup).toMatch(
+      /<input(?=[^>]*data-fkey="f:phase:mvp")[^>]*checked=""/,
+    );
     expect(markup).toContain('title="Minimum viable product"');
     expect(markup).toContain('class="fc zero"');
     expect(markup).toContain('data-fkey="f:phase:later"');

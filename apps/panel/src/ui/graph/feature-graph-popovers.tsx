@@ -155,7 +155,7 @@ export function GraphPopover(props: GraphPopoverProps) {
           aria-label={t("Find a list")}
           data-fkey="gl-q"
           value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
+          onInput={(event) => setQuery(event.currentTarget.value)}
         />
         <div className="g-pop-lists">
           {!props.mine.length ? (
@@ -289,7 +289,7 @@ export function GraphPopover(props: GraphPopoverProps) {
           aria-label={t("Find the other feature")}
           data-fkey="gk-q"
           value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
+          onInput={(event) => setQuery(event.currentTarget.value)}
         />
         <ul className="g-lists">
           {props.candidates.map((cand) => (

@@ -1,5 +1,5 @@
 import { createStore } from "zustand/vanilla";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render-markup";
 import { describe, expect, it, vi } from "vitest";
 import type { PanelAssistantStateFields } from "../../state/panel-assistant-state";
 import {

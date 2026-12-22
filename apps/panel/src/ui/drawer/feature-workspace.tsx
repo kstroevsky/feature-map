@@ -292,7 +292,7 @@ export function FeatureWorkspace({
               data-fkey={"ws:new:" + featureId}
               rows={2}
               defaultValue={drafts.idea}
-              onChange={(event) =>
+              onInput={(event) =>
                 onDraftChange("idea", event.currentTarget.value)
               }
               onKeyDown={(event) => {
@@ -392,7 +392,7 @@ export function FeatureWorkspace({
                 data-fkey={"ws:ask:" + featureId}
                 rows={2}
                 defaultValue={drafts.ask}
-                onChange={(event) =>
+                onInput={(event) =>
                   onDraftChange("ask", event.currentTarget.value)
                 }
                 onKeyDown={(event) => {
@@ -481,7 +481,7 @@ export function FeatureWorkspace({
               data-fkey={"ws:hand:" + featureId}
               rows={3}
               defaultValue={drafts.handoff}
-              onChange={(event) =>
+              onInput={(event) =>
                 onDraftChange("handoff", event.currentTarget.value)
               }
             />

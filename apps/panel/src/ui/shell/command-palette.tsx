@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -98,7 +99,7 @@ export function CommandPalette({
   const activeItem = clampedIndex >= 0 ? visibleItems[clampedIndex] : undefined;
   const activeOptionId = activeItem ? `cmd-opt-${clampedIndex}` : undefined;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) {
       setQuery("");
       setActiveIndex(0);
@@ -183,7 +184,7 @@ export function CommandPalette({
           placeholder={t("Jump to a view, feature, flow, decision, or action…")}
           data-fkey="cmd-input"
           value={query}
-          onChange={(event) => {
+          onInput={(event) => {
             setQuery(event.currentTarget.value);
             setActiveIndex(0);
           }}

@@ -1,4 +1,4 @@
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render-markup";
 import { describe, expect, it } from "vitest";
 import {
   DecisionsActivity,

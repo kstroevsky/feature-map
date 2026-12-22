@@ -6379,7 +6379,7 @@ uiTest(
     );
     // A headless page without window focus gets no focus events, so the card is checked through the pointer.
     const name = await page.eval(
-      "(t => { t.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return document.querySelector(`.ot[data-id='${t.dataset.id}']`).getAttribute('aria-label').split(' · ')[0]; })(document.activeElement)",
+      "(t => { t.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); t.dispatchEvent(new MouseEvent('mouseenter')); return document.querySelector(`.ot[data-id='${t.dataset.id}']`).getAttribute('aria-label').split(' · ')[0]; })(document.activeElement)",
     );
     assert.equal(
       await until(() =>

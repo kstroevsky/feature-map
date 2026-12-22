@@ -1,5 +1,5 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "../../test/render-markup";
 import { describe, expect, it, vi } from "vitest";
 import {
   BoardsCoverageBody,

@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { createPortal } from "react-dom";
 import type {
   FeatureOverviewFeature,
@@ -169,7 +176,7 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
     });
   };
 
-  const handleGridKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+  const handleGridKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = (event.target as HTMLElement).closest<HTMLButtonElement>(
       ".ot",
     );
@@ -231,7 +238,10 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
             ref={tooltipRef}
             className="ov-tip"
             aria-hidden="true"
-            style={{ left: tooltipPosition.left, top: tooltipPosition.top }}
+            style={{
+              left: tooltipPosition.left + "px",
+              top: tooltipPosition.top + "px",
+            }}
           >
             <b>{tooltip.content.name}</b>
             <span className="m">{tooltip.content.meta}</span>
