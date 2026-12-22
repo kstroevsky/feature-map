@@ -10789,3 +10789,123 @@ uiTest("moving a feature in the queue keeps the keyboard on it", async () => {
     "q:settings",
   );
 });
+
+/** Redraws the open drawer the way a teammate's saved change does. */
+const redrawDrawer = async () => {
+  await page.eval(
+    "(window.__drawn = document.querySelector('#drawer .dr-top'), FeatureMapPanel.writeForTest('feat', 'breadcrumbs', { priority: FeatureMapPanel.pm.feat.breadcrumbs?.priority === 'must' ? 'could' : 'must' }))",
+  );
+  assert.ok(
+    await until(() =>
+      page.eval(
+        "window.__drawn !== document.querySelector('#drawer .dr-top') && FeatureMapPanel.pm.pending === 0",
+      ),
+    ),
+    "the drawer was drawn again",
+  );
+};
+
+uiTest(
+  "a redrawn feature drawer keeps the keyboard on the same control",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+    await page.eval(KEY("j"));
+    await page.eval("document.activeElement.blur()");
+    await page.eval(KEY("o"));
+    const onTitle = () =>
+      page.eval("document.activeElement.classList.contains('dr-title')");
+    assert.ok(await onTitle(), "opening puts the keyboard on the heading");
+    await redrawDrawer();
+    assert.ok(await onTitle(), "the heading keeps it");
+
+    const controls =
+      "[...document.querySelectorAll('#drawer :is(button, a[href], input, select, textarea, summary)')].filter(e => !e.disabled && e.offsetParent && !e.closest('.dr-prev'))";
+    const checked = new Set();
+    for (const id of await page.eval(
+      "[...document.querySelectorAll('tr.fr')].map(row => row.dataset.id)",
+    )) {
+      await page.eval(`location.hash = "f-${id}"`);
+      await until(() => page.eval(`FeatureMapPanel.state.drawer === "${id}"`));
+      for (const tab of ["overview", "work"]) {
+        await page.eval(
+          `document.querySelector('[data-fkey="dt:${tab}"]')?.click()`,
+        );
+        const kinds = await page.eval(
+          `${controls}.map(e => e.tagName + "." + e.className + " " + (e.dataset.fkey || e.getAttribute("aria-label") || e.textContent).split(":")[0])`,
+        );
+        for (const [index, kind] of kinds.entries()) {
+          if (checked.has(kind)) continue;
+          checked.add(kind);
+          await page.eval(`${controls}[${index}].focus()`);
+          await redrawDrawer();
+          assert.equal(
+            await page.eval(`${controls}.indexOf(document.activeElement)`),
+            index,
+            `${kind} on ${id} keeps the keyboard`,
+          );
+        }
+      }
+    }
+    assert.ok(checked.size > 12, `only ${checked.size} controls checked`);
+  },
+);
+
+uiTest(
+  "a redrawn feature drawer keeps the cursor in the note being typed",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+    await page.eval("location.hash = 'f-export'");
+    const note = `document.querySelector('[data-fkey="ta:feat:export"]')`;
+    assert.ok(await until(() => page.eval(`!!${note}`)));
+    await page.eval(
+      `(${note}.focus(), document.execCommand("insertText", false, "one three"), ${note}.setSelectionRange(4, 4))`,
+    );
+    await redrawDrawer();
+    await page.eval(`document.execCommand("insertText", false, "two ")`);
+    assert.equal(await page.eval(`${note}.value`), "one two three");
+  },
+);
+
+uiTest(
+  "deleting a feature's note with the keyboard takes two presses and leaves the keyboard in the drawer",
+  async () => {
+    await open();
+    await page.eval(
+      FAKE_DB("u1", true, "", {
+        pmIdeas: {
+          i1: {
+            f: "export",
+            kind: "idea",
+            text: "Try a shorter name",
+            by: "u1",
+            at: new Date(1e12).toISOString(),
+            operationId: "o1",
+          },
+        },
+      }),
+    );
+    await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+    await page.eval("location.hash = 'f-export'");
+    await until(() =>
+      page.eval(`!!document.querySelector('[data-fkey="dt:work"]')`),
+    );
+    await page.eval(`document.querySelector('[data-fkey="dt:work"]').click()`);
+    const remove = "document.querySelector('#drawer .idea .danger')";
+    assert.ok(await until(() => page.eval(`!!${remove}`)));
+    await page.eval(`(${remove}.focus(), ${remove}.click())`);
+    assert.equal(
+      await page.eval("document.activeElement.textContent"),
+      "Delete for good?",
+    );
+    await page.eval("document.activeElement.click()");
+    assert.ok(await until(() => page.eval(`!${remove}`)));
+    assert.ok(
+      await page.eval("document.activeElement.classList.contains('dr-title')"),
+      "the heading takes the keyboard when its control is gone",
+    );
+  },
+);
