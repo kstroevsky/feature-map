@@ -97,6 +97,15 @@ describe("quadratic graph geometry", () => {
     ).toEqual(["40.0", "50.0", "85.2", "82.0", "140.0", "90.0"]);
   });
 
+  it("bends by a given distance instead of the gap between the points", () => {
+    const curve = computeQuadraticCurveGeometry(
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { bend: 1, bendLimit: 50, bendRatio: 0.12, bendDistance: 200 },
+    );
+    expect(curve.control).toEqual({ x: 50, y: 24 });
+  });
+
   it("keeps coincident endpoints finite and does not mutate inputs", () => {
     const source = { x: 4, y: 9 };
     const target = { x: 4, y: 9 };

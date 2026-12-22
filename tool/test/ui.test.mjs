@@ -1141,6 +1141,27 @@ uiTest("direct Roadmap navigation preserves 0.11.0 card order", async () => {
   assert.deepEqual(await cards(), original);
 });
 
+uiTest("Graph lines between areas keep the curves of 0.11.0", async () => {
+  const curves = async (file) => {
+    await page.goto(`${srv.url}/${file}?l=${++loads}#graph`);
+    // The sample has no line between areas until features of two areas are linked.
+    await page.eval(FAKE_DB("u1", true));
+    await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+    await page.eval(PD('.g-n[data-id="settings"]', { shiftKey: true }));
+    await page.eval(PD('.g-n[data-id="export"]', { shiftKey: true }));
+    await page.eval(KEY("c"));
+    await until(() => page.eval("!!document.querySelector('.g-menu button')"));
+    await page.eval("document.querySelector('.g-menu button').click()");
+    await until(() => page.eval("!!document.querySelector('.g-b')"));
+    return page.eval(
+      "Array.from(document.querySelectorAll('.g-b'), (line) => line.getAttribute('d'))",
+    );
+  };
+  const original = await curves("original-v011/index.html");
+  assert.ok(original.length > 0, "the historical graph joins some areas");
+  assert.deepEqual(await curves("index.html"), original);
+});
+
 uiTest(
   "Roadmap columns use shared ordered grouping and retain empty phases",
   async () => {

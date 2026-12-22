@@ -227,6 +227,8 @@ function graphSvgProjection(
       bend: BEND[b.layer] ?? 1,
       bendLimit: 50,
       bendRatio: 0.12,
+      // From center to center: the points sit on the circles' edges.
+      bendDistance: d,
     });
     return {
       index: i,
