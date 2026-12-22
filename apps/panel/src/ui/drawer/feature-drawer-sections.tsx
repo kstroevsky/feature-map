@@ -454,6 +454,7 @@ export function DrawerReferenceSections({
                     {src.url ? (
                       <a
                         className="ext"
+                        data-fkey={"dr-src:" + src.key}
                         href={src.url}
                         target="_blank"
                         rel="noopener"
@@ -523,7 +524,11 @@ export function DrawerReferenceSections({
           <ul className="qlist">
             {decisions.map((q) => (
               <li key={q.id}>
-                <button type="button" onClick={() => onShowDecision(q.id)}>
+                <button
+                  type="button"
+                  data-fkey={"dr-dec:" + q.id}
+                  onClick={() => onShowDecision(q.id)}
+                >
                   <span>
                     {q.title}
                     <small>{t(q.kindLabel)}</small>
@@ -545,6 +550,7 @@ export function DrawerReferenceSections({
               <li key={fl.id}>
                 <button
                   type="button"
+                  data-fkey={"dr-flow:" + fl.id}
                   onClick={() => onShowFlow(fl.id, fl.firstStep)}
                 >
                   <span>

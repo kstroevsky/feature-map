@@ -1,4 +1,5 @@
-import { Fragment, type MouseEvent } from "react";
+import { Fragment } from "preact";
+import type { MouseEvent } from "../shared/preact-runtime";
 import {
   FeatureDesignControl,
   FeatureFlags,
@@ -155,7 +156,9 @@ function PriorityCell({
         data-fkey={priority.dataFkey}
         value={priority.value}
         onClick={(event) => event.stopPropagation()}
-        onChange={(event) => onSetPriority(featureId, event.target.value)}
+        onChange={(event) =>
+          onSetPriority(featureId, event.currentTarget.value)
+        }
       >
         {priority.options?.map((option) => (
           <option key={option.value} value={option.value}>

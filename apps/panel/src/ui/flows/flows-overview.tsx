@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from "preact/hooks";
 import { SvgIcon } from "../shared/feature-badges";
 import { DisclosureNoteSlot } from "../shared/review-controls";
 import type { FlowStepState } from "../../../../../packages/core/src/flows/flow-resolution";

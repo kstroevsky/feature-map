@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 export interface FeatureChipItem {
   id: string;
@@ -90,14 +90,14 @@ export function DisclosureNoteSlot({
     }
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!canWrite) {
       setFocused(false);
       clearTimer();
     }
   }, [canWrite]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (state.dirty) return;
     state.draft = value;
     setDraft(value);
@@ -112,7 +112,7 @@ export function DisclosureNoteSlot({
     setDirty(false);
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (state.key !== noteKey) {
       state.key = noteKey;
       state.canWrite = state.nextCanWrite;
@@ -153,10 +153,9 @@ export function DisclosureNoteSlot({
         aria-label={label}
         data-fkey={`ta:${noteKey}`}
         disabled={!canWrite}
-        onFocus={() => setFocused(true)}
+        onFocusIn={() => setFocused(true)}
         onInput={(event) => updateDraft(event.currentTarget.value)}
-        onChange={(event) => updateDraft(event.currentTarget.value)}
-        onBlur={() => {
+        onFocusOut={() => {
           setFocused(false);
           flush();
         }}

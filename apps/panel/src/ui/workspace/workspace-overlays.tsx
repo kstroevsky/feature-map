@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { type ComponentChildren } from "preact";
+import { flushSync } from "../shared/preact-runtime";
 import type { FeatureFacetsProps } from "../facets/feature-facets";
 import { SvgIcon } from "../shared/feature-badges";
 import {
@@ -318,7 +319,7 @@ export function WorkspacePopover(props: WorkspacePopoverProps) {
 
   const isLists = props.kind === "lists";
   const onQ = isLists ? props.onQ : null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const input = queryInputRef.current;
     if (!isLists || !input) return;
     const handleInput = () => {
@@ -331,8 +332,8 @@ export function WorkspacePopover(props: WorkspacePopoverProps) {
 
   let posClass = "at-bar";
   let title = "";
-  let extra: ReactNode = null;
-  let body: ReactNode = null;
+  let extra: ComponentChildren = null;
+  let body: ComponentChildren = null;
 
   if (props.kind === "lists") {
     posClass = "at-right";

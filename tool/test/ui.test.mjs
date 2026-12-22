@@ -6379,7 +6379,7 @@ uiTest(
     );
     // A headless page without window focus gets no focus events, so the card is checked through the pointer.
     const name = await page.eval(
-      "(t => { t.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return document.querySelector(`.ot[data-id='${t.dataset.id}']`).getAttribute('aria-label').split(' · ')[0]; })(document.activeElement)",
+      "(t => { t.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); t.dispatchEvent(new MouseEvent('mouseenter')); return document.querySelector(`.ot[data-id='${t.dataset.id}']`).getAttribute('aria-label').split(' · ')[0]; })(document.activeElement)",
     );
     assert.equal(
       await until(() =>
@@ -10661,5 +10661,251 @@ uiTest(
       fs.writeFileSync(flowsFile, flows);
       B.build(LOAD());
     }
+  },
+);
+
+uiTest(
+  "a refused save puts the table's and the drawer's controls back to the saved value",
+  async () => {
+    await open();
+    await page.eval(
+      FAKE_DB("u1", true, "", {
+        pmFeatures: {
+          export: {
+            priority: "could",
+            phase: "mvp",
+            by: "u9",
+            at: new Date(1e12).toISOString(),
+            operationId: "o1",
+          },
+        },
+      }),
+    );
+    const choose = (select, value) =>
+      page.eval(
+        `(s => { s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event("change", { bubbles: true })); })(${select})`,
+      );
+    const refuseNext = () =>
+      page.eval(
+        "(window.__failedWrites.length = 0, window.__failNextWriteCode = 'invalid_argument')",
+      );
+    const refused = () =>
+      until(() =>
+        page.eval(
+          "window.__failedWrites.length > 0 && FeatureMapPanel.pm.pending === 0",
+        ),
+      );
+
+    const priority = `document.querySelector('select[aria-label="Priority for Export"]')`;
+    assert.ok(await until(() => page.eval(`${priority}?.value === "could"`)));
+    await refuseNext();
+    await choose(priority, "must");
+    assert.ok(await refused());
+    assert.ok(
+      await until(() => page.eval(`${priority}?.value === "could"`)),
+      "the table shows the saved priority again",
+    );
+
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    const phase = "document.getElementById('dr-phase')";
+    assert.ok(await until(() => page.eval(`${phase}?.value === "mvp"`)));
+    await refuseNext();
+    await choose(phase, "later");
+    assert.ok(await refused());
+    assert.ok(
+      await until(() => page.eval(`${phase}?.value === "mvp"`)),
+      "the drawer shows the saved phase again",
+    );
+  },
+);
+
+wsTest(
+  "a note typed just before its drawer closes is saved at once",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await clickNode("f:share-link");
+    await press("Enter");
+    const add = `document.querySelector('[data-fkey="an:vari:share-link"]')`;
+    const note = `document.querySelector('[data-fkey="ta:vari:share-link"]')`;
+    assert.ok(await until(() => page.eval(`!!${add}`)));
+    await page.eval(`${add}.click()`);
+    assert.ok(
+      await until(() => page.eval(`document.activeElement === ${note}`)),
+    );
+    // One task, so nothing scheduled for after the next paint can run in between: that is how closing the page would lose it.
+    const now = await page.eval(`(() => {
+      const field = ${note};
+      field.blur();
+      field.value = "typed and closed";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      const before = FeatureMapPanel.pm.vari["share-link"]?.why ?? "";
+      document.querySelector('[data-fkey="dr-close"]').click();
+      return { before, after: FeatureMapPanel.pm.vari["share-link"]?.why ?? "", closed: !${note} };
+    })()`);
+    assert.deepEqual(now, {
+      before: "",
+      after: "typed and closed",
+      closed: true,
+    });
+    assert.equal(
+      await until(() =>
+        page.eval("window.__docs.pmVariants?.['share-link']?.why"),
+      ),
+      "typed and closed",
+    );
+  },
+);
+
+uiTest("moving a feature in the queue keeps the keyboard on it", async () => {
+  await open("", "graph");
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+  for (const id of ["export", "breadcrumbs", "settings"])
+    await page.eval(PD(`.g-n[data-id="${id}"]`, { shiftKey: true }));
+  await page.eval(KEY("t"));
+  await page.eval(KEY("Escape"));
+  const order = () =>
+    page.eval(
+      "[...document.querySelectorAll('.g-q li')].map(li => li.dataset.id).join()",
+    );
+  assert.ok(
+    await until(() =>
+      order().then((ids) => ids === "export,breadcrumbs,settings"),
+    ),
+  );
+  await page.eval(PD('.g-n[data-id="settings"]'));
+  await page.eval(`document.querySelector('[data-fkey="q:settings"]').focus()`);
+  await page.eval(KEY("ArrowUp", { altKey: true }));
+  assert.ok(
+    await until(() =>
+      order().then((ids) => ids === "export,settings,breadcrumbs"),
+    ),
+  );
+  assert.equal(
+    await page.eval("document.activeElement.dataset.fkey"),
+    "q:settings",
+  );
+});
+
+/** Redraws the open drawer the way a teammate's saved change does. */
+const redrawDrawer = async () => {
+  await page.eval(
+    "(window.__drawn = document.querySelector('#drawer .dr-top'), FeatureMapPanel.writeForTest('feat', 'breadcrumbs', { priority: FeatureMapPanel.pm.feat.breadcrumbs?.priority === 'must' ? 'could' : 'must' }))",
+  );
+  assert.ok(
+    await until(() =>
+      page.eval(
+        "window.__drawn !== document.querySelector('#drawer .dr-top') && FeatureMapPanel.pm.pending === 0",
+      ),
+    ),
+    "the drawer was drawn again",
+  );
+};
+
+uiTest(
+  "a redrawn feature drawer keeps the keyboard on the same control",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+    await page.eval(KEY("j"));
+    await page.eval("document.activeElement.blur()");
+    await page.eval(KEY("o"));
+    const onTitle = () =>
+      page.eval("document.activeElement.classList.contains('dr-title')");
+    assert.ok(await onTitle(), "opening puts the keyboard on the heading");
+    await redrawDrawer();
+    assert.ok(await onTitle(), "the heading keeps it");
+
+    const controls =
+      "[...document.querySelectorAll('#drawer :is(button, a[href], input, select, textarea, summary)')].filter(e => !e.disabled && e.offsetParent && !e.closest('.dr-prev'))";
+    const checked = new Set();
+    for (const id of await page.eval(
+      "[...document.querySelectorAll('tr.fr')].map(row => row.dataset.id)",
+    )) {
+      await page.eval(`location.hash = "f-${id}"`);
+      await until(() => page.eval(`FeatureMapPanel.state.drawer === "${id}"`));
+      for (const tab of ["overview", "work"]) {
+        await page.eval(
+          `document.querySelector('[data-fkey="dt:${tab}"]')?.click()`,
+        );
+        const kinds = await page.eval(
+          `${controls}.map(e => e.tagName + "." + e.className + " " + (e.dataset.fkey || e.getAttribute("aria-label") || e.textContent).split(":")[0])`,
+        );
+        for (const [index, kind] of kinds.entries()) {
+          if (checked.has(kind)) continue;
+          checked.add(kind);
+          await page.eval(`${controls}[${index}].focus()`);
+          await redrawDrawer();
+          assert.equal(
+            await page.eval(`${controls}.indexOf(document.activeElement)`),
+            index,
+            `${kind} on ${id} keeps the keyboard`,
+          );
+        }
+      }
+    }
+    assert.ok(checked.size > 12, `only ${checked.size} controls checked`);
+  },
+);
+
+uiTest(
+  "a redrawn feature drawer keeps the cursor in the note being typed",
+  async () => {
+    await open();
+    await page.eval(FAKE_DB("u1", true));
+    await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+    await page.eval("location.hash = 'f-export'");
+    const note = `document.querySelector('[data-fkey="ta:feat:export"]')`;
+    assert.ok(await until(() => page.eval(`!!${note}`)));
+    await page.eval(
+      `(${note}.focus(), document.execCommand("insertText", false, "one three"), ${note}.setSelectionRange(4, 4))`,
+    );
+    await redrawDrawer();
+    await page.eval(`document.execCommand("insertText", false, "two ")`);
+    assert.equal(await page.eval(`${note}.value`), "one two three");
+  },
+);
+
+uiTest(
+  "deleting a feature's note with the keyboard takes two presses and leaves the keyboard in the drawer",
+  async () => {
+    await open();
+    await page.eval(
+      FAKE_DB("u1", true, "", {
+        pmIdeas: {
+          i1: {
+            f: "export",
+            kind: "idea",
+            text: "Try a shorter name",
+            by: "u1",
+            at: new Date(1e12).toISOString(),
+            operationId: "o1",
+          },
+        },
+      }),
+    );
+    await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+    await page.eval("location.hash = 'f-export'");
+    await until(() =>
+      page.eval(`!!document.querySelector('[data-fkey="dt:work"]')`),
+    );
+    await page.eval(`document.querySelector('[data-fkey="dt:work"]').click()`);
+    const remove = "document.querySelector('#drawer .idea .danger')";
+    assert.ok(await until(() => page.eval(`!!${remove}`)));
+    await page.eval(`(${remove}.focus(), ${remove}.click())`);
+    assert.equal(
+      await page.eval("document.activeElement.textContent"),
+      "Delete for good?",
+    );
+    await page.eval("document.activeElement.click()");
+    assert.ok(await until(() => page.eval(`!${remove}`)));
+    assert.ok(
+      await page.eval("document.activeElement.classList.contains('dr-title')"),
+      "the heading takes the keyboard when its control is gone",
+    );
   },
 );

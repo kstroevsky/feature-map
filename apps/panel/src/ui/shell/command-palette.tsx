@@ -1,10 +1,11 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
-} from "react";
+} from "preact/hooks";
+import type { KeyboardEvent } from "../shared/preact-runtime";
 
 export interface CommandPaletteItem {
   id: string;
@@ -98,7 +99,7 @@ export function CommandPalette({
   const activeItem = clampedIndex >= 0 ? visibleItems[clampedIndex] : undefined;
   const activeOptionId = activeItem ? `cmd-opt-${clampedIndex}` : undefined;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) {
       setQuery("");
       setActiveIndex(0);
@@ -150,7 +151,7 @@ export function CommandPalette({
           (prev) => (prev + step + visibleItems.length) % visibleItems.length,
         );
       }
-    } else if (k === "Enter" && !event.nativeEvent?.isComposing && activeItem) {
+    } else if (k === "Enter" && !event.isComposing && activeItem) {
       event.preventDefault();
       onSelectItem(activeItem);
     }
@@ -175,6 +176,7 @@ export function CommandPalette({
           type="search"
           className="cmd-in"
           role="combobox"
+          list={undefined}
           aria-autocomplete="list"
           aria-expanded="true"
           aria-controls="cmdList"
@@ -183,7 +185,7 @@ export function CommandPalette({
           placeholder={t("Jump to a view, feature, flow, decision, or action…")}
           data-fkey="cmd-input"
           value={query}
-          onChange={(event) => {
+          onInput={(event) => {
             setQuery(event.currentTarget.value);
             setActiveIndex(0);
           }}

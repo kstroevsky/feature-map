@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "preact/hooks";
+import { type ComponentChildren } from "preact";
 import type { FeatureFacetsProps } from "../facets/feature-facets";
 import {
   PopoverDialog,
@@ -101,8 +102,8 @@ export function GraphPopover(props: GraphPopoverProps) {
   let posClass = "at-right";
   let ariaLabel: string;
   let heading: string;
-  let extra: ReactNode = null;
-  let body: ReactNode;
+  let extra: ComponentChildren = null;
+  let body: ComponentChildren;
 
   if (props.kind === "lists") {
     ariaLabel = heading = t("Lists");
@@ -155,7 +156,7 @@ export function GraphPopover(props: GraphPopoverProps) {
           aria-label={t("Find a list")}
           data-fkey="gl-q"
           value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
+          onInput={(event) => setQuery(event.currentTarget.value)}
         />
         <div className="g-pop-lists">
           {!props.mine.length ? (
@@ -289,7 +290,7 @@ export function GraphPopover(props: GraphPopoverProps) {
           aria-label={t("Find the other feature")}
           data-fkey="gk-q"
           value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
+          onInput={(event) => setQuery(event.currentTarget.value)}
         />
         <ul className="g-lists">
           {props.candidates.map((cand) => (

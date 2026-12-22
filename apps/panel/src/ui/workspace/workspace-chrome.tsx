@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef } from "preact/hooks";
+import { type ComponentChildren } from "preact";
 import { SvgIcon } from "../shared/feature-badges";
 import {
   FloatingActionBar,
@@ -79,7 +80,7 @@ function SegGroup({
 export function WorkspaceTopBar(props: WorkspaceTopBarProps) {
   const { t, onFlow } = props;
   const flowSelectRef = useRef<HTMLSelectElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const select = flowSelectRef.current;
     if (!select) return;
     const onChange = () => onFlow(select.value);
@@ -305,7 +306,7 @@ export interface WorkspaceKeyPanelProps {
   t: (text: string) => string;
 }
 
-function Km({ children }: { children: ReactNode }) {
+function Km({ children }: { children: ComponentChildren }) {
   return (
     <svg
       className="ws-km"
@@ -329,8 +330,8 @@ function KText({ x, c, children }: { x: number; c: string; children: string }) {
       x={x}
       y={10.5}
       className={c}
-      textAnchor="middle"
-      dominantBaseline="central"
+      text-anchor="middle"
+      dominant-baseline="central"
     >
       {children}
     </text>
@@ -350,7 +351,7 @@ function Pill({ text, cls }: { text: string; cls: string }) {
 
 export function WorkspaceKeyPanel(props: WorkspaceKeyPanelProps) {
   const { open, micro, counts, filters, t } = props;
-  const statusRows: [string, ReactNode, string, number, string?][] = [
+  const statusRows: [string, ComponentChildren, string, number, string?][] = [
     [
       "decision",
       <Km key="d">
@@ -394,7 +395,7 @@ export function WorkspaceKeyPanel(props: WorkspaceKeyPanelProps) {
     ],
   ];
 
-  const keyGrid = (cells: [ReactNode, string][]) => (
+  const keyGrid = (cells: [ComponentChildren, string][]) => (
     <div className="ws-key-grid">
       {cells.map(([mark, label]) => (
         <div key={label} className="ws-key-cell">
@@ -411,7 +412,7 @@ export function WorkspaceKeyPanel(props: WorkspaceKeyPanelProps) {
     sub: string,
     lit: boolean,
     isOpen: boolean,
-    body: ReactNode,
+    body: ComponentChildren,
   ) => (
     <div className={"ws-key-sec" + (lit ? "" : " dim")}>
       <button

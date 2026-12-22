@@ -1,5 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "preact/hooks";
+import { createPortal } from "preact";
+import type { KeyboardEvent } from "../shared/preact-runtime";
 import type {
   FeatureOverviewFeature,
   FeatureOverviewProjection,
@@ -169,7 +176,7 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
     });
   };
 
-  const handleGridKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+  const handleGridKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = (event.target as HTMLElement).closest<HTMLButtonElement>(
       ".ot",
     );
@@ -231,7 +238,10 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
             ref={tooltipRef}
             className="ov-tip"
             aria-hidden="true"
-            style={{ left: tooltipPosition.left, top: tooltipPosition.top }}
+            style={{
+              left: tooltipPosition.left + "px",
+              top: tooltipPosition.top + "px",
+            }}
           >
             <b>{tooltip.content.name}</b>
             <span className="m">{tooltip.content.meta}</span>
@@ -537,10 +547,10 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
                           showTooltip(event.currentTarget, feature)
                         }
                         onMouseLeave={() => setTooltip(null)}
-                        onFocus={(event) =>
+                        onFocusIn={(event) =>
                           showTooltip(event.currentTarget, feature)
                         }
-                        onBlur={() => setTooltip(null)}
+                        onFocusOut={() => setTooltip(null)}
                         onClick={() => {
                           setTooltip(null);
                           onOpenFeature(feature.row.id);

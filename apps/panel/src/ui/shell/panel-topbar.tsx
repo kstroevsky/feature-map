@@ -1,8 +1,5 @@
-import {
-  useLayoutEffect,
-  useRef,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from "react";
+import { useLayoutEffect, useRef } from "preact/hooks";
+import type { KeyboardEvent as ReactKeyboardEvent } from "../shared/preact-runtime";
 import { handlePanelKeyDown, type PanelTopbarKeyboard } from "./panel-keyboard";
 import { SvgIcon } from "../shared/feature-badges";
 import {
@@ -131,7 +128,7 @@ export function PanelTopbar({
           type="search"
           placeholder={t(labels.searchPlaceholder)}
           autoComplete="off"
-          spellCheck={false}
+          spellcheck={false}
           defaultValue={searchValue}
           onInput={(event) => {
             event.stopPropagation();

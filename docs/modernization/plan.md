@@ -195,7 +195,7 @@ Exact package versions should be selected and pinned during implementation, base
 
 | Area | Recommended technology | Notes |
 |---|---|---|
-| Frontend | React 19 | Host subscriptions live outside components (development StrictMode mounts twice; the host asks for one subscription per query) |
+| Frontend | React 19, replaced by Preact 11 ([ADR 0003](../adr/0003-preact-islands.md)) | Host subscriptions live outside components (development StrictMode mounts twice; the host asks for one subscription per query) |
 | Language | TypeScript, strict mode | `tool/` stays `.mjs` with `checkJs` (2.1) |
 | Build | Vite 8 (Rolldown) | An own post-build script inlines the output into the one-file template (C1); no single-file plugin |
 | Package manager and workspace | pnpm ≥ 10.16 workspaces | See the dependency policy below |
@@ -230,6 +230,8 @@ AntV G6 5.2.1 and 5.3.1 shipped malware (MAL-2026-3982). Every new package is a 
 - The page's runtime dependencies start as `react`, `react-dom`, `zustand` and `@base-ui/react`; anything else arrives with the phase that needs it.
 
 ### Framework decision
+
+> **Replaced on 2026-12-22 by [ADR 0003](../adr/0003-preact-islands.md):** the views run on Preact. The text below is the original decision.
 
 Use React rather than introducing a less familiar frontend framework.
 

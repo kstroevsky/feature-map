@@ -91,6 +91,7 @@ export function FeatureVariants({
                 className="ib"
                 title={previewLabel}
                 aria-label={previewLabel}
+                data-fkey={context + "vo:" + featureId + ":" + row.name}
                 onClick={() => onOpenVariant(row.name)}
               >
                 <SvgIcon name={row.hasSteps ? "i-play" : "i-frame"} />
@@ -134,7 +135,12 @@ export function FeatureVariants({
           {t("Compare side by side")}
         </button>
         {canWrite && canClearChoice ? (
-          <button type="button" className="linkbtn" onClick={onClearChoice}>
+          <button
+            type="button"
+            className="linkbtn"
+            data-fkey={context + "vclr:" + featureId}
+            onClick={onClearChoice}
+          >
             {t("Clear the choice")}
           </button>
         ) : null}

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { createRoot } from "react-dom/client";
+import { useState } from "preact/hooks";
+import { render } from "preact";
 import styles from "../ui/development.module.css";
 
 const VIEWS = [
@@ -28,7 +28,7 @@ function Development() {
           View
           <select
             value={view}
-            onChange={(event) => setView(event.target.value)}
+            onChange={(event) => setView(event.currentTarget.value)}
           >
             {VIEWS.map((name) => (
               <option key={name} value={name}>
@@ -54,4 +54,4 @@ function Development() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<Development />);
+render(<Development />, document.getElementById("root")!);

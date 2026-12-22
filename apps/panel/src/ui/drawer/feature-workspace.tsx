@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState } from "preact/hooks";
+import { useSyncExternalStore } from "../shared/preact-runtime";
 import type { StoreApi } from "zustand/vanilla";
 import { SvgIcon } from "../shared/feature-badges";
 import type { AgentTaskRecord } from "../../ports/page-host";
@@ -172,6 +173,7 @@ function FeatureWorkspaceIdeaRow({
           <button
             type="button"
             className="linkbtn danger"
+            data-fkey={"idx:" + idea.id}
             onClick={() => {
               if (deleteArmed) onDeleteIdea(idea.id);
               else onArmDeleteIdea(idea.id);
@@ -229,7 +231,7 @@ export function FeatureWorkspace({
     () => assistantStore.getState().ws[featureId] || emptyAssistantState,
     [assistantStore, featureId],
   );
-  const assistant = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const assistant = useSyncExternalStore(subscribe, getSnapshot);
   const [armedDeleteIdeaId, setArmedDeleteIdeaId] =
     useState(confirmDeleteIdeaId);
   const ideaInput = useRef<HTMLTextAreaElement>(null);
@@ -292,7 +294,7 @@ export function FeatureWorkspace({
               data-fkey={"ws:new:" + featureId}
               rows={2}
               defaultValue={drafts.idea}
-              onChange={(event) =>
+              onInput={(event) =>
                 onDraftChange("idea", event.currentTarget.value)
               }
               onKeyDown={(event) => {
@@ -392,7 +394,7 @@ export function FeatureWorkspace({
                 data-fkey={"ws:ask:" + featureId}
                 rows={2}
                 defaultValue={drafts.ask}
-                onChange={(event) =>
+                onInput={(event) =>
                   onDraftChange("ask", event.currentTarget.value)
                 }
                 onKeyDown={(event) => {
@@ -437,6 +439,7 @@ export function FeatureWorkspace({
                 <button
                   type="button"
                   className="linkbtn"
+                  data-fkey="ws-clear"
                   onClick={onClearAnswer}
                 >
                   {t("Clear")}
@@ -481,7 +484,7 @@ export function FeatureWorkspace({
               data-fkey={"ws:hand:" + featureId}
               rows={3}
               defaultValue={drafts.handoff}
-              onChange={(event) =>
+              onInput={(event) =>
                 onDraftChange("handoff", event.currentTarget.value)
               }
             />
@@ -536,7 +539,9 @@ export function FeatureWorkspace({
                   {summary ? <p className="who">{summary}</p> : null}
                   {details && summary ? (
                     <details className="who">
-                      <summary>{t("Details")}</summary>
+                      <summary data-fkey={"ws-det:" + task.id}>
+                        {t("Details")}
+                      </summary>
                       <p>{details}</p>
                     </details>
                   ) : details ? (
@@ -636,6 +641,7 @@ export function FeatureWorkspace({
                       <button
                         type="button"
                         className="linkbtn danger"
+                        data-fkey={"ws-cancel:" + task.id}
                         onClick={() => onCancelTask(task.id)}
                       >
                         {t("Mark cancelled")}
