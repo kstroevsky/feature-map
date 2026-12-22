@@ -1141,6 +1141,18 @@ uiTest("direct Roadmap navigation preserves 0.11.0 card order", async () => {
   assert.deepEqual(await cards(), original);
 });
 
+uiTest("Roadmap cards keep the short design count of 0.11.0", async () => {
+  const labels = () =>
+    page.eval(
+      "Array.from(document.querySelectorAll('#rm .rc .dbtn'), (button) => button.textContent.trim())",
+    );
+  await page.goto(`${srv.url}/original-v011/index.html?l=${++loads}#roadmap`);
+  const original = await labels();
+  assert.ok(original.length > 1, "the historical cards show design buttons");
+  await page.goto(`${srv.url}/index.html?l=${++loads}#roadmap`);
+  assert.deepEqual(await labels(), original);
+});
+
 uiTest("Graph lines between areas keep the curves of 0.11.0", async () => {
   const curves = async (file) => {
     await page.goto(`${srv.url}/${file}?l=${++loads}#graph`);

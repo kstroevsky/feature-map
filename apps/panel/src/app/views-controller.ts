@@ -1005,7 +1005,11 @@ function renderRoad() {
             ? `Moved by you from ${PH[r.phase] ? PH[r.phase]!.t : r.phase}`
             : undefined,
           status: row.status,
-          design: row.design,
+          // A card is narrow: the icon and the count, without the words.
+          design:
+            row.design.kind === "bound"
+              ? { ...row.design, text: String(r.steps || r.bound) }
+              : row.design,
           priority: priorityValue
             ? {
                 className: "prio-t " + priorityValue,
