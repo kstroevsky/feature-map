@@ -30,7 +30,11 @@ export interface WorkspaceHistoryStep {
   changes: WorkspaceReplay[];
 }
 
-/** Record only the fields changed by a write. Missing prior values replay as null. */
+/**
+ * Record only the fields changed by a write. Missing prior values replay as null.
+ * An approval saved before `approvedAt` existed counts from its record's date, which undo would
+ * overwrite, so a condition change on one keeps that date as its `approvedAt`.
+ */
 export function captureWorkspaceChange(
   kind: string,
   id: string,
@@ -56,6 +60,15 @@ export function captureWorkspaceChange(
   const before: Record<string, unknown> = {};
   for (const key of Object.keys(patch)) {
     before[key] = previous?.[key] === undefined ? null : previous[key];
+  }
+  if (
+    kind === "feat" &&
+    "cond" in patch &&
+    previous?.cond === "approved" &&
+    previous.approvedAt === undefined &&
+    previous.at
+  ) {
+    before.approvedAt = previous.at;
   }
   return {
     kind,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isApprovalOutdated } from "../features/feature-assessment";
 import {
   appendWorkspaceCommand,
   captureWorkspaceChange,
@@ -37,6 +38,55 @@ describe("workspace command history", () => {
       captureWorkspaceChange("list", "missing", { ids: ["a"] }, undefined)
         .before,
     ).toEqual({ ids: null });
+  });
+
+  it("undo gives an approval saved without its own date the date it was made", () => {
+    const madeAt = "2026-03-10T00:00:00.000Z";
+    const saved = { cond: "approved", by: "pm-1", at: madeAt };
+    const undoneAt = "2026-03-20T00:00:00.000Z";
+    const outdatedAfterUndo = (
+      patch: Record<string, unknown>,
+      latestDesignChangeAt: string,
+    ) => {
+      const { undo } = appendWorkspaceCommand({ undo: [], redo: [] }, "Set", [
+        captureWorkspaceChange("feat", "id", patch, saved),
+      ]);
+      const step = stepWorkspaceHistory({ undo, redo: [] }, "undo")!;
+      const record: Record<string, unknown> = {
+        ...saved,
+        ...patch,
+        ...step.changes[0]!.patch,
+        at: undoneAt,
+      };
+      expect(record.cond).toBe("approved");
+      return isApprovalOutdated({
+        savedCondition: record.cond as string,
+        approvedAt: record.approvedAt as string | null | undefined,
+        recordAt: record.at as string,
+        latestDesignChangeAt,
+      });
+    };
+
+    for (const patch of [
+      { cond: "approved", approvedAt: "2026-03-19T00:00:00.000Z" },
+      { cond: "refine" },
+    ]) {
+      expect(outdatedAfterUndo(patch, "2026-03-05T00:00:00.000Z")).toBe(false);
+      expect(outdatedAfterUndo(patch, "2026-03-15T00:00:00.000Z")).toBe(true);
+    }
+
+    // Only a condition change on such an approval needs the date.
+    expect(
+      captureWorkspaceChange("feat", "id", { note: "new" }, saved).before,
+    ).toEqual({ note: null });
+    expect(
+      captureWorkspaceChange(
+        "feat",
+        "id",
+        { cond: "approved", approvedAt: undoneAt },
+        { cond: "refine", at: madeAt },
+      ).before,
+    ).toEqual({ cond: "refine", approvedAt: null });
   });
 
   it("undoes a created document by removing it and redoes it by recreating it", () => {

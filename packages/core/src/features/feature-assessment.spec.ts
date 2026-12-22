@@ -509,7 +509,7 @@ describe("outdated approval detection (plan §5.2)", () => {
       }),
     ).toBe(false);
 
-    // Explicit approvedAt: null (e.g. undo of re-approval on a 0.11.0 record) does NOT fall back to recordAt.
+    // Explicit approvedAt: null (no known approval date) does NOT fall back to recordAt.
     expect(
       isApprovalOutdated({
         savedCondition: "approved",
