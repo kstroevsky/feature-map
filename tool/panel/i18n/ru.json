@@ -239,6 +239,15 @@
   "Not checked yet": "Ещё не проверено",
   "Not set": "Не задан",
   "Not phased": "Без этапа",
+  "Possible from": "Возможен с этапа",
+  "because of": "из-за",
+  "flow agreed": "сценария согласовано",
+  "flows agreed": "сценариев согласовано",
+  "Drag a card to another phase to move it. Moves are saved for everyone with edit access and shown with a dashed phase.": "Перетащите карточку в другой этап, чтобы перенести её. Перенос сохраняется для всех, у кого есть право редактирования; этап отмечается пунктиром.",
+  "Open this page in Claude to move features between phases.": "Откройте эту страницу в Claude, чтобы переносить функции между этапами.",
+  "Moving features between phases needs edit access to this page.": "Чтобы переносить функции между этапами, нужно право редактирования этой страницы.",
+  "Press Space to pick up a feature. Use the left and right arrow keys to choose a phase, Enter to move, or Escape to cancel.": "Нажмите пробел, чтобы взять функцию. Стрелками влево и вправо выберите этап, Enter — перенести, Escape — отменить.",
+  "Phase inferred by Claude; the roadmap does not name it": "Этап предположил Claude; в плане он не назван",
   "No phase yet": "Этап ещё не назначен",
   "Show them in the table": "Показать их в таблице",
   "Show in the table": "Показать в таблице",
@@ -609,6 +618,10 @@
   [
    "^(\\d+) decisions?$",
    "$1 {plural $1|решение|решения|решений}"
+  ],
+  [
+   "^Also needs (\\d+) features? with no phase yet$",
+   "Также {plural $1|нужна|нужны|нужно} $1 {plural $1|функция|функции|функций} без этапа"
   ],
   [
    "^(\\d+) needs?$",

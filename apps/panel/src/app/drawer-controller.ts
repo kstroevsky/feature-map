@@ -352,9 +352,9 @@ export function variantBlock(r: AppFeatureRow, ctx: "dr" | "dv"): HTMLElement {
       description:
         v.boards.map(boardTitleOf).join(", ") +
         " · " +
-        plural(v.count, "element") +
-        (v.steps ? " · " + plural(v.steps, "step") : "") +
-        (gone.includes(v.name) ? " · no longer on the design" : ""),
+        T(plural(v.count, "element")) +
+        (v.steps ? " · " + T(plural(v.steps, "step")) : "") +
+        (gone.includes(v.name) ? " · " + T("no longer on the design") : ""),
       state: vState(r.id, v.name),
       explicitlyRejected: c.rejected.includes(v.name),
       hasSteps: !!v.steps,

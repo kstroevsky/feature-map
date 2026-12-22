@@ -10341,7 +10341,24 @@ uiTest(
   "in the project's language: the interface is translated, counts with their plural forms",
   async () => {
     const proj = JSON.parse(fs.readFileSync(PROJ, "utf8"));
+    const cfg = LOAD(),
+      flowsFile = path.join(cfg.__dir, cfg.plan, "flows.json"),
+      flows = fs.readFileSync(flowsFile, "utf8");
     fs.writeFileSync(PROJ, JSON.stringify({ ...proj, language: "ru" }));
+    fs.writeFileSync(
+      flowsFile,
+      JSON.stringify([
+        {
+          id: "phase-check",
+          title: "phase-check",
+          goal: "Try the route",
+          persona: "Reader",
+          steps: ["export", "breadcrumbs", "settings", "deep-setting"].map(
+            (id) => ({ title: id, screen: "B1", features: [id] }),
+          ),
+        },
+      ]),
+    );
     try {
       B.build(LOAD());
       await open();
@@ -10420,6 +10437,60 @@ uiTest(
         "[...document.querySelectorAll('#fhead button, .g-legend .ov-key, .g-sum, .g-layer, .g-hint, #ovCtl button')].map(e => e.textContent.replace(/MVP|verified everywhere|Enter|Shift|Esc|Alt/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))",
       );
       assert.deepEqual(gr, [], "no English left on the graph");
+      // Counts, hints and lead-ins are the interface's; names of features, boards and phases stay as written.
+      await open("", "table");
+      await page.eval(
+        "document.querySelector('tr.fr[data-id=\"share-link\"] .fname').click()",
+      );
+      assert.deepEqual(
+        await until(() =>
+          page.eval(
+            "(v => v.length === 2 && v)([...document.querySelectorAll('#drawer .vlist small')].map(e => e.textContent))",
+          ),
+        ),
+        ["B1 · Export · 1 элемент", "B2 · Share · 1 элемент"],
+      );
+      await open("", "flows");
+      await page.eval(`(() => {
+        const pm = FeatureMapPanel.pm;
+        for (const id of ["export", "settings"]) pm.feat[id] = { phase: "later" };
+        pm.feat["deep-setting"] = { phase: "-" };
+        document.querySelector('[data-fkey="fl:phase-check"]').click();
+      })()`);
+      assert.match(
+        await text("#flowDetail .dr-pills"),
+        /^Возможен с этапа Later\s*из-за Export, Settings/,
+      );
+      assert.equal(
+        await text("#flowDetail .fl-head .note-box"),
+        "Также нужна 1 функция без этапа: Deep setting.",
+      );
+      await open("", "roadmap");
+      const hints = () =>
+        page.eval(
+          "['rmHint', 'roadmap-keyboard-help'].map(id => document.getElementById(id).textContent)",
+        );
+      const english = (list) => list.filter((t) => /[A-Za-z]{3}/.test(t));
+      assert.deepEqual(
+        english(
+          (await hints()).map((t) => t.replace(/Claude|Enter|Escape/g, "")),
+        ),
+        [],
+      );
+      await connectDb();
+      assert.deepEqual(
+        english((await hints()).map((t) => t.replace(/Enter|Escape/g, ""))),
+        [],
+      );
+      assert.deepEqual(
+        english(
+          await page.eval(`[
+            "Moving features between phases needs edit access to this page.",
+            "Phase inferred by Claude; the roadmap does not name it",
+          ].map((t) => FeatureMapI18n.tr(t).replace("Claude", ""))`),
+        ),
+        [],
+      );
       if (G6_OK) {
         await open("?g6=local&l=" + ++loads, "workspace");
         await until(
@@ -10433,6 +10504,7 @@ uiTest(
       }
     } finally {
       fs.writeFileSync(PROJ, JSON.stringify(proj));
+      fs.writeFileSync(flowsFile, flows);
       B.build(LOAD());
     }
   },

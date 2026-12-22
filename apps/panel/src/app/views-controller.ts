@@ -1049,7 +1049,7 @@ function renderRoad() {
   byId("count")!.textContent = T(`${nf} of ${feats.length} features`);
   byId("rmHint")!.textContent = T(
     PM.canWrite
-      ? "Drag a card onto another phase to move it there."
+      ? "Drag a card to another phase to move it. Moves are saved for everyone with edit access and shown with a dashed phase."
       : PM.mode === "local"
         ? "Open this page in Claude to move features between phases."
         : "Moving features between phases needs edit access to this page.",
@@ -1757,7 +1757,9 @@ function renderBoards() {
 
 function names(ids: readonly string[], n: number) {
   const a = ids.slice(0, n).map((id) => BYID[id]!.name);
-  return a.join(", ") + (ids.length > n ? ` and ${ids.length - n} more` : "");
+  return (
+    a.join(", ") + (ids.length > n ? T(` and ${ids.length - n} more`) : "")
+  );
 }
 
 function flowMarkdown(fl: ResolvedFlow) {
@@ -1853,15 +1855,15 @@ function flowDetailView(fl: ResolvedFlow | undefined) {
     phaseClass: phCls(phase.phase),
     phaseLabel:
       phase.phase === "-"
-        ? "Not phased"
-        : `Possible from ${PH[phase.phase]!.t}`,
+        ? T("Not phased")
+        : `${T("Possible from")} ${PH[phase.phase]!.t}`,
     becauseLabel:
       phase.by.length &&
       phase.by.length < fl.featureIds.length - phase.unphased.length
-        ? "because of " + names(phase.by, 2)
+        ? `${T("because of")} ${names(phase.by, 2)}`
         : "",
     unphasedMessage: phase.unphased.length
-      ? `Also needs ${plural(phase.unphased.length, "feature")} with no phase yet: ${names(phase.unphased, 3)}.`
+      ? `${T(`Also needs ${plural(phase.unphased.length, "feature")} with no phase yet`)}: ${names(phase.unphased, 3)}.`
       : "",
     reviewStatus: status,
     reviewLabel: review.t,
