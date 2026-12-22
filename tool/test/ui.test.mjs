@@ -548,6 +548,8 @@ async function evalChildFrames(expression) {
   }
   return values;
 }
+// The status reads "Saved" after a write, then "Decisions saved" once every collection has loaded. A slow machine can
+// show the second before a test looks, so both count as saved. "Not saved" must not match.
 const syncText = () => page.eval("document.getElementById('sync').textContent");
 const pickPriority = (name) =>
   page.eval(
@@ -2258,10 +2260,10 @@ uiTest(
     assert.match(
       await until(() =>
         page.eval(
-          "/Saved/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
+          "/Saved|Decisions saved/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
         ),
       ),
-      /Saved/,
+      /Saved|Decisions saved/,
     );
   },
 );
@@ -2669,7 +2671,7 @@ uiTest(
       await page.eval("window.__docs.pmFeatures.export.priority"),
       "should",
     );
-    assert.match(await syncText(), /Saved/);
+    assert.match(await syncText(), /Saved|Decisions saved/);
   },
 );
 
@@ -2715,7 +2717,7 @@ uiTest(
     );
     assert.match(
       await syncText(),
-      /Saved/,
+      /Saved|Decisions saved/,
       "the successful edit supersedes the obsolete deletion failure",
     );
   },
@@ -2793,7 +2795,7 @@ uiTest(
       `FeatureMapPanel.writeForTest("feat", "export", { phase: "phase-after-failure" })`,
     );
     await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
-    assert.match(await syncText(), /Saved/);
+    assert.match(await syncText(), /Saved|Decisions saved/);
     assert.deepEqual(
       await page.eval(
         "FeatureMapPanel.documentWriteFailures.getState().documentKeys()",
@@ -2885,7 +2887,7 @@ uiTest(
       `FeatureMapPanel.writeForTest("feat", "export", { priority: "must" })`,
     );
     await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
-    assert.match(await syncText(), /Saved/);
+    assert.match(await syncText(), /Saved|Decisions saved/);
     assert.equal(
       await page.eval("window.__docs.pmFeatures.export.priority"),
       "must",
@@ -3292,10 +3294,10 @@ uiTest("a pending local write survives a stale database snapshot", async () => {
   assert.match(
     await until(() =>
       page.eval(
-        "/Saved/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
+        "/Saved|Decisions saved/.test(document.getElementById('sync').textContent) && document.getElementById('sync').textContent",
       ),
     ),
-    /Saved/,
+    /Saved|Decisions saved/,
   );
 });
 
@@ -3370,7 +3372,9 @@ uiTest(
     );
     assert.ok(saved);
     await until(() =>
-      page.eval("/Saved/.test(document.getElementById('sync').textContent)"),
+      page.eval(
+        "/Saved|Decisions saved/.test(document.getElementById('sync').textContent)",
+      ),
     );
     const cached = {
       ...saved.v,
@@ -4042,7 +4046,7 @@ uiTest(
     await pickPriority("Export");
     const saved = await until(() =>
       page.eval(
-        `FeatureMapPanel.pm.pending === 0 && /Saved/.test(document.getElementById("sync").textContent)`,
+        `FeatureMapPanel.pm.pending === 0 && /Saved|Decisions saved/.test(document.getElementById("sync").textContent)`,
       ),
     );
     assert.equal(saved, true);
@@ -4131,7 +4135,7 @@ uiTest(
     assert.equal(
       await until(() =>
         page.eval(
-          `FeatureMapPanel.pm.pending === 0 && /Saved/.test(document.getElementById("sync").textContent) && window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export").length === 2`,
+          `FeatureMapPanel.pm.pending === 0 && /Saved|Decisions saved/.test(document.getElementById("sync").textContent) && window.__writes.filter(write => write.name === "pmFeatures" && write.id === "export").length === 2`,
         ),
       ),
       true,
@@ -4175,7 +4179,7 @@ uiTest(
     assert.equal(
       await until(() =>
         page.eval(
-          `FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.operationId === ${JSON.stringify(local.v.operationId)} && /Saved/.test(document.getElementById("sync").textContent)`,
+          `FeatureMapPanel.pm.pending === 0 && FeatureMapPanel.pm.feat.export.operationId === ${JSON.stringify(local.v.operationId)} && /Saved|Decisions saved/.test(document.getElementById("sync").textContent)`,
         ),
       ),
       true,
@@ -4825,7 +4829,7 @@ uiTest(
     assert.equal(
       await until(() =>
         page.eval(`FeatureMapPanel.pm.pending === 0 &&
-    /Saved/.test(document.getElementById("sync").textContent)`),
+    /Saved|Decisions saved/.test(document.getElementById("sync").textContent)`),
       ),
       true,
     );
