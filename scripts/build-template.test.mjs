@@ -387,6 +387,11 @@ describe("generated Artifact template", () => {
     }
   });
 
+  it("calls React's element functions by a short name in our own components", () => {
+    const islands = fs.readFileSync("tool/panel/fm-islands.js", "utf8");
+    expect(islands).not.toMatch(/\(0,\s*[\w$]+\.(?:jsxs?|use[A-Z]\w*)\)\(/);
+  });
+
   it("generates a zero-dependency ESM query registry for the CLI", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-queries-"));
     try {

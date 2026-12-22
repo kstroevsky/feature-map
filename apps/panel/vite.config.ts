@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { legacyPreview } from "./dev/legacy-preview.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -14,6 +15,45 @@ const previewId = () =>
     .digest("hex")
     .slice(0, 12);
 
+/**
+ * React ships as CommonJS, so every call to it from a component compiles to
+ * `(0, runtime.jsx)(…)`. Reading each function once into a constant lets the
+ * minifier call it by a one-letter name instead. Only our own sources go through
+ * these modules: React DOM keeps importing React itself.
+ */
+function directReactCalls(): Plugin {
+  const prefix = "\0direct:";
+  const require = createRequire(import.meta.url);
+  return {
+    name: "feature-map:direct-react-calls",
+    enforce: "pre",
+    resolveId(id, importer) {
+      const wrapped = id === "react" || id === "react/jsx-runtime";
+      return wrapped && importer?.startsWith(path.join(root, "src") + path.sep)
+        ? prefix + id
+        : null;
+    },
+    load(id) {
+      if (!id.startsWith(prefix)) return null;
+      const name = id.slice(prefix.length);
+      const exports = require(name) as Record<string, unknown>;
+      const names = Object.keys(exports).filter((key) =>
+        /^[A-Za-z]\w*$/.test(key),
+      );
+      return [
+        `import * as runtime from ${JSON.stringify(name)};`,
+        // In production React's jsx and jsxs are one function: one name serves both.
+        ...names.map((key) => {
+          const first = names.find((other) => exports[other] === exports[key]);
+          return first === key
+            ? `export const ${key} = runtime.${key};`
+            : `export { ${first} as ${key} };`;
+        }),
+      ].join("\n");
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
   root,
   // Concurrent previews must not race on Vite's dependency optimizer cache.
@@ -23,6 +63,7 @@ export default defineConfig(({ mode }) => ({
   ),
   plugins: [
     react(),
+    ...(mode === "artifact" ? [directReactCalls()] : []),
     ...(mode === "artifact" || !process.env.FEATURE_MAP_DEV_CONFIG
       ? []
       : [
