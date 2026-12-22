@@ -17,9 +17,11 @@ import { APP_DIR, build } from "../tool/lib/build.mjs";
 // 758,054 raw / 229,981 gzip. Post-parity backlog features (§5.2 outdated
 // approval, §12.1 command palette) add an explicit +3,000 gzip allocation
 // (233,000 gzip cap), staying 5,439 gzip bytes below pre-Phase-8 (238,439).
+// Per ADR 0003, Preact replaced React: islands 134,053/40,064, firstLoad
+// 551,367/170,483. The islands and firstLoad caps are that plus about 3%.
 export const PAGE_BUDGET = { raw: 435_000, gzip: 135_000 };
-export const ISLAND_BUDGET = { raw: 420_000, gzip: 125_000 };
-export const FIRST_LOAD_BUDGET = { raw: 770_000, gzip: 233_000 };
+export const ISLAND_BUDGET = { raw: 139_000, gzip: 41_500 };
+export const FIRST_LOAD_BUDGET = { raw: 568_000, gzip: 176_000 };
 
 const measure = (contents) => ({
   raw: contents.byteLength,
