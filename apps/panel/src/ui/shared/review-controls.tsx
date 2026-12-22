@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 export interface FeatureChipItem {
   id: string;
@@ -153,9 +153,9 @@ export function DisclosureNoteSlot({
         aria-label={label}
         data-fkey={`ta:${noteKey}`}
         disabled={!canWrite}
-        onFocus={() => setFocused(true)}
+        onFocusIn={() => setFocused(true)}
         onInput={(event) => updateDraft(event.currentTarget.value)}
-        onBlur={() => {
+        onFocusOut={() => {
           setFocused(false);
           flush();
         }}

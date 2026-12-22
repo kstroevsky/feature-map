@@ -1,4 +1,4 @@
-import { isValidElement, type ReactElement, type ReactNode } from "react";
+import { isValidElement, type ComponentChildren, type VNode } from "preact";
 import { renderToStaticMarkup } from "../../test/render-markup";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -11,8 +11,8 @@ import {
 const id = (text: string) => text;
 
 function collectButtons(
-  node: ReactNode,
-  out: ReactElement<{ onClick?: () => void; disabled?: boolean }>[] = [],
+  node: ComponentChildren,
+  out: VNode<{ onClick?: () => void; disabled?: boolean }>[] = [],
 ) {
   if (!node) return out;
   if (Array.isArray(node)) {
@@ -21,14 +21,12 @@ function collectButtons(
   }
   if (isValidElement(node)) {
     const props = node.props as {
-      children?: ReactNode;
+      children?: ComponentChildren;
       onClick?: () => void;
       disabled?: boolean;
     };
     if (node.type === "button") {
-      out.push(
-        node as ReactElement<{ onClick?: () => void; disabled?: boolean }>,
-      );
+      out.push(node as VNode<{ onClick?: () => void; disabled?: boolean }>);
     }
     collectButtons(props.children, out);
   }

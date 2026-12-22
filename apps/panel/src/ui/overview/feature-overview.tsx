@@ -4,9 +4,9 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
-} from "react";
-import { createPortal } from "react-dom";
+} from "preact/hooks";
+import { createPortal } from "preact";
+import type { KeyboardEvent } from "../shared/preact-runtime";
 import type {
   FeatureOverviewFeature,
   FeatureOverviewProjection,
@@ -547,10 +547,10 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
                           showTooltip(event.currentTarget, feature)
                         }
                         onMouseLeave={() => setTooltip(null)}
-                        onFocus={(event) =>
+                        onFocusIn={(event) =>
                           showTooltip(event.currentTarget, feature)
                         }
-                        onBlur={() => setTooltip(null)}
+                        onFocusOut={() => setTooltip(null)}
                         onClick={() => {
                           setTooltip(null);
                           onOpenFeature(feature.row.id);

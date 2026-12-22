@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentChildren } from "preact";
 import {
   FeatureFacets,
   type FeatureFacetsProps,
@@ -107,10 +107,10 @@ export function PopoverDialog({
   posClass: string;
   ariaLabel: string;
   heading: string;
-  extra?: ReactNode;
+  extra?: ComponentChildren;
   onClose: () => void;
   t: (text: string) => string;
-  children: ReactNode;
+  children: ComponentChildren;
 }) {
   const closeBtn = (
     <button
@@ -398,7 +398,7 @@ export function PeekCardShell({
   crumb: string;
   desc: string;
   closeFkey?: string;
-  topGridRows: ReactNode;
+  topGridRows: ComponentChildren;
   isFeature?: boolean;
   prioPrefix: string;
   prio: string;

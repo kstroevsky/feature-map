@@ -95,13 +95,13 @@ export function FeatureGraph({
                 cx={area.x}
                 cy={area.y}
                 r={area.ringRadius}
-                strokeDasharray={area.progressDashArray}
+                stroke-dasharray={area.progressDashArray}
                 transform={area.progressTransform}
               />
             ) : null}
             <g
               className="g-alab"
-              tabIndex={0}
+              tabindex={0}
               role="button"
               data-area={area.id}
               aria-label={area.ariaLabel}
@@ -109,7 +109,7 @@ export function FeatureGraph({
               <text
                 x={area.x}
                 y={area.y + area.radius + 22}
-                textAnchor="middle"
+                text-anchor="middle"
               >
                 <tspan className="an">{area.name}</tspan>
                 <tspan className="ac" dx={6}>
@@ -128,7 +128,7 @@ export function FeatureGraph({
               key={bundle.index}
               className={`g-b l-${bundle.layer}`}
               d={bundle.path}
-              strokeWidth={bundle.strokeWidth}
+              stroke-width={bundle.strokeWidth}
             />
           ) : null,
         )}
@@ -143,7 +143,7 @@ export function FeatureGraph({
               d={edge.path}
               data-a={edge.a}
               data-b={edge.b}
-              markerEnd={edge.dir ? `url(#ga-${edge.layer})` : undefined}
+              marker-end={edge.dir ? `url(#ga-${edge.layer})` : undefined}
             />
           ) : null,
         )}
@@ -189,7 +189,7 @@ export function FeatureGraph({
             <g
               key={node.id}
               className={className}
-              tabIndex={node.tabIndex}
+              tabindex={node.tabIndex}
               role="button"
               data-id={node.id}
               data-fkey={`g:${node.id}`}
@@ -223,7 +223,7 @@ export function FeatureGraph({
                     height={13}
                     rx={3}
                   />
-                  <text textAnchor="middle" y={3.3}>
+                  <text text-anchor="middle" y={3.3}>
                     {node.queuePosition}
                   </text>
                 </g>

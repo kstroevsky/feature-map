@@ -1,4 +1,4 @@
-import { flushSync } from "react-dom";
+import { flushSync } from "../../ui/shared/preact-runtime";
 import {
   BoardTableBody,
   type BoardTableProps,

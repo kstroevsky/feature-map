@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState } from "preact/hooks";
 import { SvgIcon } from "../shared/feature-badges";
 
 export interface WorkspaceRailListItem {
@@ -140,8 +140,8 @@ export function WorkspaceRail(props: WorkspaceRailProps) {
                     draggedIdRef.current = item.id;
                     props.onDragStart(item.id);
                     try {
-                      event.dataTransfer.setData("text/plain", item.id);
-                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer!.setData("text/plain", item.id);
+                      event.dataTransfer!.effectAllowed = "move";
                     } catch {
                       /* ignore */
                     }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from "preact/hooks";
 import { SvgIcon } from "../shared/feature-badges";
 
 export interface FeatureQueueItem {
@@ -96,8 +96,8 @@ export function FeatureQueue({
                 setDropTargetId("");
                 onDragStart(item.id);
                 try {
-                  event.dataTransfer.setData("text/plain", item.id);
-                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer!.setData("text/plain", item.id);
+                  event.dataTransfer!.effectAllowed = "move";
                 } catch {
                   // Drag state still works when a browser omits DataTransfer.
                 }

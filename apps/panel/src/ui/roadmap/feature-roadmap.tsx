@@ -1,4 +1,5 @@
-import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useRef, useState } from "preact/hooks";
+import type { DragEvent, KeyboardEvent } from "../shared/preact-runtime";
 import {
   FeatureDesignControl,
   FeatureFlags,
@@ -154,8 +155,8 @@ export function FeatureRoadmap({
     setKeyboardDragId(null);
     setActiveDragId(featureId);
     try {
-      event.dataTransfer.setData("text/plain", featureId);
-      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer!.setData("text/plain", featureId);
+      event.dataTransfer!.effectAllowed = "move";
     } catch {
       // Some browser automation environments expose a restricted DataTransfer.
     }

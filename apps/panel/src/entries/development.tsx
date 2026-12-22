@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { createRoot } from "react-dom/client";
+import { useState } from "preact/hooks";
+import { render } from "preact";
 import styles from "../ui/development.module.css";
 
 const VIEWS = [
@@ -54,4 +54,4 @@ function Development() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<Development />);
+render(<Development />, document.getElementById("root")!);

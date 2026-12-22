@@ -291,8 +291,8 @@ describe("development preview", () => {
           };
         }),
       );
-      expect(previews[0].entry).toContain("createRoot");
-      expect(previews[1].entry).toContain("createRoot");
+      expect(previews[0].entry).toContain("preact");
+      expect(previews[1].entry).toContain("preact");
       expect(previews[0].legacy).toContain(
         "<title>Sample product Feature Map</title>",
       );

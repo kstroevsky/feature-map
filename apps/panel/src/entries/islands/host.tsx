@@ -1,23 +1,23 @@
-import { createElement, type ComponentType, type ReactNode } from "react";
-import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import {
+  createElement,
+  render,
+  type ComponentChildren,
+  type ComponentType,
+} from "preact";
+import { flushSync } from "../../ui/shared/preact-runtime";
 
-// Used by the incremental island migration. The old panel remains the entry
-// point until these mounts are introduced in the compiled Artifact template.
-const roots = new WeakMap<Element, Root>();
+const mounted = new WeakSet<Element>();
 
-export function mountIsland(host: Element, contents: ReactNode): void {
-  let root = roots.get(host);
-  if (!root) {
-    root = createRoot(host);
-    roots.set(host, root);
+export function mountIsland(host: Element, contents: ComponentChildren): void {
+  if (!mounted.has(host)) {
+    host.textContent = "";
+    mounted.add(host);
   }
-  root.render(contents);
+  render(contents, host);
 }
 
 export function unmountIsland(host: Element): void {
-  roots.get(host)?.unmount();
-  roots.delete(host);
+  if (mounted.delete(host)) render(null, host);
 }
 
 export function createSyncMount<P extends object, H extends Element = Element>(

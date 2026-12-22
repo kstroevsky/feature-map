@@ -1,4 +1,5 @@
-import { Fragment, type MouseEvent } from "react";
+import { Fragment } from "preact";
+import type { MouseEvent } from "../shared/preact-runtime";
 import {
   FeatureDesignControl,
   FeatureFlags,

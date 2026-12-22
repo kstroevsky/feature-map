@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useRef, useState } from "preact/hooks";
+import { useSyncExternalStore } from "../shared/preact-runtime";
 import type { StoreApi } from "zustand/vanilla";
 import { SvgIcon } from "../shared/feature-badges";
 import type { AgentTaskRecord } from "../../ports/page-host";
@@ -229,7 +230,7 @@ export function FeatureWorkspace({
     () => assistantStore.getState().ws[featureId] || emptyAssistantState,
     [assistantStore, featureId],
   );
-  const assistant = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const assistant = useSyncExternalStore(subscribe, getSnapshot);
   const [armedDeleteIdeaId, setArmedDeleteIdeaId] =
     useState(confirmDeleteIdeaId);
   const ideaInput = useRef<HTMLTextAreaElement>(null);

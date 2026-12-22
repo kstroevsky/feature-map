@@ -23,7 +23,7 @@ export function FeatureNoteEditor({
       aria-label={label}
       data-fkey={dataFkey}
       disabled={!canWrite}
-      onBlur={onBlur}
+      onFocusOut={onBlur}
       onInput={(event) => onChange(event.currentTarget.value)}
       placeholder={placeholder}
       value={value}

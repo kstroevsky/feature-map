@@ -4,8 +4,8 @@ import {
   useMemo,
   useRef,
   useState,
-  type KeyboardEvent,
-} from "react";
+} from "preact/hooks";
+import type { KeyboardEvent } from "../shared/preact-runtime";
 
 export interface CommandPaletteItem {
   id: string;
@@ -151,7 +151,7 @@ export function CommandPalette({
           (prev) => (prev + step + visibleItems.length) % visibleItems.length,
         );
       }
-    } else if (k === "Enter" && !event.nativeEvent?.isComposing && activeItem) {
+    } else if (k === "Enter" && !event.isComposing && activeItem) {
       event.preventDefault();
       onSelectItem(activeItem);
     }
@@ -176,6 +176,7 @@ export function CommandPalette({
           type="search"
           className="cmd-in"
           role="combobox"
+          list={undefined}
           aria-autocomplete="list"
           aria-expanded="true"
           aria-controls="cmdList"

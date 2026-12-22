@@ -1,4 +1,5 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "preact/hooks";
+import { type ComponentChildren } from "preact";
 import type { FeatureFacetsProps } from "../facets/feature-facets";
 import {
   PopoverDialog,
@@ -101,8 +102,8 @@ export function GraphPopover(props: GraphPopoverProps) {
   let posClass = "at-right";
   let ariaLabel: string;
   let heading: string;
-  let extra: ReactNode = null;
-  let body: ReactNode;
+  let extra: ComponentChildren = null;
+  let body: ComponentChildren;
 
   if (props.kind === "lists") {
     ariaLabel = heading = t("Lists");
