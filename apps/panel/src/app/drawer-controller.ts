@@ -19,10 +19,8 @@ import {
   dict,
   el,
   fmtDate,
-  focusKey,
   plural,
   replaceHash,
-  restoreFocus,
   T,
   toast,
 } from "./dom";
@@ -700,6 +698,40 @@ export function scrollToSel(): void {
   if (n) n.scrollIntoView({ block: "nearest" });
 }
 
+/**
+ * Remember what holds the keyboard inside the drawer before it is rebuilt.
+ * The returned function gives it back to the same control, with the cursor where it was,
+ * or to the heading when that control is gone.
+ */
+function holdDrawerFocus(): () => void {
+  const held = document.activeElement as HTMLElement | null;
+  if (!held || !drawer.contains(held)) return () => {};
+  const key = held.dataset.fkey;
+  const text = held instanceof HTMLTextAreaElement ? held : null;
+  const start = text?.selectionStart ?? 0;
+  const end = text?.selectionEnd ?? 0;
+  const direction = text?.selectionDirection;
+  const scrollTop = text?.scrollTop ?? 0;
+  return () => {
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const next = key
+      ? drawer.querySelector<HTMLElement>(`[data-fkey="${CSS.escape(key)}"]`)
+      : null;
+    next?.focus({ preventScroll: true });
+    if (!next || document.activeElement !== next) {
+      drawer
+        .querySelector<HTMLElement>(".dr-title")
+        ?.focus({ preventScroll: true });
+      return;
+    }
+    if (text && next instanceof HTMLTextAreaElement) {
+      next.setSelectionRange(start, end, direction);
+      next.scrollTop = scrollTop;
+    }
+  };
+}
+
 export function renderDrawer(): void {
   const r = BYID[st.drawer];
   if (!r) {
@@ -708,7 +740,7 @@ export function renderDrawer(): void {
     return;
   }
   if (st.drTab !== "work") clearWorkspaceDeleteConfirmation(r.id);
-  const f = focusKey();
+  const restoreFocus = holdDrawerFocus();
   drawerBag.clear();
   for (const child of Array.from(drawer.childNodes)) {
     if (child !== PV.el) drawer.removeChild(child);
@@ -760,7 +792,7 @@ export function renderDrawer(): void {
       t: T,
     });
     placePreview();
-    restoreFocus(f);
+    restoreFocus();
     return;
   }
 
@@ -784,7 +816,7 @@ export function renderDrawer(): void {
   if (st.drTab === "work") {
     renderWorkspace(r);
     placePreview();
-    restoreFocus(f);
+    restoreFocus();
     return;
   }
 
@@ -1255,7 +1287,7 @@ export function renderDrawer(): void {
     t: T,
   });
   placePreview();
-  restoreFocus(f);
+  restoreFocus();
 }
 
 export function openFeature(id: string): void {

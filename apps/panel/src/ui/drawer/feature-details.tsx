@@ -227,7 +227,12 @@ export function FeatureDrawerDetails({
                 {t(issue.state)}
               </span>{" "}
               {issue.url ? (
-                <a href={issue.url} target="_blank" rel="noopener">
+                <a
+                  href={issue.url}
+                  target="_blank"
+                  rel="noopener"
+                  data-fkey={"dr-issue:" + issue.number}
+                >
                   #{issue.number} {t(issue.title)}
                 </a>
               ) : (

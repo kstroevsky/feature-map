@@ -32,6 +32,7 @@ export function FeatureRelationships({ rows, t }: FeatureRelationshipsProps) {
                 <button
                   type="button"
                   className="who-l"
+                  data-fkey={"dr-conn:" + row.key}
                   onClick={row.onNavigate}
                 >
                   <b>{t(row.title)}</b>
@@ -47,6 +48,7 @@ export function FeatureRelationships({ rows, t }: FeatureRelationshipsProps) {
                 className="ib"
                 aria-label={t("Remove this link")}
                 title={t("Remove this link")}
+                data-fkey={"dr-unlink:" + row.key}
                 onClick={row.onRemove}
               >
                 <SvgIcon name="i-x" />

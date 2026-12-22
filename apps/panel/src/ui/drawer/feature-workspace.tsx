@@ -173,6 +173,7 @@ function FeatureWorkspaceIdeaRow({
           <button
             type="button"
             className="linkbtn danger"
+            data-fkey={"idx:" + idea.id}
             onClick={() => {
               if (deleteArmed) onDeleteIdea(idea.id);
               else onArmDeleteIdea(idea.id);
@@ -438,6 +439,7 @@ export function FeatureWorkspace({
                 <button
                   type="button"
                   className="linkbtn"
+                  data-fkey="ws-clear"
                   onClick={onClearAnswer}
                 >
                   {t("Clear")}
@@ -537,7 +539,9 @@ export function FeatureWorkspace({
                   {summary ? <p className="who">{summary}</p> : null}
                   {details && summary ? (
                     <details className="who">
-                      <summary>{t("Details")}</summary>
+                      <summary data-fkey={"ws-det:" + task.id}>
+                        {t("Details")}
+                      </summary>
                       <p>{details}</p>
                     </details>
                   ) : details ? (
@@ -637,6 +641,7 @@ export function FeatureWorkspace({
                       <button
                         type="button"
                         className="linkbtn danger"
+                        data-fkey={"ws-cancel:" + task.id}
                         onClick={() => onCancelTask(task.id)}
                       >
                         {t("Mark cancelled")}

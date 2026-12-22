@@ -157,6 +157,7 @@ export function DrawerProjectEvidence({
               className="tag"
               data-i18n-skip=""
               href={"#f-" + item.id}
+              data-fkey={"dr-rel:" + item.id}
             >
               {item.name}
             </a>
@@ -281,6 +282,7 @@ export function DrawerAppEvidence({
               className="tag"
               data-i18n-skip=""
               href={"#f-" + item.id}
+              data-fkey={"dr-built:" + item.id}
               title={t("Shares the app's files with this feature")}
             >
               {item.name}

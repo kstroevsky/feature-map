@@ -718,9 +718,14 @@ test(
             server.url + "/index.html",
           );
           for (const [step, expected] of Object.entries(historical)) {
+            // 0.11.0 drops the focus when it redraws an open drawer; the heading keeps it now.
+            const focus =
+              expected.drawer && expected.focus === "BODY"
+                ? "H2"
+                : expected.focus;
             assert.deepEqual(
               current[step],
-              expected,
+              { ...expected, focus },
               `${scenario} keyboard parity at ${step}`,
             );
           }

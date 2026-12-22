@@ -34,6 +34,7 @@ export function FeatureDrawerHeader({
         className="ib"
         aria-label={t("Copy a link to this feature")}
         title={t("Copy link")}
+        data-fkey="dr-link"
         onClick={onCopyLink}
       >
         <SvgIcon name="i-link" />
@@ -44,6 +45,7 @@ export function FeatureDrawerHeader({
         aria-label={t("Previous feature (k)")}
         title={t("Previous (k)")}
         disabled={!canPrevious}
+        data-fkey="dr-previous"
         onClick={onPrevious}
       >
         <SvgIcon name="i-left" />
@@ -54,6 +56,7 @@ export function FeatureDrawerHeader({
         aria-label={t("Next feature (j)")}
         title={t("Next (j)")}
         disabled={!canNext}
+        data-fkey="dr-next"
         onClick={onNext}
       >
         <SvgIcon name="i-right" />
