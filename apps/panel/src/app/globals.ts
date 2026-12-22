@@ -15,6 +15,8 @@ import type {
 import type * as ArtifactIslands from "../entries/artifact";
 import type { FMStateApi } from "../state/entry";
 
+type FeatureDesign = CoreExports.FeatureDesign;
+
 export type FMCoreApi = typeof CoreExports;
 export type FeatureMapIslandsApi = typeof ArtifactIslands;
 
@@ -160,7 +162,7 @@ export interface AppFeatureRow {
   boardIds: string[];
   bound: number;
   steps: number;
-  design: string;
+  design: FeatureDesign;
   sugg: PlanSuggestion[];
   decs: PlanDecision[];
   confs: PlanDecision[];

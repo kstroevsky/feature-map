@@ -955,6 +955,68 @@ uiTest(
 );
 
 uiTest(
+  "the design facet offers every design state and filters to the features it counts",
+  async () => {
+    try {
+      await open();
+      const readOptions = () =>
+        page.eval(`(() => {
+          const inputs = [...document.querySelectorAll('#facets [data-fkey^="f:design:"]')];
+          return inputs.length ? inputs.map(input => ({
+            key: input.dataset.fkey.slice("f:design:".length),
+            label: input.closest("label").querySelector("span:not(.n)")?.textContent.trim(),
+            count: Number(input.closest("label").querySelector(".n")?.textContent),
+          })) : null;
+        })()`);
+      if (!(await readOptions()))
+        await page.eval(
+          `document.querySelector('[data-fkey="fh:design"]').click()`,
+        );
+      const options = await until(readOptions);
+      const total = await page.eval(
+        "FeatureMapPanel.exportBaseline().features.length",
+      );
+      assert.deepEqual(
+        options.map((option) => [option.key, option.label]),
+        [
+          ["walk", "Walkthrough"],
+          ["outlined", "Outlined only"],
+          ["unbound", "Not on the design"],
+          ["quality", "A quality, not a screen"],
+        ],
+      );
+      assert.equal(
+        options.reduce((sum, option) => sum + option.count, 0),
+        total,
+        "every feature is counted under exactly one design state",
+      );
+      const present = options.filter((option) => option.count > 0);
+      assert.deepEqual(
+        present.map((option) => option.key),
+        ["walk", "outlined", "quality"],
+        "the fixture covers these design states",
+      );
+      for (const { key, count } of present) {
+        const input = `document.querySelector('[data-fkey="f:design:${key}"]')`;
+        await page.eval(`${input}.click()`);
+        assert.ok(
+          await until(() =>
+            page.eval(
+              `${input}.checked && document.querySelectorAll("tr.fr").length === ${count}`,
+            ),
+          ),
+          `${key} filters the table to its ${count} features`,
+        );
+        await page.eval(`${input}.click()`);
+        await until(() => page.eval(`!${input}.checked`));
+      }
+    } finally {
+      await page.eval(`document.getElementById("clearAll")?.click()`);
+    }
+  },
+);
+
+uiTest(
   "binding-derived design status follows project vocabulary settings",
   async () => {
     const original = fs.readFileSync(PROJ, "utf8");

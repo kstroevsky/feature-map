@@ -103,11 +103,14 @@ export const CHECK_T: Record<string, { t: string; m: string }> = {
   fails: { t: "does not work", m: "✗" },
 };
 
-export const DESIGN = [
-  { k: "walk", t: "Walkthrough" },
-  { k: "bound", t: "Outlined on design" },
-  { k: "unbound", t: "Not bound yet" },
-] as const;
+// Keyed by the core type, so a renamed or missing state does not compile.
+const DESIGN_T: Record<AppFeatureRow["design"], string> = {
+  walk: "Walkthrough",
+  outlined: "Outlined only",
+  unbound: "Not on the design",
+  quality: "A quality, not a screen",
+};
+export const DESIGN = Object.entries(DESIGN_T).map(([k, t]) => ({ k, t }));
 
 const LEFT_OUT_DESC =
   "Won't do, removed from the app, or no longer in the checklist";

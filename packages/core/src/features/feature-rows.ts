@@ -38,6 +38,9 @@ export interface FeatureRowSuggestion extends FeatureRowAssociation {
   kind: string;
 }
 
+/** How a feature appears on the design: replayed, outlined, absent, or a quality with no screen. */
+export type FeatureDesign = "walk" | "outlined" | "quality" | "unbound";
+
 export interface DerivedFeatureRow<
   TSuggestion extends FeatureRowSuggestion,
   TDecision extends FeatureRowAssociation,
@@ -62,7 +65,7 @@ export interface DerivedFeatureRow<
   steps: number;
   quality: boolean;
   retired: string;
-  design: "walk" | "outlined" | "quality" | "unbound";
+  design: FeatureDesign;
   statusFrom: string;
   gap: boolean;
   sugg: TSuggestion[];
