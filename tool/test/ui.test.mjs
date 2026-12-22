@@ -10663,3 +10663,129 @@ uiTest(
     }
   },
 );
+
+uiTest(
+  "a refused save puts the table's and the drawer's controls back to the saved value",
+  async () => {
+    await open();
+    await page.eval(
+      FAKE_DB("u1", true, "", {
+        pmFeatures: {
+          export: {
+            priority: "could",
+            phase: "mvp",
+            by: "u9",
+            at: new Date(1e12).toISOString(),
+            operationId: "o1",
+          },
+        },
+      }),
+    );
+    const choose = (select, value) =>
+      page.eval(
+        `(s => { s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event("change", { bubbles: true })); })(${select})`,
+      );
+    const refuseNext = () =>
+      page.eval(
+        "(window.__failedWrites.length = 0, window.__failNextWriteCode = 'invalid_argument')",
+      );
+    const refused = () =>
+      until(() =>
+        page.eval(
+          "window.__failedWrites.length > 0 && FeatureMapPanel.pm.pending === 0",
+        ),
+      );
+
+    const priority = `document.querySelector('select[aria-label="Priority for Export"]')`;
+    assert.ok(await until(() => page.eval(`${priority}?.value === "could"`)));
+    await refuseNext();
+    await choose(priority, "must");
+    assert.ok(await refused());
+    assert.ok(
+      await until(() => page.eval(`${priority}?.value === "could"`)),
+      "the table shows the saved priority again",
+    );
+
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    const phase = "document.getElementById('dr-phase')";
+    assert.ok(await until(() => page.eval(`${phase}?.value === "mvp"`)));
+    await refuseNext();
+    await choose(phase, "later");
+    assert.ok(await refused());
+    assert.ok(
+      await until(() => page.eval(`${phase}?.value === "mvp"`)),
+      "the drawer shows the saved phase again",
+    );
+  },
+);
+
+wsTest(
+  "a note typed just before its drawer closes is saved at once",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await clickNode("f:share-link");
+    await press("Enter");
+    const add = `document.querySelector('[data-fkey="an:vari:share-link"]')`;
+    const note = `document.querySelector('[data-fkey="ta:vari:share-link"]')`;
+    assert.ok(await until(() => page.eval(`!!${add}`)));
+    await page.eval(`${add}.click()`);
+    assert.ok(
+      await until(() => page.eval(`document.activeElement === ${note}`)),
+    );
+    // One task, so nothing scheduled for after the next paint can run in between: that is how closing the page would lose it.
+    const now = await page.eval(`(() => {
+      const field = ${note};
+      field.blur();
+      field.value = "typed and closed";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      const before = FeatureMapPanel.pm.vari["share-link"]?.why ?? "";
+      document.querySelector('[data-fkey="dr-close"]').click();
+      return { before, after: FeatureMapPanel.pm.vari["share-link"]?.why ?? "", closed: !${note} };
+    })()`);
+    assert.deepEqual(now, {
+      before: "",
+      after: "typed and closed",
+      closed: true,
+    });
+    assert.equal(
+      await until(() =>
+        page.eval("window.__docs.pmVariants?.['share-link']?.why"),
+      ),
+      "typed and closed",
+    );
+  },
+);
+
+uiTest("moving a feature in the queue keeps the keyboard on it", async () => {
+  await open("", "graph");
+  await page.eval(FAKE_DB("u1", true));
+  await until(() => page.eval("FeatureMapPanel.pm.canWrite"));
+  for (const id of ["export", "breadcrumbs", "settings"])
+    await page.eval(PD(`.g-n[data-id="${id}"]`, { shiftKey: true }));
+  await page.eval(KEY("t"));
+  await page.eval(KEY("Escape"));
+  const order = () =>
+    page.eval(
+      "[...document.querySelectorAll('.g-q li')].map(li => li.dataset.id).join()",
+    );
+  assert.ok(
+    await until(() =>
+      order().then((ids) => ids === "export,breadcrumbs,settings"),
+    ),
+  );
+  await page.eval(PD('.g-n[data-id="settings"]'));
+  await page.eval(`document.querySelector('[data-fkey="q:settings"]').focus()`);
+  await page.eval(KEY("ArrowUp", { altKey: true }));
+  assert.ok(
+    await until(() =>
+      order().then((ids) => ids === "export,settings,breadcrumbs"),
+    ),
+  );
+  assert.equal(
+    await page.eval("document.activeElement.dataset.fkey"),
+    "q:settings",
+  );
+});
