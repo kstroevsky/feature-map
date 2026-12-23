@@ -50,6 +50,8 @@ import {
   PLATS,
   PRI,
   PRIO,
+  PROGRESS,
+  progressOf,
   PROJECT,
   READY,
   RULES_TEXT,
@@ -231,14 +233,25 @@ function standingOf(id: string) {
     : null;
 }
 
-export function blockersOf(r: AppFeatureRow) {
+function readinessOf(r: AppFeatureRow, built: boolean) {
   const core = fmCore();
   return core.blockersOf(r, {
     ...assessmentFacts(r),
+    built,
     priority: prio(r),
     hasPlatforms: !!PLATS.length,
     fullyChecked: core.allPlatformsWork(PLATS, CHECKS[r.id] || {}),
   });
+}
+
+/** What keeps a feature from being built; ["built"] when the app already has it. */
+export function blockersOf(r: AppFeatureRow) {
+  return readinessOf(r, fmCore().isBuilt(appState(r)));
+}
+
+/** What is still open about a feature, built or not. */
+export function openWorkOf(r: AppFeatureRow) {
+  return readinessOf(r, false);
 }
 
 function readyKeys(r: AppFeatureRow): string[] {
@@ -681,7 +694,7 @@ export function featureTableRow(r: AppFeatureRow) {
   let status: Record<string, unknown>;
   if (r.kind === "add") {
     status = { kind: "suggested", className: "st sugg", text: "Suggested" };
-  } else if (r.quality && r.status === "none") {
+  } else if (!APPD && r.quality && r.status === "none") {
     status = {
       kind: "quality",
       className: "st quality",
@@ -690,11 +703,13 @@ export function featureTableRow(r: AppFeatureRow) {
     };
   } else {
     const statMeta = STAT[r.status];
+    // With an app to look at, a row says how much of the feature it has; the design has its own column.
+    const inApp = APPD && PROGRESS.find((x) => x.k === progressOf(r));
     status = {
       kind: "status",
-      className: "st " + r.status,
-      title: statusTitle(r),
-      text: statMeta?.t || r.status,
+      className: "st " + (inApp ? "in-" + inApp.k : r.status),
+      title: inApp ? T(inApp.s) + " · " + T(statusTitle(r)) : statusTitle(r),
+      text: inApp ? inApp.t : statMeta?.t || r.status,
       platforms: PLATS.map((p) => {
         const check = checkOf(r.id, p.k);
         const description = checkLine(p, check);
@@ -1251,6 +1266,7 @@ export function connectionsOf(id: string) {
 
 export function formatWaitingOn(blockers: readonly string[]): string {
   return blockers
+    .filter((k) => k !== "built")
     .map((k) => {
       const found = READY.find((y) => y.k === k);
       return found ? T(found.t) : k;
@@ -1450,8 +1466,8 @@ export function initSelectors(): void {
         ? {
             k: "app",
             t: "In the app",
-            vals: APPV,
-            get: (r: AppFeatureRow) => [appState(r) || "none"],
+            vals: PROGRESS,
+            get: (r: AppFeatureRow) => [progressOf(r)],
           }
         : null,
       { k: "flags", t: "Flags", vals: FLAGS, get: flagsOf },

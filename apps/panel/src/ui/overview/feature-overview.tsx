@@ -24,6 +24,8 @@ export interface FeatureOverviewProps<T extends FeatureOverviewRow> {
   showNames: boolean;
   filtersActive: boolean;
   readyText: string;
+  /** Features of the current phase the app has; null when the map has no app check. */
+  inAppCount?: number | null;
   waitingCallsCount: number;
   t: (text: string) => string;
   plural: (count: number, singular: string, plural?: string) => string;
@@ -85,6 +87,7 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
   showNames,
   filtersActive,
   readyText,
+  inAppCount = null,
   waitingCallsCount,
   t,
   plural,
@@ -309,7 +312,8 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
               data-fkey="ov-ready"
               onClick={onReadyClick}
             >
-              <b>{projection.currentPhaseReadyCount}</b> {t(readyText)}
+              <b>{inAppCount ?? projection.currentPhaseReadyCount}</b>{" "}
+              {t(inAppCount == null ? readyText : "in the app")}
             </button>
             {waitingCallsCount ? (
               <button

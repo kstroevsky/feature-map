@@ -199,7 +199,7 @@ export function initUiState(): void {
   st = {
     view: "features",
     mode: saved.mode || "ws",
-    ovColor: saved.ovColor || "design",
+    ovColor: saved.ovColor || "",
     ovNames: !!saved.ovNames,
     ovPick: null,
     only: null,

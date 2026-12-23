@@ -23,6 +23,7 @@ const CLI_BUNDLE_SOURCE = [
   "  isAppFeaturePresent,",
   "  isApprovalOutdated,",
   "  isAssessmentExcluded,",
+  "  isBuilt,",
   "  isExcluded,",
   "  latestFeatureDesignChangeAt,",
   "  needsVariant,",

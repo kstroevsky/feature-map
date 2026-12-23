@@ -218,10 +218,15 @@ export interface ReadinessFacts extends AssessmentFacts {
   priority: string;
   hasPlatforms: boolean;
   fullyChecked: boolean;
+  /** The app already has all of it: nothing is left to get ready. */
+  built?: boolean;
 }
 
+/** The one key a built feature carries in place of blockers, so no count or filter takes it for work left to do. */
+export const BUILT_KEY = "built";
+
 export interface ReadinessSummary {
-  /** Rows that participate in readiness after excluded and non-feature rows are removed. */
+  /** Rows that participate in readiness after excluded, built and non-feature rows are removed. */
   total: number;
   ready: number;
   blockerCounts: Readonly<Record<string, number>>;
@@ -232,6 +237,7 @@ export function blockersOf(
   facts: ReadinessFacts,
 ): string[] | null {
   if (row.kind !== "feature" || facts.excluded) return null;
+  if (facts.built) return [BUILT_KEY];
   const blockers: string[] = [];
   if (facts.phase === "-") blockers.push("unplaced");
   if (!facts.priority) blockers.push("noprio");
@@ -256,7 +262,7 @@ export function summarizeReadiness(
   let ready = 0;
 
   for (const blockers of rows) {
-    if (blockers === null) continue;
+    if (blockers === null || blockers.includes(BUILT_KEY)) continue;
     total += 1;
 
     if (!blockers.length) {
@@ -275,6 +281,7 @@ export function summarizeReadiness(
 export function readyBucket(blockers: string[] | null): string {
   if (blockers == null) return "out";
   if (!blockers.length) return "ready";
+  if (blockers.includes(BUILT_KEY)) return BUILT_KEY;
   if (blockers.includes("undesigned")) return "design";
   if (["open", "variant", "untriaged"].some((key) => blockers.includes(key)))
     return "call";

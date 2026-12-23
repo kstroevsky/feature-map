@@ -26,6 +26,7 @@ export * from "./project/sources";
 export * from "./project/design-catalogue";
 export * from "./project/design-standing";
 export * from "./project/board-summary";
+export * from "./features/app-progress";
 export * from "./features/feature-assessment";
 export * from "./decisions/decision-review";
 export {

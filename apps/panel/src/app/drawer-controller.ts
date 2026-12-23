@@ -36,6 +36,7 @@ import {
   appRec,
   appState,
   APPV,
+  progressOf,
   BMAP,
   boardName,
   boardTitleOf,
@@ -83,6 +84,7 @@ import {
 import {
   approvalOutdated,
   blockersOf,
+  openWorkOf,
   choiceOf,
   connectionsOf,
   decisionReviewState,
@@ -927,15 +929,24 @@ export function renderDrawer(): void {
     onChange,
     t: T,
   });
-  const blockers = blockersOf(r);
+  const built = !!blockersOf(r)?.includes("built");
+  const blockers = openWorkOf(r);
   const RT = READY_TEXT.charAt(0).toUpperCase() + READY_TEXT.slice(1);
+  const inAppText =
+    progressOf(r) === "found"
+      ? "Found in the app's code"
+      : "Already in the app";
   const checkItems: Array<[string, string]> = [
-    ["unplaced", "In a phase"],
-    ["noprio", "Has a priority"],
-    [
-      "undesigned",
-      r.quality ? "Designed: a quality, not a screen" : "Designed",
-    ],
+    ...(built
+      ? []
+      : ([
+          ["unplaced", "In a phase"],
+          ["noprio", "Has a priority"],
+          [
+            "undesigned",
+            r.quality ? "Designed: a quality, not a screen" : "Designed",
+          ],
+        ] as Array<[string, string]>)),
     ...(PLATS.length
       ? ([
           ["unverified", "Works on " + PLATS.map((p) => p.t).join(", ")],
@@ -954,8 +965,8 @@ export function renderDrawer(): void {
           ? `${PRI[prio(r)] ? PRI[prio(r)]!.t : "Left out"}: left out of readiness.`
           : ""
         : null,
-    ready: blockers != null && blockers.length === 0,
-    readyLabel: RT,
+    ready: built || (blockers != null && blockers.length === 0),
+    readyLabel: built ? inAppText : RT,
     notReadyLabel: "Not " + READY_TEXT,
     notReadyHeading: "Not " + READY_TEXT + " yet",
     items:

@@ -42,7 +42,7 @@
   "Can't reach saved decisions": "Сохранённые решения недоступны",
   "Not saved": "Не сохранено",
   "Storage is full": "Хранилище заполнено",
-  "Live": "Работает",
+  "Live": "Живой макет",
   "Clickable": "Кликабельно",
   "Drawn": "Нарисовано",
   "Not drawn": "Не нарисовано",
@@ -473,6 +473,26 @@
   "Where it is described": "Где описано",
   "Not in the plan yet: no phase and not found in the app, or marked experimental": "Ещё не в плане: нет этапа и не найдено в приложении, или отмечено как эксперимент",
   "In the app": "В приложении",
+  "Built": "Сделано",
+  "Seen in the running app, or confirmed by reading its code": "Видно в запущенном приложении или подтверждено чтением кода",
+  "Found in the code": "Найдено в коде",
+  "Its words are in the app's code; nobody has read that code yet": "Слова функции есть в коде приложения; сам код ещё никто не читал",
+  "Partly built": "Сделано частично",
+  "The app has some of it": "В приложении есть часть",
+  "Not built": "Не сделано",
+  "Someone read the code: it is not there": "Код прочитан: этого там нет",
+  "Not found yet": "Пока не найдено",
+  "The check did not find it and nobody has read the code: it may still be there": "Проверка не нашла, а код никто не читал: возможно, это всё же есть",
+  "The team took it out on purpose": "Команда убрала намеренно",
+  "Already in the app": "Уже в приложении",
+  "Found in the app's code": "Найдено в коде приложения",
+  "Nothing left to get ready": "Готовить больше нечего",
+  "How far the app is": "Сколько уже сделано",
+  "found in the code, not confirmed": "найдено в коде, не подтверждено",
+  "partly built": "сделано частично",
+  "not built": "не сделано",
+  "not found yet": "пока не найдено",
+  "in the app": "в приложении",
   "Seen in the built app": "Видно в собранном приложении",
   "In the app's code": "В коде приложения",
   "Partly in the app": "Частично в приложении",
@@ -597,6 +617,14 @@
   " (roadmap)": " (по плану)"
  },
  "patterns": [
+  [
+   "^(\\d+) of (\\d+) left$",
+   "$1 из $2 оставшихся"
+  ],
+  [
+   "^ of (\\d+) in the app$",
+   " из $1 в приложении"
+  ],
   [
    "^(\\d+) to decide$",
    "решить: $1"

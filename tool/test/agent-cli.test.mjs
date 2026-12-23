@@ -497,7 +497,8 @@ test("context returns canonical default statuses, distinct walkthroughSteps, blo
     assert.equal(featCtx.feature.boundCount, 2);
     // Two bindings share step 1 -> distinct walkthroughSteps is 1, matching FB.steps.
     assert.equal(featCtx.feature.walkthroughSteps, 1);
-    assert.deepEqual(featCtx.feature.blockers, ["open"]);
+    // The app has it (a verdict on its code), so nothing is left to get ready.
+    assert.deepEqual(featCtx.feature.blockers, ["built"]);
     assert.equal(featCtx.feature.priority, "must");
     assert.equal(featCtx.feature.pmNote, "Must ship with PDF header");
     assert.equal(
@@ -595,6 +596,9 @@ test("search filters by derived status, readiness, suggestions, and deduplicates
     const proj = JSON.parse(fs.readFileSync(projPath, "utf8"));
     proj.designStatus = "list";
     fs.writeFileSync(projPath, JSON.stringify(proj, null, 2) + "\n");
+    // Without an app check, a feature is measured by its design as before.
+    fs.rmSync(path.join(ws.fmDir, "log", "app.json"), { force: true });
+    fs.rmSync(path.join(ws.fmDir, "plan", "app.json"), { force: true });
 
     const listMode = runJson(ws.root, BIND_BIN, [
       "context",
@@ -767,7 +771,9 @@ test("app verdict in plan/app.json and packed appData.by override log/app.json m
     assert.equal(clearedFeat.appEvidence.status, "code");
     assert.equal(clearedFeat.appEvidence.verdictNote, undefined);
     assert.equal(clearedFeat.feature.excluded, undefined);
-    assert.equal(clearedFeat.feature.ready, true);
+    // In the app's code again: left out of what is still to build, and not called ready to build.
+    assert.deepEqual(clearedFeat.feature.blockers, ["built"]);
+    assert.equal(clearedFeat.feature.ready, false);
 
     // import.app.phase places unphased features found in the app, matching placeByApp.
     const cfgObj = JSON.parse(fs.readFileSync(ws.configFile, "utf8"));
@@ -794,8 +800,8 @@ test("app verdict in plan/app.json and packed appData.by override log/app.json m
     ]);
     assert.equal(appPlaced.feature.phase, "1");
     assert.equal(appPlaced.feature.inferred, true);
-    assert.deepEqual(appPlaced.feature.blockers, []);
-    assert.equal(appPlaced.feature.ready, true);
+    assert.deepEqual(appPlaced.feature.blockers, ["built"]);
+    assert.equal(appPlaced.feature.ready, false);
 
     // Packed appData.by ({ s: "removed" }) is also read accurately when no plan/app.json overrides it.
     fs.rmSync(path.join(ws.fmDir, "plan", "app.json"));

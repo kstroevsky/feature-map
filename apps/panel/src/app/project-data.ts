@@ -97,6 +97,46 @@ export const APPV = [
   { k: "none", t: "Not found in the app" },
 ] as const;
 
+/** How much of a feature the app has (see appProgressOf): the filter, the Overview and the strip share these words. */
+export const PROGRESS = [
+  {
+    k: "built",
+    t: "Built",
+    s: "Seen in the running app, or confirmed by reading its code",
+    sw: "good",
+  },
+  {
+    k: "found",
+    t: "Found in the code",
+    s: "Its words are in the app's code; nobody has read that code yet",
+    sw: "found",
+  },
+  {
+    k: "partial",
+    t: "Partly built",
+    s: "The app has some of it",
+    sw: "warn",
+  },
+  {
+    k: "missing",
+    t: "Not built",
+    s: "Someone read the code: it is not there",
+    sw: "bad",
+  },
+  {
+    k: "unknown",
+    t: "Not found yet",
+    s: "The check did not find it and nobody has read the code: it may still be there",
+    sw: "hollow",
+  },
+  {
+    k: "removed",
+    t: "Removed from the app",
+    s: "The team took it out on purpose",
+    sw: "faint",
+  },
+] as const;
+
 export const CHECK_T: Record<string, { t: string; m: string }> = {
   works: { t: "works", m: "✓" },
   differs: { t: "differs", m: "≈" },
@@ -386,6 +426,14 @@ export function appState(r: { id: string }): string | null | undefined {
   return fmCore().resolveAppFeatureState(appRec(r), !!APPD);
 }
 
+export function appFacts(r: { id: string }) {
+  return { state: appState(r), checked: !!appRec(r)?.v };
+}
+
+export function progressOf(r: { id: string }): string {
+  return fmCore().appProgressOf(appFacts(r));
+}
+
 export function checkOf(id: string, key: string): PlatformCheck | null {
   return CHECKS[id]?.[key] || null;
 }
@@ -532,6 +580,7 @@ export function initProjectData(): void {
     ...(PLATS.length
       ? [{ k: "unverified", t: "Not working everywhere yet" }]
       : []),
+    ...(APPD ? [{ k: "built", t: "Already in the app" }] : []),
   ];
 
   SUG = core.withFeatureLists(

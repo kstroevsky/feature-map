@@ -148,6 +148,7 @@ export function isAssessmentExcluded(
   alreadyExcluded: boolean,
   appState: string | null | undefined,
 ): boolean;
+export function isBuilt(state: string | null | undefined): boolean;
 export function isAppFeaturePresent(
   state: string | null | undefined,
 ): boolean;
@@ -215,6 +216,7 @@ export function blockersOf(
     inApp?: boolean;
     priority: string;
     hasPlatforms: boolean;
+    built?: boolean;
     fullyChecked: boolean;
   },
 ): string[] | null;

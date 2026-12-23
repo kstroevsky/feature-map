@@ -26,6 +26,7 @@ import {
   isAppFeaturePresent,
   isApprovalOutdated,
   isAssessmentExcluded,
+  isBuilt,
   isExcluded,
   latestFeatureDesignChangeAt,
   listQueryTools,
@@ -575,6 +576,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
     const rawBlockers = blockersOf(assessableRow, {
       ...assessmentFacts,
       priority,
+      built: isBuilt(resolvedAppState),
       hasPlatforms: vocab.platforms.length > 0,
       fullyChecked: allPlatformsWork(
         vocab.platforms,

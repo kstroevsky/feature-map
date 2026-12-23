@@ -57,6 +57,8 @@ import { getSyncStatus } from "./pm-sync";
 import {
   ALL,
   AREAS,
+  APPD,
+  appFacts,
   BMAP,
   BOARDS,
   BYID,
@@ -82,6 +84,8 @@ import {
   phShort,
   PLATS,
   PRIO,
+  PROGRESS,
+  progressOf,
   PROJECT,
   READY,
   READY_TEXT,
@@ -227,7 +231,7 @@ function statusSw(k: string, i: number) {
 }
 
 function ovEnc() {
-  return OVC[st.ovColor] ? st.ovColor : "design";
+  return OVC[st.ovColor] ? st.ovColor : OVC.app ? "app" : "design";
 }
 
 function renderKeyboardHelp() {
@@ -613,6 +617,11 @@ function renderKpis(): void {
   const scope = feats.filter((r) => effPhase(r) === k);
   const readiness = fmCore().summarizeReadiness(scope.map(blockersOf));
   const preset = (keys: string[]) => ({ phase: [k], ready: keys });
+  const progress = APPD
+    ? fmCore().summarizeAppProgress(scope.map(appFacts))
+    : null;
+  const appPreset = (keys: string[]) => ({ phase: [k], app: keys });
+  const appP = appPreset(["built", "found"]);
   const mainP = preset(["ready"]);
   const mainOn = presetEq(mainP);
   const phaseMeta = PH[k]!;
@@ -635,7 +644,11 @@ function renderKpis(): void {
       : []),
   ];
   const blockers = blockerDefs
-    .filter((x) => x[0] !== "variant" || readiness.blockerCounts.variant)
+    .filter(
+      (x) =>
+        readiness.blockerCounts[x[0] as keyof typeof readiness.blockerCounts] ||
+        (x[0] !== "variant" && !progress),
+    )
     .map((x) => {
       const count =
         readiness.blockerCounts[x[0] as keyof typeof readiness.blockerCounts] ||
@@ -651,7 +664,30 @@ function renderKpis(): void {
     });
   const flows = FLOWS.filter((x) => flowPhase(x).phase === k);
   const agreed = flows.filter((x) => flowState(x.id) === "agreed").length;
+  const appParts: Array<["found" | "partial" | "missing" | "unknown", string]> =
+    [
+      ["found", "found in the code, not confirmed"],
+      ["partial", "partly built"],
+      ["missing", "not built"],
+      ["unknown", "not found yet"],
+    ];
   mountSlot("mountFeatureKpis", box, {
+    app: progress && {
+      inApp: progress.inApp,
+      confirmed: progress.counts.built,
+      total: progress.total,
+      active: presetEq(appP),
+      parts: appParts
+        .filter((x) => progress.counts[x[0]])
+        .map((x) => ({
+          key: "app:" + x[0],
+          label: x[1],
+          count: progress.counts[x[0]],
+          active: presetEq(appPreset([x[0]])),
+          disabled: false,
+        })),
+    },
+    onToggleApp: () => applyPreset(presetEq(appP) ? {} : appP),
     phaseOptions,
     selectedPhase: k,
     phaseTitle: phaseTitleText,
@@ -670,7 +706,9 @@ function renderKpis(): void {
     },
     onToggleReady: () => applyPreset(mainOn ? {} : mainP),
     onToggleBlocker: (key: string) => {
-      const p = preset([key]);
+      const p = key.startsWith("app:")
+        ? appPreset([key.slice(4)])
+        : preset([key]);
       applyPreset(presetEq(p) ? {} : p);
     },
     onOpenFlows: () => go("flows"),
@@ -1189,6 +1227,11 @@ function renderOverview() {
     showNames: !!st.ovNames,
     filtersActive: on,
     readyText: READY_TEXT,
+    inAppCount: APPD
+      ? fmCore().summarizeAppProgress(
+          feats.filter((r) => effPhase(r) === CURRENT).map(appFacts),
+        ).inApp
+      : null,
     waitingCallsCount: needCall().all,
     t: T,
     plural,
@@ -1208,14 +1251,14 @@ function renderOverview() {
         designCategories: OVC.design!.cats(),
         phaseLabel: PH[p] ? PH[p]!.t : p,
         priorityLabel: priority ? priorityLabel(priority) : "",
-        blockers: blockersOf(r),
+        blockers: (blockersOf(r) || []).filter((key) => key !== "built"),
         blockerLabels: READY.map((item) => ({ k: item.k, t: T(item.t) })),
         newReasons: newsForFeature ? newsForFeature.what : [],
       });
     },
     onReadyClick: () => {
-      panelViewState.setOverviewColor("ready");
-      featureFilters.setOverviewPick("ready");
+      panelViewState.setOverviewColor(APPD ? "app" : "ready");
+      featureFilters.setOverviewPick(APPD ? null : "ready");
       persist();
       renderWork();
     },
@@ -2075,7 +2118,17 @@ export function route(): void {
 }
 
 export function initViewsController(): void {
+  const appColors: Record<string, OverviewEncoding> = APPD
+    ? {
+        app: {
+          t: "Built",
+          of: progressOf,
+          cats: () => PROGRESS.map((c) => ({ ...c })),
+        },
+      }
+    : {};
   OVC = {
+    ...appColors,
     design: {
       t: "Design",
       of: (r) => (r.quality && r.status === "none" ? "quality" : r.status),
@@ -2136,6 +2189,16 @@ export function initViewsController(): void {
           s: "Nothing drawn for it yet",
           sw: "hollow",
         },
+        ...(APPD
+          ? [
+              {
+                k: "built",
+                t: "Already in the app",
+                s: "Nothing left to get ready",
+                sw: "found",
+              },
+            ]
+          : []),
         {
           k: "out",
           t: "Left out",
