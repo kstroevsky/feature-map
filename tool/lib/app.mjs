@@ -7,6 +7,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { codeAt } from "./app-ref.mjs";
 import { rel } from "./canvas.mjs";
 import { loadFeatures, scan } from "./project.mjs";
 import { liveNorm, shownTexts } from "./html.mjs";
@@ -40,7 +41,7 @@ import {
  * @property {Record<string, AppFeature>} byFeature
  * @property {Record<AppState, number> & { inApp: number, features: number, checked: number }} counts
  */
-/** @typedef {{ code: string[], ui: string[], phase: string, exclude: string[] }} AppOptions */
+/** @typedef {import("./types.js").AppOptions} AppOptions */
 
 const SOURCE_EXT = new Set([
   ".ts",
@@ -109,6 +110,8 @@ export function appOptions(cfg) {
     ui: (o.ui || []).map((/** @type {string} */ p) => rel(cfg, p)),
     phase: typeof o.phase === "string" ? o.phase : "",
     exclude: Array.isArray(o.exclude) ? o.exclude.map(String) : [],
+    ...(typeof o.ref === "string" && o.ref ? { ref: o.ref } : {}),
+    ...(Array.isArray(o.skipRefs) ? { skipRefs: o.skipRefs.map(String) } : {}),
   };
 }
 
@@ -1021,8 +1024,9 @@ function sameWord(a, b) {
  */
 export function readApp(cfg, opts) {
   const root = evidenceRoot(cfg) || path.resolve(cfg.__dir);
+  const at = codeAt(cfg, opts);
   /** @param {string} p */
-  const relp = (p) => path.relative(root, p).split(path.sep).join("/");
+  const relp = (p) => path.relative(root, at.real(p)).split(path.sep).join("/");
   const features = loadFeatures(cfg);
   /** @type {Map<string, string>} */
   const byCode = new Map();
@@ -1037,7 +1041,7 @@ export function readApp(cfg, opts) {
   // Read the app.
   /** @type {SourceFile[]} */
   const files = [];
-  for (const abs of listSources(opts.code, opts.exclude)) {
+  for (const abs of listSources(at.code, opts.exclude)) {
     const f = readSource(abs, relp(abs), codeRe);
     if (f) files.push(f);
   }
@@ -1087,7 +1091,7 @@ export function readApp(cfg, opts) {
       if (spec.startsWith("."))
         bases.push(path.resolve(path.dirname(f.abs), spec));
       else if (/^[@~]\//.test(spec))
-        for (const d of opts.code)
+        for (const d of at.code)
           bases.push(
             path.join(d, spec.slice(2)),
             path.join(d, "src", spec.slice(2)),

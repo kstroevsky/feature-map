@@ -256,6 +256,8 @@ export interface WorkspaceConfig extends FeatureWorkspaceConfig {
   page?: string;
   out?: string;
   views?: boolean;
+  /** Other designs of the product that do not belong on the map, and why. */
+  skipDesigns?: Array<{ url: string; why: string }>;
   import?: {
     checklist?: string;
     runs?: string;
@@ -263,7 +265,14 @@ export interface WorkspaceConfig extends FeatureWorkspaceConfig {
     issues?: boolean;
     parity?: string;
     evidence?: false | { root?: string };
-    app?: { code: string[]; ui?: string[]; phase?: string; exclude?: string[] };
+    app?: {
+      code: string[];
+      ui?: string[];
+      phase?: string;
+      exclude?: string[];
+      ref?: string;
+      skipRefs?: string[];
+    };
     areas?: AreaOptions;
   };
 }
@@ -355,6 +364,24 @@ export interface CanvasNote {
   /** The board it is written beside. */
   near?: string;
   sha: string;
+}
+
+/** How the app's code is read (`import.app` in the config, or the command line). */
+export interface AppOptions {
+  code: string[];
+  ui: string[];
+  phase: string;
+  exclude: string[];
+  /** The branch or commit to read the code from; the checked-out files without it. */
+  ref?: string;
+  /** Branches whose newer code does not count ("codex/*"). */
+  skipRefs?: string[];
+}
+
+export interface SourceWarning {
+  kind: "app" | "boards" | "sync" | "designs";
+  text: string;
+  fix: string;
 }
 
 export interface CanvasManifestNote {

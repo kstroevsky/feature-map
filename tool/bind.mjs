@@ -47,6 +47,7 @@ import {
   scan,
   unboundOf,
 } from "./lib/project.mjs";
+import { recordDesigns, sourceWarnings } from "./lib/sources.mjs";
 import { compareVersions, init, vendor, versionAt } from "./lib/setup.mjs";
 import {
   checklistAreas,
@@ -250,7 +251,7 @@ const score = (x) => (x == null ? "–" : x.toFixed(3));
  *   title?: string, try?: string, variant?: string, nth?: string,
  *   up?: string, label?: string, note?: string, do?: string,
  *   shows?: string, tag?: string, view?: string, bind?: boolean,
- *   save?: boolean, todo?: boolean, capture?: string, verdict?: string,
+ *   save?: boolean, todo?: boolean, ref?: string, designs?: string, capture?: string, verdict?: string,
  *   state?: string, files?: string, by?: string, code?: string | string[],
  *   ui?: string | string[], phase?: string, feature?: string,
  *   journey?: string, apply?: string,
@@ -355,6 +356,8 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 the config (import.app) so every build runs it; --phase places features
                                                 the app has and the list leaves unplaced; --todo lists features no match
                                                 settles, with the files to read.
+                                                --ref <branch> reads the code as that branch has it, without
+                                                touching the checked-out files; --save keeps it (import.app.ref).
   node bind.mjs app <config> --capture <url> [--as <name>]
                                                 Saves what a web build shows (headless Chrome) as a built-app screen.
   node bind.mjs app <config> --verdict <id> --state in|partial|missing|removed [--note "..."] [--files a,b] [--by claude]
@@ -402,6 +405,10 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 ones named in the config's "import".
   node bind.mjs migrate <config> [--write]      Moves an older feature map into the current layout; anything that
                                                 reads back differently undoes every move.
+  node bind.mjs sources <config> [--designs <list.json>] [--json]
+                                                Whether the map is built from everything there is: branches with newer
+                                                app code, boards missing locally, designs not compared lately, and, in a
+                                                saved list of artifacts, other designs of the product.
   node bind.mjs doctor <config>                 The structure, every data file against its schema, every reference.
   node bind.mjs impact <config> <board file> <draft>
                                                 The bindings a draft of a board would break, before it is published.
@@ -1040,7 +1047,8 @@ async function main() {
   if (cmd === "doctor") {
     const ps = doctor(cfg);
     for (const p of ps) console.log("  ✗ " + p);
-    // The grouping into areas: advice, never a problem.
+    // The sources, and the grouping into areas: advice, never a problem.
+    for (const w of sourceWarnings(cfg)) console.log(`  ! ${w.text}`);
     try {
       for (const w of gatherAreas(cfg).warnings) console.log("  ! " + w);
     } catch (error) {
@@ -1055,6 +1063,28 @@ async function main() {
         : "the structure and every reference check out",
     );
     if (ps.length) process.exitCode = 1;
+    return;
+  }
+  if (cmd === "sources") {
+    if (opts.designs) {
+      const listing = JSON.parse(fs.readFileSync(opts.designs, "utf8"));
+      const found = recordDesigns(cfg, listing);
+      console.log(
+        found.length
+          ? `designs of this product that are not on the map: ${found.length}`
+          : "no other design of this product in that list",
+      );
+    }
+    const warnings = sourceWarnings(cfg);
+    if (opts.json) console.log(JSON.stringify(warnings, null, 1));
+    else {
+      for (const w of warnings) console.log(`  ! ${w.text}\n      ${w.fix}`);
+      console.log(
+        warnings.length
+          ? `${warnings.length} thing${warnings.length === 1 ? "" : "s"} to settle before relying on the map`
+          : "nothing newer or missing found: the app, the designs and their copies are as the map has them",
+      );
+    }
     return;
   }
   if (cmd === "extract") {
@@ -1331,6 +1361,7 @@ async function main() {
           : [],
       phase: opts.phase != null ? String(opts.phase) : saved ? saved.phase : "",
       exclude: saved ? saved.exclude : [],
+      ref: opts.ref ? String(opts.ref) : saved?.ref,
     };
     if (opts.save) {
       const raw = JSON.parse(fs.readFileSync(cfg.__file, "utf8"));
@@ -1342,6 +1373,7 @@ async function main() {
           : (raw.import.app || {}).code || [],
         ...(ui.length ? { ui: ui.map(fromCfg) } : {}),
         ...(opts.phase != null ? { phase: String(opts.phase) } : {}),
+        ...(opts.ref ? { ref: String(opts.ref) } : {}),
       };
       if (raw.import.app.phase === "") delete raw.import.app.phase;
       fs.writeFileSync(cfg.__file, JSON.stringify(raw, null, 2) + "\n");
@@ -1377,7 +1409,7 @@ async function main() {
     }
     const c = r.counts;
     console.log(
-      `read ${r.files.source} source files, ${r.files.tests} tests and flows, ${r.files.dicts} dictionaries in ${r.dirs.join(", ")}${r.ui.length ? `; ${r.ui.length} screen${r.ui.length === 1 ? "" : "s"} of a built app (${r.ui.map((u) => u.name).join(", ")})` : ""}`,
+      `read ${options.ref ? `the app at ${options.ref}: ` : ""}${r.files.source} source files, ${r.files.tests} tests and flows, ${r.files.dicts} dictionaries in ${r.dirs.join(", ")}${r.ui.length ? `; ${r.ui.length} screen${r.ui.length === 1 ? "" : "s"} of a built app (${r.ui.map((u) => u.name).join(", ")})` : ""}`,
     );
     console.log(
       `in the app: ${c.inApp} of ${c.features} features (${c.ui} seen in the built app, ${c.code} in the code${c.partial ? `, ${c.partial} partly` : ""})${c.checked ? ` · ${c.checked} checked by reading the code` : ""}`,
@@ -1835,6 +1867,11 @@ async function main() {
         );
       } else console.log(`  ! ${p.id}: ${p.detail}`);
     }
+    const old = sourceWarnings(cfg);
+    if (old.length)
+      console.log(
+        `sources: ${old.length} may be missing or out of date (${[...new Set(old.map((w) => w.kind))].join(", ")}): \`sources <config>\` says which`,
+      );
     if (built) {
       for (const ch of built.changes) {
         ch.added.forEach((x) =>

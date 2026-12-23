@@ -346,6 +346,17 @@
        "items": {
         "type": "string"
        }
+      },
+      "ref": {
+       "type": "string",
+       "description": "The branch or commit to read the app's code from. Without it, the checked-out files."
+      },
+      "skipRefs": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "Branches whose newer code does not count, * for a family."
       }
      },
      "required": [
@@ -394,6 +405,26 @@
     }
    },
    "additionalProperties": false
+  },
+  "skipDesigns": {
+   "type": "array",
+   "description": "Other designs of the product that do not belong on the map, and why.",
+   "items": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "url",
+     "why"
+    ],
+    "additionalProperties": false
+   }
   }
  },
  "additionalProperties": false,
