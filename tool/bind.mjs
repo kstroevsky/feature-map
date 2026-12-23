@@ -70,6 +70,7 @@ import {
   gatherEvidence,
 } from "./lib/evidence.mjs";
 import { limitText } from "./lib/app-limits.mjs";
+import { captureDevice } from "./lib/app-capture.mjs";
 import {
   appOptions,
   appPath,
@@ -252,7 +253,7 @@ const score = (x) => (x == null ? "–" : x.toFixed(3));
  *   title?: string, try?: string, variant?: string, nth?: string,
  *   up?: string, label?: string, note?: string, do?: string,
  *   shows?: string, tag?: string, view?: string, bind?: boolean,
- *   save?: boolean, todo?: boolean, ref?: string, words?: boolean, designs?: string, capture?: string, verdict?: string,
+ *   save?: boolean, todo?: boolean, ref?: string, words?: boolean, designs?: string, device?: string, capture?: string, verdict?: string,
  *   state?: string, files?: string, by?: string, code?: string | string[],
  *   ui?: string | string[], phase?: string, feature?: string,
  *   journey?: string, apply?: string,
@@ -364,6 +365,10 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 touching the checked-out files; --save keeps it (import.app.ref).
   node bind.mjs app <config> --capture <url> [--as <name>]
                                                 Saves what a web build shows (headless Chrome) as a built-app screen.
+  node bind.mjs app <config> --capture ios|android --as <screen> [--device <name or id>]
+                                                Saves the screen a running simulator or device shows now (iOS through
+                                                Maestro, which adds its helper app to the simulator; Android through
+                                                adb). It only reads: open each screen yourself, then save it.
   node bind.mjs app <config> --verdict <id> --state in|partial|missing|removed [--note "..."] [--files a,b] [--by claude]
                                                 Records what reading the code showed (plan/app.json); --state clear
                                                 removes it. A verdict wins over the match.
@@ -1262,18 +1267,40 @@ async function main() {
     /** @param {unknown} v @returns {string[]} */
     const list = (v) =>
       v == null ? [] : Array.isArray(v) ? v.map(String) : [String(v)];
+    /** @param {string} name */
+    const screenFile = (name) =>
+      rel(
+        cfg,
+        path.join(
+          (cfg.layout || 1) >= 2 ? "log/app-ui" : "app-ui",
+          name.replace(/[^\p{L}\p{N}.-]+/gu, "-") + ".json",
+        ),
+      );
+    if (opts.capture === "ios" || opts.capture === "android") {
+      if (!opts.as)
+        throw new Error(
+          "name the screen that is open now: --as <name> (one file per screen)",
+        );
+      const got = captureDevice(
+        opts.capture,
+        () => screenFile(String(opts.as)),
+        { device: opts.device ? String(opts.device) : "" },
+      );
+      console.log(
+        `saved what ${got.device.name} shows: ${got.texts} texts, ${got.ids} element ids → ${path.relative(process.cwd(), got.file)}`,
+      );
+      if (!appOptions(cfg)?.ui.length)
+        console.log(
+          "add its folder to import.app.ui (or pass --ui) so the check reads it",
+        );
+      return;
+    }
     if (opts.capture) {
       const url = String(opts.capture);
       const name = String(
         opts.as || new URL(url).host.replace(/[^\w.-]+/g, "-") || "web",
       );
-      const file = rel(
-        cfg,
-        path.join(
-          (cfg.layout || 1) >= 2 ? "log/app-ui" : "app-ui",
-          name + ".json",
-        ),
-      );
+      const file = screenFile(name);
       const got = await captureWeb(url, file);
       if (!got) {
         console.log("no Chrome found (set CHROME_PATH): nothing captured");

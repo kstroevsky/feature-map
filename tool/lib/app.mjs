@@ -883,8 +883,14 @@ const RESOLVE_EXT = [
  * @returns {{ texts: Set<string>, ids: Set<string> }}
  */
 export function readUiDump(file) {
-  const src = fs.readFileSync(file, "utf8");
-  const ext = path.extname(file).toLowerCase();
+  return readUiSource(
+    fs.readFileSync(file, "utf8"),
+    path.extname(file).toLowerCase(),
+  );
+}
+
+/** @param {string} src @param {string} ext @returns {{ texts: Set<string>, ids: Set<string> }} */
+export function readUiSource(src, ext) {
   /** @type {Set<string>} */
   const texts = new Set(),
     ids = new Set();
@@ -938,7 +944,15 @@ export function readUiDump(file) {
     for (const t of shownTexts(src)) if (/\p{L}/u.test(t)) texts.add(t);
     for (const m of src.matchAll(/\s(?:id|data-testid)="([^"]+)"/g))
       ids.add(m[1]);
-  } else for (const line of src.split(/\r?\n/)) add(line);
+  } else
+    for (const line of src.split(/\r?\n/)) {
+      // An accessibility tree printed one element a line (`Button 12,40,80,44 "Save" ="on"`): its quoted parts are the
+      // texts. Any other line is one shown text.
+      if (/^\s*[\w-]+\s+-?[\d.]+(,-?[\d.]+){3}(\s|$)/.test(line))
+        for (const m of line.matchAll(/"((?:\\.|[^"\\])*)"/g))
+          add(m[1].replace(/\\(.)/g, "$1"));
+      else add(line);
+    }
   return { texts, ids };
 }
 
