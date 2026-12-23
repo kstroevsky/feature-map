@@ -54,6 +54,8 @@ The plugin and publishing agents retrieve design sources, list/read database col
 
 Preserve `config.json`, `product/project.json`, `product/features.json`, `bindings/`, `plan/`, screenshots, boards, and their existing schemas under `tool/schemas/`. Existing `bind.mjs migrate`, `doctor`, `check`, and `fold` validate or transform the established layouts. A schema change requires an explicit migration and round-trip tests.
 
+Additive since 0.12.1, all optional, so older files stay valid and need no migration: `plan/coverage.json` (`boards`, `notes`, `app`, `docs`, `map`: reasons by key; a note's and a disagreement's reason holds a print of the text it was given for); `outcome` and `outcomeFrom` on suggestions (`accepted`, `later`, `rejected`), decisions (`decided`, with `answer`) and conflicts (`resolved`), which a `pmSuggestions` or `pmDecisions` status always overrides; `canvases[].marks`, `skipDesigns`, `import.app.ref` and `import.app.skipRefs` in the config; `standing` on a page board; `marks` and `notes` in the change log; `log/designs.json`. An older tool copy rejects a file that uses these keys in `doctor`, so upgrade the project's copy before writing them.
+
 ## C12 — Graph runtime
 
 The workspace lazy-loads exactly `@antv/g6@5.1.1` with `G6_SRI`. Tests can load a local cached copy only after verifying the same SHA-384 SRI. Keep the existing layout and interaction workarounds. The dependency is deliberately pinned pending provenance/security review of later versions.
