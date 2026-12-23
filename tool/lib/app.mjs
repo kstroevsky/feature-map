@@ -7,6 +7,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { compareLimits } from "./app-limits.mjs";
 import { codeAt } from "./app-ref.mjs";
 import { rel } from "./canvas.mjs";
 import { loadFeatures, scan } from "./project.mjs";
@@ -31,7 +32,7 @@ import {
  * @typedef {{ kind: "code" | "test" | "label" | "bound" | "phrase" | "term" | "ui", path: string, line: number, text: string, neg?: boolean }} AppHit
  */
 /** @typedef {{ state: VerdictState, note?: string, files?: string[], by?: string, at?: string }} AppVerdict */
-/** @typedef {{ state: AppState, auto: AppState, screens: string[], hits: AppHit[], related: string[], verdict?: AppVerdict }} AppFeature */
+/** @typedef {{ state: AppState, auto: AppState, screens: string[], hits: AppHit[], related: string[], verdict?: AppVerdict, limits?: import("./app-limits.mjs").Limit[] }} AppFeature */
 /**
  * @typedef {object} AppReport
  * @property {string[]} dirs  the folders read, relative to the project
@@ -39,7 +40,8 @@ import {
  * @property {string[]} screens
  * @property {Array<{ name: string, path: string, texts: number }>} ui  built-app screens read
  * @property {Record<string, AppFeature>} byFeature
- * @property {Record<AppState, number> & { inApp: number, features: number, checked: number }} counts
+ * @property {Record<AppState, number> & { inApp: number, features: number, checked: number, words: number }} counts  words: in the app by its words only,
+ *   with nobody having read the code and no built screen showing it
  */
 /** @typedef {import("./types.js").AppOptions} AppOptions */
 
@@ -1382,6 +1384,18 @@ export function gatherApp(cfg, given = {}) {
   /** @type {Map<string, Set<string>>} */
   const inFile = new Map();
   const fileByPath = new Map(files.map((f) => [f.path, f]));
+  const limits = compareLimits(
+    features,
+    (id) => [
+      ...byFeature[id].hits.filter((h) => !h.neg),
+      ...(verdicts[id]?.files || []).map((f) => ({
+        path: f.replace(/:\d+$/, ""),
+        line: +(f.match(/:(\d+)$/)?.[1] || 0),
+      })),
+    ],
+    files,
+  );
+  for (const [id, l] of limits) byFeature[id].limits = l;
   for (const [id, r] of Object.entries(byFeature)) {
     const strong = r.hits.filter((h) => STRONG.has(h.kind) && !h.neg);
     r.auto = r.hits.some((h) => h.kind === "ui")
@@ -1456,9 +1470,11 @@ export function gatherApp(cfg, given = {}) {
     inApp: 0,
     features: features.length,
     checked: 0,
+    words: 0,
   };
   for (const r of Object.values(byFeature)) {
     counts[r.state]++;
+    if (r.state === "code" && !r.verdict) counts.words++;
     if (inApp(r.state)) counts.inApp++;
     if (r.verdict) counts.checked++;
   }

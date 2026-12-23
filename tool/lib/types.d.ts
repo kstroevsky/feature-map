@@ -635,6 +635,7 @@ export interface BuildResult extends CheckResult {
     inApp: number;
     features: number;
     checked: number;
+    words: number;
     placed: number;
     phase: string;
   } | null;

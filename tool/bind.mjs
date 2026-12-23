@@ -69,6 +69,7 @@ import {
   evidencePath,
   gatherEvidence,
 } from "./lib/evidence.mjs";
+import { limitText } from "./lib/app-limits.mjs";
 import {
   appOptions,
   appPath,
@@ -251,7 +252,7 @@ const score = (x) => (x == null ? "–" : x.toFixed(3));
  *   title?: string, try?: string, variant?: string, nth?: string,
  *   up?: string, label?: string, note?: string, do?: string,
  *   shows?: string, tag?: string, view?: string, bind?: boolean,
- *   save?: boolean, todo?: boolean, ref?: string, designs?: string, capture?: string, verdict?: string,
+ *   save?: boolean, todo?: boolean, ref?: string, words?: boolean, designs?: string, capture?: string, verdict?: string,
  *   state?: string, files?: string, by?: string, code?: string | string[],
  *   ui?: string | string[], phase?: string, feature?: string,
  *   journey?: string, apply?: string,
@@ -290,6 +291,7 @@ function parseArgs(argv) {
           "list",
           "plan",
           "suggestions",
+          "words",
         ].includes(k)
       ) {
         if (parsed[k] !== undefined)
@@ -355,7 +357,9 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 and the app's strings its description holds. --save keeps the folders in
                                                 the config (import.app) so every build runs it; --phase places features
                                                 the app has and the list leaves unplaced; --todo lists features no match
-                                                settles, with the files to read.
+                                                settles, with the files to read; --words those found by their
+                                                words only, which nobody has read. It also compares the ranges the list
+                                                promises ("from 0 to 100") with the limits of the app's controls.
                                                 --ref <branch> reads the code as that branch has it, without
                                                 touching the checked-out files; --save keeps it (import.app.ref).
   node bind.mjs app <config> --capture <url> [--as <name>]
@@ -1403,6 +1407,7 @@ async function main() {
         console.log(
           `  ${h.neg ? "✗" : "·"} ${h.kind.padEnd(6)} ${h.path}${h.line ? ":" + h.line : ""}  ${h.text.slice(0, 120)}`,
         );
+      for (const l of x.limits || []) console.log(`  # ${limitText(l)}`);
       if (x.related.length)
         console.log(`  shares files with: ${x.related.join(", ")}`);
       return;
@@ -1412,12 +1417,41 @@ async function main() {
       `read ${options.ref ? `the app at ${options.ref}: ` : ""}${r.files.source} source files, ${r.files.tests} tests and flows, ${r.files.dicts} dictionaries in ${r.dirs.join(", ")}${r.ui.length ? `; ${r.ui.length} screen${r.ui.length === 1 ? "" : "s"} of a built app (${r.ui.map((u) => u.name).join(", ")})` : ""}`,
     );
     console.log(
-      `in the app: ${c.inApp} of ${c.features} features (${c.ui} seen in the built app, ${c.code} in the code${c.partial ? `, ${c.partial} partly` : ""})${c.checked ? ` · ${c.checked} checked by reading the code` : ""}`,
+      `in the app: ${c.inApp} of ${c.features} features (${c.ui} seen in the built app, ${c.code - c.words} read in the code, ${c.words} by their words only${c.partial ? `, ${c.partial} partly` : ""})${c.checked ? ` · ${c.checked} checked by reading the code` : ""}`,
     );
     console.log(
       `not settled: ${c.mention} only hinted at, ${c.none} not found${c.missing ? ` · ${c.missing} checked and missing` : ""}${c.removed ? ` · ${c.removed} removed on purpose` : ""}`,
     );
     if (r.screens.length) console.log(`screens: ${r.screens.join(", ")}`);
+    // Words match where numbers do not: what a control allows against what the list promises.
+    const limits = Object.entries(r.byFeature).flatMap(([id, x]) =>
+      (x.limits || []).map((l) => ({ id, x, l })),
+    );
+    const differ = limits.filter(({ l }) => l.how === "differ");
+    if (differ.length)
+      console.log(
+        `numbers that differ from the list (${differ.length}):\n${differ.map(({ id, x, l }) => `  ${id} · ${limitText(l)}${x.verdict ? ` (checked: ${x.verdict.state})` : ""}`).join("\n")}`,
+      );
+    const unseen = limits.filter(
+      ({ x, l }) => l.how === "unseen" && !x.verdict && inApp(x.state),
+    );
+    if (unseen.length)
+      console.log(
+        `numbers no control confirms, read the code (${unseen.length}): ${unseen.map(({ id, l }) => `${id} (${l.says.join("–")})`).join(", ")}`,
+      );
+    if (opts.words) {
+      console.log(
+        `found by their words only (${c.words}); read the code and record each with --verdict <id> --state …:`,
+      );
+      for (const [id, x] of Object.entries(r.byFeature))
+        if (x.state === "code" && !x.verdict)
+          console.log(
+            `  ${id} · ${String(names.get(id) || "").slice(0, 90)}\n      look at: ${[...new Set(x.hits.filter((h) => !h.neg).map((h) => h.path + (h.line ? ":" + h.line : "")))].slice(0, 4).join(", ")}`,
+          );
+    } else if (c.words)
+      console.log(
+        `${c.words} features are found by their words only, which shows the words are there and not that it works: list them with --words`,
+      );
     const open = Object.entries(r.byFeature).filter(
       ([, x]) => !x.verdict && !inApp(x.state),
     );
@@ -1921,7 +1955,7 @@ async function main() {
       const ap = built.app;
       if (ap)
         console.log(
-          `app check: ${ap.inApp} of ${ap.features} features found in the app${ap.checked ? ` (${ap.checked} checked by reading the code)` : ""}${ap.placed ? `; ${ap.placed} unplaced ones shown in ${ap.phase}` : ""}: details with \`bind.mjs app <config>\``,
+          `app check: ${ap.inApp} of ${ap.features} features found in the app${ap.checked || ap.words ? ` (${[ap.checked && `${ap.checked} checked by reading the code`, ap.words && `${ap.words} by their words only`].filter(Boolean).join(", ")})` : ""}${ap.placed ? `; ${ap.placed} unplaced ones shown in ${ap.phase}` : ""}: details with \`bind.mjs app <config>\``,
         );
       // The grouping's score, when this build changed it (the first build records it).
       const ar = built.areas;
