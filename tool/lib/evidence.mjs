@@ -11,6 +11,7 @@ import { loadFeatures } from "./project.mjs";
 import { inventory } from "./layout.mjs";
 import {
   readBindings,
+  boardTexts,
   readBoard,
   ruleTokens,
   writeBindings,
@@ -258,13 +259,17 @@ export function gatherEvidence(cfg) {
 
   // Boards: names a document can use for them, and their controls by label.
   const canvases = (cfg.canvases || []).map((c) => loadCanvas(cfg, c));
-  /** The whole texts each board can show: text nodes, attribute values, script strings. @type {Map<string, Set<string>>} */
+  /** The whole texts each board's own file can show: text nodes, attribute values, script strings. @type {Map<string, Set<string>>} */
   const hay = new Map();
+  /** The same with what the boards inside it show. A label on six boards that all draw one editor is still that editor's,
+   * so this is read only for a board a document names. @type {Map<string, Set<string>>} */
+  const whole = new Map();
   for (const c of canvases)
     for (const b of c.boards)
       if (!b.missing && !b.image)
         try {
           hay.set(c.id + "|" + b.file, shownTexts(readBoard(c, b)));
+          whole.set(c.id + "|" + b.file, boardTexts(c, b));
         } catch {
           /* unreadable board: no text */
         }
@@ -468,7 +473,7 @@ export function gatherEvidence(cfg) {
       for (const b of where) {
         const key = b.canvas + "|" + b.file;
         const list = controls.get(key) || [];
-        const h = hay.get(key) || new Set();
+        const h = whole.get(key) || new Set();
         quotes.forEach((q) => {
           const n = liveNorm(q);
           const hit = list.filter((x) => x.label === n);

@@ -1093,6 +1093,10 @@ async function main() {
       console.log(
         `${b.title}  (${b.canvas} · ${b.board})${b.standing ? " · marked: " + b.standing : ""}`,
       );
+      if (b.inside.length)
+        console.log(
+          `  draws ${b.inside.join(", ")} inside it: see \`--board\` for the words there, and bind them here with --shows`,
+        );
       for (const x of b.items) {
         const foundText = "text" in x.find ? x.find.text : undefined;
         const foundAttr = "attr" in x.find ? x.find.attr : undefined;

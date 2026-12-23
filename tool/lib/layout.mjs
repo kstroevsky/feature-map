@@ -10,12 +10,13 @@ import {
   labelOf,
   liveNorm,
   parseTokens,
-  shownTexts,
   sameSlot,
   slug,
   tokenString,
 } from "./html.mjs";
 import {
+  boardTexts,
+  boardsInside,
   elementsFrom,
   findMatches,
   isHtmlBindingRule,
@@ -63,7 +64,7 @@ export { loadProject } from "./settings.mjs";
 /** @typedef {{ file: string, previous: Buffer | null }} WrittenFile */
 /** @typedef {{ moves: MigrationMove[], converts: MigrationConversion[], planFiles?: string[], config?: { from: string, to: string }, already?: boolean, written?: boolean }} MigrationResult */
 /** @typedef {{ canvas: LoadedCanvas, board: LoadedBoard }} BoardMatch */
-/** @typedef {{ canvas: string, board: string, title: string, standing?: string, items: Array<{ tag: string, kind: "heading" | "control", label: string, bound: string[] | null, find: FindLocator }> }} BoardInventory */
+/** @typedef {{ canvas: string, board: string, title: string, standing?: string, inside: string[], items: Array<{ tag: string, kind: "heading" | "control", label: string, bound: string[] | null, find: FindLocator }> }} BoardInventory */
 /** @typedef {TagOptions & { canvas?: string, variant?: string, view?: string }} BindRuleOptions */
 /** @typedef {{ board?: string, variant?: string }} UnbindRuleOptions */
 /** @typedef {{ [key: string]: unknown, pmFeatures?: Record<string, { phase?: string | number }>, pmSuggestions?: Record<string, { status?: string }>, pmVariants?: Record<string, { chosen?: string, rejected?: string[], why?: string, at?: string }> }} FoldData */
@@ -725,6 +726,8 @@ export function inventory(cfg, { board: only } = {}) {
         board: b.file,
         title: b.title,
         ...(b.standing ? { standing: b.standing.t } : {}),
+        // What another board draws here has no element in this file: its words are bound with a text rule.
+        inside: boardsInside(c, b).map((x) => x.file),
         items,
       });
     }
@@ -823,7 +826,7 @@ export function bindLiveRule(cfg, file, text, tokens, opts = {}) {
   const { canvas: c, board: b } = boardFor(cfg, file, opts.canvas);
   const want = liveNorm(text);
   if (!want) throw new Error("--live needs the words the element shows");
-  const found = shownTexts(readBoard(c, b)).has(want) ? 1 : 0;
+  const found = boardTexts(c, b).has(want) ? 1 : 0;
   if (!found)
     throw new Error(
       `${b.file} never shows "${text}" as a whole text (checked its markup and script strings)`,
