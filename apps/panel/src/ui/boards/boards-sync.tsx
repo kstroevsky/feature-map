@@ -72,6 +72,8 @@ export interface BoardsCoverageRowView {
   key: string;
   boardTitle: string;
   canvasTitle: string;
+  /** The canvas's own mark on the board: agreed, under discussion, refused… */
+  standing?: { k: string; t: string; why?: string } | null;
   features: readonly CoverageFeatureChip[];
   elementCount: number;
   unbound: readonly CoverageControlItem[];
@@ -282,7 +284,17 @@ export function BoardsCoverageBody({
       {rows.map((row) => (
         <tr key={row.key} data-boards-coverage-island="">
           <td data-i18n-skip="">
-            <span className="tt">{row.boardTitle}</span>
+            <span className="cellrow">
+              <span className="tt">{row.boardTitle}</span>
+              {row.standing && (
+                <span
+                  className={`tier${/^(done|partial|agreed)$/.test(row.standing.k) ? " t1" : ""}`}
+                  title={row.standing.why}
+                >
+                  {row.standing.t}
+                </span>
+              )}
+            </span>
             <span className="sub mono">{row.canvasTitle}</span>
           </td>
           <td>

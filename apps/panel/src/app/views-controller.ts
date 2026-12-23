@@ -1716,6 +1716,7 @@ function renderBoards() {
           key: `${c.id}\n${b.file}`,
           boardTitle: b.title,
           canvasTitle: c.title,
+          standing: b.standing || null,
           features: here.map((r) => ({
             id: r.id,
             name: r.name,

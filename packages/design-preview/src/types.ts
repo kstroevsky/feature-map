@@ -10,6 +10,12 @@ export interface BoardDef {
   w: number;
   h: number;
   views?: BoardViewDef[];
+  /** Where the canvas's own marks say the board stands. */
+  standing?: {
+    k: "done" | "partial" | "agreed" | "discuss" | "later" | "refused";
+    t: string;
+    why?: string;
+  };
 }
 
 export interface CanvasDef {

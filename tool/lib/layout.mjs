@@ -63,7 +63,7 @@ export { loadProject } from "./settings.mjs";
 /** @typedef {{ file: string, previous: Buffer | null }} WrittenFile */
 /** @typedef {{ moves: MigrationMove[], converts: MigrationConversion[], planFiles?: string[], config?: { from: string, to: string }, already?: boolean, written?: boolean }} MigrationResult */
 /** @typedef {{ canvas: LoadedCanvas, board: LoadedBoard }} BoardMatch */
-/** @typedef {{ canvas: string, board: string, title: string, items: Array<{ tag: string, kind: "heading" | "control", label: string, bound: string[] | null, find: FindLocator }> }} BoardInventory */
+/** @typedef {{ canvas: string, board: string, title: string, standing?: string, items: Array<{ tag: string, kind: "heading" | "control", label: string, bound: string[] | null, find: FindLocator }> }} BoardInventory */
 /** @typedef {TagOptions & { canvas?: string, variant?: string, view?: string }} BindRuleOptions */
 /** @typedef {{ board?: string, variant?: string }} UnbindRuleOptions */
 /** @typedef {{ [key: string]: unknown, pmFeatures?: Record<string, { phase?: string | number }>, pmSuggestions?: Record<string, { status?: string }>, pmVariants?: Record<string, { chosen?: string, rejected?: string[], why?: string, at?: string }> }} FoldData */
@@ -720,7 +720,13 @@ export function inventory(cfg, { board: only } = {}) {
           find: locatorFor(src, els, x.el),
         };
       });
-      out.push({ canvas: c.id, board: b.file, title: b.title, items });
+      out.push({
+        canvas: c.id,
+        board: b.file,
+        title: b.title,
+        ...(b.standing ? { standing: b.standing.t } : {}),
+        items,
+      });
     }
   }
   return out;

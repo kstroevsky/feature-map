@@ -199,6 +199,68 @@
      },
      "regions": {
       "type": "string"
+     },
+     "marks": {
+      "type": "object",
+      "description": "What the canvas marks its boards with, where its own legend does not say.",
+      "properties": {
+       "colors": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "string",
+         "enum": [
+          "done",
+          "partial",
+          "agreed",
+          "discuss",
+          "later",
+          "refused"
+         ]
+        }
+       },
+       "boards": {
+        "type": "object",
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "type": "string",
+           "enum": [
+            "done",
+            "partial",
+            "agreed",
+            "discuss",
+            "later",
+            "refused"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "k": {
+             "type": "string",
+             "enum": [
+              "done",
+              "partial",
+              "agreed",
+              "discuss",
+              "later",
+              "refused"
+             ]
+            },
+            "why": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "k"
+           ],
+           "additionalProperties": false
+          }
+         ]
+        }
+       }
+      },
+      "additionalProperties": false
      }
     },
     "additionalProperties": false,

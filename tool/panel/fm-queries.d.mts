@@ -165,6 +165,19 @@ export function settledStatus(
   saved: string | null | undefined,
   outcome: string | null | undefined,
 ): string;
+export function designStanding(
+  bindings: readonly { canvas: string; board: string }[],
+  canvases: readonly {
+    id: string;
+    boards: readonly {
+      file: string;
+      standing?:
+        | { k: "done" | "partial" | "agreed" | "discuss" | "later" | "refused" }
+        | null
+        | undefined;
+    }[];
+  }[],
+): "done" | "partial" | "agreed" | "discuss" | "later" | "refused" | null;
 export function variantState(choice: VariantChoice, name: string): string;
 export function needsVariant(
   kind: string,
@@ -191,6 +204,14 @@ export function blockersOf(
     openCount: number;
     needsVariant: boolean;
     pendingSuggestions: number;
+    standing?:
+      | "done"
+      | "partial"
+      | "agreed"
+      | "discuss"
+      | "later"
+      | "refused"
+      | null;
     inApp?: boolean;
     priority: string;
     hasPlatforms: boolean;

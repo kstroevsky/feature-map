@@ -1090,7 +1090,9 @@ async function main() {
       return;
     }
     for (const b of inv) {
-      console.log(`${b.title}  (${b.canvas} · ${b.board})`);
+      console.log(
+        `${b.title}  (${b.canvas} · ${b.board})${b.standing ? " · marked: " + b.standing : ""}`,
+      );
       for (const x of b.items) {
         const foundText = "text" in x.find ? x.find.text : undefined;
         const foundAttr = "attr" in x.find ? x.find.attr : undefined;

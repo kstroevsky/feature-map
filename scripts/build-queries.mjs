@@ -17,6 +17,7 @@ const CLI_BUNDLE_SOURCE = [
   "  countOpenAssessmentItems,",
   "  countPendingAssessmentSuggestions,",
   "  createFeatureSourceResolver,",
+  "  designStanding,",
   "  featureIdsFromReference,",
   "  hasLiveBinding,",
   "  isAppFeaturePresent,",

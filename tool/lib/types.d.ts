@@ -232,6 +232,7 @@ export interface CanvasConfig {
   runtimeFrom?: string;
   images?: string;
   regions?: string;
+  marks?: CanvasMarksConfig;
 }
 
 export interface WorkspaceConfig extends FeatureWorkspaceConfig {
@@ -319,9 +320,63 @@ export interface ImageRegionSpec {
   regions?: ImageRegion[];
 }
 
+/** Where a board stands: built, partly built, agreed and not built, under discussion, put off, or refused. */
+export type StandingKey =
+  | "done"
+  | "partial"
+  | "agreed"
+  | "discuss"
+  | "later"
+  | "refused";
+
+/** A board's mark: its standing, the team's own words for it, what the mark adds, and where it was read. */
+export interface BoardStanding {
+  k: StandingKey;
+  t: string;
+  why?: string;
+  /** The id of the canvas area that marks it, or "config". */
+  from: string;
+}
+
+/** What the marks of a canvas mean, where its legend does not say (`canvases[].marks`). */
+export interface CanvasMarksConfig {
+  /** An area's colour as the canvas names it → the standing it marks. */
+  colors?: Record<string, StandingKey>;
+  /** One board's standing, over anything the canvas shows. */
+  boards?: Record<string, StandingKey | { k: StandingKey; why?: string }>;
+}
+
+/** A note written on the canvas around its boards. */
+export interface CanvasNote {
+  id: string;
+  title: string;
+  text: string;
+  heading: boolean;
+  /** The board it is written beside. */
+  near?: string;
+  sha: string;
+}
+
+export interface CanvasManifestNote {
+  kind?: string;
+  text?: string;
+  name?: string;
+  color?: string;
+  fill?: string;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  maxW?: number;
+}
+
 export interface CanvasManifest {
   order?: string[];
-  boards?: Record<string, { title?: string; w?: number; h?: number }>;
+  boards?: Record<
+    string,
+    { title?: string; x?: number; y?: number; w?: number; h?: number }
+  >;
+  notes?: Record<string, CanvasManifestNote>;
 }
 
 export interface LoadedBoardDraft {
@@ -333,6 +388,8 @@ export interface LoadedBoardDraft {
   regions?: ImageRegion[];
   live?: boolean;
   views?: BoardViewConfig[];
+  /** Where the canvas's marks say the board stands. */
+  standing?: BoardStanding;
   path?: string;
   missing?: boolean;
 }
@@ -351,6 +408,10 @@ export interface LoadedCanvas {
   clearStorage: string[];
   runtime: string | null;
   boards: LoadedBoard[];
+  /** The notes written on the canvas, its legend left out. */
+  notes: CanvasNote[];
+  /** Colours the canvas marks boards with and neither its legend nor the config explains. */
+  unknownMarks: Array<{ color: string; name: string; boards: string[] }>;
 }
 
 export interface FeatureBinding {
@@ -487,6 +548,21 @@ export interface BuildNews {
     added?: number;
     removed?: number;
   }>;
+  /** Boards whose mark on the canvas changed (agreed → built). */
+  marks?: Array<{
+    canvas: string;
+    board: string;
+    title: string;
+    from: string;
+    to: string;
+  }>;
+  /** Notes written, reworded or taken off the canvas. The page does not carry them. */
+  notes?: Array<{
+    canvas: string;
+    id: string;
+    title: string;
+    change: "new" | "changed" | "gone";
+  }>;
 }
 
 export type BuildNewsChanges = Omit<BuildNews, "at">;
@@ -495,6 +571,8 @@ export interface BuildNewsLog {
   prints?: Record<string, string>;
   rows?: Record<string, [string, string, string]>;
   boards?: Record<string, string>;
+  marks?: Record<string, string>;
+  notes?: Record<string, [string, string]>;
   entries?: BuildNews[];
 }
 

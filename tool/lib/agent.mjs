@@ -19,6 +19,7 @@ import {
   countOpenAssessmentItems,
   countPendingAssessmentSuggestions,
   createFeatureSourceResolver,
+  designStanding,
   executeProductQuery,
   featureIdsFromReference,
   hasLiveBinding,
@@ -564,6 +565,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
         pmSuggestions,
       ),
       inApp: isAppFeaturePresent(resolvedAppState),
+      standing: designStanding(bindings, checked.canvases),
     };
     const assessableRow = {
       kind: "feature",

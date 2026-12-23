@@ -242,6 +242,17 @@ export function recordNews(
       boards[c.id + "/" + b.file] = shortHash(fs.readFileSync(b.path));
       titles[c.id + "/" + b.file] = b.title;
     }
+  // What the canvases say about their boards: the marks by board, and the notes with a print of their text.
+  /** @type {Record<string, string>} */
+  const marks = {};
+  /** @type {Record<string, [string, string]>} */
+  const notes = {};
+  for (const c of res.canvases) {
+    for (const b of c.boards)
+      if (b.standing) marks[c.id + "/" + b.file] = b.standing.k;
+    for (const n of c.notes)
+      if (!n.heading) notes[c.id + "/" + n.id] = [n.sha, n.title];
+  }
   const entries = log && Array.isArray(log.entries) ? log.entries.slice() : [];
   /** @type {BuildNews | null} */
   let entry = null;
@@ -286,6 +297,40 @@ export function recordNews(
           }
           return out;
         }),
+      // An older log has neither: the first build with them only records where they stand.
+      marks: log.marks
+        ? [...new Set([...Object.keys(log.marks), ...Object.keys(marks)])]
+            .filter(
+              (k) =>
+                (log.marks || {})[k] !== marks[k] && titles[k] !== undefined,
+            )
+            .map((k) => ({
+              canvas: k.slice(0, k.indexOf("/")),
+              board: k.slice(k.indexOf("/") + 1),
+              title: titles[k],
+              from: (log.marks || {})[k] || "",
+              to: marks[k] || "",
+            }))
+        : [],
+      notes: log.notes
+        ? [
+            ...new Set([...Object.keys(log.notes), ...Object.keys(notes)]),
+          ].flatMap((k) => {
+            const was = (log.notes || {})[k],
+              is = notes[k];
+            if (was && is && was[0] === is[0]) return [];
+            return [
+              {
+                canvas: k.slice(0, k.indexOf("/")),
+                id: k.slice(k.indexOf("/") + 1),
+                title: (is || was)[1],
+                change: /** @type {"new" | "changed" | "gone"} */ (
+                  !was ? "new" : is ? "changed" : "gone"
+                ),
+              },
+            ];
+          })
+        : [],
     };
     for (const k of /** @type {(keyof BuildNewsChanges)[]} */ (Object.keys(e)))
       if (!e[k]?.length) delete e[k];
@@ -294,7 +339,11 @@ export function recordNews(
   if (entry) entries.push(entry);
   const kept = entries.slice(-NEWS_KEEP);
   const text =
-    JSON.stringify({ prints, rows, boards, entries: kept }, null, 1) + "\n";
+    JSON.stringify(
+      { prints, rows, boards, marks, notes, entries: kept },
+      null,
+      1,
+    ) + "\n";
   if (write && text !== raw) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
@@ -318,6 +367,10 @@ export function newsLine(entry) {
   if (n(entry.edited)) parts.push(n(entry.edited) + " edited in the list");
   if (n(entry.boards))
     parts.push(plural(n(entry.boards), "board") + " changed");
+  if (n(entry.marks))
+    parts.push(plural(n(entry.marks), "board mark") + " changed");
+  if (n(entry.notes))
+    parts.push(plural(n(entry.notes), "canvas note") + " changed");
   return parts.join(", ");
 }
 
@@ -423,7 +476,8 @@ export function writeViews(cfg, res, entries) {
       lastChange[b.canvas + "/" + b.board] = String(e.at || "").slice(0, 10);
   let D = head("designs");
   for (const c of res.canvases) {
-    D += `\n## ${mdCell(c.title)}${/^https:\/\//.test(c.url || "") ? ` · [open in Claude](${c.url})` : ""}\n\n| Board | Features on it | Last changed |\n|---|---|---|\n`;
+    const marked = c.boards.some((b) => b.standing);
+    D += `\n## ${mdCell(c.title)}${/^https:\/\//.test(c.url || "") ? ` · [open in Claude](${c.url})` : ""}\n\n| Board |${marked ? " Mark |" : ""} Features on it | Last changed |\n|---|${marked ? "---|" : ""}---|---|\n`;
     for (const b of c.boards.filter((x) => !x.missing)) {
       const on = res.features
         .filter((f) =>
@@ -432,7 +486,7 @@ export function writeViews(cfg, res, entries) {
           ),
         )
         .map((f) => f.name);
-      D += `| ${mdCell(b.title)} (\`${mdCell(b.file)}\`) | ${mdCell(on.join(", ")) || "none"} | ${lastChange[c.id + "/" + b.file] || ""} |\n`;
+      D += `| ${mdCell(b.title)} (\`${mdCell(b.file)}\`) |${marked ? ` ${b.standing ? mdCell([b.standing.t, b.standing.why].filter(Boolean).join(" · ")) : ""} |` : ""} ${mdCell(on.join(", ")) || "none"} | ${lastChange[c.id + "/" + b.file] || ""} |\n`;
     }
   }
   /** @type {string[]} */
@@ -448,6 +502,9 @@ export function writeViews(cfg, res, entries) {
   }
   return out;
 }
+
+/** How the summary's line about canvas notes starts. The plugin looks for it: nobody sees these notes on the map. */
+export const CANVAS_NOTES_CHANGED = "Canvas notes to read: ";
 
 /**
  * What a build changed, in feature names, written by code: the change log's entry for this build and the
@@ -498,6 +555,20 @@ export function summaryOf(res, entry) {
                     : ""),
             )
             .join(", "),
+      );
+    if (entry.marks?.length)
+      out.push(
+        "Marks changed on the canvas: " +
+          entry.marks
+            .map((m) => `${m.title} (${m.from || "none"} → ${m.to || "none"})`)
+            .join(", "),
+      );
+    if (entry.notes?.length)
+      out.push(
+        CANVAS_NOTES_CHANGED +
+          entry.notes
+            .map((n) => `${n.canvas}/${n.id} ${n.change} “${n.title}”`)
+            .join("; "),
       );
   }
   /** @type {Array<[CheckProblem["kind"], string]>} */
@@ -673,6 +744,9 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
           h: b.h,
           live: b.live || undefined,
           views: b.views || undefined,
+          standing: b.standing
+            ? { k: b.standing.k, t: b.standing.t, why: b.standing.why }
+            : undefined,
         })),
     })),
     features: featureMeta,
@@ -685,7 +759,10 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     changes,
     unbound,
     heal,
-    news: news.entries,
+    // The canvas's notes are for whoever keeps the map: an entry about nothing else is no news to its readers.
+    news: news.entries.flatMap(({ notes, ...entry }) =>
+      Object.keys(entry).length > 1 ? [entry] : [],
+    ),
     checks: fs.existsSync(checksPath(cfg))
       ? JSON.parse(fs.readFileSync(checksPath(cfg), "utf8"))
       : null,

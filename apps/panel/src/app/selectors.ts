@@ -220,7 +220,15 @@ function assessmentFacts(r: AppFeatureRow) {
     needsVariant: needsVariant(r),
     pendingSuggestions: pendingSugg(r),
     inApp: core.isAppFeaturePresent(state),
+    standing: standingOf(r.id),
   };
+}
+
+/** Where the canvas's marks say a feature's drawing stands; null when they do not say. */
+function standingOf(id: string) {
+  return hasFB && FBD
+    ? fmCore().designStanding(FBD.bindings?.[id] || [], FBD.canvases)
+    : null;
 }
 
 export function blockersOf(r: AppFeatureRow) {
@@ -282,6 +290,7 @@ function wsStatusWithCondition(
       pendingSuggestions: pendingSugg(r),
       drifted: !!DRIFT[r.id],
       phase: effPhase(r),
+      standing: standingOf(r.id),
     },
     condition,
   ) as "approved" | "decision" | "refine" | "experimental" | "out";

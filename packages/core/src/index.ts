@@ -24,6 +24,7 @@ export * from "./features/feature-export";
 export * from "./project/vocabularies";
 export * from "./project/sources";
 export * from "./project/design-catalogue";
+export * from "./project/design-standing";
 export * from "./project/board-summary";
 export * from "./features/feature-assessment";
 export * from "./decisions/decision-review";
