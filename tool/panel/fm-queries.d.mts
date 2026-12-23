@@ -161,6 +161,10 @@ export function resolveVariantChoice(
     | null
     | undefined,
 ): ResolvedVariantChoice;
+export function settledStatus(
+  saved: string | null | undefined,
+  outcome: string | null | undefined,
+): string;
 export function variantState(choice: VariantChoice, name: string): string;
 export function needsVariant(
   kind: string,
@@ -172,11 +176,11 @@ export function allPlatformsWork(
   checks: Readonly<Record<string, { v?: unknown } | null | undefined>>,
 ): boolean;
 export function countOpenAssessmentItems(
-  items: readonly { id: string }[],
+  items: readonly { id: string; outcome?: string | null | undefined }[],
   records: Readonly<Record<string, { status?: string | null } | undefined>>,
 ): number;
 export function countPendingAssessmentSuggestions(
-  suggestions: readonly { id: string }[],
+  suggestions: readonly { id: string; outcome?: string | null | undefined }[],
   records: Readonly<Record<string, { status?: string | null } | undefined>>,
 ): number;
 export function blockersOf(

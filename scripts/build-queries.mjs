@@ -28,6 +28,7 @@ const CLI_BUNDLE_SOURCE = [
   "  resolveFeatureDesignStatus,",
   "  resolveProjectVocabularies,",
   "  resolveVariantChoice,",
+  "  settledStatus,",
   "  variantState,",
   '} from "./packages/core/src/index.ts";',
 ].join("\n");

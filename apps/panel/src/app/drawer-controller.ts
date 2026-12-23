@@ -105,6 +105,7 @@ import {
   variantsOf,
   vState,
   vTitle,
+  settledLine,
   whoLineText,
   type HealProposalInput,
 } from "./selectors";
@@ -781,7 +782,7 @@ export function renderDrawer(): void {
       suggestionTitle: s.title,
       status: suggStatus(s.id),
       canWrite: !!PM.canWrite,
-      whoLine: whoLineText(PM.sugg[s.id], "Set"),
+      whoLine: settledLine(s, PM.sugg[s.id], "Set"),
       readOnlyMessage: roNoteText(),
       proposedSummary:
         "Proposed" +
@@ -1185,7 +1186,7 @@ export function renderDrawer(): void {
             ? "Later"
             : phShort(String(s.phase))
           : null,
-      whoLine: whoLineText(PM.sugg[s.id], "Set"),
+      whoLine: settledLine(s, PM.sugg[s.id], "Set"),
     };
   });
   const drawerDecisions = [

@@ -32,6 +32,7 @@ import {
   resolveFeatureDesignStatus,
   resolveProjectVocabularies,
   resolveVariantChoice,
+  settledStatus,
   variantState,
 } from "../panel/fm-queries.mjs";
 
@@ -797,8 +798,8 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
         features: Array.isArray(decision.features)
           ? [...decision.features]
           : [],
-        status: saved?.status || "open",
-        decision: saved?.text || undefined,
+        status: settledStatus(saved?.status, decision.outcome) || "open",
+        decision: saved?.text || decision.answer || undefined,
         note: saved?.note || undefined,
       };
     }),
@@ -816,7 +817,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
         features: Array.isArray(conflict.features)
           ? [...conflict.features]
           : [],
-        status: saved?.status || "open",
+        status: settledStatus(saved?.status, conflict.outcome) || "open",
         note: saved?.note || undefined,
       };
     }),
@@ -836,7 +837,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
           : [],
         problem: suggestion.problem || undefined,
         proposal: suggestion.proposal || undefined,
-        status: saved?.status || "",
+        status: settledStatus(saved?.status, suggestion.outcome),
         taskId: suggestion.taskId || undefined,
         proposedBy: suggestion.proposedBy || undefined,
       };

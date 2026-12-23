@@ -117,6 +117,8 @@
   "Accepted": "Принято",
   "Rejected": "Отклонено",
   "Agreed": "Согласовано",
+  "Settled by": "Решено:",
+  "Settled by the source": "Решено в источнике",
   "Needs changes": "Нужны изменения",
   "Proposed": "Предложено",
   "Decided": "Решено",

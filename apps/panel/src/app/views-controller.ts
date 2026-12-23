@@ -136,6 +136,7 @@ import {
   visible,
   vState,
   vTitle,
+  settledLine,
   whoLineText,
   type HealProposalInput,
 } from "./selectors";
@@ -1347,7 +1348,8 @@ function projectDecisionCard(x: PlanDecision, kind: "dec" | "conf") {
     dependsOn: dq ? { id: dq.id, question: dq.question } : null,
     suggestion: sq ? { id: sq.id, title: sq.title } : null,
     features: featureChips(x.features),
-    whoLine: whoLineText(
+    whoLine: settledLine(
+      x,
       PM.dec[x.id],
       review.status === "open"
         ? "Changed"
@@ -1355,7 +1357,7 @@ function projectDecisionCard(x: PlanDecision, kind: "dec" | "conf") {
           ? "Decided"
           : "Resolved",
     ),
-    noteText: PM.dec[x.id]?.text || "",
+    noteText: PM.dec[x.id]?.text ?? x.answer ?? "",
     noteOpen: !!st.openTA["dec:" + x.id],
   };
 }
@@ -1516,7 +1518,7 @@ function renderDecisions() {
             }
           : null,
       status: suggStatus(s.id),
-      whoLine: whoLineText(PM.sugg[s.id], "Set"),
+      whoLine: settledLine(s, PM.sugg[s.id], "Set"),
     };
   });
   mountSlot(

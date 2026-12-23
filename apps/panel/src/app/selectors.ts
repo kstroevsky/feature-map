@@ -187,11 +187,15 @@ export function excluded(r: AppFeatureRow): boolean {
 }
 
 export function suggStatus(id: string): string {
-  return PM.sugg[id]?.status || "";
+  return fmCore().settledStatus(
+    PM.sugg[id]?.status,
+    SUG.find((s) => s.id === id)?.outcome,
+  );
 }
 
 export function decState(id: string): string {
-  return PM.dec[id]?.status || "open";
+  const item = DEC.concat(CONF).find((d) => d.id === id);
+  return fmCore().settledStatus(PM.dec[id]?.status, item?.outcome) || "open";
 }
 
 export function decisionReviewState(id: string, kind: "question" | "conflict") {
@@ -914,6 +918,18 @@ export function whoLineText(
   return `${verb || "Changed"}${name ? " by " + name : ""} · ${fmtDate(rec.at)}`;
 }
 
+/** Who settled an item: the person who recorded it, else the source that already states it. */
+export function settledLine(
+  item: { outcome?: string; outcomeFrom?: string },
+  rec: { at?: string; by?: string | null; status?: string } | undefined,
+  verb: string,
+): string | null {
+  if (rec?.status != null || !item.outcome) return whoLineText(rec, verb);
+  return item.outcomeFrom
+    ? `${T("Settled by")} ${item.outcomeFrom}`
+    : T("Settled by the source");
+}
+
 export function roNoteText(always?: boolean): string {
   if (!always && PM.canWrite) return "";
   return PM.mode === "local"
@@ -1023,7 +1039,7 @@ export function featureContext(r: AppFeatureRow): string {
     decisions: r.decs.map((d) => ({
       question: d.question || "",
       status: decState(d.id),
-      decision: PM.dec[d.id]?.text,
+      decision: PM.dec[d.id]?.text ?? d.answer,
     })),
     conflicts: r.confs.map((c) => ({
       title: c.title || "",

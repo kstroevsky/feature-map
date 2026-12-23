@@ -1,4 +1,7 @@
-import { isDecisionReviewOpen } from "../decisions/decision-review";
+import {
+  isDecisionReviewOpen,
+  settledStatus,
+} from "../decisions/decision-review";
 import {
   needsVariant,
   type Variant,
@@ -26,6 +29,8 @@ export function isAssessmentExcluded(
 
 export interface AssessmentItemReference {
   id: string;
+  /** What its source already states about it, when the product manager has said nothing. */
+  outcome?: string | null | undefined;
 }
 
 export interface AssessmentStatusRecord {
@@ -91,15 +96,18 @@ export function countOpenAssessmentItems(
   items: readonly AssessmentItemReference[],
   records: Readonly<Record<string, AssessmentStatusRecord | undefined>>,
 ): number {
-  return items.filter((item) => isDecisionReviewOpen(records[item.id]?.status))
-    .length;
+  return items.filter((item) =>
+    isDecisionReviewOpen(settledStatus(records[item.id]?.status, item.outcome)),
+  ).length;
 }
 
 export function countPendingAssessmentSuggestions(
   suggestions: readonly AssessmentItemReference[],
   records: Readonly<Record<string, AssessmentStatusRecord | undefined>>,
 ): number {
-  return suggestions.filter((item) => !records[item.id]?.status).length;
+  return suggestions.filter(
+    (item) => !settledStatus(records[item.id]?.status, item.outcome),
+  ).length;
 }
 
 /** Treat review and approved conditions as completed design work. */
