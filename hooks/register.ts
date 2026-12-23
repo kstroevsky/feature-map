@@ -27,7 +27,13 @@ import {
   reorganize,
   upgradeTool,
 } from "./runtime/maintenance";
-import { submit, handOff, handedTo, takeAgentReport } from "./runtime/agents";
+import {
+  askToReadNotes,
+  submit,
+  handOff,
+  handedTo,
+  takeAgentReport,
+} from "./runtime/agents";
 import {
   applyAcceptedFixes,
   foldInto,
@@ -356,11 +362,15 @@ async function sync($: any, reason: string): Promise<string> {
         ...(folded ? folded.lines : []),
       ],
     );
+    const notesNote = askToReadNotes($, c, b.stdout)
+      ? " The canvas's notes changed: Claude reads them."
+      : "";
     // A change viewers cannot see (a board moved on the canvas, the canvas's own notes) leaves the build's content id
-    // as the map has it: the map is in step without a publish, and no agent has anything to read or publish.
+    // as the map has it: the map is in step without a publish, and no agent has anything to publish.
     if (await alreadyShown($, c).catch(() => false)) {
       last =
         `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt. Nothing on the map changed (where boards sit on the canvas, or its notes), so it was not published again.` +
+        notesNote +
         runtimeNote +
         foldNote +
         committed;
@@ -399,6 +409,7 @@ async function sync($: any, reason: string): Promise<string> {
     );
     last =
       `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt, handed to ${handedTo(who)} to publish.` +
+      notesNote +
       runtimeNote +
       (ruled.length ? ` ${ruled.length} lost binding(s) fixed by rule.` : "") +
       (folded && folded.lines.length

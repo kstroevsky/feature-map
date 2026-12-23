@@ -384,6 +384,72 @@ export interface SourceWarning {
   fix: string;
 }
 
+/** Why a board, a canvas note or an app screen leads to nothing on the map, or what it led to (plan/coverage.json). */
+export interface CoverageReasons {
+  /** By "canvas/board file"; a `*` covers a family of boards. */
+  boards?: Record<string, string>;
+  /** By "canvas/note id", with a print of the text that was read. */
+  notes?: Record<string, { why: string; sha: string }>;
+  /** By the app screen's key. */
+  app?: Record<string, string>;
+  /** By the feature code a document uses. */
+  docs?: Record<string, string>;
+  /** Disagreements between the sources someone has looked into, by the feature, suggestion, question or conflict. */
+  map?: Record<string, { why: string; sha: string }>;
+}
+
+export interface CoverageReport {
+  boards: Array<{
+    key: string;
+    canvas: string;
+    file: string;
+    title: string;
+    standing?: StandingKey;
+    /** The things on the map that name it. */
+    by: string[];
+    /** The board it shows in another state. */
+    of?: string;
+    why?: string;
+    how: "bound" | "named" | "explained" | "refused" | "state" | "open";
+  }>;
+  notes: Array<{
+    key: string;
+    title: string;
+    text: string;
+    sha: string;
+    near?: string;
+    why?: string;
+    how: "read" | "changed" | "open";
+  }>;
+  /** Null when the config names no app to read. */
+  app: Array<{
+    key: string;
+    title: string;
+    path: string;
+    features: string[];
+    why?: string;
+    how: "explained" | "open";
+  }> | null;
+  /** Feature codes the project's documents use and the list does not have. */
+  docs: Array<{
+    key: string;
+    path: string;
+    line: number;
+    text: string;
+    why?: string;
+    how: "explained" | "open";
+  }>;
+  disagree: Array<{ id: string; text: string }>;
+  stale: string[];
+  unknownMarks: Array<{
+    canvas: string;
+    color: string;
+    name: string;
+    boards: string[];
+  }>;
+  open: { boards: number; notes: number; app: number; docs: number };
+}
+
 export interface CanvasManifestNote {
   kind?: string;
   text?: string;

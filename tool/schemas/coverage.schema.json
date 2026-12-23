@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Why a board, a canvas note or an app screen leads to nothing on the map, or what it led to (plan/coverage.json)",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "boards": {
+      "type": "object",
+      "description": "By \"canvas/board file\"; a * covers a family of boards.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "notes": {
+      "type": "object",
+      "description": "By \"canvas/note id\", with a print of the text that was read: a reworded note opens again.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "why": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          }
+        },
+        "required": ["why", "sha"],
+        "additionalProperties": false
+      }
+    },
+    "app": {
+      "type": "object",
+      "description": "By the key `app --discover` prints.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "map": {
+      "type": "object",
+      "description": "Disagreements between the sources that were looked into, by the id of the feature, suggestion, question or conflict.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "why": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          }
+        },
+        "required": ["why", "sha"],
+        "additionalProperties": false
+      }
+    },
+    "docs": {
+      "type": "object",
+      "description": "By a feature code the project's documents use and the list does not have.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

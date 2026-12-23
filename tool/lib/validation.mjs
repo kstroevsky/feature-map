@@ -184,6 +184,7 @@ export function dataProblems(cfg) {
       "flows",
       "boards",
       "app",
+      "coverage",
     ]) {
       const f = path.join(rel(cfg, cfg.plan), k + ".json");
       const schema = sch(k);

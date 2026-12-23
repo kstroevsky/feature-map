@@ -71,6 +71,12 @@ import {
 } from "./lib/evidence.mjs";
 import { limitText } from "./lib/app-limits.mjs";
 import { captureDevice } from "./lib/app-capture.mjs";
+import { explain, gatherCoverage } from "./lib/coverage.mjs";
+import {
+  coverageLine,
+  coverageLines,
+  noteTexts,
+} from "./lib/coverage-report.mjs";
 import { discoverApp } from "./lib/discover.mjs";
 import {
   discoveryLines,
@@ -259,7 +265,7 @@ const score = (x) => (x == null ? "–" : x.toFixed(3));
  *   title?: string, try?: string, variant?: string, nth?: string,
  *   up?: string, label?: string, note?: string, do?: string,
  *   shows?: string, tag?: string, view?: string, bind?: boolean,
- *   save?: boolean, todo?: boolean, discover?: boolean, ref?: string, add?: string, desc?: string, words?: boolean, designs?: string, propose?: string, unit?: string, device?: string, capture?: string, verdict?: string,
+ *   save?: boolean, todo?: boolean, discover?: boolean, ref?: string, add?: string, desc?: string, words?: boolean, designs?: string, explain?: string, read?: string, forget?: boolean, propose?: string, unit?: string, device?: string, capture?: string, verdict?: string,
  *   state?: string, files?: string, by?: string, code?: string | string[],
  *   ui?: string | string[], phase?: string, feature?: string,
  *   journey?: string, apply?: string,
@@ -299,6 +305,7 @@ function parseArgs(argv) {
           "list",
           "plan",
           "suggestions",
+          "forget",
           "words",
         ].includes(k)
       ) {
@@ -439,6 +446,15 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 Whether the map is built from everything there is: branches with newer
                                                 app code, boards missing locally, designs not compared lately, and, in a
                                                 saved list of artifacts, other designs of the product.
+  node bind.mjs coverage <config> [--json] [--all]
+                                                What the map leaves out: boards, canvas notes, app screens and feature
+                                                codes of the project's documents that lead to nothing on it, and where
+                                                the sources say different things.
+  node bind.mjs coverage <config> --read all|<canvas>/<note>
+                                                The canvas's notes in full: every one not read yet, or one of them.
+  node bind.mjs coverage <config> --explain <canvas>/<board or note>|app/<screen>|doc/<code>|map/<id> "<why>" [--forget]
+                                                Records why one needs nothing, or what it led to (plan/coverage.json).
+                                                A * covers a family of boards; a reworded note opens again.
   node bind.mjs doctor <config>                 The structure, every data file against its schema, every reference.
   node bind.mjs impact <config> <board file> <draft>
                                                 The bindings a draft of a board would break, before it is published.
@@ -1077,8 +1093,17 @@ async function main() {
   if (cmd === "doctor") {
     const ps = doctor(cfg);
     for (const p of ps) console.log("  ✗ " + p);
-    // The sources, and the grouping into areas: advice, never a problem.
+    // The sources, what the map leaves out, and the grouping into areas: advice, never a problem.
     for (const w of sourceWarnings(cfg)) console.log(`  ! ${w.text}`);
+    try {
+      const left = coverageLine(gatherCoverage(cfg));
+      if (left) console.log(`  ! ${left}: \`coverage <config>\` lists them`);
+    } catch (error) {
+      console.log(
+        "  ! coverage unavailable: " +
+          (error instanceof Error ? error.message : String(error)),
+      );
+    }
     try {
       for (const w of gatherAreas(cfg).warnings) console.log("  ! " + w);
     } catch (error) {
@@ -1115,6 +1140,25 @@ async function main() {
           : "nothing newer or missing found: the app, the designs and their copies are as the map has them",
       );
     }
+    return;
+  }
+  if (cmd === "coverage") {
+    if (opts.explain) {
+      const why = pos.slice(1).join(" ");
+      const done = explain(cfg, String(opts.explain), opts.forget ? null : why);
+      console.log(
+        `${opts.forget ? "took back the reason for" : "recorded why for"} ${done.key}${done.count > 1 ? ` (${done.count} boards)` : ""}`,
+      );
+      return;
+    }
+    if (opts.read) {
+      const r = gatherCoverage(cfg, { app: false });
+      for (const l of noteTexts(r, String(opts.read))) console.log(l);
+      return;
+    }
+    const r = gatherCoverage(cfg);
+    if (opts.json) console.log(JSON.stringify(r, null, 1));
+    else for (const l of coverageLines(r, { all: !!opts.all })) console.log(l);
     return;
   }
   if (cmd === "extract") {
@@ -2035,6 +2079,10 @@ async function main() {
         );
       } else console.log(`  ! ${p.id}: ${p.detail}`);
     }
+    // What the map leaves out: a build can be clean with half the product missing.
+    const left = coverageLine(gatherCoverage(cfg, { checked: r, app: false }));
+    if (left)
+      console.log(`coverage: ${left}: \`coverage <config>\` lists them`);
     const old = sourceWarnings(cfg);
     if (old.length)
       console.log(

@@ -155,12 +155,17 @@ export function status(cfg, live) {
 
 // ---------- build ----------
 
-/** The plan files the page reads: the app check's verdicts reach it once, inside the check's own data. */
+/**
+ * The plan files the page reads: the app check's verdicts reach it once, inside the check's own data, and the reasons
+ * for what the map leaves out are for whoever keeps it.
+ */
 /** @param {WorkspaceConfig} cfg */
 function pagePlan(cfg) {
-  const { app: _verdicts, ...plan } = /** @type {Record<string, unknown>} */ (
-    loadPlan(cfg)
-  );
+  const {
+    app: _verdicts,
+    coverage: _reasons,
+    ...plan
+  } = /** @type {Record<string, unknown>} */ (loadPlan(cfg));
   return plan;
 }
 

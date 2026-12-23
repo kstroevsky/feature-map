@@ -195,6 +195,33 @@ export function codesIn(line, re) {
   return [...new Set(out)];
 }
 
+/** A row of a table or a list that opens with a code of its own: a document defining a feature. */
+const DEFINES_RE =
+  /^\s*(?:\|\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|#{1,6}\s+)[`*_]*([A-Z][A-Z0-9]{0,7})-(\d{1,4})(?!\d)/;
+
+/**
+ * Codes a document defines under a prefix the list does not have at all (a whole area it lacks). Only a document that
+ * also defines codes of the list is read this way: elsewhere a row opening with UTF-8 or RFC-7231 is no feature.
+ * @param {string} text
+ * @param {Map<string, string>} byCode
+ * @returns {Array<{ code: string, line: number, text: string }>}
+ */
+export function strangeCodes(text, byCode) {
+  let known = 0;
+  const prefixes = new Set([...byCode.keys()].map((c) => c.split("-")[0]));
+  /** @type {Array<{ code: string, line: number, text: string }>} */
+  const out = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    const m = DEFINES_RE.exec(line);
+    if (!m) return;
+    const code = m[1] + "-" + Number(m[2]);
+    if (byCode.has(code)) known++;
+    else if (!prefixes.has(m[1]))
+      out.push({ code, line: i + 1, text: snippet(line) });
+  });
+  return known >= 3 ? out : [];
+}
+
 /** @param {string[]} prefixes @returns {RegExp} */
 export function codePattern(prefixes) {
   const p = prefixes
@@ -363,6 +390,11 @@ export function gatherEvidence(cfg) {
     }
     const p = relp(file);
     let any = false;
+    for (const x of strangeCodes(text, byCode)) {
+      const list = unknown.get(x.code) || [];
+      if (list.length < 3) list.push({ path: p, line: x.line, text: x.text });
+      unknown.set(x.code, list);
+    }
     text.split(/\r?\n/).forEach((line, i) => {
       const codes = codesIn(line, re);
       if (!codes.length) return;

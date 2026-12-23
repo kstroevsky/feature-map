@@ -133,6 +133,18 @@ export function buildParts(build: string) {
   };
 }
 
+/**
+ * The canvas notes a build says are new, reworded or gone: they are not on the map, so someone has to read them. By
+ * name only: their words go through the tool as text to read, never into a prompt sent in the person's place.
+ */
+export function notesToRead(build: string): string[] {
+  const head = "Canvas notes to read: ";
+  const line = buildParts(build).report.find((l) => l.startsWith(head)) || "";
+  return [
+    ...line.slice(head.length).matchAll(/(\S{1,120}) (new|changed|gone) “/g),
+  ].map((m) => `${m[1]} (${m[2]})`);
+}
+
 /** Lines of an agent's report that hand a call back to the person. */
 export function callsIn(report: string): string[] {
   return report
