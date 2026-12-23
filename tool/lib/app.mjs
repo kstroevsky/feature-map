@@ -957,7 +957,7 @@ export function readUiSource(src, ext) {
 }
 
 /** @param {string[]} paths @returns {string[]} */
-function listDumps(paths) {
+export function listDumps(paths) {
   /** @type {string[]} */
   const out = [];
   for (const p of paths) {
@@ -1016,14 +1016,14 @@ export async function captureWeb(url, file, { wait = 1500 } = {}) {
 // ---------- matching ----------
 
 /** Content words of a text: no stop words, numbers or short words. @param {string} n normalized */
-function contentWords(n) {
+export function contentWords(n) {
   return n
     .split(" ")
     .filter((w) => w.length >= 3 && /\p{L}/u.test(w) && !STOP.has(w));
 }
 
 /** Two words are one when their first five letters agree and their lengths are close (a crude stem for inflected languages). @param {string} a @param {string} b */
-function sameWord(a, b) {
+export function sameWord(a, b) {
   // A short word ("аудио") is one with a much longer one ("аудиовыход") only as an inflection, not a compound.
   if (Math.min(a.length, b.length) <= 5 && Math.abs(a.length - b.length) > 3)
     return false;
@@ -1174,14 +1174,15 @@ export function readApp(cfg, opts) {
 /**
  * Runs the app check.
  * @param {WorkspaceConfig} cfg
- * @param {{ options?: AppOptions | null, bindings?: BindingIndex }} [given]
+ * @param {{ options?: AppOptions | null, bindings?: BindingIndex, limit?: number, app?: ReturnType<typeof readApp> }} [given]
+ *   limit: how many places to keep per feature; app: the app, when it was already read
  * @returns {AppReport | null}  null when the check is off
  */
 export function gatherApp(cfg, given = {}) {
   const opts = given.options === undefined ? appOptions(cfg) : given.options;
   if (!opts) return null;
   const { root, relp, features, byCode, files, variants, lexicon, screensOf } =
-    readApp(cfg, opts);
+    given.app || readApp(cfg, opts);
 
   // Where each shown text is used: source and tests, not dictionaries.
   /** @type {Map<string, Array<{ f: SourceFile, line: number, text: string }>>} */
@@ -1453,7 +1454,7 @@ export function gatherApp(cfg, given = {}) {
         rank[a.kind] - rank[b.kind] ||
         (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line),
     );
-    r.hits = r.hits.slice(0, 12);
+    r.hits = r.hits.slice(0, given.limit ?? 12);
   }
   /** @type {Map<string, Map<string, number>>} */
   const pairs = new Map();

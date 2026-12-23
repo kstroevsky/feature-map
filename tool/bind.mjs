@@ -71,6 +71,12 @@ import {
 } from "./lib/evidence.mjs";
 import { limitText } from "./lib/app-limits.mjs";
 import { captureDevice } from "./lib/app-capture.mjs";
+import { discoverApp } from "./lib/discover.mjs";
+import {
+  discoveryLines,
+  proposeUnit,
+  rowFromCode,
+} from "./lib/discover-report.mjs";
 import {
   appOptions,
   appPath,
@@ -253,7 +259,7 @@ const score = (x) => (x == null ? "–" : x.toFixed(3));
  *   title?: string, try?: string, variant?: string, nth?: string,
  *   up?: string, label?: string, note?: string, do?: string,
  *   shows?: string, tag?: string, view?: string, bind?: boolean,
- *   save?: boolean, todo?: boolean, ref?: string, words?: boolean, designs?: string, device?: string, capture?: string, verdict?: string,
+ *   save?: boolean, todo?: boolean, discover?: boolean, ref?: string, add?: string, desc?: string, words?: boolean, designs?: string, propose?: string, unit?: string, device?: string, capture?: string, verdict?: string,
  *   state?: string, files?: string, by?: string, code?: string | string[],
  *   ui?: string | string[], phase?: string, feature?: string,
  *   journey?: string, apply?: string,
@@ -289,6 +295,7 @@ function parseArgs(argv) {
           "prune",
           "save",
           "todo",
+          "discover",
           "list",
           "plan",
           "suggestions",
@@ -369,6 +376,20 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 Saves the screen a running simulator or device shows now (iOS through
                                                 Maestro, which adds its helper app to the simulator; Android through
                                                 adb). It only reads: open each screen yourself, then save it.
+  node bind.mjs app <config> --discover [--json]
+                                                The other way round: what the app has and the list does not. Lists the
+                                                screens, sheets and panels whose own words no feature describes, those
+                                                nothing opens, and places where the app says it is not finished.
+                                                --unit <key> shows one's words.
+  node bind.mjs app <config> --propose <key> [--title "..."] [--area "..."] [--problem "..."] [--proposal "..."]
+                                                Proposes one of them as an addition (plan/suggestions.json) for the
+                                                product manager to accept or decline. The list itself is not touched.
+  node bind.mjs app <config> --add <key> [--id <id>] [--title "..."] [--area "..."] [--desc "..."] [--phase <key>]
+                [--files a.tsx:12,b.ts] [--state in|partial] [--write]
+                                                A row for something the app already has, with the code that shows it as
+                                                its source and as the check's verdict. <key> is a screen --discover
+                                                prints, or a new id with --title, --area and --files for a feature found
+                                                while reading. Without --write it is a draft to show.
   node bind.mjs app <config> --verdict <id> --state in|partial|missing|removed [--note "..."] [--files a,b] [--by claude]
                                                 Records what reading the code showed (plan/app.json); --state clear
                                                 removes it. A verdict wins over the match.
@@ -1411,6 +1432,92 @@ async function main() {
       console.log(
         `saved import.app in ${path.relative(process.cwd(), cfg.__file)}: every build runs the check`,
       );
+    }
+    if (opts.add) {
+      const key = String(opts.add);
+      const text = (/** @type {unknown} */ v) => (v ? String(v) : undefined);
+      const { row, verdict, file } = rowFromCode(
+        cfg,
+        key,
+        discoverApp(cfg, options).find((u) => u.key === key),
+        {
+          id: text(opts.id),
+          title: text(opts.title),
+          area: text(opts.area),
+          phase: text(opts.phase) || options.phase || undefined,
+          desc: text(opts.desc),
+          files: String(opts.files || "")
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean),
+          state: text(opts.state),
+          note: text(opts.note),
+          by: text(opts.by),
+          write: !!opts.write,
+        },
+      );
+      console.log(JSON.stringify(row, null, 1));
+      console.log(
+        `app check: ${verdict.state}, read in ${verdict.files.join(", ")}`,
+      );
+      console.log(
+        file
+          ? `added to ${path.relative(process.cwd(), file)}`
+          : "a draft: show it, then add it with --write",
+      );
+      return;
+    }
+    if (opts.discover || opts.propose || opts.unit) {
+      const units = discoverApp(cfg, options);
+      const wanted = opts.propose || opts.unit;
+      if (!wanted) {
+        const plan = /** @type {Record<string, any>} */ (loadPlan(cfg) || {});
+        const additions = (plan.suggestions || []).filter(
+          (/** @type {{ kind: string }} */ s) => s.kind === "add",
+        );
+        if (opts.json) console.log(JSON.stringify(units, null, 1));
+        else
+          for (const line of discoveryLines(units, { additions }))
+            console.log(line);
+        return;
+      }
+      const unit = units.find((u) => u.key === String(wanted));
+      if (!unit)
+        throw new Error(
+          `the app has no "${wanted}" (see app <config> --discover); known: ${units.map((u) => u.key).join(", ")}`,
+        );
+      if (!opts.propose) {
+        console.log(
+          `${unit.key} · ${unit.title} · ${unit.path} · ${unit.state}`,
+        );
+        if (unit.features.length)
+          console.log(`  features here: ${unit.features.join(", ")}`);
+        console.log("  its own words that no feature describes:");
+        for (const text of unit.texts) console.log(`  · ${text}`);
+        return;
+      }
+      if (unit.state === "listed" && !opts.title)
+        throw new Error(
+          `the list already describes "${unit.key}" (${unit.features.join(", ")}): pass --title to propose something else on it`,
+        );
+      const other = unit.suggested.find((id) => id !== "app-" + unit.key);
+      if (other && !opts.title)
+        throw new Error(
+          `"${other}" already proposes "${unit.key}": edit it, or pass --title to propose something else on it`,
+        );
+      const text = (/** @type {unknown} */ v) => (v ? String(v) : undefined);
+      const made = proposeUnit(cfg, unit, {
+        title: text(opts.title),
+        area: text(opts.area),
+        phase: options.phase || undefined,
+        problem: text(opts.problem),
+        proposal: text(opts.proposal),
+        by: text(opts.by),
+      });
+      console.log(
+        `proposed “${made.proposal.title}” in ${path.relative(process.cwd(), made.file)}: the product manager accepts or declines it in the map`,
+      );
+      return;
     }
     const r = /** @type {import("./lib/app.mjs").AppReport} */ (
       gatherApp(cfg, { options })

@@ -155,6 +155,39 @@ export function namedRows(cfg) {
     return o;
   });
 }
+/**
+ * Adds one row to the feature list, after the last one of its area. Only a list in the current layout: an older one is
+ * migrated first.
+ * @param {WorkspaceConfig} cfg
+ * @param {{ id: string, area: string, name: string, desc: string, phase: string, src: string }} row
+ * @returns {string}  the file written
+ */
+export function addRow(cfg, row) {
+  const file = rel(cfg, cfg.features.file);
+  if (!file.endsWith(".json"))
+    throw new Error(
+      "rows are added to a JSON feature list: move the project to the current layout first (migrate)",
+    );
+  const rows = /** @type {FeatureSourceRecord[]} */ (
+    JSON.parse(fs.readFileSync(file, "utf8"))
+  );
+  const { id, area, name, desc, phase, src } = row;
+  const last = rows.map((r) => r.area).lastIndexOf(area);
+  rows.splice(last < 0 ? rows.length : last + 1, 0, {
+    id,
+    area,
+    name,
+    desc,
+    phase,
+    inferred: false,
+    status: "none",
+    note: "",
+    src,
+  });
+  fs.writeFileSync(file, featureRowsJson(rows));
+  return file;
+}
+
 /** The folder's own README: what each part is and who writes it. Written by init and migrate. */
 export function layoutReadme() {
   return `# The feature map's files
