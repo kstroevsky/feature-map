@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -46,6 +47,57 @@ server.listen(0, "127.0.0.1", () => {
           /* already exited */
         }
       }
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "a process Chrome leaves behind does not keep the command that launched it running",
+  { timeout: 20000 },
+  () => {
+    const directory = fs.mkdtempSync(
+      path.join(os.tmpdir(), "feature-map-cdp-test-"),
+    );
+    const executable = path.join(directory, "fake-chrome.mjs");
+    const pidFile = path.join(directory, "updater.pid");
+    // Like Chrome's updater: started by Chrome, with its error output, and still there when Chrome is gone.
+    fs.writeFileSync(
+      executable,
+      `#!/usr/bin/env node
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+const updater = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], {
+  detached: true, stdio: ["ignore", "ignore", "inherit"],
+});
+fs.writeFileSync(${JSON.stringify(pidFile)}, String(updater.pid));
+updater.unref();
+process.stderr.write("DevTools listening on ws://127.0.0.1:9/devtools/browser/test\\n");
+setTimeout(() => {}, 30000);
+`,
+    );
+    fs.chmodSync(executable, 0o755);
+    try {
+      const run = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `import { launch } from ${JSON.stringify(new URL("../cdp.mjs", import.meta.url).href)};
+await launch(${JSON.stringify(executable)}).catch(() => console.log("stopped"));`,
+        ],
+        { encoding: "utf8", timeout: 12000 },
+      );
+      assert.equal(run.stdout.trim(), "stopped");
+      assert.equal(run.signal, null, "it ends by itself");
+      assert.equal(run.status, 0);
+    } finally {
+      if (fs.existsSync(pidFile))
+        try {
+          process.kill(Number(fs.readFileSync(pidFile, "utf8")));
+        } catch {
+          /* already gone */
+        }
       fs.rmSync(directory, { recursive: true, force: true });
     }
   },

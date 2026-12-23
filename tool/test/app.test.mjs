@@ -705,3 +705,72 @@ test(
     }
   },
 );
+
+test(
+  "the page leads with what is built when it has an app to compare with, and looks as before when it has none",
+  { skip: !findChrome() && "no Chrome (CHROME_PATH)" },
+  async () => {
+    const { load, cfgFile } = project();
+    // One feature of each kind in the current phase: confirmed, partly built and not built; the rest as matched.
+    const list = path.join(path.dirname(cfgFile), "product", "features.json");
+    const rows = JSON.parse(fs.readFileSync(list, "utf8"));
+    for (const f of rows)
+      if (["ex-01", "ex-03", "ex-05"].includes(f.id)) f.phase = "mvp";
+    fs.writeFileSync(list, JSON.stringify(rows));
+    writeVerdict(load(), "ex-01", { state: "in", note: "", by: "claude" });
+    writeVerdict(load(), "ex-05", { state: "partial", note: "", by: "claude" });
+    writeVerdict(load(), "ex-03", { state: "missing", note: "", by: "claude" });
+    const without = tmp();
+    B.build(load(), { out: without, dry: true });
+    setApp(cfgFile, { code: ["../app/src"], phase: "mvp" });
+    const out = tmp();
+    B.build(load(), { out, dry: true });
+    const page = await launch(/** @type {string} */ (findChrome()));
+    /** @param {string} dir */
+    const read = async (dir) => {
+      const srv = await serve(dir);
+      try {
+        await page.goto(srv.url + "/index.html#table");
+        return await page.eval(`new Promise((done) => {
+          const t0 = Date.now();
+          const q = (key) => document.querySelector('[data-fkey="' + key + '"]');
+          const tick = () => {
+            if (!q("rd-main") && Date.now() - t0 < 8000) return setTimeout(tick, 100);
+            const app = q("rd-app");
+            const got = {
+              app: app && app.textContent,
+              parts: [...document.querySelectorAll('[data-fkey^="rc:app:"]')].map((e) => e.dataset.fkey.slice(7)),
+              statuses: [...document.querySelectorAll('.st[class*=" in-"]')].map((e) => e.textContent.trim()),
+            };
+            if (!app) return done(got);
+            q("rc:app:partial").click();
+            setTimeout(() => {
+              got.partly = [...document.querySelectorAll(".fname")].map((e) => e.textContent.trim());
+              done(got);
+            }, 300);
+          };
+          tick();
+        })`);
+      } finally {
+        srv.close();
+      }
+    };
+    try {
+      const old = await read(without);
+      assert.equal(old.app, null, "no app check, no claim about the app");
+      assert.deepEqual([old.parts, old.statuses], [[], []]);
+      const got = await read(out);
+      assert.match(got.app, /in the app/i);
+      assert.ok(got.parts.includes("partial") && got.parts.includes("missing"));
+      for (const label of ["Built", "Partly built", "Not built"])
+        assert.ok(
+          got.statuses.some((/** @type {string} */ s) => s.startsWith(label)),
+          `${label} in ${got.statuses.join(" | ")}`,
+        );
+      assert.equal(got.partly.length, 1);
+      assert.match(got.partly[0], /Cycle ride cells/);
+    } finally {
+      await page.close();
+    }
+  },
+);

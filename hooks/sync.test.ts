@@ -485,6 +485,38 @@ test("a design change viewers cannot see (a board moved on the canvas) is pulled
   ).toBe(BUILT.buildId);
 });
 
+test("notes that changed on the canvas are read, though nothing on the map changed", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, {
+    change: "a",
+    build: CLEAN.replace(
+      "wrote ",
+      "summary:\n  » Canvas notes to read: app/n1 changed “Kits”; app/n2 new “Export”\nwrote ",
+    ),
+    mapFiles: { "boards/app.json": H("1"), "index.html": H("9") },
+    mapPage:
+      '<html>... "buildId":"a0a0a0a0a0a0a0a0","contentId":"c0c0c0c0c0c0c0c0" ...</html>',
+  });
+  w.files[`${ROOT}/feature-map/dist/build.json`] = JSON.stringify({
+    ...BUILT,
+    contentId: "c0c0c0c0c0c0c0c0",
+  });
+  w.files[`${ROOT}/feature-map/.pull/published.json`] = JSON.stringify({
+    buildId: "a0a0a0a0a0a0a0a0",
+    contentId: "c0c0c0c0c0c0c0c0",
+    mapUrl: MAP,
+  });
+  await start($);
+  const said = await designs($);
+  await clock.advance(10);
+  expect(said).toContain("The canvas's notes changed");
+  expect(w.spawns).toEqual([]);
+  expect(w.prompts.length).toBe(1);
+  expect(w.prompts[0]).toContain("- app/n1 (changed)\n- app/n2 (new)");
+  expect(w.prompts[0]).not.toContain("Export"); // the notes' words are read as text, not sent as a prompt
+  expect(w.prompts[0]).toContain("feature-bind.config.json --read all");
+});
+
 test("a publish that did not reach the map is tried once more, then the person is told what differs", async ($, on) => {
   const clock = mock.clock(on);
   const w = withBuild(

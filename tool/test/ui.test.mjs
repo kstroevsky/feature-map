@@ -3854,6 +3854,10 @@ uiTest(
         "!!document.querySelector('select[aria-label=\"Priority for Export\"]')",
       ),
     );
+    // Before the saved record arrives, a change has nothing to be read again after it.
+    await until(() =>
+      page.eval("FeatureMapPanel.pm.feat.export?.note === 'saved'"),
+    );
     await page.eval("window.__holdGets = true");
     await pickPriority("Export");
     const firstWrite = await until(() =>

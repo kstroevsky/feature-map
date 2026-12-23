@@ -1924,3 +1924,80 @@ test("CLI query surfaces approvalOutdated when design changed after PM approval 
     ws.dispose();
   }
 });
+
+test("what a source already settled is no open question, and the product manager's call wins over it", () => {
+  const ws = makeWorkspace();
+  try {
+    /** @param {string} name @param {(list: any[]) => void} change */
+    const edit = (name, change) => {
+      const file = path.join(ws.fmDir, "plan", name + ".json");
+      const list = JSON.parse(fs.readFileSync(file, "utf8"));
+      change(list);
+      fs.writeFileSync(file, JSON.stringify(list, null, 2) + "\n");
+    };
+    edit("suggestions", (list) =>
+      list.push({
+        id: "sug-passkey",
+        kind: "improve",
+        title: "Add passkey option",
+        problem: "",
+        proposal: "",
+        features: ["sign-in"],
+      }),
+    );
+    const none = path.join(ws.root, "pm-none.json");
+    fs.writeFileSync(none, "{}");
+    /** @param {string} pm */
+    const blockers = (pm) =>
+      runJson(ws.root, BIND_BIN, [
+        "context",
+        ws.configFile,
+        "sign-in",
+        "--pm",
+        pm,
+        "--json",
+      ]).feature.blockers;
+    assert.ok(blockers(none).includes("untriaged"));
+    assert.ok(blockers(none).includes("open"));
+
+    const outcomeFrom = "canvas mark “Agreed”";
+    edit("suggestions", (list) =>
+      Object.assign(list.at(-1), { outcome: "accepted", outcomeFrom }),
+    );
+    edit("conflicts", (list) =>
+      Object.assign(list[0], { outcome: "resolved", outcomeFrom }),
+    );
+    edit("decisions", (list) =>
+      Object.assign(list[1], {
+        outcome: "decided",
+        outcomeFrom,
+        answer: "No watermark",
+      }),
+    );
+    const settled = blockers(none);
+    assert.ok(!settled.includes("untriaged") && !settled.includes("open"));
+
+    const decided = runJson(ws.root, BIND_BIN, [
+      "decisions",
+      ws.configFile,
+      "--status",
+      "decided",
+      "--pm",
+      none,
+      "--json",
+    ]).decisions;
+    assert.deepEqual(
+      decided.map((/** @type {any} */ d) => [d.id, d.decision]),
+      [["dec-pdf-watermark", "No watermark"]],
+    );
+
+    const reopened = path.join(ws.root, "pm-reopened.json");
+    fs.writeFileSync(
+      reopened,
+      JSON.stringify({ pmDecisions: { "conf-auth-gate": { status: "open" } } }),
+    );
+    assert.ok(blockers(reopened).includes("open"));
+  } finally {
+    ws.dispose();
+  }
+});
