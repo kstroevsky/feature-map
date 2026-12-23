@@ -350,6 +350,30 @@ describe("core condition and readiness selectors", () => {
     ]);
   });
 
+  it("leaves a built feature out of what is left to get ready, whatever its plan lacks", () => {
+    const built = blockersOf(
+      { ...feature, status: "none" },
+      {
+        ...ready,
+        priority: "",
+        hasPlatforms: true,
+        fullyChecked: false,
+        openCount: 1,
+        built: true,
+      },
+    );
+    expect(built).toEqual(["built"]);
+    expect(readyKeys(built)).toEqual(["built"]);
+    expect(readyBucket(built)).toBe("built");
+    expect(
+      blockersOf(feature, { ...ready, built: true, excluded: true }),
+    ).toBeNull();
+    const summary = summarizeReadiness([built, ["noprio"], []]);
+    expect(summary.total).toBe(2);
+    expect(summary.ready).toBe(1);
+    expect(Object.keys(summary.blockerCounts)).toEqual(["noprio"]);
+  });
+
   it("keeps overview buckets based on blocker precedence and platform outcomes", () => {
     expect(readyBucket(null)).toBe("out");
     expect(readyBucket([])).toBe("ready");
@@ -568,5 +592,71 @@ describe("outdated approval detection (plan §5.2)", () => {
         hasDrift: true,
       }),
     ).toBe(false);
+  });
+});
+
+describe("what the design and the plan already settle", () => {
+  const facts = {
+    excluded: false,
+    phase: "P1",
+    openCount: 0,
+    needsVariant: false,
+    pendingSuggestions: 0,
+  };
+  const row = { kind: "feature", status: "drawn" };
+  const ready = {
+    ...facts,
+    priority: "must",
+    hasPlatforms: false,
+    fullyChecked: true,
+  };
+
+  it("does not call a drawing approved while the canvas still discusses it", () => {
+    const open = { ...facts, standing: "discuss" as const };
+    expect(automaticCondition(row, open)).toBe("decision");
+    expect(workspaceStatus(row, { ...open, drifted: false }, undefined)).toBe(
+      "decision",
+    );
+    expect(blockersOf(row, { ...ready, standing: "discuss" })).toEqual([
+      "open",
+    ]);
+  });
+
+  it("treats a feature drawn only on refused boards as not designed", () => {
+    const refused = { ...facts, standing: "refused" as const };
+    expect(automaticCondition(row, refused)).toBe("develop");
+    expect(
+      workspaceStatus(row, { ...refused, drifted: false }, undefined),
+    ).toBe("refine");
+    expect(blockersOf(row, { ...ready, standing: "refused" })).toEqual([
+      "undesigned",
+    ]);
+  });
+
+  it("leaves agreed drawings, built features and the PM's own call alone", () => {
+    expect(automaticCondition(row, { ...facts, standing: "agreed" })).toBe(
+      "review",
+    );
+    expect(
+      automaticCondition(row, { ...facts, standing: "discuss", inApp: true }),
+    ).toBe("review");
+    expect(
+      workspaceStatus(
+        row,
+        { ...facts, standing: "discuss", drifted: false },
+        "approved",
+      ),
+    ).toBe("approved");
+  });
+
+  it("counts an item its source has settled as closed until the PM reopens it", () => {
+    const items = [{ id: "a", outcome: "resolved" }, { id: "b" }];
+    expect(countOpenAssessmentItems(items, {})).toBe(1);
+    expect(countOpenAssessmentItems(items, { a: { status: "open" } })).toBe(2);
+    const ideas = [{ id: "a", outcome: "rejected" }, { id: "b" }];
+    expect(countPendingAssessmentSuggestions(ideas, {})).toBe(1);
+    expect(
+      countPendingAssessmentSuggestions(ideas, { a: { status: "" } }),
+    ).toBe(2);
   });
 });

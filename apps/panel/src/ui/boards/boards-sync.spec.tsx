@@ -288,6 +288,41 @@ describe("Boards sync, drift, and coverage views", () => {
     expect(openDesign).toHaveBeenCalledWith("export");
   });
 
+  it("shows where the canvas says a board stands, and nothing for a board without a mark", () => {
+    const row = {
+      boardTitle: "Home",
+      canvasTitle: "Main",
+      features: [],
+      elementCount: 0,
+      unbound: [],
+      changed: null,
+    };
+    const markup = renderToStaticMarkup(
+      <table>
+        <tbody>
+          <BoardsCoverageBody
+            onOpenDesign={() => {}}
+            t={id}
+            rows={[
+              {
+                ...row,
+                key: "a",
+                standing: { k: "agreed", t: "Agreed", why: "the legend" },
+              },
+              { ...row, key: "b", standing: { k: "refused", t: "Refused" } },
+              { ...row, key: "c", standing: null },
+            ]}
+          />
+        </tbody>
+      </table>,
+    );
+    expect(markup).toContain(
+      '<span class="cellrow"><span class="tt">Home</span><span class="tier t1" title="the legend">Agreed</span></span>',
+    );
+    expect(markup).toContain('<span class="tier">Refused</span>');
+    expect(markup.match(/class="tier/g)).toHaveLength(2);
+  });
+
   it("renders per-board coverage rows with walkthrough chips, unbound controls, and change lists", () => {
     const translated: string[] = [];
     const markup = renderToStaticMarkup(
