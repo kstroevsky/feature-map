@@ -8,6 +8,7 @@ import { MAP_DIR } from "../paths.mjs";
 import { loadConfig } from "../project.mjs";
 import { holds } from "../ref.mjs";
 import { stray, strayText } from "./bounds.mjs";
+import { answersText } from "./clash-answers.mjs";
 import { atWork, progress } from "./cut.mjs";
 import { changes, treeOf } from "./files.mjs";
 import { byName } from "./folder.mjs";
@@ -283,8 +284,10 @@ function put(dir, who, message, mine, o, keep) {
       const { tree, clashes, problems } = merged;
       if (clashes.length || problems.length) {
         const name = kept();
+        const sides = { base, mine, branch: tip };
+        const about = clashes.length ? answersText(dir, sides, clashes) : [];
         const text = clashes.length
-          ? clashText(dir, message, name, o.from, clashes, chosen)
+          ? clashText(dir, message, name, o.from, clashes, chosen, about)
           : mendText(dir, message, name, o.from, [
               "together with the saves of others the map would have problems that neither has alone",
               ...problems,

@@ -25,6 +25,15 @@ function repoOf(cfg) {
   return repositoryOf(code.length ? code : [root])?.root || "";
 }
 
+/** The branches the map is read from, and the repository they are in, or "". @param {WorkspaceConfig} cfg */
+export function codeOf(cfg) {
+  const { branches } = /** @type {{ branches?: unknown }} */ (
+    cfg.import?.app || {}
+  );
+  const more = Array.isArray(branches) ? branches.map(String) : [];
+  return { root: repoOf(cfg), refs: [refOf(cfg), ...more].filter(Boolean) };
+}
+
 /**
  * The commits of the branches the map is read from: that of `import.app.ref`, then of each in `import.app.branches`.
  * One that is not there is a `-`.

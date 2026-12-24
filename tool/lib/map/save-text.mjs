@@ -29,13 +29,17 @@ const list = (lines) => [
  * @param {string[]} args
  */
 export function saveCommand(dir, message, args) {
+  // It must not look like an option.
+  const first = message.split("\n")[0].replace(/^[-\s]+/, "");
+  return mapCommand(dir, ["save", first, ...args]);
+}
+
+/** A command of the tool on the map of this project, from wherever a person is. @param {string} dir @param {string[]} args */
+export function mapCommand(dir, args) {
   const top = path.dirname(dir);
   const tool = path.join(TOOL_DIR, "bind.mjs");
   const near = inside(real(top), tool) ? path.relative(real(top), tool) : tool;
-  // It must not look like an option.
-  const first = message.split("\n")[0].replace(/^[-\s]+/, "");
-  const words = ["node", near, "save", first, ...args];
-  return `cd ${quoted(top)} && ${words.map(quoted).join(" ")}`;
+  return `cd ${quoted(top)} && ${["node", near, ...args].map(quoted).join(" ")}`;
 }
 
 /**
@@ -83,8 +87,17 @@ const kept = (name, from) =>
  * @param {string | undefined} from
  * @param {Clash[]} clashes
  * @param {ReturnType<typeof chooser>} chosen  what is settled already
+ * @param {string[]} [more]  what else there is to know before choosing
  */
-export function clashText(dir, message, name, from, clashes, chosen) {
+export function clashText(
+  dir,
+  message,
+  name,
+  from,
+  clashes,
+  chosen,
+  more = [],
+) {
   const names = clashes.map(called);
   const one = names.length === 1;
   const args = [...(from ? ["--from", from] : []), ...chosen.given()];
@@ -107,6 +120,7 @@ export function clashText(dir, message, name, from, clashes, chosen) {
       : [
           "To choose for each, give --mine or --branch once for every name above, written as it is there.",
         ]),
+    ...more,
   ].join("\n");
 }
 
