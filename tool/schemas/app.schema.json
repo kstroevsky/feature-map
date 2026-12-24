@@ -34,6 +34,78 @@
      },
      "at": {
       "type": "string"
+     },
+     "commit": {
+      "type": "string"
+     },
+     "code": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     },
+     "match": {
+      "type": "string",
+      "enum": [
+       "none",
+       "mention",
+       "code",
+       "ui"
+      ]
+     },
+     "also": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "state": {
+         "type": "string",
+         "enum": [
+          "in",
+          "partial",
+          "missing",
+          "removed"
+         ]
+        },
+        "note": {
+         "type": "string"
+        },
+        "files": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "by": {
+         "type": "string"
+        },
+        "at": {
+         "type": "string"
+        },
+        "commit": {
+         "type": "string"
+        },
+        "code": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "string"
+         }
+        },
+        "match": {
+         "type": "string",
+         "enum": [
+          "none",
+          "mention",
+          "code",
+          "ui"
+         ]
+        }
+       },
+       "required": [
+        "state"
+       ],
+       "additionalProperties": false
+      }
      }
     },
     "required": [

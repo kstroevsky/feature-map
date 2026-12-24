@@ -30,7 +30,7 @@ import {
  * term: a technical word of its description in the code; ui: one of these seen in a built app's screen.
  * @typedef {{ kind: "code" | "test" | "label" | "bound" | "phrase" | "term" | "ui", path: string, line: number, text: string, neg?: boolean }} AppHit
  */
-/** @typedef {{ state: VerdictState, note?: string, files?: string[], by?: string, at?: string }} AppVerdict */
+/** @typedef {import("./types.js").AppVerdict} AppVerdict */
 /** @typedef {{ state: AppState, auto: AppState, screens: string[], hits: AppHit[], related: string[], verdict?: AppVerdict, limits?: import("./app-limits.mjs").Limit[] }} AppFeature */
 /**
  * @typedef {object} AppReport

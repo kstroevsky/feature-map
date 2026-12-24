@@ -867,3 +867,31 @@ export interface CodeView {
   /** Held by some branch, local or fetched. */
   onABranch(commit: string): boolean;
 }
+
+/** What someone decided about a feature after reading the code (plan/app.json). */
+export interface AppVerdict {
+  state: "in" | "partial" | "missing" | "removed";
+  note?: string;
+  files?: string[];
+  by?: string;
+  at?: string;
+  /** The code commit it was checked at, 40 hex; "+" added when the cited files had uncommitted changes. */
+  commit?: string;
+  /** Cited place, as written in `files` -> its fingerprint. */
+  code?: Record<string, string>;
+  /** What the automatic check found then. */
+  match?: "none" | "mention" | "code" | "ui";
+  /** Answers of other branches, newest first; they have no `also` of their own. */
+  also?: AppVerdict[];
+}
+
+/** Why an answer has to be checked again. */
+export type Why = "around" | "gone" | "file" | "stronger" | "uncited";
+
+/** Whether an answer holds on the code in front of the reader. */
+export interface Standing {
+  state: "here" | "carried" | "again";
+  why?: Why;
+  /** The cited places, with today's line numbers. */
+  files: string[];
+}

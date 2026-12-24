@@ -1,0 +1,173 @@
+// @ts-check
+// Whether an answer about the app still holds on the code in front of the reader. A commit is only a record of where
+// it was checked; a fingerprint of the cited code decides. Nothing here reads files or asks Git: the view does.
+
+import { shortHash } from "./fingerprint.mjs";
+
+/** @typedef {import("./types.js").AppVerdict} AppVerdict */
+/** @typedef {import("./types.js").CodeView} CodeView */
+/** @typedef {import("./types.js").Standing} Standing */
+/** @typedef {import("./types.js").Why} Why */
+
+/** Lines kept on each side of a cited one. */
+const NEAR = 8;
+/** How much the automatic check found, weakest first. */
+const FOUND = ["none", "mention", "code", "ui"];
+
+/** @type {Record<Why, string>} */
+export const WHY_TEXT = {
+  around: "the line is still there, the code around it changed",
+  gone: "the cited line is gone",
+  file: "the cited file changed or is gone",
+  stronger: "the automatic check now finds more than it did",
+  uncited: "it cites no code, and was read in other code",
+};
+
+/** `[branch:]path[:line]`; line 0 is the whole file. A branch's name cannot hold a colon. @param {string} text */
+export function citedPlace(text) {
+  const at = /:(\d+)$/.exec(text);
+  const rest = at ? text.slice(0, at.index) : text;
+  const colon = rest.indexOf(":");
+  return {
+    ref: colon < 0 ? "" : rest.slice(0, colon),
+    path: rest.slice(colon + 1),
+    line: at ? Number(at[1]) : 0,
+  };
+}
+
+/** The lines as they are compared: spacing does not count. @param {string} text */
+function linesOf(text) {
+  const lines = text.split("\n");
+  if (lines[lines.length - 1] === "") lines.pop();
+  return lines.map((l) => l.replace(/\s+/g, " ").trim());
+}
+
+/**
+ * A whole file is one hash; a line is `<lines>.<near>.<own>`: the window around it, which decides, and the line
+ * alone, which explains.
+ * @param {string} text
+ * @param {number} line  from 1; 0 for the whole file
+ */
+export function printOf(text, line) {
+  const lines = linesOf(text);
+  if (!line) return shortHash(lines.join("\n"));
+  if (line < 1 || line > lines.length)
+    throw new RangeError(`line ${line} of a file with ${lines.length} lines`);
+  const near = lines.slice(Math.max(0, line - 1 - NEAR), line + NEAR);
+  return `${near.length}.${shortHash(near.join("\n"))}.${shortHash(lines[line - 1])}`;
+}
+
+/** The one nearest the old line. @param {number[]} found @param {number} line */
+const nearest = (found, line) =>
+  found.sort((a, b) => Math.abs(a - line) - Math.abs(b - line))[0];
+
+/**
+ * Looks for the fingerprinted code anywhere in the file.
+ * @param {string} print
+ * @param {string | null} text  the file now, null when it is not there
+ * @param {number} line  where it was
+ * @returns {{ holds: boolean, line: number, why?: Why }}
+ */
+export function comparePrint(print, text, line) {
+  if (text === null) return { holds: false, line, why: "file" };
+  if (!line)
+    return printOf(text, 0) === print
+      ? { holds: true, line }
+      : { holds: false, line, why: "file" };
+  const [size, near, own] = print.split(".");
+  const length = Number(size);
+  const lines = linesOf(text);
+  // The window is cut short at the start of a file, so this is where the cited line stands in it.
+  const offset = Math.min(NEAR, line - 1);
+  /** @type {number[]} */
+  const found = [];
+  for (let i = 0; i + length <= lines.length; i++)
+    if (shortHash(lines.slice(i, i + length).join("\n")) === near)
+      found.push(i + offset + 1);
+  if (found.length) return { holds: true, line: nearest(found, line) };
+  const alone = lines.flatMap((l, i) => (shortHash(l) === own ? [i + 1] : []));
+  return alone.length
+    ? { holds: false, line: nearest(alone, line), why: "around" }
+    : { holds: false, line, why: "gone" };
+}
+
+/** A recorded commit without the mark of uncommitted changes, which Git does not know. @param {AppVerdict} a */
+const hashOf = (a) => (a.commit || "").replace(/\+$/, "");
+
+/**
+ * @param {AppVerdict} answer
+ * @param {{ auto: string, view: CodeView }} o  auto: what the automatic check finds now
+ * @returns {Standing}
+ */
+export function standingOf(answer, { auto, view }) {
+  /** @type {Set<Why>} */
+  const broken = new Set();
+  const files = (answer.files || []).map((text) => {
+    const { ref, path, line } = citedPlace(text);
+    const print = answer.code?.[text];
+    if (!print) {
+      broken.add("around");
+      return text;
+    }
+    // The branch says where it was read; it is compared with the same path here.
+    const now = comparePrint(print, view.read(path), line);
+    if (now.why) broken.add(now.why);
+    return (ref ? ref + ":" : "") + path + (now.line ? ":" + now.line : "");
+  });
+  const here = !view.commit || view.has(hashOf(answer));
+  const built = answer.state === "in" || answer.state === "partial";
+  // The worst first: a place that is gone needs a new answer, whatever the others say.
+  let why = /** @type {Why[]} */ (["file", "gone", "around"]).find((w) =>
+    broken.has(w),
+  );
+  if (!why && built && !files.length && !here) why = "uncited";
+  if (
+    !why &&
+    !built &&
+    answer.match &&
+    FOUND.indexOf(auto) > FOUND.indexOf(answer.match)
+  )
+    why = "stronger";
+  if (why) return { state: "again", why, files };
+  return { state: here ? "here" : "carried", files };
+}
+
+/** One record as its answers, newest first. @param {AppVerdict} answer @returns {AppVerdict[]} */
+function answersIn({ also = [], ...newest }) {
+  return [newest, ...also];
+}
+
+/**
+ * The answer to use on this code: one read in its history, else one carried over, the newest of each. When none holds,
+ * the newest, to be checked again.
+ * @param {AppVerdict} answer
+ * @param {{ auto: string, view: CodeView }} o
+ * @returns {{ answer: AppVerdict, standing: Standing | null }}
+ */
+export function pickAnswer(answer, o) {
+  const all = answersIn(answer);
+  // Made before answers recorded their code: used as it is.
+  if (!answer.commit && !answer.code) return { answer: all[0], standing: null };
+  const judged = all.map((a) => ({ answer: a, standing: standingOf(a, o) }));
+  return (
+    judged.find((j) => j.standing.state === "here") ||
+    judged.find((j) => j.standing.state === "carried") ||
+    judged[0]
+  );
+}
+
+/**
+ * The record after a new answer. Only the answers of other branches stay beside it: not those of this history, nor
+ * those of code no branch holds any more.
+ * @param {AppVerdict | undefined} previous
+ * @param {AppVerdict} next
+ * @param {CodeView} view
+ * @returns {AppVerdict}
+ */
+export function replaceAnswer(previous, next, view) {
+  const also = (previous ? answersIn(previous) : []).filter((a) => {
+    const commit = hashOf(a);
+    return commit !== "" && !view.has(commit) && view.onABranch(commit);
+  });
+  return also.length ? { ...next, also } : next;
+}
