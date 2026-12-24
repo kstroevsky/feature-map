@@ -2054,6 +2054,38 @@ test("agents are not told an answer that no longer holds", () => {
   assert.equal(feature().excluded, undefined);
 });
 
+test("agents are answered from this checkout's code, whatever the published map reads", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  const run = (/** @type {string[]} */ ...args) =>
+    JSON.parse(p.run(...args, "--json"));
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  p.run("app", cfg); // the saved report: feat/next has the feature
+  p.put("app/src/Mixer.tsx", "export const Mixer = () => <Text>Loud</Text>;\n");
+  const head = p.git("rev-parse", "HEAD").trim();
+  const code = { branch: "main", commit: head, changed: true };
+  const r = run("context", cfg, "mx-01");
+  assert.deepEqual(r.code, code);
+  assert.equal(r.appEvidence.status, "none");
+  assert.deepEqual(run("search", cfg, "mute").code, code);
+  assert.deepEqual(run("query", cfg, "get_project_context").code, code);
+  p.git("checkout", "-q", "--", "app");
+  p.git("checkout", "-q", "feat/next");
+  assert.equal(run("context", cfg, "mx-01").appEvidence.status, "code");
+});
+
+test("without an app to read, agents get the saved report and still the commit", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  p.edit((c) => delete c.import.app);
+  p.put("feature-map/log/app.json", {
+    byFeature: { "mx-01": { state: "code", auto: "code" } },
+  });
+  const r = JSON.parse(p.run("context", cfg, "mx-01", "--json"));
+  assert.equal(r.appEvidence.status, "code");
+  assert.equal(r.code.commit, p.git("rev-parse", "HEAD").trim());
+});
+
 test("an answer holds for agents only if the code it cites is the same here", () => {
   const p = repository();
   const cfg = path.join("feature-map", "config.json");
