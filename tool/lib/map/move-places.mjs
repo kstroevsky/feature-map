@@ -92,13 +92,16 @@ export function placed(places, file, id) {
  * @param {Places} places
  * @param {string} file
  */
-export const allPlaced = (places, file) => [
-  ...new Set(
-    [undefined, ...places.designs.map(({ id }) => id)].flatMap(
-      (id) => placed(places, file, id) ?? [],
+export function allPlaced(places, file) {
+  const ids = places.designs.filter((d) => inside(d.dir, file));
+  return [
+    ...new Set(
+      [undefined, ...ids.map(({ id }) => id)].flatMap(
+        (id) => placed(places, file, id) ?? [],
+      ),
     ),
-  ),
-];
+  ];
+}
 
 /** The old copy's file of the tool, as this copy of the tool has it. @param {Places} places @returns {(file: string) => string} */
 export const toolFile = (places) => (file) => {

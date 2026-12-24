@@ -62,6 +62,7 @@ export function converted(top, files) {
   };
   for (const { id, from } of files) {
     const disk = onDisk(top, from).toString("latin1");
+    // Git reads one name a line here, so a name of two lines cannot be asked about.
     if (!disk.includes("\r\n") || from.includes("\n")) continue;
     const blob = Buffer.from(disk.replaceAll("\r\n", "\n"), "latin1");
     if (blobId(blob, id) !== id) continue;
