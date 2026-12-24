@@ -204,6 +204,12 @@ component is often a whole screen, and it needs a parser per language, which the
 - **Your checkout:** `build --here` makes a local page from the code in front of you, uncommitted changes included. It is
   never published. What agents ask (`context`, `search`, `query`) is answered from this code too, and names the commit.
 
+- **Several branches of one product** (added on the owner's word, 24 December: "there're different features across
+  different branches but it's the same product"). `import.app.branches` lists branches to read beside `ref`, which stays
+  the main line and comes first. A feature counts as in the app only when the main line has it; otherwise the page says
+  which branch has it, and counts it apart. The checklist and the documents come from the main line. An answer about one
+  branch never changes which answer another uses. A listed branch that is gone is left out, with a note.
+
 ### 6. Protection
 
 GitHub refuses branch rules for the Spokodrums repository, which is private, on the current plan ("Upgrade to GitHub
@@ -268,6 +274,6 @@ leave out what the reader skips), and the wording of messages.
 
 ## Open for the owner
 
-**Which branch does the published Spokodrums map describe?** Needed at step 5 only. The three newer branches have
-diverged: none contains another. The candidates are `feat/structure-v3-design` (matches the designs),
-`feat/drumsheet-audio-import` and `feat/drumsheet-visual-import` (both newest, 23 December).
+Settled on 24 December: the published Spokodrums map reads `main` as the main line, and beside it
+`feat/structure-v3-design`, `feat/drumsheet-audio-import` and `feat/drumsheet-visual-import`. None of the three contains
+another.

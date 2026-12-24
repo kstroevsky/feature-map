@@ -41,6 +41,8 @@ The design is silent on these, or needs a small change. Each is pinned by a test
 11. **The branch has a `.gitattributes` with `* -text`.** Otherwise a person's `core.autocrlf` rewrites line ends, and the design copies are no longer the bytes in Claude.
 12. **`branch` names the ignore files of other tools.** Git's exclude list hides `.feature-map/` from Git only: Prettier and ESLint read it when run on the whole project, and Expo's build upload follows `.easignore` instead.
 13. **An answer describes the code in front of whoever gives it**, unless `--ref` names a branch. `import.app.ref` decides what the published map reads, not what someone has just looked at.
+14. **An automatic check leaves unsaved edits alone.** While the folder has unsaved edits that no sync began, a scheduled or session-start check pulls, builds, saves and publishes nothing, and says why.
+15. **Postponed:** the lock between sessions (Task 15) and pushing the map's branch (Task 12). Until then one session at a time syncs a map, and a person pushes.
 
 ## Review Focus
 
@@ -847,6 +849,10 @@ test("a map in the code works as before; once it has moved, its old copy is neit
 - [ ] **Step 3: Implement.** `openMap` runs at the start and before each sync, when `<root>/.git` exists. `context` looks for `.feature-map/.feature-map.json` first, then the marker in the code, and starts no process. `/designs log` reads the branch's history for such a map.
 - [ ] **Step 4:** Run `claude plugin test . && pnpm test:unit && pnpm typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `Feature: the plugin opens a map that has its own branch`, then `Testing: …`.
+
+### Task 14b: The map reads several branches (added 24 December)
+
+The owner's word: several branches hold different features of one product. `import.app.branches` beside `import.app.ref`; `tool/lib/app-branches.mjs` reads each, says which one has a feature, and keeps the main line's record first. The page counts "only on a branch" apart from what is in the app: in the readiness, the phases and the text for agents too. An answer about one branch never changes which answer another uses.
 
 ### Task 15: One session syncs, and one sync is one commit
 
