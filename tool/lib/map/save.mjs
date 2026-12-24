@@ -177,7 +177,9 @@ function save(dir, entry, message, o) {
   }
   const edited = tree !== idOf(dir, `${head}^{tree}`);
   if (!edited && holds(dir, head, tip))
-    return result("nothing", "nothing to save", { commit: tip });
+    return result("nothing", ["nothing to save", ...notes].join("\n"), {
+      commit: tip,
+    });
   const base = baseOf(dir, head, tip);
   if (!base)
     return stopped(

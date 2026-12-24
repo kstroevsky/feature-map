@@ -9,6 +9,7 @@ import { patience } from "../lib/map/cut.mjs";
 import { saveMap, unsavedSaves } from "../lib/map/save.mjs";
 import { folder, head, inFolder, tip } from "./helpers/map-repos.mjs";
 import {
+  APP,
   command,
   elsewhere,
   isLevel,
@@ -216,4 +217,20 @@ test("the folder cannot be moved to a newer save, and has a part of it: that par
   say(p, "mx-01", "mine");
   assert.equal(save(p).state, "saved");
   assert.equal(p.git("show", `feature-map:${first}`), "new\n");
+});
+
+test("nothing to save, and the folder has to stay behind the branch: `save` says why", () => {
+  const p = one();
+  elsewhere(p, "mx-01", "there");
+  // Taken with Git and then deleted: Git takes it for one that is there already, and does not write it.
+  inFolder(p, "checkout", "feature-map", "--", APP);
+  fs.rmSync(path.join(folder(p), APP));
+  const r = save(p);
+  assert.equal(r.state, "nothing");
+  assert.match(
+    r.text,
+    /^nothing to save\nplan\/app\.json .*stays behind the branch/,
+  );
+  assert.equal(save(p).text, "nothing to save");
+  isLevel(p);
 });
