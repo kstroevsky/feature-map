@@ -6,6 +6,10 @@ With the feature-map plugin installed, the mod does steps 1 to 5 by itself: when
 
 Only Claude can list and read the designs in Claude; the Node tool does the comparing and recording. Below, `CFG` is the project's `feature-map/config.json` and `MAP` the feature map's link (`map` in `.feature-map.json`).
 
+## A map on a branch of its own
+
+The steps are the same, with other paths: the tool is `.feature-map/tool/bind.mjs`, `CFG` is `.feature-map/config.json`, and `MAP` is in `.feature-map/.feature-map.json`. First run `where --checkout` with the plugin's copy of the tool ([README](README.md#a-map-on-a-branch-of-its-own)). Each step that changes the map saves it to the branch `feature-map` by itself; after an edit by hand, run `save "what changed"`. A stopped save has to be settled before you publish: the folder is behind the branch, so its build would be older. Sync from one session at a time.
+
 ## Steps
 
 1. **Check.** For each canvas in `CFG`, list its files with the Artifact tool (`action: "list"`, `scope: "files"`, the canvas `url`). Compare the version with `sync.json`.

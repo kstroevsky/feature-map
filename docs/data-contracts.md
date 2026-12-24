@@ -22,6 +22,8 @@ The 0.11.0 baseline panel reads eight collections — `pmFeatures`, `pmSuggestio
 
 The C3 historical vendor regression additionally executes both independently installed 0.11.0 and modernized CLIs from disposable consumer roots, covering initialization, builds, validation and the copied manifest. These local runs do not establish Claude plugin installation behavior.
 
+A map on a branch of its own ([ADR 0004](adr/0004-map-branch.md)) keeps its copy in `tool/` on that branch, with the same manifest. `upgrade` replaces the copy that the marker's `tool` names, and refuses a `tool` that is not a `bind.mjs` in a folder of its own. The plugin runs such a copy only when its files are those of a release it knows, or of its own version, or when a person accepted exactly these files (kept in the repository's local Git config).
+
 ## C4 — Existing routes
 
 Keep `#workspace`, `#graph`, `#overview`, `#table`, `#features`, `#roadmap`, `#flows`, `#decisions`, `#boards`, `#reference`, aliases `#product` and `#about`, and deep links `#f-<id>`, `#flow-<id>`, and `#design-<id>`. The panel's `route`, `MODEH`, and viewer own the behavior. Existing UI tests exercise navigation and deep links. The configured `product/reference.html` is trusted project-owned HTML inserted at build time. It may contain multiple top-level view sections, including `#v-product` and `#v-about`. When Reference is active, show every section present and preserve its markup and IDs.
@@ -53,6 +55,8 @@ The plugin and publishing agents retrieve design sources, list/read database col
 ## C11 — Project data layouts and schemas
 
 Preserve `config.json`, `product/project.json`, `product/features.json`, `bindings/`, `plan/`, screenshots, boards, and their existing schemas under `tool/schemas/`. Existing `bind.mjs migrate`, `doctor`, `check`, and `fold` validate or transform the established layouts. A schema change requires an explicit migration and round-trip tests.
+
+A map on a branch of its own has the same files at the branch's root, and also `.feature-map.json` (with `config.json` as its `config`), the design copies in `design/<canvas id>/`, the tool in `tool/`, a `.gitignore` and a `.gitattributes` (`* -text`, so the design copies keep their bytes). `log/app.json` and `log/evidence.json` are not on the branch: each build writes them in `.cache/`. `bind.mjs branch` makes such a map from one in the code and keeps it only if it builds the same content id. A map in the code is not changed.
 
 Additive since 0.12.1, all optional, so older files stay valid and need no migration: `plan/coverage.json` (`boards`, `notes`, `app`, `docs`, `map`: reasons by key; a note's and a disagreement's reason holds a print of the text it was given for); `outcome` and `outcomeFrom` on suggestions (`accepted`, `later`, `rejected`), decisions (`decided`, with `answer`) and conflicts (`resolved`), which a `pmSuggestions` or `pmDecisions` status always overrides; `canvases[].marks`, `skipDesigns`, `import.app.ref`, `import.app.branches` and `import.app.skipRefs` in the config; `standing` on a page board; `marks` and `notes` in the change log; `log/designs.json`. An older tool copy rejects a file that uses these keys in `doctor`, so upgrade the project's copy before writing them.
 
