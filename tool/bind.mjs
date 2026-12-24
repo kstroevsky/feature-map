@@ -80,6 +80,7 @@ import {
 } from "./lib/answer-report.mjs";
 import { codeView } from "./lib/code-view.mjs";
 import { boundLine, readLines } from "./lib/evidence-report.mjs";
+import { inside } from "./lib/paths.mjs";
 import { hereWords, importSources, refOf } from "./lib/ref.mjs";
 import { limitText } from "./lib/app-limits.mjs";
 import { captureDevice } from "./lib/app-capture.mjs";
@@ -1471,6 +1472,7 @@ async function main() {
         : saved
           ? saved.ui
           : [],
+      uiTyped: ui.length > 0,
       phase: opts.phase != null ? String(opts.phase) : saved ? saved.phase : "",
       exclude: saved ? saved.exclude : [],
       ref: opts.here ? undefined : opts.ref ? String(opts.ref) : saved?.ref,
@@ -1591,8 +1593,19 @@ async function main() {
       gatherApp(cfg, { options })
     );
     // The saved report is the project's own check, as a build writes it: a look at another branch or folder only prints.
+    // So does one at screens typed here, when a build reads that folder on the branch.
+    const typedOver = (/** @type {import("./lib/types.js").AppOptions} */ o) =>
+      !!o.ref &&
+      !!o.uiTyped &&
+      o.ui.some((p) => !inside(real(cfg.__dir), real(p)));
     const settings = (/** @type {import("./lib/types.js").AppOptions} */ o) =>
-      JSON.stringify([o.code.map(real), o.ui.map(real), o.phase, o.ref || ""]);
+      JSON.stringify([
+        o.code.map(real),
+        o.ui.map(real),
+        o.phase,
+        o.ref || "",
+        typedOver(o),
+      ]);
     const own =
       !!opts.save || (!!saved && settings(options) === settings(saved));
     if (own) {

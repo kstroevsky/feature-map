@@ -419,6 +419,37 @@ test("saved screens outside the map's folder follow the branch; its own, and one
   assert.match(app("--ui", "mine"), /1 screen of a built app \(Mine\)/);
 });
 
+test("saved screens typed on the command line are read as given when the config names the same folder", () => {
+  const p = sourced();
+  p.edit((c) => (c.import.app.ui = ["../screens"]));
+  p.put("screens/Mine.txt", "Spoon rest\n");
+  const app = (/** @type {string[]} */ ...args) =>
+    p.run("app", CONFIG, ...args);
+  const typed = () => {
+    const said = app("--ui", "screens");
+    assert.match(said, /1 screen of a built app \(Mine\)/);
+    assert.doesNotMatch(said, /not on/);
+    assert.match(said, /not saved/, "a build reads the branch's");
+    const found = app("--ui", "screens", "--discover");
+    assert.match(found, /screens\/Mine\.txt\n.*spoon rest/);
+    assert.doesNotMatch(found, /fork/);
+  };
+  typed(); // the branch has no such folder
+  p.there(() => p.put("screens/There.txt", "Fork\n"));
+  typed();
+  // In the map's own folder, or with no branch, the typed folder is the one a build reads.
+  p.edit((c) => (c.import.app.ui = ["log/app-ui"]));
+  p.put("feature-map/log/app-ui/Own.txt", "Own\n");
+  assert.match(app("--ui", "feature-map/log/app-ui"), /\nwrote /);
+  p.edit((c) => {
+    c.import.app.ui = ["../screens"];
+    delete c.import.app.ref;
+  });
+  assert.match(app("--ui", "screens"), /\(Mine\)[\s\S]*\nwrote /);
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  assert.match(app(), /1 screen of a built app \(There\)/);
+});
+
 test("what is read from the server's copy of the branch says so", () => {
   const p = project();
   p.edit((c) => (c.import.app.ref = "feat/next"));

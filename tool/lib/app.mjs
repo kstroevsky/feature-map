@@ -1042,12 +1042,9 @@ export function readApp(cfg, opts) {
   const { root } = view;
   const code = opts.code.map(view.at);
   // Saved screens the config names are where the code is; those of `--ui` are read as given.
-  const named = new Set(appOptions(cfg)?.ui);
-  const ui = opts.ui.map((p) => (named.has(p) ? sourceAt(cfg, view, p) : p));
-  const missing = notThere(cfg, view, [
-    ...opts.code,
-    ...opts.ui.filter((p) => named.has(p)),
-  ]);
+  const named = opts.uiTyped ? [] : opts.ui;
+  const ui = opts.uiTyped ? opts.ui : named.map((p) => sourceAt(cfg, view, p));
+  const missing = notThere(cfg, view, [...opts.code, ...named]);
   /** @param {string} p */
   const relp = (p) =>
     path.relative(root, view.real(p)).split(path.sep).join("/");

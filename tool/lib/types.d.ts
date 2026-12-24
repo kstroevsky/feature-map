@@ -370,6 +370,8 @@ export interface CanvasNote {
 export interface AppOptions {
   code: string[];
   ui: string[];
+  /** `ui` was typed on the command line: those files are read as given, not on the branch. */
+  uiTyped?: boolean;
   phase: string;
   exclude: string[];
   /** The branch or commit to read the project from; the checked-out files without it. */
