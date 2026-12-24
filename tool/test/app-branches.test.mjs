@@ -158,6 +158,33 @@ test("on two branches, what somebody read wins over words, and between equals th
   assert.deepEqual(from(), ["feat/b", "feat/a", "feat/b"]);
 });
 
+test("a feature only a branch has keeps no phase, and the page has the main line's own state", () => {
+  const p = product(["mx-01"], { "feat/a": ["mx-02", "mx-03"] });
+  p.edit((c) => (c.import.app.phase = "mvp"));
+  p.put(
+    "feature-map/product/features.json",
+    Object.entries(LABELS).map(([id, label]) => ({
+      ...{ id, area: "Mixer", name: `«${label}»`, phase: "-", status: "drawn" },
+    })),
+  );
+  p.answer("mx-02", "missing", "main");
+  p.answer("mx-02", "in", "feat/a", file("mx-02") + ":2");
+  const out = p.build();
+  assert.match(out, /; 1 unplaced ones shown in /);
+  const page = builtData(p.out);
+  const phases = Object.fromEntries(
+    page.FEATURE_ROWS.map((/** @type {any} */ f) => [f.id, f.phase]),
+  );
+  assert.deepEqual(
+    [phases["mx-01"], phases["mx-02"], phases["mx-03"]],
+    ["mvp", "-", "-"],
+  );
+  const { by } = page.FEATURE_BIND.app;
+  assert.deepEqual([by["mx-02"].o, by["mx-02"].m], ["feat/a", "missing"]);
+  assert.deepEqual([by["mx-03"].o, "m" in by["mx-03"]], ["feat/a", false]);
+  assert.equal("m" in by["mx-01"], false);
+});
+
 test("the build and the app check print both totals, and say which listed branch is not here", () => {
   const p = product(["mx-01", "mx-03"], { "feat/a": ["mx-02"], gone: [] });
   p.git("branch", "-qD", "gone");

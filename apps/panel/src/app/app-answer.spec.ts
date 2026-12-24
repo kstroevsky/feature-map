@@ -13,6 +13,7 @@ const WHY = {
   file: "The cited file changed or is gone.",
   stronger: "The app check now finds it in the code.",
   uncited: "It cites no code, and it was read elsewhere.",
+  disagree: "Two answers disagree about this code.",
 } as const;
 const labelOf = (state: string) => "label of " + state;
 
@@ -89,6 +90,7 @@ describe("what the drawer says behind an answer", () => {
       [WHY.file, "Указанный файл изменился или удалён."],
       [WHY.stronger, "Теперь проверка приложения находит это в коде."],
       [WHY.uncited, "Ответ не указывает на код, а читали его в другом месте."],
+      [WHY.disagree, "Два ответа об этом коде расходятся."],
     ];
     for (const [english, russian] of table) expect(tr(english)).toBe(russian);
   });

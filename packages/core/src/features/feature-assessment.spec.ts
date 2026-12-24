@@ -368,7 +368,19 @@ describe("core condition and readiness selectors", () => {
     expect(
       blockersOf(feature, { ...ready, built: true, excluded: true }),
     ).toBeNull();
-    const summary = summarizeReadiness([built, ["noprio"], []]);
+    const branch = blockersOf(feature, {
+      ...ready,
+      phase: "-",
+      built: true,
+      onBranch: true,
+    });
+    expect(branch).toEqual(["branch"]);
+    expect(readyKeys(branch)).toEqual(["branch"]);
+    expect(readyBucket(branch)).toBe("branch");
+    expect(
+      blockersOf(feature, { ...ready, built: false, onBranch: true }),
+    ).toEqual([]);
+    const summary = summarizeReadiness([built, branch, ["noprio"], []]);
     expect(summary.total).toBe(2);
     expect(summary.ready).toBe(1);
     expect(Object.keys(summary.blockerCounts)).toEqual(["noprio"]);

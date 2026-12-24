@@ -2,7 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
-import { codeNote, codeTitle, progressKinds, whereBuilt } from "./app-code";
+import {
+  codeNote,
+  codeTitle,
+  progressKinds,
+  statusText,
+  whereBuilt,
+} from "./app-code";
 
 const at = "2026-01-02T12:00:00Z";
 const commit = "3f2a91c0d4e5f60718293a4b5c6d7e8f90a1b2c3";
@@ -141,6 +147,29 @@ describe("a map of several branches", () => {
     expect(
       whereBuilt({ s: "removed", on: [["old", "code"]] }, "main", ru),
     ).toBe("main: убрано из приложения · old: найдено в коде");
+  });
+
+  it("gives the main line's own state when only a branch has it", () => {
+    const only = {
+      s: "code",
+      o: "a",
+      on: [["a", "code"]] as [[string, string]],
+    };
+    expect(whereBuilt({ ...only, m: "missing" }, "main", en)).toBe(
+      "main: not built · a: found in the code",
+    );
+    expect(whereBuilt({ ...only, m: "mention" }, "main", ru)).toBe(
+      "main: возможно, есть в коде · a: найдено в коде",
+    );
+  });
+
+  it("tells an agent that only a branch has it", () => {
+    const label = "In the app's code";
+    expect(statusText(label, { s: "code", o: "feat/a" }, "main")).toBe(
+      "In the app's code, only on the branch feat/a, not on main",
+    );
+    expect(statusText(label, { s: "code" }, "main")).toBe(label);
+    expect(statusText(label, null, "main")).toBe(label);
   });
 
   it("changes nothing on a page of one branch", () => {
