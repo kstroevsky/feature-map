@@ -349,7 +349,7 @@
       },
       "ref": {
        "type": "string",
-       "description": "The branch or commit to read the app's code from. Without it, the checked-out files."
+       "description": "The branch or commit to read the project from: the app, the documents, the checklist, the test runs and the parity document. Without it, the checked-out files."
       },
       "skipRefs": {
        "type": "array",

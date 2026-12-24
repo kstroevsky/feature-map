@@ -372,7 +372,7 @@ export interface AppOptions {
   ui: string[];
   phase: string;
   exclude: string[];
-  /** The branch or commit to read the code from; the checked-out files without it. */
+  /** The branch or commit to read the project from; the checked-out files without it. */
   ref?: string;
   /** Branches whose newer code does not count ("codex/*"). */
   skipRefs?: string[];
@@ -704,6 +704,8 @@ export interface BuildResult extends CheckResult {
     words: number;
     placed: number;
     phase: string;
+    /** What to say about folders and saved screens that the branch being read does not have. */
+    missing: string[];
   } | null;
   /** The grouping into areas: its score now, and before when this build changed it (null on older layouts). */
   areas?: {
@@ -852,8 +854,10 @@ export interface CodeView {
   dir: string;
   /** In full; "" outside git. */
   commit: string;
-  /** "" when there is no name for it. */
+  /** The name people use for it, as in the config; "" when there is none. */
   branch: string;
+  /** What Git calls the copy read, for whoever opens it there: "feat/next", or "origin/feat/next"; "" for the checkout. */
+  ref: string;
   /** An absolute path in the checkout -> the same file in this view. */
   at(path: string): string;
   /** The reverse of `at`. */

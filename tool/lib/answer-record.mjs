@@ -15,6 +15,7 @@ import {
 } from "./answers.mjs";
 import { appOptions, gatherApp, readVerdicts, writeVerdict } from "./app.mjs";
 import { codeView } from "./code-view.mjs";
+import { refOf } from "./ref.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./types.js").AppVerdict} AppVerdict */
@@ -81,12 +82,10 @@ export function makeAnswer(cfg, fields, { ref, auto } = {}) {
       .split(path.sep)
       .join("/");
     const body = from.read(file);
-    if (body === null) {
-      const read = place.ref || ref;
+    if (body === null)
       throw new Error(
-        `not in the code being read: ${file} (${read ? "at " + read : "this checkout; --ref <branch> reads another branch"})`,
+        `not in the code being read: ${file} (${from.ref ? "at " + from.ref : "this checkout; --ref <branch> reads another branch"})`,
       );
-    }
     if (!place.ref) unnamed.push(file);
     const cited = placeText({ ...place, path: file });
     try {
@@ -184,7 +183,7 @@ export function savedAnswers(cfg) {
 /** @param {WorkspaceConfig} cfg */
 function mapView(cfg) {
   try {
-    return codeView(cfg, { ref: appOptions(cfg)?.ref });
+    return codeView(cfg, { ref: refOf(cfg) });
   } catch {
     return codeView(cfg); // the branch is not here: this checkout is the code there is
   }

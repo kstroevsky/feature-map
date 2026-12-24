@@ -8,6 +8,7 @@ import { appOptions } from "./app.mjs";
 import { readSync } from "./build.mjs";
 import { loadCanvas, rel } from "./canvas.mjs";
 import { commitOf, git, repositoryOf } from "./git.mjs";
+import { refOf, resolveRef } from "./ref.mjs";
 import { loadProject } from "./settings.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
@@ -51,13 +52,13 @@ export function newerBranches(cfg) {
   const options = appOptions(cfg);
   const repo = options && repositoryOf(options.code);
   if (!options || !repo) return null;
-  const base = commitOf(repo.root, options.ref || "HEAD");
+  const read = options.ref ? resolveRef(repo.root, options.ref) : null;
+  const base = options.ref ? read?.commit : commitOf(repo.root, "HEAD");
   if (!base) return null;
   /** @param {...string} args */
   const run = (...args) => git(repo.root, args);
   try {
-    const from =
-      options.ref || run("rev-parse", "--abbrev-ref", "HEAD") || base;
+    const from = read?.name || run("rev-parse", "--abbrev-ref", "HEAD") || base;
     const at = run("log", "-1", "--format=%cI", base, "--", ...repo.paths);
     /** @type {Set<string>} */
     const seen = new Set();
@@ -192,10 +193,16 @@ export function sourceWarnings(cfg, { now = Date.now() } = {}) {
   const app = newerBranches(cfg);
   if (app?.newer.length) {
     const top = app.newer.slice(0, 3);
+    // Only when its two copies have parted: the map reads the remote one, whatever `--ref` or the config says.
+    const own = app.newer.find((b) => b.ref === refOf(cfg));
+    const fix =
+      "read one with `app <config> --ref <branch>`, name it in import.app.ref to always read it, or list branches that do not count in import.app.skipRefs";
     out.push({
       kind: "app",
       text: `the app is read from ${app.from} (its code last changed ${app.at.slice(0, 10)}), and ${app.newer.length} branch${app.newer.length === 1 ? " has" : "es have"} newer code: ${top.map((b) => `${b.ref} (${b.commits} commit${b.commits === 1 ? "" : "s"}, ${b.at.slice(0, 10)})`).join(", ")}${app.newer.length > top.length ? ", …" : ""}`,
-      fix: "read one with `app <config> --ref <branch>`, name it in import.app.ref to always read it, or list branches that do not count in import.app.skipRefs",
+      fix: own
+        ? `${own.ref} has parted from the copy being read: merge ${app.from} into ${own.ref}${app.newer.length > 1 ? `. For the others: ${fix}` : ""}`
+        : fix,
     });
   }
 

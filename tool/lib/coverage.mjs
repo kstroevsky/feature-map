@@ -183,7 +183,9 @@ export function gatherCoverage(cfg, { checked, app = true } = {}) {
   // Features the project's documents define and the list does not have.
   /** @type {CoverageReport["docs"]} */
   const docs = app
-    ? gatherEvidence(cfg).unknownCodes.map(({ code, refs }) => {
+    ? gatherEvidence(cfg, {
+        view: read?.view,
+      }).unknownCodes.map(({ code, refs }) => {
         const why = reasons.docs?.[code];
         return {
           key: code,

@@ -125,17 +125,17 @@ export function rowFromCode(cfg, key, unit, given) {
 /**
  * The findings as lines to print.
  * @param {AppUnit[]} units
- * @param {{ additions: Array<{ id: string, title: string }>, ref?: string }} known  additions already proposed, and the
- *   branch the units were found on
+ * @param {{ additions: Array<{ id: string, title: string }>, ref?: string, copy?: string }} known  additions already
+ *   proposed, the branch the units were found on, and the copy of it that was read
  * @returns {string[]}
  */
-export function discoveryLines(units, { additions, ref }) {
+export function discoveryLines(units, { additions, ref, copy }) {
   const out = [];
   const open = unlistedUnits(units);
   const listed = units.filter((u) => u.state === "listed").length;
   out.push(
     `read ${units.length} screens, sheets and panels of the app: ${listed} described by the list, ${open.length} not`,
-    ...readAt(ref),
+    ...readAt(ref, copy),
   );
   /** @param {AppUnit} u */
   const where = (u) =>

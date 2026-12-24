@@ -7,7 +7,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { rel } from "./canvas.mjs";
 import { commitOf, git, gitBytes, repositoryOf, unpackTree } from "./git.mjs";
-import { evidenceRoot } from "./paths.mjs";
+import { evidenceRoot, inside } from "./paths.mjs";
+import { namedSources, resolveRef } from "./ref.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./types.js").CodeView} CodeView */
@@ -59,12 +60,6 @@ const MAX_BYTES = 2 * 1024 * 1024;
 /** Unpacked commits kept, the last used first. */
 const KEPT = 3;
 
-/** @param {string} base @param {string} p */
-const inside = (base, p) => {
-  const r = path.relative(base, p);
-  return r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r);
-};
-
 /** @param {string} dir */
 const usedAt = (dir) => {
   try {
@@ -75,16 +70,18 @@ const usedAt = (dir) => {
 };
 
 /**
- * The commit's files in the cache, unpacked once: those of a known kind that are not huge, and all of the app's.
+ * The commit's files in the cache, unpacked once: those of a known kind that are not huge, all of the app's, and the
+ * other sources the config names.
  * @param {WorkspaceConfig} cfg
  * @param {string} top  the repository
  * @param {string} commit
  * @param {string[]} folders  the app's folders, as git names them
+ * @param {string[]} named  files, and folders whose own files are read
  */
-function unpacked(cfg, top, commit, folders) {
+function unpacked(cfg, top, commit, folders, named) {
   const home = path.join(rel(cfg, cfg.cache || ".cache"), "ref");
   const key = createHash("sha256")
-    .update(JSON.stringify(folders))
+    .update(JSON.stringify([folders, named]))
     .digest("hex");
   const name = `${commit.slice(0, 12)}-${key.slice(0, 8)}`;
   const dir = path.join(home, name);
@@ -102,7 +99,8 @@ function unpacked(cfg, top, commit, folders) {
             KNOWN_EXT.has(path.extname(f.path).toLowerCase())) ||
           folders.some(
             (d) => d === "." || f.path === d || f.path.startsWith(d + "/"),
-          ),
+          ) ||
+          named.some((d) => f.path === d || path.posix.dirname(f.path) === d),
       );
       fs.renameSync(part, dir);
     } catch (e) {
@@ -191,20 +189,27 @@ export function codeView(cfg, { ref } = {}) {
     (ref ? null : repositoryOf([root]));
   if (ref && !repo)
     throw new Error(
-      `cannot read the app from "${ref}": its folders are not in one git repository`,
+      `cannot read the project at "${ref}": its folders are not in one git repository`,
     );
   const top = repo?.root || "";
-  const commit = top ? commitOf(top, ref || "HEAD") : "";
+  const found = ref && top ? resolveRef(top, ref) : null;
+  const commit = ref ? found?.commit || "" : top && commitOf(top, "HEAD");
   if (ref && !commit)
     throw new Error(
-      `cannot read the app from "${ref}": the repository has no such branch or commit (fetch it first?)`,
+      `cannot read the project at "${ref}": the repository has no such branch or commit (fetch it first?)`,
     );
+  /** @param {string} p  as git names it */
+  const named = (p) => path.relative(top, p).split(path.sep).join("/");
   const copy = ref
     ? unpacked(
         cfg,
         top,
         commit,
         code.length && repo ? [...repo.paths].sort() : [],
+        namedSources(cfg)
+          .filter((p) => inside(top, p))
+          .map((p) => named(p) || ".")
+          .sort(),
       )
     : "";
 
@@ -219,7 +224,9 @@ export function codeView(cfg, { ref } = {}) {
     root,
     dir: at(root),
     commit,
-    branch: top ? branchOf(top, ref) : "",
+    // The name people use, whichever copy of the branch was read.
+    branch: found && found.name !== ref ? ref || "" : top && branchOf(top, ref),
+    ref: found?.name || "",
     at,
     real,
     read(file) {
@@ -228,8 +235,7 @@ export function codeView(cfg, { ref } = {}) {
         return fs.readFileSync(at(here), "utf8");
       } catch {
         if (at(here) === here) return null;
-        const name = path.relative(top, here).split(path.sep).join("/");
-        return blobAt(top, commit, name);
+        return blobAt(top, commit, named(here));
       }
     },
     changed(files) {

@@ -14,6 +14,12 @@ export const TOOL_DIR = path.resolve(
   "..",
 );
 
+/** The folder itself, or anything in it. @param {string} base @param {string} p */
+export const inside = (base, p) => {
+  const r = path.relative(base, p);
+  return r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r);
+};
+
 /**
  * Where the per-platform results of the test runs are kept.
  * @param {ChecksPathConfig} cfg

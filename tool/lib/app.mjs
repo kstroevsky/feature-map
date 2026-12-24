@@ -16,6 +16,7 @@ import {
 import { compareLimits } from "./app-limits.mjs";
 import { rel } from "./canvas.mjs";
 import { SOURCE_EXT, codeView } from "./code-view.mjs";
+import { notThere, sourceAt } from "./ref.mjs";
 import { loadFeatures, scan } from "./project.mjs";
 import { liveNorm, shownTexts } from "./html.mjs";
 import {
@@ -49,6 +50,7 @@ import {
  * @property {{ source: number, tests: number, dicts: number }} files
  * @property {string[]} screens
  * @property {Array<{ name: string, path: string, texts: number }>} ui  built-app screens read
+ * @property {string[]} [missing]  what to say about folders and saved screens that the branch being read does not have
  * @property {Record<string, AppFeature>} byFeature
  * @property {Record<AppState, number> & { inApp: number, features: number, checked: number, words: number }} counts  words: in the app by its words only,
  *   with nobody having read the code and no built screen showing it
@@ -1020,17 +1022,32 @@ export function sameWord(a, b) {
 }
 
 /**
+ * The code the app is read in. The folders asked for, which `--code` may have named, are the app's here.
+ * @param {WorkspaceConfig} cfg
+ * @param {AppOptions} opts
+ */
+export function appView(cfg, opts) {
+  const asked = { ...cfg.import, app: { ...cfg.import?.app, code: opts.code } };
+  return codeView({ ...cfg, import: asked }, { ref: opts.ref });
+}
+
+/**
  * Reads the app once: every file under its folders with its shown texts, element ids, feature codes, dictionary
  * entries and imports; the dictionaries as aliases; the import graph; and the screens each file is part of.
  * @param {WorkspaceConfig} cfg
  * @param {AppOptions} opts
  */
 export function readApp(cfg, opts) {
-  // The folders asked for, which `--code` may have named, are the app's here.
-  const asked = { ...cfg.import, app: { ...cfg.import?.app, code: opts.code } };
-  const view = codeView({ ...cfg, import: asked }, { ref: opts.ref });
+  const view = appView(cfg, opts);
   const { root } = view;
   const code = opts.code.map(view.at);
+  // Saved screens the config names are where the code is; those of `--ui` are read as given.
+  const named = new Set(appOptions(cfg)?.ui);
+  const ui = opts.ui.map((p) => (named.has(p) ? sourceAt(cfg, view, p) : p));
+  const missing = notThere(cfg, view, [
+    ...opts.code,
+    ...opts.ui.filter((p) => named.has(p)),
+  ]);
   /** @param {string} p */
   const relp = (p) =>
     path.relative(root, view.real(p)).split(path.sep).join("/");
@@ -1150,6 +1167,8 @@ export function readApp(cfg, opts) {
     view,
     root,
     relp,
+    ui,
+    missing,
     features,
     byCode,
     codeRe,
@@ -1182,8 +1201,18 @@ function matchOf(hits) {
 export function gatherApp(cfg, given = {}) {
   const opts = given.options === undefined ? appOptions(cfg) : given.options;
   if (!opts) return null;
-  const { view, relp, features, byCode, files, variants, lexicon, screensOf } =
-    given.app || readApp(cfg, opts);
+  const {
+    view,
+    relp,
+    ui,
+    missing,
+    features,
+    byCode,
+    files,
+    variants,
+    lexicon,
+    screensOf,
+  } = given.app || readApp(cfg, opts);
 
   // Where each shown text is used: source and tests, not dictionaries.
   /** @type {Map<string, Array<{ f: SourceFile, line: number, text: string }>>} */
@@ -1212,7 +1241,7 @@ export function gatherApp(cfg, given = {}) {
     Math.max(6, sourceFiles * 0.08);
 
   // Built-app screens.
-  const dumps = listDumps(opts.ui).map((p) => ({
+  const dumps = listDumps(ui).map((p) => ({
     path: p,
     name: path.basename(p).replace(/\.[^.]+$/, ""),
     ...readUiDump(p),
@@ -1504,6 +1533,7 @@ export function gatherApp(cfg, given = {}) {
       path: relp(d.path),
       texts: d.texts.size,
     })),
+    ...(missing.length ? { missing } : {}),
     byFeature,
     counts,
   };

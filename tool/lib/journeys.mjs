@@ -970,13 +970,12 @@ export function gatherJourneys(cfg, given = {}) {
   // The docs' flowcharts: which screen leads to which.
   /** @type {JourneyReport["navigation"]} */
   const navigation = [];
-  const root = evidenceRoot(cfg);
-  if (root) {
+  if (evidenceRoot(cfg)) {
     const skip = [
       path.resolve(cfg.__dir),
       ...(cfg.canvases || []).map((c) => path.resolve(loadCanvas(cfg, c).dir)),
-    ];
-    for (const d of listFiles(root, skip).docs) {
+    ].map(model.view.at);
+    for (const d of listFiles(model.view.dir, skip).docs) {
       let src;
       try {
         src = fs.readFileSync(d, "utf8");
@@ -987,7 +986,7 @@ export function gatherJourneys(cfg, given = {}) {
       const edges = mermaidEdges(src);
       if (edges.length)
         navigation.push({
-          path: path.relative(root, d).split(path.sep).join("/"),
+          path: model.relp(d),
           edges,
         });
     }

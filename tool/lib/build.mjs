@@ -811,7 +811,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   const app = appOpts
     ? gatherApp(cfg, { options: appOpts, bindings: res.bindings })
     : null;
-  /** @type {{ inApp: number, features: number, checked: number, words: number, placed: number, phase: string } | null} */
+  /** @type {{ inApp: number, features: number, checked: number, words: number, placed: number, phase: string, missing: string[] } | null} */
   let appNote = null;
   if (app) {
     data.app = pageApp(app);
@@ -826,6 +826,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
       words: app.counts.words,
       placed: 0,
       phase: appOpts ? appOpts.phase : "",
+      missing: app.missing || [],
     };
   }
   const page = rel(cfg, cfg.page);

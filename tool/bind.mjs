@@ -78,6 +78,8 @@ import {
   standingLines,
   unrecordedLine,
 } from "./lib/answer-report.mjs";
+import { codeView } from "./lib/code-view.mjs";
+import { importSources, refOf } from "./lib/ref.mjs";
 import { limitText } from "./lib/app-limits.mjs";
 import { captureDevice } from "./lib/app-capture.mjs";
 import { explain, gatherCoverage } from "./lib/coverage.mjs";
@@ -94,6 +96,7 @@ import {
 } from "./lib/discover-report.mjs";
 import {
   appOptions,
+  appView,
   appPath,
   captureWeb,
   gatherApp,
@@ -371,8 +374,9 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs evidence <config> [--bind [--all]] [--json]
                                                 What the project's docs and code say about each feature (by its code):
                                                 where it is described, which boards and labels they name, the code that
-                                                mentions it. --bind turns the proposals that name their board into
-                                                rules marked "evidence:", replacing earlier ones; --all adds the rest.
+                                                mentions it, on the branch import.app.ref names if there is one.
+                                                --bind turns the proposals that name their board into rules marked
+                                                "evidence:", replacing earlier ones; --all adds the rest.
   node bind.mjs app <config> [--code <dir>]... [--ui <file|dir>]... [--phase <phase>] [--save] [--todo] [--feature <id>] [--json]
                                                 What the app itself has, for features the canvas does not make plain:
                                                 reads the app's source (its on-screen words, element ids, feature codes,
@@ -386,9 +390,11 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 It also compares the ranges the list promises ("from 0 to 100") with the
                                                 limits of the app's controls.
                                                 --ref <branch> reads the code as that branch has it, without
-                                                touching the checked-out files; --here reads this checkout when
-                                                import.app.ref names a branch. Other settings than the project's
-                                                only print; --save makes them the project's (import.app).
+                                                touching the checked-out files: its copy here or on origin, whichever
+                                                holds the other, and the one on origin when they have parted. --here
+                                                reads this checkout when import.app.ref names a branch. Other settings
+                                                than the project's only print; --save makes them the project's
+                                                (import.app).
   node bind.mjs app <config> --capture <url> [--as <name>]
                                                 Saves what a web build shows (headless Chrome) as a built-app screen.
   node bind.mjs app <config> --capture ios|android --as <screen> [--device <name or id>]
@@ -432,7 +438,8 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 through the control's element id or words to the screen, the features
                                                 and the design element (for replay), proposes a user flow per journey
                                                 and lists the features and screens no journey reaches. Writes
-                                                log/journeys.json. Needs import.app (see app).
+                                                log/journeys.json. Needs import.app (see app); the flowcharts are read
+                                                on the branch import.app.ref names too.
   node bind.mjs flows <config> --apply <drafted.json> [--write]
                                                 Merges drafted user flows into plan/flows.json by id (new ones added,
                                                 known ones replaced), after checking them as doctor does: features,
@@ -459,7 +466,9 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                 | issues <gh.json> | parity <file.md>] [--write]
                                                 Features from a coded checklist; test runs, test reports, issues and
                                                 parity with an original, as data the map shows. With no source: the
-                                                ones named in the config's "import".
+                                                ones named in the config's "import", as the branch import.app.ref names
+                                                has them. One it does not have is said, and what was imported from it
+                                                before stays; a file named here is read as given.
   node bind.mjs migrate <config> [--write]      Moves an older feature map into the current layout; anything that
                                                 reads back differently undoes every move.
   node bind.mjs sources <config> [--designs <list.json>] [--json]
@@ -949,17 +958,15 @@ async function main() {
   }
   if (cmd === "import") {
     // import <config> [checklist <file> | runs <dir> | tests <report> --platform <k> | issues <gh.json> | parity <file>];
-    // with none, the sources named in the config's "import" (paths relative to the config).
+    // with none, the sources named in the config's "import" (paths relative to the config), as the branch the map
+    // describes has them.
     const I = cfg.import || {};
-    const what = pos[1]
-      ? { [pos[1]]: pos[2] }
-      : {
-          checklist: I.checklist && rel(cfg, I.checklist),
-          runs: I.runs && rel(cfg, I.runs),
-          tests: I.tests,
-          parity: I.parity && rel(cfg, I.parity),
-          issues: opts.issues || null,
-        };
+    const named = !pos[1] ? I : pos[1] === "tests" ? { runs: I.runs } : {};
+    const { missing, ...found } = importSources(cfg, named, () =>
+      codeView(cfg, { ref: refOf(cfg) }),
+    );
+    /** @type {Omit<typeof found, "tests"> & { tests?: import("./lib/imports.mjs").JUnitTest[], issues?: string }} */
+    const what = { ...found, issues: pos[1] ? undefined : opts.issues };
     if (pos[1] === "tests") {
       if (!opts.platform) throw new Error("tests requires --platform <k>");
       what.tests = [
@@ -968,9 +975,10 @@ async function main() {
           platform: opts.platform,
         },
       ];
-      what.runs = I.runs && rel(cfg, I.runs);
-    }
+    } else if (pos[1]) Object.assign(what, { [pos[1]]: pos[2] });
+    for (const l of missing) console.log("  ! " + l);
     if (
+      !missing.length &&
       !what.checklist &&
       !what.runs &&
       !what.tests &&
@@ -992,7 +1000,10 @@ async function main() {
       } catch (error) {
         beforeError = error instanceof Error ? error.message : String(error);
       }
-      const r = importChecklist(cfg, what.checklist, { write: !!opts.write });
+      const r = importChecklist(cfg, what.checklist, {
+        write: !!opts.write,
+        name: what.checklistName,
+      });
       const c = r.changes;
       for (const n of r.notes) console.log("  ! " + n);
       /** @type {Array<[keyof typeof c, string]>} */
@@ -1058,7 +1069,7 @@ async function main() {
     }
     if (
       (what.runs && fs.existsSync(what.runs)) ||
-      (what.tests && what.tests.length)
+      what.tests?.some((t) => !t.gone)
     ) {
       const before = fs.existsSync(checksPath(cfg))
         ? fs.readFileSync(checksPath(cfg), "utf8")
@@ -1066,6 +1077,7 @@ async function main() {
       const r = importRuns(cfg, what.runs, {
         write: !!opts.write,
         tests: what.tests || [],
+        runsGone: what.runsGone,
       });
       for (const u of r.unmapped)
         console.log(
@@ -1285,8 +1297,9 @@ async function main() {
     }
     const e = Object.values(r.byFeature);
     const high = r.proposals.filter((x) => x.confidence === "high");
+    const at = refOf(cfg) && codeView(cfg, { ref: refOf(cfg) }).ref;
     console.log(
-      `read ${r.scanned.docs.length} documents that use feature codes and ${r.scanned.code} source files`,
+      `read ${at ? `at ${at}: ` : ""}${r.scanned.docs.length} documents that use feature codes and ${r.scanned.code} source files`,
     );
     console.log(
       `${e.filter((x) => x.docs.length).length} features described · ${e.filter((x) => x.boards.length).length} with boards named · ${e.filter((x) => x.code.length).length} mentioned in code`,
@@ -1513,6 +1526,8 @@ async function main() {
       );
       return;
     }
+    // The copy of the branch that is read: what whoever opens the code themselves has to ask Git for.
+    const copy = options.ref && appView(cfg, options).ref;
     if (opts.discover || opts.propose || opts.unit) {
       const units = discoverApp(cfg, options);
       const wanted = opts.propose || opts.unit;
@@ -1526,6 +1541,7 @@ async function main() {
           for (const line of discoveryLines(units, {
             additions,
             ref: options.ref,
+            copy,
           }))
             console.log(line);
         return;
@@ -1601,15 +1617,16 @@ async function main() {
       for (const l of x.limits || []) console.log(`  # ${limitText(l)}`);
       if (x.related.length)
         console.log(`  shares files with: ${x.related.join(", ")}`);
-      for (const l of readAt(options.ref)) console.log("  " + l);
+      for (const l of readAt(options.ref, copy)) console.log("  " + l);
       return;
     }
     const c = r.counts;
     const at = atRef(options.ref);
     console.log(
-      `read ${options.ref ? `the app at ${options.ref}: ` : ""}${r.files.source} source files, ${r.files.tests} tests and flows, ${r.files.dicts} dictionaries in ${r.dirs.join(", ")}${r.ui.length ? `; ${r.ui.length} screen${r.ui.length === 1 ? "" : "s"} of a built app (${r.ui.map((u) => u.name).join(", ")})` : ""}`,
+      `read ${copy ? `the app at ${copy}: ` : ""}${r.files.source} source files, ${r.files.tests} tests and flows, ${r.files.dicts} dictionaries in ${r.dirs.join(", ")}${r.ui.length ? `; ${r.ui.length} screen${r.ui.length === 1 ? "" : "s"} of a built app (${r.ui.map((u) => u.name).join(", ")})` : ""}`,
     );
-    for (const l of readAt(options.ref)) console.log(l);
+    for (const l of r.missing || []) console.log("  ! " + l);
+    for (const l of readAt(options.ref, copy)) console.log(l);
     console.log(
       `in the app: ${c.inApp} of ${c.features} features (${c.ui} seen in the built app, ${c.code - c.words} read in the code, ${c.words} by their words only${c.partial ? `, ${c.partial} partly` : ""})${c.checked ? ` · ${c.checked} checked by reading the code` : ""}`,
     );
@@ -2160,6 +2177,7 @@ async function main() {
           if (ids(k).length) console.log(`  · ${t}: ${ids(k).join(", ")}`);
       }
       const ap = built.app;
+      for (const l of ap?.missing || []) console.log("  ! " + l);
       if (ap)
         console.log(
           `app check: ${ap.inApp} of ${ap.features} features found in the app${ap.checked || ap.words ? ` (${[ap.checked && `${ap.checked} checked by reading the code`, ap.words && `${ap.words} by their words only`].filter(Boolean).join(", ")})` : ""}${ap.placed ? `; ${ap.placed} unplaced ones shown in ${ap.phase}` : ""}: details with \`bind.mjs app <config>\``,

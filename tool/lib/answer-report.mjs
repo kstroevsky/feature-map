@@ -74,7 +74,7 @@ function answer(cfg, id, o, at) {
   );
 }
 
-/** The code a map or a list is made from. @param {string} [ref] */
+/** The code a map or a list is made from. @param {string} [ref]  as Git knows it */
 const readIn = (ref) => (ref ? `at ${ref}` : "in this checkout");
 
 /**
@@ -111,7 +111,7 @@ function elsewhere(cfg, id, made, ref) {
       ? "the automatic check finds more"
       : "an answer that cites no code does not count";
   return [
-    `${from}, where ${reason}: it ${keeps || `does not use this answer. Read it ${readIn(app.ref)} too, and record it with --verdict ${id} --state …${atRef(app.ref)}${about ? `, or name ${about} in import.app.ref to make the map from it` : ""}`}`,
+    `${from}, where ${reason}: it ${keeps || `does not use this answer. Read it ${readIn(there.view.ref)} too, and record it with --verdict ${id} --state …${atRef(app.ref)}${about ? `, or name ${about} in import.app.ref to make the map from it` : ""}`}`,
   ];
 }
 
@@ -138,11 +138,16 @@ export function answerCommand(cfg, o) {
 /** What an answer given from a list has to name: the branch the list was made from. @param {string} [ref] */
 export const atRef = (ref) => (ref ? ` --ref ${ref}` : "");
 
-/** Where the places of a list are, when not in this checkout. @param {string} [ref] @returns {string[]} */
-export const readAt = (ref) =>
+/**
+ * Where the places of a list are, when not in this checkout.
+ * @param {string} [ref]
+ * @param {string} [copy]  the copy of that branch that was read, as Git knows it
+ * @returns {string[]}
+ */
+export const readAt = (ref, copy = ref) =>
   ref
     ? [
-        `made from ${ref}, not from this checkout: read them at ${ref}, and answer with${atRef(ref)} (--here reads this checkout)`,
+        `made from ${copy}, not from this checkout: read them at ${copy}, and answer with${atRef(ref)} (--here reads this checkout)`,
       ]
     : [];
 
@@ -193,7 +198,7 @@ export function againLines(cfg, r, { names, ref }) {
     ...own.flatMap((x) => lines(x)),
     ...(apart.length
       ? [
-          `to look at again, read on another branch (${apart.length}): read each ${readIn(ref)} and record it with ${anew}, or name its branch in import.app.ref to make the map from it:`,
+          `to look at again, read on another branch (${apart.length}): read each ${readIn(view.ref)} and record it with ${anew}, or name its branch in import.app.ref to make the map from it:`,
         ]
       : []),
     ...apart.flatMap((x) => lines(x, true)),

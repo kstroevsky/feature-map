@@ -7,8 +7,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadCanvas, rel } from "./canvas.mjs";
-import { CODE_EXT, DOC_EXT } from "./code-view.mjs";
+import { CODE_EXT, DOC_EXT, codeView } from "./code-view.mjs";
 import { evidenceRoot } from "./paths.mjs";
+import { refOf, sourceAt } from "./ref.mjs";
 import { loadFeatures } from "./project.mjs";
 import { inventory } from "./layout.mjs";
 import {
@@ -226,9 +227,10 @@ export function quotedLabels(line) {
 /**
  * Reads the project's documents and code for feature codes and proposes bindings from the labels they quote.
  * @param {WorkspaceConfig} cfg
+ * @param {{ view?: import("./types.js").CodeView }} [o]  view: the code to read, by default the branch the map describes
  * @returns {EvidenceReport}
  */
-export function gatherEvidence(cfg) {
+export function gatherEvidence(cfg, o = {}) {
   /** @type {EvidenceReport} */
   const report = {
     root: null,
@@ -323,18 +325,23 @@ export function gatherEvidence(cfg) {
   /** @param {string} n */
   const generic = (n) => shows(n).length > Math.max(3, nBoards * 0.25);
 
+  const view = o.view || codeView(cfg, { ref: refOf(cfg) });
+  // The branch has the map's folder, the designs and the tool too, as they were there.
   const skip = [
     path.resolve(cfg.__dir),
     ...canvases.map((c) => path.resolve(c.dir)),
     path
       .resolve(rel(cfg, cfg.page || "."))
       .replace(/[\\/]panel[\\/][^\\/]*$/, ""),
-  ];
+  ].map(view.at);
   const checklist =
-    cfg.import && cfg.import.checklist ? rel(cfg, cfg.import.checklist) : "";
-  const files = listFiles(root, skip);
+    cfg.import && cfg.import.checklist
+      ? sourceAt(cfg, view, cfg.import.checklist)
+      : "";
+  const files = listFiles(view.dir, skip);
   /** @param {string} p */
-  const relp = (p) => path.relative(root, p).split(path.sep).join("/");
+  const relp = (p) =>
+    path.relative(root, view.real(p)).split(path.sep).join("/");
   /** @param {string} id @returns {FeatureEvidence} */
   const ev = (id) =>
     (report.byFeature[id] ||= { docs: [], code: [], boards: [], related: [] });

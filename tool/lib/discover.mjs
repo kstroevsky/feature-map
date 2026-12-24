@@ -233,7 +233,7 @@ export function discoverApp(cfg, options, known) {
         named.push({ id, file });
   }
 
-  const dumps = listDumps(options.ui).map((p) => ({
+  const dumps = listDumps(app.ui).map((p) => ({
     name: stemOf(p),
     path: app.relp(p),
     ...readUiDump(p),
