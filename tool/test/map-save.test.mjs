@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { findMap } from "../lib/map/branch.mjs";
 import { saveMap } from "../lib/map/save.mjs";
 import {
@@ -421,6 +422,49 @@ test("a folder that is behind the map's branch, or has unsaved edits, is held; o
   // Behind, and nobody asked to move it forward.
   const r = await command(other.root, ["where", "--json"]);
   assert.match(JSON.parse(r.out).hold, /is behind the branch/);
+});
+
+test("a map whose fetched copy has saves that it lacks is held, and the command that is named brings them", async () => {
+  const p = reads(one(), { ref: "main" });
+  const FETCHED = "refs/remotes/origin/feature-map";
+  const origin = copy(p);
+  p.git("remote", "add", "origin", origin.root);
+  p.git("fetch", "-q", "origin");
+  say(p, "mx-01", "not pushed");
+  assert.equal(save(p).state, "saved");
+  assert.equal((await where(p)).hold, "", "a save of its own is no reason");
+  /** @param {string} hold  runs its command, as a person pastes it */
+  const pasted = (hold) => {
+    const line = /`(.+)`/.exec(hold)?.[1] || "";
+    execFileSync("sh", ["-c", line], { cwd: p.root, stdio: "pipe" });
+  };
+  // Both have saves: a fetch into the branch would be refused.
+  elsewhere(origin, "mx-02", "on another computer");
+  p.git("fetch", "-q", "origin");
+  const { hold } = await where(p);
+  assert.match(
+    hold,
+    /of origin has saves that the branch feature-map here lacks/,
+  );
+  pasted(hold);
+  assert.equal((await where(p)).hold, "");
+  assert.deepEqual(
+    [note(p, "mx-01", "feature-map"), note(p, "mx-02", "feature-map")],
+    ["not pushed", "on another computer"],
+  );
+  isLevel(p);
+  // Only the other one has: it can be fetched.
+  origin.git("fetch", "-q", p.root, "+feature-map:feature-map");
+  const last = elsewhere(origin, "mx-03", "later");
+  p.git("fetch", "-q", "origin");
+  const later = (await where(p)).hold;
+  assert.match(later, /fetch origin feature-map:feature-map/);
+  pasted(later);
+  assert.equal((await where(p)).hold, "");
+  assert.equal(head(p), last);
+  // Something else that origin calls feature-map is no map.
+  p.git("update-ref", FETCHED, "main");
+  assert.equal((await where(p)).hold, "");
 });
 
 test("a new commit on the named branch, or on one of import.app.branches, makes the build old", async () => {
