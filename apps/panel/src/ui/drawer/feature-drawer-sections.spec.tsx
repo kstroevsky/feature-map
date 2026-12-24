@@ -336,6 +336,46 @@ describe("drawer sections and evidence", () => {
     expect(held).not.toContain("Earlier answer, to check again");
   });
 
+  const appAnswer = (over: Partial<Parameters<typeof DrawerAppEvidence>[0]>) =>
+    renderToStaticMarkup(
+      <DrawerAppEvidence
+        statusKey="none"
+        statusLabel="Not found in the app"
+        screens={[]}
+        where={null}
+        standing={null}
+        earlier={null}
+        verdictPrefix={null}
+        verdictNote={null}
+        unverifiedHint={true}
+        places={[]}
+        totalPlaces={0}
+        expanded={false}
+        related={[]}
+        onToggleExpand={() => {}}
+        t={id}
+        {...over}
+      />,
+    );
+  const earlierAnswer = {
+    label: "Partly in the app",
+    by: "claude",
+    note: "Only CSV is exported",
+    why: "The cited line is gone.",
+  };
+
+  it("does not promise what reading the code will tell when somebody has read it", () => {
+    const hint = "Reading the code will tell";
+    expect(appAnswer({})).toContain(hint);
+    expect(appAnswer({ earlier: earlierAnswer })).not.toContain(hint);
+  });
+
+  it("leaves out the reason of an earlier answer when it is not a known one", () => {
+    const html = appAnswer({ earlier: { ...earlierAnswer, why: "" } });
+    expect(html).toContain("Earlier answer, to check again");
+    expect(html).not.toContain('<p class="who"></p>');
+  });
+
   it("keeps an earlier answer apart from today's evidence, in a named group", () => {
     const html = renderToStaticMarkup(
       <DrawerAppEvidence
