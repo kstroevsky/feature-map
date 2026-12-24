@@ -348,7 +348,7 @@ test("agents are not told an answer that no longer holds", () => {
 | Earlier answer, to check again | Прежний ответ, проверьте снова |
 | The line is still there, but the code around it changed. | Строка на месте, но код вокруг неё изменился. |
 | The cited line is gone. | Указанной строки больше нет. |
-| The cited file is gone. | Указанного файла больше нет. |
+| The cited file changed or is gone. | Указанный файл изменился или удалён. |
 | The app check now finds it in the code. | Теперь проверка приложения находит это в коде. |
 | It cites no code, and it was read elsewhere. | Ответ не указывает на код, а читали его в другом месте. |
 
