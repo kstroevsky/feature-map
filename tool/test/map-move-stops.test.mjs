@@ -111,6 +111,26 @@ test("what of the map is not in Git as it is on the disk", () => {
   );
 });
 
+test("what a map on a branch of its own may not name is said before the move", () => {
+  /** @param {(c: any) => void} change */
+  const with_ = (change) => why(movable((p) => p.edit(change)));
+  assert.match(
+    with_((c) => (c.import = { app: { code: ["../../another"] } })),
+    /import\.app\.code: \.\.\/\.\.\/another/,
+  );
+  assert.match(
+    with_((c) => c.canvases.push({ ...c.canvases[0], id: "экран" })),
+    /canvases\.id: "экран"/,
+  );
+  const linked = movable((p) =>
+    fs.symlinkSync("../../app/src", path.join(p.root, "feature-map/plan/app")),
+  );
+  assert.match(
+    why(linked),
+    /a link out of the map[^\n]*: feature-map\/plan\/app\./,
+  );
+});
+
 test("a design folder that cannot be taken is named", () => {
   /** @param {(c: any) => void} change @param {(p: Repo) => void} [more] */
   const with_ = (change, more) =>
