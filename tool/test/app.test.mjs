@@ -17,8 +17,10 @@ import {
   readUiDump,
   writeVerdict,
 } from "../lib/app.mjs";
+import { makeAnswer } from "../lib/answer-record.mjs";
 import { findChrome, launch, serve } from "../cdp.mjs";
 import { builtData } from "./helpers/page-data.mjs";
+import { project as repository } from "./helpers/repo.mjs";
 
 const BIND = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -774,3 +776,416 @@ test(
     }
   },
 );
+
+const MIXER = "app/src/Mixer.tsx";
+
+/** The project of helpers/repo.mjs with a mixer of 30 lines on `main`, and what is recorded about its one feature. */
+function answered() {
+  const p = repository();
+  const config = path.join("feature-map", "config.json");
+  const appJson = path.join(p.root, "feature-map", "plan", "app.json");
+  const lines = Array.from(
+    { length: 30 },
+    (_, i) => `export const l${i + 1} = ${i + 1};`,
+  );
+  /** Writes the mixer as `change` leaves its lines. @param {(l: string[]) => void} [change] */
+  const mixer = (change = () => {}) => {
+    const now = [...lines];
+    change(now);
+    p.put(MIXER, now.join("\n") + "\n");
+  };
+  mixer();
+  p.commit("mixer");
+  /** @param {...string} args */
+  const app = (...args) => p.run("app", config, ...args);
+  return {
+    ...p,
+    config,
+    appJson,
+    mixer,
+    app,
+    /** @param {string} files @param {...string} more */
+    record: (files, ...more) =>
+      app(
+        ...["--verdict", "mx-01", "--state", "partial"],
+        ...["--note", "bow only", "--files", files, ...more],
+      ),
+    verdict: () =>
+      JSON.parse(fs.readFileSync(appJson, "utf8")).features["mx-01"],
+    /** What someone recorded before answers named their code. @param {object} v */
+    old: (v) =>
+      p.put("feature-map/plan/app.json", { features: { "mx-01": v } }),
+    head: (ref = "HEAD") => p.git("rev-parse", ref).trim(),
+    feature: () =>
+      /** @type {import("../lib/app.mjs").AppReport} */ (gatherApp(p.load()))
+        .byFeature["mx-01"],
+    page: () => {
+      const out = tmp();
+      B.build(p.load(), { out, dry: true });
+      return builtData(out).FEATURE_BIND.app.by["mx-01"];
+    },
+  };
+}
+
+test("an answer records the code it was read in, and says when that code changed", () => {
+  const p = answered();
+  assert.match(p.record(MIXER + ":12"), /^mx-01: partial · bow only/);
+  const saved = p.verdict();
+  assert.equal(saved.commit, p.head());
+  assert.match(saved.code[MIXER + ":12"], /^17\.[0-9a-f]{12}\.[0-9a-f]{12}$/);
+  assert.equal(saved.match, "none");
+  assert.equal(p.feature().verdict?.state, "partial");
+  p.mixer((l) => (l[13] = "changed"));
+  p.commit("around");
+  assert.match(
+    p.app("--todo"),
+    /to look at again \(1\)[\s\S]*mx-01[\s\S]*partial · bow only[\s\S]*Mixer\.tsx:12: the line is still there, the code around it changed/,
+  );
+  const again = p.feature();
+  assert.equal(again.verdict, undefined);
+  assert.equal(again.earlier?.state, "partial");
+  assert.equal(again.state, "none", "judged by the check alone");
+  assert.match(p.app(), /1 answer to look at again: .*--todo/);
+  assert.match(
+    p.app("--feature", "mx-01"),
+    /to look at again: partial · bow only \(claude, .*the code around it changed/,
+  );
+  const list = p.app("--todo");
+  assert.match(list, /to check by reading the code \(0\)/, "listed once");
+  assert.match(p.app("--confirm", "mx-01"), /^mx-01: still partial · bow only/);
+  assert.equal(p.feature().standing?.state, "here");
+  assert.equal(p.verdict().note, "bow only");
+  assert.equal(p.verdict().commit, p.head());
+});
+
+test("uncommitted changes in the cited file are marked, and other files do not matter", () => {
+  const p = answered();
+  p.put("app/src/Other.tsx", "export const other = 1;\n");
+  p.record(MIXER + ":12");
+  assert.equal(p.verdict().commit, p.head());
+  p.mixer((l) => (l[13] = "changed"));
+  p.record(MIXER + ":12");
+  assert.match(p.verdict().commit, /^[0-9a-f]{40}\+$/);
+  assert.equal(p.feature().standing?.state, "here");
+});
+
+test("a confirmed line that moved gets its new number; one that is gone needs a new answer", () => {
+  const p = answered();
+  p.record(MIXER + ":12");
+  p.mixer((l) => {
+    l[13] = "changed";
+    l.unshift("a", "b", "c");
+  });
+  p.app("--confirm", "mx-01");
+  assert.deepEqual(p.verdict().files, [MIXER + ":15"]);
+  p.mixer((l) => l.splice(11, 1));
+  const before = fs.readFileSync(p.appJson, "utf8");
+  assert.throws(
+    () => p.app("--confirm", "mx-01"),
+    /the cited line is gone.*--verdict/,
+  );
+  fs.rmSync(path.join(p.root, MIXER));
+  assert.throws(
+    () => p.app("--confirm", "mx-01"),
+    /the cited file is gone.*--verdict/,
+  );
+  assert.equal(fs.readFileSync(p.appJson, "utf8"), before);
+});
+
+test("a whole file that changed can be confirmed, but not together with a line that is gone", () => {
+  const p = answered();
+  p.put("app/src/Kit.tsx", "export const kit = 1;\n");
+  p.record(`app/src/Kit.tsx,${MIXER}:12`);
+  p.put("app/src/Kit.tsx", "export const kit = 2;\n");
+  p.app("--confirm", "mx-01");
+  assert.equal(p.feature().standing?.state, "here");
+  p.put("app/src/Kit.tsx", "export const kit = 3;\n");
+  p.mixer((l) => l.splice(11, 1));
+  assert.throws(
+    () => p.app("--confirm", "mx-01"),
+    /Mixer\.tsx:12: the cited line is gone/,
+  );
+  assert.match(
+    p.app("--todo"),
+    /Kit\.tsx: the cited file changed or is gone\n.*Mixer\.tsx:12: the cited line is gone/,
+    "each place with its own reason",
+  );
+});
+
+test("a place on another branch is read there, and the answer names that branch's commit", () => {
+  const p = answered();
+  const there = "feat/next:" + MIXER;
+  p.record(there + ":1");
+  assert.equal(p.verdict().commit, p.head("feat/next"));
+  assert.deepEqual(p.verdict().files, [there + ":1"]);
+  assert.equal(
+    p.verdict().match,
+    "code",
+    "what the check finds on that branch",
+  );
+  assert.equal(p.feature().standing?.why, "gone", "main has other code there");
+  assert.throws(
+    () => p.record(`${there}:1,main:${MIXER}:1`),
+    /names feat\/next and main/,
+  );
+  assert.throws(
+    () => p.record(there + ":1", "--ref", "main"),
+    /names main and feat\/next/,
+  );
+  // Confirmed on this code, the place is no longer the other branch's.
+  p.put(MIXER, p.git("show", there));
+  p.record(there + ":1");
+  assert.equal(p.feature().standing?.state, "carried");
+  p.app("--confirm", "mx-01");
+  assert.deepEqual(p.verdict().files, [MIXER + ":1"]);
+  assert.equal(p.verdict().commit, p.head() + "+");
+});
+
+test("an answer describes the code that was looked at: this checkout, or the branch named with --ref", () => {
+  const p = answered();
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  assert.match(
+    p.record(MIXER + ":1"),
+    /made from feat\/next, where app\/src\/Mixer\.tsx:1 is not the same.*--ref feat\/next/,
+  );
+  assert.equal(p.verdict().commit, p.head("main"));
+  assert.equal(p.verdict().match, "none", "what the check finds here");
+  assert.doesNotMatch(
+    p.record(MIXER + ":1", "--ref", "feat/next"),
+    /not the same/,
+  );
+  assert.equal(p.verdict().commit, p.head("feat/next"));
+  assert.equal(p.verdict().also[0].commit, p.head("main"));
+  const list = p.app("--todo");
+  assert.match(list, /read them at feat\/next[\s\S]*--ref feat\/next/);
+  assert.doesNotMatch(list, /to look at again/);
+  assert.match(
+    p.record(MIXER + ":2"),
+    /Mixer\.tsx:2 is not the same: it keeps the answer given there \(partial\)/,
+  );
+  // The same answers, for the code in front of the reader.
+  const here = p.app("--here", "--todo");
+  assert.doesNotMatch(here, /feat\/next/);
+  assert.match(here, /not saved/);
+  assert.equal(
+    JSON.parse(p.app("--here", "--json")).byFeature["mx-01"].state,
+    "partial",
+  );
+  assert.throws(() => p.app("--here", "--ref", "main"), /--here .*--ref/);
+});
+
+test("--here with --save makes the checkout the code the map reads", () => {
+  const p = answered();
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  p.app("--here", "--save");
+  assert.equal(p.load().import?.app?.ref, undefined);
+});
+
+test("a file or a line that is not there is refused, and so is another way to write a place", () => {
+  const p = answered();
+  assert.throws(
+    () => p.record("app/src/Nope.tsx:1"),
+    /not in the code being read: app\/src\/Nope\.tsx/,
+  );
+  assert.throws(() => p.record("app/src"), /not in the code being read/);
+  assert.throws(() => p.record(MIXER + ":900"), /has 30 lines/);
+  for (const place of [":12-20", ":L12", ":12:5", ":0"])
+    assert.throws(
+      () => p.record(MIXER + place),
+      /is not a place in the code: write <path> or <path>:<line>/,
+      place,
+    );
+  assert.throws(
+    () => p.record(`feat/next:${MIXER}:1-2`),
+    /is not a place in the code/,
+  );
+  assert.equal(fs.existsSync(p.appJson), false, "nothing was recorded");
+});
+
+test("a rebase and a squash carry the answer over; a build renews nothing", () => {
+  const p = answered();
+  p.git("checkout", "-qb", "work");
+  p.mixer((l) => l.unshift("// louder"));
+  p.commit("work");
+  p.record(MIXER + ":12");
+  p.commit("the answer");
+  const read = p.verdict().commit;
+  assert.equal(p.feature().standing?.state, "here");
+  p.git("checkout", "-q", "main");
+  p.put("app/src/Other.tsx", "export const other = 1;\n");
+  p.commit("meanwhile");
+  p.git("checkout", "-q", "work");
+  p.git("rebase", "-q", "main");
+  assert.equal(p.feature().standing?.state, "carried");
+  p.git("checkout", "-q", "main");
+  p.git("merge", "-q", "--squash", "work");
+  p.commit("squashed");
+  p.git("branch", "-qD", "work");
+  assert.equal(p.feature().standing?.state, "carried");
+  assert.equal(p.feature().verdict?.commit, read);
+  assert.match(
+    p.app("--feature", "mx-01"),
+    new RegExp(`read at ${read.slice(0, 7)}, in other code`),
+  );
+  const before = fs.readFileSync(p.appJson, "utf8");
+  p.run("build", p.config);
+  assert.equal(fs.readFileSync(p.appJson, "utf8"), before);
+});
+
+test("'not built' and 'removed' are looked at again once the check finds more, and the feature counts again", () => {
+  for (const state of ["missing", "removed"]) {
+    const p = answered();
+    p.app("--verdict", "mx-01", "--state", state, "--note", "no mute");
+    assert.deepEqual(
+      [p.verdict().match, p.verdict().commit, p.verdict().files],
+      ["none", p.head(), undefined],
+    );
+    assert.equal(p.feature().state, state);
+    p.put(MIXER, "export const Mixer = () => <Text>Mute the drum</Text>;\n");
+    const now = p.feature();
+    assert.deepEqual([now.state, now.earlier?.state], ["code", state]);
+    assert.match(
+      p.app("--todo"),
+      new RegExp(`${state} · no mute.*\\n.*the automatic check now finds more`),
+    );
+    p.app("--confirm", "mx-01");
+    assert.equal(p.feature().state, state);
+    assert.equal(p.verdict().match, "code");
+  }
+});
+
+test("the page gets the answer with where it holds, and one to check again beside what the check says", () => {
+  const p = answered();
+  p.record(MIXER + ":12");
+  const at = p.verdict().at;
+  const said = { s: "partial", n: "bow only", by: "claude", at };
+  const c = p.head().slice(0, 7);
+  p.mixer((l) => l.unshift("// louder"));
+  assert.deepEqual(p.page().v, { ...said, f: [MIXER + ":13"], st: "here", c });
+  assert.equal(p.page().e, undefined);
+  p.mixer((l) => (l[13] = "changed"));
+  assert.deepEqual(
+    [p.page().s, p.page().v, p.page().e],
+    ["none", undefined, { ...said, w: "around" }],
+  );
+});
+
+test("an answer from before is used as it was, counted, and confirming it records its code", () => {
+  const p = answered();
+  const before = {
+    state: "in",
+    note: "read",
+    files: ["feat/next:" + MIXER + ":1"],
+    by: "claude",
+    at: "2026-01-01",
+  };
+  p.old(before);
+  assert.deepEqual(p.feature().verdict, before);
+  assert.equal(p.feature().standing, undefined);
+  assert.deepEqual(p.page().v, {
+    s: "in",
+    n: "read",
+    by: "claude",
+    at: "2026-01-01",
+    f: before.files,
+  });
+  assert.match(
+    p.app("--todo"),
+    /1 answer does not say which code it was read in; app <config> --confirm <feature> records it/,
+  );
+  // Its place says where it was read.
+  p.app("--confirm", "mx-01", "--by", "someone else");
+  assert.equal(p.verdict().commit, p.head("feat/next"));
+  assert.deepEqual(
+    [p.verdict().files, p.verdict().by],
+    [before.files, "someone else"],
+  );
+  assert.doesNotMatch(p.app("--todo"), /which code/);
+  // On a branch asked for, it is read there.
+  p.old({ ...before, files: ["feat/next:" + MIXER + ":1"] });
+  p.app("--confirm", "mx-01", "--ref", "main");
+  assert.deepEqual(
+    [p.verdict().files, p.verdict().commit],
+    [[MIXER + ":1"], p.head("main")],
+  );
+});
+
+test("--confirm keeps an answer as it is, and needs one", () => {
+  const p = answered();
+  assert.throws(
+    () => p.app("--confirm", "mx-01"),
+    /no answer about "mx-01".*--verdict mx-01/,
+  );
+  assert.throws(() => p.app("--confirm", "nope"), /unknown feature/);
+  p.record(MIXER + ":12");
+  assert.throws(
+    () => p.app("--confirm", "mx-01", "--note", "all of it"),
+    /--confirm keeps the answer as it is/,
+  );
+});
+
+test("a promise is compared with the control beside the line as it is today", () => {
+  const p = answered();
+  p.put("feature-map/product/features.json", [
+    {
+      id: "mx-01",
+      area: "Mixer",
+      name: "Level",
+      desc: "From 0 to 100",
+      src: "list.md MX-01",
+      phase: "mvp",
+      status: "drawn",
+    },
+  ]);
+  const slider = "<Slider min={0} max={50} />";
+  p.mixer((l) => (l[12] = slider));
+  p.app("--verdict", "mx-01", "--state", "in", "--files", MIXER + ":12");
+  assert.equal(p.feature().limits?.[0].line, 13);
+  const above = Array.from({ length: 60 }, (_, i) => `// ${i}`);
+  p.mixer((l) => {
+    l[12] = slider;
+    l.unshift(...above);
+  });
+  assert.equal(p.feature().limits?.[0].line, 73);
+  // To check again: nothing ties the feature to that control any more.
+  p.mixer((l) => {
+    l[12] = slider;
+    l[9] = "changed";
+  });
+  assert.equal(p.feature().limits?.[0].how, "unseen");
+  // Nor does an answer from before that names another branch.
+  p.old({ state: "in", files: [`feat/next:${MIXER}:13`], at: "2026-01-01" });
+  assert.equal(p.feature().verdict?.state, "in");
+  assert.equal(p.feature().limits?.[0].how, "unseen");
+});
+
+test("outside git an answer keeps the fingerprints alone, and without an app to read no match", () => {
+  const p = answered();
+  fs.rmSync(path.join(p.root, ".git"), { recursive: true });
+  p.record(MIXER + ":12");
+  assert.deepEqual(Object.keys(p.verdict()), [
+    "state",
+    "note",
+    "files",
+    "by",
+    "at",
+    "code",
+    "match",
+  ]);
+  assert.equal(p.feature().standing?.state, "here");
+  p.edit((c) => delete c.import);
+  p.record("./" + MIXER);
+  assert.deepEqual(Object.keys(p.verdict()), [
+    "state",
+    "note",
+    "files",
+    "by",
+    "at",
+    "code",
+  ]);
+  assert.deepEqual(p.verdict().files, [MIXER], "from the project's root");
+  assert.deepEqual(
+    makeAnswer(p.load(), { state: "missing", at: "2026-01-01" }, {}),
+    { state: "missing", at: "2026-01-01" },
+  );
+});

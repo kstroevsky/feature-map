@@ -188,6 +188,39 @@ test("sources that contradict each other are named", () => {
   assert.match(said(), /only on refused boards/);
 });
 
+test("an answer that no longer holds contradicts nothing", () => {
+  const p = project();
+  bindLiveRule(p.load(), "Mixer.dc.html", "Mute the drum", ["mx-01"]);
+  const app = () =>
+    execFileSync(
+      "node",
+      [
+        ...[BIND, "app", p.file, "--verdict", "mx-01"],
+        ...["--state", "missing", "--files", "app/src/Mixer.tsx:1"],
+      ],
+      { stdio: "pipe" },
+    );
+  /** @param {boolean} read  whether the app is read too */
+  const said = (read) =>
+    gatherCoverage(p.load(), { app: read })
+      .disagree.filter((d) => d.id === "mx-01")
+      .map((d) => d.text);
+  p.put("app/src/Mixer.tsx", "export const Mixer = () => null;\n");
+  for (const config of [false, true]) {
+    if (config) {
+      const c = JSON.parse(fs.readFileSync(p.file, "utf8"));
+      c.import = { app: { code: ["../app/src"] } };
+      p.put("feature-map/config.json", c);
+    }
+    p.put("app/src/Mixer.tsx", "export const Mixer = () => null;\n");
+    app();
+    for (const read of [true, false])
+      assert.match(said(read).join(), /as built.*missing/);
+    p.put("app/src/Mixer.tsx", "export const Mixer = () => <Mute />;\n");
+    for (const read of [true, false]) assert.deepEqual(said(read), []);
+  }
+});
+
 test("a dispute between the app and two sources is one item, and a quick check honours its reason", () => {
   const p = project();
   bindLiveRule(p.load(), "Mixer.dc.html", "Mute the drum", ["mx-01"]);

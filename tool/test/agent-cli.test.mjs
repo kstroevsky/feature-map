@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as tool from "../bind.mjs";
+import { project as repository } from "./helpers/repo.mjs";
 
 const BIND_BIN = fileURLToPath(new URL("../bind.mjs", import.meta.url));
 
@@ -2000,4 +2001,67 @@ test("what a source already settled is no open question, and the product manager
   } finally {
     ws.dispose();
   }
+});
+
+test("agents are not told an answer that no longer holds", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  const lines = Array.from({ length: 30 }, (_, i) => `const l${i} = ${i};`);
+  const mixer = (/** @type {string[]} */ l) =>
+    p.put("app/src/Mixer.tsx", l.join("\n") + "\n");
+  const evidence = () =>
+    JSON.parse(p.run("context", cfg, "mx-01", "--json")).appEvidence;
+  /** @param {string} state */
+  const record = (state) =>
+    p.run(
+      ...["app", cfg, "--verdict", "mx-01", "--state", state],
+      ...["--note", "bow only", "--files", "app/src/Mixer.tsx:12"],
+    );
+  mixer(lines);
+  p.commit("mixer");
+  record("partial");
+  p.run("app", cfg);
+  assert.equal(evidence().status, "partial");
+  assert.equal(evidence().verdictNote, "bow only");
+  mixer(["// one line down", ...lines]);
+  assert.deepEqual(evidence().examples, ["app/src/Mixer.tsx:13"]);
+
+  mixer(lines.with(13, "changed"));
+  p.commit("around");
+  const e = evidence();
+  assert.match(
+    e.verdictNote,
+    /^out of date \(the line is still there, the code around it changed\): bow only$/,
+  );
+  assert.notEqual(e.status, "partial");
+  p.run("app", cfg);
+  assert.deepEqual(evidence(), e, "the same from a report made after it");
+
+  // "Removed" leaves a feature out of the work only while it holds.
+  record("removed");
+  const feature = () =>
+    JSON.parse(p.run("context", cfg, "mx-01", "--json")).feature;
+  assert.equal(feature().excluded, true);
+  mixer(lines);
+  assert.equal(feature().excluded, undefined);
+});
+
+test("the answer agents get is the one for the branch the map is made from", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  const evidence = () =>
+    JSON.parse(p.run("context", cfg, "mx-01", "--json")).appEvidence;
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  p.run(
+    ...["app", cfg, "--verdict", "mx-01", "--state", "partial"],
+    ...["--files", "app/src/Mixer.tsx:1", "--ref", "feat/next"],
+  );
+  p.run("app", cfg);
+  assert.equal(evidence().status, "partial");
+  // With that branch gone, this checkout is the code there is.
+  p.git("branch", "-qD", "feat/next");
+  assert.match(
+    evidence().verdictNote,
+    /^out of date \(.*\): it said "partial"$/,
+  );
 });

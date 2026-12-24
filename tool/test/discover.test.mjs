@@ -14,6 +14,7 @@ import { captureDevice } from "../lib/app-capture.mjs";
 import { discoverApp } from "../lib/discover.mjs";
 import { unlistedUnits } from "../lib/discover-report.mjs";
 import { loadConfig } from "../lib/project.mjs";
+import { project as repository } from "./helpers/repo.mjs";
 
 const BIND = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -398,4 +399,61 @@ test("what the app already has gets a row with its code as the source, once it w
   assert.ok(
     JSON.parse(read(list)).some((/** @type {any} */ r) => r.id === "undo-tap"),
   );
+});
+
+test("a row for code of another branch is recorded against that branch, and the list names it", () => {
+  const p = repository();
+  const config = path.join("feature-map", "config.json");
+  /** @param {...string} args */
+  const app = (...args) => p.run("app", config, ...args);
+  p.git("checkout", "-q", "feat/next");
+  const kits = "app/src/KitsScreen.tsx";
+  p.put(
+    kits,
+    "export const KitsScreen = () => <View><Text>Pick a drum kit</Text><Text>Coming soon</Text></View>;\n",
+  );
+  p.commit("kits");
+  p.git("checkout", "-q", "main");
+  assert.doesNotMatch(app("--discover"), /kits|--ref/);
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  const list = app("--discover");
+  assert.match(list, /read them at feat\/next/);
+  assert.match(list, /--verdict <id> --state partial --ref feat\/next/);
+  assert.doesNotMatch(app("--discover", "--here"), /kits|feat\/next/);
+  const add = ["--add", "kits", "--area", "Kits"];
+  assert.throws(
+    () => app(...add, "--files", "app/src/Nope.tsx"),
+    /not in the code being read: app\/src\/Nope\.tsx/,
+  );
+  app(...add, "--write");
+  const { features } = JSON.parse(
+    fs.readFileSync(path.join(p.root, "feature-map/plan/app.json"), "utf8"),
+  );
+  const [saved] = /** @type {any[]} */ (Object.values(features));
+  assert.deepEqual(
+    [saved.state, saved.files, saved.commit],
+    ["in", [kits], p.git("rev-parse", "feat/next").trim()],
+  );
+
+  // A saved screen of the running app is a file of this computer, not of that branch.
+  p.put("feature-map/log/app-ui/paywall.txt", "Try it free for a week\n");
+  p.edit((c) => (c.import.app.ui = ["log/app-ui"]));
+  assert.match(
+    app("--add", "paywall", "--area", "Kits"),
+    /app check: in, read in the running app/,
+  );
+});
+
+test("a screen stays described by its row when its code changed since it was read", () => {
+  const p = project();
+  const unit = unlistedUnits(p.discover())[0];
+  p.run(
+    ...["--add", unit.key, "--id", "new-row", "--title", "Something else"],
+    ...["--desc", "Nothing it shows", "--area", "Editor", "--write"],
+  );
+  const state = () => p.discover().find((u) => u.path === unit.path)?.state;
+  assert.equal(state(), "listed");
+  fs.appendFileSync(path.join(p.root, unit.path), "// touched\n");
+  assert.equal(gatherApp(p.load())?.byFeature["new-row"].verdict, undefined);
+  assert.equal(state(), "listed", "not offered as something new");
 });
