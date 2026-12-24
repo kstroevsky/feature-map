@@ -879,6 +879,26 @@ export interface CodeView {
   onABranch(commit: string): boolean;
 }
 
+/** Where a project's map is (`where`). */
+export interface MapStatus {
+  /** own: on a branch of its own; code: a folder in the code. */
+  kind: "code" | "own" | "none";
+  /** The project: the checkout's top folder, or the one a map in the code has its marker in. */
+  root: string;
+  /** The map's folder. For a map of its own that is not open here, where it will be. */
+  dir: string;
+  /** What to pass to a command; "" while there is no map to read here. */
+  config: string;
+  /** This call opened the folder. */
+  made: boolean;
+  /** This call moved the folder forward to its branch. */
+  moved: boolean;
+  /** And the tool in it is another one now. */
+  toolChanged: boolean;
+  /** For people: what is in the way, and what to do. */
+  notes: string[];
+}
+
 /** What someone decided about a feature after reading the code (plan/app.json). */
 export interface AppVerdict {
   state: "in" | "partial" | "missing" | "removed";

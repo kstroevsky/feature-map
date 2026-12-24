@@ -36,7 +36,7 @@ export function readCode(cfg, ref = "") {
         "--format=%cI",
         view.commit,
       ]).replace(/\+00:00$/, "Z"),
-      ...(!ref && changed(cfg, top, code) ? { changed: true } : {}),
+      ...(!ref && changed(cfg, view, top, code) ? { changed: true } : {}),
     };
   } catch {
     return null;
@@ -47,17 +47,18 @@ export function readCode(cfg, ref = "") {
  * Whether something a build reads has changes that are not committed. The map's own folders are not the project's
  * code, neither is a file of a kind nobody reads, and without a project root no documents are read at all.
  * @param {WorkspaceConfig} cfg
+ * @param {import("../types.js").CodeView} view
  * @param {string} top  the repository
  * @param {string[]} code  the app's folders
  */
-function changed(cfg, top, code) {
+function changed(cfg, view, top, code) {
   const found = evidenceRoot(cfg);
   const root = found ? path.resolve(found) : "";
   const home = path.resolve(cfg.__dir);
   // A map at the project's root shares it: the folder is not left out then, only what the build writes there.
   const around = [...(root ? [root] : []), ...code];
   const left = [
-    ...mapFolders(cfg).filter((d) => !around.some((x) => inside(d, x))),
+    ...mapFolders(cfg, view).filter((d) => !around.some((x) => inside(d, x))),
     ...["FEATURES.md", "DESIGNS.md"].map((f) => path.join(home, f)),
   ];
   const named = namedSources(cfg);

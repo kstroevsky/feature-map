@@ -25,6 +25,7 @@ import {
   featureCode,
   quotedLabels,
 } from "./evidence.mjs";
+import { isOwnMap } from "./paths.mjs";
 import { SKIP_DIRS } from "./project-files.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
@@ -105,8 +106,12 @@ export function appOptions(cfg) {
   };
 }
 
-/** Where the last check is kept. @param {WorkspaceConfig} cfg */
+/**
+ * Where the last check is kept. It is about one state of the code, so a map on a branch of its own does not commit it.
+ * @param {WorkspaceConfig} cfg
+ */
 export function appPath(cfg) {
+  if (isOwnMap(cfg)) return rel(cfg, ".cache/app.json");
   return rel(cfg, (cfg.layout || 1) >= 2 ? "log/app.json" : "app.json");
 }
 

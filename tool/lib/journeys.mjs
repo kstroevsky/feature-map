@@ -17,11 +17,11 @@ import {
   readApp,
 } from "./app.mjs";
 import { evidenceRoot } from "./paths.mjs";
-import { projectFiles } from "./project-files.mjs";
+import { mapFolders, projectFiles } from "./project-files.mjs";
 import { readHere } from "./ref.mjs";
 import { liveNorm } from "./html.mjs";
 import { flowProblems, loadPlan } from "./layout.mjs";
-import { loadCanvas, rel } from "./canvas.mjs";
+import { rel } from "./canvas.mjs";
 import { check, loadFeatures, scan } from "./project.mjs";
 import { schemaOf, validate } from "./validation.mjs";
 
@@ -974,10 +974,7 @@ export function gatherJourneys(cfg, given = {}) {
   /** @type {JourneyReport["navigation"]} */
   const navigation = [];
   if (evidenceRoot(cfg)) {
-    const skip = [
-      path.resolve(cfg.__dir),
-      ...(cfg.canvases || []).map((c) => path.resolve(loadCanvas(cfg, c).dir)),
-    ];
+    const skip = mapFolders(cfg, model.view);
     for (const d of projectFiles(model.view, skip).docs) {
       let src;
       try {

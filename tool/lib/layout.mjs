@@ -35,7 +35,7 @@ import {
   readWindow,
   rel,
 } from "./project.mjs";
-import { TOOL_DIR, checksPath } from "./paths.mjs";
+import { MARKER, TOOL_DIR, checksPath, isOwnMap } from "./paths.mjs";
 import { dataProblems } from "./validation.mjs";
 import { loadProject } from "./settings.mjs";
 export { loadProject } from "./settings.mjs";
@@ -663,6 +663,9 @@ export function doctor(cfg) {
       "README.md",
       "FEATURES.md",
       "DESIGNS.md",
+      ...(isOwnMap(cfg)
+        ? [MARKER, ".git", ".gitattributes", ".gitignore", "design", "tool"]
+        : []),
       ...[
         cfg.features.file,
         cfg.project,

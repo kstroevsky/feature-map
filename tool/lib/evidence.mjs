@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadCanvas, rel } from "./canvas.mjs";
 import { codeView } from "./code-view.mjs";
-import { evidenceRoot } from "./paths.mjs";
+import { evidenceRoot, isOwnMap } from "./paths.mjs";
 import { EVIDENCE_NOTE, fromEvidence, rulesToKeep } from "./evidence-rules.mjs";
 import { projectFiles, mapFolders } from "./project-files.mjs";
 import { goneFrom, readHere, refOf, sourceAt } from "./ref.mjs";
@@ -273,7 +273,7 @@ export function gatherEvidence(cfg, o = {}) {
     cfg.import?.checklist ? [cfg.import.checklist] : [],
   );
   if (gone.length) report.gone = gone;
-  const files = projectFiles(view, mapFolders(cfg));
+  const files = projectFiles(view, mapFolders(cfg, view));
   /** @param {string} p */
   const relp = (p) =>
     path.relative(root, view.real(p)).split(path.sep).join("/");
@@ -519,8 +519,9 @@ function snippet(line) {
   return t.length > 220 ? t.slice(0, 219).trimEnd() + "…" : t;
 }
 
-/** Where the evidence is kept between builds. @param {WorkspaceConfig} cfg */
+/** Where the evidence is kept between builds; not committed on a branch of the map's own. @param {WorkspaceConfig} cfg */
 export function evidencePath(cfg) {
+  if (isOwnMap(cfg)) return rel(cfg, ".cache/evidence.json");
   return rel(
     cfg,
     (cfg.layout || 1) >= 2 ? "log/evidence.json" : "evidence.json",

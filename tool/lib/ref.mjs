@@ -18,8 +18,8 @@ export function refOf(cfg) {
   return typeof ref === "string" ? ref : "";
 }
 
-/** @param {string} root @param {string} commit @param {string} holder */
-function holds(root, commit, holder) {
+/** Whether a commit is in the history of another. @param {string} root @param {string} commit @param {string} holder */
+export function holds(root, commit, holder) {
   try {
     git(root, ["merge-base", "--is-ancestor", commit, holder]);
     return true;

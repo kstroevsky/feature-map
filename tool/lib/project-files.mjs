@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { rel } from "./canvas.mjs";
 import { CODE_EXT, DOC_EXT } from "./code-view.mjs";
+import { MARKER, inside, isOwnMap } from "./paths.mjs";
 
 /** @typedef {import("./types.js").CodeView} CodeView */
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
@@ -34,17 +35,59 @@ export const SKIP_DIRS = new Set([
 const MAX_FILES = 20000;
 
 /**
- * The folders in a project that are not the project's own: the map's, the design copies, and the tool.
- * @param {WorkspaceConfig} cfg
+ * The folders a map's config names: the map's, the design copies, and the tool.
+ * @param {Pick<WorkspaceConfig, "__dir" | "page"> & { canvases?: Array<{ dir: string }> }} cfg
  */
-export function mapFolders(cfg) {
+const foldersOf = (cfg) => [
+  path.resolve(cfg.__dir),
+  ...(cfg.canvases || []).map((c) => path.resolve(rel(cfg, c.dir))),
+  path
+    .resolve(rel(cfg, cfg.page || "."))
+    .replace(/[\\/]panel[\\/][^\\/]*$/, ""),
+];
+
+/**
+ * The copy of a map that is still in the code after the map got a branch of its own. The marker of the code being read
+ * says where: every branch has the copy it had then.
+ * @param {WorkspaceConfig} cfg
+ * @param {CodeView} view
+ */
+function oldCopy(cfg, view) {
+  const top = path.dirname(path.resolve(cfg.__dir));
+  /** @param {string} file @returns {Record<string, any>} */
+  const read = (file) => {
+    try {
+      return JSON.parse(view.read(file) || "") || {};
+    } catch {
+      return {};
+    }
+  };
+  const marker = read(path.join(top, MARKER));
+  if (typeof marker.config !== "string") return [];
+  const file = path.resolve(top, marker.config);
+  const { canvases, page } = read(file);
   return [
-    path.resolve(cfg.__dir),
-    ...(cfg.canvases || []).map((c) => path.resolve(rel(cfg, c.dir))),
-    path
-      .resolve(rel(cfg, cfg.page || "."))
-      .replace(/[\\/]panel[\\/][^\\/]*$/, ""),
-  ];
+    ...foldersOf({
+      __dir: path.dirname(file),
+      page: typeof page === "string" ? page : undefined,
+      canvases: (Array.isArray(canvases) ? canvases : []).filter(
+        (c) => typeof c?.dir === "string",
+      ),
+    }),
+    ...(typeof marker.tool === "string"
+      ? [path.dirname(path.resolve(top, marker.tool))]
+      : []),
+  ].filter((d) => d !== top && inside(top, d));
+}
+
+/**
+ * The folders in a project that are not the project's own: the map's, the design copies, and the tool. Those of an old
+ * copy too, when the map has a branch of its own.
+ * @param {WorkspaceConfig} cfg
+ * @param {CodeView} view  the code being read
+ */
+export function mapFolders(cfg, view) {
+  return [...foldersOf(cfg), ...(isOwnMap(cfg) ? oldCopy(cfg, view) : [])];
 }
 
 /**

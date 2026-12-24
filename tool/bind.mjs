@@ -82,6 +82,7 @@ import { codeView } from "./lib/code-view.mjs";
 import { boundLine, readLines } from "./lib/evidence-report.mjs";
 import { inside } from "./lib/paths.mjs";
 import { hereWords, importSources, refOf } from "./lib/ref.mjs";
+import { defaultConfig, runMapCommand } from "./lib/map/commands.mjs";
 import { limitText } from "./lib/app-limits.mjs";
 import { captureDevice } from "./lib/app-capture.mjs";
 import { explain, gatherCoverage } from "./lib/coverage.mjs";
@@ -278,7 +279,7 @@ const score = (x) => (x == null ? "–" : x.toFixed(3));
  *   title?: string, try?: string, variant?: string, nth?: string,
  *   up?: string, label?: string, note?: string, do?: string,
  *   shows?: string, tag?: string, view?: string, bind?: boolean,
- *   save?: boolean, todo?: boolean, discover?: boolean, ref?: string, add?: string, desc?: string, words?: boolean, designs?: string, explain?: string, read?: string, forget?: boolean, propose?: string, unit?: string, device?: string, capture?: string, verdict?: string, confirm?: string, here?: boolean,
+ *   save?: boolean, todo?: boolean, discover?: boolean, ref?: string, add?: string, desc?: string, words?: boolean, designs?: string, explain?: string, read?: string, forget?: boolean, propose?: string, unit?: string, device?: string, capture?: string, verdict?: string, confirm?: string, here?: boolean, checkout?: boolean,
  *   state?: string, files?: string, by?: string, code?: string | string[],
  *   ui?: string | string[], phase?: string, feature?: string,
  *   journey?: string, apply?: string,
@@ -321,6 +322,7 @@ function parseArgs(argv) {
           "forget",
           "words",
           "here",
+          "checkout",
         ].includes(k)
       ) {
         if (parsed[k] !== undefined)
@@ -368,6 +370,13 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs init [folder] --name "Product" [--map <map url>] --canvas id=<design url>[,kind=html] ...
                 [--phases "MVP, Beta, Launch"] [--current MVP]
                                                 Creates a feature map (config, lists, settings, sync marker).
+  node bind.mjs where [root] [--checkout] [--json]
+                                                Where the project's map is: in the code, or on a branch of its own,
+                                                feature-map, that each checkout of the code opens in its hidden folder
+                                                .feature-map/. --checkout opens that folder, or moves it forward to
+                                                the branch when all in it is saved; the code's branch and files stay as
+                                                they are. Without it nothing changes. A command with no <config> named
+                                                works on the map in that folder, if the project has one.
   node bind.mjs inventory <config> [--board <file>] [--json]
                                                 Every button, link, field and heading, with a ready rule.
   node bind.mjs bind <config> <board file> (--text ... | --attr ...) [--nth N] [--label ...] [--variant <name>] [--view <id>] <feature[:step]>...
@@ -641,12 +650,8 @@ async function main() {
     );
     return;
   }
-  const cfg = loadConfig(
-    pos[0] ||
-      (fs.existsSync("feature-map/config.json")
-        ? "feature-map/config.json"
-        : "feature-bind.config.json"),
-  );
+  if (await runMapCommand(cmd, pos, opts)) return;
+  const cfg = loadConfig(pos[0] || defaultConfig());
   /** @param {string | undefined} raw @returns {boolean | undefined} */
   const parseReadyOption = (raw) => {
     if (raw === undefined) return undefined;
