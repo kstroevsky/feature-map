@@ -21,7 +21,7 @@ import {
   words,
 } from "./git.mjs";
 import { withFolderLockSync } from "./lock.mjs";
-import { halfMoved } from "./move-started.mjs";
+import { clearOver, halfMoved } from "./move-started.mjs";
 import { headOf, join, lockedAway, placeOf } from "./place.mjs";
 
 export { MAP_DIR };
@@ -44,10 +44,11 @@ function makeBranch(top, commit) {
  * Where a project's map is: its folder in this checkout, then its branch, then a map in the code. An older copy in the
  * code does not count once the map has a branch. It never throws: what is in the way is in `notes`.
  * @param {string} root  the project's folder, or one in it
- * @param {{ checkout?: boolean }} [o]  checkout: open the map's folder and move it forward; without it nothing changes
+ * @param {{ checkout?: boolean, moving?: boolean }} [o]  checkout: open the map's folder and move it forward; without it
+ *   nothing changes; moving: `branch` asks, which takes its own mark away when all is done
  * @returns {MapStatus}
  */
-export function findMap(root, { checkout = false } = {}) {
+export function findMap(root, { checkout = false, moving = false } = {}) {
   /** @type {MapStatus} */
   const status = {
     kind: "none",
@@ -61,7 +62,7 @@ export function findMap(root, { checkout = false } = {}) {
   };
   try {
     if (fs.statSync(root, { throwIfNoEntry: false })?.isDirectory())
-      look(status, status.root, checkout);
+      look(status, status.root, checkout, moving);
     else status.notes.push(`there is no folder ${status.root}`);
   } catch (e) {
     status.notes.push(words(e));
@@ -69,8 +70,8 @@ export function findMap(root, { checkout = false } = {}) {
   return status;
 }
 
-/** @param {MapStatus} status @param {string} at @param {boolean} checkout */
-function look(status, at, checkout) {
+/** @param {MapStatus} status @param {string} at @param {boolean} checkout @param {boolean} moving */
+function look(status, at, checkout, moving) {
   let repo = checkoutOf(at);
   if (repo.top && isOwnMap({ __dir: repo.top })) {
     at = path.dirname(repo.top); // asked from inside the map: its project is the folder above
@@ -94,6 +95,7 @@ function look(status, at, checkout) {
     withFolderLockSync(dir, () => {
       inside = true;
       settle(status, at, common, true);
+      if (!moving) clearOver(top, common);
     });
   } catch (e) {
     if (inside) throw e;
@@ -211,13 +213,12 @@ function closed(status, at, common, checkout) {
     }
   if (known === "no") {
     const lost = from ? "" : restoring(top);
-    // Of a move that was stopped in another checkout there is no branch to bring back: the map is in the code.
-    if (lost && !halfMoved(top, common)) own(status, false);
+    if (lost) own(status, false);
     else if (!inCode(status, at) && from)
       say(
         `the branch ${MAP_BRANCH} is not a map: it has no ${MARKER} at its root that names config.json`,
       );
-    return say(lost);
+    return say(lost || halfMoved(top, common)?.text || "");
   }
   own(status, false);
   const tracked = trackedBy(top);

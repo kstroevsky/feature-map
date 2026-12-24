@@ -21,6 +21,7 @@ import {
 } from "./git.mjs";
 import { LINK, leftOut, listed, toolFiles, utf8 } from "./move-files.mjs";
 import { pathsIn, placed } from "./move-places.mjs";
+import { halfMoved } from "./move-started.mjs";
 import { lockedAway, placeOf } from "./place.mjs";
 
 /** @typedef {import("../types.js").WorkspaceConfig} WorkspaceConfig */
@@ -51,7 +52,8 @@ function branchesBelow(top) {
 function branchThere(top) {
   const own = commitOf(top, MAP_REF);
   const tip = own || commitOf(top, FETCHED_REF);
-  if (!tip) return [restoring(top)].filter(Boolean);
+  if (!tip)
+    return [restoring(top) || halfMoved(top)?.text || ""].filter(Boolean);
   const where = own ? "this repository" : "origin";
   return [
     mapAt(top, tip) === "no"

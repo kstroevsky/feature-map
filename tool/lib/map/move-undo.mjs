@@ -11,10 +11,10 @@ import { findMap } from "./branch.mjs";
 import { atWork, finish, progress } from "./cut.mjs";
 import { changes, treeOf } from "./files.mjs";
 import { listed } from "./folder.mjs";
-import { MAP_REF, gitLine, mapGit, several, words } from "./git.mjs";
+import { MAP_REF, gitLine, mapGit, quoted, several, words } from "./git.mjs";
 import { utf8 } from "./move-files.mjs";
-import { endStarted, halfMoved, started } from "./move-started.mjs";
-import { headOf, lockedAway, placeOf } from "./place.mjs";
+import { endStarted, halfMoved, ownAttempts } from "./move-started.mjs";
+import { lockedAway, placeOf } from "./place.mjs";
 
 /** @typedef {import("./move.mjs").Moved} Moved */
 
@@ -22,22 +22,22 @@ import { headOf, lockedAway, placeOf } from "./place.mjs";
 export const folderOf = (top) => path.join(top, MAP_DIR);
 
 /**
- * Removes the folder this command opened, if it is as it was made: at that commit, with those files and no other.
+ * Removes the folder this command opened, if it is as it was made: at a commit of the move, with its files and no other.
  * @param {string} top
  * @param {string} common
- * @param {string} first
+ * @param {string[]} made  the commits of the move
  * @returns {string}  why it is still there, or ""
  */
-export function takeBack(top, common, first) {
+export function takeBack(top, common, made) {
   try {
-    return removed(top, common, first);
+    return removed(top, common, made);
   } catch (e) {
     return `${MAP_DIR}/, which this command made, could not be removed: ${words(e)}. Run \`branch --write\` again when that is solved`;
   }
 }
 
-/** @param {string} top @param {string} common @param {string} first @returns {string} */
-function removed(top, common, first) {
+/** @param {string} top @param {string} common @param {string[]} made @returns {string} */
+function removed(top, common, made) {
   const dir = folderOf(top);
   const { place, entry } = placeOf(dir, common);
   const remove = () => mapGit(top, ["worktree", "remove", MAP_DIR]);
@@ -45,7 +45,9 @@ function removed(top, common, first) {
     // The folder is gone, or was never filled, and Git may still list it.
     if (fs.existsSync(dir)) fs.rmdirSync(dir);
     const still = listed(top, dir);
-    if (still?.head !== first || lockedAway(dir, common)) return "";
+    if (!still || !made.includes(still.head)) return "";
+    if (lockedAway(dir, common))
+      return `${dir} is gone, and somebody locked it in Git: ${gitLine(top, `worktree unlock ${quoted(dir)}`)}, then run \`branch --write\` again`;
     if (still.locked) mapGit(top, ["worktree", "unlock", MAP_DIR]);
     remove();
     return "";
@@ -57,15 +59,15 @@ function removed(top, common, first) {
     const why = finish(dir, entry);
     if (why) return atWork(dir, entry) || changed("not all of it is there");
     if (placeOf(dir, common).place === "free")
-      return removed(top, common, first);
+      return removed(top, common, made);
   }
   const busy = atWork(dir, entry);
   if (busy) return busy;
-  if (commitOf(dir, "HEAD") !== first)
-    return changed("it is at another commit");
+  const head = commitOf(dir, "HEAD");
+  if (!made.includes(head)) return changed("it is at another commit");
   // With what Git ignores: nothing here makes such a file.
   const more = git(dir, ["ls-files", "--others", "-z"]).split("\0");
-  const files = new Set([...changedIn(dir, first), ...more].filter(Boolean));
+  const files = new Set([...changedIn(dir, head), ...more].filter(Boolean));
   if (files.size) return changed(several([...files]));
   remove();
   return "";
@@ -75,6 +77,15 @@ function removed(top, common, first) {
 export const changedIn = (dir, rev) =>
   changes(dir, "diff-tree", rev, treeOf(dir)).map((c) => utf8(c.file));
 
+/** What to do with commits somebody made in what a stopped move left. @param {string} top @param {string} first @param {string} head */
+function madeSince(top, first, head) {
+  const dir = folderOf(top);
+  const then = fs.existsSync(dir)
+    ? gitLine(dir, `checkout --detach ${first}`)
+    : `${gitLine(top, "worktree prune")}, as the folder is deleted (it makes Git forget every checkout that is not there now)`;
+  return `${MAP_DIR}/ is left of a move that was stopped before it had made the branch, and has commits made since: ${gitLine(top, `log ${first}..${head}`)} lists them. Keep what you need of them somewhere else, then ${then}, and run \`branch --write\` again`;
+}
+
 /**
  * What an earlier run left here. It made the branch, and only the end of it is missing: that is done. Or it did not:
  * then its folder is taken back.
@@ -83,43 +94,34 @@ export const changedIn = (dir, rev) =>
  * @returns {{ done: Moved | null, note: string }}
  */
 export function settle(top, common) {
-  const nothing = { done: null, note: "" };
-  const mark = started(top);
-  if (!mark) return nothing;
-  const { first, last } = mark;
-  const tip = commitOf(top, MAP_REF);
-  if (tip && last && holds(top, last, tip)) {
-    const { notes } = findMap(top, { checkout: true });
-    const answersCommit = last === first ? "" : last;
-    notes.unshift(
-      "an earlier run was stopped right before its end, after both pages were compared: this one finished it",
-    );
-    return {
-      done: { commit: first, answersCommit, page: "", filled: 0, notes },
-      note: "",
-    };
+  let note = "";
+  for (const { first, last } of ownAttempts(top, common)) {
+    const tip = commitOf(top, MAP_REF);
+    if (tip && last && holds(top, last, tip)) {
+      const { notes } = findMap(top, { checkout: true, moving: true });
+      const answersCommit = last === first ? "" : last;
+      notes.unshift(
+        ...[note].filter(Boolean),
+        "an earlier run was stopped right before its end, after both pages were compared: this one finished it",
+      );
+      return {
+        done: { commit: first, answersCommit, page: "", filled: 0, notes },
+        note: "",
+      };
+    }
+    const half = halfMoved(top, common);
+    if (half?.here && half.first === first) {
+      const { head } = half;
+      const made = [first, last].filter(Boolean);
+      if (head && !made.includes(head))
+        throw new Error(madeSince(top, first, head));
+      const there = fs.existsSync(folderOf(top));
+      const why = takeBack(top, common, made);
+      if (why) throw new Error(why);
+      if (there)
+        note = `an earlier run was stopped half-way, and the ${MAP_DIR}/ it left was removed first`;
+    }
+    endStarted(common, first);
   }
-  const dir = folderOf(top);
-  const half = halfMoved(top, common);
-  const head = commitOf(top, headOf(dir));
-  const wentOn = !!head && head !== first;
-  if (half?.here && !half.branch && wentOn && !last)
-    throw new Error(
-      `${MAP_DIR}/ is left of a move that was stopped before both pages were compared, and has commits made since: ${gitLine(dir, `log ${first}..HEAD`)} lists them. Keep what you need of them somewhere else, then ${gitLine(dir, `checkout --detach ${first}`)}, and run \`branch --write\` again`,
-    );
-  // Opened anew since, or somebody went on from there: the folder is a map's, and nothing that was left.
-  if (!half?.here || wentOn) {
-    endStarted(top);
-    return nothing;
-  }
-  const there = fs.existsSync(dir);
-  const why = takeBack(top, common, first);
-  if (why) throw new Error(why);
-  endStarted(top);
-  return {
-    done: null,
-    note: there
-      ? `an earlier run was stopped half-way, and the ${MAP_DIR}/ it left was removed first`
-      : "",
-  };
+  return { done: null, note };
 }

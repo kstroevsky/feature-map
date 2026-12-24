@@ -126,15 +126,16 @@ test("somebody worked in the folder that a stopped run left: it stays, and it is
   }
 });
 
-test("a commit made in the folder that a stopped run left is a map's, and never removed", async () => {
+test("a commit made in the folder that a stopped run left is never removed, and never offered as the branch", async () => {
   const p = movable();
   await killedAt(p, `update-ref --no-deref ${REF} `);
   inFolder(p, "commit", "-q", "--allow-empty", "-m", "mine");
   const mine = head(p);
   const r = await command(p.root, WRITE);
-  assert.match(r.err, new RegExp(`git branch feature-map ${mine}`));
+  assert.match(r.err, /has commits made since/);
+  assert.doesNotMatch(r.err, /git branch/);
   assert.equal(head(p), mine);
-  // As it was told: the branch is there, and that is all there is to do.
+  // Somebody makes it the branch all the same: then it is the map.
   p.git("branch", "feature-map", mine);
   assert.match((await command(p.root, WRITE)).err, /already has a branch/);
   assert.match(p.run("where"), /on the branch feature-map, open in/);

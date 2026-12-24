@@ -31,12 +31,26 @@ const folderOf = (entry) => {
   return link && path.dirname(link);
 };
 
-/** @param {string} a @param {string} b */
-const same = (a, b) =>
+/** Whether two names are of one place. @param {string} a @param {string} b */
+export const same = (a, b) =>
   !!a && real(a).normalize("NFC") === real(b).normalize("NFC");
 
 /** The commit a checkout is at, as every checkout of its repository can ask for it. @param {string} dir */
 export const headOf = (dir) => `worktrees/${path.basename(entryOf(dir))}/HEAD`;
+
+/** The repository's entries for a folder, by the place they name. @param {string} dir @param {string} common */
+function entriesFor(dir, common) {
+  const all = path.join(common, "worktrees");
+  return (fs.existsSync(all) ? fs.readdirSync(all) : [])
+    .map((id) => path.join(all, id))
+    .filter((entry) => same(folderOf(entry), dir));
+}
+
+/** The same of a folder that is gone, while the repository has an entry for it, else "". @param {string} dir @param {string} common */
+export function lastHeadOf(dir, common) {
+  const [entry] = entriesFor(dir, common);
+  return entry ? `worktrees/${path.basename(entry)}/HEAD` : "";
+}
 
 /**
  * What is where the map's folder goes. Only files are read: in a copied project, Git run in the folder would work on
@@ -76,16 +90,10 @@ export function placeOf(dir, common = commonOf(path.dirname(dir))) {
  * @param {string} dir
  * @param {string} common
  */
-export function lockedAway(dir, common) {
-  const all = path.join(common, "worktrees");
-  return (fs.existsSync(all) ? fs.readdirSync(all) : [])
-    .map((id) => path.join(all, id))
-    .some(
-      (entry) =>
-        same(folderOf(entry), dir) &&
-        ["index", "locked"].every((f) => fs.existsSync(path.join(entry, f))),
-    );
-}
+export const lockedAway = (dir, common) =>
+  entriesFor(dir, common).some((entry) =>
+    ["index", "locked"].every((f) => fs.existsSync(path.join(entry, f))),
+  );
 
 /**
  * Joins the folder to this repository's entry for it. Not `git worktree repair`: that also rewrites every other checkout

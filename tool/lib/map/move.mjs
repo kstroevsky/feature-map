@@ -25,11 +25,11 @@ import { cleaned, commit, whoSaves } from "./message.mjs";
 import { answersText, datedAnswers } from "./move-answers.mjs";
 import { asInGit, withKept } from "./move-bytes.mjs";
 import { differText, pageOf } from "./move-compare.mjs";
-import { layOut, utf8 } from "./move-files.mjs";
+import { configOf, layOut, utf8 } from "./move-files.mjs";
 import { look } from "./move-plan.mjs";
 import { toolFile } from "./move-places.mjs";
 import { uncommitted } from "./move-stops.mjs";
-import { endStarted, setStarted, started } from "./move-started.mjs";
+import { endStarted, ownAttempts, setStarted } from "./move-started.mjs";
 import { nameSome, nextStep, stopText } from "./move-text.mjs";
 import { changedIn, folderOf, settle, takeBack } from "./move-undo.mjs";
 import { notArrived } from "./move-whole.mjs";
@@ -89,11 +89,12 @@ function answersCommit({ cfg, top, places }, who, first) {
  * Opens the first commit, compares the pages, and makes the branch.
  * @param {Look} seen
  * @param {Person} who
- * @param {string} first
+ * @param {import("./move-started.mjs").Attempt} attempt
  * @param {{ now: string, before: import("./move-compare.mjs").Page }} o
  */
-function make(seen, who, first, { now, before }) {
-  const { top } = seen;
+function make(seen, who, attempt, { now, before }) {
+  const { top, common } = seen;
+  const { first } = attempt;
   const dir = folderOf(top);
   hide(top);
   open(top, dir, first);
@@ -115,7 +116,7 @@ function make(seen, who, first, { now, before }) {
   if (after.id !== before.id)
     throw new Error(`${differText(before, after)}. ${nextStep(seen)}`);
   const { last, filled, left } = answersCommit(seen, who, first);
-  setStarted(top, { first, last });
+  setStarted(common, { ...attempt, last });
   if (!moveRef(top, MAP_REF, last, "") && idOf(top, MAP_REF) !== last)
     throw new Error(
       `another command made a branch ${MAP_BRANCH} at this moment, so this one did not`,
@@ -172,19 +173,21 @@ function anew(cfg, top, common) {
     throw new Error(
       `the branch would not have every file of the map as it is in the code: ${nameSome(lost)}. Nothing was made. That is a fault of the tool: please report it with this line`,
     );
-  setStarted(top, { first, last: "" });
+  const config = path.relative(top, configOf(seen.cfg));
+  const attempt = { first, last: "", checkout: top, config };
+  setStarted(common, attempt);
   let made;
   try {
-    made = make(seen, who, first, { now, before });
+    made = make(seen, who, attempt, { now, before });
   } catch (e) {
-    const why = takeBack(top, common, first);
-    if (!why) endStarted(top);
+    const why = takeBack(top, common, [first]);
+    if (!why) endStarted(common, first);
     throw new Error(
       `${words(e)}\n${why || `The ${MAP_DIR}/ this run made is removed again, no branch was made, and the code is as it was.`}`,
     );
   }
   const { last, filled, left, page } = made;
-  const { notes } = findMap(top, { checkout: true });
+  const { notes } = findMap(top, { checkout: true, moving: true });
   return {
     ...{ commit: first, answersCommit: last === first ? "" : last },
     ...{ page, filled },
@@ -208,10 +211,10 @@ export function moveMap(cfg) {
   const seen = look(cfg);
   const { top, common, stops } = seen;
   // What an earlier run left comes first: it may only have to be finished.
-  if (stops.length && !(common && started(top)))
+  if (stops.length && !(common && ownAttempts(top, common).length))
     throw new Error(stopText(stops));
   const made = withFolderLockSync(folderOf(top), () => move(cfg, top, common));
   // Last of all, so that a run that was stopped anywhere before is known as one.
-  endStarted(top);
+  endStarted(common, made.commit);
   return { ...made, seen };
 }

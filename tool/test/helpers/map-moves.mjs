@@ -139,9 +139,14 @@ export const killedAt = async (p, git) => {
   );
   assert.equal(r.code, null, `it was not killed at ${git}: ${r.out}${r.err}`);
 };
+/** What the repository notes of moves that did not come to their end: a file for each. @param {Repo} p */
+export const attempts = (p) => {
+  const common = p.git("rev-parse", "--git-common-dir").trim();
+  const dir = path.resolve(p.root, common, "feature-map-move");
+  return fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+};
 /** Nothing is left of any run. @param {Repo} p */
 export const settled = (p) => {
-  const own = p.git("rev-parse", "--absolute-git-dir").trim();
-  assert.equal(fs.existsSync(path.join(own, "feature-map-move")), false);
+  assert.deepEqual(attempts(p), []);
   assert.equal(holding(p), "");
 };

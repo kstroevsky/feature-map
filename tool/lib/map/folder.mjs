@@ -9,8 +9,8 @@ import { commitOf, git } from "../git.mjs";
 import { MAP_DIR, MARKER, marksOwnMap } from "../paths.mjs";
 import { holds } from "../ref.mjs";
 import { marked } from "./cut.mjs";
-import { MAP_BRANCH, MAP_REF, mapGit } from "./git.mjs";
-import { halfMoved } from "./move-started.mjs";
+import { MAP_BRANCH, MAP_REF, commonOf, mapGit } from "./git.mjs";
+import { unfinished } from "./move-started.mjs";
 
 /**
  * Whether a commit is of a map alone: its marker and its config at the root. unread: a clone made without the contents
@@ -77,16 +77,18 @@ export function leftAt(top, dir, tip) {
 }
 
 /**
- * The command that brings a deleted branch back, when a checkout still has it. Not what a stopped move left: its branch
- * was never made, and nobody has shown that it is the map.
+ * The command that brings a deleted branch back, when a checkout still has it, else "". Never for what a stopped move
+ * left, wherever that is or was: its branch was never made, and nobody has shown that it is the map.
  * @param {string} top
  */
 export function restoring(top) {
-  const half = halfMoved(top);
-  if (half) return half.text;
+  const open = unfinished(top, commonOf(top));
   const heads = checkouts(top)
     .filter(
-      (c) => path.basename(c.dir) === MAP_DIR && mapAt(top, c.head) !== "no",
+      (c) =>
+        path.basename(c.dir) === MAP_DIR &&
+        mapAt(top, c.head) !== "no" &&
+        !open.some(({ first }) => holds(top, first, c.head)),
     )
     .map((c) => c.head);
   if (!heads.length) return "";
