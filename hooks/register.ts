@@ -149,6 +149,16 @@ async function sync($: any, reason: string): Promise<string> {
     const asked = reason === "asked" || reason === "resumed";
     // What is not saved then is a sync's own.
     const goesOn = !!(await begun($, c));
+    // Somebody is at work in the map's folder: nothing is pulled, built, saved or published before they are done.
+    const waits = async () => {
+      const edits = asked || goesOn ? "" : editsIn(c);
+      if (!edits) return false;
+      startWaits ||= reason === "session start";
+      last = `The designs wait, nothing was pulled at ${await hhmm($)} (${reason}). Not published: ${edits}.`;
+      $.ui.status("designs: waiting · not published, see /designs status");
+      return true;
+    };
+    if (await waits()) return last;
     const left = await resumed($, c);
     toldSave = "";
     const pulled: { canvas: Canvas; path: string }[] = [];
@@ -192,6 +202,8 @@ async function sync($: any, reason: string): Promise<string> {
         throw new Error(
           "status failed: " + (st.stderr || st.stdout).slice(0, 300),
         );
+      // The listing takes a while, and they may have begun meanwhile.
+      if (round === 0 && (await waits())) return last;
       const todo: { canvas: Canvas; path: string }[] = [];
       let cur: Canvas | null = null;
       for (const line of st.stdout.split("\n")) {
@@ -211,7 +223,8 @@ async function sync($: any, reason: string): Promise<string> {
         if (round === 0) settle = { sig: "", since: 0 };
         break;
       }
-      if (round === 0 && reason === "scheduled") {
+      // A session's start does not wait for the designs to settle, nor does the check that stands in for it.
+      if (round === 0 && reason === "scheduled" && !startWaits) {
         const sig = todo
           .map(
             (t) =>
@@ -276,14 +289,6 @@ async function sync($: any, reason: string): Promise<string> {
       }
     }
     const time = await hhmm($);
-    // Somebody is at work in the map's folder: nothing is built, saved or published before they are done.
-    const edits = asked || goesOn || pulled.length ? "" : editsIn(c);
-    if (edits) {
-      startWaits ||= reason === "session start";
-      last = `Designs in step at ${time} (${reason}). Not published: ${edits}.`;
-      $.ui.status(`designs ✓ ${time} · not published, see /designs status`);
-      return last;
-    }
     // The design's own runtime changed: record it, and check that every board still renders with the map's runtime.
     let runtimeNote = "";
     if (runtimeChanged) {

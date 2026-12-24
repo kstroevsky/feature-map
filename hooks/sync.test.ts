@@ -1883,14 +1883,52 @@ test("/designs saves the edits and publishes them at once", async ($, on) => {
   expect(w.spawns).toHaveLength(1);
 });
 
-test("a design change is synced and saved while somebody edits the map", async ($, on) => {
+test("a design change waits while somebody edits the map, and comes with the first check after the save", async ($, on) => {
   const clock = mock.clock(on);
   const w = world(on, { own: true, change: "a" });
   edit(w);
   await start($);
   await clock.advance(20_000);
+  for (let n = 0; n < 2; n++) {
+    expect(ran(w, "pull")).toEqual([]);
+    expect(wrote(w)).toEqual([]);
+    expect(w.files[BEGUN]).toBeUndefined();
+    expect(w.spawns).toEqual([]);
+    expect(await designs($, "status")).toContain(`Not published: ${EDITS}`);
+    await clock.advance(5 * 60_000);
+  }
+  Object.assign(w.where, { build: "current", hold: "", edits: "" });
+  await clock.advance(5 * 60_000);
+  expect(ran(w, "pull")).toHaveLength(1);
   expect(ran(w, "save")).toHaveLength(1);
   expect(w.spawns).toHaveLength(1);
+  expect(String(w.spawns[0].prompt)).toContain("App: project/B1.dc.html");
+});
+
+test("edits that begin while the designs are listed keep a change from being pulled", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true, change: "a" });
+  w.after = (cmd) => {
+    if (cmd === "where" && w.log.some((x) => /^Artifact list /.test(x)))
+      edit(w);
+  };
+  await start($);
+  await clock.advance(20_000);
+  expect(ran(w, "status")).toHaveLength(1);
+  expect(ran(w, "pull")).toEqual([]);
+  expect(wrote(w)).toEqual([]);
+  expect(w.files[BEGUN]).toBeUndefined();
+});
+
+test("a sync that was begun goes on though the folder has unsaved edits", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true, change: "a" });
+  edit(w);
+  w.files[BEGUN] = JSON.stringify({ pulled: [] });
+  await start($);
+  await clock.advance(20_000);
+  expect(ran(w, "pull")).toHaveLength(1);
+  expect(ran(w, "save")).toHaveLength(1);
 });
 
 test("what an import wrote before it stopped is saved, not left as somebody's edits", async ($, on) => {
