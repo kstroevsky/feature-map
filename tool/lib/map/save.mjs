@@ -156,8 +156,9 @@ function broken(dir, from, tree) {
  * @returns {SaveResult}
  */
 function save(dir, entry, message, o) {
-  // What an earlier save left to do, if it was killed.
-  forward(dir);
+  // What an earlier save left to do, if it was killed. A part of a newer save in the folder is not an edit made here.
+  const { notes } = forward(dir);
+  if (progress(dir, entry) !== "whole") return stopped(notes.join("\n"));
   dropSettled(dir);
   const head = commitOf(dir, "HEAD");
   const tip = commitOf(dir, MAP_REF);

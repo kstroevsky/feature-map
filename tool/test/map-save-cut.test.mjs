@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { findMap } from "../lib/map/branch.mjs";
 import { patience } from "../lib/map/cut.mjs";
 import { saveMap, unsavedSaves } from "../lib/map/save.mjs";
 import { folder, head, inFolder, tip } from "./helpers/map-repos.mjs";
@@ -187,4 +188,32 @@ test("a file that Git ignores is in the way of a newer save: it stays, and so do
   assert.equal(save(p).state, "saved");
   assert.equal(note(p, "mx-01", "feature-map"), "again");
   isLevel(p);
+});
+
+test("the folder cannot be moved to a newer save, and has a part of it: that part is not saved as an edit made here", (t) => {
+  if (process.getuid?.() === 0) return t.skip("root may write everywhere");
+  const p = one();
+  const [first, second] = ["aa/x.md", "plan/zz/y.md"];
+  p.commitTo("feature-map", "old", { [first]: "old\n", [second]: "old\n" });
+  findMap(p.root, { checkout: true });
+  p.commitTo("feature-map", "new", { [first]: "new\n", [second]: "new\n" });
+  const before = tip(p);
+  const locked = path.join(folder(p), "plan/zz");
+  fs.chmodSync(locked, 0o555);
+  try {
+    const r = save(p, "not theirs");
+    assert.deepEqual([r.state, tip(p)], ["stopped", before], r.text);
+    assert.match(
+      r.text,
+      /^not saved: a checkout was cut short in .*y\.md.*`where --checkout` finishes it/,
+    );
+    assert.equal(inFolder(p, "status", "--porcelain"), `M ${first}`);
+  } finally {
+    fs.chmodSync(locked, 0o755);
+  }
+  findMap(p.root, { checkout: true });
+  isLevel(p);
+  say(p, "mx-01", "mine");
+  assert.equal(save(p).state, "saved");
+  assert.equal(p.git("show", `feature-map:${first}`), "new\n");
 });
