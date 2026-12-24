@@ -21,7 +21,7 @@ import {
   featureCode,
   quotedLabels,
 } from "./evidence.mjs";
-import { isOwnMap } from "./paths.mjs";
+import { TOOL_DIR, evidenceRoot, inside, isOwnMap } from "./paths.mjs";
 import { SKIP_DIRS } from "./project-files.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
@@ -135,6 +135,42 @@ export function readVerdicts(cfg) {
   return (raw && raw.features) || {};
 }
 
+/** @param {string} p */
+const realPath = (p) => {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+};
+
+/**
+ * Where the file of answers finds its schema: as it says, else in the project's own copy of the tool. A copy outside
+ * the project, as the plugin's, is on one computer only.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} f  the file
+ * @returns {string | undefined}
+ */
+function schemaLine(cfg, f) {
+  const said = fs.existsSync(f)
+    ? JSON.parse(fs.readFileSync(f, "utf8"))?.$schema
+    : undefined;
+  const dir = realPath(path.dirname(f));
+  const home = realPath(
+    (!isOwnMap(cfg) && evidenceRoot({ ...cfg, import: undefined })) ||
+      cfg.__dir,
+  );
+  if (
+    typeof said === "string" &&
+    (/^[a-z][a-z\d+.-]+:/i.test(said) || inside(home, path.resolve(dir, said)))
+  )
+    return said;
+  const own = path.join(realPath(TOOL_DIR), "schemas", "app.schema.json");
+  return inside(home, own)
+    ? path.relative(dir, own).split(path.sep).join("/")
+    : said;
+}
+
 /**
  * Records a decision about one feature (or clears it with state null), in a stable order.
  * @param {WorkspaceConfig} cfg
@@ -156,16 +192,7 @@ export function writeVerdict(cfg, id, v, view, listed) {
     f,
     JSON.stringify(
       {
-        $schema: path
-          .relative(
-            path.dirname(f),
-            path.resolve(
-              path.dirname(new URL(import.meta.url).pathname),
-              "../schemas/app.schema.json",
-            ),
-          )
-          .split(path.sep)
-          .join("/"),
+        $schema: schemaLine(cfg, f),
         features: sorted,
       },
       null,
