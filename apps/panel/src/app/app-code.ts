@@ -3,6 +3,7 @@ interface BranchRecord {
   s?: string;
   v?: object;
   o?: string;
+  m?: string;
   on?: Array<[branch: string, state: string]>;
 }
 
@@ -54,7 +55,15 @@ const STATE: Record<string, string> = {
   removed: "removed from the app",
 };
 
-/** Where a feature is, when the branches differ. The page has no state of a main line that lacks it. */
+/** What the text for an agent says about the app, in English. */
+export const statusText = (
+  label: string,
+  rec: BranchRecord | null | undefined,
+  main: string,
+): string =>
+  rec?.o ? `${label}, only on the branch ${rec.o}, not on ${main}` : label;
+
+/** Where a feature is, when the branches differ. */
 export function whereBuilt(
   rec: BranchRecord | null,
   main: string,
@@ -64,7 +73,7 @@ export function whereBuilt(
   const word = (state = "", read = false) =>
     t(read && state === "code" ? "built" : STATE[state] || "not found");
   return [
-    `${main}: ${rec.o ? t("not found") : word(rec.s, !!rec.v)}`,
+    `${main}: ${rec.o ? word(rec.m) : word(rec.s, !!rec.v)}`,
     ...rec.on.map(
       ([branch, state]) =>
         `${branch}: ${word(state, branch === rec.o && !!rec.v)}`,

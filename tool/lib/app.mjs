@@ -39,9 +39,9 @@ import { SKIP_DIRS } from "./project-files.mjs";
 /**
  * verdict: the answer of someone who read the code, only while it holds; standing: of the verdict, or why `earlier` no
  * longer holds (an answer made before answers recorded their code has none); earlier: the answer to check again.
- * With several branches read (app-branches.mjs), only: the branch it is on, when the main line does not have it; on:
- * the branches whose state differs from the main line's.
- * @typedef {{ state: AppState, auto: AppState, screens: string[], hits: AppHit[], related: string[], verdict?: AppVerdict, standing?: Standing, earlier?: AppVerdict, limits?: import("./app-limits.mjs").Limit[], only?: string, on?: Array<[branch: string, state: AppState]> }} AppFeature
+ * With several branches read (app-branches.mjs), only: the branch it is on, when the main line does not have it, and
+ * main: what was found there then; on: the branches whose state differs from the main line's.
+ * @typedef {{ state: AppState, auto: AppState, screens: string[], hits: AppHit[], related: string[], verdict?: AppVerdict, standing?: Standing, earlier?: AppVerdict, limits?: import("./app-limits.mjs").Limit[], only?: string, main?: AppState, on?: Array<[branch: string, state: AppState]> }} AppFeature
  */
 /**
  * @typedef {object} AppReport
@@ -1560,7 +1560,7 @@ export function countStates(byFeature, features) {
  * @param {AppReport} r
  */
 export function pageApp(r) {
-  /** @type {Record<string, { s: AppState, a: AppState, w: string[], h: Array<[string, string, number, string, number]>, r: string[], o?: string, on?: AppFeature["on"] } & ReturnType<typeof pageAnswer>>} */
+  /** @type {Record<string, { s: AppState, a: AppState, w: string[], h: Array<[string, string, number, string, number]>, r: string[], o?: string, m?: AppState, on?: AppFeature["on"] } & ReturnType<typeof pageAnswer>>} */
   const by = {};
   for (const [id, x] of Object.entries(r.byFeature)) {
     if (
@@ -1587,6 +1587,7 @@ export function pageApp(r) {
       r: x.related,
       ...pageAnswer(x),
       ...(x.only ? { o: x.only } : {}),
+      ...(x.only && x.main ? { m: x.main } : {}),
       ...(x.on ? { on: x.on } : {}),
     };
   }
@@ -1595,7 +1596,8 @@ export function pageApp(r) {
 
 /**
  * Places the features the app has and the list leaves without a phase, when the project names a phase for them
- * (`import.app.phase`): on the page only, marked as coming from the app check; the list itself is unchanged.
+ * (`import.app.phase`): on the page only, marked as coming from the app check; the list itself is unchanged. What only
+ * another branch has is not in the app yet.
  * @param {Array<{ id: string, phase: string, phaseFrom?: string }>} rows
  * @param {AppReport} r
  * @param {string} phase
@@ -1606,7 +1608,11 @@ export function placeByApp(rows, r, phase) {
   /** @type {string[]} */
   const placed = [];
   for (const row of rows)
-    if (row.phase === "-" && inApp(r.byFeature[row.id]?.state)) {
+    if (
+      row.phase === "-" &&
+      inApp(r.byFeature[row.id]?.state) &&
+      !r.byFeature[row.id].only
+    ) {
       row.phase = phase;
       row.phaseFrom = "app";
       placed.push(row.id);

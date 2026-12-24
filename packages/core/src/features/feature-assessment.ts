@@ -220,10 +220,18 @@ export interface ReadinessFacts extends AssessmentFacts {
   fullyChecked: boolean;
   /** The app already has all of it: nothing is left to get ready. */
   built?: boolean;
+  /** What has it is another branch of the code, not the main line. */
+  onBranch?: boolean;
 }
 
 /** The one key a built feature carries in place of blockers, so no count or filter takes it for work left to do. */
 export const BUILT_KEY = "built";
+/** The same for one that only another branch has. */
+export const BRANCH_KEY = "branch";
+
+/** Either of the two: not a blocker. */
+export const isBuiltKey = (key: string): boolean =>
+  key === BUILT_KEY || key === BRANCH_KEY;
 
 export interface ReadinessSummary {
   /** Rows that participate in readiness after excluded, built and non-feature rows are removed. */
@@ -237,7 +245,7 @@ export function blockersOf(
   facts: ReadinessFacts,
 ): string[] | null {
   if (row.kind !== "feature" || facts.excluded) return null;
-  if (facts.built) return [BUILT_KEY];
+  if (facts.built) return [facts.onBranch ? BRANCH_KEY : BUILT_KEY];
   const blockers: string[] = [];
   if (facts.phase === "-") blockers.push("unplaced");
   if (!facts.priority) blockers.push("noprio");
@@ -262,7 +270,7 @@ export function summarizeReadiness(
   let ready = 0;
 
   for (const blockers of rows) {
-    if (blockers === null || blockers.includes(BUILT_KEY)) continue;
+    if (blockers === null || blockers.some(isBuiltKey)) continue;
     total += 1;
 
     if (!blockers.length) {
@@ -281,7 +289,8 @@ export function summarizeReadiness(
 export function readyBucket(blockers: string[] | null): string {
   if (blockers == null) return "out";
   if (!blockers.length) return "ready";
-  if (blockers.includes(BUILT_KEY)) return BUILT_KEY;
+  const built = blockers.find(isBuiltKey);
+  if (built) return built;
   if (blockers.includes("undesigned")) return "design";
   if (["open", "variant", "untriaged"].some((key) => blockers.includes(key)))
     return "call";

@@ -932,7 +932,7 @@ export function renderDrawer(): void {
     onChange,
     t: T,
   });
-  const built = !!blockersOf(r)?.includes("built");
+  const built = !!blockersOf(r)?.some(fmCore().isBuiltKey);
   const blockers = openWorkOf(r);
   const RT = READY_TEXT.charAt(0).toUpperCase() + READY_TEXT.slice(1);
   const inAppText =

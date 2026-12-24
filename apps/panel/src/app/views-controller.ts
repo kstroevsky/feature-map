@@ -1257,7 +1257,7 @@ function renderOverview() {
         designCategories: OVC.design!.cats(),
         phaseLabel: PH[p] ? PH[p]!.t : p,
         priorityLabel: priority ? priorityLabel(priority) : "",
-        blockers: (blockersOf(r) || []).filter((key) => key !== "built"),
+        blockers: (blockersOf(r) || []).filter((key) => !core.isBuiltKey(key)),
         blockerLabels: READY.map((item) => ({ k: item.k, t: T(item.t) })),
         newReasons: newsForFeature ? newsForFeature.what : [],
       });
@@ -2203,6 +2203,7 @@ export function initViewsController(): void {
                 s: "Nothing left to get ready",
                 sw: "found",
               },
+              ...progressShown().filter((x) => x.k === "branch"),
             ]
           : []),
         {

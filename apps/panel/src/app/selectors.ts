@@ -1,4 +1,5 @@
 // Derived selectors, facet definitions, filtering, grouping, table projection, and baseline export.
+import { statusText } from "./app-code";
 import { dict, fmtDate, ownProp, plural, T } from "./dom";
 import {
   fmCore,
@@ -11,6 +12,7 @@ import {
   ALL,
   APPD,
   appRec,
+  appFacts,
   appState,
   APPV,
   AREAS,
@@ -52,6 +54,7 @@ import {
   PRIO,
   PROGRESS,
   progressOf,
+  pageCode,
   progressShown,
   PROJECT,
   READY,
@@ -239,13 +242,14 @@ function readinessOf(r: AppFeatureRow, built: boolean) {
   return core.blockersOf(r, {
     ...assessmentFacts(r),
     built,
+    onBranch: appFacts(r).onBranch,
     priority: prio(r),
     hasPlatforms: !!PLATS.length,
     fullyChecked: core.allPlatformsWork(PLATS, CHECKS[r.id] || {}),
   });
 }
 
-/** What keeps a feature from being built; ["built"] when the app already has it. */
+/** What keeps a feature from being built; ["built"] when the app already has it, ["branch"] when only a branch does. */
 export function blockersOf(r: AppFeatureRow) {
   return readinessOf(r, fmCore().isBuilt(appState(r)));
 }
@@ -990,7 +994,11 @@ function appEvidenceOf(r: AppFeatureRow, limit: number) {
   const ap = appRec(r);
   const st0 = APPV.find((x) => x.k === appState(r));
   return {
-    status: st0 ? st0.t : "not found",
+    status: statusText(
+      st0 ? st0.t : "not found",
+      ap,
+      pageCode()?.branch || "the main line",
+    ),
     screens: ap && Array.isArray(ap.w) ? ap.w : [],
     examples:
       ap && Array.isArray(ap.h)
@@ -1271,7 +1279,7 @@ export function connectionsOf(id: string) {
 
 export function formatWaitingOn(blockers: readonly string[]): string {
   return blockers
-    .filter((k) => k !== "built")
+    .filter((k) => !fmCore().isBuiltKey(k))
     .map((k) => {
       const found = READY.find((y) => y.k === k);
       return found ? T(found.t) : k;

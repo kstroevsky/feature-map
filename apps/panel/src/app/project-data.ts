@@ -35,6 +35,8 @@ export interface AppCheckEntry {
   w?: string[];
   /** The only branch that has it, when the main line does not. */
   o?: string;
+  /** Then the main line's own state, unless it found nothing. */
+  m?: string;
   /** The branches whose state differs from the main line's. */
   on?: Array<[branch: string, state: string]>;
 }
@@ -611,7 +613,12 @@ export function initProjectData(): void {
     ...(PLATS.length
       ? [{ k: "unverified", t: "Not working everywhere yet" }]
       : []),
-    ...(APPD ? [{ k: "built", t: "Already in the app" }] : []),
+    ...(APPD
+      ? [
+          { k: "built", t: "Already in the app" },
+          ...progressShown().filter((x) => x.k === "branch"),
+        ]
+      : []),
   ];
 
   SUG = core.withFeatureLists(

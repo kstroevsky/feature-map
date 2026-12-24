@@ -220,6 +220,7 @@ export function combine(reads) {
       ...(from ? from.x : mine),
       ...(old ? { earlier: old.earlier, standing: old.standing } : {}),
       ...(from ? { only: from.branch } : {}),
+      ...(from && mine.state !== "none" ? { main: mine.state } : {}),
       ...(on.length ? { on } : {}),
     };
   }

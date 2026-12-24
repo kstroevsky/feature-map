@@ -7,6 +7,7 @@ const WHY: Record<string, string> = {
   file: "The cited file changed or is gone.",
   stronger: "The app check now finds it in the code.",
   uncited: "It cites no code, and it was read elsewhere.",
+  disagree: "Two answers disagree about this code.",
 };
 
 /** Nothing for an answer that does not record its code, or has no commit to name. */

@@ -479,6 +479,7 @@
   "Found in the code": "Найдено в коде",
   "Its words are in the app's code; nobody has read that code yet": "Слова функции есть в коде приложения; сам код ещё никто не читал",
   "Only on a branch": "Только в ветке",
+  "Two answers disagree about this code.": "Два ответа об этом коде расходятся.",
   "Another branch of the code has it, the main one does not": "Есть в другой ветке кода, в основной нет",
   "Partly built": "Сделано частично",
   "The app has some of it": "В приложении есть часть",
