@@ -2103,3 +2103,27 @@ test("an answer holds for agents only if the code it cites is the same here", ()
   p.git("checkout", "-q", "feat/next");
   assert.equal(evidence().status, "partial");
 });
+
+test("the documents and code agents are told about are this checkout's, like the commit named", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  p.git("checkout", "-q", "feat/next");
+  p.put("docs/next.md", "MX-01 as the branch has it\n");
+  p.put("app/src/next.ts", "// MX-01\n");
+  p.commit("documents of the branch");
+  p.git("checkout", "-q", "main");
+  p.put("docs/main.md", "MX-01 as this checkout has it\n");
+  p.put("app/src/main.ts", "// MX-01\n");
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  p.run("evidence", cfg); // the saved report, about the published map
+  for (const args of [
+    ["context", cfg, "mx-01"],
+    ["evidence", cfg, "--feature", "mx-01"],
+  ]) {
+    const said = p.run(...args, "--json");
+    assert.match(said, /docs\/main\.md/, args[0]);
+    assert.match(said, /app\/src\/main\.ts/, args[0]);
+    assert.doesNotMatch(said, /next\.(md|ts)/, args[0]);
+  }
+  assert.match(p.run("evidence", cfg), /read at feat\/next/);
+});

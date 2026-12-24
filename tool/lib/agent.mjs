@@ -8,7 +8,8 @@ import { WHY_TEXT } from "./answers.mjs";
 import { appOptions, appPath, gatherApp, verdictsPath } from "./app.mjs";
 import { codeView } from "./code-view.mjs";
 import { readCode } from "./map/code.mjs";
-import { evidencePath } from "./evidence.mjs";
+import { evidenceRoot } from "./paths.mjs";
+import { evidencePath, gatherEvidence } from "./evidence.mjs";
 import { screensOf, variantGroups } from "./heal.mjs";
 import { slug } from "./html.mjs";
 import { checksPath } from "./imports.mjs";
@@ -165,10 +166,16 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
       })
     : readOptionalJson(appPath(cfg));
   const hasVerdictsFile = fs.existsSync(verdictsPath(cfg));
-  const answers = savedAnswers(cfg, codeView(cfg));
+  const view = codeView(cfg);
+  const answers = savedAnswers(cfg, view);
   const appPhase = options?.phase || "";
   const appMap = appData?.byFeature || appData?.by || appData?.features || null;
-  const evidData = readOptionalJson(evidencePath(cfg));
+  // Read here for the same reason: the saved report is about the code the published map reads. Without a project
+  // root there is nothing to read, and the saved one is all there is.
+  /** @type {Record<string, any> | null} */
+  const evidData = evidenceRoot(cfg)
+    ? gatherEvidence(cfg, { view })
+    : readOptionalJson(evidencePath(cfg));
   const changelogData = readOptionalJson(
     rel(cfg, cfg.changelog || "changelog.json"),
   );
