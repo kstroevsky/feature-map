@@ -503,7 +503,7 @@ test("200 random pairs: every change of either side is there", () => {
 ### Task 9: Finding the map and checking it out
 
 **Files:**
-- Create: `tool/lib/map/branch.mjs`, `tool/lib/map/commands.mjs`, `tool/test/map-branch.test.mjs`
+- Create: `tool/lib/map/branch.mjs`, `tool/lib/map/folder.mjs`, `tool/lib/map/lock.mjs`, `tool/lib/map/commands.mjs`, `tool/test/map-branch.test.mjs`, `tool/test/map-folder.test.mjs`
 - Modify: `tool/lib/paths.mjs` (`isOwnMap`, `evidenceRoot`), `tool/lib/app.mjs:121` (`appPath`), `tool/lib/evidence.mjs:607` (`evidencePath`), `tool/lib/layout.mjs:660-690` (`doctor`), `tool/bind.mjs:501-600` (dispatch, default config), `tool/test/helpers/repo.mjs` (`ownMap(p)`), `package.json`
 
 **Interfaces — Produces:**
@@ -515,6 +515,8 @@ interface MapStatus { kind: "code" | "own" | "none"; root: string; dir: string; 
 findMap(root: string, o?: { checkout?: boolean }): MapStatus
 forward(dir: string): { moved: boolean, toolChanged: boolean, notes: string[] }
 treeOf(dir: string): string                  // the folder's files as a tree, through a copy of its index
+swapLock(dir: string, ref: string, mine: string, free: (held: string) => boolean): boolean   // lock.mjs; false: someone holds it
+withFolderLock<T>(dir: string, run: () => T | Promise<T>): Promise<T>   // lock.mjs; holds until `run` has finished; waits up to two minutes, then names the holder
 runMapCommand(cmd, pos, opts): Promise<boolean>   // commands.mjs: true when it was one of its commands
 // command: where [root] [--checkout] [--json]
 ```
@@ -573,7 +575,7 @@ test("the branch is gone and this folder still has it: the restoring command is 
 ```
 
 - [ ] **Step 2:** Run it. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement.** The exclude entry goes to `git rev-parse --git-path info/exclude` (shared by all checkouts) **before** `git worktree add --detach .feature-map <commit>`. `--force` is used only when Git lists the missing folder already. If the folder is there and Git cannot open it, `git worktree repair .feature-map` comes first. A missing local branch is created at the fetched commit with an all-zero old value. `forward` moves only when `treeOf(dir)` equals `HEAD`'s tree. A map branch has `config.json` at its root and a marker whose `config` is `config.json`. No network calls.
+- [ ] **Step 3: Implement.** The exclude entry goes to `git rev-parse --git-path info/exclude` (shared by all checkouts) **before** `git worktree add --detach .feature-map <commit>`. `--force` is used only when Git lists the missing folder already. If the folder is there and Git cannot open it, its own two links are written again, never with `git worktree repair`: that also redirects every other checkout the repository lists, and in a copied project those are the original's. Everything `checkout: true` does holds one lock for this checkout of the code, the ref `refs/worktree/map-command` there: a blob with the process id, replaced by `swapLock` only with the right old value, when it is free or its process is gone. (Not a lock file: after a crash, two waiting commands took one over together in 3 of 25 rounds; with the ref in none. Without a lock, two first checkouts at once left no usable folder in 11 of 25.) A missing local branch is created at the fetched commit with an all-zero old value. `forward` moves only when `treeOf(dir)` equals `HEAD`'s tree. A map branch has `config.json` at its root and a marker whose `config` is `config.json`. No network calls.
 - [ ] **Step 4:** Run `pnpm test:cli`. Expected: PASS.
 - [ ] **Step 5: Commit** `Feature: find a map that has a branch of its own, and check it out`, then `Testing: …`.
 
@@ -583,15 +585,13 @@ test("the branch is gone and this folder still has it: the restoring command is 
 - Create: `tool/lib/map/save.mjs`, `tool/test/map-save.test.mjs`
 - Modify: `tool/lib/map/commands.mjs`, `tool/bind.mjs:282` (flags `no-save`; `mine` and `branch` may repeat) and its last lines (the runner), `package.json`
 
-**Interfaces — Consumes:** `mergeFile`, `treeOf`, `forward`, `unpackTree`, `doctor`. **Produces:**
+**Interfaces — Consumes:** `mergeFile`, `treeOf`, `forward`, `unpackTree`, `doctor`; `swapLock` and `withFolderLock` (`lock.mjs`, Task 9). **Produces:**
 
 ```ts
 interface SaveResult { state: "nothing" | "saved" | "stopped"; commit: string; clashes: Array<{ file: string, record: string }>; problems: string[]; text: string }
 saveMap(dir: string, message: string, o?: { mine?: string[], branch?: string[], from?: string }): SaveResult
 mergeCommits(dir: string, sides: { base: string, mine: string, branch: string }, keep?): { tree: string, clashes: SaveResult["clashes"], problems: string[] }
 unsavedSaves(dir: string): Array<{ name: string, commit: string, at: string, message: string }>
-swapLock(dir: string, ref: string, mine: string, free: (held: string) => boolean): boolean   // save.mjs; false: someone holds it
-withFolderLock<T>(dir: string, run: () => T | Promise<T>): Promise<T>   // save.mjs; holds until `run` has finished; waits up to two minutes, then names the holder
 withMap(argv: string[], run: () => Promise<void>): Promise<void>     // commands.mjs
 // command: save "<message>" [--mine <file>#<record>]… [--branch <file>#<record>]… [--from <name>]   ("all" is allowed)
 ```
@@ -599,13 +599,13 @@ withMap(argv: string[], run: () => Promise<void>): Promise<void>     // commands
 `saveMap`, in this order (tried on a throwaway repository, including edits made during the save):
 
 1. A checkout has the branch out by name (`worktree list --porcelain`): stop, print `git -C "<folder>" checkout --detach`.
-2. Read `HEAD` once. Copy the folder's index, `add -A` and `write-tree` on the copy. The same tree as `HEAD`: `nothing`. A changed `*.json` that does not parse: `stopped`.
+2. Read `HEAD` once. Copy the folder's index, `add -A` and `write-tree` on the copy. The same tree as `HEAD`, and the branch holds `HEAD`: `nothing`. The same tree, but `HEAD` is a commit made by hand that the branch lacks: `mine = HEAD`, go to step 4. A changed `*.json` that does not parse: `stopped`.
 3. `mine = commit-tree <tree> -p HEAD -m <message>`. If Git does not know who is saving (CI, a new container): `stopped`, with Git's own two commands; the edits stay in the folder.
-4. Up to five times: if the branch is at `HEAD`, `next = mine`. Otherwise merge with **`HEAD` as the base** and `next = commit-tree <merged> -p <branch> -m <message>`. (Not `merge-base`: if step 5 was refused last time, `HEAD` is a save that is already on the branch, and an older base would make the next edit clash with it.) `doctor` reads the merged result, and the two sides only if it finds something, to see what is new (one run takes up to 2.6 s on Spokodrums). Clashes or new problems: `update-ref refs/feature-map/unsaved/<name> mine`, `stopped`; `HEAD` and the files stay, so the next save covers everything again. Then `update-ref refs/heads/feature-map <next> <branch>`; if Git refuses, go round again.
-5. Put the index copy in place, `update-ref --no-deref HEAD mine <old HEAD>`, `checkout -q --detach <next>`. If the checkout is refused, a file was edited meanwhile: it stays, and the next save merges it.
+4. Up to five times: if `HEAD` holds the branch (it is there, or commits made by hand stand on it), `next = mine`. Otherwise merge with `git merge-base HEAD <branch>` as the base, and `next = commit-tree <merged> -p <branch> -p mine -m <message>`: an ordinary merge. (Both parents matter. If step 5 was refused last time, `HEAD` is a save the branch holds as a parent, so it is the base and the next edit does not clash with it; for a commit made by hand the base is the branch's own commit under it, so that commit's change counts as mine. Tried.) No common commit: `stopped`. `doctor` reads the merged result, and the two sides only if it finds something, to see what is new (one run takes up to 2.6 s on Spokodrums). Clashes or new problems: `update-ref refs/feature-map/unsaved/<name> mine`, `stopped`; `HEAD` and the files stay, so the next save covers everything again. Then `update-ref refs/heads/feature-map <next> <branch>`; if Git refuses, go round again.
+5. Put the index copy in place, `update-ref --no-deref HEAD mine <old HEAD>`, `checkout -q --detach --no-overwrite-ignore <next>`. If the checkout is refused, a file was edited meanwhile, or an ignored file stands in the way: it stays, and the next save merges it.
 6. Delete the `unsaved` ref this folder made, if any.
 
-`<name>` is the code folder's name and six characters of its path's hash. The folder keeps the name of the ref it made in its own Git directory (`rev-parse --git-path unsaved-name`), which goes when the checkout goes. A ref that exists without that file is another checkout's, once at the same path: the new one gets `-2`. `--from <name>` merges that ref's commit, with its parent as the base.
+`<name>` is the code folder's name and six characters of its path's hash. The folder keeps the name of the ref it made in its own Git directory (`rev-parse --git-path unsaved-name`), which goes when the checkout goes. A ref that exists without that file is another checkout's, once at the same path: the new one gets `-2`. `--from <name>` merges that ref's commit, with the base of step 4 (`git merge-base <that commit> <branch>`).
 
 - [ ] **Step 1: Write the failing tests:**
 
@@ -679,7 +679,7 @@ test("a map in the code makes no commit", () => {
 ```
 
 - [ ] **Step 2:** Run it. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement** `saveMap` as above. `withFolderLock` is a blob with the process id behind `refs/worktree/map-command`, a ref that Git keeps for each checkout; `swapLock` replaces it only with the right old value, when it is free or its process is gone. (Not a lock file: after a crash, two waiting commands took one over together in 3 of 25 rounds; with the ref in none.) `withMap`: take it, then `forward`; if that changed the files of the copy that is running, release the lock and run the same command line again in a new process with `FEATURE_MAP_RESTARTED=1` and end with its exit code; note `treeOf`, run with `console.log` copied, and save if the tree changed. With `--no-save` it takes the lock but neither moves forward nor saves. `where`, `save`, `branch` and `lock` do not go through it; `where --checkout` and `save` take the lock themselves. The message is the only line printed; for several, the first `  » ` line, else the first line, with up to 20 more in the body. A stopped save sets exit code 1.
+- [ ] **Step 3: Implement** `saveMap` as above. `withFolderLock` of Task 9 holds the ref `refs/worktree/map-command` of the code's checkout, the same lock that opening the folder takes. `withMap`: take it, then look with `findMap(<the code's checkout>, { checkout: true })`, which opens, finishes or moves the folder forward, and go on only when it answers `kind: "own"` with a `config`; if that changed the files of the copy that is running, release the lock and run the same command line again in a new process with `FEATURE_MAP_RESTARTED=1` and end with its exit code; note `treeOf`, run with `console.log` copied, and save if the tree changed. With `--no-save` it takes the lock but neither moves forward nor saves. `where`, `save`, `branch` and `lock` do not go through it; `where --checkout` and `save` take the lock themselves. The message is the only line printed; for several, the first `  » ` line, else the first line, with up to 20 more in the body. A stopped save sets exit code 1.
 - [ ] **Step 4:** Run `pnpm test:cli`. Expected: PASS.
 - [ ] **Step 5: Commit** `Feature: save every change of the map to its branch, merged by record`, then `Testing: …`.
 
