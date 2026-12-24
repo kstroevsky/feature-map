@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { rel } from "../canvas.mjs";
-import { repositoryOf } from "../git.mjs";
+import { commitOf, repositoryOf } from "../git.mjs";
 import { MAP_DIR, evidenceRoot } from "../paths.mjs";
 import { refOf, resolveRef } from "../ref.mjs";
 import { treeOf } from "./files.mjs";
@@ -97,16 +97,19 @@ export function namesNoBranch(cfg) {
   ].join(" ");
 }
 
-/** Why the map must not be published as it is in this folder, "" when it may. @param {WorkspaceConfig} cfg @param {string} tree */
-function holdOf(cfg, tree) {
-  const unnamed = namesNoBranch(cfg);
-  if (unnamed) return unnamed;
-  const dir = path.resolve(cfg.__dir);
-  const { head, tip, why } = standing(dir);
-  if (tree !== idOf(dir, `${head}^{tree}`))
-    return stoppedHere(dir)
-      ? "1 save stopped, and its edits are not on the map's branch: `save` again says what is in the way"
-      : `${MAP_DIR}/ has unsaved edits: \`save "<what changed>"\` saves them`;
+/** What in the folder is not saved, for people; "" when it is as its commit has it. @param {string} dir @param {string} tree */
+function editsIn(dir, tree) {
+  if (tree === idOf(dir, `${commitOf(dir, "HEAD")}^{tree}`)) return "";
+  return stoppedHere(dir)
+    ? "1 save stopped, and its edits are not on the map's branch: `save` again says what is in the way"
+    : `${MAP_DIR}/ has unsaved edits: \`save "<what changed>"\` saves them`;
+}
+
+/** Why the map must not be published as it is in this folder, "" when it may. @param {WorkspaceConfig} cfg @param {string} edits */
+function holdOf(cfg, edits) {
+  const said = namesNoBranch(cfg) || edits;
+  if (said) return said;
+  const { head, tip, why } = standing(path.resolve(cfg.__dir));
   if (why) return why;
   return head === tip
     ? ""
@@ -115,18 +118,21 @@ function holdOf(cfg, tree) {
 
 /**
  * For `where --json`, of a map that is open here.
+ * @param {string} dir  its folder
  * @param {() => WorkspaceConfig} load
- * @returns {{ build: "none" | "current" | "old", hold: string }}
+ * @returns {{ build: "none" | "current" | "old", hold: string, edits: string }}  edits: said also when `hold` names
+ *   something else, or the config is half-typed
  */
-export function newest(load) {
+export function newest(dir, load) {
+  /** @type {string | undefined} */
+  let edits;
   try {
+    const tree = treeOf(dir);
+    edits = editsIn(dir, tree);
     const cfg = load();
-    const tree = treeOf(path.resolve(cfg.__dir));
-    return { build: buildState(cfg, tree), hold: holdOf(cfg, tree) };
+    return { build: buildState(cfg, tree), hold: holdOf(cfg, edits), edits };
   } catch (e) {
-    return {
-      build: "old",
-      hold: `what is in ${MAP_DIR}/ cannot be compared with its branch: ${words(e)}`,
-    };
+    const hold = `what is in ${MAP_DIR}/ cannot be compared with its branch: ${words(e)}`;
+    return { build: "old", hold, edits: edits ?? hold };
   }
 }

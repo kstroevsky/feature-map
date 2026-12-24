@@ -917,6 +917,8 @@ export interface MapStatus {
   build?: "none" | "current" | "old";
   /** And why the map must not be published from here, for people; "" when it may. */
   hold?: string;
+  /** What in its folder is not saved, for people; "" when all of it is. */
+  edits?: string;
 }
 
 /** What someone decided about a feature after reading the code (plan/app.json). */

@@ -167,7 +167,7 @@ const statusOf = (map) => ({
   tool: toolIn(map),
   // A map in the code is published from its checkout, as it is there.
   ...(map.kind === "own" && map.config
-    ? newest(() => loadConfig(map.config))
+    ? newest(map.dir, () => loadConfig(map.config))
     : {}),
 });
 

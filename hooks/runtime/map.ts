@@ -17,6 +17,8 @@ export type MapStatus = {
   build?: "none" | "current" | "old";
   /** And why it must not be published from here, "" when it may. */
   hold?: string;
+  /** What in its folder nobody saved, "" when all of it is saved. */
+  edits?: string;
   tool: {
     /** The file that was checked: this one is run. "" when the marker names none that can be. */
     file: string;

@@ -60,6 +60,7 @@ import {
   takeAgentReport,
 } from "./runtime/agents";
 import type { Handed } from "./runtime/agents";
+import { editsIn } from "./runtime/newest";
 import {
   applyAcceptedFixes,
   foldInto,
@@ -106,6 +107,8 @@ const aliases = new Map<string, string>();
 let toldOf = "";
 // The same for a save that stopped.
 let toldSave = "";
+// The calls and the imports of the session's start, which wait for edits to be saved.
+let startWaits = false;
 
 async function sync($: any, reason: string): Promise<string> {
   if (running) return "A design check is already running.";
@@ -143,6 +146,9 @@ async function sync($: any, reason: string): Promise<string> {
       return last;
     }
     worked = c;
+    const asked = reason === "asked" || reason === "resumed";
+    // What is not saved then is a sync's own.
+    const goesOn = !!(await begun($, c));
     const left = await resumed($, c);
     toldSave = "";
     const pulled: { canvas: Canvas; path: string }[] = [];
@@ -270,6 +276,14 @@ async function sync($: any, reason: string): Promise<string> {
       }
     }
     const time = await hhmm($);
+    // Somebody is at work in the map's folder: nothing is built, saved or published before they are done.
+    const edits = asked || goesOn || pulled.length ? "" : editsIn(c);
+    if (edits) {
+      startWaits ||= reason === "session start";
+      last = `Designs in step at ${time} (${reason}). Not published: ${edits}.`;
+      $.ui.status(`designs ✓ ${time} · not published, see /designs status`);
+      return last;
+    }
     // The design's own runtime changed: record it, and check that every board still renders with the map's runtime.
     let runtimeNote = "";
     if (runtimeChanged) {
@@ -301,7 +315,8 @@ async function sync($: any, reason: string): Promise<string> {
       foldNote = "",
       imported: string[] | null = null;
     const featuresBefore = await readFeatures($, c);
-    if (reason === "session start" || pulled.length) {
+    if (reason === "session start" || startWaits || pulled.length) {
+      startWaits = false;
       try {
         folded = await foldInto($, c);
       } catch (err: any) {
@@ -376,11 +391,7 @@ async function sync($: any, reason: string): Promise<string> {
       await noteEnded($, c);
       const unpublished =
         !fixed && !who
-          ? await ensurePublished(
-              $,
-              c,
-              reason === "asked" || reason === "resumed",
-            ).catch((err: any) => {
+          ? await ensurePublished($, c, asked).catch((err: any) => {
               if (err instanceof NotSaved) throw err;
               return ` Could not check the map: ${err && err.message}.`;
             })

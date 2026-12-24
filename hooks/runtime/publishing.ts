@@ -503,7 +503,7 @@ async function publishLatest(
   manualRetry: boolean,
 ): Promise<string | null> {
   // An agent at work in the map's folder has not finished: nothing is built or saved under its hands.
-  const now = hasActiveAgents(c) ? null : await newest($, c);
+  const now = hasActiveAgents(c) ? null : await newest($, c, "", !manualRetry);
   const built = now ? now.saved : "";
   const b = await readBuilt($, c);
   if (!b) return built;

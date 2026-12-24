@@ -3,7 +3,7 @@
 
 import { joinBuilds } from "../live";
 import { begun, changeWhole, commitSync } from "./git";
-import { blocked, openMap } from "./map";
+import { blocked, lastMap, openMap } from "./map";
 import type { MapStatus } from "./map";
 import type { Ctx } from "./project";
 
@@ -11,8 +11,11 @@ import type { Ctx } from "./project";
 const TRIES = 3;
 
 /** The tool's reason goes into prompts: one line of it. */
-const holdOf = (map: MapStatus | null) =>
-  ((map && map.hold) || "").replace(/\s+/g, " ").slice(0, 600);
+const line = (text = "") => text.replace(/\s+/g, " ").slice(0, 600);
+const holdOf = (map: MapStatus | null) => line(map?.hold);
+
+/** The edits in the map's folder that nobody saved, as the last look found them; "" without any. */
+export const editsIn = (c: Ctx) => (c.own ? line(lastMap(c.root)?.edits) : "");
 
 async function look($: any): Promise<MapStatus | null> {
   const map = await openMap($);
@@ -23,12 +26,14 @@ async function look($: any): Promise<MapStatus | null> {
 
 /**
  * Builds the map again when its last build is not of the newest map and code, and saves what that changed.
+ * `alone`: nobody asked for it, so what somebody has not saved yet is theirs to finish.
  * @returns build: what the builds said, `build` with them; saved: for the person; hold: why it must not be published
  */
 export async function newest(
   $: any,
   c: Ctx,
   build = "",
+  alone = false,
 ): Promise<{ build: string; saved: string; hold: string }> {
   let saved = "";
   if (!c.own) return { build, saved, hold: "" };
@@ -40,6 +45,7 @@ export async function newest(
     };
   for (let n = 0; ; n += 1) {
     const map = await look($);
+    if (alone && editsIn(c)) return { build, saved, hold: editsIn(c) };
     if (!map || !map.build || map.build === "current")
       return { build, saved, hold: holdOf(map) };
     if (n === TRIES)
