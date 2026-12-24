@@ -1308,3 +1308,234 @@ test("without a repository a map in the code is synced, and nobody asks where it
   expect(await designs($)).toContain("in step");
   expect(ran(w, "where")).toEqual([]);
 });
+
+// ---------- one sync of a map on its own branch is one commit ----------
+
+const end = ($: any) =>
+  $.session.end({ reason: "other", sessionId: "s1", resume: { id: "s1" } });
+const unsaved = (w: World) =>
+  w.procs.filter((p) => p.includes("--no-save")).map((p) => p[2]);
+const CLASH = [
+  "not saved: one record was changed here and in another save, each in its own way",
+  "  plan/app.json#mx-01",
+  "Nothing is lost: it stays in .feature-map/, and is kept as proj-0a1b2c.",
+  "Take this version:",
+  "  cd /proj && node .feature-map/tool/bind.mjs save 'feature-map: the designs changed' --mine plan/app.json#mx-01",
+].join("\n");
+
+test("a sync of such a map is saved once, with what changed, after its commands ran unsaved", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, {
+    own: true,
+    change: "a",
+    build: CLEAN.replace(
+      "wrote ",
+      "summary:\n  » Changed on the design: Export\nwrote ",
+    ),
+  });
+  await start($);
+  expect(await designs($)).toContain("feature-map: the designs changed");
+  expect(ran(w, "pull")[0]).toContain("--no-save");
+  expect(unsaved(w)).toEqual(["pull", "fold", "heal", "status", "build"]);
+  expect(ran(w, "save")).toHaveLength(1);
+  const save = ran(w, "save")[0]!;
+  expect(save[1]).toBe(OWN_TOOL);
+  expect(save.join(" ")).toContain("feature-map: the designs changed");
+  expect(save.join(" ")).toContain("- Changed on the design: Export");
+  // Others have it before anybody publishes it.
+  const at = (what: string) => w.log.findIndex((x) => x.includes(what));
+  expect(at(" build ")).toBeLessThan(at(" save "));
+  expect(at(" save ")).toBeLessThan(at("agent feature-map:publisher"));
+});
+
+test("a check that changes nothing saves nothing", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true });
+  await start($);
+  await clock.advance(20_000);
+  expect(unsaved(w)).toEqual(["fold"]);
+  await designs($);
+  expect(ran(w, "save")).toEqual([]);
+  expect(ran(w, "build")).toEqual([]);
+});
+
+test("the product manager's calls are one save too, at a check and with /designs fold, before they are handed off", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true, fold: "  add    print (Share, phase 1)" });
+  await start($);
+  await clock.advance(20_000);
+  expect(ran(w, "save")).toHaveLength(1);
+  expect(ran(w, "save")[0]!.join(" ")).toContain("add    print");
+  expect(await designs($, "fold")).toContain("publishes the map");
+  expect(ran(w, "save")).toHaveLength(2);
+  expect(w.log.filter((x) => / save |^agent /.test(x))).toEqual([
+    expect.stringContaining(" save "),
+    "agent feature-map:publisher",
+    expect.stringContaining(" save "),
+    "agent feature-map:publisher",
+  ]);
+  expect(unsaved(w)).toEqual(["fold", "build", "fold", "build"]);
+});
+
+test("the end of a session saves edits made by hand", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true });
+  await start($);
+  await end($);
+  expect(ran(w, "save")).toHaveLength(1);
+  expect(ran(w, "save")[0]![1]).toBe(OWN_TOOL);
+});
+
+test("the end of a session saves no map in the code, nor one that is closed or has an unknown tool", async ($, on) => {
+  mock.clock(on);
+  const w = world(on);
+  await start($);
+  await end($);
+  w.where = { ...OWN, config: "", tool: null };
+  await start($);
+  await end($);
+  w.where = { ...OWN, tool: { ...RELEASED, known: false } };
+  await start($);
+  await end($);
+  expect(ran(w, "save")).toEqual([]);
+});
+
+test("a stopped save is told to Claude with the records to choose between, and nothing is published", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true, change: "a", saveStopped: CLASH });
+  await start($);
+  expect(await designs($)).toContain("plan/app.json#mx-01");
+  await clock.advance(5);
+  expect(w.prompts.join()).toContain("plan/app.json#mx-01");
+  expect(w.prompts.join()).toContain("--mine plan/app.json#mx-01");
+  expect(w.spawns).toEqual([]);
+  expect(w.status.at(-1)).toContain("not saved");
+  // The same one is not told again; it is tried again, and nothing else is done before it is settled.
+  const before = w.procs.length;
+  await designs($);
+  await clock.advance(5);
+  expect(w.prompts).toHaveLength(1);
+  expect(
+    w.procs
+      .slice(before)
+      .map((p) => p[2])
+      .filter((cmd) => cmd !== "where"),
+  ).toEqual(["save"]);
+  // Settled: what came from the branch is built in, and the sync goes on to its end.
+  w.saveStopped = "";
+  await designs($);
+  expect(ran(w, "pull")).toHaveLength(1);
+  expect(ran(w, "build")).toHaveLength(2);
+  expect(String(w.spawns[0].prompt)).toContain("App: project/B1.dc.html");
+});
+
+test("a sync that fails half-way saves nothing of its own and says so; the next one starts from what is there", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, change: "a" });
+  w.stops = (argv) => argv[2] === "build";
+  await start($);
+  const said = await designs($);
+  expect(said).toContain("build stopped: no build today");
+  expect(said).toContain("not saved");
+  // Nothing else takes the half for its own.
+  expect(await designs($, "fold")).toContain("Run /designs");
+  await end($);
+  expect(ran(w, "save")).toEqual([]);
+  expect(w.spawns).toEqual([]);
+  w.stops = undefined;
+  await designs($);
+  expect(ran(w, "pull")).toHaveLength(1);
+  expect(ran(w, "heal")).toHaveLength(2);
+  expect(ran(w, "save")).toHaveLength(1);
+  expect(String(w.spawns[0].prompt)).toContain("App: project/B1.dc.html");
+  // It is done with: the next check has nothing left to do.
+  await designs($);
+  expect(ran(w, "build")).toHaveLength(2);
+});
+
+test("calls that a stopped check had folded are saved by the next one", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true, fold: "  phase  export: 1 → 2" });
+  w.stops = (argv) => argv[2] === "build";
+  await start($);
+  await clock.advance(20_000);
+  expect(ran(w, "save")).toEqual([]);
+  // The files have the calls already.
+  Object.assign(w, { stops: undefined, fold: "nothing to fold" });
+  await designs($);
+  expect(ran(w, "save")).toHaveLength(1);
+});
+
+for (const [cmd, option] of [
+  ["heal", "--auto"],
+  ["status", "--record"],
+] as const)
+  test(`${cmd} ${option} that stops is said, and nothing is saved or published`, async ($, on) => {
+    mock.clock(on);
+    const w = world(on, { own: true, change: "a" });
+    w.stops = (argv) => argv[2] === cmd && argv.includes(option);
+    await start($);
+    expect(await designs($)).toContain(`${cmd} stopped: no ${cmd} today`);
+    expect(ran(w, "build")).toEqual([]);
+    expect(ran(w, "save")).toEqual([]);
+    expect(w.spawns).toEqual([]);
+  });
+
+test("a build that found lost bindings came to its end: it is saved and handed on", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, change: "a", build: LOST_WITH_FIX });
+  await start($);
+  await designs($);
+  expect(ran(w, "save")).toHaveLength(1);
+  expect(w.spawns[0].subagentType).toBe("feature-map:fixer");
+});
+
+/** A match that was accepted in the map, for a build that offers it. */
+const accepted = (w: World) => {
+  const offer = { key: "k1", feature: "export", proposalHash: H("a") };
+  w.files[`${ROOT}/.feature-map/heal.json`] = JSON.stringify([offer]);
+  w.files[`${ROOT}/.feature-map/bindings.json`] = "as it was";
+  w.pmHeal = { k1: { ...offer, accepted: true } };
+  w.after = (cmd) => {
+    if (cmd === "heal") w.files[`${ROOT}/.feature-map/bindings.json`] = "fixed";
+    if (cmd === "build") w.files[`${ROOT}/.feature-map/heal.json`] = "[]";
+  };
+};
+
+test("fixes accepted in the map are saved once, before they are handed off", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true });
+  accepted(w);
+  await start($);
+  expect(await designs($)).toContain("1 accepted fix(es) applied");
+  expect(unsaved(w)).toEqual(["heal", "build"]);
+  expect(w.log.filter((x) => / save |^agent /.test(x))).toEqual([
+    expect.stringContaining("feature-map: fixes accepted in the map"),
+    "agent feature-map:publisher",
+  ]);
+});
+
+test("accepted fixes whose build fails are taken back, and neither they nor the files put back are saved", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true });
+  accepted(w);
+  w.stops = (argv) => argv[2] === "build";
+  await start($);
+  expect(await designs($)).toContain("build after accepted design matches");
+  expect(w.files[`${ROOT}/.feature-map/bindings.json`]).toBe("as it was");
+  await end($);
+  expect(ran(w, "heal")[0]).toContain("--no-save");
+  expect(ran(w, "save")).toEqual([]);
+  expect(w.spawns).toEqual([]);
+});
+
+test("a map in the code: its commands are as they were, and one that stops does not stop the sync", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { change: "a" });
+  w.stops = (argv) => argv[2] === "heal";
+  await start($);
+  expect(await designs($)).toContain("handed to the publisher agent");
+  await end($);
+  expect(unsaved(w)).toEqual([]);
+  expect(ran(w, "save")).toEqual([]);
+});
