@@ -1281,3 +1281,79 @@ test("outside git an answer keeps the fingerprints alone, and without an app to 
     { state: "missing", at: "2026-01-01" },
   );
 });
+
+test("a place with no fingerprint is said to have none, not that the code around it changed", () => {
+  const p = answered();
+  p.record(MIXER + ":12");
+  const { code, ...rest } = p.verdict();
+  assert.ok(code);
+  p.old(rest);
+  const list = p.app("--todo");
+  assert.match(
+    list,
+    /Mixer\.tsx:12: the answer does not say what code was there/,
+  );
+  assert.doesNotMatch(list, /the code around it changed/);
+  p.app("--confirm", "mx-01");
+  assert.equal(p.feature().standing?.state, "here");
+});
+
+test("a place that cannot be confirmed points to a new answer", () => {
+  const p = answered();
+  const old = (/** @type {string} */ place) =>
+    p.old({ state: "in", files: [MIXER + place], at: "2026-01-01" });
+  for (const ref of [[], ["--ref", "main"]]) {
+    old(":12-20");
+    assert.throws(
+      () => p.app("--confirm", "mx-01", ...ref),
+      /is not a place in the code: .*needs a new answer: --verdict mx-01 --state …/,
+    );
+    old(":900");
+    assert.throws(
+      () => p.app("--confirm", "mx-01", ...ref),
+      /has 30 lines, .*needs a new answer: --verdict mx-01 --state …/,
+    );
+  }
+});
+
+test("a place named twice is stored once", () => {
+  const p = answered();
+  p.record(`${MIXER}:12,./${MIXER}:12,${MIXER}:3`);
+  assert.deepEqual(p.verdict().files, [MIXER + ":12", MIXER + ":3"]);
+});
+
+test("nobody is told to name the branch the map is already made from", () => {
+  const p = answered();
+  p.git("update-ref", "refs/remotes/origin/feat/next", "feat/next");
+  p.commitTo("feat/next", "on", { [MIXER]: "// other\n" });
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  const said = p.record(MIXER + ":1", "--ref", "origin/feat/next");
+  assert.match(said, /made from feat\/next, where .* is not the same/);
+  assert.doesNotMatch(said, /name origin\/feat\/next in import\.app\.ref/);
+  p.edit((c) => {
+    c.import.app.ref = "main";
+    c.import.app.branches = ["feat/next"];
+  });
+  assert.doesNotMatch(
+    p.record(MIXER + ":1", "--ref", "origin/feat/next"),
+    /add origin\/feat\/next to import\.app\.branches/,
+  );
+});
+
+test("an answer read on another branch is listed with the branch to name, not only a hash", () => {
+  const p = answered();
+  p.git("update-ref", "refs/remotes/origin/feat/next", "feat/next");
+  p.git(
+    "symbolic-ref",
+    "refs/remotes/origin/HEAD",
+    "refs/remotes/origin/feat/next",
+  );
+  p.record(MIXER + ":1", "--ref", "feat/next");
+  const at = p.head("feat/next").slice(0, 7);
+  assert.match(
+    p.app("--todo"),
+    new RegExp(
+      `name its branch in import\\.app\\.ref[^\\n]*\\n.*mx-01.*\\n.*read at ${at} on feat/next\\)`,
+    ),
+  );
+});

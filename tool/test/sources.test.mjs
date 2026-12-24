@@ -7,8 +7,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { appOptions, gatherApp } from "../lib/app.mjs";
+import { codeView } from "../lib/code-view.mjs";
 import { gatherCoverage } from "../lib/coverage.mjs";
 import { gatherJourneys } from "../lib/journeys.mjs";
+import { notThere } from "../lib/ref.mjs";
 import {
   newerBranches,
   recordDesigns,
@@ -585,4 +587,25 @@ test("other designs of the product are found in a list of artifacts, until each 
       ]),
   );
   assert.deepEqual(of(sourceWarnings(p.load()), "designs"), []);
+});
+
+test("a link on the branch is called a link, and what is behind one too", () => {
+  const p = project();
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  p.git("checkout", "-q", "feat/next");
+  p.put("real/list.md", "- [ ] `MX-01` — one\n");
+  fs.symlinkSync("real/list.md", path.join(p.root, "list.md"));
+  fs.symlinkSync("real", path.join(p.root, "docs-link"));
+  p.commit("links");
+  p.git("checkout", "-q", "main");
+  const cfg = p.load();
+  const view = codeView(cfg, { ref: "feat/next" });
+  assert.deepEqual(
+    notThere(cfg, view, ["../list.md", "../docs-link/list.md", "../none.md"]),
+    [
+      "not read on feat/next: list.md (a link there; name the file it leads to)",
+      "not read on feat/next: docs-link/list.md (a link there; name the file it leads to)",
+      "not on feat/next: none.md",
+    ],
+  );
 });

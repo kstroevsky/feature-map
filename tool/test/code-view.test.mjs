@@ -352,3 +352,18 @@ test("a source the config names is in the copy whatever its size and kind; the m
     path.join(p.root, "runs"),
   );
 });
+
+test("without Git a branch is not read, and that is what is said", () => {
+  const p = project();
+  const cfg = p.load();
+  const { PATH } = process.env;
+  try {
+    process.env.PATH = "";
+    assert.throws(
+      () => codeView(cfg, { ref: "feat/next" }),
+      /cannot read the project at "feat\/next": Git is not installed, or not on the PATH/,
+    );
+  } finally {
+    process.env.PATH = PATH;
+  }
+});
