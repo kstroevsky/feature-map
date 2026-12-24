@@ -552,7 +552,7 @@ export function pageEvidence(r) {
  * @param {WorkspaceConfig} cfg
  * @param {BindingProposal[]} proposals
  * @param {{ medium?: boolean, gone?: string[] }} [options]  gone: documents that could not be read. The features bound
- *   from them keep the evidence rules they have.
+ *   from them, and those that would be left without a rule, keep the evidence rules they have.
  * @returns {{ added: number, removed: number, kept: number, features: string[] }}
  */
 export function applyEvidence(
@@ -562,7 +562,9 @@ export function applyEvidence(
 ) {
   const all = readBindings(cfg);
   const before = all.rules.length;
-  const kept = rulesToKeep(all.rules, gone);
+  const sure = proposals.filter((x) => x.confidence === "high" || medium);
+  const again = new Set(sure.map((x) => x.feature));
+  const kept = rulesToKeep(all.rules, gone, again);
   all.rules = all.rules.filter(
     (r) => kept.has(r) || !(("find" in r || "live" in r) && fromEvidence(r)),
   );
@@ -570,9 +572,7 @@ export function applyEvidence(
   /** @type {Set<string>} */
   const own = new Set();
   for (const r of all.rules) for (const t of ruleTokens(r)) own.add(t.id);
-  const use = proposals.filter(
-    (x) => !own.has(x.feature) && (x.confidence === "high" || medium),
-  );
+  const use = sure.filter((x) => !own.has(x.feature));
   /** @type {Map<string, import("./types.js").StoredHtmlBindingRule | import("./types.js").LiveBindingRule>} */
   const byPlace = new Map();
   for (const x of use) {
