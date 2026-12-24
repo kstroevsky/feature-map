@@ -18,7 +18,7 @@ import {
   several,
   words,
 } from "./git.mjs";
-import { cutBy, marked, progress, unmark } from "./cut.mjs";
+import { atWork, cutBy, marked, progress, unmark } from "./cut.mjs";
 import { treeOf } from "./files.mjs";
 import { placeOf } from "./place.mjs";
 
@@ -173,6 +173,8 @@ export function forward(dir) {
   const { place, entry } = placeOf(dir);
   if (place !== "open")
     return stay(`${dir} is not tied to this project: see \`where\``);
+  const busy = atWork(dir, entry);
+  if (busy) return stay(busy);
   if (progress(dir, entry) !== "whole")
     return stay(`a checkout was cut short in ${MAP_DIR}/: see \`where\``);
   const { head, tip, why } = standing(dir);

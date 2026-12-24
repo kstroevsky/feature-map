@@ -7,7 +7,7 @@ import { commitOf, git } from "../git.mjs";
 import { MAP_DIR, MARKER, isOwnMap } from "../paths.mjs";
 import { holds } from "../ref.mjs";
 import { checkoutOf, inCode, trackedBy } from "./checkout.mjs";
-import { cutBy, finish, markIn, progress, unmark } from "./cut.mjs";
+import { atWork, cutBy, finish, markIn, progress, unmark } from "./cut.mjs";
 import {
   forward,
   hide,
@@ -157,7 +157,8 @@ function opened(status, common, checkout) {
       ? finish(dir, entry)
       : how === "busy"
         ? `another command is opening the map in ${MAP_DIR}/ just now: try again in a moment`
-        : `a checkout was cut short in ${MAP_DIR}/, and not all of the map is there: \`where --checkout\` finishes it`;
+        : atWork(dir, entry) ||
+          `a checkout was cut short in ${MAP_DIR}/, and not all of the map is there: \`where --checkout\` finishes it`;
     say(why);
     if (why) return true;
     if (placeOf(dir, common).place === "free") return false;
@@ -176,7 +177,10 @@ function opened(status, common, checkout) {
       status.toolChanged = otherTool(dir, mark.from, head);
     }
     if (progress(dir, entry) !== "whole") own(status, false);
-  } else say(whereItIs(dir, place));
+  } else {
+    say(atWork(dir, entry));
+    say(whereItIs(dir, place));
+  }
   return true;
 }
 

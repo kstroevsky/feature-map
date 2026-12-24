@@ -1,6 +1,6 @@
 // @ts-check
 // A checkout in a map's folder that did not come to its end. Before the tool lets Git write files there, it leaves a
-// mark in the folder's own Git directory.
+// mark in the folder's own Git directory. A lock on the index without that mark is somebody else's Git at work.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -16,8 +16,8 @@ import { headOf } from "./place.mjs";
 const MARK = "feature-map-checkout";
 /** How long a Git command may go on when the command that started it was killed, in milliseconds. Tests shorten it. */
 export const patience = { ms: 30_000 };
-/** How old a lock on the index is, in milliseconds, before it counts as left behind. */
-const LEFT = 2000;
+/** How long somebody's own Git may hold its lock before that is worth a word. */
+const MOMENT = 500;
 
 /** @param {string} entry @param {string} name */
 const has = (entry, name) => fs.existsSync(path.join(entry, name));
@@ -75,16 +75,26 @@ function markOf(dir, entry) {
  * @returns {"whole" | "busy" | "cut"}
  */
 export function progress(dir, entry) {
-  const file = path.join(entry, "index.lock");
-  for (;;) {
-    const index = has(entry, "index");
-    const mark = markOf(dir, entry);
-    const lock = fs.statSync(file, { throwIfNoEntry: false });
-    if (index && !mark && !lock) return "whole";
-    if (holderOf(dir)) return index ? "whole" : "busy";
-    if (mark || !lock || Date.now() - lock.mtimeMs > LEFT) return "cut";
-    pause(50); // a Git command somebody runs by hand holds it for a moment
+  const index = has(entry, "index");
+  if (index && !markOf(dir, entry)) return "whole";
+  if (holderOf(dir)) return index ? "whole" : "busy";
+  return "cut";
+}
+
+/**
+ * What to say while somebody's own Git works in the folder, such as a commit with its editor open; else "". Its lock is
+ * never removed here.
+ * @param {string} dir
+ * @param {string} entry
+ */
+export function atWork(dir, entry) {
+  // Many commands hold it for a moment only, a `git status` too.
+  for (const until = Date.now() + MOMENT; has(entry, "index.lock"); pause(25)) {
+    if (markOf(dir, entry) || holderOf(dir)) return "";
+    if (Date.now() > until)
+      return `Git is working in ${MAP_DIR}/, so nothing is changed there. If no Git command is running, delete ${path.join(entry, "index.lock")}, then \`where --checkout\``;
   }
+  return "";
 }
 
 /** What to say of a checkout that Git could not bring to its end. @param {unknown} e */
@@ -126,6 +136,8 @@ export function finish(dir, entry) {
   const until = Date.now() + patience.ms;
   for (let looked = false; ; pause(50)) {
     if (progress(dir, entry) !== "cut") return "";
+    const busy = atWork(dir, entry);
+    if (busy) return busy;
     const last = !locked() || Date.now() > until;
     if (!last && looked) continue;
     looked = true;
