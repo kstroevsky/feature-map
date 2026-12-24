@@ -57,13 +57,14 @@ const killed = (p, alone) => {
 /** Lets the Git command of a killed one go on, in a moment. @param {Repo} p @param {number} [seconds] */
 const goOn = (p, seconds = 0) =>
   shell(p, `(sleep ${seconds}; touch .git/go) >/dev/null 2>&1 &`);
-/** Waits until no command works on a project any more. @param {Repo} p */
-const ended = (p) =>
-  shell(
-    p,
-    'while ps -Awwo args | grep -v grep | grep -qF -- "-C $1"; do sleep 0.05; done',
-    p.root,
-  );
+/** Whether a Git command is working on a project. @param {Repo} p */
+const running = (p) =>
+  shell(p, 'ps -Awwo args | grep -v grep | grep -qF -- "-C $1"', `${p.root}/`)
+    .status === 0;
+/** @param {Repo} p */
+const ended = (p) => {
+  while (running(p)) shell(p, "sleep 0.05");
+};
 
 const SAVE = {
   ".gitattributes": "* -text\nm.txt filter=slow\n",
@@ -292,10 +293,10 @@ test("only the tool was killed, by a time limit, and its Git goes on: it is wait
     const q = make(true);
     q.commitTo("feature-map", "later", { "z.txt": "newer\n" });
     goOn(q, 1);
+    assert.equal(running(q), true);
     const s = findMap(q.root, { checkout: true });
+    assert.equal(running(q), false, "it was waited for");
     assert.deepEqual([!!s.config, s.notes], [true, []]);
-    level(q);
-    ended(q);
     level(q);
   }
   patience.ms = 100;
@@ -308,6 +309,7 @@ test("only the tool was killed, by a time limit, and its Git goes on: it is wait
   inFolder(q, "commit", "-qm", "by hand");
   const mine = head(q);
   q.put(".feature-map/plan/unsaved.json", "[]\n");
+  assert.equal(running(q), true);
   goOn(q);
   ended(q);
   assert.equal(head(q), mine);
