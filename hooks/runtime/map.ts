@@ -13,6 +13,10 @@ export type MapStatus = {
   /** Why nobody can say where the map is: a map in the code can then be an old copy. "" when it was found out. */
   unsure: string;
   notes: string[];
+  /** Of a map of its own that is open: whether its last build is of the newest map and code. */
+  build?: "none" | "current" | "old";
+  /** And why it must not be published from here, "" when it may. */
+  hold?: string;
   tool: {
     /** The file that was checked: this one is run. "" when the marker names none that can be. */
     file: string;

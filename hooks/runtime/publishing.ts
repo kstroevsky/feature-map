@@ -8,6 +8,8 @@ import {
   spawnAgent,
   submit,
 } from "./agents";
+import { NotSaved } from "./git";
+import { newest, notNow } from "./newest";
 import type { Tier } from "../live";
 
 // ---------- checking that the map is the project's latest build ----------
@@ -395,6 +397,18 @@ export async function confirmPublish(
 
     if (hasActiveAgents(c)) return;
 
+    const why = await notNow($, c);
+    if (why) {
+      // The agent has reported, so its attempt is over; the next build is another one.
+      if (saved.block && saved.block.status !== "blocked")
+        await clearPublishBlock($, c);
+      setLast(
+        `${time} · the map is not build ${b.buildId}. Not published: ${why}.`,
+      );
+      $.ui.status("designs: not published, see /designs status");
+      return;
+    }
+
     const block = saved.block;
     // A normal design-sync handoff or main-session publish is already one
     // attempt, even if it did not originate from ensurePublished().
@@ -469,8 +483,12 @@ export async function ensurePublished(
   if (checksInFlight.has(key)) return "";
   checksInFlight.add(key);
   try {
+    if (!c.mk.map) return "";
+    // An agent at work in the map's folder has not finished: nothing is built or saved under its hands.
+    const now = hasActiveAgents(c) ? null : await newest($, c);
+    const built = now ? now.saved : "";
     const b = await readBuilt($, c);
-    if (!b || !c.mk.map) return "";
+    if (!b) return built;
 
     const saved = await readPublishBlock($, c);
     let block = saved.block;
@@ -479,14 +497,16 @@ export async function ensurePublished(
     if (check.status === "verified") {
       if (known !== b.buildId || block || saved.invalid)
         await recordPublished($, c, b);
-      return "";
+      return built;
     }
+
+    if (now && now.hold) return `${built} Not published: ${now.hold}.`;
 
     if (check.status === "unavailable") {
       const reason = check.problems.join("; ");
       const changed = await blockPublish($, c, b, reason);
       if (changed) submit($, { text: verificationPrompt(c, b, reason) });
-      return ` Could not verify the destination map. Publishing is paused: ${reason}.`;
+      return `${built} Could not verify the destination map. Publishing is paused: ${reason}.`;
     }
 
     if (saved.invalid && !manualRetry) {
@@ -545,8 +565,9 @@ export async function ensurePublished(
       1,
       `The project's latest build (${b.buildId}) is not on the map (${check.problems.join("; ")}). Publish it.`,
     );
-    return ` ${started.message}`;
+    return `${built} ${started.message}`;
   } catch (err) {
+    if (err instanceof NotSaved) throw err;
     return ` Could not establish a safe publishing state: ${errorText(err)}.`;
   } finally {
     checksInFlight.delete(key);

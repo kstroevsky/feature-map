@@ -6,7 +6,7 @@ import {
   readFeatures,
 } from "./project";
 import type { Ctx } from "./project";
-import { handOff, handedTo } from "./agents";
+import { handOff, handedTo, heldText } from "./agents";
 import {
   begun,
   change,
@@ -125,7 +125,7 @@ export async function applyAcceptedFixes(
     buildOutput,
     [],
   );
-  return `${approvals.size} accepted fix(es) applied; handed to ${handedTo(who)} to publish.`;
+  return `${approvals.size} accepted fix(es) applied${who.hold ? heldText(who) : `; handed to ${handedTo(who.to)} to publish.`}`;
 }
 
 export type Folded = { lines: string[]; added: number; snapshot?: boolean };
@@ -227,6 +227,8 @@ export async function foldDecisions($: any): Promise<string> {
   );
   return (
     head.join("\n") +
-    `\n${handedTo(who)} publishes the map so the added features show.`
+    (who.hold
+      ? `\nThe map is rebuilt with the added features${heldText(who)}`
+      : `\n${handedTo(who.to)} publishes the map so the added features show.`)
   );
 }

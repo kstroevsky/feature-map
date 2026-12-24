@@ -11,7 +11,8 @@ import {
   noteEnded,
   unfinishedText,
 } from "./git";
-import { ask, handOff, handedTo } from "./agents";
+import { ask, handOff, handedTo, heldText } from "./agents";
+import { notNow } from "./newest";
 
 const versionIn = (src: string) =>
   (/export const VERSION = "([^"]+)"/.exec(src) || [])[1] || "0.0.0";
@@ -183,14 +184,18 @@ export async function upgradeTool($: any): Promise<string> {
     ...(checked ? ["Checks with the new copy:", checked] : []),
   ];
   // Failing (or unreadable) tests need the person; a clean upgrade only needs publishing.
-  if (tests[2] !== "0") {
-    ask($, c, head, b.stdout, "Show me the failures before publishing. ");
-    return `Tool upgraded ${v.project} → ${v.plugin}; tests need a look.`;
-  }
-  if (/^✗/m.test(checked)) {
-    ask($, c, head, b.stdout, "Show me the failed checks before publishing. ");
-    return `Tool upgraded ${v.project} → ${v.plugin}; its checks need a look.`;
-  }
+  const done = `Tool upgraded ${v.project} → ${v.plugin}`;
+  for (const [bad, what, looked] of [
+    [tests[2] !== "0", "failures", "tests need a look"],
+    [/^✗/m.test(checked), "failed checks", "its checks need a look"],
+  ] as const)
+    if (bad) {
+      const show = `Show me the ${what} before publishing. `;
+      ask($, c, head, b.stdout, show, await notNow($, c));
+      return `${done}; ${looked}.`;
+    }
   const who = await handOff($, c, head, b.stdout, []);
-  return `Tool upgraded ${v.project} → ${v.plugin}; tests pass; ${handedTo(who)} publishes.`;
+  return who.hold
+    ? `${done}; tests pass${heldText(who)}`
+    : `${done}; tests pass; ${handedTo(who.to)} publishes.`;
 }

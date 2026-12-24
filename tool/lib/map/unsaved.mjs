@@ -38,6 +38,12 @@ function own(dir) {
   return { file, name, commit, settled };
 }
 
+/** Whether this folder keeps a save that is not on the branch. @param {string} dir */
+export function stoppedHere(dir) {
+  const { commit, settled } = own(dir);
+  return !!commit && !settled;
+}
+
 /** The code folder's name, as a ref can have it, and six characters of its path's hash. @param {string} dir */
 function nameFor(dir) {
   const top = real(path.dirname(dir));

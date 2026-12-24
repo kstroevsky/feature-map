@@ -913,6 +913,10 @@ export interface MapStatus {
   unsure: string;
   /** For people: what is in the way, and what to do. */
   notes: string[];
+  /** `where --json`, of a map of its own that is open here: whether the last build is of the newest map and code. */
+  build?: "none" | "current" | "old";
+  /** And why the map must not be published from here, for people; "" when it may. */
+  hold?: string;
 }
 
 /** What someone decided about a feature after reading the code (plan/app.json). */

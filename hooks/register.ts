@@ -8,7 +8,7 @@ import {
   settleStep,
   RUNTIME_PATHS,
 } from "./live";
-import type { Tier, Settle } from "./live";
+import type { Settle } from "./live";
 import {
   artifacts,
   context,
@@ -55,9 +55,11 @@ import {
   askToReadNotes,
   submit,
   handOff,
+  heldText,
   handedTo,
   takeAgentReport,
 } from "./runtime/agents";
+import type { Handed } from "./runtime/agents";
 import {
   applyAcceptedFixes,
   foldInto,
@@ -327,7 +329,7 @@ async function sync($: any, reason: string): Promise<string> {
           );
         },
       );
-      let who: Tier | "main" | "" = "";
+      let who: Handed | null = null;
       // On a branch of its own there can be more to save: the record of the runtime, and what a stopped sync left.
       const more = c.own && (runtimeChanged || !!left);
       if (!fixed && (folded || imported || more)) {
@@ -369,7 +371,7 @@ async function sync($: any, reason: string): Promise<string> {
       }
       const foldText =
         folded && folded.lines.length
-          ? ` Folded ${folded.lines.length} of the product manager's call(s) into the files${who ? `; ${handedTo(who)} publishes the added feature(s)` : "; the map already shows them"}.`
+          ? ` Folded ${folded.lines.length} of the product manager's call(s) into the files${who?.hold ? heldText(who) : who ? `; ${handedTo(who.to)} publishes the added feature(s).` : "; the map already shows them."}`
           : "";
       await noteEnded($, c);
       const unpublished =
@@ -378,9 +380,10 @@ async function sync($: any, reason: string): Promise<string> {
               $,
               c,
               reason === "asked" || reason === "resumed",
-            ).catch(
-              (err: any) => ` Could not check the map: ${err && err.message}.`,
-            )
+            ).catch((err: any) => {
+              if (err instanceof NotSaved) throw err;
+              return ` Could not check the map: ${err && err.message}.`;
+            })
           : "";
       last =
         (fixed || `Designs in step at ${time} (${reason}).`) +
@@ -394,14 +397,16 @@ async function sync($: any, reason: string): Promise<string> {
         unpublished +
         runtimeNote;
       $.ui.status(
-        fixed
-          ? "designs: fixes applied → publishing"
-          : who
-            ? `designs: calls folded → ${who === "main" ? "Claude" : who}`
-            : `designs ✓ ${time}` +
-              (folded && folded.lines.length
-                ? ` · ${folded.lines.length} call(s) folded`
-                : ""),
+        / Not published: /.test(last)
+          ? `designs ✓ ${time} · not published, see /designs status`
+          : fixed
+            ? "designs: fixes applied → publishing"
+            : who
+              ? `designs: calls folded → ${who.to === "main" ? "Claude" : who.to}`
+              : `designs ✓ ${time}` +
+                (folded && folded.lines.length
+                  ? ` · ${folded.lines.length} call(s) folded`
+                  : ""),
       );
       return last;
     }
@@ -482,7 +487,7 @@ async function sync($: any, reason: string): Promise<string> {
       "Fix or flag any lost binding: an offered fix can be applied with `bind.mjs heal --accept <key>=<proposalHash>`. ",
     );
     last =
-      `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt, handed to ${handedTo(who)} to publish.` +
+      `${pulled.length} design file(s) changed at ${time}; pulled and rebuilt${who.hold ? heldText(who) : `, handed to ${handedTo(who.to)} to publish.`}` +
       notesNote +
       runtimeNote +
       (ruled.length ? ` ${ruled.length} lost binding(s) fixed by rule.` : "") +
@@ -492,7 +497,9 @@ async function sync($: any, reason: string): Promise<string> {
       foldNote +
       committed;
     $.ui.status(
-      `designs: ${pulled.length} changed → ${who === "main" ? "Claude" : who}`,
+      who.hold
+        ? `designs: ${pulled.length} changed · not published, see /designs status`
+        : `designs: ${pulled.length} changed → ${who.to === "main" ? "Claude" : who.to}`,
     );
     return last;
   } catch (err: any) {
@@ -656,7 +663,7 @@ export const register: Register = (on) => {
     if (arg === "fold") return { text: await said(foldDecisions($)) };
     if (arg === "tasks") return { text: await listTasks($, rest.join(" ")) };
     if (arg === "init") return { text: await initProject($, rest.join(" ")) };
-    if (arg === "upgrade") return { text: await upgradeTool($) };
+    if (arg === "upgrade") return { text: await said(upgradeTool($)) };
     if (arg === "log") return { text: await historyText($) };
     if (arg === "reorganize") return { text: await said(reorganize($)) };
     if (arg === "doctor") return { text: await selfCheck($) };

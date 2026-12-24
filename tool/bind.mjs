@@ -81,7 +81,7 @@ import {
 } from "./lib/answer-report.mjs";
 import { codeView } from "./lib/code-view.mjs";
 import { boundLine, readLines } from "./lib/evidence-report.mjs";
-import { inside } from "./lib/paths.mjs";
+import { inside, isOwnMap } from "./lib/paths.mjs";
 import { hereWords, importSources, refOf } from "./lib/ref.mjs";
 import { SWITCHES } from "./lib/map/args.mjs";
 import {
@@ -90,6 +90,7 @@ import {
   runMapCommand,
   withMap,
 } from "./lib/map/commands.mjs";
+import { namesNoBranch } from "./lib/map/newest.mjs";
 import { limitText } from "./lib/app-limits.mjs";
 import { captureDevice } from "./lib/app-capture.mjs";
 import { explain, gatherCoverage } from "./lib/coverage.mjs";
@@ -2276,7 +2277,12 @@ async function main() {
       console.log(
         `one file to share outside Claude: ${path.relative(process.cwd(), built.standalone)}`,
       );
-      console.log("publish files: " + JSON.stringify(built.files));
+      const why = isOwnMap(cfg) ? namesNoBranch(cfg) : "";
+      console.log(
+        why
+          ? `not for publishing: ${why}`
+          : "publish files: " + JSON.stringify(built.files),
+      );
     }
     if (r.problems.some((p) => p.kind === "unknown" || p.kind === "broken"))
       process.exitCode = 1;

@@ -1,5 +1,6 @@
 import { buildParts, notesToRead, tierFor } from "../live";
 import type { Tier } from "../live";
+import { newest } from "./newest";
 import { configFromRoot, outDir } from "./project";
 import type { Ctx } from "./project";
 
@@ -95,9 +96,16 @@ function rememberReport(id: string) {
   if (reported.size > 500) reported.delete(reported.values().next().value!);
 }
 
-export function handedTo(who: Tier | "main"): string {
+export function handedTo(who: Handed["to"]): string {
   return who === "main" ? "Claude" : `the ${who} agent`;
 }
+
+/** Who took a rebuilt map, "" for nobody; hold: why whoever it is does not publish it. */
+export type Handed = { to: Tier | "main" | ""; hold: string };
+
+/** What became of a map that is held, to follow what was done with it. */
+export const heldText = ({ to, hold }: Handed) =>
+  `${to ? `, handed to ${handedTo(to)} for its bindings` : ""}. Not published: ${hold}.`;
 
 const TIER_TEXT: Record<Tier, string> = {
   publisher: "publish",
@@ -160,21 +168,34 @@ export function askToReadNotes($: any, c: Ctx, build: string): boolean {
   return true;
 }
 
-/** Claude in the main session: for what needs the person (failed tests, a call an agent handed back), or when no agent can start. */
-export function ask($: any, c: Ctx, head: string[], build: string, extra = "") {
+/**
+ * Claude in the main session: for what needs the person (failed tests, a call an agent handed back), or when no agent
+ * can start. `hold` is why the map must not be published.
+ */
+export function ask(
+  $: any,
+  c: Ctx,
+  head: string[],
+  build: string,
+  extra = "",
+  hold = "",
+) {
   const dir = configFromRoot(c).replace(/[^/]+$/, "");
   submit($, {
     text: [
       ...taskLines(head, build),
       "",
-      `${extra}Read each changed file in full. Before publishing, read the destination map's index.html in this session with Artifact(action: "read", url: "${c.mk.map || "the feature map"}", path: "index.html"). If that read is denied or fails, stop and report NEEDS DECISION. Publish ${dir}${c.cfg.out || "dist"}/index.html to ${c.mk.map || "the feature map"} with files ${buildParts(build).files}. If publishing is denied, fails, or conflicts, stop and report NEEDS DECISION. Do not pass capabilities or force so the destination keeps its stored capabilities. Never write to the designs. The mod checks the published map against build ${buildParts(build).id || "(no id)"} afterwards.`,
+      hold
+        ? `${extra}Do not publish: ${hold}. Never write to the designs.`
+        : `${extra}Read each changed file in full. Before publishing, read the destination map's index.html in this session with Artifact(action: "read", url: "${c.mk.map || "the feature map"}", path: "index.html"). If that read is denied or fails, stop and report NEEDS DECISION. Publish ${dir}${c.cfg.out || "dist"}/index.html to ${c.mk.map || "the feature map"} with files ${buildParts(build).files}. If publishing is denied, fails, or conflicts, stop and report NEEDS DECISION. Do not pass capabilities or force so the destination keeps its stored capabilities. Never write to the designs. The mod checks the published map against build ${buildParts(build).id || "(no id)"} afterwards.`,
     ].join("\n"),
   });
 }
 
 /**
  * Hands a rebuilt map to the agent of its tier (see `tierFor`); the main session hears back only when a call needs
- * the person. `read` lists the changed files the agent reads in full before publishing.
+ * the person. `read` lists the changed files the agent reads in full before publishing. A map that must not be
+ * published goes only to an agent that has more to do than that.
  */
 export async function handOff(
   $: any,
@@ -183,8 +204,12 @@ export async function handOff(
   build: string,
   read: string[],
   extra = "",
-): Promise<Tier | "main"> {
+): Promise<Handed> {
+  const now = await newest($, c, build);
+  build = now.build;
+  const { hold } = now;
   const tier = tierFor(build);
+  if (hold && tier === "publisher") return { to: "", hold };
   const p = buildParts(build);
   const prompt = [
     ...taskLines(head, build),
@@ -193,20 +218,24 @@ export async function handOff(
     `Tool: ${c.tool}`,
     `Config: ${c.cfgPath}`,
     `Previous copies of replaced boards: ${c.cfgDir}/${c.cfg.historyDir || "history"}`,
-    `Changed files to read in full before publishing: ${read.length ? read.join(" | ") : "none (the page is the project's own build)"}`,
-    `Page to publish: ${outDir(c)}/index.html`,
-    `Map: ${c.mk.map || "(no map URL in .feature-map.json: do not publish, say so)"}`,
-    `Files map: ${p.files}`,
-    `Build: ${p.id || "(no id)"} (the mod checks the published map against it)`,
-    'Before publishing, read the destination map\'s index.html in this session with Artifact(action: "read", url: the map URL above, path: "index.html"). If that read is denied or fails, stop and report NEEDS DECISION.',
-    "If publishing is denied, fails, or conflicts, stop and report NEEDS DECISION. Do not pass capabilities or force so the destination keeps its stored capabilities.",
+    `Changed files to read in full${hold ? "" : " before publishing"}: ${read.length ? read.join(" | ") : "none (the page is the project's own build)"}`,
+    ...(hold
+      ? [`Do not publish: ${hold}. Your work ends with the rebuild.`]
+      : [
+          `Page to publish: ${outDir(c)}/index.html`,
+          `Map: ${c.mk.map || "(no map URL in .feature-map.json: do not publish, say so)"}`,
+          `Files map: ${p.files}`,
+          `Build: ${p.id || "(no id)"} (the mod checks the published map against it)`,
+          'Before publishing, read the destination map\'s index.html in this session with Artifact(action: "read", url: the map URL above, path: "index.html"). If that read is denied or fails, stop and report NEEDS DECISION.',
+          "If publishing is denied, fails, or conflicts, stop and report NEEDS DECISION. Do not pass capabilities or force so the destination keeps its stored capabilities.",
+        ]),
     ...(extra ? ["", extra] : []),
   ].join("\n");
   const result = await spawnAgent($, c, tier, prompt);
-  if (result.status === "started") return tier;
+  if (result.status === "started") return { to: tier, hold };
   if (result.status === "denied") {
-    ask($, c, head, build, extra);
-    return "main";
+    ask($, c, head, build, extra, hold);
+    return { to: "main", hold };
   }
   submit($, {
     text: [
@@ -218,7 +247,7 @@ export async function handOff(
       prompt,
     ].join("\n"),
   });
-  return "main";
+  return { to: "main", hold };
 }
 
 /** Starts one of the plugin's agents and preserves uncertain outcomes for report correlation. */

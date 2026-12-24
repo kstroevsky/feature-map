@@ -18,6 +18,7 @@ import { FETCHED_REF, MAP_BRANCH, MAP_REF, words } from "./git.mjs";
 import { withFolderLockSync } from "./lock.mjs";
 import { movedText, planText, stopText } from "./move-text.mjs";
 import { moveMap, planMove } from "./move.mjs";
+import { newest } from "./newest.mjs";
 import { headOf } from "./place.mjs";
 import { copyIn, toolCheck, trustTool, unknownText } from "./releases.mjs";
 import { defaultConfig } from "./run.mjs";
@@ -160,6 +161,16 @@ function whereLines(map) {
   ];
 }
 
+/** What the plugin asks for. @param {MapStatus} map */
+const statusOf = (map) => ({
+  ...map,
+  tool: toolIn(map),
+  // A map in the code is published from its checkout, as it is there.
+  ...(map.kind === "own" && map.config
+    ? newest(() => loadConfig(map.config))
+    : {}),
+});
+
 /** Saves the map of the current folder's project. @param {string} message @param {MapOptions} opts */
 function save(message, { mine = [], branch = [], from }) {
   const map = findMap(".");
@@ -219,7 +230,7 @@ export async function runMapCommand(cmd, pos, opts) {
     const said = opts.trust ? trust(map) : "";
     console.log(
       opts.json
-        ? JSON.stringify({ ...map, tool: toolIn(map) }, null, 2)
+        ? JSON.stringify(statusOf(map), null, 2)
         : said || whereLines(map).join("\n"),
     );
   } else return false;
