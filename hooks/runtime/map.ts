@@ -12,6 +12,8 @@ export type MapStatus = {
   config: string;
   notes: string[];
   tool: {
+    /** The file that was checked: this one is run. "" when the marker names none that can be. */
+    file: string;
     version: string;
     known: boolean;
     trusted: boolean;

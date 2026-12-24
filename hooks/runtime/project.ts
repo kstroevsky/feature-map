@@ -66,13 +66,16 @@ export async function marker(
   return { root, own, home, mk };
 }
 
-const toolPath = (c: { own: boolean; mk: Marker }) =>
-  c.mk.tool || (c.own ? "tool/bind.mjs" : "tools/feature-bind/bind.mjs");
-/** A path of the marker as it is from the project's root, for people and for commands. */
-const fromRoot = (c: { own: boolean }, p: string) =>
-  c.own ? `${MAP_DIR}/${p}` : p;
-export const toolFromRoot = (c: Ctx) => fromRoot(c, toolPath(c));
-export const configFromRoot = (c: Ctx) => fromRoot(c, c.mk.config);
+/** The copy on the map's branch is the file that was checked: what its marker says can be read in more than one way. */
+const toolOf = (root: string, own: boolean, mk: Marker) =>
+  own
+    ? lastMap(root)?.tool?.file || `${root}/${MAP_DIR}/tool/bind.mjs`
+    : `${root}/${mk.tool || "tools/feature-bind/bind.mjs"}`;
+/** The tool and the config as they are from the project's root, for people and for commands. */
+export const toolFromRoot = (c: Ctx) =>
+  c.tool.startsWith(`${c.root}/`) ? c.tool.slice(c.root.length + 1) : c.tool;
+export const configFromRoot = (c: Ctx) =>
+  c.own ? `${MAP_DIR}/${c.mk.config}` : c.mk.config;
 
 export async function context($: any): Promise<Ctx | null> {
   const found = await marker($);
@@ -89,7 +92,7 @@ export async function context($: any): Promise<Ctx | null> {
     cfgPath,
     cfgDir,
     cfg,
-    tool: `${home}/${toolPath(found)}`,
+    tool: toolOf(root, own, mk),
     pullDir: `${cfgDir}/${cfg.cache || ".pull"}`,
     canvases: (cfg.canvases || []).filter((c: Canvas) => c.url),
   };

@@ -157,8 +157,28 @@ test("a marker can only name a bind.mjs in a folder below it", () => {
     "a/../tool/bind.mjs",
     "/tool/bind.mjs",
     "bind.mjs",
+    "tool\\bind.mjs",
   ])
     assert.equal(named(tool), "", tool);
+});
+
+test("`where --json` says which file it looked at, and none for a name that is another file elsewhere", () => {
+  const p = opened(copy(moved));
+  const where = () => JSON.parse(p.run("where", p.root, "--json")).tool;
+  assert.equal(where().file, path.join(toolIn(p), "bind.mjs"));
+  // One name to a program that takes the marker as it is, two folders to one that reads `\\` as `/`.
+  const marker = path.join(folder(p), ".feature-map.json");
+  const said = JSON.parse(fs.readFileSync(marker, "utf8"));
+  fs.writeFileSync(marker, JSON.stringify({ ...said, tool: "tool\\bind.mjs" }));
+  fs.writeFileSync(path.join(folder(p), "evil.mjs"), "");
+  fs.symlinkSync("evil.mjs", path.join(folder(p), "tool\\bind.mjs"));
+  assert.deepEqual(where(), {
+    file: "",
+    version: "",
+    known: false,
+    trusted: false,
+    changed: [".feature-map.json"],
+  });
 });
 
 test("trust is for these exact files and this repository, and is not on the branch", () => {
@@ -169,6 +189,7 @@ test("trust is for these exact files and this repository, and is not on the bran
   const before = tip(p);
   const where = () => JSON.parse(p.run("where", p.root, "--json")).tool;
   assert.deepEqual(where(), {
+    file: path.join(toolIn(p), "bind.mjs"),
     version: VERSION,
     known: false,
     trusted: false,

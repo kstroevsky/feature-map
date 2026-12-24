@@ -56,13 +56,22 @@ function toolOf({ kind, root, dir, config }) {
   return { folder, at: folder && path.join(root, folder) };
 }
 
-/** What is known about a map's copy of the tool; null when no map is open here. @param {MapStatus} map */
+/** What is known about a map's copy of the tool, and the file to run it by; null when no map is open here. @param {MapStatus} map */
 function toolIn(map) {
   if (!map.config) return null;
   const { at } = toolOf(map);
   return at
-    ? toolCheck(at, { root: map.root })
-    : { version: "", known: false, trusted: false, changed: [MARKER] };
+    ? {
+        file: path.join(at, "bind.mjs"),
+        ...toolCheck(at, { root: map.root }),
+      }
+    : {
+        file: "",
+        version: "",
+        known: false,
+        trusted: false,
+        changed: [MARKER],
+      };
 }
 
 /** Accepts the copy of the tool as it is now. @param {MapStatus} map @returns {string} */

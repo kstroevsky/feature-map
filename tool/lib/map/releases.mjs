@@ -127,11 +127,12 @@ export function copyIn(home, usual) {
   } catch {
     // the usual place
   }
-  const parts = String(named || usual)
-    .split(/[\\/]/)
-    .filter((part) => part !== ".");
-  // Only bind.mjs and what it reads are checked, and `..` behind a link leads somewhere else.
-  const plain = parts.length > 1 && !parts.includes("..") && parts[0];
+  const name = String(named || usual);
+  const parts = name.split("/").filter((part) => part !== ".");
+  // Only bind.mjs and what it reads are checked. `..` behind a link leads somewhere else, and `\` is a folder's end on
+  // some systems and part of a name on others.
+  const plain =
+    parts.length > 1 && !/\\/.test(name) && !parts.includes("..") && parts[0];
   return plain && parts.pop() === "bind.mjs" ? parts.join("/") : "";
 }
 

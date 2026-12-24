@@ -68,7 +68,14 @@ type World = {
   timers: number[]; // the periods asked of the clock (without mock.clock)
 };
 
-const RELEASED = { version: "9.9.9", known: true, trusted: false, changed: [] };
+const OWN_TOOL = `${ROOT}/.feature-map/tool/bind.mjs`;
+const RELEASED = {
+  file: OWN_TOOL,
+  version: "9.9.9",
+  known: true,
+  trusted: false,
+  changed: [],
+};
 const FOUND = { made: false, moved: false, toolChanged: false, notes: [] };
 const OWN = {
   ...FOUND,
@@ -84,7 +91,6 @@ const IN_CODE = {
   dir: `${ROOT}/feature-map`,
   config: `${ROOT}/feature-map/feature-bind.config.json`,
 };
-const OWN_TOOL = `${ROOT}/.feature-map/tool/bind.mjs`;
 
 function world(on: any, init: Partial<World> = {}): World {
   const files: Record<string, string> = {
@@ -970,6 +976,16 @@ test("the copy is checked again before each sync: one that changed since the sta
   const before = w.procs.length;
   await designs($);
   expect(ranOwn(w.procs.slice(before))).toBe(false);
+});
+
+test("the file that is run is the one that was checked, not what the marker reads like", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true });
+  w.where.tool.file = `${ROOT}/.feature-map/checked/bind.mjs`;
+  await start($);
+  await designs($);
+  expect(ran(w, "status")[0]![1]).toBe(w.where.tool.file);
+  expect(ranOwn(w.procs)).toBe(false);
 });
 
 for (const git of [true, false])
