@@ -16,6 +16,7 @@ import {
   movable,
   namesIn,
   onBranch,
+  shipped,
 } from "./helpers/map-moves.mjs";
 
 /** @typedef {import("./helpers/repo.mjs").Repo} Repo */
@@ -242,6 +243,7 @@ test("another version of the tool in the project, and a change that is not in th
   p.put("tools/feature-bind/panel/panel.html", "<!-- an old page -->\n");
   // The tool's own documents name features, and are no documents of the project.
   p.put("tools/feature-bind/README.md", "MX-01 as an example\n");
+  shipped(p);
   p.commit("built once");
   p.put(BOARD.replace("board", "Next"), "<p>new</p>");
   const list = "feature-map/product/features.json";

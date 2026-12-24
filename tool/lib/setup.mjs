@@ -123,13 +123,18 @@ export function ownedFiles(dir) {
   );
 }
 
+/** Whether a copy of the tool brings a file of that name, or an older one did. @param {string} name */
+export const isOfTool = (name) =>
+  [...TOOL_FILES, MANIFEST].includes(name) ||
+  [...TOOL_DIRS, ...TOOL_GONE].includes(name.split("/")[0]);
+
 /** Report edits to a previous install before any files are replaced. */
 /**
  * @param {string} dir
  * @param {Record<string, string>} [installed]
  * @returns {string[]}
  */
-function localEdits(dir, installed = ownedFiles(dir)) {
+export function localEdits(dir, installed = ownedFiles(dir)) {
   const file = path.join(dir, MANIFEST);
   const manifestStat = lstatIfPresent(file);
   if (manifestStat?.isSymbolicLink())

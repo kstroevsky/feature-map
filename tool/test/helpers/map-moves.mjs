@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { build, sha256 } from "../../lib/build.mjs";
 import { loadConfig } from "../../lib/project.mjs";
+import { MANIFEST, manifestText, ownedFiles } from "../../lib/setup.mjs";
 import { copy, filesIn, holding, inCode, place } from "./map-repos.mjs";
 import { command } from "./map-saves.mjs";
 
@@ -12,6 +13,13 @@ import { command } from "./map-saves.mjs";
 export const CFG = "feature-map/config.json";
 export const OWN = ".feature-map/config.json";
 export const BOARD = "design/app/board.html";
+
+/** The project's copy of the tool is one that was released like this: nobody edited it. @param {Repo} p */
+export const shipped = (p) =>
+  p.put(
+    `tools/feature-bind/${MANIFEST}`,
+    manifestText(ownedFiles(path.join(p.root, "tools/feature-bind"))),
+  );
 
 /** @param {number} n */
 const row = (n) => ({

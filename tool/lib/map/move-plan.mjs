@@ -20,6 +20,7 @@ import {
   uncommitted,
 } from "./move-stops.mjs";
 import { halfMoved } from "./move-started.mjs";
+import { outsideData, ownTool } from "./move-whole.mjs";
 
 /** @typedef {import("../types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./move-files.mjs").MapFile} MapFile */
@@ -119,10 +120,14 @@ export function look(given) {
     );
   seen.hidden = hiddenIn(cfg, top, places);
   stops.push(
-    ...uncommitted(top, places),
-    ...fileStops(top, places, seen.files),
-    ...outsideDesigns(cfg),
-    ...toolStops(cfg, places),
+    ...new Set([
+      ...uncommitted(top, places),
+      ...fileStops(top, places, seen.files),
+      ...outsideData(cfg, top, places),
+      ...outsideDesigns(cfg),
+      ...toolStops(cfg, places),
+      ...ownTool(top, places),
+    ]),
   );
   const { note } = trackedBy(top);
   if (note && !stops.includes(note)) seen.notes.push(note);

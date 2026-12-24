@@ -1,0 +1,146 @@
+// `branch`: everything of the map goes to its branch, or the person is told what does not, before anything is made.
+// Run: node --test tool/test/map-move-whole.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { folder } from "./helpers/map-repos.mjs";
+import {
+  CFG,
+  REF,
+  WRITE,
+  code,
+  meddled,
+  movable,
+  settled,
+  shipped,
+} from "./helpers/map-moves.mjs";
+import { command } from "./helpers/map-saves.mjs";
+
+/** @typedef {import("./helpers/repo.mjs").Repo} Repo */
+
+const LIST = "feature-map/product/features.json";
+/** Why it stops, by the dry run and by the command that writes, which leaves everything as it was. @param {Repo} p */
+const why = async (p) => {
+  const before = code(p);
+  const [dry, r] = [
+    await command(p.root, ["branch", CFG]),
+    await command(p.root, WRITE),
+  ];
+  assert.equal(r.code, 1, r.out);
+  assert.equal(dry.err, r.err);
+  assert.deepEqual(code(p), before);
+  assert.equal(p.git("for-each-ref", REF), "");
+  return r.err;
+};
+
+test("data of the map that the config keeps outside its folder is named, and what the map is made from is not", async () => {
+  const p = movable((q) => {
+    q.put("docs/features.json", q.git("show", `main:${LIST}`));
+    q.git("rm", "-q", LIST);
+    q.put("list.md", "| MX-01 | Mute |\n");
+    q.put("docs/support.js", "// runtime\n");
+    q.edit((c) => {
+      c.features.file = "../docs/features.json";
+      c.changelog = path.join(q.root, "fm-log.json");
+      c.historyDir = "../design-history";
+      c.cache = "../.cache/map";
+      c.canvases[0].runtime = "../docs/support.js";
+      c.import.checklist = "../list.md";
+      c.import.runs = "../runs";
+      c.import.evidence = { root: ".." };
+    });
+  });
+  const said = await why(p);
+  const names = [
+    "features.file: docs/features.json",
+    "historyDir: design-history",
+    "changelog: fm-log.json",
+    "cache: .cache/map",
+    "canvases.runtime: docs/support.js",
+  ];
+  for (const name of names) assert.ok(said.includes(name), `${name}\n${said}`);
+  assert.doesNotMatch(said, /list\.md|runs|evidence/);
+  assert.match(
+    said,
+    /Put them in feature-map\/, set their paths in config\.json/,
+  );
+  assert.equal(said.match(/^ {2}- /gm)?.length, 1, said);
+});
+
+test("data of the map behind a link that leads out of its folder is named, too", async () => {
+  const p = movable((q) => {
+    q.git("mv", "feature-map/product", "docs/product");
+    fs.symlinkSync("../docs/product", path.join(q.root, "feature-map/product"));
+    q.put("docs/calls/readme.md", "calls\n");
+    q.put("docs/log/readme.md", "log\n");
+    q.git(
+      "rm",
+      "-rq",
+      "--ignore-unmatch",
+      "feature-map/log",
+      "feature-map/decisions",
+    );
+    fs.symlinkSync("../docs/calls", path.join(q.root, "feature-map/decisions"));
+    fs.symlinkSync("../docs/log", path.join(q.root, "feature-map/log"));
+    // What a build makes again can be anywhere.
+    fs.symlinkSync(
+      path.dirname(q.root),
+      path.join(q.root, "feature-map/.cache"),
+    );
+    q.edit((c) => (c.snapshot = "decisions/snapshot.json"));
+  });
+  const said = await why(p);
+  assert.match(said, /features\.file: docs\/product\/features\.json/);
+  assert.match(said, /snapshot: docs\/calls\/snapshot\.json/);
+  assert.match(said, /log: docs\/log/);
+  assert.doesNotMatch(said, /cache: |out: /);
+});
+
+test("a person's own files and edits in the project's copy of the tool are named", async () => {
+  const tool = "tools/feature-bind";
+  const p = movable((q) => {
+    q.put(`${tool}/panel/panel.html`, "<!-- mine -->\n");
+    q.put(`${tool}/my/notes.md`, "mine\n");
+  });
+  const said = await why(p);
+  assert.match(
+    said,
+    /tools\/feature-bind\/(my\/notes\.md|panel\/panel\.html) \(and 1 more\)/,
+  );
+  // The same file as an older version of the tool had it is nobody's edit.
+  p.git("rm", "-rq", `${tool}/my`);
+  shipped(p);
+  p.commit("an older version");
+  assert.equal((await command(p.root, WRITE)).code, 0);
+});
+
+test("a file does not arrive on the branch as it was: nothing is made", async () => {
+  for (const change of [
+    // It is left out, or another one is in its place.
+    `lines = lines.filter((l) => !l.endsWith("\\tdesign/app/words.txt"));`,
+    `const other = lines.find((l) => l.endsWith("\\tplan/app.json"));
+     lines = lines.map((l) => l.endsWith("\\tdesign/app/words.txt")
+       ? other.split("\\t")[0] + "\\tdesign/app/words.txt" : l);`,
+  ]) {
+    const p = movable((q) => q.put("design/app/words.txt", "words\n"));
+    const before = code(p);
+    const r = await meddled(
+      p,
+      `if (words.includes(" update-index -z --index-info")) {
+         let lines = o.input.toString("latin1").split("\\0");
+         ${change}
+         o = { ...o, input: Buffer.from(lines.join("\\0"), "latin1") };
+       }`,
+    );
+    assert.equal(r.code, 1, r.out);
+    assert.match(
+      r.err,
+      /would not have every file[^\n]*: design\/app\/words\.txt\./,
+    );
+    assert.deepEqual(code(p), before);
+    assert.equal(p.git("for-each-ref", REF), "");
+    assert.equal(fs.existsSync(folder(p)), false);
+    settled(p);
+  }
+});

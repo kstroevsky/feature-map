@@ -76,6 +76,19 @@ export function placed({ all }, file, id) {
   return path.posix.join(best.to, rest).replace(/^\.$/, "");
 }
 
+/**
+ * Every place of a file on the branch: two designs can share a folder, and each gets its own copy.
+ * @param {Places} places
+ * @param {string} file
+ */
+export const allPlaced = (places, file) => [
+  ...new Set(
+    [undefined, ...places.designs.map(({ id }) => id)].flatMap(
+      (id) => placed(places, file, id) ?? [],
+    ),
+  ),
+];
+
 /** The old copy's file of the tool, as this copy of the tool has it. @param {Places} places @returns {(file: string) => string} */
 export const toolFile = (places) => (file) => {
   const dir = places.tools.find((d) => inside(d, file));

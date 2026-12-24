@@ -27,7 +27,7 @@ const REMADE = ["log/app.json", "log/evidence.json"];
 /** @param {string} name */
 export const utf8 = (name) => Buffer.from(name, "latin1").toString();
 /** @param {string} name */
-const latin1 = (name) => Buffer.from(name).toString("latin1");
+export const latin1 = (name) => Buffer.from(name).toString("latin1");
 
 /**
  * What a Git command lists of some folders of the code.
@@ -93,7 +93,10 @@ export function filesOf(cfg, top, places) {
   ].filter((f) => !stays(f.to));
 }
 
-/** Whether a file tells Git to change others on their way: on the branch every file is kept byte for byte. @param {MapFile} f */
+/** Whether a file is the map's own data, which can say where its schema is. A design is never written to. @param {string} to */
+export const isData = (to) => to.endsWith(".json") && !to.startsWith("design/");
+
+/** Whether a file tells Git to change others on their way: on the branch every file is kept byte for byte. @param {{ to: string }} f */
 export const rewrites = ({ to }) =>
   path.posix.basename(to) === ".gitattributes";
 
@@ -179,9 +182,7 @@ export function layOut(cfg, top, places, files) {
     for (const { mode, from, to } of files) {
       if (Object.hasOwn(made, to) || mode === LINK) continue;
       const at = `${latin1(top)}/${from}`;
-      // A design is never written to; the map's own data can say where its schema is.
-      const data = to.endsWith(".json") && !to.startsWith("design/");
-      const text = data
+      const text = isData(to)
         ? fs.readFileSync(Buffer.from(at, "latin1"), "utf8")
         : "";
       const moved = movedData(text, utf8(to));

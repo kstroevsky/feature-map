@@ -23,6 +23,7 @@ import { uncommitted } from "./move-stops.mjs";
 import { endStarted, setStarted, started } from "./move-started.mjs";
 import { nameSome, stopText } from "./move-text.mjs";
 import { changedIn, folderOf, settle, takeBack } from "./move-undo.mjs";
+import { notArrived } from "./move-whole.mjs";
 import { moveRef } from "./refs.mjs";
 
 export { planMove } from "./move-plan.mjs";
@@ -154,6 +155,11 @@ function anew(cfg, top, common) {
   if (uncommitted(top, places).length || commitOf(top, "HEAD") !== seen.from)
     throw new Error(
       "the map in the code was changed while it was read, so nothing was made: run this again",
+    );
+  const lost = notArrived(seen.cfg, top, places, first);
+  if (lost.length)
+    throw new Error(
+      `the branch would not have every file of the map as it is in the code: ${nameSome(lost)}. Nothing was made. That is a fault of the tool: please report it with this line`,
     );
   setStarted(top, { first, last: "" });
   let made;

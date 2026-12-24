@@ -16,7 +16,14 @@ import {
   opened,
   tip,
 } from "./helpers/map-repos.mjs";
-import { CFG, OWN, code, movable, refs } from "./helpers/map-moves.mjs";
+import {
+  CFG,
+  OWN,
+  code,
+  movable,
+  refs,
+  shipped,
+} from "./helpers/map-moves.mjs";
 
 /** @typedef {import("./helpers/repo.mjs").Repo} Repo */
 
@@ -155,6 +162,7 @@ test("what would mean something else from the new place is named", () => {
       c.canvases[0].runtime = "../tools/feature-bind/runtime/older.js";
     });
     q.put("tools/feature-bind/runtime/older.js", "//\n");
+    shipped(q);
     for (const [to, at] of [
       ["../../app/src", "design/app/code"],
       ["../design/app", "feature-map/boards"],
