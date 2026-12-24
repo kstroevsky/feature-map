@@ -1836,6 +1836,24 @@ test("a coded checklist becomes the feature list, exactly; importing again updat
   );
 });
 
+test("importing a checklist that changes nothing leaves the feature list's bytes alone", () => {
+  const dir = tmp();
+  const list = path.join(dir, "list.md");
+  const file = path.join(dir, "features.json");
+  fs.writeFileSync(list, CHECKLIST);
+  const cfg = { __dir: dir, features: { file: "features.json" } };
+  B.importChecklist(cfg, list, { write: true });
+  // Somebody's editor formatted it.
+  const theirs = JSON.stringify(
+    JSON.parse(fs.readFileSync(file, "utf8")),
+    null,
+    2,
+  );
+  fs.writeFileSync(file, theirs);
+  B.importChecklist(cfg, list, { write: true });
+  assert.equal(fs.readFileSync(file, "utf8"), theirs);
+});
+
 test("filled checklist runs become a status per feature per platform; the latest run decides", () => {
   const dir = tmp(),
     runs = path.join(dir, "runs");
