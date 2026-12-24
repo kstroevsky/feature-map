@@ -2112,10 +2112,22 @@ test("an answer holds for agents only if the code it cites is the same here", ()
     ...["app", cfg, "--verdict", "mx-01", "--state", "partial"],
     ...["--files", "app/src/Mixer.tsx:1", "--ref", "feat/next"],
   );
-  assert.match(
-    evidence().verdictNote,
-    /^out of date \(.*\): it said "partial"$/,
+  const other = 'about feat/next, not the code here: it said "partial"';
+  assert.equal(evidence().verdictNote, other);
+  // Named by the place it cites, when the map does not read that branch.
+  p.edit((c) => delete c.import.app.ref);
+  p.run(
+    ...["app", cfg, "--verdict", "mx-01", "--state", "partial"],
+    ...["--files", "feat/next:app/src/Mixer.tsx:1"],
   );
+  assert.equal(evidence().verdictNote, other);
+  // Named by its commit, when nothing says which branch it was.
+  const commit = p.git("rev-parse", "feat/next").slice(0, 7);
+  p.run(
+    ...["app", cfg, "--verdict", "mx-01", "--state", "partial"],
+    ...["--files", "app/src/Mixer.tsx:1", "--ref", "feat/next"],
+  );
+  assert.equal(evidence().verdictNote, other.replace("feat/next", commit));
   p.git("checkout", "-q", "feat/next");
   assert.equal(evidence().status, "partial");
 });

@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { savedAnswers } from "./answer-record.mjs";
-import { WHY_TEXT } from "./answers.mjs";
+import { WHY_TEXT, citedPlace, hashOf, onAnotherBranch } from "./answers.mjs";
 import { appOptions, appPath, gatherApp, verdictsPath } from "./app.mjs";
 import { codeView } from "./code-view.mjs";
 import { readCode } from "./map/code.mjs";
@@ -13,6 +13,8 @@ import { evidencePath, gatherEvidence } from "./evidence.mjs";
 import { screensOf, variantGroups } from "./heal.mjs";
 import { slug } from "./html.mjs";
 import { checksPath } from "./imports.mjs";
+import { repositoryOf } from "./git.mjs";
+import { holds, resolveRef } from "./ref.mjs";
 import { loadPlan, loadProject, snapshotPath } from "./layout.mjs";
 import { check, loadFeatures, rel } from "./project.mjs";
 import { closest, schemaOf, validate } from "./validation.mjs";
@@ -111,6 +113,33 @@ function readOptionalJson(file) {
 }
 
 /**
+ * Says of an answer that it was never about the code here, and which branch it is about: as its places say, else the
+ * branch the map reads that has its commit, else the commit. "" for one about this code.
+ * @param {WorkspaceConfig} cfg
+ * @param {import("./types.js").CodeView} view
+ * @returns {(answer: import("./types.js").AppVerdict) => string}
+ */
+function notHere(cfg, view) {
+  const { code = [], ref, branches = [] } = appOptions(cfg) || {};
+  /** @type {Array<{ name: string, commit: string }> | undefined} */
+  let read;
+  const root = () => repositoryOf(code)?.root || view.root;
+  return (answer) => {
+    if (!onAnotherBranch(answer, view)) return "";
+    const commit = hashOf(answer);
+    read ||= [ref, ...branches].flatMap((name) => {
+      const at = name && resolveRef(root(), name);
+      return at ? [{ name, commit: at.commit }] : [];
+    });
+    const about =
+      (answer.files || []).map((f) => citedPlace(f).ref).find(Boolean) ||
+      read.find((b) => holds(root(), commit, b.commit))?.name ||
+      commit.slice(0, 7);
+    return `about ${about}, not the code here`;
+  };
+}
+
+/**
  * Load PM call records from an explicit export file or the project's committed snapshot.json.
  * @param {WorkspaceConfig} cfg
  * @param {string | undefined} [pmFile]
@@ -168,6 +197,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
   const hasVerdictsFile = fs.existsSync(verdictsPath(cfg));
   const view = codeView(cfg);
   const answers = savedAnswers(cfg, view);
+  const elsewhere = notHere(cfg, view);
   const appPhase = options?.phase || "";
   const appMap = appData?.byFeature || appData?.by || appData?.features || null;
   // Read here for the same reason: the saved report is about the code the published map reads. Without a project root
@@ -369,7 +399,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
     const activeVerdict = hasVerdictsFile ? saved.verdict : entryVerdict;
     const outOfDate =
       saved.earlier && saved.standing?.why
-        ? `out of date (${WHY_TEXT[saved.standing.why]}): ${saved.earlier.note || `it said "${saved.earlier.state}"`}`
+        ? `${elsewhere(saved.earlier) || `out of date (${WHY_TEXT[saved.standing.why]})`}: ${saved.earlier.note || `it said "${saved.earlier.state}"`}`
         : undefined;
     const resolvedAppState = activeVerdict?.state
       ? activeVerdict.state === "in"
