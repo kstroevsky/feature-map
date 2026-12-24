@@ -16,8 +16,10 @@ import {
   quotedLabels,
 } from "../lib/evidence.mjs";
 import { liveScript, shownTexts } from "../lib/html.mjs";
+import { codeView } from "../lib/code-view.mjs";
 import { findChrome, launch, serve } from "../cdp.mjs";
 import { builtData } from "./helpers/page-data.mjs";
+import { project as repository } from "./helpers/repo.mjs";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "feature-evidence-"));
 
@@ -436,6 +438,78 @@ test("no project root, no reading: a map without a marker or with evidence off r
   fs.rmSync(path.join(root, ".feature-map.json"));
   assert.equal(evidenceRoot(load()), null);
   assert.deepEqual(gatherEvidence(load()).byFeature, {});
+});
+
+/** Documents that differ between `main`, checked out, and `feat/next`, which the map reads. */
+function onABranch() {
+  const p = repository();
+  p.edit((c) => {
+    c.import.app.ref = "feat/next";
+    c.import.checklist = "../list.txt";
+  });
+  p.put("docs/here.md", "MX-01 as it is here\n");
+  p.put("list.txt", "- [ ] `MX-01` — «Mixer»\n");
+  p.commit("documents");
+  p.git("checkout", "-q", "feat/next");
+  p.git("merge", "-q", "main");
+  p.git("rm", "-q", "docs/here.md");
+  p.put("docs/spec.md", "words\nMX-01 as it is there, and MX-07\n");
+  p.put("app/src/Mixer.tsx", "// MX-01\n");
+  p.put("feature-map/notes.md", "MX-01 in another copy of the map\n");
+  p.put("tools/feature-bind/notes.md", "MX-01 in another copy of the tool\n");
+  p.put("design/app/notes.md", "MX-01 beside another copy of the design\n");
+  p.commit("other documents");
+  p.git("checkout", "-q", "main");
+  return p;
+}
+
+test("documents and code are read from the branch the map describes, by their paths in the project", () => {
+  const p = onABranch();
+  const r = gatherEvidence(p.load());
+  assert.equal(r.root, p.root);
+  assert.deepEqual(r.byFeature["mx-01"].docs, [
+    {
+      path: "docs/spec.md",
+      line: 2,
+      text: "MX-01 as it is there, and MX-07",
+    },
+  ]);
+  assert.deepEqual(r.byFeature["mx-01"].code, [
+    { path: "app/src/Mixer.tsx", line: 1, test: false },
+  ]);
+  assert.deepEqual(r.unknownCodes[0].refs[0].path, "docs/spec.md");
+  assert.equal(p.git("status", "--porcelain"), "");
+  // The same for a config that names the branch and no app to check.
+  p.edit((c) => (c.import.app = { ref: "feat/next" }));
+  assert.deepEqual(gatherEvidence(p.load()).byFeature, r.byFeature);
+});
+
+test("the map's own folder on that branch is not read as a document of the project", () => {
+  const p = onABranch();
+  // Nor are the tool and the designs beside it.
+  assert.deepEqual(gatherEvidence(p.load()).scanned.docs, ["docs/spec.md"]);
+});
+
+test("the labels of the checklist are those of the named branch", () => {
+  const p = onABranch();
+  const from = () => gatherEvidence(p.load()).proposals.map((x) => x.from);
+  p.put("list.txt", "words\n");
+  assert.deepEqual(from(), ["list.txt:1"]);
+  p.edit((c) => delete c.import.app.ref);
+  assert.deepEqual(from(), []);
+});
+
+test("which code the evidence is read from can be asked for", () => {
+  const p = onABranch();
+  const cfg = p.load();
+  const here = gatherEvidence(cfg, { view: codeView(cfg) });
+  assert.deepEqual(here.scanned.docs, ["docs/here.md"]);
+  const said = () => p.run("evidence", path.join("feature-map", "config.json"));
+  assert.match(said(), /^read at feat\/next: 1 documents /);
+  p.edit((c) => (c.import.app.ref = "feat/gone"));
+  assert.throws(() => gatherEvidence(p.load()), /no such branch or commit/);
+  p.edit((c) => delete c.import.app.ref);
+  assert.match(said(), /^read 1 documents /);
 });
 
 const chrome = findChrome();

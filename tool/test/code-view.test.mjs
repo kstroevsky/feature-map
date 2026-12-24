@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { codeView } from "../lib/code-view.mjs";
 import { loadConfig } from "../lib/project.mjs";
+import { refOf, resolveRef, sourceAt } from "../lib/ref.mjs";
 import { project } from "./helpers/repo.mjs";
 
 const MIXER = "app/src/Mixer.tsx";
@@ -205,5 +206,149 @@ test("outside git there is no commit, and files are still read", () => {
   assert.throws(
     () => codeView(p.load(), { ref: "feat/next" }),
     /not in one git repository/,
+  );
+});
+
+/** Three commits after `feat/next`, each on no branch: one, one after it, and one beside it. */
+function threeCommits() {
+  const p = project();
+  p.git("checkout", "-q", "--detach", "feat/next");
+  const next = (/** @type {string} */ text) => {
+    p.put(MIXER, text);
+    p.commit(text);
+    return p.git("rev-parse", "HEAD").trim();
+  };
+  const one = next("one");
+  const two = next("two");
+  p.git("checkout", "-q", "--detach", one);
+  const beside = next("beside");
+  p.git("checkout", "-q", "main");
+  /** @param {string} name @param {string} [local] @param {string} [remote] */
+  const branch = (name, local, remote) => {
+    if (local) p.git("update-ref", "refs/heads/" + name, local);
+    if (remote) p.git("update-ref", "refs/remotes/origin/" + name, remote);
+  };
+  return { p, one, two, beside, branch };
+}
+
+test("the local or the remote copy of a branch: whichever holds the other, the remote one if they parted", () => {
+  const { p, one, two, beside, branch } = threeCommits();
+  const at = (/** @type {string} */ ref) => resolveRef(p.root, ref);
+  branch("feat/next", two, one);
+  assert.deepEqual(at("feat/next"), { commit: two, name: "feat/next" });
+  branch("feat/next", one, two);
+  assert.deepEqual(at("feat/next"), { commit: two, name: "origin/feat/next" });
+  branch("feat/next", two, beside);
+  assert.deepEqual(at("feat/next"), {
+    commit: beside,
+    name: "origin/feat/next",
+  });
+  branch("feat/next", two, two);
+  assert.equal(at("feat/next")?.name, "feat/next");
+  branch("only-remote", "", one);
+  assert.deepEqual(at("only-remote"), {
+    commit: one,
+    name: "origin/only-remote",
+  });
+  branch("only-local", one);
+  assert.equal(at("only-local")?.name, "only-local");
+  assert.equal(at("feat/gone"), null);
+  assert.equal(at("feat"), null, "a folder of branches is no branch");
+  assert.equal(at("--output=x"), null);
+  assert.equal(at("*"), null);
+  assert.equal(resolveRef(os.tmpdir(), "main"), null);
+});
+
+test("a name that says which commit it means is itself", () => {
+  const { p, one, two, beside, branch } = threeCommits();
+  const at = (/** @type {string} */ ref) => resolveRef(p.root, ref);
+  branch("feat/next", one, two);
+  branch("HEAD", "", two); // what a clone has for the server's main branch
+  assert.deepEqual(at(one), { commit: one, name: one });
+  assert.deepEqual(at(one.slice(0, 9)), { commit: one, name: one.slice(0, 9) });
+  assert.deepEqual(at("origin/feat/next"), {
+    commit: two,
+    name: "origin/feat/next",
+  });
+  assert.equal(at("refs/heads/feat/next")?.commit, one);
+  assert.equal(
+    at("feat/next~1")?.commit,
+    p.git("rev-parse", one + "~1").trim(),
+  );
+  assert.equal(at("HEAD")?.commit, p.git("rev-parse", "main").trim());
+  p.git("tag", "-am", "words", "v1", one);
+  branch("v1", two, beside);
+  assert.deepEqual(at("v1"), { commit: one, name: "v1" });
+});
+
+test("a branch keeps the name people use, whichever copy of it is read", () => {
+  const { p, one, two, branch } = threeCommits();
+  branch("feat/next", one, two);
+  const v = codeView(p.load(), { ref: "feat/next" });
+  assert.deepEqual(
+    [v.read(MIXER), v.commit, v.branch, v.ref],
+    ["two", two, "feat/next", "origin/feat/next"],
+  );
+  branch("feat/next", two);
+  assert.equal(codeView(p.load(), { ref: "feat/next" }).ref, "feat/next");
+  const remote = codeView(p.load(), { ref: "origin/feat/next" });
+  assert.deepEqual(
+    [remote.branch, remote.ref],
+    ["origin/feat/next", "origin/feat/next"],
+  );
+  assert.equal(codeView(p.load()).ref, "");
+});
+
+test("the branch the config names, with the app check set up or not", () => {
+  const p = project();
+  assert.equal(refOf(p.load()), "");
+  const of = (/** @type {any} */ config) => refOf({ ...p.load(), ...config });
+  assert.equal(of({ import: { app: { ref: "feat/next" } } }), "feat/next");
+  assert.equal(of({ import: { app: { code: [], ref: 5 } } }), "");
+  assert.equal(of({ import: {} }), "");
+  assert.equal(of({ import: undefined }), "");
+});
+
+test("a source the config names is in the copy whatever its size and kind; the map's own stay where they are", () => {
+  const p = project();
+  p.edit((c) => {
+    c.import.checklist = "../docs/list.txt";
+    c.import.runs = "../runs";
+    c.import.tests = [{ path: "../out/junit.report", platform: "ios" }];
+    c.import.parity = "../../elsewhere.md";
+    c.import.app.ui = ["../screens", "log/app-ui"];
+  });
+  p.commit("sources");
+  p.git("checkout", "-q", "feat/next");
+  p.git("merge", "-q", "main");
+  p.put("docs/list.txt", "- [ ] `MX-01` — one\n");
+  p.put("docs/other.txt", "words");
+  p.put("out/junit.report", "x".repeat(2 * 1024 * 1024 + 1));
+  p.put("runs/ios.md", "run");
+  p.put("runs/video/take.mov", "x");
+  p.put("screens/Экран [1].txt", "Mute");
+  p.put("feature-map/log/app-ui/Main.txt", "Mute");
+  p.commit("sources there");
+  p.git("checkout", "-q", "main");
+  const cfg = p.load();
+  const v = codeView(cfg, { ref: "feat/next" });
+  const on = (/** @type {string} */ file) => {
+    const found = sourceAt(cfg, v, file);
+    assert.notEqual(found, path.resolve(cfg.__dir, file), "not the checkout's");
+    return fs.existsSync(found);
+  };
+  assert.equal(on("../docs/list.txt"), true);
+  assert.equal(on("../out/junit.report"), true);
+  assert.equal(on("../runs/ios.md"), true);
+  assert.equal(on("../screens/Экран [1].txt"), true);
+  assert.equal(on("../docs/other.txt"), false);
+  assert.equal(on("../runs/video/take.mov"), false, "nobody reads it");
+  const own = path.join(cfg.__dir, "log/app-ui");
+  assert.equal(sourceAt(cfg, v, "log/app-ui"), own);
+  const outside = path.resolve(cfg.__dir, "../../elsewhere.md");
+  assert.equal(sourceAt(cfg, v, "../../elsewhere.md"), outside);
+  assert.equal(
+    sourceAt(cfg, codeView(cfg), "../runs"),
+    path.join(p.root, "runs"),
   );
 });
