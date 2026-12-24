@@ -230,6 +230,7 @@ test("the same when the branch removed the record or the file, and for a file th
     if (there === null) fs.rmSync(path.join(folder(p), file));
     else p.put(`.feature-map/${file}`, there);
     p.put(".feature-map/plan/other.md", "other work\n");
+    if (there === less) say(p, "mx-05", "other work in the same file");
     const r = save(p);
     assert.equal(r.state, "saved", r.text);
     assert.deepEqual(names(p), [name], `${file}: the only copy is gone`);
@@ -265,14 +266,39 @@ test("a person took the branch's version, and theirs was settled from another ch
   }
 });
 
-test("a record that was edited once more is in the later save: the stopped one goes", () => {
+test("the same for what somebody wrote into a merge by hand: neither side of it had that", () => {
+  const p = one();
+  const before = tip(p);
+  elsewhere(p, "mx-01", "one side");
+  const side = tip(p);
+  elsewhere(p, "mx-01", "put together");
+  const parents = ["-p", side, "-p", before];
+  const merge = p
+    .git("commit-tree", `${tip(p)}^{tree}`, ...parents, "-m", "by hand")
+    .trim();
+  p.git("update-ref", "refs/heads/feature-map", merge);
+  say(p, "mx-01", "first");
+  assert.equal(save(p).state, "stopped");
+  const [name] = names(p);
+  say(p, "mx-01", "put together");
+  say(p, "mx-05", "other work");
+  assert.equal(save(p).state, "saved");
+  assert.deepEqual(names(p), [name], "the only copy is gone");
+});
+
+test("what was edited once more is in the later save: the stopped one goes", () => {
+  const notes = ".feature-map/plan/notes.md";
   const p = one();
   say(p, "mx-02", "x");
   save(p);
+  p.put(notes, "first\n");
+  p.commitTo("feature-map", "there", { "plan/notes.md": "not first\n" });
   clash(p, "first");
   say(p, "mx-01", "both of them");
+  p.put(notes, "both of them\n");
   assert.equal(save(p, "x", { mine: ["all"] }).state, "saved");
   assert.equal(note(p, "mx-01", "feature-map"), "both of them");
+  assert.equal(p.git("show", "feature-map:plan/notes.md"), "both of them\n");
   assert.deepEqual(names(p), []);
   assert.equal(p.git("for-each-ref", "refs/feature-map"), "");
 });

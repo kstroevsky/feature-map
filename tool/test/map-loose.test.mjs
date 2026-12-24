@@ -5,13 +5,19 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { folder, inFolder, place, tip } from "./helpers/map-repos.mjs";
+import {
+  folder,
+  inFolder,
+  place,
+  repository,
+  tip,
+} from "./helpers/map-repos.mjs";
 import { CONFIG, TOOL, command, one, verdict } from "./helpers/map-saves.mjs";
 
 test("the map's folder is a copy with no repository, or in another one: commands run as without a branch", async () => {
   const p = one();
   const loose = place("loose");
-  const within = path.join(p.root, "sub");
+  const within = path.join(repository().root, "sub");
   for (const to of [loose, within]) {
     fs.cpSync(folder(p), path.join(to, ".feature-map"), { recursive: true });
     fs.rmSync(path.join(to, ".feature-map/.git"));
