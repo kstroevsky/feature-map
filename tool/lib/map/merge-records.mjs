@@ -2,13 +2,21 @@
 // feature-bind · Two saves of one file of the map put together record by record, never by line: Git would join two
 // people's edits of one answer into an answer nobody gave. Text in, text out; no files and no Git here.
 import { featureRowsJson } from "../layout.mjs";
+import {
+  bindingKey,
+  content,
+  inside,
+  isObject,
+  listed,
+  parsed,
+} from "./record-names.mjs";
+
+export { bindingKey };
+
+/** @typedef {import("./record-names.mjs").Group} Group */
 
 /** @typedef {{ base: string | null, mine: string | null, branch: string | null }} Sides  null: no such file */
 /** @typedef {(record: string) => "mine" | "branch" | null} Keep */
-/**
- * Records that stand together, by key: a list, whose order is part of it, or the keys of an object.
- * @typedef {{ list: boolean, prefix: string, records: Map<string, unknown> }} Group
- */
 
 // Written by the tool itself from what else is there: nobody is asked which of two of them to keep.
 // A folder under log/ (app-ui/, history/) holds data, which can clash.
@@ -24,89 +32,6 @@ const isGenerated = (/** @type {string} */ file) =>
 /** Copies, not records: a design and the tool keep their bytes. */
 const isCopy = (/** @type {string} */ file) =>
   /^(design|tool)\//.test(file) || !file.endsWith(".json");
-
-/** @param {unknown} v @returns {v is Record<string, unknown>} */
-const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-
-/** A value's content as text, the same whatever the order of an object's keys. @param {unknown} v @returns {string} */
-function content(v) {
-  if (v === undefined) return "";
-  if (Array.isArray(v)) return "[" + v.map(content).join(",") + "]";
-  if (!isObject(v)) return JSON.stringify(v);
-  const keys = Object.keys(v).sort();
-  return (
-    "{" +
-    keys.map((k) => JSON.stringify(k) + ":" + content(v[k])).join(",") +
-    "}"
-  );
-}
-
-/** What a binding rule points at, which is what makes it that rule. @param {object} rule @returns {string} */
-export function bindingKey(rule) {
-  const r = /** @type {Record<string, unknown>} */ (rule);
-  // A script rule's place is `after`. `view`, like `label`, is what a rule says, and can be edited.
-  const place = ["canvas", "file", "find", "live", "after"]
-    .filter((k) => r[k] !== undefined)
-    .map((k) => [k, r[k]]);
-  // `evidence --bind` keeps rules of its own beside a person's on the same element.
-  if (String(r.note ?? "").startsWith("evidence: "))
-    place.push(["evidence", true]);
-  return content(Object.fromEntries(place));
-}
-
-/** A list's items by name, or null when one has none or two share one. */
-function listed(
-  /** @type {unknown} */ value,
-  /** @type {(item: Record<string, unknown>) => unknown} */ nameOf,
-) {
-  if (!Array.isArray(value)) return null;
-  /** @type {Map<string, unknown>} */
-  const out = new Map();
-  for (const item of value) {
-    const name = isObject(item) ? nameOf(item) : undefined;
-    if ((typeof name !== "string" || !name) && typeof name !== "number")
-      return null;
-    if (out.has(String(name))) return null;
-    out.set(String(name), item);
-  }
-  return out;
-}
-
-/**
- * The records under one top-level key, when the file has them there.
- * @param {string} file @param {string} key @param {unknown} value @returns {Group | null}
- */
-function inside(file, key, value) {
-  const keyed = (/** @type {string} */ prefix) =>
-    isObject(value)
-      ? { list: false, prefix, records: new Map(Object.entries(value)) }
-      : null;
-  const list = (
-    /** @type {string} */ prefix,
-    /** @type {(item: Record<string, unknown>) => unknown} */ nameOf,
-  ) => {
-    const records = listed(value, nameOf);
-    return records && { list: true, prefix, records };
-  };
-  if (file === "plan/app.json" && key === "features") return keyed("");
-  if (file === "bindings/bindings.json" && key === "rules")
-    return list("", bindingKey);
-  if (file === "plan/coverage.json") return keyed(key + ":");
-  if (file !== "log/changelog.json") return null;
-  if (key === "entries") return list("entries:", (e) => e.at);
-  return ["prints", "rows", "boards", "marks", "notes"].includes(key)
-    ? keyed(key + ":")
-    : null;
-}
-
-/** @param {string} text @returns {unknown} undefined when it is not JSON */
-function parsed(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
 
 /**
  * The order of the merged records: the branch's, or mine's when only mine moved a list's records about. What only

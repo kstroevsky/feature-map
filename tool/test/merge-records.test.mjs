@@ -268,6 +268,43 @@ test("a side that does not parse, or has another shape, makes the file one recor
   }
 });
 
+test("a side that repeats a key is one record: nothing of it is dropped unseen", () => {
+  const sides = {
+    base: '{"a":{"n":"old"},"b":1}',
+    mine: '{"a":{"n":"MINE"},"a":{"n":"old"},"b":1}',
+    branch: '{"a":{"n":"old"},"b":2}',
+  };
+  assert.deepEqual(mergeFile("plan/app.json", sides), {
+    text: sides.branch,
+    clashes: [""],
+  });
+  assert.equal(
+    mergeFile("plan/app.json", sides, () => "mine").text,
+    sides.mine,
+  );
+  // Deep down, spelled two ways, on the branch or in the base.
+  const deep = '{"features":{"x":{"note":1,"n\\u006fte":2}}}';
+  const fine = (n) => `{"features":{"x":{"note":${n}}}}`;
+  for (const [base, mine, branch] of [
+    [fine(0), fine(3), deep],
+    [deep, fine(3), fine(4)],
+  ])
+    assert.deepEqual(
+      mergeFile("plan/app.json", { base, mine, branch }).clashes,
+      [""],
+    );
+});
+
+test("colons and quotes inside values and keys are not taken for keys", () => {
+  const at = (a, b) => json({ 'q": "k': a, b, c: ['": ', "\\", { d: ":" }] });
+  const r = mergeFile("plan/links.json", {
+    base: at('x": 1', 0),
+    mine: at('y": 2', 0),
+    branch: at('x": 1', "\\"),
+  });
+  assert.deepEqual(r, { text: at('y": 2', "\\"), clashes: [] });
+});
+
 test("design copies and the tool keep their bytes and are never merged inside", () => {
   const sides = {
     base: '{"a":1,"b":1}',
