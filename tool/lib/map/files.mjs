@@ -7,7 +7,10 @@ import path from "node:path";
 import { git, gitBytes } from "../git.mjs";
 import { WHOLE, mapGit, several } from "./git.mjs";
 
-/** @typedef {{ status: string, was: string, id: string, file: string }} Change  was, id: what is in the file */
+/**
+ * was, id: what is in the file; wasMode, mode: what kind of file it is. All zeros: there is none.
+ * @typedef {{ status: string, was: string, id: string, wasMode: string, mode: string, file: string }} Change
+ */
 
 /**
  * The files that only the code's own exclude list hides. Every checkout shares that list, the map's folder too, and a
@@ -92,10 +95,12 @@ export function withIndex(run) {
 
 /**
  * The folder's files as a tree, with what is not saved yet, through a copy of its index: the folder is only read.
+ * @template T
  * @param {string} dir
+ * @param {(tree: string, index: string) => T} use  index: the copy, with all of the files; it goes afterwards
  * @param {string} [from]  an index that is not in its place yet
  */
-export function treeOf(dir, from) {
+export function snapshot(dir, use, from) {
   const [index, below] = git(dir, [
     "rev-parse",
     "--git-path",
@@ -106,9 +111,12 @@ export function treeOf(dir, from) {
   return withIndex((copy, env) => {
     copyIndex(from || path.resolve(dir, index), copy);
     addAll(dir, env);
-    return mapGit(dir, ["write-tree"], { env });
+    return use(mapGit(dir, ["write-tree"], { env }), copy);
   });
 }
+
+/** That tree alone. @param {string} dir @param {string} [from] */
+export const treeOf = (dir, from) => snapshot(dir, (tree) => tree, from);
 
 /**
  * What differs between two trees, or a tree and the index.
@@ -122,9 +130,12 @@ export function changes(dir, command, ...args) {
     ...[command, "-r", "-z", "--no-renames"],
     ...args,
   ]).toString("latin1");
-  return [...found.matchAll(/:\d+ \d+ (\w+) (\w+) ([A-Z])\0([^\0]+)\0/g)].map(
-    ([, was, id, status, file]) => ({ was, id, status, file }),
-  );
+  return [
+    ...found.matchAll(/:(\d+) (\d+) (\w+) (\w+) ([A-Z])\0([^\0]+)\0/g),
+  ].map(([, wasMode, mode, was, id, status, file]) => ({
+    ...{ wasMode, mode, was, id },
+    ...{ status, file },
+  }));
 }
 
 /**

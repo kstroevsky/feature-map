@@ -30,7 +30,7 @@ const isGenerated = (/** @type {string} */ file) =>
   ].includes(file);
 
 /** Copies, not records: a design and the tool keep their bytes. */
-const isCopy = (/** @type {string} */ file) =>
+export const isCopy = (/** @type {string} */ file) =>
   /^(design|tool)\//.test(file) || !file.endsWith(".json");
 
 /**

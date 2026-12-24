@@ -1,29 +1,17 @@
 // @ts-check
-// The commands about the map as a whole, and which map a command works on when none is named.
+// The commands about the map as a whole.
 
-import fs from "node:fs";
 import path from "node:path";
 import { git } from "../git.mjs";
 import { findMap } from "./branch.mjs";
 import { FETCHED_REF, MAP_BRANCH, MAP_REF } from "./git.mjs";
+import { withFolderLockSync } from "./lock.mjs";
 import { headOf } from "./place.mjs";
+import { saveMap } from "./save.mjs";
 
 /** @typedef {import("../types.js").MapStatus} MapStatus */
 
-/**
- * The config of a command that names none: the map's own folder, else as ever a map beside the current folder. The copy
- * a moved map left in the code is never it.
- */
-export function defaultConfig() {
-  const map = findMap(".");
-  if (map.kind === "own") {
-    if (!map.config) throw new Error(map.notes.join("\n"));
-    return map.config;
-  }
-  return fs.existsSync("feature-map/config.json")
-    ? "feature-map/config.json"
-    : "feature-bind.config.json";
-}
+export { defaultConfig, withMap } from "./run.mjs";
 
 /** The commit of a map: its own, or the last one in the code that changed it. @param {MapStatus} map */
 function commitLine(map) {
@@ -64,17 +52,47 @@ function whereLines(map) {
   ];
 }
 
+/** Saves the map of the current folder's project. @param {string} message @param {MapOptions} opts */
+function save(message, { mine = [], branch = [], from }) {
+  const map = findMap(".");
+  if (map.kind !== "own")
+    throw new Error(
+      map.kind === "code"
+        ? "this map is in the code, and is saved with it: only a map on a branch of its own is saved like this"
+        : [`no map on a branch of its own in ${map.root}`, ...map.notes].join(
+            "\n",
+          ),
+    );
+  const { state, text } = withFolderLockSync(map.dir, () => {
+    const { config, notes } = findMap(map.root, { checkout: true });
+    if (!config) throw new Error(notes.join("\n"));
+    const sides = { mine: [mine].flat(), branch: [branch].flat() };
+    return saveMap(map.dir, message, { ...sides, from });
+  });
+  console.log(text);
+  if (state === "stopped") process.exitCode = 1;
+}
+
+/**
+ * @typedef {{
+ *   checkout?: boolean, json?: boolean, from?: string,
+ *   mine?: string | string[], branch?: string | string[],
+ * }} MapOptions
+ */
+
 /**
  * @param {string} cmd
  * @param {string[]} pos
- * @param {{ checkout?: boolean, json?: boolean }} opts
+ * @param {MapOptions} opts
  * @returns {Promise<boolean>}  true when it was one of these commands
  */
 export async function runMapCommand(cmd, pos, opts) {
-  if (cmd !== "where") return false;
-  const map = findMap(pos[0] || ".", { checkout: !!opts.checkout });
-  console.log(
-    opts.json ? JSON.stringify(map, null, 2) : whereLines(map).join("\n"),
-  );
+  if (cmd === "save") save(pos.join(" "), opts);
+  else if (cmd === "where") {
+    const map = findMap(pos[0] || ".", { checkout: !!opts.checkout });
+    console.log(
+      opts.json ? JSON.stringify(map, null, 2) : whereLines(map).join("\n"),
+    );
+  } else return false;
   return true;
 }

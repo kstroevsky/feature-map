@@ -1,0 +1,179 @@
+// @ts-check
+// What goes around every command on a map that has a branch of its own: the folder is held, moved forward to the branch
+// before, and saved after, when the command changed something. A map in the code has nothing around it.
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { format } from "node:util";
+import { MAP_DIR, TOOL_DIR, inside, isOwnMap } from "../paths.mjs";
+import { glance } from "./args.mjs";
+import { findMap } from "./branch.mjs";
+import { changes, treeOf } from "./files.mjs";
+import { idOf, real, several, words } from "./git.mjs";
+import { withFolderLock } from "./lock.mjs";
+import { nameOf } from "./merge-commits.mjs";
+import { headOf } from "./place.mjs";
+import { saveCommand } from "./save-text.mjs";
+import { saveMap } from "./save.mjs";
+
+/** @typedef {import("../types.js").MapStatus} MapStatus */
+
+/** Commands about no map, or that take the lock and save themselves. */
+const APART = ["", "help", "--help", "version", "init", "upgrade"].concat([
+  "where",
+  "save",
+  "branch",
+  "lock",
+]);
+/** Says to the new copy of the tool that it is the second one to run this command. */
+const RESTARTED = "FEATURE_MAP_RESTARTED";
+
+/** The map beside the current folder, once it is looked for. @type {MapStatus | null} */
+let near = null;
+
+/**
+ * The config of a command that names none: the map's own folder, else as ever a map beside the current folder. The copy
+ * a moved map left in the code is never it.
+ */
+export function defaultConfig() {
+  near ||= findMap(".");
+  if (near.kind === "own") {
+    if (!near.config) throw new Error(near.notes.join("\n"));
+    return near.config;
+  }
+  return fs.existsSync("feature-map/config.json")
+    ? "feature-map/config.json"
+    : "feature-bind.config.json";
+}
+
+/** The map's folder a file is in, or "". @param {string} file */
+function folderAround(file) {
+  for (let at = path.resolve(file); path.dirname(at) !== at; ) {
+    at = path.dirname(at);
+    if (path.basename(at) === MAP_DIR) return at;
+  }
+  return "";
+}
+
+/**
+ * The project whose map a command works on, when that map has a branch of its own; else "".
+ * @param {ReturnType<typeof glance>} line
+ */
+function projectOf({ cmd, pos, switches }) {
+  if (APART.includes(cmd) || (cmd === "query" && switches.has("list")))
+    return "";
+  if (!pos.length) {
+    near = findMap(".");
+    return near.kind === "own" ? near.root : "";
+  }
+  // The config, or for `tag` a file with a design. It may not be there yet: the folder is opened then.
+  const dir = folderAround(pos[0]);
+  if (!dir) return "";
+  const root = path.dirname(dir);
+  return isOwnMap({ __dir: dir }) || findMap(root).kind === "own" ? root : "";
+}
+
+/** What a save says: what the command said, or the command itself. @param {string[]} argv @param {string[]} said */
+function messageOf(argv, said) {
+  const { cmd, pos, switches } = glance(argv);
+  const lines = said
+    .join("\n")
+    .split("\n")
+    .filter((l) => l.trim());
+  if (switches.has("json") || !lines.length)
+    return [cmd, ...argv.slice(1)]
+      .filter((word) => word !== "--json" && word !== pos[0])
+      .join(" ");
+  const first = lines.find((l) => l.startsWith("  » ")) || lines[0];
+  return [
+    first.replace(/^ {2}» /, ""),
+    ...lines.filter((line) => line !== first),
+  ].join("\n");
+}
+
+/**
+ * Runs a command, with what it needs around it.
+ * @param {string[]} argv
+ * @param {() => Promise<void>} run
+ */
+export async function withMap(argv, run) {
+  const line = glance(argv);
+  const root = projectOf(line);
+  if (!root) return run();
+  const saves = !line.switches.has("no-save");
+  const dir = path.join(root, MAP_DIR);
+  // The version of the tool in the folder, when it is the one that runs.
+  const tool = () =>
+    inside(real(dir), real(TOOL_DIR)) ? idOf(root, `${headOf(dir)}:tool`) : "";
+  const loaded = tool();
+  const again = await withFolderLock(dir, async () => {
+    const map = findMap(root, { checkout: saves });
+    if (map.kind !== "own" || !map.config)
+      throw new Error(map.notes.join("\n") || `${root} has no feature map`);
+    if (!line.pos.length) near = map;
+    // This process has the old copy in its memory, and the folder has a new one: since now, or since a command that
+    // this one waited for.
+    if (tool() !== loaded && !process.env[RESTARTED]) return true;
+    await (saves ? saved(map.dir, argv, run) : run());
+    return false;
+  });
+  if (!again) return;
+  const { error, status } = spawnSync(
+    process.execPath,
+    [...process.execArgv, process.argv[1], ...argv],
+    { stdio: "inherit", env: { ...process.env, [RESTARTED]: "1" } },
+  );
+  if (error) throw error;
+  process.exitCode = status ?? 1;
+}
+
+/** @param {string} dir @param {string[]} argv @param {() => Promise<void>} run */
+async function saved(dir, argv, run) {
+  /** @type {string} */
+  let before;
+  try {
+    before = treeOf(dir);
+  } catch (e) {
+    throw new Error(
+      `${words(e)}. ${MAP_DIR}/ could not be saved like this, so nothing was run`,
+    );
+  }
+  /** @type {string[]} */
+  const said = [];
+  const { log } = console;
+  // What a command that failed has done is half of something: it is not for everybody.
+  const left = () => {
+    const now = treeOf(dir);
+    if (now === before) return false;
+    const files = changes(dir, "diff-tree", before, now).map((c) =>
+      nameOf(c.file),
+    );
+    console.error(
+      `not saved: the command did not come to its end, and had changed ${several(files)} in ${MAP_DIR}/. Look at that, then save it:\n  ${saveCommand(dir, messageOf(argv, said), [])}`,
+    );
+    return true;
+  };
+  // Also when it ends the process, or waits for something that never comes.
+  const ended = () => {
+    if (left()) process.exitCode ||= 1;
+  };
+  process.once("exit", ended);
+  console.log = (...args) => {
+    said.push(format(...args));
+    log(...args);
+  };
+  try {
+    await run();
+  } catch (e) {
+    left();
+    throw e;
+  } finally {
+    console.log = log;
+    process.off("exit", ended);
+  }
+  if (treeOf(dir) === before) return;
+  const { state, text } = saveMap(dir, messageOf(argv, said));
+  if (state !== "nothing") console.error(text);
+  if (state === "stopped") process.exitCode ||= 1;
+}

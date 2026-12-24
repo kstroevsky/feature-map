@@ -361,10 +361,13 @@ test("where: a few plain lines, or one JSON object and nothing else", () => {
 
 test("a command with no config named works on the map's own folder, never on the old copy", () => {
   const q = copy(inCodeAndMoved);
-  const closed = bind(q.root, ["list"]);
+  // Not open yet: it is opened, unless the folder is to stay as it is.
+  const closed = bind(q.root, ["list", "--no-save"]);
   assert.equal(closed.status, 1);
   assert.match(closed.stderr, /`where --checkout`/);
-  opened(q);
+  assert.equal(fs.existsSync(folder(q)), false);
+  assert.equal(bind(q.root, ["search", "--json"]).status, 0);
+  assert.ok(fs.existsSync(folder(q)));
   q.put(".feature-map/product/features.json", [
     { id: "own-01", area: "Mixer", name: "Only on the branch", phase: "mvp" },
   ]);

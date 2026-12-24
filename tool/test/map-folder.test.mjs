@@ -44,11 +44,14 @@ test("the project of a map in .feature-map/ is the folder above; its reports go 
   );
   assert.deepEqual(doctor(cfg), []);
   q.run("build", file);
-  assert.equal(inFolder(q, "status", "--porcelain", "log"), "?? log/");
-  assert.deepEqual(filesIn(path.join(folder(q), "log")), [
-    "areas.json",
-    "changelog.json",
-  ]);
+  const reports = ["areas.json", "changelog.json"];
+  assert.deepEqual(filesIn(path.join(folder(q), "log")), reports);
+  // The build saved them with the pages it wrote: what is in .cache/ is not among them.
+  assert.deepEqual(
+    inFolder(q, "show", "--format=", "--name-only", "feature-map").split("\n"),
+    ["DESIGNS.md", "FEATURES.md", ...reports.map((name) => `log/${name}`)],
+  );
+  assert.equal(inFolder(q, "status", "--porcelain"), "");
   fs.writeFileSync(path.join(cfg.__dir, "notes.txt"), "");
   assert.match(doctor(cfg).join(), /outside the layout: notes\.txt/);
 });

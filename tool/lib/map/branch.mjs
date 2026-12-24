@@ -8,17 +8,8 @@ import { MAP_DIR, MARKER, isOwnMap } from "../paths.mjs";
 import { holds } from "../ref.mjs";
 import { checkoutOf, inCode, trackedBy } from "./checkout.mjs";
 import { atWork, cutBy, finish, markIn, progress, unmark } from "./cut.mjs";
-import {
-  forward,
-  hide,
-  leftAt,
-  mapAt,
-  open,
-  otherTool,
-  restoring,
-  shown,
-  standing,
-} from "./folder.mjs";
+import { hide, leftAt, mapAt, open, restoring, shown } from "./folder.mjs";
+import { forward, otherTool, standing } from "./forward.mjs";
 import {
   FETCHED_REF,
   MAP_BRANCH,
@@ -32,7 +23,7 @@ import { headOf, join, lockedAway, placeOf } from "./place.mjs";
 
 export { MAP_DIR };
 export { treeOf } from "./files.mjs";
-export { forward } from "./folder.mjs";
+export { forward } from "./forward.mjs";
 export { FETCHED_REF, MAP_BRANCH, MAP_REF, mapGit } from "./git.mjs";
 
 /** @typedef {import("../types.js").MapStatus} MapStatus */

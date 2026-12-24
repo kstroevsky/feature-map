@@ -81,9 +81,19 @@ export function progress(dir, entry) {
   return "cut";
 }
 
+/** What a person can be in the middle of, by what Git keeps meanwhile: the first that is there. */
+const BEGUN = {
+  "rebase-merge": "rebase",
+  "rebase-apply/applying": "am",
+  "rebase-apply": "rebase",
+  MERGE_HEAD: "merge",
+  CHERRY_PICK_HEAD: "cherry-pick",
+  REVERT_HEAD: "revert",
+};
+
 /**
- * What to say while somebody's own Git works in the folder, such as a commit with its editor open; else "". Its lock is
- * never removed here.
+ * What to say while somebody's own Git works in the folder, such as a commit with its editor open or a merge that waits
+ * for them; else "". Its lock is never removed here.
  * @param {string} dir
  * @param {string} entry
  */
@@ -94,7 +104,10 @@ export function atWork(dir, entry) {
     if (Date.now() > until)
       return `Git is working in ${MAP_DIR}/, so nothing is changed there. If no Git command is running, delete ${path.join(entry, "index.lock")}, then \`where --checkout\``;
   }
-  return "";
+  const begun = Object.entries(BEGUN).find(([name]) => has(entry, name))?.[1];
+  return begun
+    ? `\`git ${begun}\` is in progress in ${MAP_DIR}/, so nothing is changed there: finish it, or \`git -C "${dir}" ${begun} --abort\``
+    : "";
 }
 
 /** What to say of a checkout that Git could not bring to its end. @param {unknown} e */

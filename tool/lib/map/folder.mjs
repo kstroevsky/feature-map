@@ -8,19 +8,8 @@ import path from "node:path";
 import { commitOf, git } from "../git.mjs";
 import { MAP_DIR, MARKER, marksOwnMap } from "../paths.mjs";
 import { holds } from "../ref.mjs";
-import {
-  MAP_BRANCH,
-  MAP_REF,
-  branchOut,
-  idOf,
-  mapGit,
-  refused,
-  several,
-  words,
-} from "./git.mjs";
-import { atWork, cutBy, marked, progress, unmark } from "./cut.mjs";
-import { treeOf, undone } from "./files.mjs";
-import { placeOf } from "./place.mjs";
+import { marked } from "./cut.mjs";
+import { MAP_BRANCH, MAP_REF, mapGit } from "./git.mjs";
 
 /**
  * Whether a commit is of a map alone: its marker and its config at the root. unread: a clone made without the contents
@@ -54,7 +43,19 @@ const checkouts = (top) =>
     .map((entry) => ({
       dir: /^worktree (.+)$/m.exec(entry)?.[1] || "",
       head: /^HEAD (\w+)$/m.exec(entry)?.[1] || "",
+      branch: /^branch (.+)$/m.exec(entry)?.[1] || "",
+      locked: /^locked/m.test(entry),
     }));
+
+/**
+ * The checkout that has the map's branch out by name, or "": when the branch moves, its files look like an edit that
+ * undoes the save. A locked one may be on a disk that is not connected now.
+ * @param {string} top
+ */
+export const byName = (top) =>
+  checkouts(top).find(
+    (c) => c.branch === MAP_REF && (c.locked || fs.existsSync(c.dir)),
+  )?.dir || "";
 
 /** What the repository still has of a folder that is gone. @param {string} top @param {string} dir */
 const listed = (top, dir) =>
@@ -134,83 +135,4 @@ export function shown(top) {
   } catch {
     return true;
   }
-}
-
-/**
- * How the folder stands to its branch.
- * @param {string} dir
- * @returns {{ head: string, tip: string, why: string }}  why: what keeps the folder where it is
- */
-export function standing(dir) {
-  const head = commitOf(dir, "HEAD");
-  const tip = commitOf(dir, MAP_REF);
-  let why = "";
-  if (!tip) why = restoring(dir) || `the branch ${MAP_BRANCH} is gone`;
-  else if (branchOut(dir) === MAP_REF)
-    why = `${MAP_DIR}/ has the branch ${MAP_BRANCH} out by name, and a save from another checkout would look like an edit here: \`git -C "${dir}" checkout --detach\``;
-  else if (!holds(dir, head, tip))
-    why = `${MAP_DIR}/ has commits that the branch ${MAP_BRANCH} does not, so it stays at them: \`git -C "${dir}" log ${MAP_BRANCH}..HEAD\` lists them, and \`git -C "${dir}" checkout --detach ${MAP_BRANCH}\` leaves them`;
-  return { head, tip, why };
-}
-
-/** Whether two commits have different versions of the tool. @param {string} dir @param {string} a @param {string} b */
-export const otherTool = (dir, a, b) =>
-  idOf(dir, `${a}:tool`) !== idOf(dir, `${b}:tool`);
-
-/**
- * Moves the folder to its branch, if everything in it is saved there.
- * @param {string} dir
- * @returns {{ moved: boolean, toolChanged: boolean, notes: string[] }}
- */
-export function forward(dir) {
-  /** @param {string} [why] */
-  const stay = (why) => ({
-    moved: false,
-    toolChanged: false,
-    notes: why ? [why] : [],
-  });
-  // A copied folder still names the original's entry: Git run in it would move the original.
-  const { place, entry } = placeOf(dir);
-  if (place !== "open")
-    return stay(`${dir} is not tied to this project: see \`where\``);
-  const busy = atWork(dir, entry);
-  if (busy) return stay(busy);
-  if (progress(dir, entry) !== "whole")
-    return stay(`a checkout was cut short in ${MAP_DIR}/: see \`where\``);
-  const { head, tip, why } = standing(dir);
-  if (why || head === tip) return stay(why);
-  const behind = `so it stays behind the branch ${MAP_BRANCH}`;
-  let tree = "";
-  try {
-    tree = treeOf(dir);
-    const saved = [head, tip].map((commit) => idOf(dir, `${commit}^{tree}`));
-    if (!saved.includes(tree))
-      return stay(`${MAP_DIR}/ has edits that are not saved, ${behind}`);
-    // A file that Git ignores is not in the tree above: without the flag it would be replaced without a word.
-    marked(entry, { from: head, to: tip }, () => {
-      mapGit(dir, [
-        ...["checkout", "--quiet", "--no-overwrite-ignore", "--detach"],
-        tip,
-      ]);
-      const why = undone(dir, head, tip);
-      if (!why) return;
-      mapGit(dir, ["reset", "--quiet", head]);
-      throw new Error(why);
-    });
-  } catch (e) {
-    const files = refused(e);
-    // Refused, or failed before it wrote anything: the folder is as it was.
-    if (tree && !files.length && treeOf(dir) !== tree) return stay(cutBy(e));
-    unmark(entry);
-    return stay(
-      files.length
-        ? `${MAP_DIR}/ stays behind the branch ${MAP_BRANCH}: a newer save would replace ${several(files)}, which is not saved. Move that away, then \`where --checkout\``
-        : `${words(e)}, ${behind}`, // a file that cannot be read
-    );
-  }
-  return {
-    moved: true,
-    toolChanged: otherTool(dir, head, tip),
-    notes: [],
-  };
 }

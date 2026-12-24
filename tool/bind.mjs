@@ -82,7 +82,8 @@ import { codeView } from "./lib/code-view.mjs";
 import { boundLine, readLines } from "./lib/evidence-report.mjs";
 import { inside } from "./lib/paths.mjs";
 import { hereWords, importSources, refOf } from "./lib/ref.mjs";
-import { defaultConfig, runMapCommand } from "./lib/map/commands.mjs";
+import { SWITCHES } from "./lib/map/args.mjs";
+import { defaultConfig, runMapCommand, withMap } from "./lib/map/commands.mjs";
 import { limitText } from "./lib/app-limits.mjs";
 import { captureDevice } from "./lib/app-capture.mjs";
 import { explain, gatherCoverage } from "./lib/coverage.mjs";
@@ -289,6 +290,7 @@ const score = (x) => (x == null ? "–" : x.toFixed(3));
  *   task?: string, to?: string, relation?: string, decision?: string,
  *   summary?: string, details?: string, proposals?: string, error?: string,
  *   assignee?: string, out?: string, input?: string, changes?: string,
+ *   "no-save"?: boolean, mine?: string | string[], branch?: string | string[],
  * }} CliOptions
  */
 
@@ -302,29 +304,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a.startsWith("--")) {
       const k = a.slice(2);
-      if (
-        [
-          "dry",
-          "json",
-          "record",
-          "force",
-          "write",
-          "auto",
-          "all",
-          "bind",
-          "prune",
-          "save",
-          "todo",
-          "discover",
-          "list",
-          "plan",
-          "suggestions",
-          "forget",
-          "words",
-          "here",
-          "checkout",
-        ].includes(k)
-      ) {
+      if (SWITCHES.includes(k)) {
         if (parsed[k] !== undefined)
           throw new Error(`--${k} may only be specified once`);
         parsed[k] = true;
@@ -343,7 +323,10 @@ function parseArgs(argv) {
     } else pos.push(a);
   }
   for (const [key, value] of Object.entries(parsed)) {
-    if (!["canvas", "code", "ui"].includes(key) && Array.isArray(value))
+    if (
+      !["canvas", "code", "ui", "mine", "branch"].includes(key) &&
+      Array.isArray(value)
+    )
       throw new Error(`--${key} may only be specified once`);
   }
   return { opts: /** @type {CliOptions} */ (parsed), pos };
@@ -377,6 +360,14 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 the branch when all in it is saved; the code's branch and files stay as
                                                 they are. Without it nothing changes. A command with no <config> named
                                                 works on the map in that folder, if the project has one.
+  node bind.mjs save "<message>" [--mine <record>]... [--branch <record>]... [--from <name>]
+                                                Saves the edits in .feature-map/ to the branch feature-map, together with
+                                                what other checkouts saved there. The tool's own commands do that
+                                                themselves when they change the map; with --no-save a command does not.
+                                                When two saves changed one record it stops and names it: --mine keeps
+                                                this folder's version, --branch the saved one. <record> is written as
+                                                it was printed, <file>#<record>, or a whole <file>, or all. --from
+                                                settles a save that stopped in another checkout.
   node bind.mjs inventory <config> [--board <file>] [--json]
                                                 Every button, link, field and heading, with a ready rule.
   node bind.mjs bind <config> <board file> (--text ... | --attr ...) [--nth N] [--label ...] [--variant <name>] [--view <id>] <feature[:step]>...
@@ -2255,7 +2246,7 @@ if (
   import.meta.url === "file://" + process.argv[1] ||
   process.argv[1]?.endsWith("bind.mjs")
 ) {
-  main().catch((e) => {
+  withMap(process.argv.slice(2), main).catch((e) => {
     console.error("feature-bind: " + e.message);
     process.exit(1);
   });
