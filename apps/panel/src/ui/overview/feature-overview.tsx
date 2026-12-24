@@ -19,6 +19,8 @@ export interface FeatureOverviewProps<T extends FeatureOverviewRow> {
   currentPhase: string;
   currentPhaseTitle: string;
   currentPhaseSummary: string;
+  /** Which code the page was read from, in English; null when the map cannot say. */
+  codeNote: string | null;
   selectedCategory: string | null;
   selectedFeatureId: string | null;
   showNames: boolean;
@@ -82,6 +84,7 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
   currentPhase,
   currentPhaseTitle,
   currentPhaseSummary,
+  codeNote,
   selectedCategory,
   selectedFeatureId,
   showNames,
@@ -326,6 +329,7 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
               </button>
             ) : null}
           </p>
+          {codeNote ? <p className="ov-code">{t(codeNote)}</p> : null}
         </div>
       </div>
 

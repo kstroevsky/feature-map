@@ -1,0 +1,88 @@
+// @ts-check
+// Which code a page or an answer was read from: the branch, its commit, and whether what was read was committed.
+
+import path from "node:path";
+import { rel } from "../canvas.mjs";
+import { CODE_EXT, DOC_EXT, codeView } from "../code-view.mjs";
+import { git, gitBytes, repositoryOf } from "../git.mjs";
+import { evidenceRoot, inside } from "../paths.mjs";
+import { SKIP_DIRS } from "../project-files.mjs";
+import { namedSources } from "../ref.mjs";
+
+/** @typedef {import("../types.js").WorkspaceConfig} WorkspaceConfig */
+
+/**
+ * The code read under `ref`, or in this checkout without one; null outside Git and before the first commit. The date
+ * is the commit's, so two builds of one state say the same.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} [ref]
+ * @returns {{ branch: string, commit: string, at: string, changed?: true } | null}
+ */
+export function readCode(cfg, ref = "") {
+  try {
+    const view = codeView(cfg, ref ? { ref } : {});
+    const root = view.root;
+    const app = cfg.import?.app?.code;
+    const code = Array.isArray(app) ? app.map((p) => rel(cfg, p)) : [];
+    const top = (repositoryOf(code) || repositoryOf([root]))?.root;
+    if (!top || !view.commit) return null;
+    return {
+      branch: ref || view.branch,
+      commit: view.commit,
+      at: git(top, [
+        "log",
+        "-1",
+        "--no-show-signature",
+        "--format=%cI",
+        view.commit,
+      ]).replace(/\+00:00$/, "Z"),
+      ...(!ref && changed(cfg, top, code) ? { changed: true } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether something a build reads has changes that are not committed. The map's own folder and the design copies are
+ * not the project's code, and neither is a file of a kind nobody reads.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} top  the repository
+ * @param {string[]} code  the app's folders
+ */
+function changed(cfg, top, code) {
+  const root = path.resolve(evidenceRoot(cfg) || cfg.__dir);
+  const home = path.resolve(cfg.__dir);
+  const left = [
+    // A map at the project's root shares it, so there only what the build writes is left out.
+    ...(home === root
+      ? ["FEATURES.md", "DESIGNS.md"].map((f) => path.join(home, f))
+      : [home]),
+    ...(cfg.canvases || []).map((c) => rel(cfg, c.dir)),
+  ];
+  const named = namedSources(cfg);
+  /** @param {string} file */
+  const read = (file) => {
+    if (left.some((d) => inside(d, file))) return false;
+    if (named.some((d) => inside(d, file))) return true;
+    const parts = path.relative(root, file).split(path.sep);
+    if (parts.slice(0, -1).some((p) => SKIP_DIRS.has(p))) return false;
+    if (code.some((d) => inside(d, file))) return true;
+    const ext = path.extname(file).toLowerCase();
+    return (
+      inside(root, file) &&
+      !parts.some((p) => p.startsWith(".")) &&
+      (DOC_EXT.has(ext) || CODE_EXT.has(ext))
+    );
+  };
+  return gitBytes(top, [
+    "status",
+    "--porcelain",
+    "-z",
+    "--no-renames",
+    "--untracked-files=all",
+  ])
+    .toString("utf8")
+    .split("\0")
+    .some((entry) => entry && read(path.join(top, entry.slice(3))));
+}

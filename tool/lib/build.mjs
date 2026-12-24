@@ -22,6 +22,8 @@ import { checksPath, issuesPath, parityPath } from "./imports.mjs";
 import { loadPlan, loadProject, snapshotPath } from "./layout.mjs";
 import { healProposals, screensOf, variantGroups } from "./heal.mjs";
 import { evidencePath, gatherEvidence, pageEvidence } from "./evidence.mjs";
+import { readCode } from "./map/code.mjs";
+import { refOf } from "./ref.mjs";
 import { goneLines } from "./evidence-report.mjs";
 import { appOptions, appPath, gatherApp, pageApp, placeByApp } from "./app.mjs";
 import { gatherAreas, recordAreas } from "./areas.mjs";
@@ -383,6 +385,7 @@ export function newsLine(entry) {
 export const BUILD_ID_SLOT = "__feature_map_build_id__";
 const CONTENT_ID_SLOT = "__feature_map_content_id__";
 const SYNC_SLOT = "__feature_map_sync__";
+const CODE_SLOT = "__feature_map_code__";
 /**
  * Where the tool's scripts and styles (APP_DIR) and the project's data (DATA_DIR) are published beside the page, one
  * file each under a fixed name. Claude serves each version of a map from an address of its own, so a fixed name never
@@ -783,7 +786,9 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   };
   // What the project's own docs and code say about each feature, read again at every build so the map follows them.
   const evidence =
-    cfg.import && cfg.import.evidence === false ? null : gatherEvidence(cfg);
+    cfg.import && cfg.import.evidence === false
+      ? null
+      : gatherEvidence(cfg);
   /** @type {{ features: number, proposed: string[], unknownCodes: string[], missing: string[] } | null} */
   let evidenceNote = null;
   if (evidence && evidence.root) {
@@ -911,6 +916,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
         buildId: BUILD_ID_SLOT,
         contentId: CONTENT_ID_SLOT,
         sync: SYNC_SLOT,
+        code: CODE_SLOT,
       }) +
       ");</script>",
   );
@@ -1009,6 +1015,9 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   html = html
     .replace(CONTENT_ID_SLOT, contentId)
     .replace(JSON.stringify(SYNC_SLOT), () => json(readSync(cfg)));
+  // Beside the sync record, outside the content id: a new commit that changes nothing shown is no new publication.
+  const code = readCode(cfg, refOf(cfg));
+  html = html.replace(JSON.stringify(CODE_SLOT), () => json(code));
   const buildId = id16(html + "\n" + JSON.stringify(fileHashes));
   html = html.replace(BUILD_ID_SLOT, buildId);
   fs.writeFileSync(path.join(out, "index.html"), html);
@@ -1019,7 +1028,14 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   fs.writeFileSync(
     path.join(out, "build.json"),
     JSON.stringify(
-      { buildId, contentId, page: "index.html", files: fileHashes, summary },
+      {
+        buildId,
+        contentId,
+        ...(code ? { code: { branch: code.branch, commit: code.commit } } : {}),
+        page: "index.html",
+        files: fileHashes,
+        summary,
+      },
       null,
       1,
     ) + "\n",

@@ -10,6 +10,7 @@ import {
   wsRedo,
   wsUndo,
 } from "./commands";
+import { codeNote, type PageCode } from "./app-code";
 import {
   byId,
   clearSearch,
@@ -1222,6 +1223,10 @@ function renderOverview() {
     currentPhase: CURRENT,
     currentPhaseTitle: currentPhase ? currentPhase.t : "",
     currentPhaseSummary: currentPhase ? currentPhase.s || "" : "",
+    codeNote: codeNote(
+      (hasFB ? FBD?.code : undefined) as PageCode | null | undefined,
+      fmtDate,
+    ),
     selectedCategory: st.ovPick == null ? null : st.ovPick,
     selectedFeatureId: st.sel || null,
     showNames: !!st.ovNames,

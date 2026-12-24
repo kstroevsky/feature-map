@@ -230,6 +230,7 @@
   "Names": "Названия",
   "Test runs": "Проверки",
   "Now": "Сейчас",
+  "Local page of this checkout, not the published map": "Локальная страница этой копии кода, не опубликованная карта",
   "ready to build": "готово к разработке",
   "Waiting for a call": "Ждёт решения",
   "Needs a phase or a priority": "Нужны этап или приоритет",
@@ -625,8 +626,24 @@
  },
  "patterns": [
   [
+   "^Read from (.+) at ([0-9a-f]{7}), (.+), with changes not yet committed$",
+   "Прочитано из $1 на $2, $3, с незакоммиченными изменениями"
+  ],
+  [
+   "^Read from (.+) at ([0-9a-f]{7}), (.+)$",
+   "Прочитано из $1 на $2, $3"
+  ],
+  [
    "^Read at ([0-9a-f]{7}), on other code; the cited code is the same here\\.$",
    "Прочитано на $1, в другом коде; указанные места здесь такие же."
+  ],
+  [
+   "^Read at ([0-9a-f]{7}), (.+), with changes not yet committed$",
+   "Прочитано на $1, $2, с незакоммиченными изменениями"
+  ],
+  [
+   "^Read at ([0-9a-f]{7}), (.+)$",
+   "Прочитано на $1, $2"
   ],
   [
    "^(\\d+) of (\\d+) left$",
