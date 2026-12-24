@@ -21,6 +21,7 @@ import {
 import { checksPath, issuesPath, parityPath } from "./imports.mjs";
 import { loadPlan, loadProject, snapshotPath } from "./layout.mjs";
 import { healProposals, screensOf, variantGroups } from "./heal.mjs";
+import { codeView } from "./code-view.mjs";
 import { evidencePath, gatherEvidence, pageEvidence } from "./evidence.mjs";
 import { readCode } from "./map/code.mjs";
 import { refOf } from "./ref.mjs";
@@ -606,15 +607,24 @@ export function summaryOf(res, entry) {
 
 /**
  * Builds the map into the out folder. With `dry` (and an `out` of its own) it is a build for checking: the project's
- * dist, change log, offered fixes and FEATURES.md / DESIGNS.md are left as they are.
+ * dist, change log, offered fixes and FEATURES.md / DESIGNS.md are left as they are. `here` is a local page of this
+ * checkout, whatever branch the map describes: it writes only under the cache and opens from there by itself.
  * @param {WorkspaceConfig} cfg
- * @param {{out?: string | null, dry?: boolean}} [options]
+ * @param {{out?: string | null, dry?: boolean, here?: boolean}} [options]
  * @returns {BuildResult}
  */
-export function build(cfg, { out: outDir = null, dry = false } = {}) {
+export function build(
+  cfg,
+  { out: outDir = null, dry: checking = false, here = false } = {},
+) {
   if (!cfg.page) throw new Error("Build configuration is missing 'page'");
+  const dry = checking || here;
   const res = check(cfg);
-  const out = outDir || rel(cfg, cfg.out || "dist");
+  const out =
+    outDir ||
+    (here
+      ? path.join(rel(cfg, cfg.cache || ".cache"), "here")
+      : rel(cfg, cfg.out || "dist"));
   fs.mkdirSync(path.join(out, "boards"), { recursive: true });
   // Keep the previous build's generated assets until the replacement page is ready.
   // This also lets a data-only rebuild leave unchanged code files untouched.
@@ -788,7 +798,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   const evidence =
     cfg.import && cfg.import.evidence === false
       ? null
-      : gatherEvidence(cfg);
+      : gatherEvidence(cfg, here ? { view: codeView(cfg) } : {});
   /** @type {{ features: number, proposed: string[], unknownCodes: string[], missing: string[] } | null} */
   let evidenceNote = null;
   if (evidence && evidence.root) {
@@ -814,7 +824,8 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     };
   }
   // What the app itself has: read from its source (and saved screens of a built app) when the project names it.
-  const appOpts = appOptions(cfg);
+  const named = appOptions(cfg);
+  const appOpts = named && here ? { ...named, ref: undefined } : named;
   const app = appOpts
     ? gatherApp(cfg, { options: appOpts, bindings: res.bindings })
     : null;
@@ -1016,11 +1027,22 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     .replace(CONTENT_ID_SLOT, contentId)
     .replace(JSON.stringify(SYNC_SLOT), () => json(readSync(cfg)));
   // Beside the sync record, outside the content id: a new commit that changes nothing shown is no new publication.
-  const code = readCode(cfg, refOf(cfg));
-  html = html.replace(JSON.stringify(CODE_SLOT), () => json(code));
+  const code = readCode(cfg, here ? "" : refOf(cfg));
+  html = html.replace(JSON.stringify(CODE_SLOT), () =>
+    json(code && { ...code, ...(here ? { here: true } : {}) }),
+  );
   const buildId = id16(html + "\n" + JSON.stringify(fileHashes));
   html = html.replace(BUILD_ID_SLOT, buildId);
-  fs.writeFileSync(path.join(out, "index.html"), html);
+  // Opened from disk, a page cannot fetch the files beside it, so a local page carries those it would ask for.
+  const fetched = Object.fromEntries(
+    Object.entries(files).filter(
+      ([k]) => !k.startsWith(APP_DIR + "/") && !k.startsWith(DATA_DIR + "/"),
+    ),
+  );
+  fs.writeFileSync(
+    path.join(out, "index.html"),
+    here ? standalonePage(html, fetched) : html,
+  );
   const standalone = path.join(out, standaloneName(project));
   fs.writeFileSync(standalone, standalonePage(html, files));
   const summary = summaryOf(res, news.entry);

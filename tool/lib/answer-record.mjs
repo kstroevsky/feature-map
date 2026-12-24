@@ -164,15 +164,16 @@ export function confirmAnswer(cfg, id, { ref, auto, by, at }) {
 }
 
 /**
- * The saved answers on the code the map reads, for a reader that does not run the app check.
+ * The saved answers on the code the map reads, or on the code given, for a reader that does not run the app check.
  * @param {WorkspaceConfig} cfg
+ * @param {CodeView} [read]
  * @returns {(id: string, auto?: string) => ReturnType<typeof readAnswer>}  auto: what the automatic check found, when
  *   it is known
  */
-export function savedAnswers(cfg) {
+export function savedAnswers(cfg, read) {
   const saved = readVerdicts(cfg);
   const judged = Object.values(saved).some(isRecorded);
-  const view = /** @type {CodeView} */ (judged ? mapView(cfg) : null);
+  const view = /** @type {CodeView} */ (judged ? read || mapView(cfg) : null);
   return (id, auto = "") =>
     readAnswer(Object.hasOwn(saved, id) ? saved[id] : undefined, {
       auto,

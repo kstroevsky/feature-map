@@ -361,6 +361,8 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs list  <config> [--json]         Lists bindings per feature.
   node bind.mjs check <config>                  Unknown feature ids, step gaps, coverage.
   node bind.mjs build <config>                  Writes the page, boards and runtime to the out folder.
+                [--here]                        A local page of this checkout, uncommitted changes included, whatever
+                                                branch the map describes: written under .cache/here/, never published.
   node bind.mjs extract <config> [--dry]        Turns tags in the design files into rules (bindings.json)
                                                 and leaves the files exactly as the design has them.
   node bind.mjs init [folder] --name "Product" [--map <map url>] --canvas id=<design url>[,kind=html] ...
@@ -2112,7 +2114,8 @@ async function main() {
     return;
   }
   if (cmd === "check" || cmd === "build") {
-    const built = cmd === "build" ? build(cfg) : null;
+    const here = !!opts.here;
+    const built = cmd === "build" ? build(cfg, { here }) : null;
     const r = built || check(cfg);
     const walk = r.bound.filter((f) =>
       r.bindings[f.id].some((b) => b.step != null),
@@ -2140,10 +2143,13 @@ async function main() {
       } else console.log(`  ! ${p.id}: ${p.detail}`);
     }
     // What the map leaves out: a build can be clean with half the product missing.
-    const left = coverageLine(gatherCoverage(cfg, { checked: r, app: false }));
+    const left = coverageLine(
+      gatherCoverage(cfg, { checked: r, app: false, here }),
+    );
     if (left)
       console.log(`coverage: ${left}: \`coverage <config>\` lists them`);
-    const old = sourceWarnings(cfg);
+    // Those are about what the published map is made from, not about this checkout.
+    const old = here ? [] : sourceWarnings(cfg);
     if (old.length)
       console.log(
         `sources: ${old.length} may be missing or out of date (${[...new Set(old.map((w) => w.kind))].join(", ")}): \`sources <config>\` says which`,
@@ -2161,11 +2167,11 @@ async function main() {
           ),
         );
       }
-      for (const x of boardRenames(cfg))
+      for (const x of here ? [] : boardRenames(cfg))
         console.log(
           `  ↪ board renamed? ${x.from} → ${x.to}: ${x.found} of ${x.rules} rules find their element there${x.auto ? " · meets the rule" : ""}`,
         );
-      for (const x of built.heal)
+      for (const x of here ? [] : built.heal)
         console.log(
           `  ~ fix offered: ${x.feature} on ${x.file}: “${x.label}” → <${x.tag}> “${x.to}” (${x.score})${x.auto ? " · meets the rule" : ""}`,
         );
@@ -2174,7 +2180,7 @@ async function main() {
         console.log(
           `${nUnbound} controls on ${built.unbound.filter((b) => b.items.length).length} boards are not bound to any feature (Boards view)`,
         );
-      const news = built.news;
+      const news = here ? null : built.news;
       if (news) {
         console.log(`news recorded: ${newsLine(news)}`);
         /** @typedef {"changed" | "bound" | "unbound" | "added" | "removed" | "moved" | "edited"} NewsKind */
@@ -2204,7 +2210,7 @@ async function main() {
       const ar = built.areas;
       if (built.areasError)
         console.log("  ! area analysis unavailable: " + built.areasError);
-      if (ar && ar.changed)
+      if (ar && ar.changed && !here)
         console.log(
           ar.was !== null
             ? `areas: ${ar.wasAreas} → ${ar.areas}; grouping score ${score(ar.was)} → ${score(ar.modularity)}${!ar.comparable ? " (feature relationships changed; scores are not directly comparable)" : ar.modularity !== null && ar.modularity < ar.was - 0.02 ? " (worse: features that belong together sit further apart)" : ""}: \`areas <config>\` explains it`
@@ -2220,6 +2226,10 @@ async function main() {
         console.log(
           `the docs use codes the feature list lacks: ${ev.unknownCodes.join(", ")}`,
         );
+      if (here) {
+        console.log(`local page: ${path.relative(process.cwd(), built.page)}`);
+        return;
+      }
       console.log("summary:");
       for (const l of built.summary) console.log("  » " + l);
       console.log(`build id: ${built.buildId}`);

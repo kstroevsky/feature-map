@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { savedAnswers } from "./answer-record.mjs";
 import { appOptions, gatherApp, readApp } from "./app.mjs";
+import { codeView } from "./code-view.mjs";
 import { limitText } from "./app-limits.mjs";
 import { discoverApp } from "./discover.mjs";
 import { unlistedUnits } from "./discover-report.mjs";
@@ -52,11 +53,12 @@ const SETTLED = new Set(["done", "agreed", "refused"]);
 
 /**
  * @param {WorkspaceConfig} cfg
- * @param {{ checked?: CheckResult, app?: boolean }} [options]  app: false leaves the app's screens and the documents out
- *   (they take a full read of the project)
+ * @param {{ checked?: CheckResult, app?: boolean, here?: boolean }} [options]  app: false leaves the app's screens and
+ *   the documents out (they take a full read of the project); here: read this checkout, not the map's branch
  * @returns {CoverageReport}
  */
-export function gatherCoverage(cfg, { checked, app = true } = {}) {
+export function gatherCoverage(cfg, { checked, app = true, here } = {}) {
+  const own = here ? codeView(cfg) : undefined;
   const res = checked || check(cfg);
   const plan = /** @type {Record<string, any>} */ (loadPlan(cfg));
   const reasons = /** @type {CoverageReasons} */ (plan.coverage || {});
@@ -151,7 +153,8 @@ export function gatherCoverage(cfg, { checked, app = true } = {}) {
     }
   }
 
-  const options = app ? appOptions(cfg) : null;
+  const named = app ? appOptions(cfg) : null;
+  const options = named && here ? { ...named, ref: undefined } : named;
   const read = options && readApp(cfg, options);
   const report =
     options &&
@@ -184,7 +187,7 @@ export function gatherCoverage(cfg, { checked, app = true } = {}) {
   /** @type {CoverageReport["docs"]} */
   const docs = app
     ? gatherEvidence(cfg, {
-        view: read?.view,
+        view: read?.view || own,
       }).unknownCodes.map(({ code, refs }) => {
         const why = reasons.docs?.[code];
         return {
@@ -202,7 +205,7 @@ export function gatherCoverage(cfg, { checked, app = true } = {}) {
   /** @type {CoverageReport["disagree"]} */
   const disagree = [];
   const standing = new Map(boards.map((b) => [b.key, b]));
-  const answers = report ? null : savedAnswers(cfg);
+  const answers = report ? null : savedAnswers(cfg, own);
   for (const f of res.features) {
     // A verdict that says "partly" or "missing" has already said what differs.
     const x = report?.byFeature[f.id];
