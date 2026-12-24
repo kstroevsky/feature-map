@@ -59,6 +59,23 @@ export function answerRef(files = [], ref) {
 }
 
 /**
+ * What a saved answer's places are read with: one that cannot be read cannot be confirmed.
+ * @template T
+ * @param {string} id
+ * @param {() => T} read
+ * @returns {T}
+ */
+function orAnew(id, read) {
+  try {
+    return read();
+  } catch (e) {
+    throw new Error(
+      `${/** @type {Error} */ (e).message}, so this needs a new answer: --verdict ${id} --state …`,
+    );
+  }
+}
+
+/**
  * An answer with the commit and the fingerprints of the code it cites. Nothing is written.
  * @param {WorkspaceConfig} cfg
  * @param {{ state: AppVerdict["state"], note?: string, files?: string[], by?: string, at: string }} fields
@@ -75,7 +92,7 @@ export function makeAnswer(cfg, fields, { ref, auto } = {}) {
   const code = {};
   /** @type {string[]} */
   const unnamed = [];
-  const files = (fields.files || []).map((text) => {
+  const named = (fields.files || []).map((text) => {
     const place = placeOf(text);
     const from = place.ref ? view : asked;
     const file = path
@@ -96,6 +113,7 @@ export function makeAnswer(cfg, fields, { ref, auto } = {}) {
     }
     return cited;
   });
+  const files = [...new Set(named)];
   const { state, note, by, at } = fields;
   return {
     state,
@@ -123,7 +141,8 @@ export function confirmRef(cfg, id, ref) {
     throw new Error(
       `no answer about "${id}" to confirm: record one with --verdict ${id} --state …`,
     );
-  return ref || (isRecorded(saved) ? undefined : answerRef(saved.files));
+  if (ref || isRecorded(saved)) return ref;
+  return orAnew(id, () => answerRef(saved.files));
 }
 
 /**
@@ -150,7 +169,7 @@ export function confirmAnswer(cfg, id, { ref, auto, by, at }) {
   /** @type {ReturnType<typeof placesNow>} */
   const places = standing
     ? placesNow(answer, view)
-    : (answer.files || []).map(placeOf);
+    : orAnew(id, () => (answer.files || []).map(placeOf));
   const files = places.map(({ ref: from, path: file, line, why }) => {
     const named = from !== "" && from === about;
     const missing = (named ? view : asked).read(file) === null;
@@ -161,10 +180,13 @@ export function confirmAnswer(cfg, id, { ref, auto, by, at }) {
     // Read on another branch before, it has now been looked at in this code.
     return placeText({ ref: named ? from : "", path: file, line });
   });
-  return makeAnswer(
-    cfg,
-    { state: answer.state, note: answer.note, files, by: by || answer.by, at },
-    { ref, auto },
+  const { state, note } = answer;
+  return orAnew(id, () =>
+    makeAnswer(
+      cfg,
+      { state, note, files, by: by || answer.by, at },
+      { ref, auto },
+    ),
   );
 }
 

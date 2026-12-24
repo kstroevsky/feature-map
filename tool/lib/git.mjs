@@ -62,6 +62,16 @@ export function git(dir, args, o) {
   return gitBytes(dir, args, o).toString("utf8").trim();
 }
 
+/** Whether there is no Git to ask on this computer. */
+export function noGit() {
+  try {
+    git(".", ["--version"]);
+    return false;
+  } catch (e) {
+    return /** @type {NodeJS.ErrnoException} */ (e).code === "ENOENT";
+  }
+}
+
 /** The nearest folder that is there: a code folder may exist only on the branch to read. @param {string} p */
 function standing(p) {
   let d = p;

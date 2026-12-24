@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   WHY_TEXT,
   answersIn,
+  hashOf,
   onAnotherBranch,
   placeText,
   placesNow,
@@ -22,7 +23,7 @@ import {
   saveAnswer,
 } from "./answer-record.mjs";
 import { appOptions, inApp, readVerdicts, writeVerdict } from "./app.mjs";
-import { codeView } from "./code-view.mjs";
+import { codeView, listedName } from "./code-view.mjs";
 import { loadFeatures } from "./project.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
@@ -159,6 +160,9 @@ function elsewhere(cfg, id, made, ref) {
         ]
       : [];
   }
+  // One the config names, also under another name (`origin/x`), is not one to add.
+  const known = [app.ref || "", ...(app.branches || [])].map(listedName);
+  const other = about && !known.includes(listedName(about)) ? about : "";
   const from = `the map is made from ${app.ref || "this checkout"}`;
   const keeps = used && `keeps the answer given there (${used.state})`;
   const { why } = standingOf(made, there);
@@ -173,7 +177,7 @@ function elsewhere(cfg, id, made, ref) {
       ? "the automatic check finds more"
       : "an answer that cites no code does not count";
   return [
-    `${from}, where ${reason}: it ${keeps || `does not use this answer. Read it ${readIn(there.view.ref)} too, and record it with --verdict ${id} --state …${atRef(app.ref)}${about ? `, or ${app.branches ? `add ${about} to import.app.branches to read it too` : `name ${about} in import.app.ref to make the map from it`}` : ""}`}`,
+    `${from}, where ${reason}: it ${keeps || `does not use this answer. Read it ${readIn(there.view.ref)} too, and record it with --verdict ${id} --state …${atRef(app.ref)}${other ? `, or ${app.branches ? `add ${other} to import.app.branches to read it too` : `name ${other} in import.app.ref to make the map from it`}` : ""}`}`,
   ];
 }
 
@@ -252,8 +256,12 @@ export function againLines(cfg, r, { names, ref }) {
     const changed = places.flatMap((p) =>
       p.why ? [`${placeText({ ...p, ref: "" })}: ${WHY_TEXT[p.why]}`] : [],
     );
+    const named = places.find((p) => p.ref)?.ref;
+    const on = apart && !named ? view.branchesWith(hashOf(earlier)) : [];
     const from =
-      places.find((p) => p.ref)?.ref || (earlier.commit || "").slice(0, 7);
+      named ||
+      (earlier.commit || "").slice(0, 7) +
+        (on.length ? ` on ${on.slice(0, 3).join(", ")}` : "");
     return [
       head,
       `      ${said(earlier)} (${byWhom(earlier)}${apart ? `, read at ${from}` : ""})`,

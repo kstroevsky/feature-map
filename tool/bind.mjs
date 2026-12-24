@@ -440,11 +440,12 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 Proposes one of them as an addition (plan/suggestions.json) for the
                                                 product manager to accept or decline. The list itself is not touched.
   node bind.mjs app <config> --add <key> [--id <id>] [--title "..."] [--area "..."] [--desc "..."] [--phase <key>]
-                [--files a.tsx:12,b.ts] [--state in|partial] [--write]
+                [--files a.tsx:12,b.ts] [--state in|partial] [--ref <branch>] [--write]
                                                 A row for something the app already has, with the code that shows it as
                                                 its source and as the check's verdict. <key> is a screen --discover
                                                 prints, or a new id with --title, --area and --files for a feature found
-                                                while reading. Without --write it is a draft to show.
+                                                while reading. --ref names the branch whose code shows it. Without --write
+                                                it is a draft to show.
   node bind.mjs app <config> --verdict <id> --state in|partial|missing|removed [--note "..."] [--files a.tsx:12,b.ts]
                 [--ref <branch>] [--by claude]
                                                 Records what reading the code showed (plan/app.json), with the commit

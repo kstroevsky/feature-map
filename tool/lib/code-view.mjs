@@ -6,7 +6,14 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { rel } from "./canvas.mjs";
-import { commitOf, git, gitBytes, repositoryOf, unpackTree } from "./git.mjs";
+import {
+  commitOf,
+  git,
+  gitBytes,
+  noGit,
+  repositoryOf,
+  unpackTree,
+} from "./git.mjs";
 import { evidenceRoot, inside } from "./paths.mjs";
 import { holds, namedSources, refOf, resolveRef } from "./ref.mjs";
 
@@ -195,7 +202,7 @@ export function codeView(cfg, { ref } = {}) {
     (ref ? null : repositoryOf([root]));
   if (ref && !repo)
     throw new Error(
-      `cannot read the project at "${ref}": its folders are not in one git repository`,
+      `cannot read the project at "${ref}": ${noGit() ? "Git is not installed, or not on the PATH" : "its folders are not in one git repository"}`,
     );
   const top = repo?.root || "";
   const found = ref && top ? resolveRef(top, ref) : null;
@@ -288,6 +295,42 @@ export function codeView(cfg, { ref } = {}) {
     },
     has: listed(top, () => (commit ? [commit] : null)),
     onABranch: listed(top, () => (top ? ["--branches", "--remotes"] : null)),
+    branchesWith(commit) {
+      try {
+        const refs = git(top, [
+          "for-each-ref",
+          "--contains=" + commit,
+          "--format=%(refname)",
+          "refs/heads",
+          "refs/remotes",
+        ]).split("\n");
+        const names = refs.flatMap((r) => {
+          const name = /^refs\/(?:heads|remotes)\/(.+)$/.exec(r)?.[1] || "";
+          return name && !/^[^/]+\/HEAD$/.test(name) ? [listedName(name)] : [];
+        });
+        return [...new Set(names)];
+      } catch {
+        return [];
+      }
+    },
+    linked(file) {
+      const parts = named(path.resolve(root, file)).split("/");
+      if (!copy || parts[0] === "..") return false;
+      try {
+        return git(
+          top,
+          [
+            ...["ls-tree", "-z", commit, "--"],
+            ...parts.map((_, i) => parts.slice(0, i + 1).join("/")),
+          ],
+          { env: { GIT_LITERAL_PATHSPECS: "1" } },
+        )
+          .split("\0")
+          .some((entry) => entry.startsWith("120000 "));
+      } catch {
+        return false;
+      }
+    },
     contains(commit, older) {
       const key = `${commit} ${older}`;
       const known = held.get(key) ?? holds(top, older, commit);

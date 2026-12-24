@@ -177,7 +177,7 @@ test("the places are told with today's line numbers, branch and all", () => {
 
 test("a place without a fingerprint is checked again, and the worst reason is told", () => {
   const answer = { state: "in", files: ["a.ts:20"], commit: A };
-  assert.equal(standingOf(answer, { auto: "none", view }).why, "around");
+  assert.equal(standingOf(answer, { auto: "none", view }).why, "unprinted");
   const two = {
     state: "in",
     files: ["a.ts:1", "b.ts:1"],
@@ -312,6 +312,7 @@ test("every reason has words", () => {
     "gone",
     "stronger",
     "uncited",
+    "unprinted",
   ]);
 });
 

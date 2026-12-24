@@ -884,6 +884,10 @@ export interface CodeView {
   has(commit: string): boolean;
   /** Held by some branch, local or fetched. */
   onABranch(commit: string): boolean;
+  /** The branches that hold a commit, as people name them; a plain hash. */
+  branchesWith(commit: string): string[];
+  /** Whether a file of a commit is, or lies behind, a link there: links are not followed. */
+  linked(file: string): boolean;
   /** Whether a commit's history holds another; both plain hashes. */
   contains(commit: string, older: string): boolean;
   /** What `for` of an answer calls this code; "" when the map reads one branch. */
@@ -950,6 +954,7 @@ export type Why =
   | "around"
   | "gone"
   | "file"
+  | "unprinted"
   | "stronger"
   | "uncited"
   | "disagree";

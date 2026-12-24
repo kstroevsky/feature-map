@@ -116,7 +116,11 @@ export const notOn = (ref, name) => `not on ${ref}: ${name}`;
 
 /** Both at once. @param {WorkspaceConfig} cfg @param {CodeView} view @param {string[]} paths */
 export const notThere = (cfg, view, paths) =>
-  goneFrom(cfg, view, paths).map((name) => notOn(view.ref, name));
+  goneFrom(cfg, view, paths).map((name) =>
+    view.linked(name)
+      ? `not read on ${view.ref}: ${name} (a link there; name the file it leads to)`
+      : notOn(view.ref, name),
+  );
 
 /**
  * Whether a file is read in the checkout although a branch is named: the branch is of one repository, and says nothing

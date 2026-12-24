@@ -22,6 +22,7 @@ export const WHY_TEXT = {
   around: "the line is still there, the code around it changed",
   gone: "the cited line is gone",
   file: "the cited file changed or is gone",
+  unprinted: "the answer does not say what code was there",
   stronger: "the automatic check now finds more than it did",
   uncited: "it cites no code, and was read in other code",
   disagree: "two answers disagree: say which one is right with a new answer",
@@ -114,7 +115,7 @@ export function placesNow(answer, view) {
   return (answer.files || []).map((text) => {
     const { ref, path, line } = citedPlace(text);
     const print = answer.code?.[text];
-    if (!print) return { ref, path, line, why: "around" };
+    if (!print) return { ref, path, line, why: "unprinted" };
     // The branch says where it was read; it is compared with the same path here.
     const now = comparePrint(print, view.read(path), line);
     return { ref, path, line: now.line, ...(now.why ? { why: now.why } : {}) };
@@ -138,8 +139,8 @@ export function standingOf(answer, { auto, view }) {
   const here = !view.commit || view.has(hashOf(answer));
   const built = isBuilt(answer);
   // The worst first: a place that is gone needs a new answer, whatever the others say.
-  let why = /** @type {Why[]} */ (["file", "gone", "around"]).find((w) =>
-    places.some((p) => p.why === w),
+  let why = /** @type {Why[]} */ (["file", "gone", "around", "unprinted"]).find(
+    (w) => places.some((p) => p.why === w),
   );
   if (!why && built && !files.length && !here) why = "uncited";
   if (
@@ -342,7 +343,13 @@ export function pageAnswer({ verdict, standing, earlier }) {
   /** @param {AppVerdict} a @returns {PageAnswer} */
   const said = (a) => ({ s: a.state, n: a.note, by: a.by, at: a.at });
   if (earlier && standing?.why)
-    return { e: { ...said(earlier), w: standing.why } };
+    // The page has no words for a place without a fingerprint.
+    return {
+      e: {
+        ...said(earlier),
+        w: standing.why === "unprinted" ? "around" : standing.why,
+      },
+    };
   if (!verdict) return {};
   return {
     v: {

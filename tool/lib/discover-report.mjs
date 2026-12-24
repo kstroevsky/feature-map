@@ -60,7 +60,11 @@ export function proposeUnit(cfg, unit, given = {}) {
  *   ref: the branch the unit was found on, this checkout without it
  */
 export function rowFromCode(cfg, key, unit, given) {
-  const files = given.files?.length ? given.files : unit ? [unit.path] : [];
+  const files = given.files?.length
+    ? [...new Set(given.files)]
+    : unit
+      ? [unit.path]
+      : [];
   const name = given.title || unit?.title || "";
   if (!name) throw new Error("a row needs a name: --title");
   if (!files.length)
