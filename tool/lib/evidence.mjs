@@ -7,6 +7,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadCanvas, rel } from "./canvas.mjs";
+import { CODE_EXT, DOC_EXT } from "./code-view.mjs";
+import { evidenceRoot } from "./paths.mjs";
 import { loadFeatures } from "./project.mjs";
 import { inventory } from "./layout.mjs";
 import {
@@ -45,6 +47,7 @@ import { liveNorm, parseTokens, shownTexts, tokenString } from "./html.mjs";
  * @property {Array<{ code: string, refs: DocRef[] }>} unknownCodes  codes the docs use that the feature list lacks
  */
 
+export { evidenceRoot };
 export const EVIDENCE_NOTE = "evidence: ";
 export const SKIP_DIRS = new Set([
   "node_modules",
@@ -67,47 +70,11 @@ export const SKIP_DIRS = new Set([
   "__pycache__",
   ".playwright-mcp",
 ]);
-const DOC_EXT = new Set([".md", ".markdown", ".mdx"]);
-const CODE_EXT = new Set([
-  ".ts",
-  ".tsx",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".swift",
-  ".kt",
-  ".java",
-  ".py",
-  ".dart",
-  ".yaml",
-  ".yml",
-]);
 // A line that changes, replaces or supersedes other codes. Not \b: it only knows Latin letters.
 const CHANGE_RE =
   /(?<!\p{L})(changes|replaces|supersedes|изменяет|меняет|заменяет)(?!\p{L})/iu;
 const MAX_FILES = 20000,
   MAX_BYTES = 2 * 1024 * 1024;
-
-/**
- * The folder to read: `import.evidence.root`, or the nearest folder above the config holding `.feature-map.json`
- * (the project's root). Without either nothing is read, so a map kept loose in a home folder never scans it.
- * @param {WorkspaceConfig} cfg
- * @returns {string | null}
- */
-export function evidenceRoot(cfg) {
-  const opt = cfg.import && cfg.import.evidence;
-  if (opt === false) return null;
-  if (opt && opt.root) return rel(cfg, opt.root);
-  let dir = path.resolve(cfg.__dir);
-  for (let i = 0; i < 4; i++) {
-    if (fs.existsSync(path.join(dir, ".feature-map.json"))) return dir;
-    const up = path.dirname(dir);
-    if (up === dir) break;
-    dir = up;
-  }
-  return null;
-}
 
 /**
  * Every file under the root worth reading, in a stable order: documents and source files, skipping dependencies,

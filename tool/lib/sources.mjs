@@ -5,9 +5,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { appOptions } from "./app.mjs";
-import { commitOf, git, repositoryOf } from "./app-ref.mjs";
 import { readSync } from "./build.mjs";
 import { loadCanvas, rel } from "./canvas.mjs";
+import { commitOf, git, repositoryOf } from "./git.mjs";
 import { loadProject } from "./settings.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */

@@ -843,3 +843,27 @@ export interface ExtractResult {
   rules: BindingRule[];
   files: ExtractedFile[];
 }
+
+/** The project's files, in the checkout or as a commit has them. */
+export interface CodeView {
+  /** The project's folder in the checkout; answers and evidence give paths from here. */
+  root: string;
+  /** Where this view's files are on disk: `root`, or the same folder of the unpacked commit. */
+  dir: string;
+  /** In full; "" outside git. */
+  commit: string;
+  /** "" when there is no name for it. */
+  branch: string;
+  /** An absolute path in the checkout -> the same file in this view. */
+  at(path: string): string;
+  /** The reverse of `at`. */
+  real(path: string): string;
+  /** By its path from `root`. */
+  read(file: string): string | null;
+  /** Uncommitted changes; always false for a commit. */
+  changed(files: string[]): boolean;
+  /** In this code's history; takes a plain hash. */
+  has(commit: string): boolean;
+  /** Held by some branch, local or fetched. */
+  onABranch(commit: string): boolean;
+}

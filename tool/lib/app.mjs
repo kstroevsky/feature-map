@@ -8,15 +8,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { compareLimits } from "./app-limits.mjs";
-import { codeAt } from "./app-ref.mjs";
 import { rel } from "./canvas.mjs";
+import { SOURCE_EXT, codeView } from "./code-view.mjs";
 import { loadFeatures, scan } from "./project.mjs";
 import { liveNorm, shownTexts } from "./html.mjs";
 import {
   SKIP_DIRS,
   codePattern,
   codesIn,
-  evidenceRoot,
   featureCode,
   quotedLabels,
 } from "./evidence.mjs";
@@ -45,30 +44,6 @@ import {
  */
 /** @typedef {import("./types.js").AppOptions} AppOptions */
 
-const SOURCE_EXT = new Set([
-  ".ts",
-  ".tsx",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".vue",
-  ".svelte",
-  ".swift",
-  ".kt",
-  ".kts",
-  ".java",
-  ".dart",
-  ".m",
-  ".mm",
-  ".html",
-  ".htm",
-  ".xml",
-  ".strings",
-  ".json",
-  ".yaml",
-  ".yml",
-]);
 const MARKUP_EXT = new Set([".html", ".htm", ".xml", ".vue", ".svelte"]);
 const JS_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 const TEST_RE =
@@ -1039,10 +1014,14 @@ export function sameWord(a, b) {
  * @param {AppOptions} opts
  */
 export function readApp(cfg, opts) {
-  const root = evidenceRoot(cfg) || path.resolve(cfg.__dir);
-  const at = codeAt(cfg, opts);
+  // The folders asked for, which `--code` may have named, are the app's here.
+  const asked = { ...cfg.import, app: { ...cfg.import?.app, code: opts.code } };
+  const view = codeView({ ...cfg, import: asked }, { ref: opts.ref });
+  const { root } = view;
+  const code = opts.code.map(view.at);
   /** @param {string} p */
-  const relp = (p) => path.relative(root, at.real(p)).split(path.sep).join("/");
+  const relp = (p) =>
+    path.relative(root, view.real(p)).split(path.sep).join("/");
   const features = loadFeatures(cfg);
   /** @type {Map<string, string>} */
   const byCode = new Map();
@@ -1057,7 +1036,7 @@ export function readApp(cfg, opts) {
   // Read the app.
   /** @type {SourceFile[]} */
   const files = [];
-  for (const abs of listSources(at.code, opts.exclude)) {
+  for (const abs of listSources(code, opts.exclude)) {
     const f = readSource(abs, relp(abs), codeRe);
     if (f) files.push(f);
   }
@@ -1107,7 +1086,7 @@ export function readApp(cfg, opts) {
       if (spec.startsWith("."))
         bases.push(path.resolve(path.dirname(f.abs), spec));
       else if (/^[@~]\//.test(spec))
-        for (const d of at.code)
+        for (const d of code)
           bases.push(
             path.join(d, spec.slice(2)),
             path.join(d, "src", spec.slice(2)),

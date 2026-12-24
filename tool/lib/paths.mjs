@@ -1,11 +1,13 @@
 // @ts-check
 // Tool location and project report paths shared across the CLI layers.
 
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { rel } from "./canvas.mjs";
 
 /** @typedef {import("./types.js").WorkspacePathConfig & { layout?: number, checks?: string }} ChecksPathConfig */
+/** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
 
 export const TOOL_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -22,4 +24,24 @@ export function checksPath(cfg) {
     cfg,
     cfg.checks || ((cfg.layout || 1) >= 2 ? "log/checks.json" : "checks.json"),
   );
+}
+
+/**
+ * The folder to read: `import.evidence.root`, or the nearest folder above the config holding `.feature-map.json`
+ * (the project's root). Without either nothing is read, so a map kept loose in a home folder never scans it.
+ * @param {WorkspaceConfig} cfg
+ * @returns {string | null}
+ */
+export function evidenceRoot(cfg) {
+  const opt = cfg.import && cfg.import.evidence;
+  if (opt === false) return null;
+  if (opt && opt.root) return rel(cfg, opt.root);
+  let dir = path.resolve(cfg.__dir);
+  for (let i = 0; i < 4; i++) {
+    if (fs.existsSync(path.join(dir, ".feature-map.json"))) return dir;
+    const up = path.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  return null;
 }
