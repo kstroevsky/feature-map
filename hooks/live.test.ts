@@ -6,6 +6,7 @@ import {
   FormatError,
   tierFor,
   buildParts,
+  joinBuilds,
   callsIn,
   settleStep,
   publishProblems,
@@ -275,4 +276,34 @@ test("only the feature rows a fold or import added or changed are handed on", ()
   ]);
   expect(changedRows(after, after)).toEqual([]);
   expect(changedRows(before, '[{"name":"A",\n"phase":"1"}]')).toBeNull();
+});
+
+test("two builds in a row are told as one: the later one's state, and what either changed", () => {
+  const later = [
+    "12 of 14 features bound",
+    "  · moved to another phase: Print",
+    "summary:",
+    "  » Moved to another phase: Print (1 → 2)",
+    "build id: fedcba9876543210",
+    'publish files: {"boards/b.json":"x"}',
+  ].join("\n");
+  const both = joinBuilds(BUILD, later);
+  const [p, first, last] = [both, BUILD, later].map(buildParts);
+  expect([p!.summary, p!.id, p!.files]).toEqual([
+    last!.summary,
+    last!.id,
+    last!.files,
+  ]);
+  expect(p!.affected).toEqual([...first!.affected, ...last!.affected]);
+  expect(p!.changes).toEqual(first!.changes);
+  // The lost binding of the first is found no more.
+  expect(p!.drift).toEqual([]);
+  expect(tierFor(both)).toBe("publisher");
+  expect(p!.report).toEqual([
+    "Changed on the design: Export",
+    "Moved to another phase: Print (1 → 2)",
+  ]);
+  const same = joinBuilds(BUILD, "12 bound\n  » No change to any feature.");
+  expect(buildParts(same).report).toEqual(["Changed on the design: Export"]);
+  expect(joinBuilds("", later)).toBe(later);
 });

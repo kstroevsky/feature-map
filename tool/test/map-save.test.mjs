@@ -11,6 +11,7 @@ import {
   copy,
   folder,
   head,
+  inCode,
   inFolder,
   linked,
   place,
@@ -18,7 +19,11 @@ import {
 } from "./helpers/map-repos.mjs";
 import {
   APP,
+  CONFIG,
+  TOOL,
   answers,
+  asCommand,
+  command,
   elsewhere,
   isLevel,
   note,
@@ -308,4 +313,179 @@ test("several checkouts save one after the other, again and again: all of it is 
   );
   assert.equal(p.git("show", "feature-map:product/features.json"), real);
   assert.ok(p.git("ls-tree", "--name-only", "feature-map", APP));
+});
+
+// ---------- which build is for publishing ----------
+
+/**
+ * Says in the map's config which code it is read from, and saves that.
+ * @param {Repo} p
+ * @param {object} app  import.app
+ */
+const reads = (p, app) => {
+  const file = path.join(folder(p), "config.json");
+  const config = JSON.parse(fs.readFileSync(file, "utf8"));
+  config.import = { ...config.import, app: { ...config.import?.app, ...app } };
+  p.put(CONFIG, config);
+  assert.equal(save(p, "which code is read").state, "saved");
+  return p;
+};
+/** @param {Repo} p @param {...string} args */
+const built = async (p, ...args) => {
+  const { code, out, err } = await command(p.root, ["build", CONFIG, ...args]);
+  assert.equal(code, 0, out + err);
+  const file = path.join(folder(p), "dist/build.json");
+  return { out, ...JSON.parse(fs.readFileSync(file, "utf8")) };
+};
+/** @param {Repo} p @returns {Promise<{ build: string, hold: string }>} */
+const where = async (p) => {
+  const r = await command(p.root, ["where", "--checkout", "--json"]);
+  const { build, hold } = JSON.parse(r.out);
+  return { build, hold };
+};
+/** @param {Repo} p @param {string} branch */
+const commitOn = (p, branch) =>
+  p.commitTo(branch, "more", { "app/src/More.tsx": `// ${tip(p, branch)}\n` });
+
+test("a map on its own branch that names no code branch builds, says so, and offers nothing to publish", async () => {
+  const p = one();
+  const { out } = await built(p);
+  assert.match(out, /not for publishing: import\.app\.ref names no branch/);
+  assert.match(out, /"app": \{ "code": \[\], "ref": "<branch>" \}/);
+  assert.doesNotMatch(out, /publish files:/);
+  const { build, hold } = await where(p);
+  assert.equal(build, "current");
+  assert.match(hold, /import\.app\.ref names no branch/);
+  // One that is not there, and what is no branch: another checkout would read other code, or nobody would see it move.
+  for (const ref of ["gone", "HEAD", tip(p, "main")])
+    assert.match(
+      (await where(reads(p, { ref }))).hold,
+      /import\.app\.ref names no branch/,
+      ref,
+    );
+  // A project without app code names its branch too.
+  const { out: named } = await built(reads(p, { code: [], ref: "main" }));
+  assert.match(named, /publish files: \{/);
+  assert.doesNotMatch(named, /not for publishing/);
+  assert.deepEqual(await where(p), { build: "current", hold: "" });
+});
+
+test("a folder that is behind the map's branch, or has unsaved edits, is held; one that is level is not", async () => {
+  const [p, other] = two();
+  reads(p, { ref: "main" });
+  assert.deepEqual(await where(p), { build: "none", hold: "" });
+  const level = p;
+  assert.equal((await where(level)).hold, "");
+  const edited = p;
+  say(edited, "mx-01", "here");
+  assert.match((await where(edited)).hold, /unsaved/);
+  // The same answer in another checkout, saved first.
+  assert.equal((await where(other)).hold, "");
+  say(other, "mx-01", "there");
+  assert.equal(save(other).state, "saved");
+  assert.equal(save(p).state, "stopped");
+  const afterStoppedSave = p;
+  assert.match((await where(afterStoppedSave)).hold, /1 save stopped/);
+  assert.equal((await where(other)).hold, "", "it is not this one's");
+  assert.equal(save(p, "settled", { mine: ["all"] }).state, "saved");
+  assert.equal((await where(p)).hold, "");
+  // A commit of somebody's own in the folder, which the branch does not have.
+  say(p, "mx-02", "by hand");
+  inFolder(p, "add", "-A");
+  inFolder(p, "commit", "-qm", "my own commit");
+  assert.match((await where(p)).hold, /has commits that the branch/);
+  // Behind, and nobody asked to move it forward.
+  const r = await command(other.root, ["where", "--json"]);
+  assert.match(JSON.parse(r.out).hold, /is behind the branch/);
+});
+
+test("a new commit on the named branch, or on one of import.app.branches, makes the build old", async () => {
+  const p = reads(one(), { ref: "main", branches: ["feat/next", "gone"] });
+  assert.equal((await where(p)).build, "none");
+  const { from } = await built(p);
+  assert.equal(from.code, `${tip(p, "main")} ${tip(p, "feat/next")} -`);
+  assert.equal((await where(p)).build, "current");
+  for (const branch of ["feat/next", "main"]) {
+    commitOn(p, branch);
+    assert.equal((await where(p)).build, "old", branch);
+    await built(p);
+    assert.equal((await where(p)).build, "current", branch);
+  }
+  // A listed branch that comes back; a branch that nobody listed.
+  p.git("branch", "gone", "main");
+  assert.equal((await where(p)).build, "old");
+  await built(p);
+  p.git("branch", "other", "main");
+  commitOn(p, "other");
+  assert.equal((await where(p)).build, "current");
+});
+
+test("an edit of the map makes the build old, here and where it arrives", async () => {
+  const [p, other] = two();
+  reads(p, { ref: "main" });
+  await where(other);
+  for (const q of [p, other]) await built(q);
+  say(p, "mx-01", "here");
+  assert.equal((await where(p)).build, "old");
+  await built(p);
+  // It has the edit, which is not everybody's before it is saved; the save makes no other map.
+  assert.match((await where(p)).hold, /unsaved/);
+  assert.equal(save(p).state, "saved");
+  assert.deepEqual(await where(p), { build: "current", hold: "" });
+  assert.deepEqual(await where(other), { build: "old", hold: "" });
+  // A build that was not noted, by an older copy of the tool, is not known to be the newest.
+  const file = path.join(folder(p), "dist/build.json");
+  const { from, ...before } = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.equal(from.map, p.git("rev-parse", "feature-map^{tree}").trim());
+  for (const text of [JSON.stringify(before), "{"]) {
+    fs.writeFileSync(file, text);
+    assert.equal((await where(p)).build, "old");
+  }
+});
+
+test("a commit that comes while the build runs leaves that build old", async () => {
+  const p = reads(one(), { ref: "main" });
+  const lib = (/** @type {string} */ name) =>
+    JSON.stringify(path.join(TOOL, "lib", name));
+  // The config is asked for the out folder after the build has begun, and before it reads the code.
+  const r = asCommand(
+    p,
+    `const { build } = await import(${lib("build.mjs")});
+    const { loadConfig } = await import(${lib("project.mjs")});
+    const { git } = await import(${lib("git.mjs")});
+    const cfg = loadConfig(${JSON.stringify(CONFIG)});
+    Object.defineProperty(cfg, "out", { get() {
+      git(".", ["update-ref", "refs/heads/main", "feat/next"]);
+      return "dist";
+    } });
+    build(cfg);`,
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal((await where(p)).build, "old");
+});
+
+test("the same map and code built in two checkouts on different branches give one build id", async () => {
+  const [p, other] = two();
+  reads(p, { ref: "main" });
+  await where(other);
+  other.put("app/src/Mixer.tsx", "// not committed\n");
+  assert.equal((await built(p)).buildId, (await built(other)).buildId);
+});
+
+test("a config that cannot be read: `where` still answers, and holds the map", async () => {
+  const p = one();
+  p.put(CONFIG, "{");
+  const { build, hold } = await where(p);
+  assert.equal(build, "old");
+  assert.match(hold, /^what is in \.feature-map\/ cannot be compared/);
+  assert.doesNotMatch(hold, /\n/);
+});
+
+test("a map in the code has no such note, and `where` says nothing of it", async () => {
+  const p = copy(inCode);
+  const r = await command(p.root, ["build", "feature-map/config.json"]);
+  assert.match(r.out, /publish files: \{/);
+  const file = path.join(p.root, "feature-map/dist/build.json");
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).from, undefined);
+  assert.deepEqual(await where(p), { build: undefined, hold: undefined });
 });

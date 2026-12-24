@@ -96,6 +96,8 @@ const OWN = {
   dir: `${ROOT}/.feature-map`,
   config: `${ROOT}/.feature-map/config.json`,
   tool: RELEASED,
+  build: "current",
+  hold: "",
 };
 const IN_CODE = {
   ...OWN,
@@ -267,7 +269,10 @@ function world(on: any, init: Partial<World> = {}): World {
       w.pulled = w.change;
       return ok("pulled B1.dc.html (previous copy kept for before/after)");
     }
-    if (cmd === "build") return ok(w.build, /✗/.test(w.build) ? 1 : 0);
+    if (cmd === "build") {
+      if (w.own) w.where.build = "current";
+      return ok(w.build, /✗/.test(w.build) ? 1 : 0);
+    }
     if (cmd === "fold") {
       if (w.foldWrites !== undefined)
         files[`${ROOT}/feature-map/features.json`] = w.foldWrites;
@@ -366,10 +371,16 @@ const start = ($: any) =>
   $.session.start({ cwd: ROOT, surface: null, isInteractive: false });
 const designs = async ($: any, args = "") =>
   String((await $.command.run({ command: "designs", args })).text || "");
-const report = ($: any, agentId: string, text: string, status = "completed") =>
+const report = (
+  $: any,
+  agentId: string,
+  text: string,
+  status = "completed",
+  tier = "publisher",
+) =>
   $.agent.report({
     agentId,
-    subagentType: "feature-map:publisher",
+    subagentType: `feature-map:${tier}`,
     provider: { plugin: "feature-map", tier: "user" },
     status,
     text,
@@ -1538,4 +1549,226 @@ test("a map in the code: its commands are as they were, and one that stops does 
   await end($);
   expect(unsaved(w)).toEqual([]);
   expect(ran(w, "save")).toEqual([]);
+});
+
+// ---------- only the right build is published ----------
+
+const EARLIER = {
+  ...BUILT,
+  buildId: "a0a0a0a0a0a0a0a0",
+  files: { "boards/app.json": H("2") },
+};
+const NO_REF =
+  'import.app.ref names no branch of this repository: write the one this map is read from into .feature-map/config.json, "import": { "app": { "ref": "<branch>" } }';
+const OWN_BUILD = `${ROOT}/.feature-map/dist/build.json`;
+/** A build of such a map writes its build.json, as the tool does. */
+const builds = (w: World) => {
+  w.after = (cmd) => {
+    if (cmd === "build") w.files[OWN_BUILD] = JSON.stringify(BUILT);
+  };
+  return w;
+};
+
+test("an old build in this checkout is rebuilt before the live map is compared with it", async ($, on) => {
+  mock.clock(on);
+  const w = builds(world(on, { own: true, ...LIVE_OK }));
+  w.files[OWN_BUILD] = JSON.stringify(EARLIER);
+  w.where.build = "old";
+  await start($);
+  await designs($);
+  const at = (what: string) => w.log.findIndex((x) => x.includes(what));
+  expect(ran(w, "build")).toHaveLength(1);
+  expect(at(" build ")).toBeLessThan(at(" save "));
+  expect(at(" save ")).toBeLessThan(at(`Artifact list ${MAP}`));
+  // Another checkout had published it already.
+  expect(w.spawns).toEqual([]);
+  await designs($);
+  expect(ran(w, "build")).toHaveLength(1);
+  expect(ran(w, "save")).toHaveLength(1);
+});
+
+test("held: built, not published, and the reason is in /designs status", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = builds(world(on, { own: true, ...OLD_BUILD }));
+  Object.assign(w.where, { build: "none", hold: NO_REF });
+  await start($);
+  await designs($);
+  expect(ran(w, "build")).toHaveLength(1);
+  expect(w.spawns).toEqual([]);
+  expect(await designs($, "status")).toContain("import.app.ref");
+  expect(w.status.at(-1)).toContain("not published");
+  // The same after a change of the designs, and of what the product manager decided.
+  w.change = "a";
+  expect(await designs($)).toContain(
+    "pulled and rebuilt. Not published: import.app.ref",
+  );
+  w.fold = "  add    print (Share, phase 1)";
+  for (const args of ["", "fold"])
+    expect(await designs($, args)).toContain("Not published: import.app.ref");
+  await clock.advance(5);
+  expect(w.spawns).toEqual([]);
+  expect(w.prompts).toEqual([]);
+  // It names one now.
+  Object.assign(w, { fold: "nothing to fold" });
+  w.where.hold = "";
+  await designs($);
+  expect(w.spawns.map((s) => s.subagentType)).toEqual([
+    "feature-map:publisher",
+  ]);
+});
+
+test("held with a lost binding: the fixer still repairs it, and is told not to publish and why", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = builds(
+    world(on, { own: true, change: "a", build: LOST_WITH_FIX, ...OLD_BUILD }),
+  );
+  w.where.hold = NO_REF;
+  await start($);
+  expect(await designs($)).toContain("Not published: import.app.ref");
+  expect(w.spawns[0].subagentType).toBe("feature-map:fixer");
+  const task = String(w.spawns[0].prompt);
+  expect(task).toContain("Do not publish: import.app.ref");
+  expect(task).toContain("fix offered: export:2");
+  for (const left of ["Files map:", MAP, "Page to publish", "Artifact("])
+    expect(task).not.toContain(left);
+  // Its report starts no publisher either.
+  await report($, "ag1", "Repaired, as told.", "completed", "fixer");
+  await clock.advance(5);
+  expect(w.spawns).toHaveLength(1);
+  expect(w.prompts).toEqual([]);
+  expect(await designs($, "status")).toContain("import.app.ref");
+});
+
+test("held, and no agent can start: Claude is told not to publish and why", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true, change: "a", spawn: "deny" });
+  Object.assign(w, { build: LOST_NO_FIX });
+  w.where.hold = NO_REF;
+  await start($);
+  await designs($);
+  await clock.advance(5);
+  expect(w.prompts).toHaveLength(1);
+  expect(w.prompts[0]).toContain("Do not publish: import.app.ref");
+  expect(w.prompts[0]).not.toContain(MAP);
+});
+
+test("what arrives while the map is built is built in too, and the publisher hears of both", async ($, on) => {
+  mock.clock(on);
+  const said = (id: string, name: string) =>
+    `${CLEAN.replace("export", name)}\nsummary:\n  » Changed on the design: ${name}\nbuild id: ${id}`;
+  const w = world(on, { own: true, change: "a", build: said("a1", "export") });
+  w.after = (cmd) => {
+    if (cmd !== "save" || ran(w, "save").length > 1) return;
+    w.where.build = "old"; // the save brought another one with it
+    w.build = said("b2", "print");
+  };
+  await start($);
+  await designs($);
+  expect(w.log.filter((x) => / (build|save) |^agent /.test(x))).toEqual([
+    expect.stringContaining(" build "),
+    expect.stringContaining("the designs changed"),
+    expect.stringContaining(" build "),
+    expect.stringContaining(" save "),
+    "agent feature-map:publisher",
+  ]);
+  const task = String(w.spawns[0].prompt);
+  expect(task).toContain("Build: b2");
+  for (const name of ["export", "print"]) {
+    expect(task).toContain(`- Changed on the design: ${name}`);
+    expect(task).toContain(`changed on the design: ${name}`);
+  }
+});
+
+test("a map that is another one after every build is not published, and the next check tries again", async ($, on) => {
+  mock.clock(on);
+  const w = builds(world(on, { own: true, ...OLD_BUILD }));
+  w.where.build = "old";
+  const { after } = w;
+  w.after = (cmd) => {
+    after!(cmd);
+    if (cmd === "where") w.where.build = "old";
+  };
+  await start($);
+  expect(await designs($)).toContain("Not published: ");
+  expect(ran(w, "build").length).toBeLessThan(5);
+  expect(w.spawns).toEqual([]);
+  w.after = after;
+  await designs($);
+  expect(w.spawns).toHaveLength(1);
+});
+
+test("a save that stops after such a build is told to Claude, and nothing is published", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = builds(world(on, { own: true, saveStopped: CLASH, ...OLD_BUILD }));
+  w.where.build = "old";
+  await start($);
+  expect(await designs($)).toContain("plan/app.json#mx-01");
+  await clock.advance(5);
+  expect(w.prompts.join()).toContain("--mine plan/app.json#mx-01");
+  expect(w.spawns).toEqual([]);
+});
+
+test("nothing is built or saved while an agent works on the map", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = builds(
+    world(on, { own: true, change: "a", build: LOST_WITH_FIX, ...OLD_BUILD }),
+  );
+  await start($);
+  await designs($);
+  expect(w.spawns).toHaveLength(1);
+  const before = ran(w, "build").length;
+  w.where.build = "old"; // the fixer has changed a rule
+  await designs($);
+  expect(ran(w, "build")).toHaveLength(before);
+  // It is done, and somebody has changed the map since: the next check builds that, and publishes it.
+  await report($, "ag1", "Repaired.", "completed", "fixer");
+  await clock.advance(5);
+  expect(w.spawns).toHaveLength(1);
+  w.build = CLEAN;
+  await designs($);
+  expect(ran(w, "build")).toHaveLength(before + 1);
+  expect(w.spawns.at(-1).subagentType).toBe("feature-map:publisher");
+});
+
+test("/designs upgrade of a held map: who looks at the failed tests is told not to publish", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, {
+    ...{ own: true, change: "a", pulled: "a" },
+    upgradeTestOut: "# pass 1\n# fail 2",
+  });
+  w.files[OWN_TOOL] = 'export const VERSION = "0.10.0";';
+  w.where.hold = NO_REF;
+  await start($);
+  await designs($, "upgrade");
+  await clock.advance(5);
+  expect(w.prompts.join()).toContain("Do not publish: import.app.ref");
+  // With all of them passed there is nothing to hand on.
+  w.files[OWN_TOOL] = 'export const VERSION = "0.10.0";';
+  Object.assign(w, { upgradeTestOut: "# pass 3\n# fail 0", ...LIVE_OK });
+  expect(await designs($, "upgrade")).toContain(
+    "tests pass. Not published: import.app.ref",
+  );
+  expect(w.spawns).toEqual([]);
+});
+
+test("what a check left half-done is not built and saved by an upgrade: the next check goes on with it", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, change: "a", ...LIVE_OK });
+  w.stops = (argv) => argv[2] === "build";
+  await start($);
+  await designs($);
+  w.stops = undefined;
+  w.where.build = "old";
+  w.after = (cmd) => {
+    if (cmd === "where") w.where.build = "old";
+  };
+  w.files[OWN_TOOL] = 'export const VERSION = "0.10.0";';
+  expect(await designs($, "upgrade")).toContain(
+    "Not published: an earlier check stopped",
+  );
+  expect(ran(w, "save")).toEqual([]);
+  expect(w.spawns).toEqual([]);
+  w.after = undefined;
+  await designs($);
+  expect(String(w.spawns[0].prompt)).toContain("App: project/B1.dc.html");
 });
