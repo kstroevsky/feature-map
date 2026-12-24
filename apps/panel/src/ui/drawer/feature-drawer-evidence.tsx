@@ -181,6 +181,8 @@ export interface DrawerAppEvidenceProps {
   statusKey: string;
   statusLabel: string;
   screens: readonly string[];
+  /** Where it is when the branches differ, already translated: branch names are not words. */
+  where: string | null;
   standing: string | null;
   earlier: {
     label: string;
@@ -203,6 +205,7 @@ export function DrawerAppEvidence({
   statusKey,
   statusLabel,
   screens,
+  where,
   standing,
   earlier,
   verdictPrefix,
@@ -237,6 +240,11 @@ export function DrawerAppEvidence({
           </>
         ) : null}
       </p>
+      {where ? (
+        <p className="who" data-i18n-skip="">
+          {where}
+        </p>
+      ) : null}
       {verdictPrefix ? (
         <p className="who">
           {t(verdictPrefix)}

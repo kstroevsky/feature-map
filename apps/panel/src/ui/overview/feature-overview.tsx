@@ -21,6 +21,8 @@ export interface FeatureOverviewProps<T extends FeatureOverviewRow> {
   currentPhaseSummary: string;
   /** Which code the page was read from, in English; null when the map cannot say. */
   codeNote: string | null;
+  /** The other branches a map of several was read from. */
+  codeTitle?: string;
   selectedCategory: string | null;
   selectedFeatureId: string | null;
   showNames: boolean;
@@ -85,6 +87,7 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
   currentPhaseTitle,
   currentPhaseSummary,
   codeNote,
+  codeTitle,
   selectedCategory,
   selectedFeatureId,
   showNames,
@@ -329,7 +332,11 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
               </button>
             ) : null}
           </p>
-          {codeNote ? <p className="ov-code">{t(codeNote)}</p> : null}
+          {codeNote ? (
+            <p className="ov-code" title={codeTitle}>
+              {t(codeNote)}
+            </p>
+          ) : null}
         </div>
       </div>
 

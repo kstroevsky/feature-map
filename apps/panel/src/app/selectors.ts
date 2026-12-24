@@ -52,6 +52,7 @@ import {
   PRIO,
   PROGRESS,
   progressOf,
+  progressShown,
   PROJECT,
   READY,
   RULES_TEXT,
@@ -708,7 +709,11 @@ export function featureTableRow(r: AppFeatureRow) {
     status = {
       kind: "status",
       className: "st " + (inApp ? "in-" + inApp.k : r.status),
-      title: inApp ? T(inApp.s) + " · " + T(statusTitle(r)) : statusTitle(r),
+      title: inApp
+        ? [appRec(r)?.o, T(inApp.s), T(statusTitle(r))]
+            .filter(Boolean)
+            .join(" · ")
+        : statusTitle(r),
       text: inApp ? inApp.t : statMeta?.t || r.status,
       platforms: PLATS.map((p) => {
         const check = checkOf(r.id, p.k);
@@ -1466,7 +1471,7 @@ export function initSelectors(): void {
         ? {
             k: "app",
             t: "In the app",
-            vals: PROGRESS,
+            vals: progressShown(),
             get: (r: AppFeatureRow) => [progressOf(r)],
           }
         : null,

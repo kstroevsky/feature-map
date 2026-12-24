@@ -3,6 +3,7 @@ import type {
   FeatureBindApi,
   FeatureBindData,
 } from "../../../../packages/design-preview/src/types";
+import { progressKinds, type PageCode } from "./app-code";
 import { byId, dict, localizeStaticShell, ownProp, slug, uniq } from "./dom";
 import {
   fmCore,
@@ -32,6 +33,10 @@ export interface AppCheckEntry {
   r?: string[];
   scr?: string[];
   w?: string[];
+  /** The only branch that has it, when the main line does not. */
+  o?: string;
+  /** The branches whose state differs from the main line's. */
+  on?: Array<[branch: string, state: string]>;
 }
 
 export interface AppCheckData {
@@ -119,6 +124,12 @@ export const PROGRESS = [
     t: "Found in the code",
     s: "Its words are in the app's code; nobody has read that code yet",
     sw: "found",
+  },
+  {
+    k: "branch",
+    t: "Only on a branch",
+    s: "Another branch of the code has it, the main one does not",
+    sw: "branch",
   },
   {
     k: "partial",
@@ -436,7 +447,18 @@ export function appState(r: { id: string }): string | null | undefined {
 }
 
 export function appFacts(r: { id: string }) {
-  return { state: appState(r), checked: !!appRec(r)?.v };
+  const rec = appRec(r);
+  return { state: appState(r), checked: !!rec?.v, onBranch: !!rec?.o };
+}
+
+/** The code the page was read from; null when the map cannot say. */
+export function pageCode(): PageCode | null {
+  return ((hasFB && FBD?.code) || null) as PageCode | null;
+}
+
+/** The kinds of progress this page has. */
+export function progressShown() {
+  return progressKinds(PROGRESS, APPD?.by || {});
 }
 
 export function progressOf(r: { id: string }): string {

@@ -10,7 +10,7 @@ import {
   wsRedo,
   wsUndo,
 } from "./commands";
-import { codeNote, type PageCode } from "./app-code";
+import { codeNote, codeTitle } from "./app-code";
 import {
   byId,
   clearSearch,
@@ -85,8 +85,9 @@ import {
   phShort,
   PLATS,
   PRIO,
-  PROGRESS,
   progressOf,
+  pageCode,
+  progressShown,
   PROJECT,
   READY,
   READY_TEXT,
@@ -665,13 +666,15 @@ function renderKpis(): void {
     });
   const flows = FLOWS.filter((x) => flowPhase(x).phase === k);
   const agreed = flows.filter((x) => flowState(x.id) === "agreed").length;
-  const appParts: Array<["found" | "partial" | "missing" | "unknown", string]> =
-    [
-      ["found", "found in the code, not confirmed"],
-      ["partial", "partly built"],
-      ["missing", "not built"],
-      ["unknown", "not found yet"],
-    ];
+  const appParts: Array<
+    ["found" | "branch" | "partial" | "missing" | "unknown", string]
+  > = [
+    ["found", "found in the code, not confirmed"],
+    ["branch", "only on a branch"],
+    ["partial", "partly built"],
+    ["missing", "not built"],
+    ["unknown", "not found yet"],
+  ];
   mountSlot("mountFeatureKpis", box, {
     app: progress && {
       inApp: progress.inApp,
@@ -1223,10 +1226,8 @@ function renderOverview() {
     currentPhase: CURRENT,
     currentPhaseTitle: currentPhase ? currentPhase.t : "",
     currentPhaseSummary: currentPhase ? currentPhase.s || "" : "",
-    codeNote: codeNote(
-      (hasFB ? FBD?.code : undefined) as PageCode | null | undefined,
-      fmtDate,
-    ),
+    codeNote: codeNote(pageCode(), fmtDate),
+    codeTitle: codeTitle(pageCode(), fmtDate),
     selectedCategory: st.ovPick == null ? null : st.ovPick,
     selectedFeatureId: st.sel || null,
     showNames: !!st.ovNames,
@@ -2128,7 +2129,7 @@ export function initViewsController(): void {
         app: {
           t: "Built",
           of: progressOf,
-          cats: () => PROGRESS.map((c) => ({ ...c })),
+          cats: () => progressShown().map((c) => ({ ...c })),
         },
       }
     : {};

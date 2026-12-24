@@ -2,6 +2,7 @@
 export type AppProgress =
   | "built"
   | "found"
+  | "branch"
   | "partial"
   | "missing"
   | "unknown"
@@ -12,13 +13,17 @@ export interface AppProgressFacts {
   state: string | null | undefined;
   /** Someone read the code and recorded what they found (`app --verdict`). */
   checked: boolean;
+  /** The main line does not have it: all this is about another branch of the code. */
+  onBranch?: boolean;
 }
 
 /**
  * Group the app check's states by how much is built. A match by words alone is `found`, not `built`; a feature the
  * check did not find is `unknown`, not `missing`: only someone who read the code can say that it is not there.
+ * What only another branch has is `branch`, all of it or a part: the product does not have it yet.
  */
 export function appProgressOf(facts: AppProgressFacts): AppProgress {
+  if (facts.onBranch) return "branch";
   switch (facts.state) {
     case "ui":
       return "built";
@@ -41,7 +46,7 @@ export function isBuilt(state: string | null | undefined): boolean {
 export interface AppProgressSummary {
   /** Features that count: everything but those removed from the app on purpose. */
   total: number;
-  /** Built and found together. */
+  /** Built and found together, on the main line when several branches are read. */
   inApp: number;
   counts: Readonly<Record<AppProgress, number>>;
 }
@@ -53,6 +58,7 @@ export function summarizeAppProgress(
   const counts: Record<AppProgress, number> = {
     built: 0,
     found: 0,
+    branch: 0,
     partial: 0,
     missing: 0,
     unknown: 0,

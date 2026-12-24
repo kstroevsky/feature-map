@@ -19,6 +19,17 @@ describe("app progress", () => {
       expect(of(state)).toBe("unknown");
   });
 
+  it("sets a feature that only another branch has apart, however much of it is there", () => {
+    for (const state of ["ui", "code", "partial"])
+      for (const checked of [true, false]) {
+        const facts = { state, checked };
+        expect(appProgressOf({ ...facts, onBranch: true })).toBe("branch");
+        expect(appProgressOf({ ...facts, onBranch: false })).toBe(
+          appProgressOf(facts),
+        );
+      }
+  });
+
   it("takes only fully built features out of what is left to build", () => {
     expect(["ui", "code"].every(isBuilt)).toBe(true);
     expect(
@@ -36,12 +47,14 @@ describe("app progress", () => {
       { state: "partial", checked: true },
       { state: "none", checked: false },
       { state: "removed", checked: true },
+      { state: "code", checked: true, onBranch: true },
     ]);
-    expect(summary.total).toBe(5);
+    expect(summary.total).toBe(6);
     expect(summary.inApp).toBe(3);
     expect(summary.counts).toEqual({
       built: 2,
       found: 1,
+      branch: 1,
       partial: 1,
       missing: 0,
       unknown: 1,

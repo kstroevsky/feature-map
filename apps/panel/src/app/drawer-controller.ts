@@ -1,5 +1,6 @@
 // Feature detail drawer, still preview slot, feature note drafts, variants block, and Claude/agent workspace tab.
 import { answerStanding, earlierAnswer } from "./app-answer";
+import { whereBuilt } from "./app-code";
 import {
   acceptDesignMatch,
   addIdea,
@@ -37,6 +38,7 @@ import {
   appRec,
   appState,
   APPV,
+  pageCode,
   progressOf,
   BMAP,
   boardName,
@@ -934,9 +936,9 @@ export function renderDrawer(): void {
   const blockers = openWorkOf(r);
   const RT = READY_TEXT.charAt(0).toUpperCase() + READY_TEXT.slice(1);
   const inAppText =
-    progressOf(r) === "found"
-      ? "Found in the app's code"
-      : "Already in the app";
+    { found: "Found in the app's code", branch: "Only on a branch" }[
+      progressOf(r)
+    ] || "Already in the app";
   const checkItems: Array<[string, string]> = [
     ...(built
       ? []
@@ -1034,8 +1036,9 @@ export function renderDrawer(): void {
     }
     const allApp = !!st.allEls["app:" + r.id];
     drawerBag.mount("mountDrawerAppEvidence", drawerSlot(drawer), {
-      statusKey: appSt,
-      statusLabel: appDef.t,
+      statusKey: appRecord?.o ? "branch" : appSt,
+      statusLabel: appRecord?.o ? "Only on a branch" : appDef.t,
+      where: whereBuilt(appRecord, pageCode()?.branch || "", T),
       screens: appRecord && Array.isArray(appRecord.w) ? appRecord.w : [],
       standing: answerStanding(appRecord?.v),
       // An answer says "in" where the check's states say where it was seen.

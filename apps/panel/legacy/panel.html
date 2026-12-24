@@ -118,6 +118,8 @@ kbd { font: 500 .7rem/1 var(--font-mono); padding: .16rem .36rem; border: 1px so
 /* one color per answer, the same on squares, bars and keys; an empty answer is an outline */
 .sw-good { --c: var(--good); } .sw-accent { --c: var(--accent); } .sw-gray { --c: var(--t-gray); } .sw-ink { --c: var(--ink); } .sw-ink3 { --c: var(--ink-3); }
 .sw-found { --c: repeating-linear-gradient(135deg, var(--good) 0 2px, transparent 2px 4px); --ring: inset 0 0 0 1.5px var(--good); }
+/* upright stripes, not the slanted ones of "found": told apart without color */
+.sw-branch { --c: repeating-linear-gradient(90deg, var(--accent-text) 0 2px, transparent 2px 5px); --ring: inset 0 0 0 1.5px var(--accent-text); }
 .sw-warn { --c: var(--warn); } .sw-bad { --c: var(--bad); }
 .sw-faint { --c: var(--s3); --ring: inset 0 0 0 1px var(--line-strong); }
 .sw-hollow { --c: transparent; --ring: inset 0 0 0 1.5px var(--ink-3); }
@@ -562,6 +564,7 @@ tr.gh th { background: var(--s2); padding: 0; border-bottom: 1px solid var(--lin
 .st::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--ink-4); flex: none; }
 .st.live::before, .st.in-built::before { background: var(--good); }
 .st.in-found::before { background: transparent; border: 2px solid var(--good); box-sizing: border-box; }
+.st.in-branch::before { background: linear-gradient(90deg, var(--accent-text) 50%, transparent 50%); border: 1.5px solid var(--accent-text); box-sizing: border-box; }
 .st.in-partial::before { background: var(--warn); } .st.in-missing::before { background: var(--bad); }
 .st.in-unknown::before { background: transparent; border: 1px dashed var(--ink-4); }
 .st.clickable::before { background: var(--accent); }
@@ -684,6 +687,7 @@ a.tag { text-decoration: none; }
 .earlier .evrow .tag { border-style: dashed; color: var(--ink-3); }
 .appst { border-style: solid; font-weight: 600; }
 .appst.app-ui, .appst.app-code { border-color: var(--good); color: var(--good); }
+.appst.app-branch { border-color: var(--accent-text); color: var(--accent-text); }
 .appst.app-partial, .appst.app-mention { border-color: var(--warn, #a15c00); color: var(--warn, #a15c00); }
 .appst.app-missing, .appst.app-removed, .appst.app-none { border-color: var(--line); color: var(--ink-3); }
 .evlist .apneg { color: var(--ink-3); text-decoration: line-through; }

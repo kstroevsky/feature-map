@@ -478,6 +478,8 @@
   "Seen in the running app, or confirmed by reading its code": "Видно в запущенном приложении или подтверждено чтением кода",
   "Found in the code": "Найдено в коде",
   "Its words are in the app's code; nobody has read that code yet": "Слова функции есть в коде приложения; сам код ещё никто не читал",
+  "Only on a branch": "Только в ветке",
+  "Another branch of the code has it, the main one does not": "Есть в другой ветке кода, в основной нет",
   "Partly built": "Сделано частично",
   "The app has some of it": "В приложении есть часть",
   "Not built": "Не сделано",
@@ -490,6 +492,12 @@
   "Nothing left to get ready": "Готовить больше нечего",
   "How far the app is": "Сколько уже сделано",
   "found in the code, not confirmed": "найдено в коде, не подтверждено",
+  "only on a branch": "только в ветке",
+  "built": "сделано",
+  "found in the code": "найдено в коде",
+  "possibly in the code": "возможно, есть в коде",
+  "removed from the app": "убрано из приложения",
+  "not found": "не найдено",
   "partly built": "сделано частично",
   "not built": "не сделано",
   "not found yet": "пока не найдено",
@@ -628,6 +636,10 @@
   [
    "^Read from (.+) at ([0-9a-f]{7}), (.+), with changes not yet committed$",
    "Прочитано из $1 на $2, $3, с незакоммиченными изменениями"
+  ],
+  [
+   "^Read from (.+) at ([0-9a-f]{7}), (.+), and (\\d+) other branch(?:es)?$",
+   "Прочитано из $1 на $2, $3, и ещё из $4 {plural $4|ветки|веток|веток}"
   ],
   [
    "^Read from (.+) at ([0-9a-f]{7}), (.+)$",

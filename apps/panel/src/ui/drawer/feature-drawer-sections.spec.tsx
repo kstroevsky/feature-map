@@ -197,6 +197,7 @@ describe("drawer sections and evidence", () => {
         statusKey="in"
         statusLabel="In the app"
         screens={["Reports"]}
+        where="main: not found · feat/next: built"
         verdictPrefix="Checked by reading the code: "
         verdictNote="Verified"
         standing={null}
@@ -221,6 +222,9 @@ describe("drawer sections and evidence", () => {
     );
     expect(appHtml).toContain('data-fkey="dr-app"');
     expect(appHtml).toContain("app-in");
+    expect(appHtml).toContain(
+      '<p class="who" data-i18n-skip="">main: not found · feat/next: built</p>',
+    );
 
     const refsHtml = renderToStaticMarkup(
       <DrawerReferenceSections
@@ -299,6 +303,7 @@ describe("drawer sections and evidence", () => {
           statusKey="code"
           statusLabel="In the app's code"
           screens={[]}
+          where={null}
           standing={standing}
           earlier={earlier}
           verdictPrefix={null}
@@ -337,6 +342,7 @@ describe("drawer sections and evidence", () => {
         statusKey="code"
         statusLabel="In the app's code"
         screens={[]}
+        where={null}
         standing={null}
         earlier={{
           label: "Partly in the app",
