@@ -22,13 +22,28 @@ import {
 } from "./git.mjs";
 import { placeOf } from "./place.mjs";
 
-/** Whether a commit is of a map alone: its marker and its config at the root. @param {string} top @param {string} rev */
-export function isMap(top, rev) {
+/**
+ * Whether a commit is of a map alone: its marker and its config at the root. unread: a clone made without the contents
+ * of its files cannot tell yet. Nothing is fetched to find out.
+ * @param {string} top
+ * @param {string} rev
+ * @returns {"yes" | "no" | "unread"}
+ */
+export function mapAt(top, rev) {
+  const env = { GIT_NO_LAZY_FETCH: "1" };
+  if (!rev) return "no";
   try {
-    git(top, ["cat-file", "-e", `${rev}:config.json`]);
-    return marksOwnMap(git(top, ["cat-file", "blob", `${rev}:${MARKER}`]));
+    const wanted = ["config.json", MARKER];
+    const files = git(
+      top,
+      ["ls-tree", "--full-tree", "--name-only", rev, ...wanted],
+      { env },
+    ).split("\n");
+    if (!wanted.every((name) => files.includes(name))) return "no";
+    const marker = git(top, ["cat-file", "blob", `${rev}:${MARKER}`], { env });
+    return marksOwnMap(marker) ? "yes" : "no";
   } catch {
-    return false;
+    return commitOf(top, rev) ? "unread" : "no";
   }
 }
 
@@ -54,13 +69,17 @@ const listed = (top, dir) =>
  */
 export function leftAt(top, dir, tip) {
   const head = listed(top, dir)?.head || "";
-  return head && !holds(top, head, tip) && isMap(top, head) ? head : "";
+  return head && !holds(top, head, tip) && mapAt(top, head) !== "no"
+    ? head
+    : "";
 }
 
 /** The command that brings a deleted branch back, when a checkout still has it. @param {string} top */
 export function restoring(top) {
   const heads = checkouts(top)
-    .filter((c) => path.basename(c.dir) === MAP_DIR && isMap(top, c.head))
+    .filter(
+      (c) => path.basename(c.dir) === MAP_DIR && mapAt(top, c.head) !== "no",
+    )
     .map((c) => c.head);
   if (!heads.length) return "";
   const last = git(top, ["rev-list", "--max-count=1", ...heads]);

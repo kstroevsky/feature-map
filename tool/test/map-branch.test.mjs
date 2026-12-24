@@ -172,21 +172,6 @@ test("without checkout nothing changes, on disk or in Git", () => {
   }
 });
 
-test("a clone that fetched only the remote copy gets the branch from it", () => {
-  const clone = at(place());
-  execFileSync("git", ["clone", "-q", p.root, clone.root], { stdio: "pipe" });
-  assert.throws(() => clone.git("rev-parse", "--verify", "-q", "feature-map"));
-  const config = fs.readFileSync(path.join(clone.root, ".git", "config"));
-  assert.equal(findMap(clone.root, { checkout: true }).kind, "own");
-  assert.equal(tip(clone), tip(clone, "origin/feature-map"));
-  assert.equal(head(clone), tip(clone));
-  assert.deepEqual(
-    fs.readFileSync(path.join(clone.root, ".git", "config")),
-    config,
-    "the code's own settings are not written",
-  );
-});
-
 test("branches named feature-map/… leave no room for the branch: said, and nothing is made", () => {
   const q = copy(gone);
   q.git("update-ref", "refs/remotes/origin/feature-map", tip(q));

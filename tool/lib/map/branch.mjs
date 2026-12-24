@@ -10,8 +10,8 @@ import { checkoutOf, inCode, trackedBy } from "./checkout.mjs";
 import {
   forward,
   hide,
-  isMap,
   leftAt,
+  mapAt,
   open,
   restoring,
   shown,
@@ -95,7 +95,7 @@ function look(status, at, checkout) {
   }
 
   const { place, entry, whose } = placeOf(dir, common);
-  if (entry && isMap(top, commitOf(top, headOf(dir)))) {
+  if (entry && mapAt(top, headOf(dir)) !== "no") {
     Object.assign(own(), { config });
     say(trackedBy(top).note);
     if (checkout) {
@@ -118,7 +118,18 @@ function look(status, at, checkout) {
 
   const tip = commitOf(top, MAP_REF);
   const from = tip || commitOf(top, FETCHED_REF);
-  if (!from || !isMap(top, from)) {
+  let known = mapAt(top, from);
+  if (known === "unread" && checkout)
+    try {
+      git(top, ["cat-file", "-e", `${from}:${MARKER}`]);
+      known = mapAt(top, from);
+    } catch (e) {
+      own();
+      return say(
+        `this clone does not have the map's files, and they could not be fetched: ${words(e)}`,
+      );
+    }
+  if (known === "no") {
     const lost = from ? "" : restoring(top);
     if (lost) own();
     else if (!inCode(status, at) && from)
@@ -150,7 +161,7 @@ function look(status, at, checkout) {
     say(
       leftAt(top, dir, from)
         ? `${MAP_DIR}/ was deleted, with commits that the branch ${MAP_BRANCH} does not have: \`where --checkout\` opens it at them again`
-        : `the map is not open in this checkout yet: \`where --checkout\` opens it in ${MAP_DIR}/`,
+        : `the map is not open in this checkout yet: \`where --checkout\` ${known === "unread" ? "fetches its files and " : ""}opens it in ${MAP_DIR}/`,
     );
   else {
     hide(top);
@@ -177,7 +188,7 @@ function keep(status, top) {
   const fetched = commitOf(top, MAP_REF) ? "" : commitOf(top, FETCHED_REF);
   if (
     fetched &&
-    isMap(top, fetched) &&
+    mapAt(top, fetched) !== "no" &&
     holds(top, commitOf(status.dir, "HEAD"), fetched)
   )
     makeBranch(top, fetched);

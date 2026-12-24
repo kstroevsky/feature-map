@@ -29,10 +29,10 @@ export function defaultConfig() {
 function commitLine(map) {
   const show = (/** @type {string} */ dir, /** @type {string[]} */ ...args) => {
     try {
-      return git(dir, [
-        ...["log", "-1", "--no-show-signature", "--format=%h · %cs · %s"],
-        ...args,
-      ]);
+      const log = ["log", "-1", "--no-show-signature"];
+      return git(dir, [...log, "--format=%h · %cs · %s", ...args], {
+        env: { GIT_NO_LAZY_FETCH: "1" },
+      });
     } catch {
       return "";
     }
