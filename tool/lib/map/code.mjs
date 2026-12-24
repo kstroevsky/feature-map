@@ -6,7 +6,7 @@ import { rel } from "../canvas.mjs";
 import { CODE_EXT, DOC_EXT, codeView } from "../code-view.mjs";
 import { git, gitBytes, repositoryOf } from "../git.mjs";
 import { evidenceRoot, inside } from "../paths.mjs";
-import { SKIP_DIRS } from "../project-files.mjs";
+import { SKIP_DIRS, mapFolders } from "../project-files.mjs";
 import { namedSources } from "../ref.mjs";
 
 /** @typedef {import("../types.js").WorkspaceConfig} WorkspaceConfig */
@@ -44,32 +44,33 @@ export function readCode(cfg, ref = "") {
 }
 
 /**
- * Whether something a build reads has changes that are not committed. The map's own folder and the design copies are
- * not the project's code, and neither is a file of a kind nobody reads.
+ * Whether something a build reads has changes that are not committed. The map's own folders are not the project's
+ * code, neither is a file of a kind nobody reads, and without a project root no documents are read at all.
  * @param {WorkspaceConfig} cfg
  * @param {string} top  the repository
  * @param {string[]} code  the app's folders
  */
 function changed(cfg, top, code) {
-  const root = path.resolve(evidenceRoot(cfg) || cfg.__dir);
+  const found = evidenceRoot(cfg);
+  const root = found ? path.resolve(found) : "";
   const home = path.resolve(cfg.__dir);
+  // A map at the project's root shares it: the folder is not left out then, only what the build writes there.
+  const around = [...(root ? [root] : []), ...code];
   const left = [
-    // A map at the project's root shares it, so there only what the build writes is left out.
-    ...(home === root
-      ? ["FEATURES.md", "DESIGNS.md"].map((f) => path.join(home, f))
-      : [home]),
-    ...(cfg.canvases || []).map((c) => rel(cfg, c.dir)),
+    ...mapFolders(cfg).filter((d) => !around.some((x) => inside(d, x))),
+    ...["FEATURES.md", "DESIGNS.md"].map((f) => path.join(home, f)),
   ];
   const named = namedSources(cfg);
   /** @param {string} file */
   const read = (file) => {
     if (left.some((d) => inside(d, file))) return false;
     if (named.some((d) => inside(d, file))) return true;
-    const parts = path.relative(root, file).split(path.sep);
+    const parts = path.relative(root || top, file).split(path.sep);
     if (parts.slice(0, -1).some((p) => SKIP_DIRS.has(p))) return false;
     if (code.some((d) => inside(d, file))) return true;
     const ext = path.extname(file).toLowerCase();
     return (
+      root !== "" &&
       inside(root, file) &&
       !parts.some((p) => p.startsWith(".")) &&
       (DOC_EXT.has(ext) || CODE_EXT.has(ext))

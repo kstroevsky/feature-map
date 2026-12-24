@@ -4,9 +4,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { rel } from "./canvas.mjs";
 import { CODE_EXT, DOC_EXT } from "./code-view.mjs";
 
 /** @typedef {import("./types.js").CodeView} CodeView */
+/** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
 
 export const SKIP_DIRS = new Set([
   "node_modules",
@@ -30,6 +32,20 @@ export const SKIP_DIRS = new Set([
   ".playwright-mcp",
 ]);
 const MAX_FILES = 20000;
+
+/**
+ * The folders in a project that are not the project's own: the map's, the design copies, and the tool.
+ * @param {WorkspaceConfig} cfg
+ */
+export function mapFolders(cfg) {
+  return [
+    path.resolve(cfg.__dir),
+    ...(cfg.canvases || []).map((c) => path.resolve(rel(cfg, c.dir))),
+    path
+      .resolve(rel(cfg, cfg.page || "."))
+      .replace(/[\\/]panel[\\/][^\\/]*$/, ""),
+  ];
+}
 
 /**
  * Every file of the project worth reading, in a stable order: documents and source files, skipping dependencies, build

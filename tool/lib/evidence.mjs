@@ -10,7 +10,7 @@ import { loadCanvas, rel } from "./canvas.mjs";
 import { codeView } from "./code-view.mjs";
 import { evidenceRoot } from "./paths.mjs";
 import { EVIDENCE_NOTE, fromEvidence, rulesToKeep } from "./evidence-rules.mjs";
-import { projectFiles } from "./project-files.mjs";
+import { projectFiles, mapFolders } from "./project-files.mjs";
 import { goneFrom, readHere, refOf, sourceAt } from "./ref.mjs";
 import { loadFeatures } from "./project.mjs";
 import { inventory } from "./layout.mjs";
@@ -263,13 +263,6 @@ export function gatherEvidence(cfg, o = {}) {
   const view = o.view || codeView(cfg, { ref: refOf(cfg) });
   if (view.ref) report.ref = view.ref;
   // The branch has the map's folder, the designs and the tool too, as they were there.
-  const skip = [
-    path.resolve(cfg.__dir),
-    ...canvases.map((c) => path.resolve(c.dir)),
-    path
-      .resolve(rel(cfg, cfg.page || "."))
-      .replace(/[\\/]panel[\\/][^\\/]*$/, ""),
-  ];
   const checklist =
     cfg.import && cfg.import.checklist
       ? sourceAt(cfg, view, cfg.import.checklist)
@@ -280,7 +273,7 @@ export function gatherEvidence(cfg, o = {}) {
     cfg.import?.checklist ? [cfg.import.checklist] : [],
   );
   if (gone.length) report.gone = gone;
-  const files = projectFiles(view, skip);
+  const files = projectFiles(view, mapFolders(cfg));
   /** @param {string} p */
   const relp = (p) =>
     path.relative(root, view.real(p)).split(path.sep).join("/");

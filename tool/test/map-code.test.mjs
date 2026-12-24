@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { gatherCoverage } from "../lib/coverage.mjs";
+import { readCode } from "../lib/map/code.mjs";
 import { builtData } from "./helpers/page-data.mjs";
 import { project } from "./helpers/repo.mjs";
 
@@ -85,6 +86,37 @@ test("the page says when what it read was not committed, and the map's own folde
   fs.rmSync(path.join(p.root, "app", "src", "strings.txt"));
   fs.rmSync(path.join(p.root, "app", "src", "Mixer.tsx"));
   assert.equal(p.built().code.changed, true, "a file that is gone");
+});
+
+test("the tool's own copy in the project is not what the build read", () => {
+  const p = mapped();
+  p.edit((c) => (c.page = "../tools/feature-bind/panel/panel.html"));
+  p.put("tools/feature-bind/lib/build.mjs", "// upgraded, not committed\n");
+  p.put("tools/feature-bind/README.md", "the tool\n");
+  assert.equal(readCode(p.load())?.changed, undefined);
+  p.put("tools/other.mjs", "// the project's own\n");
+  assert.equal(readCode(p.load())?.changed, true);
+});
+
+test("with no documents to read, only the app and the named sources count", () => {
+  for (const off of [
+    (/** @type {ReturnType<typeof mapped>} */ p) =>
+      p.edit((c) => (c.import.evidence = false)),
+    (/** @type {ReturnType<typeof mapped>} */ p) =>
+      fs.rmSync(path.join(p.root, ".feature-map.json")),
+  ]) {
+    const p = mapped();
+    off(p);
+    p.edit((c) => (c.import.checklist = "../list.md"));
+    p.put("feature-map/notes.md", "the map's own\n");
+    p.put("docs/new.md", "nobody reads this\n");
+    assert.equal(readCode(p.load())?.changed, undefined);
+    p.put("list.md", "- [ ] a source the config names\n");
+    assert.equal(readCode(p.load())?.changed, true);
+    fs.rmSync(path.join(p.root, "list.md"));
+    p.put("app/src/strings.txt", "in the app's folder\n");
+    assert.equal(readCode(p.load())?.changed, true);
+  }
 });
 
 test("a map of a named branch names it and its commit, whatever this checkout holds", () => {
