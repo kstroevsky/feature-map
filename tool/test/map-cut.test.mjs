@@ -289,7 +289,7 @@ test("only the tool was killed, by a time limit, and its Git goes on: it is wait
   for (const make of [cutOpen, cutForward]) {
     const q = make(true);
     q.commitTo("feature-map", "later", { "z.txt": "newer\n" });
-    goOn(q, 0.3);
+    goOn(q, 1);
     const s = findMap(q.root, { checkout: true });
     assert.deepEqual([!!s.config, s.notes], [true, []]);
     level(q);
