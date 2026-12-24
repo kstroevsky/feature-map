@@ -111,6 +111,12 @@ export async function change(
   return node($, c, [...args, "--no-save"], timeoutMs);
 }
 
+/** Whether a command came to its end. A build that found lost bindings ends with an error too, after it wrote the page. */
+export const cameToEnd = (
+  cmd: string | undefined,
+  r: { exitCode: number; stdout: string },
+) => r.exitCode === 0 || (cmd === "build" && /^wrote /m.test(r.stdout));
+
 /** The same for one that has to come to its end, or the branch would get half of a sync. A map in the code goes on. */
 export async function changeWhole(
   $: any,
@@ -119,10 +125,7 @@ export async function changeWhole(
   timeoutMs?: number,
 ) {
   const r = await change($, c, args, timeoutMs);
-  // A build that found lost bindings ends with an error too, after it wrote the page.
-  const whole =
-    r.exitCode === 0 || (args[0] === "build" && /^wrote /m.test(r.stdout));
-  if (c.own && !whole)
+  if (c.own && !cameToEnd(args[0], r))
     throw new Error(`${args[0]} stopped: ${saidBy(r).slice(0, 300)}`);
   return r;
 }

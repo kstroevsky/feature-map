@@ -9,6 +9,7 @@ import type { Ctx } from "./project";
 import { handOff, handedTo, heldText } from "./agents";
 import {
   begun,
+  cameToEnd,
   change,
   changeWhole,
   commitSync,
@@ -82,7 +83,8 @@ export async function applyAcceptedFixes(
 
     const b = await change($, c, ["build", c.cfgPath], 180000);
     buildOutput = b.stdout || "";
-    if (b.exitCode !== 0)
+    // A binding that is lost has nothing to do with these: whether they took is asked below.
+    if (c.own ? !cameToEnd("build", b) : b.exitCode !== 0)
       throw new Error(
         "build after accepted design matches failed: " +
           (b.stderr || b.stdout).trim().slice(0, 400),
