@@ -137,16 +137,29 @@ async function saved(dir, argv, run) {
   /** @type {string[]} */
   const said = [];
   const { log } = console;
-  // What a command that failed has done is half of something: it is not for everybody.
-  const left = () => {
-    const now = treeOf(dir);
-    if (now === before) return false;
-    const files = changes(dir, "diff-tree", before, now).map((c) =>
-      nameOf(c.file),
-    );
+  /** @param {string} why */
+  const notSaved = (why) =>
     console.error(
-      `not saved: the command did not come to its end, and had changed ${several(files)} in ${MAP_DIR}/. Look at that, then save it:\n  ${saveCommand(dir, messageOf(argv, said), [])}`,
+      `not saved${why}:\n  ${saveCommand(dir, messageOf(argv, said), [])}`,
     );
+  // What a command that failed has done is half of something: it is not for everybody. This never throws: why the
+  // command failed is still to be said.
+  const left = () => {
+    const half = "the command did not come to its end, and";
+    try {
+      const now = treeOf(dir);
+      if (now === before) return false;
+      const files = changes(dir, "diff-tree", before, now).map((c) =>
+        nameOf(c.file),
+      );
+      notSaved(
+        `: ${half} had changed ${several(files)} in ${MAP_DIR}/. Look at that, then save it`,
+      );
+    } catch (e) {
+      notSaved(
+        `: ${half} Git cannot read what it left in ${MAP_DIR}/: ${words(e)}. Mend that, then save it`,
+      );
+    }
     return true;
   };
   // Also when it ends the process, or waits for something that never comes.
@@ -167,7 +180,13 @@ async function saved(dir, argv, run) {
     console.log = log;
     process.off("exit", ended);
   }
-  if (treeOf(dir) === before) return;
+  try {
+    if (treeOf(dir) === before) return;
+  } catch (e) {
+    notSaved(`, it stays in ${MAP_DIR}/: ${words(e)}. Mend that, then save it`);
+    process.exitCode ||= 1;
+    return;
+  }
   const { state, text } = saveMap(dir, messageOf(argv, said));
   if (state !== "nothing") console.error(text);
   if (state === "stopped") process.exitCode ||= 1;

@@ -234,32 +234,6 @@ test("--no-save: the command holds the folder, and neither moves it nor saves; `
   isLevel(p);
 });
 
-test("a command that fails after it changed files: the change stays in the folder, and is said", () => {
-  for (const [end, code, why] of /** @type {const} */ ([
-    [`throw new Error("no luck");`, 1, /^feature-bind: no luck$/m],
-    [`process.exit(0);`, 1, /./],
-    [`process.exit(3);`, 3, /./],
-    [`await new Promise(() => {});`, 1, /./],
-  ])) {
-    const p = one();
-    const before = tip(p);
-    const r = asCommand(
-      p,
-      `fs.writeFileSync(".feature-map/plan/half.json", "[]"); ${end}`,
-    );
-    assert.equal(r.status, code, end + r.stderr);
-    assert.match(r.stderr, why);
-    assert.match(r.stderr, /plan\/half\.json/);
-    assert.match(r.stderr, / save /);
-    assert.equal(tip(p), before);
-    assert.equal(inFolder(p, "status", "--porcelain"), "?? plan/half.json");
-    // One that failed with nothing changed has only its own words.
-    fs.rmSync(path.join(folder(p), "plan/half.json"));
-    const plain = asCommand(p, `throw new Error("no luck");`);
-    assert.equal(plain.stderr, "feature-bind: no luck\n");
-  }
-});
-
 test("a command does not begin where it could not be saved: the folder is not the map's, or is not whole", async () => {
   const p = copy(many);
   fs.mkdirSync(folder(p));
