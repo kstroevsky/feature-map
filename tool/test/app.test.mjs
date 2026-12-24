@@ -661,9 +661,11 @@ test(
     });
     const out = tmp();
     B.build(load(), { out, dry: true });
-    const srv = await serve(out);
+    // Chrome first: a server left open by a failed start keeps the whole test run waiting.
     const page = await launch(/** @type {string} */ (findChrome()));
+    let srv;
     try {
+      srv = await serve(out);
       await page.goto(srv.url + "/index.html#f-ex-02");
       const got = await page.eval(`new Promise((done) => {
         const t0 = Date.now();
@@ -703,7 +705,7 @@ test(
       );
     } finally {
       await page.close();
-      srv.close();
+      srv?.close();
     }
   },
 );

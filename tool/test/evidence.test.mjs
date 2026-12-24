@@ -702,9 +702,11 @@ test(
         ]) + "</body>",
       ),
     );
-    const srv = await serve(dir);
+    // Chrome first: a server left open by a failed start keeps the whole test run waiting.
     const page = await launch(/** @type {string} */ (chrome));
+    let srv;
     try {
+      srv = await serve(dir);
       await page.goto(srv.url + "/index.html");
       const tagged = async () =>
         page.eval(
@@ -729,7 +731,7 @@ test(
       assert.deepEqual(page.errors, []);
     } finally {
       await page.close();
-      srv.close();
+      srv?.close();
     }
   },
 );
