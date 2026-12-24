@@ -81,6 +81,53 @@ test("an answer read on a branch is shown, and the main line keeps its own", () 
   );
 });
 
+test("words alone on a branch do not outweigh a person's answer on the main line", () => {
+  const p = product([], { "feat/a": [], "feat/b": [] });
+  p.answer("mx-02", "missing", "main");
+  p.commitTo("feat/b", "a label", shows("mx-02"));
+  const shown = () => {
+    const x = p.report().byFeature["mx-02"];
+    return [x.state, x.only, x.verdict?.state, x.earlier, x.on];
+  };
+  const on = [["feat/b", "code"]];
+  assert.deepEqual(shown(), ["missing", undefined, "missing", undefined, on]);
+  assert.equal(p.report().counts.inApp, 0);
+  // It is one to read on that branch, and nothing to look at again on the main line.
+  const todo = p.app("--todo");
+  assert.match(
+    todo,
+    /to read on feat\/b \(1\)[^\n]*--ref feat\/b:\n {2}mx-02 [^\n]*\n {6}look at: app\/src\/mx-02\.tsx:2/,
+  );
+  assert.doesNotMatch(todo, /to look at again/);
+  assert.match(p.app(), /4 features no match settles/);
+  // Once somebody has read it there, the answer counts, either way.
+  p.answer("mx-02", "missing", "feat/b");
+  assert.doesNotMatch(p.app("--todo"), /to read on feat\/b/);
+  p.answer("mx-02", "in", "feat/b", file("mx-02") + ":2");
+  assert.deepEqual(shown().slice(0, 3), ["code", "feat/b", "in"]);
+  assert.doesNotMatch(p.app("--todo"), /to read on feat\/b/);
+});
+
+test("a feature whose answer on the main line is to be looked at again is not settled by a branch", () => {
+  for (const state of ["in", "partial"]) {
+    const p = product([], { "feat/a": [] });
+    p.commitTo("main", "export", { "app/src/Export.tsx": "// one\n" });
+    p.answer("mx-02", state, "main", "app/src/Export.tsx:1");
+    p.commitTo("main", "changed", { "app/src/Export.tsx": "// two\n" });
+    p.commitTo("feat/a", "built", shows("mx-02"));
+    p.answer("mx-02", "in", "feat/a", file("mx-02") + ":2");
+    const x = p.report().byFeature["mx-02"];
+    assert.deepEqual(
+      [x.state, x.only, x.earlier?.state, x.on],
+      ["none", undefined, state, [["feat/a", "code"]]],
+    );
+    assert.match(
+      p.app("--todo"),
+      /to look at again \(1\); [^\n]*--ref main:\n {2}mx-02 /,
+    );
+  }
+});
+
 test("removed on the main line stays removed, whatever an old branch still has", () => {
   const p = product([], { "feat/old": ["mx-02"] });
   p.answer("mx-02", "removed", "main");
