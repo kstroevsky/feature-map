@@ -178,6 +178,34 @@ function written(
   );
 }
 
+/** Whether two versions of a file say the same. @param {string} file @param {string | null} a @param {string | null} b */
+function sameText(file, a, b) {
+  if (a === b) return true;
+  if (isCopy(file) || a === null || b === null) return false;
+  const [x, y] = [parsed(a), parsed(b)];
+  return x !== undefined && content(x) === content(y);
+}
+
+/**
+ * Whether a record is the same in two versions of a file, by the name that `mergeFile` gave it; "" is the whole file.
+ * One that is in neither is the same, and so is one that cannot be told.
+ * @param {string} file
+ * @param {string} record
+ * @param {string | null} a
+ * @param {string | null} b
+ */
+export function sameIn(file, record, a, b) {
+  if (record === "" || sameText(file, a, b)) return sameText(file, a, b);
+  const [x, y] = [a, b].map((t) => (t === null ? undefined : parsed(t)));
+  /** @type {Map<string, boolean>} */
+  const same = new Map();
+  mergeRecords(file, [x, y, y], (name, was, is) => {
+    same.set(name, content(was) === content(is));
+    return is;
+  });
+  return same.get(record) ?? true;
+}
+
 /**
  * One file from the version both sides started from, this checkout's and the branch's. A record one side changed
  * is taken; one both changed is the branch's and is named in `clashes`, unless `keep` says whose.
@@ -204,22 +232,16 @@ export function mergeFile(file, { base, mine, branch }, keep = () => null) {
     clashes: [...clashes],
   });
 
-  const copy = isCopy(file);
   const same = (
     /** @type {string | null} */ a,
     /** @type {string | null} */ b,
-  ) => {
-    if (a === b) return true;
-    if (copy || a === null || b === null) return false;
-    const [x, y] = [parsed(a), parsed(b)];
-    return x !== undefined && content(x) === content(y);
-  };
+  ) => sameText(file, a, b);
   const whole = () => {
     if (same(mine, branch) || same(mine, base)) return done(branch);
     if (same(branch, base)) return done(mine);
     return done(settle("") === "mine" ? mine : branch);
   };
-  if (copy || mine === null || branch === null) return whole();
+  if (isCopy(file) || mine === null || branch === null) return whole();
 
   const values = [base, mine, branch].map((t) =>
     t === null ? undefined : parsed(t),

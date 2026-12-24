@@ -9,8 +9,8 @@ import path from "node:path";
 import { commitOf, git } from "../git.mjs";
 import { holds } from "../ref.mjs";
 import { MAP_REF, idOf, mapGit, real } from "./git.mjs";
-import { stillThere } from "./merge-commits.mjs";
 import { moveRef } from "./refs.mjs";
+import { stillThere } from "./still-there.mjs";
 
 const REFS = "refs/feature-map/unsaved/";
 

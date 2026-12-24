@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { featureRowsJson } from "../lib/layout.mjs";
-import { bindingKey, mergeFile } from "../lib/map/merge-records.mjs";
+import { bindingKey, mergeFile, sameIn } from "../lib/map/merge-records.mjs";
 import { KINDS, randomPair } from "./helpers/random-edits.mjs";
 
 const json = (value, indent = 1) => JSON.stringify(value, null, indent) + "\n";
@@ -415,6 +415,15 @@ test("200 random pairs with records that both sides changed: each is named, and 
     const open = read();
     assert.deepEqual(open.clashes.sort(), names, `seed ${seed}`);
     assert.deepEqual(open.records, expected, `seed ${seed}`);
+    // By the same names: whether a record is the same in two versions.
+    for (const name of names) {
+      const same = (a, b) => sameIn(file, name, sides[a], sides[b]);
+      assert.equal(same("mine", "branch"), false, `seed ${seed}, ${name}`);
+      assert.equal(same("branch", "branch"), true);
+      const kept = mergeFile(file, sides, () => "mine").text;
+      assert.equal(sameIn(file, name, kept, sides.mine), true);
+      assert.equal(sameIn(file, name, kept, sides.branch), false);
+    }
     for (const side of ["mine", "branch"]) {
       const r = read(() => side);
       assert.deepEqual(r.clashes, [], `seed ${seed}`);

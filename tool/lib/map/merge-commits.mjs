@@ -18,7 +18,7 @@ import { isCopy, mergeFile } from "./merge-records.mjs";
 /** @typedef {(file: string, record: string) => "mine" | "branch" | null} Choose */
 
 /** @param {string} id  as Git writes it: all zeros where there is no file */
-const isNone = (id) => /^0+$/.test(id);
+export const isNone = (id) => /^0+$/.test(id);
 /** Names are read byte by byte: they are not always UTF-8. @param {string} file */
 export const nameOf = (file) => Buffer.from(file, "latin1").toString();
 
@@ -42,6 +42,22 @@ export function contentsOf(dir, ids) {
 }
 
 /**
+ * Versions of a file as texts. Only words can be put together: of anything else the ids say whether it is the same, and
+ * "#" that it is no JSON.
+ * @param {Map<string, Buffer>} contents
+ * @param {string[]} ids
+ */
+export function textsOf(contents, ids) {
+  const plain = ids.every((id) => {
+    const bytes = contents.get(id);
+    return isNone(id) || (bytes && Buffer.from(bytes.toString()).equals(bytes));
+  });
+  return ids.map((id) =>
+    isNone(id) ? null : plain ? String(contents.get(id)) : `#${id}`,
+  );
+}
+
+/**
  * One file that both sides changed, each in its own way.
  * @param {string} dir
  * @param {Change} mine
@@ -52,18 +68,8 @@ export function contentsOf(dir, ids) {
 function together(dir, mine, branch, contents, keep) {
   const name = nameOf(mine.file);
   const ids = { base: mine.was, mine: mine.id, branch: branch.id };
-  // Only words can be put together. Of anything else the ids say whether it is the same, and "#" that it is no JSON.
-  const plain = [ids.base, ids.mine, ids.branch].every((id) => {
-    const bytes = contents.get(id);
-    return isNone(id) || (bytes && Buffer.from(bytes.toString()).equals(bytes));
-  });
-  const textOf = (/** @type {string} */ id) =>
-    isNone(id) ? null : plain ? String(contents.get(id)) : `#${id}`;
-  const sides = {
-    base: textOf(ids.base),
-    mine: textOf(ids.mine),
-    branch: textOf(ids.branch),
-  };
+  const texts = textsOf(contents, [ids.base, ids.mine, ids.branch]);
+  const sides = { base: texts[0], mine: texts[1], branch: texts[2] };
   const { text, clashes } = mergeFile(name, sides, keep);
   const id =
     text === sides.branch
@@ -186,25 +192,6 @@ export function mergeFiles(dir, { base, mine, branch }, keep = () => null) {
       `${several(lost.map(nameOf))} is in the way of a file or a folder of the same name`,
     );
   return { tree, clashes };
-}
-
-/**
- * Whether later files of a folder still have all that an earlier commit of it changed. They do, unless a person took
- * something out again; a record that was edited once more is there.
- * @param {string} dir
- * @param {string} base  the commit the folder was at both times
- * @param {string} earlier
- * @param {string} later  a commit or a tree
- */
-export function stillThere(dir, base, earlier, later) {
-  const tree = idOf(dir, `${later}^{tree}`);
-  if (idOf(dir, `${earlier}^{tree}`) === tree) return true;
-  try {
-    const sides = { base, mine: earlier, branch: later };
-    return mergeFiles(dir, sides).tree === tree;
-  } catch {
-    return false; // a file has the name of a folder now
-  }
 }
 
 /**

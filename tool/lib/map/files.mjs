@@ -118,6 +118,17 @@ export function snapshot(dir, use, from) {
 /** That tree alone. @param {string} dir @param {string} [from] */
 export const treeOf = (dir, from) => snapshot(dir, (tree) => tree, from);
 
+/** Git's list of changes, read. @param {Buffer} found @returns {Change[]} */
+const listed = (found) =>
+  [
+    ...found
+      .toString("latin1")
+      .matchAll(/:(\d+) (\d+) (\w+) (\w+) ([A-Z])\0([^\0]+)\0/g),
+  ].map(([, wasMode, mode, was, id, status, file]) => ({
+    ...{ wasMode, mode, was, id },
+    ...{ status, file },
+  }));
+
 /**
  * What differs between two trees, or a tree and the index.
  * @param {string} dir
@@ -125,18 +136,21 @@ export const treeOf = (dir, from) => snapshot(dir, (tree) => tree, from);
  * @param {...string} args
  * @returns {Change[]}
  */
-export function changes(dir, command, ...args) {
-  const found = gitBytes(dir, [
-    ...[command, "-r", "-z", "--no-renames"],
-    ...args,
-  ]).toString("latin1");
-  return [
-    ...found.matchAll(/:(\d+) (\d+) (\w+) (\w+) ([A-Z])\0([^\0]+)\0/g),
-  ].map(([, wasMode, mode, was, id, status, file]) => ({
-    ...{ wasMode, mode, was, id },
-    ...{ status, file },
-  }));
-}
+export const changes = (dir, command, ...args) =>
+  listed(gitBytes(dir, [command, "-r", "-z", "--no-renames", ...args]));
+
+/** What each of these commits changed, a merge against each of its parents. @param {string} dir @param {string[]} commits */
+export const changesIn = (dir, commits) =>
+  listed(
+    gitBytes(
+      dir,
+      [
+        ...["diff-tree", "--stdin", "--no-commit-id", "--root", "-m"],
+        ...["-r", "-z", "--no-renames"],
+      ],
+      { input: commits.map((commit) => `${commit}\n`).join("") },
+    ),
+  );
 
 /**
  * What Git left undone when it moved the folder. It ends well also when it could not write or delete a file, and the

@@ -19,9 +19,9 @@ import {
   several,
   words,
 } from "./git.mjs";
-import { stillThere } from "./merge-commits.mjs";
 import { placeOf } from "./place.mjs";
 import { moveRef } from "./refs.mjs";
+import { stillThere } from "./still-there.mjs";
 
 /** The last commit made of this folder's files, in its own Git directory. */
 const SAVED = "feature-map-saved";

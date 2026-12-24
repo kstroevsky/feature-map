@@ -32,6 +32,8 @@ import {
 const save = (p, message = "a save", o) => saveMap(folder(p), message, o);
 /** @param {Repo} p */
 const names = (p) => unsavedSaves(folder(p)).map((u) => u.name);
+/** @param {string} name */
+const unsavedRef = (name) => `refs/feature-map/unsaved/${name}`;
 /** A folder whose edit of mx-01 clashes with the branch's. @param {Repo} p @param {string} [words] */
 const clash = (p, words = "mine") => {
   say(p, "mx-01", words);
@@ -61,7 +63,7 @@ test("a person took the edits out of the folder after a save stopped: it stays k
     assert.equal(r.state, "saved");
     const [name] = names(p);
     assert.ok(name, `way ${i}: the only copy of the edit is gone`);
-    assert.equal(note(p, "mx-01", `refs/feature-map/unsaved/${name}`), "first");
+    assert.equal(note(p, "mx-01", unsavedRef(name)), "first");
     assert.ok(r.text.includes(`--from ${name}`), "and it is said");
     clash(p, "second");
     assert.deepEqual(names(p), [name, name + "-2"]);
@@ -142,4 +144,135 @@ test("a person took the edits out, and the save was settled from another checkou
     ["mine", "other work"],
   );
   isLevel(other);
+});
+
+test("a person took the branch's version of a record after a save stopped: their own stays kept, and it is said", () => {
+  /** @type {Array<[string, (p: Repo) => void]>} */
+  const ways = [
+    ["with Git", (p) => inFolder(p, "checkout", "feature-map", "--", APP)],
+    ["by hand", (p) => say(p, "mx-01", "not first")],
+    [
+      "after the branch changed it again",
+      (p) => {
+        elsewhere(p, "mx-01", "third");
+        inFolder(p, "checkout", "feature-map", "--", APP);
+      },
+    ],
+  ];
+  for (const [how, take] of ways) {
+    const p = one();
+    clash(p, "first");
+    const [name] = names(p);
+    take(p);
+    say(p, "mx-05", "other work");
+    const r = save(p);
+    assert.equal(r.state, "saved", how + r.text);
+    assert.deepEqual(names(p), [name], `${how}: the only copy is gone`);
+    assert.equal(note(p, "mx-01", unsavedRef(name)), "first");
+    assert.ok(r.text.includes(`--from ${name}`), how);
+    isLevel(p);
+  }
+  // The version the branch had for a while only: that is not what it has now, so both are kept.
+  const p = one();
+  clash(p, "first");
+  elsewhere(p, "mx-01", "third");
+  say(p, "mx-01", "not first");
+  assert.equal(save(p).state, "stopped");
+  assert.deepEqual(
+    names(p).map((name) => note(p, "mx-01", unsavedRef(name))),
+    ["first", "not first"],
+  );
+});
+
+test("the same for the version of the fetched branch, and for the one before a commit made by hand here", () => {
+  for (const words of ["fetched", "saved"]) {
+    const p = one();
+    say(p, "mx-01", "saved");
+    save(p);
+    const at = tip(p);
+    if (words === "fetched") {
+      elsewhere(p, "mx-01", words);
+      p.git("update-ref", "refs/remotes/origin/feature-map", tip(p));
+      p.git("update-ref", "refs/heads/feature-map", at);
+    }
+    say(p, "mx-01", "by hand");
+    inFolder(p, "commit", "-qam", "by hand");
+    say(p, "mx-01", "first");
+    // The two saves clash in another file: the branch never touches this one.
+    p.put(".feature-map/plan/notes.md", "here\n");
+    p.commitTo("feature-map", "there", { "plan/notes.md": "there\n" });
+    assert.equal(save(p).state, "stopped");
+    const [name] = names(p);
+    say(p, "mx-01", words);
+    assert.equal(save(p, "x", { mine: ["all"] }).state, "saved");
+    assert.deepEqual(names(p), [name], `${words}: the only copy is gone`);
+    assert.equal(note(p, "mx-01", unsavedRef(name)), "first");
+  }
+});
+
+test("the same when the branch removed the record or the file, and for a file that is taken whole", () => {
+  const some = answered({ "mx-01": { note: "x" }, "mx-02": { note: "x" } });
+  const mine = answered({ "mx-01": { note: "me" }, "mx-02": { note: "x" } });
+  const less = answered({ "mx-02": { note: "x" } });
+  for (const [file, before, here, there] of /** @type {const} */ ([
+    [APP, some, mine, less],
+    [APP, some, mine, null],
+    ["plan/notes.md", "one\n", "mine\n", "theirs\n"],
+    ["design/a/b.html", "<p>one", "<p>mine", "<p>theirs"],
+  ])) {
+    const p = one();
+    p.commitTo("feature-map", "before", { [file]: before });
+    findMap(p.root, { checkout: true });
+    p.put(`.feature-map/${file}`, here);
+    p.commitTo("feature-map", "there", { [file]: there });
+    assert.equal(save(p).state, "stopped", file);
+    const [name] = names(p);
+    if (there === null) fs.rmSync(path.join(folder(p), file));
+    else p.put(`.feature-map/${file}`, there);
+    p.put(".feature-map/plan/other.md", "other work\n");
+    const r = save(p);
+    assert.equal(r.state, "saved", r.text);
+    assert.deepEqual(names(p), [name], `${file}: the only copy is gone`);
+    assert.equal(p.git("show", `${unsavedRef(name)}:${file}`), here);
+  }
+});
+
+test("a person took the branch's version, and theirs was settled from another checkout: this folder does not undo it", () => {
+  /** @type {Array<(p: Repo) => void>} */
+  const ways = [
+    (p) => inFolder(p, "checkout", "feature-map", "--", APP),
+    (p) => say(p, "mx-01", "not mine"),
+  ];
+  for (const take of ways) {
+    const [p, other] = two();
+    clash(other);
+    const [name] = names(p);
+    take(other);
+    say(other, "mx-05", "other work");
+    const o = { from: name, mine: ["all"] };
+    assert.equal(save(p, "settle", o).state, "saved");
+    const at = tip(p);
+    const r = save(other);
+    assert.deepEqual([r.state, tip(p)], ["stopped", at], r.text);
+    assert.deepEqual(r.clashes, [{ file: APP, record: "mx-01" }]);
+    assert.equal(note(p, "mx-01", "feature-map"), "mine");
+    assert.equal(save(other, "x", { branch: ["all"] }).state, "saved");
+    assert.deepEqual(
+      ["mx-01", "mx-05"].map((id) => note(p, id, "feature-map")),
+      ["mine", "other work"],
+    );
+    isLevel(other);
+  }
+});
+
+test("a record that was edited once more is in the later save: the stopped one goes", () => {
+  const p = one();
+  say(p, "mx-02", "x");
+  save(p);
+  clash(p, "first");
+  say(p, "mx-01", "both of them");
+  assert.equal(save(p, "x", { mine: ["all"] }).state, "saved");
+  assert.equal(note(p, "mx-01", "feature-map"), "both of them");
+  assert.deepEqual(names(p), []);
+  assert.equal(p.git("for-each-ref", "refs/feature-map"), "");
 });
