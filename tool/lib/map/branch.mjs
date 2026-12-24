@@ -7,13 +7,14 @@ import { commitOf, git } from "../git.mjs";
 import { MAP_DIR, MARKER, isOwnMap } from "../paths.mjs";
 import { holds } from "../ref.mjs";
 import { checkoutOf, inCode, trackedBy } from "./checkout.mjs";
-import { finish } from "./files.mjs";
+import { cutBy, finish, markIn, progress, unmark } from "./cut.mjs";
 import {
   forward,
   hide,
   leftAt,
   mapAt,
   open,
+  otherTool,
   restoring,
   shown,
   standing,
@@ -27,7 +28,7 @@ import {
   words,
 } from "./git.mjs";
 import { withFolderLockSync } from "./lock.mjs";
-import { headOf, join, lockedAway, placeOf, progress } from "./place.mjs";
+import { headOf, join, lockedAway, placeOf } from "./place.mjs";
 
 export { MAP_DIR };
 export { treeOf } from "./files.mjs";
@@ -149,6 +150,7 @@ function opened(status, common, checkout) {
   if (!begun && mapAt(top, headOf(dir)) === "no") return false;
   own(status, false);
   if (checkout) join(dir, entry);
+  const mark = markIn(entry);
   if (how !== "whole") {
     const first = !fs.existsSync(path.join(entry, "index"));
     const why = checkout
@@ -163,8 +165,18 @@ function opened(status, common, checkout) {
   }
   own(status);
   say(trackedBy(top).note);
-  if (checkout) keep(status, top);
-  else say(whereItIs(dir, place));
+  if (checkout) {
+    unmark(entry);
+    keep(status, top);
+    // The command that began a checkout was killed, and told nobody what it did.
+    if (mark && mark.from === mark.to) status.made = true;
+    else if (mark) {
+      const head = commitOf(dir, "HEAD");
+      status.moved = head !== mark.from;
+      status.toolChanged = otherTool(dir, mark.from, head);
+    }
+    if (progress(dir, entry) !== "whole") own(status, false);
+  } else say(whereItIs(dir, place));
   return true;
 }
 
@@ -218,7 +230,11 @@ function closed(status, at, common, checkout) {
   try {
     open(top, dir, left || from);
   } catch (e) {
-    return say(`${MAP_DIR}/ could not be opened: ${words(e)}`);
+    return say(
+      placeOf(dir, common).entry
+        ? cutBy(e)
+        : `${MAP_DIR}/ could not be opened: ${words(e)}`,
+    );
   }
   own(status);
   status.made = true;

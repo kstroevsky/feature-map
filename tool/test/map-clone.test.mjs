@@ -76,8 +76,36 @@ test("a clone without the files' contents: `where` fetches nothing, and a map it
   far.git("cat-file", "blob", "origin/feature-map:.feature-map.json");
   far.git("remote", "set-url", "origin", "file:///nowhere");
   assert.equal(findMap(far.root).kind, "own");
-  const half = findMap(far.root, { checkout: true });
-  assert.deepEqual([half.kind, half.config, half.made], ["own", "", false]);
-  assert.match(half.notes.join(), /nowhere/);
-  assert.equal(fs.existsSync(folder(far)), false);
+  // The folder stays, not finished, and the next run goes on in it.
+  for (let i = 0; i < 2; i += 1) {
+    const half = findMap(far.root, { checkout: true });
+    assert.deepEqual([half.kind, half.config, half.made], ["own", "", false]);
+    assert.match(
+      half.notes.join(),
+      /cut short.*nowhere.*`where --checkout` finishes it/,
+    );
+  }
+  assert.match(findMap(far.root).notes.join(), /cut short/);
+  far.git("remote", "set-url", "origin", "file://" + source.root);
+  const done = findMap(far.root, { checkout: true });
+  assert.deepEqual([done.made, !!done.config, done.notes], [true, true, []]);
+  assert.equal(head(far), tip(far));
+  assert.equal(inFolder(far, "status", "--porcelain"), "");
+  // The same for a newer save: Git deletes files before it finds that it cannot fetch the others.
+  source.commitTo("feature-map", "newer", {
+    "README.md": null,
+    "plan/new.json": '["only here"]\n',
+  });
+  far.git("fetch", "-q");
+  far.git("branch", "-qf", "feature-map", "origin/feature-map");
+  far.git("remote", "set-url", "origin", "file:///nowhere");
+  for (let i = 0; i < 2; i += 1) {
+    const s = findMap(far.root, { checkout: true });
+    assert.deepEqual([s.config, s.moved], ["", false]);
+    assert.match(s.notes.join(), /cut short.*nowhere/);
+  }
+  far.git("remote", "set-url", "origin", "file://" + source.root);
+  assert.equal(findMap(far.root, { checkout: true }).moved, true);
+  assert.equal(head(far), tip(far));
+  assert.equal(inFolder(far, "status", "--porcelain"), "");
 });

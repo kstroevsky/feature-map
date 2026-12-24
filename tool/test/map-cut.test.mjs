@@ -1,14 +1,15 @@
-// A checkout that was killed half-way leaves a map's folder with some of its files: never taken for the map, finished
-// when nothing can be lost by it, and otherwise explained.
+// A checkout that did not come to its end leaves a map's folder with some of its files: never taken for the map,
+// finished when nothing can be lost by it, and otherwise explained.
 // Run: node --test tool/test/map-cut.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { findMap, forward } from "../lib/map/branch.mjs";
+import { patience } from "../lib/map/cut.mjs";
 import {
-  FOLDER,
   copy,
   filesIn,
   folder,
@@ -21,32 +22,49 @@ import {
 
 /** @typedef {import("./helpers/repo.mjs").Repo} Repo */
 
+const BIND = fileURLToPath(new URL("../bind.mjs", import.meta.url));
+const WAIT = patience.ms;
+patience.ms = 100;
+
 /** Git's own side of the folder. @param {Repo} p @param {string} [file] */
 const side = (p, file = "") =>
   path.join(p.root, ".git/worktrees/-feature-map", file);
+/** @param {Repo} p @param {string} command @param {...string} args */
+const shell = (p, command, ...args) =>
+  spawnSync("/bin/sh", ["-c", command, "sh", ...args], {
+    cwd: p.root,
+    stdio: "ignore",
+  });
 
 /**
- * A Git command killed at a moment that is certain: writing `m.txt` takes long. The files before it are there, those
- * after it are not.
+ * `where --checkout`, killed at a moment that is certain: Git writes `m.txt` until the file `go` is there. The files
+ * before it are written, those after it are not. Its Git command is killed with it, or goes on.
  * @param {Repo} p
- * @param {string} at
- * @param {...string} args
+ * @param {boolean} alone
  */
-const killed = (p, at, ...args) => {
-  p.git("config", "filter.slow.smudge", 'touch "$PWD/../slow"; sleep 5; cat');
-  const mark = path.join(p.root, "slow");
-  const script = [
-    "-c",
-    `set -m; git "$@" & P=$!; while ! [ -e '${mark}' ]; do sleep 0.02; done; kill -9 -- -$P`,
-    ...["sh", "-C", at, ...args],
-  ];
-  spawnSync("/bin/sh", script, { stdio: "ignore" });
-  fs.rmSync(mark);
+const killed = (p, alone) => {
+  const slow =
+    "touch ../.git/slow; for i in $(seq 200); do [ -e ../.git/go ] && break; sleep 0.05; done; cat";
+  p.git("config", "filter.slow.smudge", slow);
+  shell(
+    p,
+    `set -m; "$@" & while ! [ -e .git/slow ]; do sleep 0.02; done; kill -9 ${alone ? "" : "-- -"}$!`,
+    ...[process.execPath, BIND, "where", "--checkout"],
+  );
   p.git("config", "--unset", "filter.slow.smudge");
   assert.equal(fs.existsSync(side(p, "index.lock")), true, "it was killed");
-  // As if it were a while ago: a lock this young can be that of a command that is running.
-  fs.utimesSync(side(p, "index.lock"), new Date(0), new Date(0));
 };
+/** Lets the Git command of a killed one go on, in a moment. @param {Repo} p @param {number} [seconds] */
+const goOn = (p, seconds = 0) =>
+  shell(p, `(sleep ${seconds}; touch .git/go) >/dev/null 2>&1 &`);
+/** Waits until no command works on a project any more. @param {Repo} p */
+const ended = (p) =>
+  shell(
+    p,
+    'while ps -Awwo args | grep -v grep | grep -qF -- "-C $1"; do sleep 0.05; done',
+    p.root,
+  );
+
 const SAVE = {
   ".gitattributes": "* -text\nm.txt filter=slow\n",
   "a.txt": "new\n",
@@ -54,22 +72,23 @@ const SAVE = {
   "z.txt": "z\n",
 };
 /** The first checkout, killed. */
-const cutOpen = () => {
+const cutOpen = (alone = false) => {
   const q = copy(gone);
   q.commitTo("feature-map", "a save", SAVE);
-  killed(q, q.root, ...["worktree", "add", "--detach", FOLDER, "feature-map"]);
+  killed(q, alone);
   assert.equal(fs.existsSync(path.join(folder(q), "z.txt")), false);
   return q;
 };
 /** A move to a newer save, killed. */
-const cutForward = () => {
+const cutForward = (alone = false) => {
   const q = opened(copy(gone));
   q.commitTo("feature-map", "a save", {
     ...SAVE,
     "README.md": null,
     "design/app/canvas.json": "{}\n",
+    "tool/new.mjs": "\n",
   });
-  killed(q, folder(q), "checkout", "-q", "--detach", "feature-map");
+  killed(q, alone);
   assert.equal(fs.existsSync(path.join(folder(q), "a.txt")), true);
   return q;
 };
@@ -85,7 +104,7 @@ const level = (q) => {
   assert.equal(head(q), tip(q));
   assert.equal(inFolder(q, "status", "--porcelain", "--ignored"), "");
   assert.deepEqual(
-    fs.readdirSync(side(q)).filter((f) => /lock|next|check/.test(f)),
+    fs.readdirSync(side(q)).filter((f) => /lock|next|feature/.test(f)),
     [],
   );
 };
@@ -105,7 +124,6 @@ test("a first checkout that was killed is not open; `where --checkout` finishes 
   assert.deepEqual([now.config, now.notes.length], ["", 1]);
   assert.match(now.notes[0], /another command is opening/);
   q.git("update-ref", "-d", LOCK);
-
   // A file somebody has already added is kept.
   q.put(".feature-map/plan/mine.json", "[]\n");
   q.commitTo("feature-map", "a newer save", { "plan/new.json": "[]\n" });
@@ -124,15 +142,11 @@ test("a killed first checkout with a file of somebody's in it: nothing is replac
   for (let i = 0; i < 2; i += 1) {
     const s = findMap(q.root, { checkout: true });
     assert.deepEqual([s.kind, s.config, s.made], ["own", "", false]);
-    assert.match(s.notes.join(), /config\.json.*worktree unlock/);
+    assert.match(s.notes.join(), /config\.json.*Move the folder away/);
   }
   const file = path.join(folder(q), "config.json");
   assert.equal(fs.readFileSync(file, "utf8"), "my own words\n");
-  const command = /`git (-C .* unlock ".*")`/.exec(
-    findMap(q.root, { checkout: true }).notes.join(),
-  );
   fs.renameSync(folder(q), path.join(q.root, "away"));
-  spawnSync("/bin/sh", ["-c", `git ${command?.[1]}`]);
   assert.deepEqual(findMap(q.root, { checkout: true }).notes, []);
   level(q);
 });
@@ -143,13 +157,15 @@ test("a killed first checkout whose folder was then deleted, or has nothing in i
   const s = findMap(q.root, { checkout: true });
   assert.deepEqual([s.made, s.notes], [true, []]);
   level(q);
-  // Killed before Git knew the commit: the folder has only the link.
+  // Killed while Git was making the folder: it has only the link, and Git has it locked.
   const early = cutOpen();
   for (const name of fs.readdirSync(folder(early)))
     if (name !== ".git")
       fs.rmSync(path.join(folder(early), name), { recursive: true });
   fs.writeFileSync(side(early, "HEAD"), "0".repeat(40) + "\n");
-  fs.rmSync(side(early, "index.lock"));
+  fs.writeFileSync(side(early, "locked"), "initializing\n");
+  for (const left of ["index.lock", "feature-map-checkout"])
+    fs.rmSync(side(early, left));
   assert.match(findMap(early.root).notes.join(), /cut short/);
   assert.deepEqual(findMap(early.root, { checkout: true }).notes, []);
   level(early);
@@ -174,15 +190,9 @@ test("a killed move forward is not open; `where --checkout` finishes it, also wh
       q.commitTo("feature-map", "later", { "a.txt": null, "z.txt": "zz" });
     const done = findMap(q.root, { checkout: true });
     assert.deepEqual([done.made, done.moved, done.notes], [false, true, []]);
+    assert.equal(done.toolChanged, true, "by the part that was killed");
     level(q);
   }
-  // Killed at the very end: the files are the newer save's, and only HEAD is not.
-  const q = opened(copy(gone));
-  q.commitTo("feature-map", "a save", { "plan/new.json": "[]\n" });
-  inFolder(q, "read-tree", "-m", "-u", "HEAD", "feature-map");
-  const s = findMap(q.root, { checkout: true });
-  assert.deepEqual([s.moved, s.notes], [true, []]);
-  level(q);
 });
 
 test("a file that Git was writing when it was killed, with a part of its text or none, is written again", () => {
@@ -199,16 +209,9 @@ test("a file that Git was writing when it was killed, with a part of its text or
     assert.deepEqual([!!s.config, s.notes], [true, []]);
     level(q);
   }
-  // The same when it was the finishing that was killed.
-  const q = cutForward();
-  fs.copyFileSync(side(q, "index"), side(q, "index.next"));
-  fs.truncateSync(path.join(folder(q), "config.json"), 0);
-  fs.rmSync(path.join(folder(q), ".gitignore"));
-  assert.equal(findMap(q.root, { checkout: true }).moved, true);
-  level(q);
 });
 
-test("a killed move forward with edits in the folder: nothing is replaced, and the lock to delete is named", () => {
+test("a killed move forward with edits in the folder: nothing is replaced, and the way out works", () => {
   const q = cutForward();
   const edits = /** @type {Array<[string, string | null]>} */ ([
     ["config.json", "my own words\n"],
@@ -217,6 +220,18 @@ test("a killed move forward with edits in the folder: nothing is replaced, and t
     ["config.json", null],
     ["config.json", "{"], // its beginning, but no save was writing it
   ]);
+  const lock = side(q, "index.lock");
+  const mark = side(q, "feature-map-checkout");
+  const refusal = (/** @type {string} */ name) => {
+    const s = findMap(q.root, { checkout: true });
+    assert.deepEqual([s.config, s.moved], ["", false]);
+    for (const part of [name, `delete ${fs.existsSync(lock) ? lock : mark}`])
+      assert.ok(s.notes.join().includes(part), s.notes.join());
+    assert.equal(fs.existsSync(mark), true);
+  };
+  // Said at once, with the lock of the killed command still there.
+  patience.ms = WAIT;
+  const start = Date.now();
   for (const [name, words] of edits) {
     const file = path.join(folder(q), name);
     const read = () =>
@@ -225,50 +240,79 @@ test("a killed move forward with edits in the folder: nothing is replaced, and t
       text === null ? fs.rmSync(file) : fs.writeFileSync(file, text);
     const before = read();
     write(words);
-    const s = findMap(q.root, { checkout: true });
-    assert.deepEqual([s.config, s.moved], ["", false]);
-    assert.ok(s.notes.join().includes(name), s.notes.join());
-    assert.ok(s.notes.join().includes(side(q, "index.lock")));
+    refusal(name);
     assert.equal(read(), words);
     write(before);
   }
+  assert.ok(Date.now() - start < WAIT);
+  patience.ms = 100;
+  fs.rmSync(lock);
   // Staged and then put back: only the index has it.
   const text = path.join(folder(q), "config.json");
   const was = fs.readFileSync(text, "utf8");
-  const lock = side(q, "index.lock");
-  fs.renameSync(lock, `${lock}.away`);
   fs.writeFileSync(text, "my own words\n");
   inFolder(q, "add", "config.json");
   fs.writeFileSync(text, was);
-  fs.renameSync(`${lock}.away`, lock);
-  assert.match(
-    findMap(q.root, { checkout: true }).notes.join(),
-    /config\.json/,
-  );
+  refusal("config.json");
   assert.equal(inFolder(q, "show", ":config.json"), "my own words");
-  fs.renameSync(lock, `${lock}.away`);
-  inFolder(q, "reset", "-q", "--", "config.json");
-  fs.renameSync(`${lock}.away`, lock);
-  assert.equal(findMap(q.root, { checkout: true }).moved, true);
-  fs.rmSync(`${lock}.away`, { force: true });
-  level(q);
+  // Without the mark it is a folder like any other, with edits.
+  fs.rmSync(mark);
+  const s = findMap(q.root, { checkout: true });
+  assert.deepEqual([!!s.config, s.moved], [true, false]);
+  assert.match(s.notes.join(), /not saved/);
 });
 
-test("a lock of a moment ago, or of a command that is running, is not taken for a cut", () => {
+test("only the tool was killed, by a time limit, and its Git goes on: it is waited for, and nothing is lost", () => {
+  patience.ms = WAIT;
+  for (const make of [cutOpen, cutForward]) {
+    const q = make(true);
+    q.commitTo("feature-map", "later", { "z.txt": "newer\n" });
+    goOn(q, 0.3);
+    const s = findMap(q.root, { checkout: true });
+    assert.deepEqual([!!s.config, s.notes], [true, []]);
+    level(q);
+    ended(q);
+    level(q);
+  }
+  patience.ms = 100;
+  // It takes longer than anybody waits.
+  const q = cutOpen(true);
+  assert.deepEqual(findMap(q.root, { checkout: true }).notes, []);
+  level(q);
+  q.put(".feature-map/plan/mine.json", "[]\n");
+  inFolder(q, "add", "-A");
+  inFolder(q, "commit", "-qm", "by hand");
+  const mine = head(q);
+  q.put(".feature-map/plan/unsaved.json", "[]\n");
+  goOn(q);
+  ended(q);
+  assert.equal(head(q), mine);
+  assert.equal(inFolder(q, "status", "--porcelain"), "?? plan/unsaved.json");
+  assert.ok(findMap(q.root, { checkout: true }).config);
+  // It has ended well, and nobody was there to say so: what was edited since is not taken for its work.
+  const r = cutForward(true);
+  goOn(r);
+  ended(r);
+  fs.rmSync(path.join(folder(r), "design/app/canvas.json"));
+  const s = findMap(r.root, { checkout: true });
+  assert.deepEqual([s.moved, s.toolChanged, s.notes], [true, true, []]);
+  assert.equal(
+    inFolder(r, "status", "--porcelain"),
+    "D design/app/canvas.json",
+  );
+});
+
+test("a lock of a moment ago, or of a command of the tool that is running, is not worth a word", () => {
   const q = opened(copy(gone));
   const lock = side(q, "index.lock");
   fs.writeFileSync(lock, "");
-  spawnSync("/bin/sh", ["-c", `(sleep 0.3; rm '${lock}') >/dev/null 2>&1 &`]);
+  shell(q, `(sleep 0.1; rm '${lock}') >/dev/null 2>&1 &`);
   const s = findMap(q.root);
   assert.deepEqual([!!s.config, s.notes], [true, []]);
   // Another command of the tool is saving or moving the folder: it is open all the same.
   fs.writeFileSync(lock, "");
   fs.utimesSync(lock, new Date(0), new Date(0));
   held(q, process.ppid);
-  assert.deepEqual(
-    [!!findMap(q.root).config, findMap(q.root).notes],
-    [true, []],
-  );
-  q.git("update-ref", "-d", LOCK);
-  assert.equal(findMap(q.root).config, "");
+  const now = findMap(q.root);
+  assert.deepEqual([!!now.config, now.notes], [true, []]);
 });

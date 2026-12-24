@@ -18,8 +18,9 @@ import {
   several,
   words,
 } from "./git.mjs";
+import { cutBy, marked, progress, unmark } from "./cut.mjs";
 import { treeOf } from "./files.mjs";
-import { placeOf, progress } from "./place.mjs";
+import { placeOf } from "./place.mjs";
 
 /**
  * Whether a commit is of a map alone: its marker and its config at the root. unread: a clone made without the contents
@@ -99,7 +100,8 @@ export function hide(top) {
 }
 
 /**
- * Opens the map's folder at a commit.
+ * Opens the map's folder at a commit. In two commands: a `worktree add` that fails while it writes files deletes the
+ * whole folder, and it may outlive the command that started it.
  * @param {string} top
  * @param {string} dir
  * @param {string} commit
@@ -114,10 +116,14 @@ export function open(top, dir, commit) {
     // Only over a folder that Git still lists and that is gone: it would also pass other refusals.
     // Twice: also when it was locked by a checkout that was cut short.
     ...(listed(top, dir) ? ["--force", "--force"] : []),
-    "--detach",
+    ...["--detach", "--no-checkout"],
     MAP_DIR,
     commit,
   ]);
+  const entry = git(dir, ["rev-parse", "--absolute-git-dir"]);
+  marked(entry, { from: commit, to: commit }, () =>
+    mapGit(dir, ["read-tree", "-m", "-u", commit]),
+  );
 }
 
 /** Whether the code's own ignore files undo the line of `hide`. @param {string} top */
@@ -147,6 +153,10 @@ export function standing(dir) {
   return { head, tip, why };
 }
 
+/** Whether two commits have different versions of the tool. @param {string} dir @param {string} a @param {string} b */
+export const otherTool = (dir, a, b) =>
+  idOf(dir, `${a}:tool`) !== idOf(dir, `${b}:tool`);
+
 /**
  * Moves the folder to its branch, if everything in it is saved there.
  * @param {string} dir
@@ -168,18 +178,24 @@ export function forward(dir) {
   const { head, tip, why } = standing(dir);
   if (why || head === tip) return stay(why);
   const behind = `so it stays behind the branch ${MAP_BRANCH}`;
+  let tree = "";
   try {
-    // As the branch has it: a move forward that was cut short at its very end.
+    tree = treeOf(dir);
     const saved = [head, tip].map((commit) => idOf(dir, `${commit}^{tree}`));
-    if (!saved.includes(treeOf(dir)))
+    if (!saved.includes(tree))
       return stay(`${MAP_DIR}/ has edits that are not saved, ${behind}`);
     // A file that Git ignores is not in the tree above: without the flag it would be replaced without a word.
-    mapGit(dir, [
-      ...["checkout", "--quiet", "--no-overwrite-ignore", "--detach"],
-      tip,
-    ]);
+    marked(entry, { from: head, to: tip }, () =>
+      mapGit(dir, [
+        ...["checkout", "--quiet", "--no-overwrite-ignore", "--detach"],
+        tip,
+      ]),
+    );
   } catch (e) {
     const files = refused(e);
+    // Refused, or failed before it wrote anything: the folder is as it was.
+    if (tree && !files.length && treeOf(dir) !== tree) return stay(cutBy(e));
+    unmark(entry);
     return stay(
       files.length
         ? `${MAP_DIR}/ stays behind the branch ${MAP_BRANCH}: a newer save would replace ${several(files)}, which is not saved. Move that away, then \`where --checkout\``
@@ -188,7 +204,7 @@ export function forward(dir) {
   }
   return {
     moved: true,
-    toolChanged: idOf(dir, `${head}:tool`) !== idOf(dir, `${tip}:tool`),
+    toolChanged: otherTool(dir, head, tip),
     notes: [],
   };
 }
