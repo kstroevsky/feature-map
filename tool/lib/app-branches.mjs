@@ -2,7 +2,7 @@
 // A product being built on several branches: the app is read on each, and what the main line does not have is taken from
 // the branch that has it. The rest of the map (documents, lists, saved screens) stays the main line's.
 
-import { hashOf } from "./answers.mjs";
+import { hashOf, isBuilt } from "./answers.mjs";
 import { appView, countStates, gatherApp, inApp, readApp } from "./app.mjs";
 import { repositoryOf } from "./git.mjs";
 import { committedAt } from "./map/code.mjs";
@@ -19,6 +19,10 @@ import { NO_MAIN_LINE, resolveRef, sourceAt } from "./ref.mjs";
 /** @typedef {{ main: AppReport, branches: Array<BranchRead | { branch: string, missing: true }> }} BranchReads */
 /** @typedef {{ options: AppOptions, bindings?: BindingIndex }} ReadOptions */
 
+/** The answers to look at again: one, or two that disagree. @param {AppFeature} x */
+const toLookAt = ({ earlier, standing }) =>
+  [earlier, standing?.other].flatMap((a) => a || []);
+
 /**
  * A report with only the answers to check again that `keep` accepts: one read on another branch says nothing here.
  * @param {AppReport} report
@@ -28,7 +32,8 @@ import { NO_MAIN_LINE, resolveRef, sourceAt } from "./ref.mjs";
 function withAnswers(report, keep) {
   const byFeature = Object.fromEntries(
     Object.entries(report.byFeature).map(([id, x]) => {
-      if (!x.earlier || keep(hashOf(x.earlier))) return [id, x];
+      if (!x.earlier || toLookAt(x).some((a) => keep(hashOf(a))))
+        return [id, x];
       const { earlier: _, standing: __, ...rest } = x;
       return [id, rest];
     }),
@@ -136,7 +141,8 @@ export function answerGroups(reads, ref) {
     ...readOnes(reads.branches).flatMap(({ branch, report }) => {
       if (report === main) return [];
       const mine = Object.entries(report.byFeature).filter(([id, x]) => {
-        const { earlier } = x;
+        const asked = toLookAt(x);
+        const earlier = asked.find(isBuilt) || asked[0];
         if (!earlier) return false;
         const there = recordsOf(reads, id);
         /** @type {AppFeature["state"]} */

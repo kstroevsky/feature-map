@@ -53,6 +53,12 @@
        "ui"
       ]
      },
+     "for": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
      "also": {
       "type": "array",
       "items": {
@@ -99,6 +105,12 @@
           "code",
           "ui"
          ]
+        },
+        "for": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
         }
        },
        "required": [

@@ -8,7 +8,7 @@ import path from "node:path";
 import { rel } from "./canvas.mjs";
 import { commitOf, git, gitBytes, repositoryOf, unpackTree } from "./git.mjs";
 import { evidenceRoot, inside } from "./paths.mjs";
-import { namedSources, refOf, resolveRef } from "./ref.mjs";
+import { holds, namedSources, refOf, resolveRef } from "./ref.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./types.js").CodeView} CodeView */
@@ -229,12 +229,23 @@ export function codeView(cfg, { ref } = {}) {
   const real = (p) =>
     copy && inside(copy, p) ? path.join(top, path.relative(copy, p)) : p;
 
+  // The name people use, whichever copy of the branch was read.
+  const branch =
+    found && found.name !== ref ? ref || "" : top && branchOf(top, ref);
+  // A commit says the same each time it is asked.
+  /** @type {Map<string, boolean>} */
+  const held = new Map();
+  /** @type {Map<string, string | null>} */
+  const blobs = new Map();
+
   return {
     root,
     dir: at(root),
     commit,
-    // The name people use, whichever copy of the branch was read.
-    branch: found && found.name !== ref ? ref || "" : top && branchOf(top, ref),
+    branch,
+    name: branchesBeside(cfg)
+      ? (branch || ref || commit).replace(/^origin\//, "")
+      : "",
     ref: found?.name || "",
     at,
     real,
@@ -244,7 +255,9 @@ export function codeView(cfg, { ref } = {}) {
         return fs.readFileSync(at(here), "utf8");
       } catch {
         if (at(here) === here) return null;
-        return blobAt(top, commit, named(here));
+        const name = named(here);
+        if (!blobs.has(name)) blobs.set(name, blobAt(top, commit, name));
+        return blobs.get(name) ?? null;
       }
     },
     changed(files) {
@@ -269,6 +282,12 @@ export function codeView(cfg, { ref } = {}) {
     },
     has: listed(top, () => (commit ? [commit] : null)),
     onABranch: listed(top, () => (top ? ["--branches", "--remotes"] : null)),
+    contains(commit, older) {
+      const key = `${commit} ${older}`;
+      const known = held.get(key) ?? holds(top, older, commit);
+      held.set(key, known);
+      return known;
+    },
     own: listed(top, () => {
       if (!commit || !branchesBeside(cfg)) return null;
       const main = resolveRef(top, refOf(cfg))?.commit;

@@ -7,12 +7,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import {
-  pageAnswer,
-  placesHeld,
-  readAnswer,
-  replaceAnswer,
-} from "./answers.mjs";
+import { pageAnswer, placesHeld, readAnswer } from "./answers.mjs";
+import { replaceAnswer } from "./answers-kept.mjs";
 import { compareLimits } from "./app-limits.mjs";
 import { rel } from "./canvas.mjs";
 import { SOURCE_EXT, codeView } from "./code-view.mjs";
@@ -145,11 +141,11 @@ export function readVerdicts(cfg) {
  * @param {string} id
  * @param {AppVerdict | null} v
  * @param {import("./types.js").CodeView} [view]  the code it is about: the answers of other branches stay beside it
- * @param {import("./types.js").CodeView} [main]  the main line, when the map reads other branches beside it
+ * @param {import("./answers-kept.mjs").Listed} [listed]  the branches the map reads, when there are several
  */
-export function writeVerdict(cfg, id, v, view, main) {
+export function writeVerdict(cfg, id, v, view, listed) {
   const all = readVerdicts(cfg);
-  if (v) all[id] = view ? replaceAnswer(all[id], v, view, main) : v;
+  if (v) all[id] = view ? replaceAnswer(all[id], v, view, listed) : v;
   else delete all[id];
   /** @type {Record<string, AppVerdict>} */
   const sorted = {};

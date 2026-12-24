@@ -15,7 +15,7 @@ import { shortHash } from "./fingerprint.mjs";
 /** Lines kept on each side of a cited one. */
 const NEAR = 8;
 /** How much the automatic check found, weakest first. */
-const FOUND = ["none", "mention", "code", "ui"];
+export const FOUND = ["none", "mention", "code", "ui"];
 
 /** @type {Record<Why, string>} */
 export const WHY_TEXT = {
@@ -24,6 +24,7 @@ export const WHY_TEXT = {
   file: "the cited file changed or is gone",
   stronger: "the automatic check now finds more than it did",
   uncited: "it cites no code, and was read in other code",
+  disagree: "two answers disagree: say which one is right with a new answer",
 };
 
 /** `[branch:]path[:line]`; line 0 is the whole file. A branch's name cannot hold a colon. @param {string} text */
@@ -124,7 +125,7 @@ export function placesNow(answer, view) {
 export const hashOf = (a) => (a.commit || "").replace(/\+$/, "");
 
 /** @param {AppVerdict} a */
-const isBuilt = (a) => a.state === "in" || a.state === "partial";
+export const isBuilt = (a) => a.state === "in" || a.state === "partial";
 
 /**
  * @param {AppVerdict} answer
@@ -153,36 +154,106 @@ export function standingOf(answer, { auto, view }) {
 }
 
 /** One record as its answers, newest first. @param {AppVerdict} answer @returns {AppVerdict[]} */
-function answersIn({ also = [], ...newest }) {
+export function answersIn({ also = [], ...newest }) {
   return [newest, ...also];
 }
 
 /** False for an answer made before answers recorded their code. @param {AppVerdict} a */
 export const isRecorded = (a) => !!(a.commit || a.code || a.match);
 
+/** @typedef {{ answer: AppVerdict, standing: Standing | null }} Picked */
+/** @typedef {Picked & { commit: string, rank: number }} Judged */
+
+/** An older answer is used as it is. @param {Judged} j */
+const holds = (j) => j.standing?.state !== "again";
+
 /**
- * The answer to use on this code: one read in its history, else one carried over, the newest of each. When none holds,
- * the newest, to be checked again.
- * @param {AppVerdict} answer
+ * Each answer on this code, with whose it is: 0 for one kept for this code, 2 for one kept only for others.
+ * @param {AppVerdict[]} list
  * @param {{ auto: string, view: CodeView }} o
- * @returns {{ answer: AppVerdict, standing: Standing | null }}
+ * @returns {Judged[]}
  */
-export function pickAnswer(answer, o) {
-  const all = answersIn(answer);
-  // An older one is used as it is.
+function judge(list, o) {
+  const { name } = o.view;
+  const chosen = list.some((a) => a.for?.includes(name));
+  return list.map((answer) => {
+    const standing = isRecorded(answer) ? standingOf(answer, o) : null;
+    // Work that was not committed when it was read is in no history: it has come when the code it cites is here.
+    const come =
+      !chosen &&
+      !!answer.commit?.endsWith("+") &&
+      isBuilt(answer) &&
+      !!answer.files?.length &&
+      standing?.state === "here";
+    const rank =
+      !name || !answer.for || come ? 1 : answer.for.includes(name) ? 0 : 2;
+    return { answer, standing, commit: hashOf(answer), rank };
+  });
+}
+
+/** @param {Judged} j @param {Judged} other @returns {Picked} */
+const disagree = ({ answer, standing }, other) => ({
+  answer,
+  standing: {
+    state: "again",
+    why: "disagree",
+    files: standing?.files || [],
+    other: other.answer,
+  },
+});
+
+/**
+ * The answer to use on this code. Of those read in its history, the one whose commit holds the others: where two know
+ * nothing of each other and differ, somebody has to look. One read elsewhere is used when there is none, or when it
+ * found built what this code has too and its own is due for another look. When none holds, the newest is to be checked.
+ * @param {AppVerdict[]} list  newest first
+ * @param {{ auto: string, view: CodeView }} o
+ * @returns {Picked}
+ */
+export function pickFrom(list, o) {
+  const { view } = o;
+  // Nothing to judge, and perhaps no code to judge it on.
+  if (!list.some(isRecorded)) return { answer: list[0], standing: null };
+  const judged = judge(list, o);
+  const asked = judged.filter((j) => j.rank < 2);
+  const all = asked.length ? asked : judged;
   // Outside git an answer that cites nothing has `match` alone, and must still be judged.
-  if (!isRecorded(answer)) return { answer: all[0], standing: null };
-  // What somebody read on this branch goes before the main line's answer, which its history may hold too.
-  const own = all.filter((a) => o.view.own(hashOf(a)));
-  const judged = all
-    .filter((a) => !own.length || own.includes(a) || !o.view.has(hashOf(a)))
-    .map((a) => ({ answer: a, standing: standingOf(a, o) }));
-  return (
-    judged.find((j) => j.standing.state === "here") ||
-    judged.find((j) => j.standing.state === "carried") ||
-    judged.find((j) => own.includes(j.answer)) ||
-    judged[0]
+  const here = all.filter(
+    (j) => j.standing && (!view.commit || view.has(j.commit)),
   );
+  const last = here.filter(
+    (j, i) =>
+      !here.some((k, n) =>
+        k.commit === j.commit ? n < i : view.contains(k.commit, j.commit),
+      ),
+  );
+  const top = last.find(holds) || last[0];
+  if (!top) {
+    const rank = Math.min(...all.map((j) => j.rank));
+    const near = all.filter((j) => j.rank === rank);
+    return near.find(holds) || near[0];
+  }
+  const other = last.find((j) => j.answer.state !== top.answer.state);
+  if (other) return disagree(top, other);
+  const [brought] = all
+    .filter(
+      (j) =>
+        j.rank <= top.rank &&
+        isBuilt(j.answer) &&
+        j.standing?.state === "carried",
+    )
+    .sort((a, b) => a.rank - b.rank);
+  if (brought && !holds(top)) return brought;
+  // A squash brings the code of a branch without its commits. With one branch nothing could say that this was settled.
+  return brought && !isBuilt(top.answer) && view.name
+    ? disagree(top, brought)
+    : top;
+}
+
+/** @param {AppVerdict} answer @param {{ auto: string, view: CodeView }} o @returns {Picked} */
+export function pickAnswer(answer, o) {
+  const { answer: used, standing } = pickFrom(answersIn(answer), o);
+  return { answer: used, standing };
 }
 
 /**
@@ -242,28 +313,4 @@ export function pageAnswer({ verdict, standing, earlier }) {
 export function onAnotherBranch(answer, view) {
   const commit = hashOf(answer);
   return commit !== "" && !view.has(commit) && view.onABranch(commit);
-}
-
-/** Whether code that was read and is there is the same here. @param {AppVerdict} answer @param {CodeView} view */
-const holdsBuilt = (answer, view) =>
-  isBuilt(answer) &&
-  !!answer.files?.length &&
-  placesNow(answer, view).every((p) => !p.why);
-
-/**
- * The record after a new answer. Only the answers of other branches stay beside it: not those of this history, nor
- * those of code no branch holds any more. When the map reads other branches beside a main line, an answer about one of
- * them leaves the main line's in place, unless the code it cites is the same there.
- * @param {AppVerdict | undefined} previous
- * @param {AppVerdict} next
- * @param {CodeView} view
- * @param {CodeView} [main]  the main line, when there are other branches
- * @returns {AppVerdict}
- */
-export function replaceAnswer(previous, next, view, main) {
-  const apart = main && !main.has(hashOf(next)) && !holdsBuilt(next, main);
-  const also = (previous ? answersIn(previous) : []).filter(
-    (a) => onAnotherBranch(a, view) || (apart && main.has(hashOf(a))),
-  );
-  return also.length ? { ...next, also } : next;
 }

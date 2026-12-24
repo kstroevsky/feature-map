@@ -5,6 +5,7 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   WHY_TEXT,
+  answersIn,
   onAnotherBranch,
   placeText,
   placesNow,
@@ -13,6 +14,7 @@ import {
 } from "./answers.mjs";
 import {
   answerRef,
+  clearAnswer,
   confirmAnswer,
   confirmRef,
   makeAnswer,
@@ -34,8 +36,19 @@ import { loadFeatures } from "./project.mjs";
 /** @param {AppVerdict} a */
 const said = (a) => `${a.state}${a.note ? " · " + a.note : ""}`;
 
-/** @param {WorkspaceConfig} cfg @param {string} id */
-function clear(cfg, id) {
+/** @param {WorkspaceConfig} cfg @param {string} id @param {string} [ref] */
+function clear(cfg, id, ref) {
+  const left = ref ? clearAnswer(cfg, id, ref) : null;
+  if (left?.users.length)
+    return [
+      `not cleared: ${left.users.join(" and ")} use${left.users.length === 1 ? "s" : ""} it too. Record another answer about ${ref}, or clear all of ${id} without --ref`,
+    ];
+  if (left) {
+    const stay = left.record ? answersIn(left.record) : [];
+    return [
+      `cleared the app verdict of ${id} on ${ref}${stay.length ? `; ${stay.length} stay${stay.length === 1 ? "s" : ""}: ${stay.map(whole).join(", ")}` : ""}`,
+    ];
+  }
   const others = readVerdicts(cfg)[id]?.also?.length || 0;
   writeVerdict(cfg, id, null);
   return [
@@ -100,6 +113,7 @@ function elsewhere(cfg, id, made, ref) {
     return [/** @type {Error} */ (e).message];
   }
   const { verdict: used } = readAnswer(readVerdicts(cfg)[id], there);
+  if (used) delete used.for; // the record's own, not a part of what was said
   if (isDeepStrictEqual(used, made)) return [];
   if (about && app.branches?.includes(about)) {
     if (used?.state === "removed")
@@ -140,7 +154,7 @@ export function answerCommand(cfg, o) {
   const id = String(o.confirm || o.verdict);
   if (!loadFeatures(cfg).some((f) => f.id === id))
     throw new Error(`unknown feature "${id}"`);
-  if (!o.confirm && o.state === "clear") return clear(cfg, id);
+  if (!o.confirm && o.state === "clear") return clear(cfg, id, o.ref);
   const at = new Date().toISOString().slice(0, 10);
   const made = (o.confirm ? confirm : answer)(cfg, id, o, at);
   saveAnswer(cfg, id, made, o.ref);
@@ -169,12 +183,18 @@ export const readAt = (ref, copy = ref) =>
 /** @param {AppVerdict} a */
 const byWhom = (a) => [a.by, a.at].filter(Boolean).join(", ") || "nobody named";
 
+/** @param {AppVerdict} a */
+const whole = (a) =>
+  `${said(a)} (${byWhom(a)}${a.commit ? `, read at ${a.commit.slice(0, 7)}` : ""})`;
+
 /** @typedef {Pick<AppReport, "byFeature">} Answered */
 
 /** @param {Answered} r */
 const toCheckAgain = (r) =>
   Object.entries(r.byFeature).flatMap(([id, { earlier, standing }]) =>
-    earlier && standing?.why ? [{ id, earlier, why: standing.why }] : [],
+    earlier && standing?.why
+      ? [{ id, earlier, why: standing.why, other: standing.other }]
+      : [],
   );
 
 /**
@@ -191,7 +211,15 @@ export function againLines(cfg, r, { names, ref }) {
   const view = codeView(cfg, { ref });
   const anew = `--verdict <id> --state …${atRef(ref)}`;
   /** @param {(typeof list)[number]} item @param {boolean} [apart] */
-  const lines = ({ id, earlier, why }, apart) => {
+  const lines = ({ id, earlier, why, other }, apart) => {
+    const head = `  ${id} · ${String(names.get(id) || "").slice(0, 90)}`;
+    if (other)
+      return [
+        head,
+        ...[whole(earlier), whole(other), WHY_TEXT[why]].map(
+          (l) => "      " + l,
+        ),
+      ];
     const places = placesNow(earlier, view);
     const changed = places.flatMap((p) =>
       p.why ? [`${placeText({ ...p, ref: "" })}: ${WHY_TEXT[p.why]}`] : [],
@@ -199,7 +227,7 @@ export function againLines(cfg, r, { names, ref }) {
     const from =
       places.find((p) => p.ref)?.ref || (earlier.commit || "").slice(0, 7);
     return [
-      `  ${id} · ${String(names.get(id) || "").slice(0, 90)}`,
+      head,
       `      ${said(earlier)} (${byWhom(earlier)}${apart ? `, read at ${from}` : ""})`,
       ...(changed.length ? changed : [WHY_TEXT[why]]).map((l) => "      " + l),
     ];
@@ -248,7 +276,10 @@ export function unrecordedLine(r, ref) {
 export function standingLines({ verdict, earlier, standing }) {
   if (earlier && standing?.why)
     return [
-      `to look at again: ${said(earlier)} (${byWhom(earlier)}): ${WHY_TEXT[standing.why]}`,
+      `to look at again: ${[earlier, standing.other || []]
+        .flat()
+        .map((a) => `${said(a)} (${byWhom(a)})`)
+        .join(" or ")}: ${WHY_TEXT[standing.why]}`,
     ];
   return verdict?.commit && standing?.state === "carried"
     ? [

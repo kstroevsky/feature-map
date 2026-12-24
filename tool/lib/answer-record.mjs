@@ -13,6 +13,7 @@ import {
   printOf,
   readAnswer,
 } from "./answers.mjs";
+import { withoutAnswer } from "./answers-kept.mjs";
 import { appOptions, gatherApp, readVerdicts, writeVerdict } from "./app.mjs";
 import { codeView } from "./code-view.mjs";
 import { refOf } from "./ref.mjs";
@@ -142,6 +143,10 @@ export function confirmAnswer(cfg, id, { ref, auto, by, at }) {
     auto,
     view,
   });
+  if (standing?.why === "disagree")
+    throw new Error(
+      `${id}: two answers disagree, so none can be confirmed: record the one that is right with --verdict ${id} --state …`,
+    );
   /** @type {ReturnType<typeof placesNow>} */
   const places = standing
     ? placesNow(answer, view)
@@ -172,7 +177,7 @@ export function confirmAnswer(cfg, id, { ref, auto, by, at }) {
  */
 export function savedAnswers(cfg, read) {
   const saved = readVerdicts(cfg);
-  const judged = Object.values(saved).some(isRecorded);
+  const judged = Object.values(saved).some((a) => a.also || isRecorded(a));
   const view = /** @type {CodeView} */ (judged ? read || mapView(cfg) : null);
   return (id, auto = "") =>
     readAnswer(Object.hasOwn(saved, id) ? saved[id] : undefined, {
@@ -203,6 +208,28 @@ export function matchAt(cfg, id, ref) {
 }
 
 /**
+ * The branches the map reads, the main line first; undefined when it reads one.
+ * @param {WorkspaceConfig} cfg
+ * @returns {import("./answers-kept.mjs").Listed | undefined}
+ */
+function listedCodes(cfg) {
+  const app = appOptions(cfg);
+  if (!app?.ref || !app.branches) return undefined;
+  const found = [app.ref, ...app.branches].map((ref) => {
+    try {
+      return codeView(cfg, { ref });
+    } catch {
+      return null; // deleted, or not fetched
+    }
+  });
+  return {
+    main: found[0]?.name || "",
+    views: found.flatMap((v) => v || []),
+    absent: found.includes(null),
+  };
+}
+
+/**
  * Saves an answer about a branch, or about this checkout. Those of other branches stay beside it.
  * @param {WorkspaceConfig} cfg
  * @param {string} id
@@ -211,6 +238,28 @@ export function matchAt(cfg, id, ref) {
  */
 export function saveAnswer(cfg, id, answer, ref) {
   const about = answerRef(answer.files, ref);
-  const main = appOptions(cfg)?.branches ? mapView(cfg) : undefined;
-  writeVerdict(cfg, id, answer, codeView(cfg, { ref: about }), main);
+  const view = codeView(cfg, { ref: about });
+  writeVerdict(cfg, id, answer, view, listedCodes(cfg));
+}
+
+/**
+ * Clears the answer used on one of the branches the map reads. One that others use too stays.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} id
+ * @param {string} ref
+ * @returns {{ users: string[], record?: AppVerdict } | null}  as `withoutAnswer`; null when there is nothing to choose
+ *   from: no answer, or a map of one branch
+ */
+export function clearAnswer(cfg, id, ref) {
+  const saved = readVerdicts(cfg)[id];
+  const listed = listedCodes(cfg);
+  if (!saved || !listed) return null;
+  const left = withoutAnswer(
+    saved,
+    codeView(cfg, { ref }),
+    listed,
+    (view) => matchAt(cfg, id, view.branch || view.commit) || "",
+  );
+  if (!left.users.length) writeVerdict(cfg, id, left.record || null);
+  return left;
 }

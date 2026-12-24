@@ -8,9 +8,9 @@ import {
   comparePrint,
   pickAnswer,
   printOf,
-  replaceAnswer,
   standingOf,
 } from "../lib/answers.mjs";
+import { replaceAnswer } from "../lib/answers-kept.mjs";
 import { schemaOf, validate } from "../lib/validation.mjs";
 
 const A = "a".repeat(40);
@@ -307,6 +307,7 @@ test("outside git, 'not built' that cites nothing is still looked at again", () 
 test("every reason has words", () => {
   assert.deepEqual(Object.keys(WHY_TEXT).sort(), [
     "around",
+    "disagree",
     "file",
     "gone",
     "stronger",
@@ -325,6 +326,7 @@ test("the schema takes the new fields, and checks the answers beside one", () =>
     commit: A + "+",
     code,
     match: "ui",
+    for: ["main"],
   };
   const problems = (v) => validate(schema, { features: { "mx-01": v } }, "app");
   assert.deepEqual(problems({ ...answer, also: [answer] }), []);

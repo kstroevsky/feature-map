@@ -882,6 +882,10 @@ export interface CodeView {
   has(commit: string): boolean;
   /** Held by some branch, local or fetched. */
   onABranch(commit: string): boolean;
+  /** Whether a commit's history holds another; both plain hashes. */
+  contains(commit: string, older: string): boolean;
+  /** What `for` of an answer calls this code; "" when the map reads one branch. */
+  name: string;
   /**
    * In this code's history and not in that of the main line it was made from; on the main line, all of its history.
    * Always false when the map reads one branch.
@@ -924,12 +928,23 @@ export interface AppVerdict {
   code?: Record<string, string>;
   /** What the automatic check found then. */
   match?: "none" | "mention" | "code" | "ui";
+  /**
+   * The branches that use this answer, where the history of the code would choose another; for the others it counts
+   * only when they have none. Written only when the map reads several branches.
+   */
+  for?: string[];
   /** Answers of other branches, newest first; they have no `also` of their own. */
   also?: AppVerdict[];
 }
 
 /** Why an answer has to be checked again. */
-export type Why = "around" | "gone" | "file" | "stronger" | "uncited";
+export type Why =
+  | "around"
+  | "gone"
+  | "file"
+  | "stronger"
+  | "uncited"
+  | "disagree";
 
 /** Whether an answer holds on the code in front of the reader. */
 export interface Standing {
@@ -937,4 +952,6 @@ export interface Standing {
   why?: Why;
   /** The cited places, with today's line numbers. */
   files: string[];
+  /** The answer it disagrees with. */
+  other?: AppVerdict;
 }
