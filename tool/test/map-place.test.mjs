@@ -149,6 +149,22 @@ test("a .feature-map that is a link to another folder is left alone, also when n
   assert.equal(findMap(q.root, { checkout: true }).config, "");
 });
 
+test("a person's setting for relative links is not written into the code's own settings", () => {
+  const q = copy(gone);
+  const file = path.join(q.root, ".git", "config");
+  const before = fs.readFileSync(file, "utf8");
+  const theirs = place("settings");
+  fs.writeFileSync(theirs, "[worktree]\n\tuseRelativePaths = true\n");
+  const was = process.env.GIT_CONFIG_GLOBAL;
+  process.env.GIT_CONFIG_GLOBAL = theirs;
+  try {
+    opened(q);
+  } finally {
+    process.env.GIT_CONFIG_GLOBAL = was;
+  }
+  assert.equal(fs.readFileSync(file, "utf8"), before);
+});
+
 test("a checkout moved by hand, its map inside: the repository learns the new place", () => {
   const main = copy(gone);
   const side = opened(linked(main, "side"));

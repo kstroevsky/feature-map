@@ -74,6 +74,8 @@ export function open(top, dir, commit) {
     p.normalize("NFC") === dir.normalize("NFC");
   const listed = checkouts(top).some((c) => same(c.dir));
   mapGit(top, [
+    // A person's setting for relative links would be written into the code's own settings.
+    ...["-c", "worktree.useRelativePaths=false"],
     "worktree",
     "add",
     "--quiet",
