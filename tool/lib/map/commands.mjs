@@ -22,7 +22,8 @@ import { newest } from "./newest.mjs";
 import { headOf } from "./place.mjs";
 import { copyIn, toolCheck, trustTool, unknownText } from "./releases.mjs";
 import { defaultConfig } from "./run.mjs";
-import { saveMap } from "./save.mjs";
+import { saveCommand } from "./save-text.mjs";
+import { saveMap, unsavedSaves } from "./save.mjs";
 
 /** @typedef {import("../types.js").MapStatus} MapStatus */
 
@@ -158,7 +159,21 @@ function whereLines(map) {
       ? [`  ! ${unknownText(toolOf(map).folder || near(map.dir), tool)}`]
       : []),
     ...map.notes.map((note) => `  ! ${note}`),
+    ...stoppedLines(map),
   ];
+}
+
+/** The saves that stopped, in any checkout: the one they are from may be gone. @param {MapStatus} map */
+function stoppedLines({ kind, dir, config }) {
+  if (kind !== "own" || !config) return [];
+  try {
+    return unsavedSaves(dir).map(
+      ({ name, at, message }) =>
+        `  ! a save that stopped is kept, ${JSON.stringify(message)} of ${at.slice(0, 10)}: \`${saveCommand(dir, message, ["--from", name])}\` goes on with it`,
+    );
+  } catch {
+    return []; // a folder without a repository keeps none
+  }
 }
 
 /** What the plugin asks for. @param {MapStatus} map */
