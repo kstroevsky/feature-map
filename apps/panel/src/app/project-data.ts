@@ -19,7 +19,16 @@ import {
 export interface AppCheckEntry {
   s?: string;
   h?: Array<[string, string, number, string, number]>;
-  v?: { s?: string; f?: string[]; n?: string; at?: string; by?: string };
+  v?: {
+    s?: string;
+    f?: string[];
+    n?: string;
+    at?: string;
+    by?: string;
+    st?: "here" | "carried";
+    c?: string;
+  };
+  e?: { s?: string; n?: string; by?: string; at?: string; w?: string };
   r?: string[];
   scr?: string[];
   w?: string[];

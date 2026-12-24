@@ -199,6 +199,8 @@ describe("drawer sections and evidence", () => {
         screens={["Reports"]}
         verdictPrefix="Checked by reading the code: "
         verdictNote="Verified"
+        standing={null}
+        earlier={null}
         unverifiedHint={false}
         places={[
           {

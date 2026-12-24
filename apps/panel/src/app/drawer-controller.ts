@@ -1,4 +1,5 @@
 // Feature detail drawer, still preview slot, feature note drafts, variants block, and Claude/agent workspace tab.
+import { answerStanding, earlierAnswer } from "./app-answer";
 import {
   acceptDesignMatch,
   addIdea,
@@ -1036,6 +1037,12 @@ export function renderDrawer(): void {
       statusKey: appSt,
       statusLabel: appDef.t,
       screens: appRecord && Array.isArray(appRecord.w) ? appRecord.w : [],
+      standing: answerStanding(appRecord?.v),
+      // An answer says "in" where the check's states say where it was seen.
+      earlier: earlierAnswer(appRecord?.e, (s) => {
+        const state = s === "in" ? "code" : s;
+        return APPV.find((x) => x.k === state)?.t || state;
+      }),
       verdictPrefix: appRecord?.v
         ? "Checked by reading the code" +
           (appRecord.v.by ? ` (${appRecord.v.by})` : "") +

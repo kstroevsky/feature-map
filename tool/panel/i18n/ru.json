@@ -504,6 +504,13 @@
   "Shares the app's files with this feature": "Общие файлы приложения с этой функцией",
   "Where it is in the app": "Где это в приложении",
   "Read": "Прочитано",
+  "Nothing has changed in the cited code since someone looked.": "С тех пор как код читали, в указанных местах ничего не изменилось.",
+  "Earlier answer, to check again": "Прежний ответ, проверьте снова",
+  "The line is still there, but the code around it changed.": "Строка на месте, но код вокруг неё изменился.",
+  "The cited line is gone.": "Указанной строки больше нет.",
+  "The cited file changed or is gone.": "Указанный файл изменился или удалён.",
+  "The app check now finds it in the code.": "Теперь проверка приложения находит это в коде.",
+  "It cites no code, and it was read elsewhere.": "Ответ не указывает на код, а читали его в другом месте.",
   "Code names it": "Код называет её",
   "A test names it": "Тест называет её",
   "Shows its label": "Показывает её подпись",
@@ -617,6 +624,10 @@
   " (roadmap)": " (по плану)"
  },
  "patterns": [
+  [
+   "^Read at ([0-9a-f]{7}), on other code; the cited code is the same here\\.$",
+   "Прочитано на $1, в другом коде; указанные места здесь такие же."
+  ],
   [
    "^(\\d+) of (\\d+) left$",
    "$1 из $2 оставшихся"

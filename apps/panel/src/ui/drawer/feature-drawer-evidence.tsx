@@ -181,6 +181,13 @@ export interface DrawerAppEvidenceProps {
   statusKey: string;
   statusLabel: string;
   screens: readonly string[];
+  standing: string | null;
+  earlier: {
+    label: string;
+    by: string;
+    note: string;
+    why: string;
+  } | null;
   verdictPrefix: string | null;
   verdictNote: string | null;
   unverifiedHint: boolean;
@@ -196,6 +203,8 @@ export function DrawerAppEvidence({
   statusKey,
   statusLabel,
   screens,
+  standing,
+  earlier,
   verdictPrefix,
   verdictNote,
   unverifiedHint,
@@ -237,6 +246,21 @@ export function DrawerAppEvidence({
         <p className="who">
           {t("Reading the code will tell whether it is there.")}
         </p>
+      ) : null}
+      {standing ? <p className="who">{t(standing)}</p> : null}
+      {earlier ? (
+        <>
+          <p className="evrow">
+            <span className="l">{t("Earlier answer, to check again")}</span>
+            <span className="tag">{t(earlier.label)}</span>
+          </p>
+          <p className="who">{t(earlier.why)}</p>
+          {earlier.by || earlier.note ? (
+            <p className="who" data-i18n-skip="">
+              {[earlier.by, earlier.note].filter(Boolean).join(": ")}
+            </p>
+          ) : null}
+        </>
       ) : null}
       {totalPlaces ? (
         <>
