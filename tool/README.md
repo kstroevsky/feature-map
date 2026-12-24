@@ -247,7 +247,7 @@ It refuses a copy with local changes unless you add `--force`.
 
 The tool pushes nothing. Until you run `git push origin feature-map`, the branch is on this computer only.
 
-A new clone opens the pushed map with `where --checkout`. Bringing in later saves from another computer is not built yet. If you have no saves of your own, `git fetch origin feature-map:feature-map` does it. If both sides saved, the push is refused; so keep to one computer that writes.
+A new clone opens the pushed map with `where --checkout`. Later saves from another computer do not come by themselves: `git fetch`, and when the fetched map has saves that yours lacks, `where --json` says so in `hold` with the command that brings them, and the plugin publishes nothing until then. **A clone that has not fetched cannot know.** Its plugin would publish its older map, so fetch before you start Claude there, or keep to one computer that writes and publishes.
 
 ### Other tools
 

@@ -7,11 +7,13 @@ import path from "node:path";
 import { rel } from "../canvas.mjs";
 import { commitOf, repositoryOf } from "../git.mjs";
 import { MAP_DIR, evidenceRoot } from "../paths.mjs";
-import { refOf, resolveRef } from "../ref.mjs";
+import { holds, refOf, resolveRef } from "../ref.mjs";
 import { treeOf } from "./files.mjs";
+import { mapAt } from "./folder.mjs";
 import { standing } from "./forward.mjs";
-import { MAP_BRANCH, idOf, words } from "./git.mjs";
-import { stoppedHere } from "./unsaved.mjs";
+import { FETCHED_REF, MAP_BRANCH, gitLine, idOf, words } from "./git.mjs";
+import { saveCommand } from "./save-text.mjs";
+import { stoppedHere, unsavedRef } from "./unsaved.mjs";
 
 /** @typedef {import("../types.js").WorkspaceConfig} WorkspaceConfig */
 
@@ -105,6 +107,32 @@ function editsIn(dir, tree) {
     : `${MAP_DIR}/ has unsaved edits: \`save "<what changed>"\` saves them`;
 }
 
+/**
+ * The saves of another computer that were fetched and are not on the branch here, for people; "" without any. What
+ * nobody has fetched cannot be known.
+ * @param {string} dir
+ * @param {string} tip  the branch's commit
+ */
+function notFetched(dir, tip) {
+  const fetched = commitOf(dir, FETCHED_REF);
+  if (!fetched || holds(dir, fetched, tip) || mapAt(dir, fetched) === "no")
+    return "";
+  const top = path.dirname(dir);
+  const said = `the map of origin has saves that the branch ${MAP_BRANCH} here lacks`;
+  if (holds(dir, tip, fetched))
+    return `${said}: ${gitLine(top, `fetch origin ${MAP_BRANCH}:${MAP_BRANCH}`)} brings them`;
+  // Git refuses that fetch. As a save that stopped, they are put together record by record.
+  const kept = gitLine(
+    top,
+    `update-ref ${unsavedRef("origin")} ${FETCHED_REF}`,
+  );
+  const save = saveCommand(dir, "saves of another computer", [
+    "--from",
+    "origin",
+  ]);
+  return `${said}, and the other way round: ${kept.slice(0, -1)} && ${save}\` puts them together`;
+}
+
 /** Why the map must not be published as it is in this folder, "" when it may. @param {WorkspaceConfig} cfg @param {string} edits */
 function holdOf(cfg, edits) {
   const said = namesNoBranch(cfg) || edits;
@@ -112,7 +140,7 @@ function holdOf(cfg, edits) {
   const { head, tip, why } = standing(path.resolve(cfg.__dir));
   if (why) return why;
   return head === tip
-    ? ""
+    ? notFetched(path.resolve(cfg.__dir), tip)
     : `${MAP_DIR}/ is behind the branch ${MAP_BRANCH}: \`where --checkout\` moves it forward`;
 }
 
