@@ -250,7 +250,7 @@ export function DrawerAppEvidence({
           {t(verdictPrefix)}
           {verdictNote ? <span data-i18n-skip="">{verdictNote}</span> : null}
         </p>
-      ) : unverifiedHint ? (
+      ) : unverifiedHint && !earlier ? (
         <p className="who">
           {t("Reading the code will tell whether it is there.")}
         </p>
