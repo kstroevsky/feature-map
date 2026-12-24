@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { findMap } from "../../lib/map/branch.mjs";
 import { at, ownMap, project } from "./repo.mjs";
 
@@ -80,4 +81,31 @@ export const opened = (p) => {
   const s = findMap(p.root, { checkout: true });
   assert.deepEqual([s.kind, s.made, s.notes], ["own", true, []]);
   return p;
+};
+
+/** The lock of a checkout has a small repository of its own, in the checkout's Git directory. */
+export const LOCK = "refs/lock";
+/** @param {Repo} p */
+export const lockStore = (p) =>
+  path.resolve(
+    p.root,
+    p.git("rev-parse", "--git-path", "feature-map-lock").trim(),
+  );
+/** Git in that repository. @param {Repo} p @param {string[]} args @param {string} [input] */
+const inStore = (p, args, input = "") =>
+  execFileSync("git", [`--git-dir=${lockStore(p)}`, ...args], {
+    encoding: "utf8",
+    input,
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+/** What the lock holds: "" when it is free. @param {Repo} p */
+export const holding = (p) =>
+  fs.existsSync(path.join(lockStore(p), LOCK))
+    ? inStore(p, ["cat-file", "blob", LOCK])
+    : "";
+/** Writes into the lock as another process does. @param {Repo} p @param {string} value */
+export const hold = (p, value) => {
+  const id = inStore(p, ["hash-object", "-w", "--stdin"], value).trim();
+  inStore(p, ["-c", "core.logAllRefUpdates=false", "update-ref", LOCK, id]);
+  return path.join(lockStore(p), "objects", id.slice(0, 2), id.slice(2));
 };

@@ -4,24 +4,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { once } from "node:events";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { findMap } from "../lib/map/branch.mjs";
-import {
-  swapLock,
-  withFolderLock,
-  withFolderLockSync,
-} from "../lib/map/lock.mjs";
+import { withFolderLock, withFolderLockSync } from "../lib/map/lock.mjs";
 import {
   copy,
   folder,
   gone,
   head,
+  hold,
+  holding,
   inFolder,
   linked,
+  lockStore,
   opened,
   place,
   tip,
@@ -33,10 +31,8 @@ const LIB = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../lib/map",
 );
-const REF = "refs/worktree/map-command";
-/** Free: the ref is empty, or not there yet. @param {Repo} p */
-const held = (p) =>
-  Number(p.git("for-each-ref", "--format=%(objectsize)", REF)) > 0;
+/** @param {Repo} p */
+const held = (p) => holding(p) !== "";
 
 /** Another process that runs a module's text, with `lib` and `args` in it. @param {string} text @param {...string} args */
 const other = (text, ...args) => {
@@ -100,9 +96,11 @@ test("the folder is held until the work has finished or failed; the same process
     assert.deepEqual(findMap(q.root, { checkout: true }).notes, []);
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(held(q), true, "still, after what was inside");
-    assert.equal(held(second), false, "every checkout has its own");
-    const text = q.git("cat-file", "blob", REF);
-    const [, pid, time] = /^(\d+) (\d+)$/.exec(text) || [];
+    const takes = `await withFolderLock(args[0], () => console.log("in"), 0);`;
+    const said = await other(takes, folder(second)).ended;
+    assert.equal(said, "in\n", "every checkout has its own");
+    const text = holding(q);
+    const [, pid, time] = /^(\d+) (\d+) \d+$/.exec(text) || [];
     assert.equal(pid, String(process.pid));
     assert.ok(Math.abs(Date.now() - Number(time)) < 3_600_000, text);
   });
@@ -113,19 +111,6 @@ test("the folder is held until the work has finished or failed; the same process
   };
   await assert.rejects(withFolderLock(dir, fails), /no luck/);
   assert.equal(held(q), false);
-  assert.equal(
-    swapLock(q.root, REF, "1", () => false),
-    true,
-    "it was free",
-  );
-  assert.equal(
-    swapLock(q.root, REF, "2", () => false),
-    false,
-  );
-  assert.equal(
-    swapLock(q.root, REF, "2", (by) => by === "1"),
-    true,
-  );
 });
 
 test("a command that is still running is waited for, then named; one that was killed is not", async () => {
@@ -139,7 +124,7 @@ test("a command that is still running is waited for, then named; one that was ki
   );
   await once(busy.child.stdout, "data");
   const { pid } = busy.child;
-  const named = new RegExp(`process ${pid}\\b.*update-ref ${REF} HEAD`);
+  const named = new RegExp(`process ${pid}\\b.* delete ${lockStore(q)}$`);
   await assert.rejects(
     withFolderLock(folder(q), () => {}, 200),
     named,
@@ -167,6 +152,19 @@ test("a command that is still running is waited for, then named; one that was ki
   assert.deepEqual(said, Array(6).fill("done\n"));
   assert.equal(held(q), false);
   assert.equal(findMap(q.root, { checkout: true }).made, true);
+});
+
+test("a stuck lock is deleted by a person, as they are told: the commands that wait go on", async () => {
+  const q = opened(copy(gone));
+  for (let i = 0; i < 3; i += 1) {
+    hold(q, `${process.ppid} ${Date.now()} ${i}`);
+    const text = `await withFolderLock(args[0], () => console.log("in"));`;
+    const all = Array.from({ length: 6 }, () => other(text, folder(q)));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    fs.renameSync(lockStore(q), place());
+    const said = await Promise.all(all.map((o) => o.ended));
+    assert.deepEqual(said, Array(6).fill("in\n"));
+  }
 });
 
 /**
@@ -292,81 +290,4 @@ test("a slow `git add` or `git checkout` by hand is not disturbed, and neither i
   }
   assert.equal(await first.end(), 0);
   assert.deepEqual(findMap(r.root, { checkout: true }).notes, []);
-});
-
-test("a lock from before the computer was started again is free, also when its number is that of another program", () => {
-  const q = opened(copy(gone));
-  const take = (/** @type {number} */ at) => {
-    const file = path.join(q.root, ".git", "held");
-    fs.writeFileSync(file, `${process.ppid} ${Math.round(at)}`);
-    q.git("update-ref", REF, q.git("hash-object", "-w", file).trim());
-  };
-  take(Date.now() - os.uptime() * 1000 - 60_000);
-  assert.equal(
-    withFolderLockSync(folder(q), () => "in", 200),
-    "in",
-  );
-  assert.equal(held(q), false);
-  take(Date.now());
-  let said = "";
-  try {
-    withFolderLockSync(folder(q), () => "in", 200);
-  } catch (e) {
-    said = /** @type {Error} */ (e).message;
-  }
-  assert.match(said, new RegExp(`process ${process.ppid}\\)`));
-  // The command it names lets the next one in, also when Git's lock on the packed refs was left behind.
-  fs.writeFileSync(path.join(q.root, ".git", "packed-refs.lock"), "");
-  execFileSync("/bin/sh", ["-c", /`(git .*?)`/.exec(said)?.[1] || "exit 1"]);
-  assert.equal(
-    withFolderLockSync(folder(q), () => "in", 0),
-    "in",
-  );
-});
-
-test("a command that was killed while Git was changing the lock does not stop the rest", () => {
-  const q = opened(copy(gone));
-  const file = path.join(q.root, ".git", `${REF}.lock`);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, "");
-  assert.equal(
-    withFolderLockSync(folder(q), () => "in", 20_000),
-    "in",
-  );
-  assert.deepEqual([held(q), fs.existsSync(file)], [false, false]);
-});
-
-test("a `packed-refs.lock` in the code's repository holds nothing up, and stays as it is", () => {
-  const q = copy(gone);
-  const file = path.join(q.root, ".git", "packed-refs.lock");
-  fs.writeFileSync(file, "somebody's\n");
-  const s = findMap(q.root, { checkout: true });
-  assert.deepEqual([s.made, !!s.config, s.notes], [true, true, []]);
-  assert.equal(held(q), false, "it was let go");
-  // Git waits a second for that file whenever it deletes a ref.
-  const start = Date.now();
-  for (let i = 0; i < 2; i += 1)
-    assert.equal(
-      withFolderLockSync(folder(q), () => held(q), 0),
-      true,
-    );
-  assert.ok(Date.now() - start < 1000, `${Date.now() - start} ms`);
-  assert.equal(held(q), false);
-  assert.equal(fs.readFileSync(file, "utf8"), "somebody's\n");
-});
-
-test("a repository that cannot be written: the open map is the answer, at once", async (t) => {
-  if (process.getuid?.() === 0) return t.skip("root may write everywhere");
-  const q = opened(copy(gone));
-  const objects = path.join(q.root, ".git", "objects");
-  execFileSync("chmod", ["-R", "a-w", objects]);
-  try {
-    const start = Date.now();
-    const text = `console.log(JSON.stringify(findMap(args[0], { checkout: true })))`;
-    const s = JSON.parse(await other(text, q.root).ended);
-    assert.deepEqual([!!s.config, s.notes.length], [true, 1]);
-    assert.ok(Date.now() - start < 30_000);
-  } finally {
-    execFileSync("chmod", ["-R", "u+w", objects]);
-  }
 });
