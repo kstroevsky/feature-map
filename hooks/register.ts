@@ -583,7 +583,8 @@ export const register: Register = (on) => {
     if (
       ["fold", "upgrade", "reorganize", "doctor", "tasks", "log"].includes(arg)
     ) {
-      // The map is looked at first, and its copy of the tool before one that runs it. An upgrade replaces it, known or not.
+      // The map is looked at first, and its copy of the tool before one that runs it. An upgrade runs the plugin's own,
+      // which keeps a copy with changes: then the answer says how a person can replace it.
       const map = await openMap($);
       const runs = ["fold", "reorganize", "doctor"].includes(arg);
       const why = runs ? blocked(map) : closedText(map);

@@ -59,6 +59,7 @@ type World = {
   importCfg: boolean; // the config names a checklist and test runs
   importOut: string; // what `import` prints
   issuesError: boolean; // gh issue listing fails, but other imports proceed
+  upgradeRefused?: string; // why the tool does not replace the project's copy
   upgradeTestOut: string; // results from the project's post-upgrade tests
   runtimeChanged: boolean; // `status` says the design's runtime changed
   renderOk: boolean; // `render-check` passes
@@ -209,6 +210,7 @@ function world(on: any, init: Partial<World> = {}): World {
     if (argv[0] === "env" && argv.includes("--test"))
       return ok(w.upgradeTestOut);
     if (cmd === "upgrade") {
+      if (w.upgradeRefused) return ok(w.upgradeRefused, 1);
       w.where.tool = RELEASED;
       files[w.own ? OWN_TOOL : `${ROOT}/tools/feature-bind/bind.mjs`] =
         'export const VERSION = "9.9.9";';
@@ -1107,6 +1109,30 @@ test("/designs upgrade on the branch: the new copy is looked at, then checked it
   expect(String(w.spawns.at(-1).prompt)).toContain(
     "✓ the files and every reference check out",
   );
+});
+
+test("/designs upgrade says how to replace a changed copy, and does not do it itself", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true });
+  w.where.tool = { ...RELEASED, known: false, changed: ["lib/build.mjs"] };
+  await start($);
+  const plugin = ran(w, "where")[0]![1];
+  const force = `node ${plugin} upgrade ${ROOT} --force`;
+  // As new as the plugin's.
+  const same = await designs($, "upgrade");
+  expect(same).toContain("lib/build.mjs");
+  expect(same).toContain(force);
+  // An older one.
+  w.files[OWN_TOOL] = 'export const VERSION = "0.10.0";';
+  w.upgradeRefused =
+    "local changes in .feature-map/tool: lib/build.mjs. Back them up or use --force to replace them";
+  const older = await designs($, "upgrade");
+  expect(older).toContain("Upgrade failed: local changes in");
+  expect(older).toContain(force);
+  expect(w.procs.some((p) => p.includes("--force"))).toBe(false);
+  // Another failure has nothing to do with that.
+  w.upgradeRefused = "no space left";
+  expect(await designs($, "upgrade")).not.toContain("--force");
 });
 
 test("/designs upgrade: a new copy that is not known is not run either", async ($, on) => {

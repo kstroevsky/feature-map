@@ -151,7 +151,7 @@ function formatTaskLine(task: NormalizedTask): string {
 const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled"]);
 const SAFE_SHELL_TOKEN = /^[A-Za-z0-9._/@:+-]+$/;
 
-function shellArg(value: string): string {
+export function shellArg(value: string): string {
   // eslint-disable-next-line no-control-regex -- intentionally strip ASCII control chars from external task IDs before emitting shell hints
   const cleaned = value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
   if (!cleaned) return "''";

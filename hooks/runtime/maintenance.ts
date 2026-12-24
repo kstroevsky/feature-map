@@ -1,7 +1,8 @@
 import { listingFrom, savedFrom } from "../live";
 import { artifacts, context, node, readCollection, MARKER } from "./project";
 import type { Ctx } from "./project";
-import { blocked, openMap } from "./map";
+import { blocked, lastMap, openMap, unknownText } from "./map";
+import { shellArg } from "./tasks";
 import { commitSync } from "./git";
 import { ask, handOff, handedTo } from "./agents";
 
@@ -135,14 +136,19 @@ export async function upgradeTool($: any): Promise<string> {
   const c = await context($);
   if (!c) return `No ${MARKER} here.`;
   const v = await toolVersions($, c);
-  if (!newer(v.plugin, v.project))
-    return `The project's tool is up to date (${v.project}).`;
-  const u = await $.process.run(
-    ["node", `${$.plugin.root}/tool/bind.mjs`, "upgrade", c.root],
-    { cwd: c.root, timeoutMs: 60000 },
-  );
-  if (u.exitCode !== 0)
-    return "Upgrade failed: " + (u.stderr || u.stdout).trim();
+  const line = ["node", `${$.plugin.root}/tool/bind.mjs`, "upgrade", c.root];
+  // Changes in the copy may be somebody's work: giving them up is for the person, in a terminal.
+  const byForce = `To replace the copy with the plugin's (${v.plugin}) and lose the changes in it: \`${line.map(shellArg).join(" ")} --force\``;
+  if (!newer(v.plugin, v.project)) {
+    const why = c.own ? unknownText(lastMap(c.root)) : "";
+    if (why && !newer(v.project, v.plugin)) return `${why}\n${byForce}`;
+    return why || `The project's tool is up to date (${v.project}).`;
+  }
+  const u = await $.process.run(line, { cwd: c.root, timeoutMs: 60000 });
+  if (u.exitCode !== 0) {
+    const said = (u.stderr || u.stdout).trim();
+    return `Upgrade failed: ${said}${/--force/.test(said) ? `\n${byForce}` : ""}`;
+  }
   // The copy on the branch is another one now: it is looked at again before it runs.
   const why = c.own ? blocked(await openMap($)) : "";
   if (why) return `Tool upgraded ${v.project} → ${v.plugin}. ${why}`;
