@@ -58,6 +58,27 @@ test("an edit is one commit on the branch; with nothing to save there is none", 
   assert.equal(p.git("status", "--porcelain"), "", "the code sees nothing");
 });
 
+test("the same design change pulled in two checkouts is saved from both", async () => {
+  const [p, other] = two();
+  const from = place();
+  fs.writeFileSync(from, "<x-dc><h1>Mixer</h1><button>Mute</button></x-dc>");
+  const board = ["--canvas", "app", "--path", "project/Main.dc.html"];
+  for (const q of [p, other]) {
+    const args = ["pull", CONFIG, ...board, "--from", from, "--no-save"];
+    const r = await command(q.root, args);
+    assert.deepEqual([r.code, r.err], [0, ""]);
+  }
+  const at = (/** @type {Repo} */ q) =>
+    fs.readFileSync(path.join(folder(q), "log/history/app/.meta.json"), "utf8");
+  assert.notEqual(at(p), at(other), "each notes when it pulled");
+  assert.equal(save(p).state, "saved");
+  const first = at(p);
+  const r = save(other);
+  assert.deepEqual([r.state, r.clashes], ["saved", []]);
+  assert.equal(at(other), first);
+  isLevel(other);
+});
+
 test("a save made elsewhere meanwhile: an ordinary merge with both, and the folder has both", () => {
   const [p, other] = two();
   say(p, "mx-01", "here");
