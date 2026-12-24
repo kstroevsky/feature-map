@@ -15,8 +15,9 @@ import { MAP_BRANCH, MAP_REF, idOf, mapGit, several, words } from "./git.mjs";
 import { withFolderLockSync } from "./lock.mjs";
 import { cleaned, commit, whoSaves } from "./message.mjs";
 import { answersText, datedAnswers } from "./move-answers.mjs";
+import { asInGit, withKept } from "./move-bytes.mjs";
 import { differText, pageOf } from "./move-compare.mjs";
-import { layOut } from "./move-files.mjs";
+import { layOut, utf8 } from "./move-files.mjs";
 import { look } from "./move-plan.mjs";
 import { toolFile } from "./move-places.mjs";
 import { uncommitted } from "./move-stops.mjs";
@@ -142,15 +143,18 @@ function anew(cfg, top, common) {
   const { places, files } = seen;
   const who = /** @type {Person} */ (whoSaves(top));
   const now = new Date().toISOString();
+  const kept = asInGit(seen.cfg, top, files);
   let before;
   try {
-    before = pageOf(seen.cfg, { now, toolFile: toolFile(places) });
+    before = withKept(seen.cfg, top, places, kept, (old) =>
+      pageOf(old, { now, toolFile: toolFile(places) }),
+    );
   } catch (e) {
     throw new Error(
       `the map in the code builds no page, so there is nothing to compare the moved one with, and nothing was made: ${words(e)}`,
     );
   }
-  const tree = layOut(seen.cfg, top, places, files);
+  const tree = layOut(seen.cfg, top, places, files, kept);
   const first = commit(top, who, firstMessage(seen), tree, []);
   if (uncommitted(top, places).length || commitOf(top, "HEAD") !== seen.from)
     throw new Error(
@@ -177,7 +181,14 @@ function anew(cfg, top, common) {
   return {
     ...{ commit: first, answersCommit: last === first ? "" : last },
     ...{ page, filled },
-    notes: [...left, shown(top), ...seen.notes, ...notes].filter(Boolean),
+    notes: [
+      ...[...left, shown(top), ...seen.notes, ...notes].filter(Boolean),
+      ...(kept.size
+        ? [
+            `these files have other line ends here than in Git, and the branch has them as Git has them: ${several([...kept.keys()].map(utf8))}`,
+          ]
+        : []),
+    ],
   };
 }
 

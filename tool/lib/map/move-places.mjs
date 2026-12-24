@@ -57,13 +57,12 @@ export function placesOf(cfg, top) {
 }
 
 /**
- * What a file or folder of the old map is on the branch: the nearest place around it decides.
+ * The nearest part of the old map around a file.
  * @param {Places} places
  * @param {string} file
  * @param {string} [id]  the design that asks: two may share one folder
- * @returns {string | null}  null for what is not of the map
  */
-export function placed({ all }, file, id) {
+function nearest({ all }, file, id) {
   /** @type {Place | null} */
   let best = null;
   for (const p of all) {
@@ -71,6 +70,18 @@ export function placed({ all }, file, id) {
     const nearer = !best || p.dir.length > best.dir.length;
     if (nearer || (p.dir === best?.dir && p.id === id)) best = p;
   }
+  return best;
+}
+
+/**
+ * What a file or folder of the old map is on the branch: the nearest place around it decides.
+ * @param {Places} places
+ * @param {string} file
+ * @param {string} [id]  the design that asks
+ * @returns {string | null}  null for what is not of the map
+ */
+export function placed(places, file, id) {
+  const best = nearest(places, file, id);
   if (!best) return null;
   const rest = path.relative(best.dir, file).split(path.sep).join("/");
   return path.posix.join(best.to, rest).replace(/^\.$/, "");
@@ -136,6 +147,12 @@ const OWN = [
   ...["issues", "parity", "cache", "out", "page", "runtimeDir"],
   "canvases.runtime",
 ];
+/** Where the tool keeps what a config does not name. */
+export const USUAL = {
+  ...{ rules: "bindings.json", heal: "heal.json", changelog: "changelog.json" },
+  ...{ snapshot: "pm-snapshot.json", syncFile: "sync.json" },
+  historyDir: "history",
+};
 /** And those to what the map is made from: the code, the documents, saved screens. */
 const SOURCES = [
   ...["checklist", "runs", "tests.path", "parity", "evidence.root"],
@@ -202,6 +219,24 @@ export const movedConfig = (cfg, places) =>
       ? value
       : to || ".";
   });
+
+/**
+ * The config of the old map with some of its folders read from copies.
+ * @param {WorkspaceConfig} cfg
+ * @param {Places} places
+ * @param {Map<string, string>} copies  by the real path of the folder
+ * @returns {WorkspaceConfig}
+ */
+export const readFrom = (cfg, places, copies) => ({
+  ...cfg,
+  ...each({ ...USUAL, ...cfg }, (value, key, id) => {
+    if (key !== "canvases.dir" && !PATHS.has(key)) return value;
+    const file = path.resolve(places.map, value);
+    const at = nearest(places, file, id);
+    const copy = at && copies.get(real(at.dir));
+    return copy ? path.join(copy, path.relative(at.dir, file)) : value;
+  }),
+});
 
 /**
  * The marker for the branch: what the code's says, with the two paths of the new places. A branch named in `commit` is

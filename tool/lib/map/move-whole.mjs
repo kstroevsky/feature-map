@@ -2,14 +2,15 @@
 // Whether all of a map goes to its branch: what its config keeps somewhere else, what a person has in the project's copy
 // of the tool, and, once the first commit is made, every file of the old folders against it.
 
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { sha256 } from "../build.mjs";
 import { rel } from "../canvas.mjs";
 import { gitBytes } from "../git.mjs";
 import { TOOL_DIR, inside } from "../paths.mjs";
 import { isOfTool, localEdits, ownedFiles } from "../setup.mjs";
 import { real, several, words } from "./git.mjs";
+import { blobId, converted } from "./move-bytes.mjs";
 import {
   isData,
   latin1,
@@ -19,17 +20,17 @@ import {
   toolFiles,
   utf8,
 } from "./move-files.mjs";
-import { allPlaced, movedData, pathsIn, placed } from "./move-places.mjs";
+import {
+  USUAL,
+  allPlaced,
+  movedData,
+  pathsIn,
+  placed,
+} from "./move-places.mjs";
 
 /** @typedef {import("../types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./move-places.mjs").Places} Places */
 
-/** Where the tool keeps what a config does not name. */
-const USUAL = {
-  ...{ rules: "bindings.json", heal: "heal.json", changelog: "changelog.json" },
-  ...{ snapshot: "pm-snapshot.json", syncFile: "sync.json" },
-  historyDir: "history",
-};
 /** What every build makes again: whoever has it behind a link of their own can keep it there. */
 const REBUILT = ["cache", "out"];
 
@@ -66,22 +67,40 @@ export function outsideData(cfg, top, places) {
     : [];
 }
 
+/** What Git has of some folders, each file by its name in the code. @param {string} top @param {string[]} dirs */
+const inIndex = (top, dirs) =>
+  listed(top, ["ls-files", "--stage"], dirs).map((line) => {
+    const [, id, from] = /^\d+ (\w+) \d\t([^]+)$/.exec(line) || [];
+    return { id, from };
+  });
+
 /** A person's files and edits in a copy of the tool, by their names in the code. @param {string} top @param {string} dir */
 function ownInTool(top, dir) {
   if (!inside(top, dir)) return [];
   const ours = toolFiles();
   const theirs = ownedFiles(dir);
+  const files = inIndex(top, [dir]).map(({ id, from }) => {
+    const name = path.relative(dir, path.join(top, utf8(from)));
+    return { id, from, name: name.split(path.sep).join("/") };
+  });
+  // Line ends that Git gave a file are no edit of it.
+  const kept = converted(
+    top,
+    files.filter(({ name }) => theirs[name]),
+  );
+  for (const { from, name } of files) {
+    const blob = kept.get(from);
+    if (blob) theirs[name] = sha256(blob);
+  }
   const edits = real(dir) === real(TOOL_DIR) ? [] : localEdits(dir, theirs);
-  return listed(top, ["ls-files"], [dir])
-    .map(utf8)
-    .filter((from) => {
-      const name = path.relative(dir, path.join(top, from));
-      if (path.basename(name) === ".DS_Store") return false;
-      const said = name.split(path.sep).join("/");
-      return (
-        !isOfTool(said) || (edits.includes(said) && theirs[said] !== ours[said])
-      );
-    });
+  return files
+    .filter(
+      ({ name }) =>
+        path.basename(name) !== ".DS_Store" &&
+        (!isOfTool(name) ||
+          (edits.includes(name) && theirs[name] !== ours[name])),
+    )
+    .map(({ from }) => utf8(from));
 }
 
 /** What of a person's is in the project's copy of the tool. @param {string} top @param {Places} places */
@@ -99,14 +118,6 @@ export function ownTool(top, { tools }) {
       ]
     : [];
 }
-
-/** The name Git gives to some bytes. @param {Buffer} bytes @param {string} like  another name of the repository */
-const blobId = (bytes, like) =>
-  crypto
-    .createHash(like.length === 64 ? "sha256" : "sha1")
-    .update(`blob ${bytes.length}\0`)
-    .update(bytes)
-    .digest("hex");
 
 /**
  * Every file of the old folders that the first commit does not have as Git or the disk has it, and that is not one of
@@ -151,9 +162,8 @@ export function notArrived(cfg, top, places, first) {
   };
   const dirs = [places.map, ...places.designs.map((d) => d.dir)];
   const tools = places.tools.filter((dir) => inside(top, dir));
-  return listed(top, ["ls-files", "--stage"], [...new Set([...dirs, ...tools])])
-    .map((line) => {
-      const [, id, from] = /^\d+ (\w+) \d\t([^]+)$/.exec(line) || [];
+  return inIndex(top, [...new Set([...dirs, ...tools])])
+    .map(({ id, from }) => {
       const file = path.join(top, utf8(from));
       const lost = allPlaced(places, file).some(
         (to) => !onPurpose(file, to) && !arrived(id, from, to),

@@ -158,8 +158,9 @@ function keptAsTheyAre(top, env, names) {
  * @param {string} top
  * @param {Places} places
  * @param {MapFile[]} files
+ * @param {Map<string, Buffer>} kept  the files that are taken as Git has them
  */
-export function layOut(cfg, top, places, files) {
+export function layOut(cfg, top, places, files, kept) {
   return withIndex((index, env) => {
     /** @type {Array<{ mode: string, to: string, at: string }>} */
     const read = [];
@@ -178,16 +179,20 @@ export function layOut(cfg, top, places, files) {
       [`tool/${MANIFEST}`]: manifestText(toolFiles()),
     };
     for (const [to, text] of Object.entries(made)) write(to, text);
-    const links = files.filter((f) => f.mode === LINK);
-    for (const { mode, from, to } of files) {
-      if (Object.hasOwn(made, to) || mode === LINK) continue;
+    /** @type {MapFile[]} */
+    const known = [];
+    for (const file of files) {
+      const { mode, from, to } = file;
+      if (Object.hasOwn(made, to)) continue;
       const at = `${latin1(top)}/${from}`;
-      const text = isData(to)
-        ? fs.readFileSync(Buffer.from(at, "latin1"), "utf8")
-        : "";
+      const data = isData(to) && mode !== LINK;
+      const bytes =
+        data && (kept.get(from) || fs.readFileSync(Buffer.from(at, "latin1")));
+      const text = bytes ? bytes.toString() : "";
       const moved = movedData(text, utf8(to));
-      if (moved === text) read.push({ mode, to, at });
-      else write(utf8(to), moved);
+      if (moved !== text) write(utf8(to), moved);
+      else if (mode === LINK || kept.has(from)) known.push(file);
+      else read.push({ mode, to, at });
     }
     for (const name of Object.keys(toolFiles())) {
       const at = path.join(TOOL_DIR, name);
@@ -200,7 +205,7 @@ export function layOut(cfg, top, places, files) {
       { input: read.map(({ at }) => quotedPath(at) + "\n").join("") },
     ).split("\n");
     const lines = [
-      ...links.map(({ mode, id, to }) => `${mode} ${id}\t${to}\0`),
+      ...known.map(({ mode, id, to }) => `${mode} ${id}\t${to}\0`),
       ...read.map(({ mode, to }, i) => `${mode} ${ids[i]}\t${to}\0`),
     ];
     mapGit(top, ["update-index", "-z", "--index-info"], {
@@ -210,7 +215,7 @@ export function layOut(cfg, top, places, files) {
     keptAsTheyAre(
       top,
       env,
-      read.map(({ to }) => to),
+      [...read, ...known.filter((f) => f.mode !== LINK)].map(({ to }) => to),
     );
     return mapGit(top, ["write-tree"], { env });
   });
