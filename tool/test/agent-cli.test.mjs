@@ -780,6 +780,12 @@ test("app verdict in plan/app.json and packed appData.by override log/app.json m
     const cfgObj = JSON.parse(fs.readFileSync(ws.configFile, "utf8"));
     cfgObj.import = { app: { code: ["../src"], phase: "1" } };
     fs.writeFileSync(ws.configFile, JSON.stringify(cfgObj, null, 2) + "\n");
+    // With the app named, it is read at each call rather than taken from the saved report.
+    fs.mkdirSync(path.join(ws.root, "src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(ws.root, "src", "SignIn.tsx"),
+      "export const SignIn = () => <Button>Sign in</Button>;\n",
+    );
     const featsObj = JSON.parse(fs.readFileSync(ws.featuresPath, "utf8"));
     featsObj.find((f) => f.id === "sign-in").phase = "-";
     fs.writeFileSync(ws.featuresPath, JSON.stringify(featsObj, null, 2) + "\n");
@@ -805,6 +811,8 @@ test("app verdict in plan/app.json and packed appData.by override log/app.json m
     assert.equal(appPlaced.feature.ready, false);
 
     // Packed appData.by ({ s: "removed" }) is also read accurately when no plan/app.json overrides it.
+    delete cfgObj.import; // no app to read: the saved report is what there is
+    fs.writeFileSync(ws.configFile, JSON.stringify(cfgObj, null, 2) + "\n");
     fs.rmSync(path.join(ws.fmDir, "plan", "app.json"));
     fs.writeFileSync(
       path.join(ws.fmDir, "log", "app.json"),
@@ -2046,7 +2054,7 @@ test("agents are not told an answer that no longer holds", () => {
   assert.equal(feature().excluded, undefined);
 });
 
-test("the answer agents get is the one for the branch the map is made from", () => {
+test("an answer holds for agents only if the code it cites is the same here", () => {
   const p = repository();
   const cfg = path.join("feature-map", "config.json");
   const evidence = () =>
@@ -2056,12 +2064,10 @@ test("the answer agents get is the one for the branch the map is made from", () 
     ...["app", cfg, "--verdict", "mx-01", "--state", "partial"],
     ...["--files", "app/src/Mixer.tsx:1", "--ref", "feat/next"],
   );
-  p.run("app", cfg);
-  assert.equal(evidence().status, "partial");
-  // With that branch gone, this checkout is the code there is.
-  p.git("branch", "-qD", "feat/next");
   assert.match(
     evidence().verdictNote,
     /^out of date \(.*\): it said "partial"$/,
   );
+  p.git("checkout", "-q", "feat/next");
+  assert.equal(evidence().status, "partial");
 });

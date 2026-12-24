@@ -5,7 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { savedAnswers } from "./answer-record.mjs";
 import { WHY_TEXT } from "./answers.mjs";
-import { appOptions, appPath, verdictsPath } from "./app.mjs";
+import { appOptions, appPath, gatherApp, verdictsPath } from "./app.mjs";
+import { codeView } from "./code-view.mjs";
+import { readCode } from "./map/code.mjs";
 import { evidencePath } from "./evidence.mjs";
 import { screensOf, variantGroups } from "./heal.mjs";
 import { slug } from "./html.mjs";
@@ -153,10 +155,18 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
   const pmIdeas = /** @type {Record<string, any>} */ (pm.pmIdeas || {});
   const pmTasks = /** @type {Record<string, any>} */ (pm.pmTasks || {});
 
-  const appData = readOptionalJson(appPath(cfg));
+  // Agents work on this checkout, so the app is read here at each call, whatever branch the map describes.
+  const options = appOptions(cfg);
+  /** @type {Record<string, any> | null} */
+  const appData = options
+    ? gatherApp(cfg, {
+        options: { ...options, ref: undefined },
+        bindings: checked.bindings,
+      })
+    : readOptionalJson(appPath(cfg));
   const hasVerdictsFile = fs.existsSync(verdictsPath(cfg));
-  const answers = savedAnswers(cfg);
-  const appPhase = appOptions(cfg)?.phase || "";
+  const answers = savedAnswers(cfg, codeView(cfg));
+  const appPhase = options?.phase || "";
   const appMap = appData?.byFeature || appData?.by || appData?.features || null;
   const evidData = readOptionalJson(evidencePath(cfg));
   const changelogData = readOptionalJson(
@@ -877,7 +887,11 @@ export function listAgentQueryTools() {
  */
 export function runAgentQuery(cfg, toolName, input = {}, options = {}) {
   const snapshot = buildProjectQuerySnapshot(cfg, options);
-  return executeProductQuery(snapshot, toolName, input);
+  const result = executeProductQuery(snapshot, toolName, input);
+  const code = readCode(cfg);
+  if (!code) return result;
+  const { branch, commit, changed = false } = code;
+  return { ...result, code: { branch, commit, changed } };
 }
 
 /**
