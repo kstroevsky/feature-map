@@ -153,6 +153,118 @@ New projects start with one folder per writer (`config.json`, `product/`, `plan/
 
 `node $B impact $CFG <board> <draft>` says, before a board is changed in Claude, which bindings the draft would break or move and which controls it adds or removes.
 
+## A map on a branch of its own
+
+A map can live on its own Git branch, `feature-map`. The branch has no parent and is never merged. Each checkout of the code opens it in the hidden folder `.feature-map/`, so the same map is there whatever branch the code is on. The folder holds the map, the design copies (`design/`), the map's own copy of the tool (`tool/`) and `.feature-map.json`. The code's Git does not see it.
+
+The tool needs Git 2.29 or newer for this; its tests need 2.32.
+
+Below, `<plugin>` is this plugin's folder.
+
+### Moving a map there
+
+```bash
+node <plugin>/tool/bind.mjs branch feature-map/config.json          # says what it would do; nothing changes
+node <plugin>/tool/bind.mjs branch feature-map/config.json --write  # does it
+```
+
+`--write` makes the branch from the last committed map and puts the tool that runs on it. It keeps the branch only if it builds the same page as before. The code's branch, files and history stay as they are, the old copy of the map too.
+
+It stops, says why and makes nothing when, among other things:
+
+- the map is not committed, or is in an older layout (`migrate` first);
+- the map's folder is not at the top of the repository, or a design is outside it or not in Git;
+- there is a `feature-map` branch or a `.feature-map/` already, or a branch named `feature-map/…`;
+- the project has a newer copy of the tool;
+- Git does not know your name and address;
+- the page needs a file that is not in Git.
+
+A moved map keeps its old `README.md`, which may name `tools/feature-bind/`. Delete the old copy in the code in a commit of its own, when you are happy with the new one. Until then `git log feature-map` is ambiguous: add `--` after it.
+
+### Opening it
+
+The plugin opens the map when a session starts. By hand, in any checkout:
+
+```bash
+node <plugin>/tool/bind.mjs where --checkout
+```
+
+`where` alone says where the map is and changes nothing. `--checkout` opens the folder, or moves it forward to the branch when all in it is saved.
+
+Without the plugin, make the local branch if a clone does not have it (`git branch feature-map origin/feature-map`), hide the folder, then open it:
+
+```bash
+echo '/.feature-map/' >> "$(git rev-parse --git-path info/exclude)"
+git worktree add --detach .feature-map feature-map
+```
+
+A clone of one branch (CI, cloud sessions) does not have the map's branch. Fetch it first: `git fetch origin feature-map:refs/remotes/origin/feature-map`. Without that, an old copy of the map left in the code is taken for the map.
+
+### Working and saving
+
+Run the map's own copy of the tool, from the project: `node .feature-map/tool/bind.mjs check`. A command with no `<config>` works on the map in `.feature-map/`.
+
+A command that changes the map's files saves them at once, as one commit on the branch, and says `saved <commit> to feature-map`. `--no-save` leaves the change in the folder. After an edit by hand, or after `--no-save`:
+
+```bash
+node .feature-map/tool/bind.mjs save "what changed"
+```
+
+A command that fails half-way is not saved. It says what it left and prints the `save` command.
+
+Two checkouts can save one after the other: their changes are put together record by record (one feature, one answer, one binding).
+
+**Save before you remove a checkout.** `git worktree remove` on a code checkout deletes its `.feature-map/` without a word, because the folder is ignored. Edits that are not saved go with it. So does `git clean -ffdx`.
+
+Let one Claude session at a time sync a map. A lock between sessions is not built yet.
+
+### A stopped save
+
+A save stops when the same record was changed here and in another save, or when a changed file is not whole JSON. Nothing is lost. It names the record and prints two commands: `--mine` keeps this folder's version, `--branch` the one on the branch. Give a record as printed (`plan/app.json#mx-01`), a whole file, or `all`.
+
+The stopped save is also kept under `refs/feature-map/unsaved/`, so it outlives its checkout. To settle it from another checkout, find its name and pass it with `--from`:
+
+```bash
+git for-each-ref refs/feature-map/unsaved
+node .feature-map/tool/bind.mjs save "what changed" --from <name> --mine all   # or --branch all
+```
+
+The folder stays behind the branch until its save is settled.
+
+### The copy of the tool, and upgrading it
+
+The copy on the branch is a program that no pull request reviews. The plugin runs it only when its files are those of a release it knows. Otherwise it names the changed files and asks. If you know the changes, `/designs trust` (or `node <plugin>/tool/bind.mjs where --trust`, run with the plugin's copy, not the branch's) accepts the files as they are now, for this repository. The acceptance is kept in the repository's local Git settings, not on the branch.
+
+`upgrade` replaces the copy that `.feature-map.json` names and saves it, so one upgrade reaches every checkout:
+
+```bash
+node <newer copy>/bind.mjs upgrade
+```
+
+It refuses a copy with local changes unless you add `--force`.
+
+### Sharing it
+
+The tool pushes nothing. Until you run `git push origin feature-map`, the branch is on this computer only.
+
+A new clone opens the pushed map with `where --checkout`. Bringing in later saves from another computer is not built yet. If you have no saves of your own, `git fetch origin feature-map:feature-map` does it. If both sides saved, the push is refused; so keep to one computer that writes.
+
+### Other tools
+
+Only Git is told to leave `.feature-map/` alone. Add it to `.easignore`, `.dockerignore` and the ignore files of linters and formatters. Search tools skip it from the project's root; search it by name: `rg <words> .feature-map`.
+
+### Undoing a move
+
+The move changed nothing in the code, so undoing it is removing the branch. **Everything saved on the branch since the move goes with it.** Save and copy what you want to keep, then:
+
+```bash
+git worktree remove .feature-map     # in each checkout that has it
+git worktree prune                   # forgets folders that are gone
+git branch -D feature-map
+```
+
+If you pushed it, also `git push origin --delete feature-map`, and remove it from every other clone. While any of these still has the branch, the map is taken to be there.
+
 ## The design runtime
 
 Claude Design boards run on a runtime the map carries (`runtime/dc-support.js`, or one adopted per canvas). Each sync records the runtime the canvas ships; when it changes, the plugin says so. `node $B render-check $CFG` opens every board in headless Chrome and counts the bound elements that appear; `node $B runtime $CFG --try <file>` adopts a new runtime only if every board renders at least as many as with the current one. A runtime is never switched unchecked.
