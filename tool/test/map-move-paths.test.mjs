@@ -87,6 +87,35 @@ test("design folders anywhere in the project, two of the same name: each becomes
   assert.equal(contentId(p, OWN), id);
 });
 
+test("words that look like paths stay as they are: what the app check leaves out, storage keys, names in a design", () => {
+  const words = ["../feature-map", "../design/app", "tool/generated"];
+  const p = movable((q) => {
+    // Each is a part of a file's path, wherever the project is: also a whole one can be meant.
+    words.push(path.join(q.root, "feature-map/log"));
+    q.edit((c) => {
+      Object.assign(c.import.app, { exclude: words, skipRefs: words });
+      c.import.areas = { map: { "../feature-map": "../design/app" } };
+      Object.assign(c.canvases[0], { clearStorage: words, title: words[0] });
+      c.skipDesigns = [{ url: words[0], why: words[1] }];
+    });
+    q.put("app/src/Mute.tsx", "export const A = () => <Text>Mute</Text>;\n");
+  });
+  const read = (/** @type {string} */ cfg) =>
+    /read \d+ source files/.exec(p.run("app", cfg))?.[0];
+  const before = read(CFG);
+  assert.match(String(before), /read [1-9]/);
+  p.git("checkout", "-q", "--", ".");
+  p.git("clean", "-fdq");
+  const { config } = move(p);
+  assert.deepEqual(config.import.app.exclude, words);
+  assert.deepEqual(config.import.app.skipRefs, words);
+  assert.deepEqual(config.import.areas.map, { [words[0]]: words[1] });
+  assert.deepEqual(config.canvases[0].clearStorage, words);
+  assert.equal(config.canvases[0].title, words[0]);
+  assert.deepEqual(config.skipDesigns, [{ url: words[0], why: words[1] }]);
+  assert.equal(read(OWN), before);
+});
+
 test("a design inside the map's folder, and two designs that share one folder", () => {
   const p = movable((q) => {
     design(q, "feature-map/boards");

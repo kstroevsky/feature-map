@@ -20,7 +20,7 @@ import {
   words,
 } from "./git.mjs";
 import { LINK, listed, toolFiles, utf8 } from "./move-files.mjs";
-import { movedConfig, placed } from "./move-places.mjs";
+import { pathsIn, placed } from "./move-places.mjs";
 import { lockedAway, placeOf } from "./place.mjs";
 
 /** @typedef {import("../types.js").WorkspaceConfig} WorkspaceConfig */
@@ -228,18 +228,12 @@ export function toolStops(cfg, places) {
       out.push(words(e));
     }
   const has = Object.keys(toolFiles()).map((name) => `tool/${name}`);
-  /** @param {unknown} value @returns {string[]} */
-  const strings = (value) =>
-    typeof value === "string"
-      ? [value]
-      : value && typeof value === "object"
-        ? Object.values(value).flatMap(strings)
-        : [];
-  const { $schema: _, ...said } = movedConfig(cfg, places);
-  const lost = strings(said).filter(
-    (p) =>
-      p.startsWith("tool/") && !has.some((f) => `${f}/`.startsWith(`${p}/`)),
-  );
+  const lost = pathsIn(cfg)
+    .map((p) => placed(places, path.resolve(places.map, p.value), p.id) || "")
+    .filter(
+      (p) =>
+        p.startsWith("tool/") && !has.some((f) => `${f}/`.startsWith(`${p}/`)),
+    );
   if (lost.length)
     out.push(
       `config.json names a file that version ${VERSION} of the tool does not have: ${several(lost)}`,

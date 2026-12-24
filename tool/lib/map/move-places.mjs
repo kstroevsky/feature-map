@@ -116,44 +116,76 @@ export function movedData(text, to) {
   );
 }
 
+/** The config's paths to the map's own data: what the tool reads and writes as the map's. */
+const OWN = [
+  ...["features.file", "project", "reference", "plan", "pmData", "rules"],
+  ...["heal", "snapshot", "changelog", "syncFile", "historyDir", "checks"],
+  ...["issues", "parity", "cache", "out", "page", "runtimeDir"],
+  "canvases.runtime",
+];
+/** And those to what the map is made from: the code, the documents, saved screens. */
+const SOURCES = [
+  ...["checklist", "runs", "tests.path", "parity", "evidence.root"],
+  ...["app.code", "app.ui"],
+].map((key) => `import.${key}`);
+const PATHS = new Set([...OWN, ...SOURCES]);
+/** @typedef {{ key: string, value: string, id?: string, own: boolean }} ConfigPath  own: of the map's own data */
+
+/** The paths a config names, each with its key. @param {WorkspaceConfig} cfg @returns {ConfigPath[]} */
+export function pathsIn(cfg) {
+  /** @type {ConfigPath[]} */
+  const out = [];
+  each(cfg, (value, key, id) => {
+    if (PATHS.has(key)) out.push({ key, value, id, own: OWN.includes(key) });
+    return value;
+  });
+  return out;
+}
+
+/**
+ * A config with each of its texts replaced.
+ * @param {WorkspaceConfig} cfg
+ * @param {(value: string, key: string, id?: string) => string} change  key: the keys that lead to the text, without the
+ *   places in a list; id: of the design it is said of
+ * @returns {Record<string, unknown>}
+ */
+function each({ __dir, __file, ...said }, change) {
+  /** @param {unknown} value @param {string} key @param {string} [id] @returns {unknown} */
+  const walk = (value, key, id) => {
+    if (typeof value === "string") return change(value, key, id);
+    if (Array.isArray(value))
+      return value.map((v) => walk(v, key, key === "canvases" ? v?.id : id));
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [
+        k,
+        walk(v, key ? `${key}.${k}` : k, id),
+      ]),
+    );
+  };
+  return /** @type {Record<string, unknown>} */ (walk(said, ""));
+}
+
+/** The parts of a config in which the tool knows every key: what is not a path there only looks like one. */
+const KNOWN = /^(features|import|canvases|skipDesigns)\b/;
 /** A path that leaves the folder it is written in. */
 const LEAVES = /^\.\.([\\/]|$)/;
 
 /**
- * The config for the branch: every path into the map, a design or the tool leads to its new place; every other is as it
- * was.
+ * The config for the branch: every path into the map, a design or the tool leads to its new place; every other value is
+ * as it was.
  * @param {WorkspaceConfig} cfg
  * @param {Places} places
  */
-export function movedConfig(cfg, places) {
-  /** @param {unknown} value @param {string} [id] @returns {unknown} */
-  const walk = (value, id) => {
-    if (Array.isArray(value)) return value.map((v) => walk(v, id));
-    if (value && typeof value === "object")
-      return Object.fromEntries(
-        Object.entries(value).map(([k, v]) => [k, walk(v, id)]),
-      );
-    if (typeof value !== "string") return value;
+export const movedConfig = (cfg, places) =>
+  each(cfg, (value, key, id) => {
+    if (key === "$schema") return schemaFrom(value, "config.json");
+    if (key === "canvases.dir") return `design/${id}`;
+    if (!PATHS.has(key) && KNOWN.test(key)) return value;
     if (!LEAVES.test(value) && !path.isAbsolute(value)) return value;
     const to = placed(places, path.resolve(places.map, value), id);
     return to === null ? value : to || ".";
-  };
-  /** @param {string} key @param {unknown} value */
-  const moved = (key, value) => {
-    if (key === "$schema" && typeof value === "string")
-      return schemaFrom(value, "config.json");
-    if (key !== "canvases" || !cfg.canvases) return walk(value);
-    return cfg.canvases.map((c) => ({
-      .../** @type {object} */ (walk(c, c.id)),
-      dir: `design/${c.id}`,
-    }));
-  };
-  return Object.fromEntries(
-    Object.entries(cfg)
-      .filter(([key]) => !["__dir", "__file"].includes(key))
-      .map(([key, value]) => [key, moved(key, value)]),
-  );
-}
+  });
 
 /**
  * The marker for the branch: what the code's says, with the two paths of the new places. A branch named in `commit` is
