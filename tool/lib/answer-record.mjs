@@ -6,6 +6,7 @@ import path from "node:path";
 import {
   WHY_TEXT,
   citedPlace,
+  hashOf,
   isRecorded,
   pickAnswer,
   placeText,
@@ -16,7 +17,8 @@ import {
 import { withoutAnswer } from "./answers-kept.mjs";
 import { appOptions, gatherApp, readVerdicts, writeVerdict } from "./app.mjs";
 import { codeView, listedName } from "./code-view.mjs";
-import { refOf } from "./ref.mjs";
+import { repositoryOf } from "./git.mjs";
+import { refOf, resolveRef } from "./ref.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./types.js").AppVerdict} AppVerdict */
@@ -190,8 +192,17 @@ export function confirmAnswer(cfg, id, { ref, auto, by, at }) {
   );
 }
 
+/** Whether the branch the map is made from is not here. @param {WorkspaceConfig} cfg */
+function mapBranchGone(cfg) {
+  const ref = refOf(cfg);
+  if (!ref) return false;
+  const top = repositoryOf(appOptions(cfg)?.code || [])?.root;
+  return !resolveRef(top || codeView(cfg).root, ref);
+}
+
 /**
- * The saved answers on the code the map reads, or on the code given, for a reader that does not run the app check.
+ * The saved answers on the code the map reads, or on the code given, for a reader that does not run the app check. The
+ * note of one to check again also says when it was read in other code and the map's branch is not here to ask.
  * @param {WorkspaceConfig} cfg
  * @param {CodeView} [read]
  * @returns {(id: string, auto?: string) => ReturnType<typeof readAnswer>}  auto: what the automatic check found, when
@@ -201,11 +212,18 @@ export function savedAnswers(cfg, read) {
   const saved = readVerdicts(cfg);
   const judged = Object.values(saved).some((a) => a.also || isRecorded(a));
   const view = /** @type {CodeView} */ (judged ? read || mapView(cfg) : null);
-  return (id, auto = "") =>
-    readAnswer(Object.hasOwn(saved, id) ? saved[id] : undefined, {
-      auto,
-      view,
-    });
+  /** @type {boolean | undefined} */
+  let gone;
+  return (id, auto = "") => {
+    const answer = Object.hasOwn(saved, id) ? saved[id] : undefined;
+    const got = readAnswer(answer, { auto, view });
+    const { earlier } = got;
+    if (!earlier?.commit || view.has(hashOf(earlier))) return got;
+    gone ??= mapBranchGone(cfg);
+    if (!gone) return got;
+    const note = `${earlier.note || `it said "${earlier.state}"`}; it was read in other code, and ${refOf(cfg)}, which the map is made from, is not in this clone (fetch it first?)`;
+    return { ...got, earlier: { ...earlier, note } };
+  };
 }
 
 /** @param {WorkspaceConfig} cfg */
