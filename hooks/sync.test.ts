@@ -1995,3 +1995,21 @@ test("a map is held when nobody can say whether its build is the newest", async 
   expect(await designs($)).toContain("Not published: ");
   expect(w.spawns).toEqual([]);
 });
+
+test("what the plugin keeps for itself stays where the map's branch ignores it, whatever the config says", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, change: "a" });
+  await start($);
+  for (const cache of [undefined, "../../out", "/out", "a/../../out"]) {
+    w.files[`${ROOT}/.feature-map/config.json`] = JSON.stringify({
+      ...CFG,
+      cache,
+    });
+    const before = new Set(Object.keys(w.files));
+    await designs($);
+    const made = Object.keys(w.files).filter((f) => !before.has(f));
+    expect(w.files[`${ROOT}/.feature-map/.cache/sync.lock`]).toBeDefined();
+    for (const file of made)
+      expect(file).toMatch(/^\/proj\/\.feature-map\/\.cache\//);
+  }
+});
