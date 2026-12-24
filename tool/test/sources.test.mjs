@@ -453,6 +453,37 @@ test("saved screens typed on the command line are read as given when the config 
   assert.match(app(), /1 screen of a built app \(There\)/);
 });
 
+test("screens of the checkout are never kept as the report of a branch, and are not said to be with --save", () => {
+  const p = sourced();
+  p.edit((c) => (c.import.app.ui = ["../screens"]));
+  p.put("screens/Mine.txt", "Spoon rest\n");
+  p.there(() => p.put("screens/There.txt", "Fork\n"));
+  const app = (/** @type {string[]} */ ...args) =>
+    p.run("app", CONFIG, ...args);
+  app();
+  const report = () => fs.readFileSync(p.log("app.json"), "utf8");
+  const before = report();
+  assert.match(before, /There/);
+  for (const more of [[], ["--save"]]) {
+    const said = app("--ui", "screens", ...more);
+    assert.match(
+      said,
+      /\nnot saved: the screens read are this checkout's, and the map's are those at feat\/next\n$/,
+    );
+    assert.doesNotMatch(said, /--save|wrote/);
+    assert.equal(report(), before);
+  }
+  // Screens outside the branch's repository are the same ones a build reads.
+  const out = fs.mkdtempSync(path.join(p.root, "..", "feature-screens-"));
+  try {
+    fs.writeFileSync(path.join(out, "Out.txt"), "Whisk\n");
+    assert.match(app("--ui", out, "--save"), /\(Out\)[\s\S]*\nwrote /);
+    assert.match(report(), /Out/);
+  } finally {
+    fs.rmSync(out, { recursive: true });
+  }
+});
+
 test("what is read from the server's copy of the branch says so", () => {
   const p = project();
   p.edit((c) => (c.import.app.ref = "feat/next"));
