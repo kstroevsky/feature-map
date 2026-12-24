@@ -1,13 +1,14 @@
 // @ts-check
 // What goes around every command on a map that has a branch of its own: the folder is held, moved forward to the branch
-// before, and saved after, when the command changed something. A map in the code has nothing around it.
+// before, and saved after, when the command is one that writes and changed something. A map in the code has nothing
+// around it.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { format } from "node:util";
 import { MAP_DIR, TOOL_DIR, inside, isOwnMap } from "../paths.mjs";
-import { glance } from "./args.mjs";
+import { APART, glance, writes } from "./args.mjs";
 import { findMap } from "./branch.mjs";
 import { changes, treeOf } from "./files.mjs";
 import { idOf, real, several, words } from "./git.mjs";
@@ -19,13 +20,6 @@ import { saveMap } from "./save.mjs";
 
 /** @typedef {import("../types.js").MapStatus} MapStatus */
 
-/** Commands about no map, or that take the lock and save themselves. */
-const APART = ["", "help", "--help", "version", "init", "upgrade"].concat([
-  "where",
-  "save",
-  "branch",
-  "lock",
-]);
 /** Says to the new copy of the tool that it is the second one to run this command. */
 const RESTARTED = "FEATURE_MAP_RESTARTED";
 
@@ -60,8 +54,8 @@ function folderAround(file) {
  * The project whose map a command works on, when that map has a branch of its own; else "".
  * @param {ReturnType<typeof glance>} line
  */
-function projectOf({ cmd, pos, switches }) {
-  if (APART.includes(cmd) || (cmd === "query" && switches.has("list")))
+function projectOf({ cmd, pos, options }) {
+  if (APART.includes(cmd) || (cmd === "query" && options.has("list")))
     return "";
   if (!pos.length) {
     near = findMap(".");
@@ -76,12 +70,12 @@ function projectOf({ cmd, pos, switches }) {
 
 /** What a save says: what the command said, or the command itself. @param {string[]} argv @param {string[]} said */
 function messageOf(argv, said) {
-  const { cmd, pos, switches } = glance(argv);
+  const { cmd, pos, options } = glance(argv);
   const lines = said
     .join("\n")
     .split("\n")
     .filter((l) => l.trim());
-  if (switches.has("json") || !lines.length)
+  if (options.has("json") || !lines.length)
     return [cmd, ...argv.slice(1)]
       .filter((word) => word !== "--json" && word !== pos[0])
       .join(" ");
@@ -101,7 +95,7 @@ export async function withMap(argv, run) {
   const line = glance(argv);
   const root = projectOf(line);
   if (!root) return run();
-  const saves = !line.switches.has("no-save");
+  const saves = !line.options.has("no-save");
   const dir = path.join(root, MAP_DIR);
   // The version of the tool in the folder, when it is the one that runs.
   const tool = () =>
@@ -115,7 +109,8 @@ export async function withMap(argv, run) {
     // This process has the old copy in its memory, and the folder has a new one: since now, or since a command that
     // this one waited for.
     if (tool() !== loaded && !process.env[RESTARTED]) return true;
-    await (saves ? saved(map.dir, argv, run) : run());
+    // What changes while a command only reads is somebody at work in the folder, who has not finished.
+    await (saves && writes(line) ? saved(map.dir, argv, run) : run());
     return false;
   });
   if (!again) return;

@@ -28,6 +28,7 @@ import {
   CONFIG,
   TOOL,
   answers,
+  asCommand,
   command,
   isLevel,
   many,
@@ -45,22 +46,6 @@ const ALL = Array.from(
   { length: 12 },
   (_, i) => `mx-${String(i + 1).padStart(2, "0")}`,
 );
-/** Runs a text as a command of the tool would run. @param {Repo} p @param {string} body */
-const asCommand = (p, body) =>
-  spawnSync(
-    process.execPath,
-    [
-      ...["--input-type=module", "-e"],
-      `import fs from "node:fs";
-      const { withMap } = await import(${JSON.stringify(path.join(TOOL, "lib/map/commands.mjs"))});
-      withMap(["build", "${CONFIG}"], async () => { ${body} }).catch((e) => {
-        console.error("feature-bind: " + e.message);
-        process.exit(1);
-      });`,
-    ],
-    { cwd: p.root, encoding: "utf8" },
-  );
-
 test("a command that changes the map is one commit with its result; one that reads makes none", async () => {
   const p = one();
   const before = tip(p);

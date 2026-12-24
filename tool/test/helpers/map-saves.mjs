@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { featureRowsJson } from "../../lib/layout.mjs";
 import {
@@ -110,3 +110,20 @@ export const verdict = (p, id, words) =>
     ...["app", CONFIG, "--verdict", id, "--state", "partial"],
     ...["--note", words],
   ]);
+/** A program that runs a text as a command of the tool. @param {string} body @param {string[]} [argv] */
+export const programOf = (body, argv = ["build", CONFIG]) => [
+  "--input-type=module",
+  "-e",
+  `import fs from "node:fs";
+  const { withMap } = await import(${JSON.stringify(path.join(TOOL, "lib/map/commands.mjs"))});
+  withMap(${JSON.stringify(argv)}, async () => { ${body} }).catch((e) => {
+    console.error("feature-bind: " + e.message);
+    process.exit(1);
+  });`,
+];
+/** @param {{ root: string }} p @param {string} body @param {string[]} [argv] */
+export const asCommand = (p, body, argv) =>
+  spawnSync(process.execPath, programOf(body, argv), {
+    cwd: p.root,
+    encoding: "utf8",
+  });
