@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { answerCommand } from "../lib/answer-report.mjs";
 import { sourceWarnings } from "../lib/sources.mjs";
 import { CONFIG, LABELS, file, product, shows } from "./helpers/branches.mjs";
 import { builtData } from "./helpers/page-data.mjs";
@@ -442,4 +443,39 @@ test("whoever answers about a listed branch is told when the main line has the f
   assert.deepEqual(answered("mx-01"), [
     "the map shows what main has: an answer about feat/a counts for a feature main does not have",
   ]);
+});
+
+test("from a checkout of a listed branch nobody is told that the map keeps another answer when it shows this one", () => {
+  const p = product([], { "feat/a": ["mx-02"] });
+  const say = (/** @type {string} */ state, /** @type {string} */ files) =>
+    answerCommand(p.load(), { verdict: "mx-02", state, files, by: "t" });
+  p.answer("mx-02", "missing", "main");
+  p.git("checkout", "-q", "feat/a");
+  assert.deepEqual(say("in", file("mx-02") + ":2").slice(1), []);
+  assert.equal(p.report().byFeature["mx-02"].only, "feat/a");
+  // The map reads what is committed.
+  p.put("app/src/New.tsx", "// new\n");
+  assert.match(
+    say("in", "app/src/New.tsx:1")[1],
+    /^the map is made from main, where app\/src\/New\.tsx:1 is not the same: it keeps the answer given there \(missing\)$/,
+  );
+});
+
+test("whoever answers elsewhere is told when the main line still asks about its own answer", () => {
+  const p = product([], { "feat/a": [] });
+  const both = "app/src/Both.tsx";
+  p.commitTo("main", "both", {
+    [both]: "// both\n",
+    "app/src/Main.tsx": "// one\n",
+  });
+  p.answer("mx-02", "in", "main", "app/src/Main.tsx:1");
+  p.commitTo("main", "changed", { "app/src/Main.tsx": "// two\n" });
+  p.git("branch", "other", "main");
+  p.commitTo("other", "more", { "app/src/Other.tsx": "// other\n" });
+  assert.deepEqual(
+    p.answer("mx-02", "partial", "other", both + ":1").slice(1),
+    [
+      "the map is made from main, which still asks to look again at the answer given there (in)",
+    ],
+  );
 });
