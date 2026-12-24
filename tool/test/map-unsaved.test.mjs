@@ -295,3 +295,22 @@ test("a command whose save stops says so, ends with 1, and leaves its change in 
   const read = await command(p.root, ["check"]);
   assert.deepEqual([read.code, read.err], [0, ""]);
 });
+
+test("`where` names the stopped saves of every checkout, also of one that is gone, with the command for each", async () => {
+  const p = one();
+  const other = opened(linked(p, "other"));
+  clash(other);
+  p.git("worktree", "remove", "--force", other.root);
+  const [{ name }] = unsavedSaves(folder(p));
+  const { out } = await command(p.root, ["where"]);
+  const line = out.split("\n").find((l) => l.includes(name)) || "";
+  assert.match(
+    line,
+    /! a save that stopped is kept, "mine" of \d{4}-\d\d-\d\d/,
+  );
+  const pasted = /`(.+)`/.exec(line)?.[1] || "";
+  const r = spawnSync("sh", ["-c", `${pasted} --mine all`], { cwd: "/" });
+  assert.equal(r.status, 0, String(r.stderr));
+  assert.equal(note(p, "mx-01", "feature-map"), "mine");
+  assert.doesNotMatch((await command(p.root, ["where"])).out, /stopped/);
+});
