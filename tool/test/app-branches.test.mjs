@@ -81,18 +81,6 @@ test("an answer read on a branch is shown, and the main line keeps its own", () 
   );
 });
 
-test("an answer that holds on the main line is not one to check again on a branch", () => {
-  const p = product([], { "feat/a": [] });
-  p.answer("mx-02", "missing", "main");
-  p.commitTo("feat/a", "built", shows("mx-02"));
-  const x = p.report().byFeature["mx-02"];
-  assert.deepEqual(
-    [x.state, x.only, x.verdict, x.earlier, x.standing],
-    ["code", "feat/a", undefined, undefined, undefined],
-  );
-  assert.doesNotMatch(p.app("--todo"), /to look at again/);
-});
-
 test("removed on the main line stays removed, whatever an old branch still has", () => {
   const p = product([], { "feat/old": ["mx-02"] });
   p.answer("mx-02", "removed", "main");

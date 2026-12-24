@@ -76,6 +76,7 @@ import {
   atRef,
   readAt,
   standingLines,
+  toReadLines,
   unrecordedLine,
 } from "./lib/answer-report.mjs";
 import { codeView } from "./lib/code-view.mjs";
@@ -113,6 +114,7 @@ import {
 } from "./lib/app.mjs";
 import {
   answerGroups,
+  readGroups,
   combine,
   readBranches,
   whereText,
@@ -1712,6 +1714,11 @@ async function main() {
       ([, x]) => !x.verdict && !x.earlier && !inApp(x.state),
     );
     const groups = answerGroups(reads, options.ref);
+    const onBranches = readGroups(reads);
+    const unread = onBranches.reduce(
+      (n, g) => n + Object.keys(g.byFeature).length,
+      open.length,
+    );
     for (const l of opts.todo
       ? groups.flatMap((g) => againLines(cfg, g, { names, ref: g.ref }))
       : againLine(groups))
@@ -1724,10 +1731,13 @@ async function main() {
         console.log(
           `  ${id} · ${String(names.get(id) || "").slice(0, 90)}${x.hits.length ? "\n      look at: " + [...new Set(x.hits.map((h) => h.path + (h.kind === "term" ? " (" + h.text + ")" : "")))].slice(0, 4).join(", ") : ""}`,
         );
+      for (const g of onBranches)
+        for (const l of toReadLines(g, { names, main: options.ref }))
+          console.log(l);
       for (const l of unrecordedLine(reads.main, options.ref)) console.log(l);
-    } else if (open.length)
+    } else if (unread)
       console.log(
-        `${open.length} features no match settles: list them with --todo, read the code, record each with --verdict`,
+        `${unread} features no match settles: list them with --todo, read the code, record each with --verdict`,
       );
     console.log(
       own

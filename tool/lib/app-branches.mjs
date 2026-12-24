@@ -110,14 +110,26 @@ const readOnes = (branches) =>
   branches.flatMap((b) => ("report" in b ? [b] : []));
 
 /**
- * The branch a feature is taken from; none when the main line has it, or had it removed.
+ * The branch that has a feature, when the main line does not: none when it was removed there, or somebody who found it
+ * there has to look again.
  * @param {AppFeature} mine  the main line's record
  * @param {Array<{ branch: string, x: AppFeature }>} there  the branches' records, in the order of the config
  */
-function holder(mine, there) {
+function strongest(mine, there) {
   if (inApp(mine.state) || mine.state === "removed") return undefined;
+  if (toLookAt(mine).some(isBuilt)) return undefined;
   const best = Math.max(0, ...there.map(({ x }) => strength(x)));
   return best ? there.find(({ x }) => strength(x) === best) : undefined;
+}
+
+/** Words alone do not outweigh what a person said. @param {AppFeature} mine @param {AppFeature} x */
+const outweighed = (mine, x) =>
+  strength(x) === 1 && !!(mine.verdict || mine.earlier);
+
+/** The branch a feature is taken from. @type {typeof strongest} */
+function holder(mine, there) {
+  const from = strongest(mine, there);
+  return from && outweighed(mine, from.x) ? undefined : from;
 }
 
 /** @param {BranchReads} reads @param {string} id */
@@ -161,6 +173,22 @@ export function answerGroups(reads, ref) {
         : [];
     }),
   ];
+}
+
+/**
+ * The features somebody did not find on the main line, and a branch has the words of: to be read on that branch.
+ * @param {BranchReads} reads
+ * @returns {Array<{ ref: string, byFeature: AppReport["byFeature"] }>}
+ */
+export function readGroups(reads) {
+  /** @type {Map<string, AppReport["byFeature"]>} */
+  const groups = new Map();
+  for (const [id, mine] of Object.entries(reads.main.byFeature)) {
+    const from = strongest(mine, recordsOf(reads, id));
+    if (!from || !outweighed(mine, from.x)) continue;
+    groups.set(from.branch, { ...groups.get(from.branch), [id]: from.x });
+  }
+  return [...groups].map(([ref, byFeature]) => ({ ref, byFeature }));
 }
 
 /**

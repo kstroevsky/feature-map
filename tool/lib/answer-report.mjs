@@ -250,6 +250,26 @@ export function againLines(cfg, r, { names, ref }) {
   ];
 }
 
+/**
+ * What to read on another branch: its words are there, and somebody did not find the feature on the main line.
+ * @param {Answered & { ref: string }} group
+ * @param {{ names: Map<string, string>, main?: string }} o
+ * @returns {string[]}
+ */
+export function toReadLines({ ref, byFeature }, { names, main }) {
+  const list = Object.entries(byFeature);
+  return [
+    `to read on ${ref} (${list.length}): only words of it were found there, and an answer given on ${main} says it is not built; record each with --verdict <id> --state …${atRef(ref)}:`,
+    ...list.flatMap(([id, x]) => {
+      const at = x.hits.map((h) => h.path + (h.line ? ":" + h.line : ""));
+      return [
+        `  ${id} · ${String(names.get(id) || "").slice(0, 90)}`,
+        `      look at: ${[...new Set(at)].slice(0, 4).join(", ")}`,
+      ];
+    }),
+  ];
+}
+
 /** The same in one line, for a summary. @param {Answered[]} reports @returns {string[]} */
 export function againLine(reports) {
   const n = reports.flatMap(toCheckAgain).length;
