@@ -2127,3 +2127,26 @@ test("the documents and code agents are told about are this checkout's, like the
   }
   assert.match(p.run("evidence", cfg), /read at feat\/next/);
 });
+
+test("agents hear that the map's branch is not in this clone, beside an answer that was read there", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  const note = () =>
+    JSON.parse(p.run("context", cfg, "mx-01", "--json")).appEvidence
+      .verdictNote;
+  const record = (/** @type {string[]} */ ...more) =>
+    p.run(
+      ...["app", cfg, "--verdict", "mx-01", "--state", "partial"],
+      ...["--files", "app/src/Mixer.tsx:1", ...more],
+    );
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  record("--ref", "feat/next");
+  assert.doesNotMatch(note(), /not in this clone/);
+  p.git("branch", "-qD", "feat/next");
+  const told =
+    /^out of date \(.*\): it said "partial"; it was read in other code, and feat\/next, which the map is made from, is not in this clone \(fetch it first\?\)$/;
+  assert.match(note(), told);
+  record("--note", "bow only");
+  p.put("app/src/Mixer.tsx", "// other\n");
+  assert.match(note(), /: bow only$/, "this one was read here");
+});
