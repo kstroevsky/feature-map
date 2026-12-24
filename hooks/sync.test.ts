@@ -974,6 +974,24 @@ test("an unknown copy of the tool is not run: its changed files are named, and /
   expect(ranOwn(w.procs)).toBe(true);
 });
 
+test("/designs tasks names no command for a copy that is not run, and says why", async ($, on) => {
+  mock.clock(on);
+  const pmTasks = { t1: { id: "t1", status: "accepted" } };
+  const w = world(on, { own: true, pmTasks });
+  await start($);
+  expect(await designs($, "tasks t1")).toContain(
+    "node .feature-map/tool/bind.mjs propose",
+  );
+  w.where.tool = { ...RELEASED, known: false, changed: ["lib/build.mjs"] };
+  for (const args of ["tasks", "tasks all", "tasks accepted", "tasks t1"]) {
+    const said = await designs($, args);
+    expect(said).toContain("t1 [accepted]");
+    expect(said).toContain("lib/build.mjs");
+    expect(said).not.toContain("bind.mjs");
+  }
+  expect(ranOwn(w.procs)).toBe(false);
+});
+
 test("the copy is checked again before each sync: one that changed since the start is not run", async ($, on) => {
   mock.clock(on);
   const w = world(on, { own: true });

@@ -6,6 +6,7 @@ import {
   toolFromRoot,
 } from "./project";
 import type { Ctx } from "./project";
+import { blocked, lastMap } from "./map";
 
 const OPEN_STATUSES = new Set(["pending", "accepted", "running"]);
 const STATUS_ORDER = [
@@ -178,6 +179,9 @@ function formatTaskDetail(task: NormalizedTask, c: Ctx): string {
     lines.push(`Proposals: ${task.result.proposalIds.join(", ")}`);
   }
   if (task.error) lines.push(`Error: ${task.error}`);
+  // People and agents run what stands here: nothing for a copy of the tool that this plugin does not run itself.
+  const why = blocked(lastMap(c.root));
+  if (why) return [...lines, why].join("\n");
   lines.push(
     `Stage proposals: node ${tool} propose ${cfg} --task ${taskArg} --kind improve --title "..." [--write]`,
   );
@@ -255,8 +259,10 @@ export async function listTasks($: any, rawArg = ""): Promise<string> {
     return formatTaskDetail(match, c);
   }
 
-  const footer =
-    "Inspect one task with /designs tasks <id>, stage proposals with bind.mjs propose, and format outcomes with bind.mjs task-result.";
+  const why = blocked(lastMap(c.root));
+  const footer = why
+    ? `Inspect one task with /designs tasks <id>.\n${why}`
+    : "Inspect one task with /designs tasks <id>, stage proposals with bind.mjs propose, and format outcomes with bind.mjs task-result.";
 
   if (lower === "all") {
     return [
