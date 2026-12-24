@@ -13,7 +13,7 @@ import {
 
 /** @typedef {import("./types.js").AppVerdict} AppVerdict */
 /** @typedef {import("./types.js").CodeView} CodeView */
-/** The branches the map reads. absent: one of them is not here. @typedef {{ main: string, views: CodeView[], absent: boolean }} Listed */
+/** The branches the map reads. absent: the names of those not here. @typedef {{ main: string, views: CodeView[], absent: string[] }} Listed */
 /** A code, and the answers it uses. @typedef {{ view: CodeView, auto: string, use: AppVerdict[] }} Want */
 
 /** Every outcome of the automatic check, on any code. */
@@ -41,24 +41,28 @@ const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 function wanted(list, view, { main, views }, { next, checks = EVERY } = {}) {
   if (!list.length) return [];
   const mine = checks.map((check) => inUse(list, view, check(view)));
+  // What the check finds on the code answered; the new answer says it.
+  const auto = next ? next.match || "" : checks[0](view);
   const mains =
     view.name === main &&
+    pickFrom(list, { auto, view }).standing?.state !== "again" &&
     mine.flat().every((a) => !a.commit || view.has(hashOf(a)));
   return views.flatMap((v) => {
     if (v.name === view.name) return [];
     const wants = checks.map((check) => {
-      const auto = check(v);
-      return { view: v, auto, use: inUse(list, v, auto) };
+      const found = check(v);
+      return { view: v, auto: found, use: inUse(list, v, found) };
     });
-    // A branch that only had the main line's answer follows it.
+    // A branch that only had the main line's answer follows it, while that one still held there: one the main line gave
+    // up may hold on the branch.
     if (mains && wants.every(({ use }, i) => same(use, mine[i])))
       return next && v.has(hashOf(next))
         ? wants.map((w) => ({ ...w, use: [next] }))
         : [];
     // One read on another listed branch, that does not hold here, is no answer about this one.
     return wants.filter(
-      ({ auto, use }) =>
-        pickFrom(list, { auto, view: v }).standing?.state !== "again" ||
+      ({ auto: found, use }) =>
+        pickFrom(list, { auto: found, view: v }).standing?.state !== "again" ||
         !use.every((a) => {
           const commit = hashOf(a);
           return !v.has(commit) && views.some((o) => o.has(commit));
@@ -72,8 +76,9 @@ function wanted(list, view, { main, views }, { next, checks = EVERY } = {}) {
  * @param {AppVerdict[]} list  its answers are changed
  * @param {Want[]} wants
  * @param {string[]} names  the branches `for` is written anew for
+ * @param {string[]} absent
  */
-function settle(list, wants, names) {
+function settle(list, wants, names, absent) {
   for (const a of list) {
     const rest = a.for?.filter((n) => !names.includes(n));
     if (rest?.length) a.for = rest;
@@ -100,6 +105,9 @@ function settle(list, wants, names) {
     if (!mark(held.filter((a) => now.includes(a))) && !mark(use) && !mark(held))
       break;
   }
+  // Nothing can be asked of a branch that is not here: what others use must not reach one that has its own.
+  if (list.some((a) => a.for?.some((n) => absent.includes(n))))
+    mark(list.filter((a) => wants.some((w) => w.use.includes(a))));
   return list.filter((a) => a.for?.length !== 0); // nobody uses it
 }
 
@@ -132,12 +140,18 @@ export function replaceAnswer(previous, next, view, listed) {
     (a) =>
       wants.some((w) => w.use.includes(a)) ||
       onAnotherBranch(a, view) ||
-      // It may be of the branch that is not here.
-      (listed.absent && !!a.commit && !view.onABranch(hashOf(a))),
+      a.for?.some((name) => listed.absent.includes(name)) ||
+      // It may be of a branch that is not here.
+      (listed.absent.length > 0 && !!a.commit && !view.onABranch(hashOf(a))),
   );
   const own = FOUND.map((auto) => ({ view, auto, use: [made] }));
   return recordOf(
-    settle([made, ...kept], [...own, ...wants], namesOf(view, listed)),
+    settle(
+      [made, ...kept],
+      [...own, ...wants],
+      namesOf(view, listed),
+      listed.absent,
+    ),
   );
 }
 
@@ -153,14 +167,16 @@ export function withoutAnswer(previous, view, listed, check) {
   const before = copies(previous);
   const [gone] = inUse(before, view, check(view));
   const wants = wanted(before, view, listed, { checks: [check] });
-  const users = wants.flatMap((w) =>
-    w.use.includes(gone) ? [w.view.name] : [],
-  );
+  const users = [
+    ...wants.flatMap((w) => (w.use.includes(gone) ? [w.view.name] : [])),
+    ...(gone.for || []).filter((name) => listed.absent.includes(name)),
+  ];
   if (users.length) return { users, record: previous };
   const rest = settle(
     before.filter((a) => a !== gone),
     wants,
     namesOf(view, listed),
+    listed.absent,
   );
   return { users, ...(rest.length ? { record: recordOf(rest) } : {}) };
 }

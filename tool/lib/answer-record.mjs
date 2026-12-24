@@ -15,7 +15,7 @@ import {
 } from "./answers.mjs";
 import { withoutAnswer } from "./answers-kept.mjs";
 import { appOptions, gatherApp, readVerdicts, writeVerdict } from "./app.mjs";
-import { codeView } from "./code-view.mjs";
+import { codeView, listedName } from "./code-view.mjs";
 import { refOf } from "./ref.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
@@ -215,18 +215,17 @@ export function matchAt(cfg, id, ref) {
 function listedCodes(cfg) {
   const app = appOptions(cfg);
   if (!app?.ref || !app.branches) return undefined;
-  const found = [app.ref, ...app.branches].map((ref) => {
+  /** @type {CodeView[]} */
+  const views = [];
+  /** @type {string[]} */
+  const absent = [];
+  for (const ref of [app.ref, ...app.branches])
     try {
-      return codeView(cfg, { ref });
+      views.push(codeView(cfg, { ref }));
     } catch {
-      return null; // deleted, or not fetched
+      absent.push(listedName(ref)); // deleted, or not fetched
     }
-  });
-  return {
-    main: found[0]?.name || "",
-    views: found.flatMap((v) => v || []),
-    absent: found.includes(null),
-  };
+  return { main: listedName(app.ref), views, absent };
 }
 
 /**

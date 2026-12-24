@@ -876,6 +876,8 @@ export interface CodeView {
   real(path: string): string;
   /** By its path from `root`. */
   read(file: string): string | null;
+  /** The same file in another commit, a plain hash; throws when Git cannot read it. */
+  readAt(commit: string, file: string): string | null;
   /** Uncommitted changes; always false for a commit. */
   changed(files: string[]): boolean;
   /** In this code's history; takes a plain hash. */

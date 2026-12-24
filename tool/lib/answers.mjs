@@ -107,7 +107,7 @@ export function comparePrint(print, text, line) {
 /**
  * Each cited place as this code has it: today's line, and why it no longer holds.
  * @param {AppVerdict} answer
- * @param {CodeView} view
+ * @param {Pick<CodeView, "read">} view
  * @returns {Array<{ ref: string, path: string, line: number, why?: Why }>}
  */
 export function placesNow(answer, view) {
@@ -185,8 +185,7 @@ function judge(list, o) {
       isBuilt(answer) &&
       !!answer.files?.length &&
       standing?.state === "here";
-    const rank =
-      !name || !answer.for || come ? 1 : answer.for.includes(name) ? 0 : 2;
+    const rank = !answer.for || come ? 1 : answer.for.includes(name) ? 0 : 2;
     return { answer, standing, commit: hashOf(answer), rank };
   });
 }
@@ -203,8 +202,46 @@ const disagree = ({ answer, standing }, other) => ({
 });
 
 /**
- * The answer to use on this code. Of those read in its history, the one whose commit holds the others: where two know
- * nothing of each other and differ, somebody has to look. One read elsewhere is used when there is none, or when it
+ * Whether the code an answer cites came after another was given; undefined when that cannot be told.
+ * @param {AppVerdict} built
+ * @param {AppVerdict} other
+ * @param {CodeView} view
+ */
+function cameAfter(built, other, view) {
+  // What was not committed then is not in the commit.
+  if (!built.files?.length || other.commit?.endsWith("+")) return undefined;
+  try {
+    const read = (/** @type {string} */ file) =>
+      view.readAt(hashOf(other), file);
+    const then = placesNow(built, { read });
+    if (then.some(({ why }) => why === "gone" || why === "file")) return true;
+    return then.some(({ why }) => why) ? undefined : false;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * On a map of one branch: one read in its history, else one carried over, the newest of each, else the newest.
+ * @param {AppVerdict[]} list  newest first
+ * @param {{ auto: string, view: CodeView }} o
+ * @returns {Picked}
+ */
+function pickNewest(list, o) {
+  // Outside git an answer that cites nothing has `match` alone, and must still be judged.
+  if (!isRecorded(list[0])) return { answer: list[0], standing: null };
+  const judged = list.map((a) => ({ answer: a, standing: standingOf(a, o) }));
+  return (
+    judged.find((j) => j.standing.state === "here") ||
+    judged.find((j) => j.standing.state === "carried") ||
+    judged[0]
+  );
+}
+
+/**
+ * The answer to use on this code. Of those read in its history, the one whose commit holds the others. Where two know
+ * nothing of each other, a "not built" says nothing of code that came after it; if they still differ, somebody has to
+ * look. One read elsewhere is used when there is none, or when it
  * found built what this code has too and its own is due for another look. When none holds, the newest is to be checked.
  * @param {AppVerdict[]} list  newest first
  * @param {{ auto: string, view: CodeView }} o
@@ -214,17 +251,28 @@ export function pickFrom(list, o) {
   const { view } = o;
   // Nothing to judge, and perhaps no code to judge it on.
   if (!list.some(isRecorded)) return { answer: list[0], standing: null };
+  if (!view.name) return pickNewest(list, o);
   const judged = judge(list, o);
-  const asked = judged.filter((j) => j.rank < 2);
-  const all = asked.length ? asked : judged;
-  // Outside git an answer that cites nothing has `match` alone, and must still be judged.
-  const here = all.filter(
-    (j) => j.standing && (!view.commit || view.has(j.commit)),
+  // Where none is named for this code, those named for others count by the history like any: work that was not committed
+  // is in none.
+  const chosen = judged.some((j) => j.rank === 0);
+  const asked = judged.filter(
+    (j) => j.rank < 2 || !(chosen || j.answer.commit?.endsWith("+")),
   );
-  const last = here.filter(
+  const all = asked.length ? asked : judged;
+  const here = all.filter((j) => j.standing && view.has(j.commit));
+  const tips = here.filter(
     (j, i) =>
       !here.some((k, n) =>
         k.commit === j.commit ? n < i : view.contains(k.commit, j.commit),
+      ),
+  );
+  const last = tips.filter(
+    (j) =>
+      j.answer.state !== "missing" ||
+      !tips.some(
+        (k) =>
+          isBuilt(k.answer) && holds(k) && cameAfter(k.answer, j.answer, view),
       ),
   );
   const top = last.find(holds) || last[0];
@@ -244,8 +292,10 @@ export function pickFrom(list, o) {
     )
     .sort((a, b) => a.rank - b.rank);
   if (brought && !holds(top)) return brought;
-  // A squash brings the code of a branch without its commits. With one branch nothing could say that this was settled.
-  return brought && !isBuilt(top.answer) && view.name
+  // A squash brings the code of a branch without its commits.
+  return brought &&
+    !isBuilt(top.answer) &&
+    cameAfter(brought.answer, top.answer, view) !== false
     ? disagree(top, brought)
     : top;
 }

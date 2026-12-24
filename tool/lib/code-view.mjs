@@ -66,6 +66,9 @@ function branchesBeside(cfg) {
   return Array.isArray(branches) ? branches.length : 0;
 }
 
+/** What `for` of an answer calls a branch, whichever copy is read. @param {string} ref */
+export const listedName = (ref) => ref.replace(/^origin\//, "");
+
 /** @param {string} dir */
 const usedAt = (dir) => {
   try {
@@ -164,23 +167,17 @@ function listed(top, args) {
 }
 
 /**
- * A file of a commit that was not unpacked; null for a folder, a link, or nothing.
+ * A file of a commit that was not unpacked; null for a folder, a link, or nothing. Throws when Git cannot read it.
  * @param {string} top
  * @param {string} commit
  * @param {string} file  as git names it
  */
 function blobAt(top, commit, file) {
-  try {
-    const entry = git(top, ["ls-tree", "-z", commit, "--", file], {
-      env: { GIT_LITERAL_PATHSPECS: "1" },
-    });
-    const sha = /^100(?:644|755) blob (\w+)\t/.exec(entry)?.[1];
-    return sha
-      ? gitBytes(top, ["cat-file", "blob", sha]).toString("utf8")
-      : null;
-  } catch {
-    return null;
-  }
+  const entry = git(top, ["ls-tree", "-z", commit, "--", file], {
+    env: { GIT_LITERAL_PATHSPECS: "1" },
+  });
+  const sha = /^100(?:644|755) blob (\w+)\t/.exec(entry)?.[1];
+  return sha ? gitBytes(top, ["cat-file", "blob", sha]).toString("utf8") : null;
 }
 
 /**
@@ -237,15 +234,21 @@ export function codeView(cfg, { ref } = {}) {
   const held = new Map();
   /** @type {Map<string, string | null>} */
   const blobs = new Map();
+  /** @param {string} at  a commit @param {string} file */
+  const readAt = (at, file) => {
+    const name = named(path.resolve(root, file));
+    const key = `${at} ${name}`;
+    const text = blobs.has(key) ? blobs.get(key) : blobAt(top, at, name);
+    blobs.set(key, text ?? null);
+    return text ?? null;
+  };
 
   return {
     root,
     dir: at(root),
     commit,
     branch,
-    name: branchesBeside(cfg)
-      ? (branch || ref || commit).replace(/^origin\//, "")
-      : "",
+    name: branchesBeside(cfg) ? listedName(branch || ref || commit) : "",
     ref: found?.name || "",
     at,
     real,
@@ -255,11 +258,14 @@ export function codeView(cfg, { ref } = {}) {
         return fs.readFileSync(at(here), "utf8");
       } catch {
         if (at(here) === here) return null;
-        const name = named(here);
-        if (!blobs.has(name)) blobs.set(name, blobAt(top, commit, name));
-        return blobs.get(name) ?? null;
+        try {
+          return readAt(commit, file);
+        } catch {
+          return null;
+        }
       }
     },
+    readAt,
     changed(files) {
       if (copy || !top) return false;
       const paths = files

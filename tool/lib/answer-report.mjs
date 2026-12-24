@@ -247,12 +247,7 @@ export function againLines(cfg, r, { names, ref }) {
   const lines = ({ id, earlier, why, other }, apart) => {
     const head = `  ${id} · ${String(names.get(id) || "").slice(0, 90)}`;
     if (other)
-      return [
-        head,
-        ...[whole(earlier), whole(other), WHY_TEXT[why]].map(
-          (l) => "      " + l,
-        ),
-      ];
+      return [head, ...[whole(earlier), whole(other)].map((l) => "      " + l)];
     const places = placesNow(earlier, view);
     const changed = places.flatMap((p) =>
       p.why ? [`${placeText({ ...p, ref: "" })}: ${WHY_TEXT[p.why]}`] : [],
@@ -266,7 +261,8 @@ export function againLines(cfg, r, { names, ref }) {
     ];
   };
   const apart = list.filter((x) => onAnotherBranch(x.earlier, view));
-  const own = list.filter((x) => !apart.includes(x));
+  const own = list.filter((x) => !x.other && !apart.includes(x));
+  const differ = list.filter((x) => x.other);
   return [
     ...(own.length
       ? [
@@ -274,6 +270,12 @@ export function againLines(cfg, r, { names, ref }) {
         ]
       : []),
     ...own.flatMap((x) => lines(x)),
+    ...(differ.length
+      ? [
+          `to look at again (${differ.length}); two answers disagree about each, record the one that is right with ${anew}:`,
+        ]
+      : []),
+    ...differ.flatMap((x) => lines(x)),
     ...(apart.length
       ? [
           `to look at again, read on another branch (${apart.length}): read each ${readIn(view.ref)} and record it with ${anew}, or ${appOptions(cfg)?.branches ? "add its branch to import.app.branches to read it too" : "name its branch in import.app.ref to make the map from it"}:`,
@@ -303,14 +305,21 @@ export function toReadLines({ ref, byFeature }, { names, main }) {
   ];
 }
 
-/** The same in one line, for a summary. @param {Answered[]} reports @returns {string[]} */
+/** The same for a summary. @param {Answered[]} reports @returns {string[]} */
 export function againLine(reports) {
-  const n = reports.flatMap(toCheckAgain).length;
-  return n
-    ? [
-        `${n} answer${n === 1 ? "" : "s"} to look at again: the code changed since; list ${n === 1 ? "it" : "them"} with --todo`,
-      ]
-    : [];
+  const all = reports.flatMap(toCheckAgain);
+  const differ = all.filter((x) => x.other).length;
+  /** @param {number} n @param {string} what @param {string} why */
+  const line = (n, what, why) =>
+    n
+      ? [
+          `${n} ${what}${n === 1 ? "" : "s"} to look at again: ${why}; list ${n === 1 ? "it" : "them"} with --todo`,
+        ]
+      : [];
+  return [
+    ...line(all.length - differ, "answer", "the code changed since"),
+    ...line(differ, "feature", "two answers disagree"),
+  ];
 }
 
 /** Answers made before they named their code. @param {AppReport} r @param {string} [ref] @returns {string[]} */
