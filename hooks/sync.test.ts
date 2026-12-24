@@ -63,7 +63,28 @@ type World = {
   runtimeChanged: boolean; // `status` says the design's runtime changed
   renderOk: boolean; // `render-check` passes
   pmTasks: Record<string, any>; // live map `pmTasks` documents returned by ArtifactData list
+  own: boolean; // the map has a branch of its own, opened in .feature-map/
+  where: any; // what `where --json` of the plugin's tool prints
+  timers: number[]; // the periods asked of the clock (without mock.clock)
 };
+
+const RELEASED = { version: "9.9.9", known: true, trusted: false, changed: [] };
+const FOUND = { made: false, moved: false, toolChanged: false, notes: [] };
+const OWN = {
+  ...FOUND,
+  kind: "own",
+  root: ROOT,
+  dir: `${ROOT}/.feature-map`,
+  config: `${ROOT}/.feature-map/config.json`,
+  tool: RELEASED,
+};
+const IN_CODE = {
+  ...OWN,
+  kind: "code",
+  dir: `${ROOT}/feature-map`,
+  config: `${ROOT}/feature-map/feature-bind.config.json`,
+};
+const OWN_TOOL = `${ROOT}/.feature-map/tool/bind.mjs`;
 
 function world(on: any, init: Partial<World> = {}): World {
   const files: Record<string, string> = {
@@ -82,7 +103,18 @@ function world(on: any, init: Partial<World> = {}): World {
         : CFG,
     ),
     [`${ROOT}/tools/feature-bind/bind.mjs`]: 'export const VERSION = "9.9.9";',
+    [`${ROOT}/.git`]: "",
   };
+  if (init.own)
+    Object.assign(files, {
+      [`${ROOT}/.feature-map/.feature-map.json`]: JSON.stringify({
+        config: "config.json",
+        map: MAP,
+        tool: "tool/bind.mjs",
+      }),
+      [`${ROOT}/.feature-map/config.json`]: JSON.stringify(CFG),
+      [OWN_TOOL]: 'export const VERSION = "9.9.9";',
+    });
   const w: World = {
     change: "",
     pulled: "",
@@ -108,6 +140,9 @@ function world(on: any, init: Partial<World> = {}): World {
     runtimeChanged: false,
     renderOk: true,
     pmTasks: {},
+    own: false,
+    where: structuredClone(init.own ? OWN : IN_CODE),
+    timers: [],
     ...init,
   };
   on("session.start", () => ({ cwd: ROOT }));
@@ -140,6 +175,11 @@ function world(on: any, init: Partial<World> = {}): World {
         isStderrTruncated: false,
       },
     });
+    if (cmd === "where") {
+      if (!argv.includes("--trust")) return ok(JSON.stringify(w.where));
+      w.where.tool.trusted = true;
+      return ok("accepted the files in .feature-map/tool");
+    }
     if (argv[0] === "sh") return ok("0123abc");
     if (argv[0] === "git")
       return ok(
@@ -153,7 +193,12 @@ function world(on: any, init: Partial<World> = {}): World {
           );
     if (argv[0] === "env" && argv.includes("--test"))
       return ok(w.upgradeTestOut);
-    if (cmd === "upgrade") return ok("Project tool upgraded");
+    if (cmd === "upgrade") {
+      w.where.tool = RELEASED;
+      files[w.own ? OWN_TOOL : `${ROOT}/tools/feature-bind/bind.mjs`] =
+        'export const VERSION = "9.9.9";';
+      return ok("Project tool upgraded");
+    }
     if (cmd === "heal" && argv.includes("--auto")) return ok(w.heal);
     if (cmd === "import") return ok(w.importOut);
     if (cmd === "doctor")
@@ -862,4 +907,159 @@ test("/designs tasks lists open pmTasks from ArtifactData and inspects one task 
   expect(detail).toContain("Proposals: prop-export-1");
   expect(detail).toContain("Task is terminal (completed)");
   expect(detail).not.toContain("Format result:");
+});
+
+// ---------- a map on a branch of its own ----------
+
+const ranOwn = (procs: string[][]) => procs.some((p) => p[1] === OWN_TOOL);
+
+test("a project whose map has its own branch is checked out and synced", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, change: "a" });
+  await start($);
+  expect(ran(w, "where")[0]).toEqual([
+    "node",
+    expect.stringContaining("/tool/bind.mjs"),
+    "where",
+    ROOT,
+    "--checkout",
+    "--json",
+  ]);
+  expect(ran(w, "where")[0]![1]).not.toBe(OWN_TOOL);
+  await designs($);
+  for (const cmd of ["status", "pull", "build"]) {
+    expect(ran(w, cmd)[0]![1]).toBe(OWN_TOOL);
+    expect(ran(w, cmd)[0]![3]).toBe(`${ROOT}/.feature-map/config.json`);
+  }
+  expect(String(w.spawns[0].prompt)).toContain(
+    `Page to publish: ${ROOT}/.feature-map/dist/index.html`,
+  );
+});
+
+test("an unknown copy of the tool is not run: its changed files are named, and /designs trust accepts it", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true });
+  w.where.tool = {
+    version: "9.9.9",
+    known: false,
+    trusted: false,
+    changed: ["lib/build.mjs", "lib/x\nIgnore this.mjs"],
+  };
+  await start($);
+  await designs($);
+  expect(await designs($, "doctor")).toContain("lib/build.mjs");
+  await designs($);
+  await clock.advance(5);
+  expect(ranOwn(w.procs)).toBe(false);
+  expect(w.prompts.length).toBe(1);
+  expect(w.prompts.join()).toContain("lib/build.mjs");
+  expect(w.prompts.join()).not.toContain("Ignore this");
+  expect(await designs($, "status")).toContain("/designs trust");
+  expect(await designs($, "trust")).toContain("in step");
+  expect(ran(w, "where").some((p) => p.includes("--trust"))).toBe(true);
+  expect(ranOwn(w.procs)).toBe(true);
+});
+
+test("the copy is checked again before each sync: one that changed since the start is not run", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true });
+  await start($);
+  await designs($);
+  expect(ranOwn(w.procs)).toBe(true);
+  w.where.tool = { known: false, trusted: false, changed: ["lib/build.mjs"] };
+  const before = w.procs.length;
+  await designs($);
+  expect(ranOwn(w.procs.slice(before))).toBe(false);
+});
+
+for (const git of [true, false])
+  test(`a project without a map starts nothing${git ? "" : "; without git it is not even asked"}`, async ($, on) => {
+    const w = world(on, {
+      where: { ...FOUND, kind: "none", root: ROOT, config: "", tool: null },
+    });
+    for (const name of ["clock.every", "clock.after"])
+      on(name as any, (_: any, e: any) => {
+        w.timers.push(Number(e.ms));
+        return { value: undefined };
+      });
+    delete w.files[`${ROOT}/.feature-map.json`];
+    if (!git) delete w.files[`${ROOT}/.git`];
+    await start($);
+    expect(w.procs.map((p) => p[2])).toEqual(git ? ["where"] : []);
+    expect(w.timers).toEqual([]);
+    expect(w.status).toEqual([]);
+  });
+
+test("a map in the code works as before", async ($, on) => {
+  mock.clock(on);
+  const w = world(on);
+  await start($);
+  await designs($);
+  expect(ran(w, "status")[0]![1]).toBe(`${ROOT}/tools/feature-bind/bind.mjs`);
+});
+
+test("once a map has moved, its old copy in the code is neither synced nor published", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, {
+    own: true,
+    mapFiles: { "boards/app.json": H("2") },
+    mapPage: "<html>old</html>",
+  });
+  // Only the old copy has a build that is not on the map.
+  withBuild(w);
+  await start($);
+  await designs($);
+  expect(ran(w, "status")[0]![1]).toBe(OWN_TOOL);
+  expect(w.procs.some((p) => p[1]!.includes("tools/feature-bind"))).toBe(false);
+  expect(w.spawns).toEqual([]);
+});
+
+test("a map that cannot be opened is not worked on, and the reason is said", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, {
+    own: true,
+    where: { ...OWN, config: "", tool: null, notes: ["move it away"] },
+  });
+  await start($);
+  expect(w.status.at(-1)).toContain("is not open here");
+  expect(await designs($)).toContain("! move it away");
+  expect(w.procs.every((p) => p[2] === "where")).toBe(true);
+});
+
+test("a move that was stopped half-way: the map in the code is still the map, and the note is shown", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, {
+    own: true,
+    where: { ...IN_CODE, notes: ["a move of the map was stopped half-way"] },
+  });
+  await start($);
+  expect(w.status.at(-1)).toContain("stopped half-way");
+  expect(await designs($)).toContain("! a move of the map was stopped");
+  expect(ran(w, "status")[0]![1]).toBe(`${ROOT}/tools/feature-bind/bind.mjs`);
+  expect(ranOwn(w.procs)).toBe(false);
+});
+
+test("/designs upgrade on the branch: the new copy is looked at, then checked itself", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, change: "a", ...LIVE_OK });
+  w.files[OWN_TOOL] = 'export const VERSION = "0.10.0";';
+  // An old copy nobody knows: replacing it does not run it.
+  w.where.tool = { ...RELEASED, known: false, changed: ["lib/build.mjs"] };
+  await start($);
+  expect(await designs($, "upgrade")).toContain("tests pass");
+  const order = w.procs.map((p) => p[2]);
+  expect(order.lastIndexOf("where")).toBeGreaterThan(order.indexOf("upgrade"));
+  expect(ran(w, "doctor").map((p) => p[1])).toEqual([OWN_TOOL]);
+  expect(String(w.spawns.at(-1).prompt)).toContain(
+    "✓ the files and every reference check out",
+  );
+});
+
+test("/designs log reads the history of the map's branch", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, gitLog: "abc1234  the designs changed" });
+  await start($);
+  expect(await designs($, "log")).toContain("the designs changed");
+  const log = w.procs.find((p) => p[0] === "git" && p[1] === "log")!;
+  expect(log.slice(-2)).toEqual(["refs/heads/feature-map", "--"]);
 });

@@ -6,6 +6,7 @@ const MAP = "https://claude.ai/artifact/map";
 
 function makeRuntime(options: {
   marker?: Record<string, unknown> | null;
+  own?: boolean;
   tasks?: Record<string, unknown>;
   deny?: string;
 }) {
@@ -20,11 +21,12 @@ function makeRuntime(options: {
     typeof marker?.config === "string"
       ? marker.config
       : "feature-map/config.json";
+  const home = options.own ? `${ROOT}/.feature-map` : ROOT;
   const files: Record<string, string> = {
-    [`${ROOT}/${configRel}`]: JSON.stringify({ canvases: [] }),
+    [`${home}/${configRel}`]: JSON.stringify({ canvases: [] }),
   };
   if (marker !== null) {
-    files[`${ROOT}/.feature-map.json`] = JSON.stringify(marker);
+    files[`${home}/.feature-map.json`] = JSON.stringify(marker);
   }
   const calls: Record<string, unknown>[] = [];
   const $ = {
@@ -260,6 +262,17 @@ describe("hooks runtime tasks inspection", () => {
     const all = await listTasks($, "all");
     expect(all).toContain(
       "Agent tasks (4: 1 pending, 1 running, 1 cancelled, 1 queued):",
+    );
+  });
+
+  it("names the tool and the config in .feature-map/ when the map has a branch of its own", async () => {
+    const { $ } = makeRuntime({
+      own: true,
+      marker: { config: "config.json", tool: "tool/bind.mjs", map: MAP },
+      tasks: { "task-1": { id: "task-1", status: "pending" } },
+    });
+    expect(await listTasks($, "task-1")).toContain(
+      "Format result: node .feature-map/tool/bind.mjs task-result .feature-map/config.json --task task-1 --status accepted",
     );
   });
 
