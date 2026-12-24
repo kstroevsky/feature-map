@@ -1050,6 +1050,18 @@ test("a map that cannot be opened is not worked on, and the reason is said", asy
   expect(w.procs.every((p) => p[2] === "where")).toBe(true);
 });
 
+test("/designs tasks and /designs log say that the map is closed, and why", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true });
+  await start($);
+  w.where = { ...OWN, config: "", tool: null, notes: ["move it away"] };
+  for (const args of ["tasks", "log"]) {
+    const said = await designs($, args);
+    expect(said).toContain("is not open here");
+    expect(said).toContain("! move it away");
+  }
+});
+
 test("a move that was stopped half-way: the map in the code is still the map, and the note is shown", async ($, on) => {
   mock.clock(on);
   const w = world(on, {

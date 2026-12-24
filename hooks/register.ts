@@ -580,10 +580,13 @@ export const register: Register = (on) => {
       paused = false;
       return { text: await sync($, "resumed") };
     }
-    if (["fold", "upgrade", "reorganize", "doctor"].includes(arg)) {
-      // These run the map's copy of the tool: it is looked at first. An upgrade replaces it, known or not.
+    if (
+      ["fold", "upgrade", "reorganize", "doctor", "tasks", "log"].includes(arg)
+    ) {
+      // The map is looked at first, and its copy of the tool before one that runs it. An upgrade replaces it, known or not.
       const map = await openMap($);
-      const why = arg === "upgrade" ? closedText(map) : blocked(map);
+      const runs = ["fold", "reorganize", "doctor"].includes(arg);
+      const why = runs ? blocked(map) : closedText(map);
       if (why) return { text: await withNotes($, why) };
     }
     if (arg === "trust") {
