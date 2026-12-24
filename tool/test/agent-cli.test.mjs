@@ -2086,6 +2086,22 @@ test("without an app to read, agents get the saved report and still the commit",
   assert.equal(r.code.commit, p.git("rev-parse", "HEAD").trim());
 });
 
+test("a saved report of the documents is not told beside a commit it was not read at", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  const told = () => JSON.parse(p.run("context", cfg, "mx-01", "--json"));
+  p.put("feature-map/log/evidence.json", {
+    byFeature: { "mx-01": { docs: [{ path: "old.md", line: 1, text: "x" }] } },
+  });
+  p.edit((c) => (c.import.evidence = false));
+  assert.ok(told().code.commit);
+  assert.doesNotMatch(JSON.stringify(told()), /old\.md/, "turned off");
+  p.edit((c) => delete c.import.evidence);
+  fs.rmSync(path.join(p.root, ".feature-map.json"));
+  assert.ok(told().code.commit);
+  assert.doesNotMatch(JSON.stringify(told()), /old\.md/, "no root to read");
+});
+
 test("an answer holds for agents only if the code it cites is the same here", () => {
   const p = repository();
   const cfg = path.join("feature-map", "config.json");
