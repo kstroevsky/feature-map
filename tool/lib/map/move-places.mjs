@@ -181,10 +181,13 @@ export const movedConfig = (cfg, places) =>
   each(cfg, (value, key, id) => {
     if (key === "$schema") return schemaFrom(value, "config.json");
     if (key === "canvases.dir") return `design/${id}`;
-    if (!PATHS.has(key) && KNOWN.test(key)) return value;
-    if (!LEAVES.test(value) && !path.isAbsolute(value)) return value;
+    const leaves = LEAVES.test(value) || path.isAbsolute(value);
+    if (!PATHS.has(key) && (KNOWN.test(key) || !leaves)) return value;
     const to = placed(places, path.resolve(places.map, value), id);
-    return to === null ? value : to || ".";
+    // Also one that does not leave the folder: a design in it goes to a place of its own.
+    return to === null || to === path.posix.normalize(value)
+      ? value
+      : to || ".";
   });
 
 /**

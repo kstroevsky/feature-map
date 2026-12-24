@@ -118,10 +118,23 @@ test("words that look like paths stay as they are: what the app check leaves out
 
 test("a design inside the map's folder, and two designs that share one folder", () => {
   const p = movable((q) => {
-    design(q, "feature-map/boards");
+    // Named from the map's folder, as a person writes them.
+    design(q, "feature-map/boards", {
+      ...{ dir: "boards", runtime: "boards/support.js" },
+    });
+    q.put("feature-map/boards/support.js", "// runtime\n");
     q.edit((c) => c.canvases.push({ ...c.canvases[1], id: "third" }));
   });
-  move(p);
+  const { config } = move(p);
+  assert.deepEqual(
+    config.canvases.map((/** @type {any} */ c) => c.runtime),
+    [
+      "tool/runtime/dc-support.js",
+      "design/web/support.js",
+      "design/third/support.js",
+    ],
+  );
+  assert.equal(config.plan, "plan");
   const names = namesIn(p, firstOf(p));
   assert.deepEqual(
     names.filter((f) => f.endsWith(MAIN)),
