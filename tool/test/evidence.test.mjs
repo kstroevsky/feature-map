@@ -642,6 +642,50 @@ test("a feature keeps all its evidence rules while the source of one is gone; th
   assert.deepEqual(left(), ["ex-03 Share sheet", "ex-01:1 Share sheet"]);
 });
 
+test("a rule that a present document and a missing one led to stays while the missing one is gone", () => {
+  const { load } = project();
+  const cfg = load();
+  const file = path.resolve(cfg.__dir, cfg.rules || "bindings.json");
+  /** @param {string} feature @param {string} label @returns {any} */
+  const rule = (feature, label) => ({
+    canvas: "proto",
+    file: "Board.html",
+    live: { text: label },
+    feature,
+    note: `evidence: docs/a.md:1 «${label}»`,
+  });
+  // The note names the document read first: that the checklist gave the rule ex-02 is not written anywhere.
+  const rules = [
+    rule("ex-01 ex-02", "Copy link"),
+    rule("ex-03", "Share sheet"),
+    { ...rule("ex-03", "Export"), note: "mine" },
+  ];
+  /** @type {any} */
+  const again = {
+    feature: "ex-01",
+    canvas: "proto",
+    file: "Board.html",
+    text: "Copy link",
+    label: "Copy link",
+    confidence: "high",
+    step: null,
+    from: "docs/a.md:1",
+  };
+  const left = (/** @type {string[] | undefined} */ gone) => {
+    fs.writeFileSync(file, JSON.stringify({ rules }));
+    applyEvidence(cfg, [again], { gone });
+    return JSON.parse(fs.readFileSync(file, "utf8")).rules.map(
+      (/** @type {any} */ r) => r.feature + " " + r.live.text,
+    );
+  };
+  assert.deepEqual(left(["list.md"]), [
+    "ex-01 ex-02 Copy link",
+    "ex-03 Export",
+  ]);
+  // With every document there, what they no longer say goes.
+  assert.deepEqual(left(undefined), ["ex-03 Export", "ex-01 Copy link"]);
+});
+
 const chrome = findChrome();
 test(
   "a text rule's script tags the element the board's script renders",
