@@ -12,14 +12,17 @@ import {
   OWN,
   RECORDED,
   REF,
+  WRITE,
   code,
   contentId,
   firstOf,
+  meddled,
   movable,
   namesIn,
   onBranch,
   refs,
 } from "./helpers/map-moves.mjs";
+import { command } from "./helpers/map-saves.mjs";
 
 /** @typedef {import("./helpers/repo.mjs").Repo} Repo */
 
@@ -98,34 +101,73 @@ test("what is about one state of the code is not taken: the last check, the cach
   );
 });
 
-test("another content id: the branch and the folder are removed again, and the likely reason is named", () => {
+test("the page needs a file that is not in Git: nothing is made, and it says what to commit", () => {
   const p = movable((q) => {
     q.edit((c) => (c.import.app.ui = ["log/app-ui"]));
     q.put(".gitignore", ".cache/\nfeature-map/log/app-ui/\n");
   });
   p.put("feature-map/log/app-ui/mixer.txt", "Mute the drum\n");
   const before = [refs(p), code(p)];
-  assert.match(p.run("branch", CFG), /not in Git[^\n]*: log\/app-ui\//);
+  const dry = p.run("branch", CFG);
+  assert.match(dry, /not in Git[^\n]*: feature-map\/log\/app-ui\/\./);
+  assert.match(dry, /the move is refused if the page uses[^\n]*commit/);
+  assert.doesNotMatch(dry, /copy/i);
   assert.throws(
     () => p.run("branch", CFG, "--write"),
-    /builds a different page[\s\S]*not in Git: log\/app-ui\/[\s\S]*removed again/,
+    /builds a different page[\s\S]*not in Git[^\n]*: feature-map\/log\/app-ui\/\. Commit [^\n]*`git add -f feature-map\/log\/app-ui`[^\n]* run this again[\s\S]*removed again/,
   );
   assert.deepEqual([refs(p), code(p)], before);
   assert.equal(fs.existsSync(folder(p)), false);
   assert.equal(p.git("worktree", "list").trim().split("\n").length, 1);
-  // The reason is gone: the same command does it.
-  p.put(".gitignore", ".cache/\n");
-  p.commit("the captured screen is in Git");
+  // As it says.
+  p.git("add", "-f", "feature-map/log/app-ui/");
+  p.git("commit", "-qm", "the captured screen is in Git");
   p.run("branch", CFG, "--write");
   assert.equal(onBranch(p, "log/app-ui/mixer.txt"), "Mute the drum\n");
 });
 
 test("a file that Git ignores and the page does not show is a note, not a reason to stop", () => {
-  const p = movable((q) => q.put(".gitignore", ".cache/\n*.mov\n"));
-  p.put("design/app/demo.mov", "film");
+  const p = movable((q) => {
+    q.put(".gitignore", ".cache/\n*.mov\n");
+    q.git("mv", "design/app", "design/old");
+    q.edit((c) => (c.canvases[0].dir = "../design/old"));
+  });
+  // By its name of today, and where it goes.
+  p.put("design/old/запись.mov", "film");
+  p.put("feature-map/notes.mov", "film");
+  assert.match(p.run("branch", CFG), /`git add -f <file>`/);
   const out = p.run("branch", CFG, "--write");
-  assert.match(out, /! not in Git[^\n]*: design\/app\/demo\.mov/);
+  assert.match(
+    out,
+    /! not in Git[^\n]*page does not need[^\n]*copy[^\n]*: design\/old\/запись\.mov to \.feature-map\/design\/app\/запись\.mov/,
+  );
   assert.equal(tip(p), head(p));
+});
+
+test("another page and nothing to commit: it says to run it again, and when to report it", async () => {
+  const p = movable();
+  const r = await meddled(
+    p,
+    `if (words.includes(" read-tree -m -u "))
+       fs.appendFileSync("docs/plan.md", "MX-02 is planned, too");`,
+  );
+  assert.equal(r.code, 1, r.out);
+  assert.match(
+    r.err,
+    /is not the same\. [^\n]*changed while[^\n]*run this again[^\n]*report/,
+  );
+  assert.equal((await command(p.root, WRITE)).code, 0);
+});
+
+test("the map in the code builds no page: it says how to see that, and what then", () => {
+  const p = movable((q) =>
+    q.edit((c) => (c.canvases[0].runtime = "../design/app/none.js")),
+  );
+  assert.throws(
+    () => p.run("branch", CFG, "--write"),
+    /builds no page[^\n]*none\.js[^\n]*`build feature-map\/config\.json`[^\n]*commit[^\n]*run this again/,
+  );
+  assert.throws(() => p.run("build", CFG), /none\.js/);
 });
 
 test("the design copies keep their bytes, whatever this person's Git is set to", () => {

@@ -25,30 +25,41 @@ import { outsideData, ownTool } from "./move-whole.mjs";
 /** @typedef {import("../types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./move-files.mjs").MapFile} MapFile */
 /** @typedef {import("./move-places.mjs").Places} Places */
+/** @typedef {import("./move-text.mjs").Hidden} Hidden */
 /**
  * cfg: with the real path of its folder; from: the code's commit; branch: the one it is on, or ""; hidden: files of the
- * map that Git ignores, by their names on the branch; begun: an earlier run was stopped half-way
+ * map that Git ignores, each with its place on the branch; begun: an earlier run was stopped half-way
  * @typedef {{
  *   cfg: WorkspaceConfig, top: string, common: string, from: string, branch: string,
- *   places: Places, files: MapFile[], hidden: string[], stops: string[], notes: string[], begun: boolean,
+ *   places: Places, files: MapFile[], hidden: Hidden[], stops: string[], notes: string[], begun: boolean,
  * }} Look
  */
 
-/** The files Git ignores in the folders that move. @param {WorkspaceConfig} cfg @param {string} top @param {Places} places */
+/**
+ * The files Git ignores in the folders that move.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} top
+ * @param {Places} places
+ * @returns {Hidden[]}
+ */
 function hiddenIn(cfg, top, places) {
   const stays = leftOut(cfg);
   const args = ["ls-files", "--others", "--ignored", "--exclude-standard"];
   const dirs = [places.map, ...places.designs.map((d) => d.dir)];
-  const names = listed(top, [...args, "--directory"], dirs).map((name) => {
-    const to = placed(places, path.join(top, utf8(name))) || "";
-    return name.endsWith("/") ? `${to}/` : to;
-  });
+  const names = [
+    ...new Set(listed(top, [...args, "--directory"], dirs).map(utf8)),
+  ];
   // Git also names the folder around an ignored one, when nothing else is in it.
-  return [...new Set(names)].filter(
-    (to) =>
-      !stays(to.replace(/\/$/, "")) &&
-      !names.some((n) => n !== to && to.endsWith("/") && n.startsWith(to)),
-  );
+  return names
+    .filter(
+      (name) =>
+        !name.endsWith("/") ||
+        !names.some((n) => n !== name && n.startsWith(name)),
+    )
+    .flatMap((from) => {
+      const to = placed(places, path.join(top, from)) || "";
+      return stays(to) ? [] : { from, to: from.endsWith("/") ? `${to}/` : to };
+    });
 }
 
 /** What the map's own place says against it, before anything else is looked at. @param {Look} seen */

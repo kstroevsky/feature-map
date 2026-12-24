@@ -8,6 +8,7 @@ import { VERSION } from "../setup.mjs";
 import { MAP_BRANCH, quoted } from "./git.mjs";
 
 /** @typedef {import("./move-plan.mjs").Look} Look */
+/** @typedef {{ from: string, to: string }} Hidden  a file that is not in Git: where it is, and its place on the branch */
 
 /** The first of many names. @param {string[]} names */
 export const nameSome = (names) =>
@@ -31,13 +32,17 @@ const old = (n) =>
 /** @param {string[]} notes */
 const marked = (notes) => notes.map((note) => `  ! ${note}`);
 
-/** Of files that no other checkout will have. @param {string[]} hidden */
-const hiddenNote = (hidden) =>
+/** @param {Hidden[]} hidden */
+const names = (hidden) => nameSome(hidden.map(({ from }) => from));
+/** How to get such files into Git. @param {string} top @param {Hidden[]} hidden */
+const intoGit = (top, [{ from }, ...more]) =>
+  `(\`git add -f ${more.length ? "<file>" : quoted(path.relative(process.cwd(), path.join(top, from)))}\` takes what a .gitignore leaves out)`;
+
+/** What to do about a moved map whose page is not the same, or that builds none. @param {Look} seen */
+export const nextStep = ({ top, hidden }) =>
   hidden.length
-    ? [
-        `not in Git, so the branch does not have it: ${nameSome(hidden)}. What you need of that, copy to ${MAP_DIR}/ before the old copy is deleted`,
-      ]
-    : [];
+    ? `The likely reason, files of the map that are not in Git: ${names(hidden)}. Commit those that the page uses ${intoGit(top, hidden)}, and run this again`
+    : "Something in the project may have been changed while the pages were built: run this again. When it says the same, that is a fault of the tool, so please report it with this line";
 
 /** The folders of the old copy, as the project calls them: those in the map's own go with it. @param {Look} seen */
 const oldFolders = ({ top, places }) => [
@@ -71,7 +76,11 @@ export function planText({ from, files, answers, seen }) {
           ]
         : []),
       ...answers.left,
-      ...hiddenNote(hidden),
+      ...(hidden.length
+        ? [
+            `not in Git, so the branch would not have it: ${names(hidden)}. And the move is refused if the page uses any of that: then commit it first ${intoGit(top, hidden)}`,
+          ]
+        : []),
       ...notes,
     ]),
     `The branch is opened in ${MAP_DIR}/, which the code's Git does not see. It is kept only if it builds the same page as`,
@@ -124,7 +133,14 @@ export function movedText({
     ...(page
       ? [`  page     the same as before the move (content id ${page})`]
       : []),
-    ...marked([...notes, ...hiddenNote(hidden)]),
+    ...marked([
+      ...notes,
+      ...(hidden.length
+        ? [
+            `not in Git, so the branch does not have it, and the page does not need it. What you want to keep, copy before the old copy is deleted: ${nameSome(hidden.map(({ from, to }) => `${from} to ${MAP_DIR}/${to}`))}`,
+          ]
+        : []),
+    ]),
     "",
     "Next:",
     `  - Work on the map there: node ${tool} check ${config}. What the tool changes is saved to the branch by itself; after an edit by hand, node ${tool} save "<what changed>".`,

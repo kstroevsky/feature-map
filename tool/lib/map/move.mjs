@@ -11,7 +11,15 @@ import { VERSION } from "../setup.mjs";
 import { findMap } from "./branch.mjs";
 import { withIndex } from "./files.mjs";
 import { hide, open, shown } from "./folder.mjs";
-import { MAP_BRANCH, MAP_REF, idOf, mapGit, several, words } from "./git.mjs";
+import {
+  MAP_BRANCH,
+  MAP_REF,
+  idOf,
+  mapGit,
+  quoted,
+  several,
+  words,
+} from "./git.mjs";
 import { withFolderLockSync } from "./lock.mjs";
 import { cleaned, commit, whoSaves } from "./message.mjs";
 import { answersText, datedAnswers } from "./move-answers.mjs";
@@ -22,7 +30,7 @@ import { look } from "./move-plan.mjs";
 import { toolFile } from "./move-places.mjs";
 import { uncommitted } from "./move-stops.mjs";
 import { endStarted, setStarted, started } from "./move-started.mjs";
-import { nameSome, stopText } from "./move-text.mjs";
+import { nameSome, nextStep, stopText } from "./move-text.mjs";
 import { changedIn, folderOf, settle, takeBack } from "./move-undo.mjs";
 import { notArrived } from "./move-whole.mjs";
 import { moveRef } from "./refs.mjs";
@@ -77,12 +85,6 @@ function answersCommit({ cfg, top, places }, who, first) {
   return { last: commit(top, who, message, tree, [first]), filled, left };
 }
 
-/** Why the moved map can be another one. @param {string[]} hidden */
-const likely = (hidden) =>
-  hidden.length
-    ? `. The likely reason, files of the map that are not in Git: ${nameSome(hidden)}`
-    : "";
-
 /**
  * Opens the first commit, compares the pages, and makes the branch.
  * @param {Look} seen
@@ -91,13 +93,15 @@ const likely = (hidden) =>
  * @param {{ now: string, before: import("./move-compare.mjs").Page }} o
  */
 function make(seen, who, first, { now, before }) {
-  const { top, hidden } = seen;
+  const { top } = seen;
   const dir = folderOf(top);
   hide(top);
   open(top, dir, first);
   const other = changedIn(dir, first);
   if (other.length)
-    throw new Error(`Git wrote files of the map otherwise: ${several(other)}`);
+    throw new Error(
+      `Git wrote files of the map otherwise: ${several(other)}. \`git config --list --show-origin\` lists the settings that can do that`,
+    );
   const own = loadConfig(path.join(dir, "config.json"));
   if (!isOwnMap(own)) throw new Error(`${dir} was not opened as a map`);
   let after;
@@ -105,11 +109,11 @@ function make(seen, who, first, { now, before }) {
     after = pageOf(own, { now });
   } catch (e) {
     throw new Error(
-      `the moved map builds no page: ${words(e)}${likely(hidden)}`,
+      `the moved map builds no page: ${words(e)}. ${nextStep(seen)}`,
     );
   }
   if (after.id !== before.id)
-    throw new Error(differText(before, after) + likely(hidden));
+    throw new Error(`${differText(before, after)}. ${nextStep(seen)}`);
   const { last, filled, left } = answersCommit(seen, who, first);
   setStarted(top, { first, last });
   if (!moveRef(top, MAP_REF, last, "") && idOf(top, MAP_REF) !== last)
@@ -151,7 +155,7 @@ function anew(cfg, top, common) {
     );
   } catch (e) {
     throw new Error(
-      `the map in the code builds no page, so there is nothing to compare the moved one with, and nothing was made: ${words(e)}`,
+      `the map in the code builds no page, so there is nothing to compare the moved one with, and nothing was made: ${words(e)}. \`build ${quoted(path.relative(process.cwd(), seen.cfg.__file))}\` says so, too: mend that, commit it, and run this again`,
     );
   }
   const tree = layOut(seen.cfg, top, places, files, kept);
