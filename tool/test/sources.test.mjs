@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import * as B from "../bind.mjs";
 import { appOptions, gatherApp } from "../lib/app.mjs";
 import { loadConfig } from "../lib/project.mjs";
@@ -16,6 +17,12 @@ import {
   relatedDesigns,
   sourceWarnings,
 } from "../lib/sources.mjs";
+
+const BIND = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "bind.mjs",
+);
 
 /** A repository whose map is on `main` while the app went on, on `feat/next`. */
 function project() {
@@ -156,6 +163,37 @@ test("the app is read as a branch has it, and the checkout stays as it was", () 
   p.edit((c) => (c.import.app.ref = "feat/next"));
   assert.equal(read()?.state, "code");
   assert.deepEqual(newerBranches(p.load())?.newer, []);
+});
+
+test("a look at other code leaves the saved report alone, until --save makes it the project's own", () => {
+  const p = project();
+  /** @param {...string} args */
+  const app = (...args) =>
+    execFileSync(
+      "node",
+      [BIND, "app", path.join("feature-map", "config.json"), ...args],
+      { cwd: p.root, encoding: "utf8" },
+    );
+  const report = path.join(p.root, "feature-map", "log", "app.json");
+  const state = () =>
+    JSON.parse(fs.readFileSync(report, "utf8")).byFeature["mx-01"].state;
+  assert.match(app(), /wrote .*app\.json/);
+  assert.equal(state(), "none");
+
+  const look = app("--ref", "feat/next");
+  assert.match(look, /in the app: 1 of 1 features/, "it shows that branch");
+  assert.match(look, /not saved/);
+  assert.equal(state(), "none", "and keeps the report of the project's code");
+  JSON.parse(app("--ref", "feat/next", "--json"));
+  app("--ref", "feat/next", "--feature", "mx-01");
+  app("--code", "docs");
+  assert.equal(state(), "none");
+
+  app("--ref", "feat/next", "--save");
+  assert.equal(state(), "code");
+  fs.rmSync(report);
+  app("--ref", "feat/next", "--code", path.join("app", "src"));
+  assert.equal(state(), "code", "the project's own settings, spelled out");
 });
 
 test("a project outside git, or with no app to read, has no branch to warn about", () => {
