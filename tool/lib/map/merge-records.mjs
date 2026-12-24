@@ -11,14 +11,15 @@ import { featureRowsJson } from "../layout.mjs";
  */
 
 // Written by the tool itself from what else is there: nobody is asked which of two of them to keep.
-const TAKE_BRANCH = new Set([
-  "FEATURES.md",
-  "DESIGNS.md",
-  "log/sync.json",
-  "log/changelog.json",
-  "decisions/snapshot.json",
-  "bindings/fixes.json",
-]);
+// A folder under log/ (app-ui/, history/) holds data, which can clash.
+const isGenerated = (/** @type {string} */ file) =>
+  /^log\/[^/]+\.json$/.test(file) ||
+  [
+    "FEATURES.md",
+    "DESIGNS.md",
+    "decisions/snapshot.json",
+    "bindings/fixes.json",
+  ].includes(file);
 
 /** Copies, not records: a design and the tool keep their bytes. */
 const isCopy = (/** @type {string} */ file) =>
@@ -267,7 +268,7 @@ export function mergeFile(file, { base, mine, branch }, keep = () => null) {
   const clashes = new Set();
   /** Whose version of a record stands, when the two differ and neither is the old one. */
   const settle = (/** @type {string} */ name) => {
-    if (TAKE_BRANCH.has(file)) return "branch";
+    if (isGenerated(file)) return "branch";
     const side = keep(name);
     if (!side) clashes.add(name);
     return side ?? "branch";

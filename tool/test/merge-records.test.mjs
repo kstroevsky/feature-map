@@ -130,6 +130,25 @@ test("logs and generated files take the branch's record instead of stopping", ()
   }
 });
 
+test("every log directly in log/ is generated; what is in a folder under it is data", () => {
+  const sides = (a, b) => ({
+    base: json({ score: 0, history: 0, checkedAt: "0" }),
+    mine: json({ score: a, history: a, checkedAt: "0" }),
+    branch: json({ score: b, history: 0, checkedAt: "0" }),
+  });
+  for (const f of ["areas", "designs", "checks", "journeys", "app"]) {
+    const r = mergeFile(`log/${f}.json`, sides(1, 2));
+    assert.deepEqual(r.clashes, [], f);
+    assert.deepEqual(JSON.parse(r.text), {
+      score: 2,
+      history: 1,
+      checkedAt: "0",
+    });
+  }
+  const data = mergeFile("log/app-ui/screens.json", sides(1, 2));
+  assert.deepEqual(data.clashes, ["score"]);
+});
+
 test("two entries of the build log both stay; one print changed twice is the branch's", () => {
   const log = (print, ...at) =>
     json({ prints: { "ed-01": print }, entries: at.map((a) => ({ at: a })) });
