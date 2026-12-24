@@ -3,7 +3,14 @@ import { artifacts, context, node, readCollection, MARKER } from "./project";
 import type { Ctx } from "./project";
 import { blocked, lastMap, openMap, unknownText } from "./map";
 import { shellArg } from "./tasks";
-import { commitSync } from "./git";
+import {
+  begun,
+  change,
+  changeWhole,
+  commitSync,
+  noteEnded,
+  unfinishedText,
+} from "./git";
 import { ask, handOff, handedTo } from "./agents";
 
 const versionIn = (src: string) =>
@@ -101,14 +108,17 @@ export async function selfCheck($: any): Promise<string> {
 export async function reorganize($: any): Promise<string> {
   const c = await context($);
   if (!c) return `No ${MARKER} here.`;
-  const m = await node($, c, ["migrate", c.cfgPath, "--write"]);
+  if (await begun($, c)) return unfinishedText;
+  const m = await change($, c, ["migrate", c.cfgPath, "--write"]);
   if (m.exitCode !== 0)
     return "Not reorganized: " + (m.stderr || m.stdout).trim().slice(0, 400);
-  if (/already in the layout/.test(m.stdout))
+  if (/already in the layout/.test(m.stdout)) {
+    await noteEnded($, c);
     return "The feature map is already in the folder layout.";
+  }
   const c2 = await context($);
   const d = c2 ? await node($, c2, ["doctor", c2.cfgPath]) : null;
-  const b = c2 ? await node($, c2, ["build", c2.cfgPath], 180000) : null;
+  const b = c2 ? await changeWhole($, c2, ["build", c2.cfgPath], 180000) : null;
   const committed = c2
     ? await commitSync(
         $,

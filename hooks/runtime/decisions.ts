@@ -2,18 +2,26 @@ import {
   changedFeaturesFile,
   context,
   MARKER,
-  node,
   readCollection,
   readFeatures,
 } from "./project";
 import type { Ctx } from "./project";
 import { handOff, handedTo } from "./agents";
+import {
+  begun,
+  change,
+  changeWhole,
+  commitSync,
+  noteEnded,
+  unfinishedText,
+} from "./git";
 
-/** Apply only the exact heal proposals accepted from the current map build. */
+/** Apply only the exact heal proposals accepted from the current map build; `save` comes before anybody hears of them. */
 export async function applyAcceptedFixes(
   $: any,
   c: Ctx,
   alsoHead: string[] = [],
+  save: () => Promise<unknown> = async () => {},
 ): Promise<string | null> {
   const healFile = `${c.cfgDir}/${c.cfg.heal || "heal.json"}`;
   if (!(await $.fs.exists(healFile))) return null;
@@ -59,7 +67,7 @@ export async function applyAcceptedFixes(
   let healOutput: string;
   let buildOutput: string;
   try {
-    const h = await node($, c, ["heal", c.cfgPath, "--accept", exact]);
+    const h = await change($, c, ["heal", c.cfgPath, "--accept", exact]);
     healOutput = h.stdout || "";
     if (h.exitCode !== 0)
       throw new Error(
@@ -72,7 +80,7 @@ export async function applyAcceptedFixes(
         `accepted design matches were not all applied (expected ${approvals.size}, received ${applied?.[1] || "no confirmation"})`,
       );
 
-    const b = await node($, c, ["build", c.cfgPath], 180000);
+    const b = await change($, c, ["build", c.cfgPath], 180000);
     buildOutput = b.stdout || "";
     if (b.exitCode !== 0)
       throw new Error(
@@ -105,6 +113,7 @@ export async function applyAcceptedFixes(
     throw error;
   }
 
+  await save();
   const who = await handOff(
     $,
     c,
@@ -143,7 +152,7 @@ export async function foldInto($: any, c: Ctx): Promise<Folded | null> {
   const pm: Record<string, any> = {};
   for (const col of PM_CALLS) pm[col] = await readCollection($, c, col);
   await $.fs.write(`${c.pullDir}/pm-export.json`, JSON.stringify(pm, null, 1));
-  const f = await node($, c, [
+  const f = await change($, c, [
     "fold",
     c.cfgPath,
     "--pm",
@@ -176,6 +185,7 @@ export async function foldDecisions($: any): Promise<string> {
   const c = await context($);
   if (!c) return `No ${MARKER} here.`;
   if (!c.mk.map) return "The marker names no map URL to read decisions from.";
+  if (await begun($, c)) return unfinishedText;
   let folded: Folded | null;
   const featuresBefore = await readFeatures($, c);
   try {
@@ -185,9 +195,19 @@ export async function foldDecisions($: any): Promise<string> {
       "Could not fold: " + (err && err.message ? err.message : String(err))
     );
   }
-  if (!folded)
+  if (!folded) {
+    await noteEnded($, c);
     return "Nothing to fold: no phase moves, accepted additions or variant choices waiting.";
-  const b = await node($, c, ["build", c.cfgPath], 180000);
+  }
+  const b = await changeWhole($, c, ["build", c.cfgPath], 180000);
+  // In the code, a call that is folded by hand is left for the person to commit.
+  if (c.own)
+    await commitSync(
+      $,
+      c,
+      "feature-map: the product manager's calls",
+      folded.lines,
+    );
   const head = foldHead(folded);
   if (!folded.added)
     return (

@@ -67,6 +67,10 @@ type World = {
   own: boolean; // the map has a branch of its own, opened in .feature-map/
   where: any; // what `where --json` of the plugin's tool prints
   after?: (cmd: string) => void; // what happens elsewhere while a command runs
+  stops?: (argv: string[]) => boolean; // the commands that end with an error, having done nothing more
+  saveStopped: string; // why `save` stops; '' = it saves
+  pmHeal: Record<string, any>; // the matches accepted in the live map
+  log: string[]; // processes, listings and agents, in the order they came
   timers: number[]; // the periods asked of the clock (without mock.clock)
 };
 
@@ -157,9 +161,13 @@ function world(on: any, init: Partial<World> = {}): World {
     own: false,
     where: structuredClone(init.own ? OWN : IN_CODE),
     timers: [],
+    saveStopped: "",
+    pmHeal: {},
+    log: [],
     ...init,
   };
   on("session.start", () => ({ cwd: ROOT }));
+  on("session.end", () => ({ sessionId: "s1" }));
   on("session.root", () => ({ value: ROOT }));
   on("command.register", () => ({ value: {} }));
   on("fs.exists", (_: any, e: any) => ({
@@ -172,6 +180,10 @@ function world(on: any, init: Partial<World> = {}): World {
     files[e.path] = e.text;
     return { value: undefined };
   });
+  on("fs.remove", (_: any, e: any) => {
+    delete files[e.path];
+    return { value: undefined };
+  });
   on("ui.status", (_: any, e: any) => {
     w.status.push(String(e.text ?? ""));
     return { value: undefined };
@@ -179,6 +191,7 @@ function world(on: any, init: Partial<World> = {}): World {
   on("process.run", (_: any, e: any) => {
     const argv = [...e.argv] as string[];
     w.procs.push(argv);
+    w.log.push(argv.join(" "));
     const cmd = argv[2];
     w.after?.(String(cmd));
     const ok = (stdout: string, exitCode = 0) => ({
@@ -196,6 +209,14 @@ function world(on: any, init: Partial<World> = {}): World {
       w.where.tool.trusted = true;
       return ok("accepted the files in .feature-map/tool");
     }
+    if (w.stops?.(argv)) {
+      const { value } = ok("", 1);
+      return { value: { ...value, stderr: `feature-bind: no ${cmd} today` } };
+    }
+    if (cmd === "save")
+      return w.saveStopped
+        ? ok(w.saveStopped, 1)
+        : ok("saved 0123abc to feature-map");
     if (argv[0] === "sh") return ok("0123abc");
     if (argv[0] === "git")
       return ok(
@@ -216,7 +237,10 @@ function world(on: any, init: Partial<World> = {}): World {
         'export const VERSION = "9.9.9";';
       return ok("Project tool upgraded");
     }
-    if (cmd === "heal" && argv.includes("--auto")) return ok(w.heal);
+    if (cmd === "heal")
+      return ok(
+        argv.includes("--auto") ? w.heal : "1 rule(s) updated in bindings.json",
+      );
     if (cmd === "import") return ok(w.importOut);
     if (cmd === "doctor")
       return ok("the structure and every reference check out");
@@ -253,6 +277,7 @@ function world(on: any, init: Partial<World> = {}): World {
   });
   on("tool.call", (_: any, e: any) => {
     const a = e.input || e;
+    w.log.push(`${e.tool} ${a.action || "publish"} ${a.url}`);
     if (e.tool === "Artifact" && a.url === MAP && a.action === "list")
       return {
         text: "",
@@ -309,10 +334,13 @@ function world(on: any, init: Partial<World> = {}): World {
           db_read: {
             op: "list",
             collection: a.collection,
-            docs:
+            docs: Object.entries(
               a.collection === "pmTasks"
-                ? Object.entries(w.pmTasks).map(([id, data]) => ({ id, data }))
-                : [],
+                ? w.pmTasks
+                : a.collection === "pmHeal"
+                  ? w.pmHeal
+                  : {},
+            ).map(([id, data]) => ({ id, data })),
           },
         },
       };
@@ -321,6 +349,7 @@ function world(on: any, init: Partial<World> = {}): World {
   });
   on("agent.spawn", (_: any, e: any) => {
     w.spawns.push({ ...e, subagentType: e.subagentType ?? e.subagent_type });
+    w.log.push(`agent ${w.spawns.at(-1).subagentType}`);
     return w.spawn === "deny"
       ? { deny: "agents are off" }
       : { model: "sonnet", agentId: "ag" + w.spawns.length };

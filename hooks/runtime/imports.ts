@@ -1,4 +1,4 @@
-import { node } from "./project";
+import { change } from "./git";
 import type { Ctx } from "./project";
 
 /**
@@ -39,7 +39,7 @@ export async function importInto($: any, c: Ctx): Promise<string[] | null> {
         (g.stderr || g.stdout).trim().split("\n")[0]!.slice(0, 120) +
         ".";
   }
-  const r = await node($, c, ["import", c.cfgPath, "--write", ...extra]);
+  const r = await change($, c, ["import", c.cfgPath, "--write", ...extra]);
   if (r.exitCode !== 0)
     throw new Error((r.stderr || r.stdout).trim().slice(0, 200));
   if (!/the feature map's data changed/.test(r.stdout)) return null;
