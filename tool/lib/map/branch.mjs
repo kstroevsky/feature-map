@@ -25,6 +25,7 @@ import {
   real,
   words,
 } from "./git.mjs";
+import { withFolderLockSync } from "./lock.mjs";
 import { headOf, join, placeOf } from "./place.mjs";
 
 export { MAP_DIR };
@@ -73,9 +74,6 @@ export function findMap(root, { checkout = false } = {}) {
 
 /** @param {MapStatus} status @param {string} at @param {boolean} checkout */
 function look(status, at, checkout) {
-  const say = (/** @type {string} */ note) => {
-    if (note) status.notes.push(note);
-  };
   let repo = checkoutOf(at);
   if (repo.top && isOwnMap({ __dir: repo.top })) {
     at = path.dirname(repo.top); // asked from inside the map: its project is the folder above
@@ -84,35 +82,58 @@ function look(status, at, checkout) {
   const { top, common } = repo;
   status.root = top || at;
   const dir = path.join(status.root, MAP_DIR);
-  const config = path.join(dir, "config.json");
-  const own = () => Object.assign(status, { kind: "own", dir });
-
   if (!common) {
-    if (isOwnMap({ __dir: dir })) Object.assign(own(), { config });
+    if (isOwnMap({ __dir: dir })) own(status);
     // A map in a folder that has no repository needs none.
-    if (status.kind === "own" || !inCode(status, at) || top) say(repo.why);
+    if (status.kind === "own" || !inCode(status, at) || top)
+      status.notes.push(repo.why);
     return;
   }
+  const something = () =>
+    fs.existsSync(dir) || commitOf(top, MAP_REF) || commitOf(top, FETCHED_REF);
+  if (!checkout || !something()) return settle(status, at, common, false);
+  let inside = false;
+  try {
+    withFolderLockSync(dir, () => {
+      inside = true;
+      settle(status, at, common, true);
+    });
+  } catch (e) {
+    if (inside) throw e;
+    // Another command holds the folder, or nothing can be written here: what is there is still the answer.
+    settle(status, at, common, false);
+    status.notes.push(words(e));
+  }
+}
 
-  const { place, entry, whose } = placeOf(dir, common);
-  if (entry && mapAt(top, headOf(dir)) !== "no") {
-    Object.assign(own(), { config });
+/** The map has a branch of its own. @param {MapStatus} status @param {boolean} [open]  its folder can be read */
+function own(status, open = true) {
+  const dir = path.join(status.root, MAP_DIR);
+  const config = open ? path.join(dir, "config.json") : "";
+  Object.assign(status, { kind: "own", dir, config });
+}
+
+/**
+ * With `checkout` it is called with the folder locked: another command may have changed all this a moment ago.
+ * @param {MapStatus} status
+ * @param {string} at
+ * @param {string} common
+ * @param {boolean} checkout
+ */
+function settle(status, at, common, checkout) {
+  const { root: top } = status;
+  const dir = path.join(top, MAP_DIR);
+  const say = (/** @type {string} */ note) => {
+    if (note) status.notes.push(note);
+  };
+  const here = placeOf(dir, common);
+  if (here.entry && mapAt(top, headOf(dir)) !== "no") {
+    own(status);
     say(trackedBy(top).note);
     if (checkout) {
-      join(dir, entry);
+      join(dir, here.entry);
       keep(status, top);
-    } else if (place === "moved")
-      say(
-        `${MAP_DIR}/ is still tied to the place this project was moved or copied from: \`where --checkout\` ties it to this one`,
-      );
-    else {
-      const { head, tip, why } = standing(dir);
-      if (why) say(why);
-      else if (head !== tip)
-        say(
-          `the branch ${MAP_BRANCH} has newer saves: \`where --checkout\` brings them here`,
-        );
-    }
+    } else say(whereItIs(dir, here.place));
     return;
   }
 
@@ -124,61 +145,69 @@ function look(status, at, checkout) {
       git(top, ["cat-file", "-e", `${from}:${MARKER}`]);
       known = mapAt(top, from);
     } catch (e) {
-      own();
+      own(status, false);
       return say(
         `this clone does not have the map's files, and they could not be fetched: ${words(e)}`,
       );
     }
   if (known === "no") {
     const lost = from ? "" : restoring(top);
-    if (lost) own();
+    if (lost) own(status, false);
     else if (!inCode(status, at) && from)
       say(
         `the branch ${MAP_BRANCH} is not a map: it has no ${MARKER} at its root that names config.json`,
       );
-    say(lost);
-    return;
+    return say(lost);
   }
-  own();
+  own(status, false);
   const tracked = trackedBy(top);
   say(tracked.note);
-  if (branchOut(top) === MAP_REF)
-    say(
-      `this checkout has the map's branch out, not the code: check out a branch of the code in ${top}`,
-    );
-  else if (place === "open")
-    say(
-      `${MAP_DIR}/ does not show the map: \`git -C "${dir}" checkout --detach ${MAP_BRANCH}\``,
-    );
-  else if (tracked.near) return;
-  else if (place !== "free")
-    say(
-      whose
-        ? `${dir} is not this checkout's own: Git keeps it for ${whose}. Move it away, then \`where --checkout\` opens the map there`
-        : `${dir} is not the map's folder: move it away, then \`where --checkout\` opens the map there`,
-    );
-  else if (!checkout)
-    say(
-      leftAt(top, dir, from)
+  const blocked = inTheWay(top, here);
+  if (blocked || tracked.near) return say(blocked);
+  const left = leftAt(top, dir, from);
+  if (!checkout)
+    return say(
+      left
         ? `${MAP_DIR}/ was deleted, with commits that the branch ${MAP_BRANCH} does not have: \`where --checkout\` opens it at them again`
         : `the map is not open in this checkout yet: \`where --checkout\` ${known === "unread" ? "fetches its files and " : ""}opens it in ${MAP_DIR}/`,
     );
-  else {
-    hide(top);
-    if (!tip) makeBranch(top, from);
-    try {
-      open(top, dir, leftAt(top, dir, from) || from);
-      status.made = true;
-    } catch (e) {
-      if (placeOf(dir, common).place !== "open") throw e; // else another process was first
-    }
-    status.config = config;
-    say(standing(dir).why);
-    if (shown(top))
-      say(
-        `a .gitignore shows ${MAP_DIR}/ again to the code's Git: add the line /${MAP_DIR}/ at its end`,
-      );
+  hide(top);
+  if (!tip) makeBranch(top, from);
+  try {
+    open(top, dir, left || from);
+  } catch (e) {
+    return say(`${MAP_DIR}/ could not be opened: ${words(e)}`);
   }
+  own(status);
+  status.made = true;
+  say(standing(dir).why);
+  if (shown(top))
+    say(
+      `a .gitignore shows ${MAP_DIR}/ again to the code's Git: add the line /${MAP_DIR}/ at its end`,
+    );
+}
+
+/** What there is to say about an open folder that nobody asked to move. @param {string} dir @param {string} place */
+function whereItIs(dir, place) {
+  if (place === "moved")
+    return `${MAP_DIR}/ is still tied to the place this project was moved or copied from: \`where --checkout\` ties it to this one`;
+  const { head, tip, why } = standing(dir);
+  return why || head === tip
+    ? why
+    : `the branch ${MAP_BRANCH} has newer saves: \`where --checkout\` brings them here`;
+}
+
+/** Why the map cannot be opened in its folder, or "". @param {string} top @param {import("./place.mjs").Place} here */
+function inTheWay(top, { place, whose }) {
+  const dir = path.join(top, MAP_DIR);
+  if (branchOut(top) === MAP_REF)
+    return `this checkout has the map's branch out, not the code: check out a branch of the code in ${top}`;
+  if (place === "free") return "";
+  if (place === "open")
+    return `${MAP_DIR}/ does not show the map: \`git -C "${dir}" checkout --detach ${MAP_BRANCH}\``;
+  return whose
+    ? `${dir} is not this checkout's own: Git keeps it for ${whose}. Move it away, then \`where --checkout\` opens the map there`
+    : `${dir} is not the map's folder: move it away, then \`where --checkout\` opens the map there`;
 }
 
 /** Keeps an open folder hidden and level with its branch. @param {MapStatus} status @param {string} top */

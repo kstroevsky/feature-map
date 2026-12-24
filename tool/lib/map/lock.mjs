@@ -1,0 +1,141 @@
+// @ts-check
+// One command at a time in a map's folder. The lock is a ref that names a process, not a file: Git changes a ref only
+// from the value the caller saw, so of several commands that find a lock left by a killed one, one takes it over.
+
+import path from "node:path";
+import { git } from "../git.mjs";
+import { real } from "./git.mjs";
+
+/** Git keeps `refs/worktree/` for each checkout by itself. */
+const REF = "refs/worktree/map-command";
+/** How long a command waits for another one, and how often it looks, in milliseconds. */
+const WAIT = 120_000;
+const PAUSE = 50;
+
+/** What a lock holds, and the object it is in. @param {string} dir @param {string} ref */
+function read(dir, ref) {
+  const [about, ...held] = git(dir, ["cat-file", "--batch"], {
+    input: `${ref}\n`,
+  }).split("\n");
+  const id = /^(\w+) blob \d+$/.exec(about)?.[1] || "";
+  return { id, held: id ? held.join("\n") : "" };
+}
+
+/**
+ * Puts a value into a lock that is free, or whose holder is gone.
+ * @param {string} dir  a folder of the repository
+ * @param {string} ref
+ * @param {string} mine
+ * @param {(held: string) => boolean} free  whether the holder it names is gone
+ * @returns {boolean}  false: somebody holds it, or was faster
+ */
+export function swapLock(dir, ref, mine, free) {
+  const { id, held } = read(dir, ref);
+  if (id && !free(held)) return false;
+  const next = git(dir, ["hash-object", "-w", "--stdin"], { input: mine });
+  try {
+    git(dir, ["update-ref", ref, next, id || "0".repeat(next.length)]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the process a lock names is still there. @param {string} held */
+function runs(held) {
+  if (!/^[1-9]\d*$/.test(held)) return false;
+  try {
+    process.kill(Number(held), 0);
+    return true;
+  } catch (e) {
+    // Not allowed to signal it: it is there, and somebody else's.
+    return /** @type {NodeJS.ErrnoException} */ (e).code !== "ESRCH";
+  }
+}
+
+const self = String(process.pid);
+/** How many times this process is in each checkout: what is inside a command does not wait for it. */
+const entered = /** @type {Map<string, number>} */ (new Map());
+
+/** @param {string} top */
+function release(top) {
+  // Another command may be asking for the ref at this moment: Git then refuses once.
+  for (let left = 3; left; left -= 1)
+    try {
+      const { id, held } = read(top, REF);
+      if (held === self) git(top, ["update-ref", "-d", REF, id]);
+      return;
+    } catch {
+      // the last time too: the lock names a process that is about to end
+    }
+}
+
+/**
+ * Takes the lock of a checkout. It stops at each `yield` for the caller to wait, in its own way.
+ * @param {string} top
+ * @param {number} wait
+ * @returns {Generator<void, () => void>}  the end of it: gives the lock back
+ */
+function* enter(top, wait) {
+  const until = Date.now() + wait;
+  while (!entered.get(top)) {
+    if (swapLock(top, REF, self, (held) => held === self || !runs(held))) break;
+    if (Date.now() > until) {
+      const { held } = read(top, REF);
+      throw new Error(
+        `another command (process ${held || "unknown"}) is still working on the map of ${top}: try again when it has ended. If there is no such command, \`git -C "${top}" update-ref -d ${REF}\` lets others in`,
+      );
+    }
+    yield;
+  }
+  entered.set(top, (entered.get(top) || 0) + 1);
+  return () => {
+    const left = (entered.get(top) || 1) - 1;
+    entered.set(top, left);
+    if (!left) release(top);
+  };
+}
+
+/**
+ * Runs something while no other command works in a map's folder.
+ * @template T
+ * @param {string} dir  the map's folder, which need not be there yet: the lock is that of the code's checkout around it
+ * @param {() => T | Promise<T>} run
+ * @param {number} [wait]
+ * @returns {Promise<T>}
+ */
+export async function withFolderLock(dir, run, wait = WAIT) {
+  const steps = enter(real(path.dirname(dir)), wait);
+  let step = steps.next();
+  while (!step.done) {
+    await new Promise((resolve) => setTimeout(resolve, PAUSE));
+    step = steps.next();
+  }
+  try {
+    return await run();
+  } finally {
+    step.value();
+  }
+}
+
+/**
+ * The same for work that is done when `run` returns.
+ * @template T
+ * @param {string} dir
+ * @param {() => T} run
+ * @param {number} [wait]
+ * @returns {T}
+ */
+export function withFolderLockSync(dir, run, wait = WAIT) {
+  const steps = enter(real(path.dirname(dir)), wait);
+  let step = steps.next();
+  while (!step.done) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, PAUSE);
+    step = steps.next();
+  }
+  try {
+    return run();
+  } finally {
+    step.value();
+  }
+}
