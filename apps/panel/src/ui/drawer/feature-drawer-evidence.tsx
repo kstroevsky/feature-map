@@ -299,7 +299,7 @@ export function DrawerAppEvidence({
             </span>
             <span className="tag">{t(earlier.label)}</span>
           </p>
-          <p className="who">{t(earlier.why)}</p>
+          {earlier.why ? <p className="who">{t(earlier.why)}</p> : null}
           {earlier.by || earlier.note ? (
             <p className="who" data-i18n-skip="">
               {[earlier.by, earlier.note].filter(Boolean).join(": ")}
