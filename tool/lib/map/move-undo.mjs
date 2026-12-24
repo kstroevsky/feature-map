@@ -10,10 +10,16 @@ import { holds } from "../ref.mjs";
 import { findMap } from "./branch.mjs";
 import { atWork, finish, progress } from "./cut.mjs";
 import { changes, treeOf } from "./files.mjs";
-import { listed } from "./folder.mjs";
+import { checkouts, listed } from "./folder.mjs";
 import { MAP_REF, gitLine, mapGit, quoted, several, words } from "./git.mjs";
 import { utf8 } from "./move-files.mjs";
-import { endStarted, halfMoved, ownAttempts } from "./move-started.mjs";
+import {
+  endStarted,
+  halfMoved,
+  ownAttempts,
+  setStarted,
+  unfinished,
+} from "./move-started.mjs";
 import { lockedAway, placeOf } from "./place.mjs";
 
 /** @typedef {import("./move.mjs").Moved} Moved */
@@ -73,6 +79,21 @@ function removed(top, common, made) {
   return "";
 }
 
+/**
+ * The end of an attempt that was taken back. While a folder is still at its commits somewhere, as when a person moved it
+ * away with Git, the mark stays, as nobody's: there is nothing to finish, and it is no more the map there than here.
+ * @param {string} top
+ * @param {string} common
+ * @param {string} first
+ */
+export function forget(top, common, first) {
+  const left =
+    unfinished(top, common).some((attempt) => attempt.first === first) &&
+    checkouts(top).some(({ head }) => head && holds(top, first, head));
+  if (left) setStarted(common, { first, last: "", checkout: "", config: "" });
+  else endStarted(common, first);
+}
+
 /** The files of the open folder that are not those of a commit. @param {string} dir @param {string} rev */
 export const changedIn = (dir, rev) =>
   changes(dir, "diff-tree", rev, treeOf(dir)).map((c) => utf8(c.file));
@@ -121,7 +142,7 @@ export function settle(top, common) {
       if (there)
         note = `an earlier run was stopped half-way, and the ${MAP_DIR}/ it left was removed first`;
     }
-    endStarted(common, first);
+    forget(top, common, first);
   }
   return { done: null, note };
 }

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  copy,
   folder,
   head,
   inFolder,
@@ -239,4 +240,42 @@ test("somebody locked the folder of a stopped move, and it is gone: their lock s
   const next = await said(p, ...WRITE);
   assert.equal(next.code, 0, next.text);
   settled(p);
+});
+
+test("the folder of a stopped move is moved away with Git, as it was told: it is still never offered", async () => {
+  const { q: p } = differing();
+  await killedAt(p, "worktree remove ");
+  p.put(".feature-map/notes.md", "mine\n");
+  assert.match((await said(p, ...WRITE)).text, /Move that folder away/);
+  const aside = place();
+  fs.mkdirSync(aside);
+  p.git("worktree", "move", ".feature-map", aside);
+  assert.ok(fs.existsSync(path.join(aside, ".feature-map/notes.md")));
+  for (let i = 0; i < 2; i++) {
+    const r = await said(p, ...WRITE);
+    assert.match(r.text, /builds a different page/);
+    assert.doesNotMatch(r.text, /git branch/);
+    const now = await where(p);
+    assert.deepEqual([now.kind, now.notes], ["code", []]);
+  }
+});
+
+test("the folder of a stopped move is deleted, and a colleague's branch comes: only that one is opened", async () => {
+  const p = movable();
+  const theirs = copy(p);
+  theirs.put("feature-map/product/extra.md", "x\n");
+  theirs.commit("more");
+  theirs.run(...WRITE);
+  await killedAt(p, `update-ref --no-deref ${REF} `);
+  const left = head(p);
+  fs.rmSync(folder(p), { recursive: true });
+  p.git("fetch", "-q", theirs.root, `${REF}:${REF}`);
+  const now = await said(p, "where", "--checkout");
+  assert.match(now.text, /not the map: `branch [^`]+` removes it/);
+  assert.ok(!fs.existsSync(folder(p)));
+  assert.match((await said(p, ...WRITE)).text, /already has a branch/);
+  settled(p);
+  assert.ok((await where(p, "--checkout")).config);
+  assert.equal(head(p), tip(p, REF));
+  assert.notEqual(head(p), left);
 });

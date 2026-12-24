@@ -31,7 +31,7 @@ import { toolFile } from "./move-places.mjs";
 import { uncommitted } from "./move-stops.mjs";
 import { endStarted, ownAttempts, setStarted } from "./move-started.mjs";
 import { nameSome, nextStep, stopText } from "./move-text.mjs";
-import { changedIn, folderOf, settle, takeBack } from "./move-undo.mjs";
+import { changedIn, folderOf, forget, settle, takeBack } from "./move-undo.mjs";
 import { notArrived } from "./move-whole.mjs";
 import { moveRef } from "./refs.mjs";
 
@@ -181,7 +181,7 @@ function anew(cfg, top, common) {
     made = make(seen, who, attempt, { now, before });
   } catch (e) {
     const why = takeBack(top, common, [first]);
-    if (!why) endStarted(common, first);
+    if (!why) forget(top, common, first);
     throw new Error(
       `${words(e)}\n${why || `The ${MAP_DIR}/ this run made is removed again, no branch was made, and the code is as it was.`}`,
     );

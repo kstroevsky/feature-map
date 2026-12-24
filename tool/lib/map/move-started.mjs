@@ -14,7 +14,7 @@ import { headOf, lastHeadOf, same } from "./place.mjs";
 
 /**
  * first: the commit the folder was opened at; last: the one the branch is made at, "" until both pages were compared;
- * checkout: where it ran; config: of the map in the code, from there
+ * checkout: where it ran, "" when there is nothing left to finish; config: of the map in the code, from there
  * @typedef {{ first: string, last: string, checkout: string, config: string }} Attempt
  */
 

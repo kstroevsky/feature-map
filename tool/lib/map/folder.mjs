@@ -38,7 +38,7 @@ export function mapAt(top, rev) {
 }
 
 /** The repository's checkouts, those whose folder is gone included. @param {string} top */
-const checkouts = (top) =>
+export const checkouts = (top) =>
   git(top, ["worktree", "list", "--porcelain"])
     .split(/\n\n+/)
     .map((entry) => ({
