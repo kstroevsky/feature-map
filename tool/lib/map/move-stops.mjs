@@ -19,7 +19,7 @@ import {
   several,
   words,
 } from "./git.mjs";
-import { LINK, listed, toolFiles, utf8 } from "./move-files.mjs";
+import { LINK, leftOut, listed, toolFiles, utf8 } from "./move-files.mjs";
 import { pathsIn, placed } from "./move-places.mjs";
 import { lockedAway, placeOf } from "./place.mjs";
 
@@ -126,15 +126,22 @@ function isIgnored(top, dir) {
   }
 }
 
-/** What is not committed yet in the folders that move. @param {string} top @param {Places} places */
-export function uncommitted(top, { map, designs }) {
+/**
+ * What is not committed yet in the folders that move, and would go to the branch.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} top
+ * @param {Places} places
+ */
+export function uncommitted(cfg, top, places) {
+  const { map, designs } = places;
+  const stays = leftOut(cfg);
   const names = listed(
     top,
     ["status", "--porcelain", "--untracked-files=all", "--no-renames"],
     [map, ...designs.map((d) => d.dir), path.join(top, MARKER)],
   )
     .map((line) => utf8(line.slice(3)))
-    .filter((name) => path.basename(name) !== ".DS_Store");
+    .filter((name) => !stays(placed(places, path.join(top, name)) || ""));
   return names.length
     ? [
         `not committed yet: ${several(names)}. The branch is made from the last committed map: commit that first, or undo it`,

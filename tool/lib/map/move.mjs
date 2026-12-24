@@ -160,7 +160,10 @@ function anew(cfg, top, common) {
   }
   const tree = layOut(seen.cfg, top, places, files, kept);
   const first = commit(top, who, firstMessage(seen), tree, []);
-  if (uncommitted(top, places).length || commitOf(top, "HEAD") !== seen.from)
+  if (
+    uncommitted(seen.cfg, top, places).length ||
+    commitOf(top, "HEAD") !== seen.from
+  )
     throw new Error(
       "the map in the code was changed while it was read, so nothing was made: run this again",
     );

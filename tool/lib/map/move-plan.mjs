@@ -139,7 +139,7 @@ export function look(given) {
   seen.hidden = hiddenIn(cfg, top, places);
   stops.push(
     ...new Set([
-      ...uncommitted(top, places),
+      ...uncommitted(cfg, top, places),
       ...fileStops(top, places, seen.files),
       ...outsideData(cfg, top, places),
       ...outsideDesigns(cfg),

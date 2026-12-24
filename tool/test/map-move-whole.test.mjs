@@ -176,3 +176,24 @@ test("a config that is not called config.json is on the branch once, by the name
   );
   assert.match(p.run("doctor", OWN), /every reference check out/);
 });
+
+test("the logs that every build writes anew are not taken, and are no reason to stop", async () => {
+  const log = "feature-map/log/app.json";
+  const p = movable((q) => q.put(log, "{}\n"));
+  p.put(log, '{ "at": "later" }\n');
+  p.put("feature-map/log/evidence.json", "{}\n");
+  p.put("feature-map/log/checks.json", "{}\n");
+  assert.match(
+    (await command(p.root, WRITE)).err,
+    /not committed yet: feature-map\/log\/checks\.json\./,
+  );
+  fs.rmSync(path.join(p.root, "feature-map/log/checks.json"));
+  const before = code(p);
+  const r = await command(p.root, WRITE);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(code(p), before);
+  assert.deepEqual(
+    namesIn(p, REF).filter((f) => f.startsWith("log/")),
+    [],
+  );
+});
