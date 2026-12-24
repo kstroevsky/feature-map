@@ -443,11 +443,9 @@ test("agents are answered from this checkout's code, whatever the published map 
 
 ### Task 7: Can a page be published from a hidden folder?
 
-Not known: the documentation says nothing about hidden folders, and none of the 574 earlier publishes came from one. It cannot be learned without publishing, so **ask the owner first**.
+**Yes.** With the owner's OK, the `feature-map:publisher` agent published a private test page from a linked hidden checkout on 24 December, with one file beside it. Both came back unchanged, and the page was deleted. The desktop app's publishing tool was used; the terminal's own was not tried.
 
-- [ ] **Step 1:** Ask: "May I publish a private one-line test page from `.feature-map/dist/` and delete it afterwards?" Wait for the answer.
-- [ ] **Step 2:** In a scratch repository, have the `feature-map:publisher` agent's own tool (`Artifact`, the one the plugin uses) publish `.feature-map/dist/index.html` with one file beside it. Read the page back, then delete it.
-- [ ] **Step 3:** Write the answer into the design, in "Tried". **Accepted:** `OUT = "dist"`. **Refused, or no permission to try:** `OUT = "../feature-map-dist"`, and Task 9 also excludes `/feature-map-dist/`. Tasks 9 and 11 use this constant; nothing else depends on the answer.
+- [x] **So `OUT = "dist"`** in Tasks 9 and 11. If a publishing tool ever refuses the folder, the map's `out` can name `../feature-map-dist` and the exclude entry a second folder; nothing else depends on it.
 
 ### Task 8: Merging one file record by record
 

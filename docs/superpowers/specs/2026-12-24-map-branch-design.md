@@ -65,6 +65,7 @@ think about the map while working on the code.
 | Is the branch there in a `--depth 1` clone? | No, and a plain `git fetch` does not bring it. Naming the branch does |
 | Can it be merged by accident? | Git refuses unrelated histories unless `--allow-unrelated-histories` is given |
 | Would an out-of-date copy overwrite the remote one? | No, a normal push is refused |
+| Can a page be published from the hidden folder? | Yes: the plugin's publisher agent put a private test page and a file beside it on Claude straight from `.feature-map/dist/`, unchanged (24 December; then deleted). It used the desktop app's publishing tool; the terminal's own was not tried |
 
 Four dangers it showed, all handled below:
 
@@ -237,9 +238,7 @@ Each step is useful alone and can be the last one.
 1. **Answers know their code:** the new fields, the three states, `app --todo`, `app --confirm`, the drawer's
    wording.
 2. **One branch for the published map:** everything read from the project follows `import.app.ref`; `build --here`.
-3. **The map branch:** finding, checking out, merging by record, saving, `branch`, `doctor` and `sources`. First of all,
-   try publishing a test page from a hidden folder: whether the publisher accepts one is not known. If not, the build
-   writes the page to a folder with an ordinary name.
+3. **The map branch:** finding, checking out, merging by record, saving, `branch`, `doctor` and `sources`.
 4. **The plugin** uses it: checks it out at the start, saves after a sync and at the end.
 5. **Move Spokodrums.**
 
