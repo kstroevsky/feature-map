@@ -10,6 +10,7 @@ import { format } from "node:util";
 import { MAP_DIR, TOOL_DIR, inside, isOwnMap } from "../paths.mjs";
 import { APART, glance, writes } from "./args.mjs";
 import { findMap } from "./branch.mjs";
+import { checkoutOf } from "./checkout.mjs";
 import { changes, treeOf } from "./files.mjs";
 import { idOf, real, several, words } from "./git.mjs";
 import { withFolderLock } from "./lock.mjs";
@@ -97,6 +98,15 @@ export async function withMap(argv, run) {
   if (!root) return run();
   const saves = !line.options.has("no-save");
   const dir = path.join(root, MAP_DIR);
+  const { top, common, why } = checkoutOf(root);
+  if (!common || real(top) !== real(root)) {
+    // A plain copy of the folder has no branch to go to. A checkout of the branch has one that is out of reach.
+    if (saves && writes(line) && fs.existsSync(path.join(dir, ".git")))
+      console.error(
+        `this change is not saved, it stays in ${MAP_DIR}/: ${why || `${root} is not the top of the checkout ${top}`}`,
+      );
+    return run();
+  }
   // The version of the tool in the folder, when it is the one that runs.
   const tool = () =>
     inside(real(dir), real(TOOL_DIR)) ? idOf(root, `${headOf(dir)}:tool`) : "";

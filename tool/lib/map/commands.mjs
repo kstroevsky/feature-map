@@ -4,6 +4,7 @@
 import path from "node:path";
 import { git } from "../git.mjs";
 import { findMap } from "./branch.mjs";
+import { checkoutOf } from "./checkout.mjs";
 import { FETCHED_REF, MAP_BRANCH, MAP_REF } from "./git.mjs";
 import { withFolderLockSync } from "./lock.mjs";
 import { headOf } from "./place.mjs";
@@ -63,6 +64,8 @@ function save(message, { mine = [], branch = [], from }) {
             "\n",
           ),
     );
+  const { common, why } = checkoutOf(map.root);
+  if (!common) throw new Error(`not saved, it stays in ${map.dir}: ${why}`);
   const { state, text } = withFolderLockSync(map.dir, () => {
     const { config, notes } = findMap(map.root, { checkout: true });
     if (!config) throw new Error(notes.join("\n"));
