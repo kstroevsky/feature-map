@@ -2,6 +2,7 @@
 // Run: node --test tool/test/map-move-whole.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { layoutReadme } from "../lib/layout.mjs";
@@ -101,22 +102,60 @@ test("data of the map behind a link that leads out of its folder is named, too",
   assert.doesNotMatch(said, /cache: |out: /);
 });
 
-test("a person's own files and edits in the project's copy of the tool are named", async () => {
-  const tool = "tools/feature-bind";
+const TOOL = "tools/feature-bind";
+/** Does what a refusal tells to run, from where it was told. @param {string} said @param {string} dir */
+const follow = (said, dir) => {
+  const [, line] = /`(node [^`]+ upgrade [^`]+)`/.exec(said) || [];
+  assert.ok(line, said);
+  execFileSync("sh", ["-c", line], { cwd: dir, stdio: "pipe" });
+};
+
+test("a person's own files and edits in the project's copy of the tool are named, each with its way out", async () => {
   const p = movable((q) => {
-    q.put(`${tool}/panel/panel.html`, "<!-- mine -->\n");
-    q.put(`${tool}/my/notes.md`, "mine\n");
+    q.put(`${TOOL}/panel/panel.html`, "<!-- mine -->\n");
+    q.put(`${TOOL}/my/notes.md`, "mine\n");
   });
   const said = await why(p);
-  assert.match(
-    said,
-    /tools\/feature-bind\/(my\/notes\.md|panel\/panel\.html) \(and 1 more\)/,
-  );
-  // The same file as an older version of the tool had it is nobody's edit.
-  p.git("rm", "-rq", `${tool}/my`);
+  assert.match(said, /of its own[^\n]*: tools\/feature-bind\/my\/notes\.md\./);
+  assert.match(said, /edited[^\n]*: tools\/feature-bind\/panel\/panel\.html/);
+  assert.match(said, /by hand/);
+  // The command puts the edits right, and leaves the other files to the person.
+  follow(said, p.root);
+  p.git("add", TOOL);
+  p.commit("the tool as it was released");
+  const then = await why(p);
+  assert.match(then, /my\/notes\.md/);
+  assert.doesNotMatch(then, /upgrade|panel\.html/);
+  p.git("rm", "-rq", `${TOOL}/my`);
+  p.commit("no notes there");
+  assert.equal((await command(p.root, WRITE)).code, 0);
+});
+
+test("an older version of the tool that nobody edited is replaced without a word", async () => {
+  const p = movable((q) => q.put(`${TOOL}/panel/panel.html`, "<!-- old -->\n"));
   shipped(p);
   p.commit("an older version");
   assert.equal((await command(p.root, WRITE)).code, 0);
+});
+
+test("the project's copy of the tool cannot be checked: it is said what to do about it, from any folder", async () => {
+  for (const text of ["{ broken", '{"format":9}']) {
+    const p = movable((q) => q.put(`${TOOL}/.feature-map-vendor.json`, text));
+    const at = path.join(p.root, "app");
+    const r = await command(at, ["branch", `../${CFG}`]);
+    assert.match(r.err, /\.feature-map-vendor\.json/);
+    assert.doesNotMatch(r.err, /; use --force/);
+    follow(r.err, at);
+    p.git("add", TOOL);
+    p.commit("the tool as it was released");
+    assert.equal((await command(p.root, WRITE)).code, 0);
+  }
+  const p = movable((q) =>
+    fs.symlinkSync("panel.html", path.join(q.root, TOOL, "panel/link.html")),
+  );
+  const said = await why(p);
+  assert.match(said, /symlink[^\n]*panel\/link\.html[^\n]*[Rr]emove it, and/);
+  assert.doesNotMatch(said, /upgrad/);
 });
 
 test("a file does not arrive on the branch as it was: nothing is made", async () => {

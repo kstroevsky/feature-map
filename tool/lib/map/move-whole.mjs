@@ -9,7 +9,7 @@ import { rel } from "../canvas.mjs";
 import { gitBytes } from "../git.mjs";
 import { TOOL_DIR, inside } from "../paths.mjs";
 import { isOfTool, localEdits, ownedFiles } from "../setup.mjs";
-import { real, several, words } from "./git.mjs";
+import { quoted, real, several, words } from "./git.mjs";
 import { blobId, converted } from "./move-bytes.mjs";
 import {
   configOf,
@@ -75,50 +75,83 @@ const inIndex = (top, dirs) =>
     return { id, from };
   });
 
-/** A person's files and edits in a copy of the tool, by their names in the code. @param {string} top @param {string} dir */
+/**
+ * A person's files and edits in a copy of the tool, by their names in the code.
+ * @param {string} top
+ * @param {string} dir
+ * @returns {{ files: string[], edits: string[] }}
+ */
 function ownInTool(top, dir) {
-  if (!inside(top, dir)) return [];
+  if (!inside(top, dir)) return { files: [], edits: [] };
   const ours = toolFiles();
   const theirs = ownedFiles(dir);
-  const files = inIndex(top, [dir]).map(({ id, from }) => {
+  const all = inIndex(top, [dir]).map(({ id, from }) => {
     const name = path.relative(dir, path.join(top, utf8(from)));
     return { id, from, name: name.split(path.sep).join("/") };
   });
   // Line ends that Git gave a file are no edit of it.
   const kept = converted(
     top,
-    files.filter(({ name }) => theirs[name]),
+    all.filter(({ name }) => theirs[name]),
   );
-  for (const { from, name } of files) {
+  for (const { from, name } of all) {
     const blob = kept.get(from);
     if (blob) theirs[name] = sha256(blob);
   }
-  const edits = real(dir) === real(TOOL_DIR) ? [] : localEdits(dir, theirs);
-  return files
-    .filter(
-      ({ name }) =>
-        path.basename(name) !== ".DS_Store" &&
-        (!isOfTool(name) ||
-          (edits.includes(name) && theirs[name] !== ours[name])),
-    )
-    .map(({ from }) => utf8(from));
+  const edited = real(dir) === real(TOOL_DIR) ? [] : localEdits(dir, theirs);
+  const named = (/** @type {(name: string) => boolean} */ is) =>
+    all.filter(({ name }) => is(name)).map(({ from }) => utf8(from));
+  return {
+    files: named(
+      (name) => path.basename(name) !== ".DS_Store" && !isOfTool(name),
+    ),
+    edits: named(
+      (name) =>
+        isOfTool(name) && edited.includes(name) && theirs[name] !== ours[name],
+    ),
+  };
+}
+
+/**
+ * How a project's copy of the tool becomes this one again. This copy has to do it: one never replaces itself.
+ * @param {string} dir
+ */
+function replacing(dir) {
+  const root = path.dirname(path.dirname(dir));
+  if (path.join(root, "tools", "feature-bind") !== dir)
+    return `put the files of ${TOOL_DIR} there`;
+  const at = real(root) === real(".") ? [] : [path.relative(".", root)];
+  const line = ["node", path.join(TOOL_DIR, "bind.mjs"), "upgrade", ...at];
+  return `run \`${line.map(quoted).join(" ")} --force\``;
 }
 
 /** What of a person's is in the project's copy of the tool. @param {string} top @param {Places} places */
-export function ownTool(top, { tools }) {
-  /** @type {string[]} */
-  let names;
-  try {
-    names = tools.flatMap((dir) => ownInTool(top, dir));
-  } catch (e) {
-    return [words(e)];
-  }
-  return names.length
-    ? [
-        `the project's copy of the tool has files or edits of its own, and the branch gets the tool without them: ${several(names)}. Keep what you need of that somewhere else, take the files out of the tool's folder and undo the edits (\`upgrade --force\` does that), and commit it`,
-      ]
-    : [];
-}
+export const ownTool = (top, { tools }) =>
+  tools.flatMap((dir) => {
+    const name = `the project's copy of the tool, ${path.relative(top, dir)}/,`;
+    try {
+      const { files, edits } = ownInTool(top, dir);
+      return [
+        files.length
+          ? `${name} has files of its own, and the branch gets the tool without them: ${several(files)}. Take them out of that folder by hand, and commit that`
+          : "",
+        edits.length
+          ? `${name} was edited, and the branch gets the tool without that: ${several(edits)}. Keep what you need of it somewhere else, ${replacing(dir)}, and commit that`
+          : "",
+      ].filter(Boolean);
+    } catch (e) {
+      // The words are those of `upgrade`, and so is the option they name.
+      const [why, next = ""] = words(e).split("; ");
+      if (/^remove it/.test(next))
+        return [
+          `${name} cannot be checked: ${why}. Remove it, and commit that`,
+        ];
+      if (!/--force/.test(next)) return [words(e)];
+      return [
+        `${name} cannot be checked for edits: ${why}. Keep what you need of that folder somewhere else, ${replacing(dir)}, and commit that`,
+      ];
+    }
+  });
 
 /**
  * Every file of the old folders that the first commit does not have as Git or the disk has it, and that is not one of
