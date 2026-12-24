@@ -288,6 +288,20 @@ test("an older answer without the new fields is used as before", () => {
   );
 });
 
+test("outside git, 'not built' that cites nothing is still looked at again", () => {
+  const plain = viewWith({}, { commit: "", history: [], branches: [] });
+  const no = { state: "missing", match: "none" };
+  const picked = pickAnswer(no, { auto: "ui", view: plain });
+  assert.equal(picked.standing?.state, "again");
+  assert.equal(picked.standing?.why, "stronger");
+  assert.equal(
+    pickAnswer(no, { auto: "none", view: plain }).standing?.state,
+    "here",
+  );
+  // With no commit it is still replaced by a new answer, not kept beside it.
+  assert.equal(replaceAnswer(no, { state: "in" }, plain).also, undefined);
+});
+
 test("every reason has words", () => {
   assert.deepEqual(Object.keys(WHY_TEXT).sort(), [
     "around",

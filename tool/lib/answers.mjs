@@ -147,7 +147,9 @@ function answersIn({ also = [], ...newest }) {
 export function pickAnswer(answer, o) {
   const all = answersIn(answer);
   // Made before answers recorded their code: used as it is.
-  if (!answer.commit && !answer.code) return { answer: all[0], standing: null };
+  // Outside git an answer that cites nothing has `match` alone, and must still be judged.
+  if (!answer.commit && !answer.code && !answer.match)
+    return { answer: all[0], standing: null };
   const judged = all.map((a) => ({ answer: a, standing: standingOf(a, o) }));
   return (
     judged.find((j) => j.standing.state === "here") ||
