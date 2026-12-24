@@ -289,7 +289,7 @@ test("a folder that is not this project's is not saved", () => {
   assert.equal(note(p, "mx-01"), undefined);
 });
 
-test("several checkouts save at the same moment, again and again: all of it is there", () => {
+test("several checkouts save one after the other, again and again: all of it is there", () => {
   const p = one();
   const others = [2, 3].map((i) => {
     const q = linked(p, `other-${i}`);
