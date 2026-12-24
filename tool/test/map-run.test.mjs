@@ -15,6 +15,7 @@ import {
   hold,
   holding,
   inCode,
+  inCodeAndMoved,
   inFolder,
   linked,
   lockStore,
@@ -290,3 +291,27 @@ const at_ = (root) => {
   fs.mkdirSync(root);
   return at(root);
 };
+
+test("the copy that the move left in the code: writing to it is refused with the config to use, reading says so", async () => {
+  const p = copy(inCodeAndMoved);
+  const OLD = "feature-map/config.json";
+  const before = p.git("status", "--porcelain", "--ignored");
+  for (const args of [
+    ["app", OLD, "--verdict", "mx-01", "--state", "missing"],
+    ["build", path.join(p.root, OLD)],
+    ["import", OLD, "--write"],
+  ]) {
+    const r = await command(p.root, args);
+    assert.deepEqual([r.code, r.out], [1, ""], args.join(" "));
+    assert.match(r.err, /old copy.*use \.feature-map\/config\.json/, r.err);
+  }
+  assert.equal(p.git("status", "--porcelain", "--ignored"), before);
+  const read = await command(p.root, ["inventory", OLD, "--json"]);
+  assert.equal(read.code, 0, read.err);
+  assert.ok(JSON.parse(read.out));
+  assert.match(read.err, /old copy.*\.feature-map\/config\.json/);
+  // Without a branch of its own it is the map.
+  const code = copy(inCode);
+  const r = await command(code.root, ["build", OLD]);
+  assert.deepEqual([r.code, r.err], [0, ""]);
+});
