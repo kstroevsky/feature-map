@@ -52,7 +52,7 @@ export function holderOf(dir) {
 export const pause = (ms) =>
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** How often this process has taken a lock. */
+/** How often this process has tried to take a lock. */
 let turns = 0;
 /** The checkouts it is in, and how many times: what is inside a command does not wait for it. */
 const entered =
@@ -67,10 +67,11 @@ const entered =
 function* enter(top, wait) {
   const until = Date.now() + wait;
   const store = entered.has(top) ? "" : storeOf(top);
-  const mine = `${process.pid} ${Date.now()} ${(turns += 1)}`;
   const clear = clearing(store, REF);
   let failed = false;
   while (!entered.has(top)) {
+    // Anew at every look: what it replaces is deleted, and must never be the same.
+    const mine = `${process.pid} ${Date.now()} ${(turns += 1)}`;
     try {
       makeStore(store);
       if (swapLock(store, REF, mine, (held) => !runs(held))) {

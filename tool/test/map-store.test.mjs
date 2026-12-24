@@ -37,6 +37,10 @@ const next = (p) => {
   assert.ok(Date.now() - start < 1000, `${Date.now() - start} ms`);
   assert.equal(holding(p), "", "it was let go");
 };
+/** The number of a process that has ended. */
+const gonePid = () =>
+  Number(execFileSync("sh", ["-c", "echo $$"], { encoding: "utf8" }));
+const LOCK_MODULE = new URL("../lib/map/lock.mjs", import.meta.url).href;
 /** The files of the lock's repository, and how long each is. @param {Repo} p */
 const stored = (p) =>
   filesIn(lockStore(p)).map(
@@ -79,9 +83,7 @@ test("many commands leave no more in the lock's repository than one, also when t
     next(q);
     const once = stored(q);
     assert.equal(once.length, 3, once.join());
-    const dead = Number(
-      execFileSync("sh", ["-c", "echo $$"], { encoding: "utf8" }),
-    );
+    const dead = gonePid();
     for (let i = 0; i < 5; i += 1) {
       next(q);
       hold(q, `${dead} ${Date.now()} ${i}`);
@@ -172,6 +174,60 @@ test("a lock's repository that is broken, by a power cut or by hand, works again
       throw new Error(what, { cause: e });
     }
   }
+});
+
+test("the value of a gone holder cannot be deleted: one gets the lock, and keeps it", (t) => {
+  if (process.getuid?.() === 0) return t.skip("root may write everywhere");
+  const q = opened(copy(gone));
+  const old = hold(q, `${gonePid()} ${Date.now()} 1`);
+  // As when another user's command made it.
+  fs.chmodSync(path.dirname(old), 0o555);
+  try {
+    withFolderLockSync(
+      folder(q),
+      () => {
+        assert.match(holding(q), new RegExp(`^${process.pid} `));
+        const second = `const { withFolderLockSync } = await import(${JSON.stringify(LOCK_MODULE)});
+          try { withFolderLockSync(process.argv[1], () => console.log("in"), 300); }
+          catch (e) { console.log(e.message); }`;
+        const said = execFileSync(
+          process.execPath,
+          ["--input-type=module", "-e", second, folder(q)],
+          { encoding: "utf8" },
+        );
+        assert.match(said, new RegExp(`process ${process.pid}\\) is still`));
+      },
+      2000,
+    );
+  } finally {
+    fs.chmodSync(path.dirname(old), 0o755);
+  }
+  next(q);
+});
+
+test("a lock that cannot be changed is said at once, in Git's words; one that somebody is changing is waited for", (t) => {
+  if (process.getuid?.() === 0) return t.skip("root may write everywhere");
+  const q = opened(copy(gone));
+  const refs = path.join(lockStore(q), "refs");
+  fs.chmodSync(refs, 0o555);
+  const start = Date.now();
+  try {
+    assert.throws(
+      () => withFolderLockSync(folder(q), () => "in", 20_000),
+      /cannot lock ref 'refs\/lock'/,
+    );
+    assert.ok(Date.now() - start < 5000, `${Date.now() - start} ms`);
+  } finally {
+    fs.chmodSync(refs, 0o755);
+  }
+  const file = path.join(lockStore(q), `${LOCK}.lock`);
+  fs.writeFileSync(file, "");
+  assert.equal(
+    swapLock(lockStore(q), LOCK, "1", () => true),
+    false,
+  );
+  fs.rmSync(file);
+  next(q);
 });
 
 test("a lock from before the computer was started again is free, also when its number is that of another program", () => {

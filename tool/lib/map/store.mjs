@@ -84,17 +84,22 @@ function read(store, ref) {
  */
 export const readLock = (store, ref) => read(store, ref).held;
 
-/** Git refuses to change a ref whose file a power cut left empty or garbled. @param {string} file */
+/**
+ * Git refuses to change a ref whose file a power cut left empty or garbled.
+ * @param {string} file
+ * @returns {boolean}  whether it was like that
+ */
 function mend(file) {
-  if (idIn(file) || !fs.existsSync(file)) return;
+  if (idIn(file) || !fs.existsSync(file)) return false;
   const lock = `${file}.lock`; // Git's own: nobody else changes the ref meanwhile
   try {
     fs.writeFileSync(lock, "", { flag: "wx" });
-  } catch {
-    return;
+  } catch (e) {
+    return /** @type {NodeJS.ErrnoException} */ (e).code === "EEXIST";
   }
   if (!idIn(file)) fs.rmSync(file, { force: true });
   fs.rmSync(lock, { force: true });
+  return true;
 }
 
 /**
@@ -106,17 +111,25 @@ function mend(file) {
  * @returns {boolean}  false: somebody holds it, or was faster
  */
 export function swapLock(store, ref, mine, free) {
+  const file = path.join(store, ref);
+  const now = () => (fs.existsSync(file) ? `: ${textOf(file)}` : "");
+  const before = now();
   const { id, held } = read(store, ref);
   if (held && !free(held)) return false;
   const next = put(store, mine); // fails at once where nothing can be written
   try {
     inStore(store, ["update-ref", ref, next, id || "0".repeat(next.length)]);
-  } catch {
+  } catch (e) {
     drop(store, next);
-    mend(path.join(store, ref));
-    return false;
+    if (mend(file) || now() !== before || fs.existsSync(`${file}.lock`))
+      return false;
+    throw e; // nobody was faster: Git cannot change it
   }
-  if (id) drop(store, id); // nothing names it any more
+  try {
+    if (id) drop(store, id);
+  } catch {
+    // Nothing names it any more, and the lock is had: it may stay.
+  }
   return true;
 }
 
