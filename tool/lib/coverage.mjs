@@ -5,6 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { savedAnswers } from "./answer-record.mjs";
 import { appOptions, gatherApp, readApp } from "./app.mjs";
 import { limitText } from "./app-limits.mjs";
 import { discoverApp } from "./discover.mjs";
@@ -199,6 +200,7 @@ export function gatherCoverage(cfg, { checked, app = true } = {}) {
   /** @type {CoverageReport["disagree"]} */
   const disagree = [];
   const standing = new Map(boards.map((b) => [b.key, b]));
+  const answers = report ? null : savedAnswers(cfg);
   for (const f of res.features) {
     // A verdict that says "partly" or "missing" has already said what differs.
     const x = report?.byFeature[f.id];
@@ -210,7 +212,7 @@ export function gatherCoverage(cfg, { checked, app = true } = {}) {
     );
     const marks = on.map((b) => b?.standing);
     if (!marks.length || marks.some((m) => !m)) continue;
-    const verdict = plan.app?.features?.[f.id]?.state;
+    const verdict = (answers ? answers(f.id) : x)?.verdict?.state;
     const at = [...new Set(on.map((b) => b?.file))].join(", ");
     if (marks.every((m) => m === "refused"))
       disagree.push({

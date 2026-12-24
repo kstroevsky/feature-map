@@ -7,7 +7,12 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { replaceAnswer } from "./answers.mjs";
+import {
+  pageAnswer,
+  placesHeld,
+  readAnswer,
+  replaceAnswer,
+} from "./answers.mjs";
 import { compareLimits } from "./app-limits.mjs";
 import { rel } from "./canvas.mjs";
 import { SOURCE_EXT, codeView } from "./code-view.mjs";
@@ -32,7 +37,12 @@ import {
  * @typedef {{ kind: "code" | "test" | "label" | "bound" | "phrase" | "term" | "ui", path: string, line: number, text: string, neg?: boolean }} AppHit
  */
 /** @typedef {import("./types.js").AppVerdict} AppVerdict */
-/** @typedef {{ state: AppState, auto: AppState, screens: string[], hits: AppHit[], related: string[], verdict?: AppVerdict, limits?: import("./app-limits.mjs").Limit[] }} AppFeature */
+/** @typedef {import("./types.js").Standing} Standing */
+/**
+ * verdict: the answer of someone who read the code, only while it holds; standing: of the verdict, or why `earlier` no
+ * longer holds (an answer made before answers recorded their code has none); earlier: the answer to check again.
+ * @typedef {{ state: AppState, auto: AppState, screens: string[], hits: AppHit[], related: string[], verdict?: AppVerdict, standing?: Standing, earlier?: AppVerdict, limits?: import("./app-limits.mjs").Limit[] }} AppFeature
+ */
 /**
  * @typedef {object} AppReport
  * @property {string[]} dirs  the folders read, relative to the project
@@ -1137,6 +1147,7 @@ export function readApp(cfg, opts) {
     return list;
   };
   return {
+    view,
     root,
     relp,
     features,
@@ -1152,6 +1163,15 @@ export function readApp(cfg, opts) {
   };
 }
 
+const STRONG = new Set(["code", "test", "label", "bound", "phrase"]);
+
+/** What the matches alone say. @param {AppHit[]} hits @returns {AppState} */
+function matchOf(hits) {
+  if (hits.some((h) => h.kind === "ui")) return "ui";
+  if (hits.some((h) => STRONG.has(h.kind) && !h.neg)) return "code";
+  return hits.some((h) => h.kind === "term") ? "mention" : "none";
+}
+
 /**
  * Runs the app check.
  * @param {WorkspaceConfig} cfg
@@ -1162,7 +1182,7 @@ export function readApp(cfg, opts) {
 export function gatherApp(cfg, given = {}) {
   const opts = given.options === undefined ? appOptions(cfg) : given.options;
   if (!opts) return null;
-  const { root, relp, features, byCode, files, variants, lexicon, screensOf } =
+  const { view, relp, features, byCode, files, variants, lexicon, screensOf } =
     given.app || readApp(cfg, opts);
 
   // Where each shown text is used: source and tests, not dictionaries.
@@ -1376,7 +1396,12 @@ export function gatherApp(cfg, given = {}) {
 
   // States, screens and the features that share the app's files.
   const verdicts = readVerdicts(cfg);
-  const STRONG = new Set(["code", "test", "label", "bound", "phrase"]);
+  /** @type {Map<string, ReturnType<typeof readAnswer>>} */
+  const answers = new Map();
+  for (const [id, r] of Object.entries(byFeature)) {
+    r.auto = matchOf(r.hits);
+    answers.set(id, readAnswer(verdicts[id], { auto: r.auto, view }));
+  }
   /** @type {Map<string, Set<string>>} */
   const inFile = new Map();
   const fileByPath = new Map(files.map((f) => [f.path, f]));
@@ -1384,28 +1409,18 @@ export function gatherApp(cfg, given = {}) {
     features,
     (id) => [
       ...byFeature[id].hits.filter((h) => !h.neg),
-      ...(verdicts[id]?.files || []).map((f) => ({
-        path: f.replace(/:\d+$/, ""),
-        line: +(f.match(/:(\d+)$/)?.[1] || 0),
-      })),
+      ...placesHeld(answers.get(id)),
     ],
     files,
   );
   for (const [id, l] of limits) byFeature[id].limits = l;
   for (const [id, r] of Object.entries(byFeature)) {
     const strong = r.hits.filter((h) => STRONG.has(h.kind) && !h.neg);
-    r.auto = r.hits.some((h) => h.kind === "ui")
-      ? "ui"
-      : strong.length
-        ? "code"
-        : r.hits.some((h) => h.kind === "term")
-          ? "mention"
-          : "none";
-    const v = verdicts[id];
-    if (v) {
-      r.verdict = v;
+    const { verdict: v } = Object.assign(r, answers.get(id));
+    // An answer to check again counts for nothing: the feature is judged as if nobody had answered.
+    if (v)
       r.state = v.state === "in" ? (r.auto === "ui" ? "ui" : "code") : v.state;
-    } else r.state = r.auto;
+    else r.state = r.auto;
     /** @type {Set<string>} */
     const scr = new Set();
     for (const h of strong) {
@@ -1499,10 +1514,11 @@ export function gatherApp(cfg, given = {}) {
  * @param {AppReport} r
  */
 export function pageApp(r) {
-  /** @type {Record<string, { s: AppState, a: AppState, w: string[], h: Array<[string, string, number, string, number]>, r: string[], v?: { s: VerdictState, n?: string, by?: string, at?: string, f?: string[] } }>} */
+  /** @type {Record<string, { s: AppState, a: AppState, w: string[], h: Array<[string, string, number, string, number]>, r: string[] } & ReturnType<typeof pageAnswer>>} */
   const by = {};
   for (const [id, x] of Object.entries(r.byFeature)) {
-    if (x.state === "none" && !x.hits.length && !x.verdict) continue;
+    if (x.state === "none" && !x.hits.length && !x.verdict && !x.earlier)
+      continue;
     by[id] = {
       s: x.state,
       a: x.auto,
@@ -1517,17 +1533,7 @@ export function pageApp(r) {
           h.neg ? 1 : 0,
         ]),
       r: x.related,
-      ...(x.verdict
-        ? {
-            v: {
-              s: x.verdict.state,
-              n: x.verdict.note,
-              by: x.verdict.by,
-              at: x.verdict.at,
-              f: x.verdict.files,
-            },
-          }
-        : {}),
+      ...pageAnswer(x),
     };
   }
   return { by, dirs: r.dirs, ui: r.ui.map((u) => u.name), counts: r.counts };

@@ -69,7 +69,15 @@ import {
   evidencePath,
   gatherEvidence,
 } from "./lib/evidence.mjs";
-import { answerCommand } from "./lib/answer-report.mjs";
+import {
+  againLine,
+  againLines,
+  answerCommand,
+  atRef,
+  readAt,
+  standingLines,
+  unrecordedLine,
+} from "./lib/answer-report.mjs";
 import { limitText } from "./lib/app-limits.mjs";
 import { captureDevice } from "./lib/app-capture.mjs";
 import { explain, gatherCoverage } from "./lib/coverage.mjs";
@@ -265,7 +273,7 @@ const score = (x) => (x == null ? "–" : x.toFixed(3));
  *   title?: string, try?: string, variant?: string, nth?: string,
  *   up?: string, label?: string, note?: string, do?: string,
  *   shows?: string, tag?: string, view?: string, bind?: boolean,
- *   save?: boolean, todo?: boolean, discover?: boolean, ref?: string, add?: string, desc?: string, words?: boolean, designs?: string, explain?: string, read?: string, forget?: boolean, propose?: string, unit?: string, device?: string, capture?: string, verdict?: string,
+ *   save?: boolean, todo?: boolean, discover?: boolean, ref?: string, add?: string, desc?: string, words?: boolean, designs?: string, explain?: string, read?: string, forget?: boolean, propose?: string, unit?: string, device?: string, capture?: string, verdict?: string, confirm?: string, here?: boolean,
  *   state?: string, files?: string, by?: string, code?: string | string[],
  *   ui?: string | string[], phase?: string, feature?: string,
  *   journey?: string, apply?: string,
@@ -307,6 +315,7 @@ function parseArgs(argv) {
           "suggestions",
           "forget",
           "words",
+          "here",
         ].includes(k)
       ) {
         if (parsed[k] !== undefined)
@@ -371,12 +380,14 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 its code, the labels it quotes, the words of its bound design elements
                                                 and the app's strings its description holds. --save keeps the folders in
                                                 the config (import.app) so every build runs it; --phase places features
-                                                the app has and the list leaves unplaced; --todo lists features no match
-                                                settles, with the files to read; --words those found by their
-                                                words only, which nobody has read. It also compares the ranges the list
-                                                promises ("from 0 to 100") with the limits of the app's controls.
+                                                the app has and the list leaves unplaced; --todo lists the answers whose
+                                                code changed since, then the features no match settles, with the files
+                                                to read; --words those found by their words only, which nobody has read.
+                                                It also compares the ranges the list promises ("from 0 to 100") with the
+                                                limits of the app's controls.
                                                 --ref <branch> reads the code as that branch has it, without
-                                                touching the checked-out files. Other settings than the project's
+                                                touching the checked-out files; --here reads this checkout when
+                                                import.app.ref names a branch. Other settings than the project's
                                                 only print; --save makes them the project's (import.app).
   node bind.mjs app <config> --capture <url> [--as <name>]
                                                 Saves what a web build shows (headless Chrome) as a built-app screen.
@@ -404,6 +415,11 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 and the cited code; --state clear removes it. A verdict wins over the
                                                 match. It is about this checkout, or the branch named with --ref; a
                                                 place on another branch is written <branch>:<path>[:<line>].
+                                                Once the cited code changes, the answer no longer counts and --todo
+                                                lists it.
+  node bind.mjs app <config> --confirm <id> [--ref <branch>] [--by claude]
+                                                Records that an answer still holds in the code as it is now, after
+                                                somebody looked. Where the cited line is gone it needs a new --verdict.
   node bind.mjs areas <config> [--all] [--json]   Whether the areas group features that belong together: scores the grouping
                                                 against the app screens, boards and flow steps the features share
                                                 (modularity: 0 is no better than chance), and lists features whose
@@ -1333,6 +1349,10 @@ async function main() {
     return;
   }
   if (cmd === "app") {
+    if (opts.here && opts.ref)
+      throw new Error(
+        "--here reads this checkout and --ref a branch: pass one",
+      );
     /** @param {unknown} v @returns {string[]} */
     const list = (v) =>
       v == null ? [] : Array.isArray(v) ? v.map(String) : [String(v)];
@@ -1384,7 +1404,7 @@ async function main() {
       );
       return;
     }
-    if (opts.verdict) {
+    if (opts.verdict || opts.confirm) {
       for (const line of answerCommand(cfg, opts)) console.log(line);
       return;
     }
@@ -1437,7 +1457,7 @@ async function main() {
           : [],
       phase: opts.phase != null ? String(opts.phase) : saved ? saved.phase : "",
       exclude: saved ? saved.exclude : [],
-      ref: opts.ref ? String(opts.ref) : saved?.ref,
+      ref: opts.here ? undefined : opts.ref ? String(opts.ref) : saved?.ref,
     };
     if (opts.save) {
       const raw = JSON.parse(fs.readFileSync(cfg.__file, "utf8"));
@@ -1452,6 +1472,7 @@ async function main() {
         ...(opts.ref ? { ref: String(opts.ref) } : {}),
       };
       if (raw.import.app.phase === "") delete raw.import.app.phase;
+      if (opts.here) delete raw.import.app.ref;
       fs.writeFileSync(cfg.__file, JSON.stringify(raw, null, 2) + "\n");
       console.log(
         `saved import.app in ${path.relative(process.cwd(), cfg.__file)}: every build runs the check`,
@@ -1502,7 +1523,10 @@ async function main() {
         );
         if (opts.json) console.log(JSON.stringify(units, null, 1));
         else
-          for (const line of discoveryLines(units, { additions }))
+          for (const line of discoveryLines(units, {
+            additions,
+            ref: options.ref,
+          }))
             console.log(line);
         return;
       }
@@ -1569,6 +1593,7 @@ async function main() {
       console.log(
         `  ${x.state}${x.verdict ? ` (checked by ${x.verdict.by || "someone"}${x.verdict.note ? ": " + x.verdict.note : ""}; the match says ${x.auto})` : ""}${x.screens.length ? " · screens: " + x.screens.join(", ") : ""}`,
       );
+      for (const l of standingLines(x)) console.log("  " + l);
       for (const h of x.hits)
         console.log(
           `  ${h.neg ? "✗" : "·"} ${h.kind.padEnd(6)} ${h.path}${h.line ? ":" + h.line : ""}  ${h.text.slice(0, 120)}`,
@@ -1576,12 +1601,15 @@ async function main() {
       for (const l of x.limits || []) console.log(`  # ${limitText(l)}`);
       if (x.related.length)
         console.log(`  shares files with: ${x.related.join(", ")}`);
+      for (const l of readAt(options.ref)) console.log("  " + l);
       return;
     }
     const c = r.counts;
+    const at = atRef(options.ref);
     console.log(
       `read ${options.ref ? `the app at ${options.ref}: ` : ""}${r.files.source} source files, ${r.files.tests} tests and flows, ${r.files.dicts} dictionaries in ${r.dirs.join(", ")}${r.ui.length ? `; ${r.ui.length} screen${r.ui.length === 1 ? "" : "s"} of a built app (${r.ui.map((u) => u.name).join(", ")})` : ""}`,
     );
+    for (const l of readAt(options.ref)) console.log(l);
     console.log(
       `in the app: ${c.inApp} of ${c.features} features (${c.ui} seen in the built app, ${c.code - c.words} read in the code, ${c.words} by their words only${c.partial ? `, ${c.partial} partly` : ""})${c.checked ? ` · ${c.checked} checked by reading the code` : ""}`,
     );
@@ -1607,7 +1635,7 @@ async function main() {
       );
     if (opts.words) {
       console.log(
-        `found by their words only (${c.words}); read the code and record each with --verdict <id> --state …:`,
+        `found by their words only (${c.words}); read the code and record each with --verdict <id> --state …${at}:`,
       );
       for (const [id, x] of Object.entries(r.byFeature))
         if (x.state === "code" && !x.verdict)
@@ -1619,16 +1647,21 @@ async function main() {
         `${c.words} features are found by their words only, which shows the words are there and not that it works: list them with --words`,
       );
     const open = Object.entries(r.byFeature).filter(
-      ([, x]) => !x.verdict && !inApp(x.state),
+      ([, x]) => !x.verdict && !x.earlier && !inApp(x.state),
     );
+    for (const l of opts.todo
+      ? againLines(cfg, r, { names, ref: options.ref })
+      : againLine(r))
+      console.log(l);
     if (opts.todo) {
       console.log(
-        `to check by reading the code (${open.length}); record each with --verdict <id> --state …:`,
+        `to check by reading the code (${open.length}); record each with --verdict <id> --state …${at}:`,
       );
       for (const [id, x] of open)
         console.log(
           `  ${id} · ${String(names.get(id) || "").slice(0, 90)}${x.hits.length ? "\n      look at: " + [...new Set(x.hits.map((h) => h.path + (h.kind === "term" ? " (" + h.text + ")" : "")))].slice(0, 4).join(", ") : ""}`,
         );
+      for (const l of unrecordedLine(r, options.ref)) console.log(l);
     } else if (open.length)
       console.log(
         `${open.length} features no match settles: list them with --todo, read the code, record each with --verdict`,

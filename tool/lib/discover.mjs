@@ -6,6 +6,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { citedPlace } from "./answers.mjs";
 import {
   contentWords,
   gatherApp,
@@ -223,9 +224,13 @@ export function discoverApp(cfg, options, known) {
           n: liveNorm(h.text),
         });
     }
-    if (r.verdict && r.verdict.state !== "missing")
-      for (const file of r.verdict.files || [])
-        named.push({ id, file: file.replace(/:\d+(-\d+)?$/, "") });
+    // An answer to check again still says which screen its feature is on: a change there does not take it off the list.
+    const answer = r.verdict || r.earlier;
+    if (answer && answer.state !== "missing")
+      for (const file of r.standing
+        ? r.standing.files.map((f) => citedPlace(f).path)
+        : (answer.files || []).map((f) => f.replace(/:\d+(-\d+)?$/, "")))
+        named.push({ id, file });
   }
 
   const dumps = listDumps(options.ui).map((p) => ({

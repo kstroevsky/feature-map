@@ -3,7 +3,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { appOptions, appPath, readVerdicts, verdictsPath } from "./app.mjs";
+import { savedAnswers } from "./answer-record.mjs";
+import { WHY_TEXT } from "./answers.mjs";
+import { appOptions, appPath, verdictsPath } from "./app.mjs";
 import { evidencePath } from "./evidence.mjs";
 import { screensOf, variantGroups } from "./heal.mjs";
 import { slug } from "./html.mjs";
@@ -153,7 +155,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
 
   const appData = readOptionalJson(appPath(cfg));
   const hasVerdictsFile = fs.existsSync(verdictsPath(cfg));
-  const appVerdicts = hasVerdictsFile ? readVerdicts(cfg) : {};
+  const answers = savedAnswers(cfg);
   const appPhase = appOptions(cfg)?.phase || "";
   const appMap = appData?.byFeature || appData?.by || appData?.features || null;
   const evidData = readOptionalJson(evidencePath(cfg));
@@ -321,9 +323,9 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
 
     // App evidence & verdict precedence: when plan/app.json (or layout 1-2 app-verdicts.json)
     // exists, it is authoritative (including cleared verdicts reverting to appEntry.auto);
-    // otherwise fall back to any verdict embedded in log/app.json.
+    // otherwise fall back to any verdict embedded in log/app.json. One whose code has changed counts for nothing and is
+    // told as out of date.
     const appEntry = own(appMap, feature.id);
-    const fileVerdict = own(appVerdicts, feature.id);
     const entryVerdict =
       appEntry && typeof appEntry === "object"
         ? appEntry.verdict ||
@@ -335,9 +337,6 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
               }
             : undefined)
         : undefined;
-    const activeVerdict = hasVerdictsFile
-      ? fileVerdict
-      : fileVerdict || entryVerdict;
     const rawAutoState =
       appEntry && typeof appEntry === "object"
         ? appEntry.auto ||
@@ -347,6 +346,12 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
           appEntry.status ||
           ""
         : "";
+    const saved = answers(feature.id, String(rawAutoState));
+    const activeVerdict = hasVerdictsFile ? saved.verdict : entryVerdict;
+    const outOfDate =
+      saved.earlier && saved.standing?.why
+        ? `out of date (${WHY_TEXT[saved.standing.why]}): ${saved.earlier.note || `it said "${saved.earlier.state}"`}`
+        : undefined;
     const resolvedAppState = activeVerdict?.state
       ? activeVerdict.state === "in"
         ? rawAutoState === "ui"
@@ -373,7 +378,12 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
           ? "none"
           : "";
 
-    if ((appEntry && typeof appEntry === "object") || activeVerdict || appMap) {
+    if (
+      (appEntry && typeof appEntry === "object") ||
+      activeVerdict ||
+      outOfDate ||
+      appMap
+    ) {
       const matchExamples = Array.isArray(appEntry?.examples)
         ? appEntry.examples
         : Array.isArray(appEntry?.hits)
@@ -393,9 +403,8 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
                     : String(hit),
                 )
             : [];
-      const verdictFiles = Array.isArray(activeVerdict?.files)
-        ? activeVerdict.files.slice(0, 4)
-        : [];
+      const cited = activeVerdict && (saved.standing || activeVerdict).files;
+      const verdictFiles = Array.isArray(cited) ? cited.slice(0, 4) : [];
       appEvidenceByFeature[feature.id] = {
         status: resolvedAppState || "none",
         screens: Array.isArray(appEntry?.screens)
@@ -404,7 +413,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
             ? appEntry.w
             : [],
         examples: matchExamples.length ? matchExamples : verdictFiles,
-        verdictNote: activeVerdict?.note || undefined,
+        verdictNote: outOfDate || activeVerdict?.note || undefined,
       };
     }
 

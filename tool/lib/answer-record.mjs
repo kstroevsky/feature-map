@@ -3,15 +3,25 @@
 // so a place that cannot be read is refused, and nothing here runs unless a person or an agent answers.
 
 import path from "node:path";
-import { citedPlace, placeText, printOf } from "./answers.mjs";
-import { appOptions, gatherApp, writeVerdict } from "./app.mjs";
+import {
+  WHY_TEXT,
+  citedPlace,
+  isRecorded,
+  pickAnswer,
+  placeText,
+  placesNow,
+  printOf,
+  readAnswer,
+} from "./answers.mjs";
+import { appOptions, gatherApp, readVerdicts, writeVerdict } from "./app.mjs";
 import { codeView } from "./code-view.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./types.js").AppVerdict} AppVerdict */
+/** @typedef {import("./types.js").CodeView} CodeView */
 
-/** `a.ts:12-20` and `a.ts:12:5` read as a branch "a.ts" with a file named by its lines. */
-const LINES = /^\d+([-–]\d+)?$/;
+/** `a.ts:12-20`, `a.ts:L12` and `a.ts:12:5` read as a branch "a.ts" with a file named by its lines. */
+const LINES = /^L?\d+([-–]L?\d+)?$/i;
 
 /** @param {string} text */
 function placeOf(text) {
@@ -99,6 +109,82 @@ export function makeAnswer(cfg, fields, { ref, auto } = {}) {
     ...(files.length ? { code } : {}),
     ...(auto ? { match: /** @type {AppVerdict["match"]} */ (auto) } : {}),
   };
+}
+
+/**
+ * The branch to confirm an answer on: the one asked for. An older answer says only by its places where it was read.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} id
+ * @param {string} [ref]
+ */
+export function confirmRef(cfg, id, ref) {
+  const saved = readVerdicts(cfg)[id];
+  if (!saved)
+    throw new Error(
+      `no answer about "${id}" to confirm: record one with --verdict ${id} --state …`,
+    );
+  return ref || (isRecorded(saved) ? undefined : answerRef(saved.files));
+}
+
+/**
+ * The saved answer again, for the code someone has just looked at: today's lines, commit and fingerprints. Nothing is
+ * written.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} id
+ * @param {{ ref?: string, auto: string, by?: string, at: string }} o  auto: what the automatic check finds there
+ * @returns {AppVerdict}
+ */
+export function confirmAnswer(cfg, id, { ref, auto, by, at }) {
+  const about = confirmRef(cfg, id, ref);
+  const view = codeView(cfg, { ref: about });
+  const { answer, standing } = pickAnswer(readVerdicts(cfg)[id], {
+    auto,
+    view,
+  });
+  /** @type {ReturnType<typeof placesNow>} */
+  const places = standing
+    ? placesNow(answer, view)
+    : (answer.files || []).map(placeOf);
+  const files = places.map(({ ref: from, path: file, line, why }) => {
+    const missing = view.read(file) === null;
+    if (missing || why === "gone")
+      throw new Error(
+        `${placeText({ ref: "", path: file, line })}: ${missing ? "the cited file is gone" : WHY_TEXT.gone}, so this needs a new answer: --verdict ${id} --state …`,
+      );
+    // Read on another branch before, it has now been looked at in this code.
+    return placeText({ ref: from === about ? from : "", path: file, line });
+  });
+  return makeAnswer(
+    cfg,
+    { state: answer.state, note: answer.note, files, by: by || answer.by, at },
+    { ref: about, auto },
+  );
+}
+
+/**
+ * The saved answers on the code the map reads, for a reader that does not run the app check.
+ * @param {WorkspaceConfig} cfg
+ * @returns {(id: string, auto?: string) => ReturnType<typeof readAnswer>}  auto: what the automatic check found, when
+ *   it is known
+ */
+export function savedAnswers(cfg) {
+  const saved = readVerdicts(cfg);
+  const judged = Object.values(saved).some(isRecorded);
+  const view = /** @type {CodeView} */ (judged ? mapView(cfg) : null);
+  return (id, auto = "") =>
+    readAnswer(Object.hasOwn(saved, id) ? saved[id] : undefined, {
+      auto,
+      view,
+    });
+}
+
+/** @param {WorkspaceConfig} cfg */
+function mapView(cfg) {
+  try {
+    return codeView(cfg, { ref: appOptions(cfg)?.ref });
+  } catch {
+    return codeView(cfg); // the branch is not here: this checkout is the code there is
+  }
 }
 
 /**

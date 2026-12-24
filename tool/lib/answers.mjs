@@ -9,6 +9,9 @@ import { shortHash } from "./fingerprint.mjs";
 /** @typedef {import("./types.js").Standing} Standing */
 /** @typedef {import("./types.js").Why} Why */
 
+/** What is saved about a feature, on the code being read. @typedef {{ standing?: Standing, verdict?: AppVerdict, earlier?: AppVerdict }} Read */
+/** @typedef {{ s: AppVerdict["state"], n?: string, by?: string, at?: string }} PageAnswer */
+
 /** Lines kept on each side of a cited one. */
 const NEAR = 8;
 /** How much the automatic check found, weakest first. */
@@ -85,16 +88,36 @@ export function comparePrint(print, text, line) {
   const lines = linesOf(text);
   // The window is cut short at the start of a file, so this is where the cited line stands in it.
   const offset = Math.min(NEAR, line - 1);
+  /** @param {number} i */
+  const same = (i) => shortHash(lines.slice(i, i + length).join("\n")) === near;
+  // Every build asks this of every answer, and most code stays where it was.
+  if (same(line - 1 - offset)) return { holds: true, line };
   /** @type {number[]} */
   const found = [];
   for (let i = 0; i + length <= lines.length; i++)
-    if (shortHash(lines.slice(i, i + length).join("\n")) === near)
-      found.push(i + offset + 1);
+    if (same(i)) found.push(i + offset + 1);
   if (found.length) return { holds: true, line: nearest(found, line) };
   const alone = lines.flatMap((l, i) => (shortHash(l) === own ? [i + 1] : []));
   return alone.length
     ? { holds: false, line: nearest(alone, line), why: "around" }
     : { holds: false, line, why: "gone" };
+}
+
+/**
+ * Each cited place as this code has it: today's line, and why it no longer holds.
+ * @param {AppVerdict} answer
+ * @param {CodeView} view
+ * @returns {Array<{ ref: string, path: string, line: number, why?: Why }>}
+ */
+export function placesNow(answer, view) {
+  return (answer.files || []).map((text) => {
+    const { ref, path, line } = citedPlace(text);
+    const print = answer.code?.[text];
+    if (!print) return { ref, path, line, why: "around" };
+    // The branch says where it was read; it is compared with the same path here.
+    const now = comparePrint(print, view.read(path), line);
+    return { ref, path, line: now.line, ...(now.why ? { why: now.why } : {}) };
+  });
 }
 
 /** A recorded commit without the mark of uncommitted changes, which Git does not know. @param {AppVerdict} a */
@@ -106,25 +129,13 @@ const hashOf = (a) => (a.commit || "").replace(/\+$/, "");
  * @returns {Standing}
  */
 export function standingOf(answer, { auto, view }) {
-  /** @type {Set<Why>} */
-  const broken = new Set();
-  const files = (answer.files || []).map((text) => {
-    const { ref, path, line } = citedPlace(text);
-    const print = answer.code?.[text];
-    if (!print) {
-      broken.add("around");
-      return text;
-    }
-    // The branch says where it was read; it is compared with the same path here.
-    const now = comparePrint(print, view.read(path), line);
-    if (now.why) broken.add(now.why);
-    return placeText({ ref, path, line: now.line });
-  });
+  const places = placesNow(answer, view);
+  const files = places.map(placeText);
   const here = !view.commit || view.has(hashOf(answer));
   const built = answer.state === "in" || answer.state === "partial";
   // The worst first: a place that is gone needs a new answer, whatever the others say.
   let why = /** @type {Why[]} */ (["file", "gone", "around"]).find((w) =>
-    broken.has(w),
+    places.some((p) => p.why === w),
   );
   if (!why && built && !files.length && !here) why = "uncited";
   if (
@@ -143,6 +154,9 @@ function answersIn({ also = [], ...newest }) {
   return [newest, ...also];
 }
 
+/** False for an answer made before answers recorded their code. @param {AppVerdict} a */
+export const isRecorded = (a) => !!(a.commit || a.code || a.match);
+
 /**
  * The answer to use on this code: one read in its history, else one carried over, the newest of each. When none holds,
  * the newest, to be checked again.
@@ -152,16 +166,63 @@ function answersIn({ also = [], ...newest }) {
  */
 export function pickAnswer(answer, o) {
   const all = answersIn(answer);
-  // Made before answers recorded their code: used as it is.
+  // An older one is used as it is.
   // Outside git an answer that cites nothing has `match` alone, and must still be judged.
-  if (!answer.commit && !answer.code && !answer.match)
-    return { answer: all[0], standing: null };
+  if (!isRecorded(answer)) return { answer: all[0], standing: null };
   const judged = all.map((a) => ({ answer: a, standing: standingOf(a, o) }));
   return (
     judged.find((j) => j.standing.state === "here") ||
     judged.find((j) => j.standing.state === "carried") ||
     judged[0]
   );
+}
+
+/**
+ * What is saved about a feature, as the reports carry it: `verdict` is there only while it holds, so a reader that
+ * knows nothing else stays right, and `earlier` is the one to check again.
+ * @param {AppVerdict | undefined} saved
+ * @param {{ auto: string, view: CodeView }} o
+ * @returns {Read}
+ */
+export function readAnswer(saved, o) {
+  if (!saved) return {};
+  const { answer, standing } = pickAnswer(saved, o);
+  if (!standing) return { verdict: answer };
+  return standing.state === "again"
+    ? { standing, earlier: answer }
+    : { standing, verdict: answer };
+}
+
+/**
+ * The places of an answer that holds, as this code has them. An older answer's place on another branch is left out:
+ * nothing says that it is the same here.
+ * @param {Read | undefined} read
+ */
+export function placesHeld(read) {
+  if (!read?.verdict) return [];
+  const files = read.standing?.files || read.verdict.files || [];
+  return files.map(citedPlace).filter((p) => read.standing || !p.ref);
+}
+
+/**
+ * An answer as the page shows it: what it says, and where it was read or why it has to be checked again.
+ * @param {Read} read
+ * @returns {{ v?: PageAnswer & { f?: string[], st?: "here" | "carried", c?: string }, e?: PageAnswer & { w: Why } }}
+ */
+export function pageAnswer({ verdict, standing, earlier }) {
+  /** @param {AppVerdict} a @returns {PageAnswer} */
+  const said = (a) => ({ s: a.state, n: a.note, by: a.by, at: a.at });
+  if (earlier && standing?.why)
+    return { e: { ...said(earlier), w: standing.why } };
+  if (!verdict) return {};
+  return {
+    v: {
+      ...said(verdict),
+      f: verdict.files && (standing?.files || verdict.files),
+      ...(standing && standing.state !== "again" ? { st: standing.state } : {}),
+      ...(verdict.commit ? { c: verdict.commit.slice(0, 7) } : {}),
+    },
+  };
 }
 
 /**

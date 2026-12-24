@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { proposeChange } from "./agent.mjs";
 import { makeAnswer, saveAnswer } from "./answer-record.mjs";
+import { atRef, readAt } from "./answer-report.mjs";
 import { slug } from "./html.mjs";
 import { addRow, loadPlan } from "./layout.mjs";
 import { loadFeatures, rel } from "./project.mjs";
@@ -124,15 +125,17 @@ export function rowFromCode(cfg, key, unit, given) {
 /**
  * The findings as lines to print.
  * @param {AppUnit[]} units
- * @param {{ additions: Array<{ id: string, title: string }> }} known  additions already proposed
+ * @param {{ additions: Array<{ id: string, title: string }>, ref?: string }} known  additions already proposed, and the
+ *   branch the units were found on
  * @returns {string[]}
  */
-export function discoveryLines(units, { additions }) {
+export function discoveryLines(units, { additions, ref }) {
   const out = [];
   const open = unlistedUnits(units);
   const listed = units.filter((u) => u.state === "listed").length;
   out.push(
     `read ${units.length} screens, sheets and panels of the app: ${listed} described by the list, ${open.length} not`,
+    ...readAt(ref),
   );
   /** @param {AppUnit} u */
   const where = (u) =>
@@ -170,7 +173,7 @@ export function discoveryLines(units, { additions }) {
   const unfinished = units.filter((u) => u.unfinished.length);
   if (unfinished.length) {
     out.push(
-      "the app says these are not finished (record it with --verdict <id> --state partial):",
+      `the app says these are not finished (record it with --verdict <id> --state partial${atRef(ref)}):`,
     );
     for (const u of unfinished)
       for (const x of u.unfinished.slice(0, 3))
