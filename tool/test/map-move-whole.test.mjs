@@ -7,11 +7,14 @@ import path from "node:path";
 import { folder } from "./helpers/map-repos.mjs";
 import {
   CFG,
+  OWN,
   REF,
   WRITE,
   code,
+  firstOf,
   meddled,
   movable,
+  namesIn,
   settled,
   shipped,
 } from "./helpers/map-moves.mjs";
@@ -143,4 +146,33 @@ test("a file does not arrive on the branch as it was: nothing is made", async ()
     assert.equal(fs.existsSync(folder(p)), false);
     settled(p);
   }
+});
+
+test("a config that is not called config.json is on the branch once, by the name every map has there", async () => {
+  const p = movable((q) => {
+    q.git("mv", CFG, "feature-map/map.json");
+    q.put(".feature-map.json", {
+      ...JSON.parse(q.git("show", "HEAD:.feature-map.json")),
+      config: "feature-map/map.json",
+    });
+  });
+  const write = ["branch", "feature-map/map.json", "--write"];
+  p.put(CFG, "{}\n");
+  p.commit("somebody's own file");
+  const said = await command(p.root, write);
+  assert.equal(said.code, 1, said.out);
+  assert.match(
+    said.err,
+    /something else in that place: feature-map\/config\.json\. Rename it/,
+  );
+  p.git("rm", "-q", CFG);
+  p.git("commit", "-qm", "it is gone");
+  const r = await command(p.root, write);
+  assert.equal(r.code, 0, r.err);
+  const names = namesIn(p, firstOf(p));
+  assert.deepEqual(
+    names.filter((f) => /^[^/]*\.json$/.test(f)),
+    [".feature-map.json", "config.json"],
+  );
+  assert.match(p.run("doctor", OWN), /every reference check out/);
 });

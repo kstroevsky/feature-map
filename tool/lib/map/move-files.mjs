@@ -64,8 +64,12 @@ export function leftOut(cfg) {
     dirs.some((dir) => `${to}/`.startsWith(`${dir}/`));
 }
 
+/** The map's config in the code, which can have another name there. @param {WorkspaceConfig} cfg */
+export const configOf = (cfg) =>
+  path.join(cfg.__dir, path.basename(cfg.__file));
+
 /**
- * The files of the map and of its designs. A folder that two designs share goes to both.
+ * The files of the map and of its designs, the config first. A folder that two designs share goes to both.
  * @param {WorkspaceConfig} cfg
  * @param {string} top
  * @param {Places} places
@@ -85,10 +89,15 @@ export function filesOf(cfg, top, places) {
   // What is of a design or the tool is not of the map's folder, also when it lies in it.
   const others = [...places.designs.map((d) => d.dir), ...places.tools];
   const stays = leftOut(cfg);
+  const config = latin1(path.relative(top, configOf(cfg)));
+  const own = under(places.map, "").filter(
+    (f) => !others.some((dir) => inside(dir, path.join(top, utf8(f.from)))),
+  );
   return [
-    ...under(places.map, "").filter(
-      (f) => !others.some((dir) => inside(dir, path.join(top, utf8(f.from)))),
-    ),
+    ...own
+      .filter((f) => f.from === config)
+      .map((f) => ({ ...f, to: "config.json" })),
+    ...own.filter((f) => f.from !== config),
     ...places.designs.flatMap((d) => under(d.dir, d.to)),
   ].filter((f) => !stays(f.to));
 }

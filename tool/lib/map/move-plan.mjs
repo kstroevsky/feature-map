@@ -9,7 +9,14 @@ import { checkoutOf, trackedBy } from "./checkout.mjs";
 import { branchOut, quoted, real } from "./git.mjs";
 import { whoSaves } from "./message.mjs";
 import { datedAnswers } from "./move-answers.mjs";
-import { filesOf, leftOut, listed, rewrites, utf8 } from "./move-files.mjs";
+import {
+  configOf,
+  filesOf,
+  leftOut,
+  listed,
+  rewrites,
+  utf8,
+} from "./move-files.mjs";
 import { markerIn, placed, placesOf } from "./move-places.mjs";
 import {
   branchStops,
@@ -64,7 +71,7 @@ function hiddenIn(cfg, top, places) {
 
 /** What the map's own place says against it, before anything else is looked at. @param {Look} seen */
 function placeStop({ cfg, top, common, from }) {
-  const config = path.join(cfg.__dir, path.basename(cfg.__file));
+  const config = configOf(cfg);
   const command = (/** @type {string} */ words) =>
     `\`${words} ${quoted(path.relative(process.cwd(), config))} --write\``;
   if (isOwnMap(cfg))

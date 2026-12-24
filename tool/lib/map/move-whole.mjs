@@ -12,6 +12,7 @@ import { isOfTool, localEdits, ownedFiles } from "../setup.mjs";
 import { real, several, words } from "./git.mjs";
 import { blobId, converted } from "./move-bytes.mjs";
 import {
+  configOf,
   isData,
   latin1,
   leftOut,
@@ -138,10 +139,9 @@ export function notArrived(cfg, top, places, first) {
       }),
   );
   const stays = leftOut(cfg);
-  const config = path.join(places.map, path.basename(cfg.__file));
   /** @param {string} file @param {string} to */
   const onPurpose = (file, to) =>
-    [config, path.join(places.map, ".gitignore")].includes(file) ||
+    [configOf(cfg), path.join(places.map, ".gitignore")].includes(file) ||
     stays(to) ||
     rewrites({ to }) ||
     (to.startsWith("tool/") && isOfTool(to.slice("tool/".length)));
