@@ -858,6 +858,34 @@ test("an answer records the code it was read in, and says when that code changed
   assert.equal(p.verdict().commit, p.head());
 });
 
+test("the answers name their schema by a path that every computer has, whichever copy of the tool runs", () => {
+  const p = answered();
+  /** What the file says of its schema after an answer. @param {string} [said]  before it */
+  const schema = (said) => {
+    if (said !== undefined)
+      p.put("feature-map/plan/app.json", { $schema: said, features: {} });
+    p.record(MIXER + ":12");
+    return JSON.parse(fs.readFileSync(p.appJson, "utf8")).$schema;
+  };
+  // The tool these tests run is not in the project.
+  assert.equal(schema(), undefined);
+  const own = "../../tools/feature-bind/schemas/app.schema.json";
+  const web = "https://example.invalid/app.schema.json";
+  assert.equal(schema(own), own);
+  assert.equal(schema(web), web);
+  // The project's own copy names itself, also in place of a path of one computer.
+  const vendored = path.join(p.root, "tools", "feature-bind", "bind.mjs");
+  const byOwn = () => {
+    const args = ["--verdict", "mx-01", "--state", "in", "--files", MIXER];
+    execFileSync("node", [vendored, "app", p.config, ...args], { cwd: p.root });
+    return JSON.parse(fs.readFileSync(p.appJson, "utf8")).$schema;
+  };
+  p.put("feature-map/plan/app.json", { features: {} });
+  assert.equal(byOwn(), own);
+  schema("../../../../plugins/map/tool/schemas/app.schema.json");
+  assert.equal(byOwn(), own);
+});
+
 test("uncommitted changes in the cited file are marked, and other files do not matter", () => {
   const p = answered();
   p.put("app/src/Other.tsx", "export const other = 1;\n");
