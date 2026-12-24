@@ -83,7 +83,12 @@ import { boundLine, readLines } from "./lib/evidence-report.mjs";
 import { inside } from "./lib/paths.mjs";
 import { hereWords, importSources, refOf } from "./lib/ref.mjs";
 import { SWITCHES } from "./lib/map/args.mjs";
-import { defaultConfig, runMapCommand, withMap } from "./lib/map/commands.mjs";
+import {
+  defaultConfig,
+  refuseSecond,
+  runMapCommand,
+  withMap,
+} from "./lib/map/commands.mjs";
 import { limitText } from "./lib/app-limits.mjs";
 import { captureDevice } from "./lib/app-capture.mjs";
 import { explain, gatherCoverage } from "./lib/coverage.mjs";
@@ -589,6 +594,7 @@ async function main() {
     return;
   }
   if (cmd === "init") {
+    refuseSecond(".");
     const folder = pos[0] || "feature-map";
     const canvasSpecs = Array.isArray(opts.canvas)
       ? opts.canvas

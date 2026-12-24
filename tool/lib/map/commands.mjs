@@ -74,6 +74,14 @@ function toolIn(map) {
       };
 }
 
+/** For `init`: a map in the code does not count beside one that has a branch. @param {string} root */
+export function refuseSecond(root) {
+  const map = findMap(root);
+  if (map.kind !== "own") return;
+  const why = `no second map is made: ${whereLines(map)[0]}`;
+  throw new Error([why, ...map.notes].join("\n"));
+}
+
 /** Accepts the copy of the tool as it is now. @param {MapStatus} map @returns {string} */
 function trust(map) {
   const { folder, at } = toolOf(map);

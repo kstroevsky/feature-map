@@ -6,7 +6,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { APART, COMMANDS, glance, writes } from "../lib/map/args.mjs";
 import { treeOf } from "../lib/map/branch.mjs";
-import { folder, inFolder, place, tip } from "./helpers/map-repos.mjs";
+import {
+  copy,
+  folder,
+  gone,
+  inFolder,
+  opened,
+  place,
+  tip,
+} from "./helpers/map-repos.mjs";
 import {
   CONFIG,
   TOOL,
@@ -161,4 +169,20 @@ test("somebody types while a reading command runs: it is not saved, and a writin
   fs.rmSync(path.join(p.root, OTHER));
   assert.equal(asCommand(p, typed).status, 0);
   assert.notEqual(tip(p), at);
+});
+
+test("init makes no second map in the code of a project whose map has its own branch", async () => {
+  const p = copy(gone);
+  const init = () => command(p.root, ["init", "feature-map", "--name", "Two"]);
+  const before = fs.readdirSync(p.root);
+  const closed = await init();
+  assert.deepEqual([closed.code, closed.out], [1, ""]);
+  assert.match(closed.err, /on the branch feature-map\b/);
+  assert.match(closed.err, /`where --checkout` opens it/);
+  assert.deepEqual(fs.readdirSync(p.root), before);
+  opened(p);
+  const open = await init();
+  assert.equal(open.code, 1);
+  assert.match(open.err, /on the branch feature-map, open in \.feature-map\//);
+  assert.equal(fs.existsSync(path.join(p.root, "tools")), false);
 });
