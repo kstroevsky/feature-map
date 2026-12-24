@@ -424,6 +424,50 @@ test("a folder that is behind the map's branch, or has unsaved edits, is held; o
   assert.match(JSON.parse(r.out).hold, /is behind the branch/);
 });
 
+test("answers about two branches that clash: each is said, and the one not chosen can be given again", async () => {
+  for (const side of /** @type {const} */ (["mine", "branch"])) {
+    const [p, other] = two();
+    p.git("branch", "feat/two", "feat/next");
+    p.commitTo("feat/two", "two", {
+      "app/src/Two.tsx": "export const T = 2;\n",
+    });
+    p.commitTo("feat/next", "next", { "app/src/Next.tsx": "export {};\n" });
+    reads(p, { ref: "main", branches: ["feat/next", "feat/two"] });
+    await where(other);
+    /** @param {Repo} q @param {string} ref @param {string} file */
+    const answer = (q, ref, file) =>
+      command(q.root, [
+        ...["app", CONFIG, "--verdict", "mx-01", "--state", "partial"],
+        ...["--files", `app/src/${file}:1`, "--ref", ref],
+        ...["--note", `it's on\n${ref}`, "--by", "K", "--no-save"],
+      ]);
+    assert.equal((await answer(p, "feat/next", "Next.tsx")).code, 0);
+    assert.equal((await answer(other, "feat/two", "Two.tsx")).code, 0);
+    assert.equal(save(other).state, "saved");
+    const { state, text } = save(p);
+    assert.equal(state, "stopped");
+    assert.match(
+      text,
+      /mx-01: the answer here is about feat\/next, the one on the branch about feat\/two\./,
+    );
+    assert.equal(save(p, "chosen", { [side]: ["all"] }).state, "saved");
+    const lines = text.split("\n");
+    const line = lines[lines.indexOf(`  After --${side}:`) + 1];
+    execFileSync("sh", ["-c", line], { cwd: "/", stdio: "pipe" });
+    const { also = [], ...first } = answers(p, "feature-map")["mx-01"];
+    assert.deepEqual(
+      [first, ...also].map((a) => a.note?.replace("\n", " ")).sort(),
+      ["it's on feat/next", "it's on feat/two"],
+    );
+  }
+  // About the same code, or about none that is known: there is one to choose.
+  const [p, other] = two();
+  say(p, "mx-01", "here");
+  say(other, "mx-01", "there");
+  save(other);
+  assert.doesNotMatch(save(p).text, /different branches/);
+});
+
 test("a map whose fetched copy has saves that it lacks is held, and the command that is named brings them", async () => {
   const p = reads(one(), { ref: "main" });
   const FETCHED = "refs/remotes/origin/feature-map";
