@@ -2,11 +2,24 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
-import { codeNote } from "./app-code";
+import { codeNote, codeTitle, progressKinds, whereBuilt } from "./app-code";
 
 const at = "2026-01-02T12:00:00Z";
 const commit = "3f2a91c0d4e5f60718293a4b5c6d7e8f90a1b2c3";
 const date = () => "2 Jan 2026";
+
+const read = (file: string) =>
+  fs.readFileSync(path.resolve("tool/panel/i18n", file), "utf8");
+const context = {
+  window: { FEATURE_MAP_I18N: JSON.parse(read("ru.json")) } as {
+    FEATURE_MAP_I18N: unknown;
+    FeatureMapI18n?: { tr: (text: string) => string };
+  },
+  document: { documentElement: { lang: "en" } },
+};
+vm.runInNewContext(read("translate.js"), context);
+const ru = context.window.FeatureMapI18n!.tr;
+const en = (text: string) => text;
 
 describe("the overview's line about the code a page was read from", () => {
   it("names the branch, the commit and its date", () => {
@@ -41,21 +54,10 @@ describe("the overview's line about the code a page was read from", () => {
   });
 
   it("is translated into Russian", () => {
-    const read = (file: string) =>
-      fs.readFileSync(path.resolve("tool/panel/i18n", file), "utf8");
-    const context = {
-      window: { FEATURE_MAP_I18N: JSON.parse(read("ru.json")) } as {
-        FEATURE_MAP_I18N: unknown;
-        FeatureMapI18n?: { tr: (text: string) => string };
-      },
-      document: { documentElement: { lang: "en" } },
-    };
-    vm.runInNewContext(read("translate.js"), context);
-    const tr = context.window.FeatureMapI18n!.tr;
     const dates = ["2 янв. 2026 г.", "Jan 2, 2026"];
     for (const day of dates) {
       const said = (code: Parameters<typeof codeNote>[0]) =>
-        tr(codeNote(code, () => day)!);
+        ru(codeNote(code, () => day)!);
       expect(said({ branch: "feat/next", commit, at })).toBe(
         `Прочитано из feat/next на 3f2a91c, ${day}`,
       );
@@ -72,5 +74,95 @@ describe("the overview's line about the code a page was read from", () => {
         "Локальная страница этой копии кода, не опубликованная карта",
       );
     }
+  });
+});
+
+describe("a map of several branches", () => {
+  const branch = (name: string, sha: string) => ({
+    branch: name,
+    commit: sha.repeat(40),
+    at,
+  });
+  const three = [
+    branch("feat/next", "a"),
+    branch("fix/tempo", "b"),
+    branch("spike", "c"),
+  ];
+  const code = { branch: "main", commit, at };
+
+  it("says how many more were read, and names them in the title", () => {
+    const line = (branches: typeof three) =>
+      codeNote({ ...code, branches }, date)!;
+    expect(line(three)).toBe(
+      "Read from main at 3f2a91c, 2 Jan 2026, and 3 other branches",
+    );
+    expect(line(three.slice(1, 2))).toBe(
+      "Read from main at 3f2a91c, 2 Jan 2026, and 1 other branch",
+    );
+    expect(ru(line(three))).toBe(
+      "Прочитано из main на 3f2a91c, 2 Jan 2026, и ещё из 3 веток",
+    );
+    expect(ru(line(three.slice(1, 2)))).toBe(
+      "Прочитано из main на 3f2a91c, 2 Jan 2026, и ещё из 1 ветки",
+    );
+    expect(codeTitle({ ...code, branches: three.slice(0, 2) }, date)).toBe(
+      "feat/next · aaaaaaa · 2 Jan 2026\nfix/tempo · bbbbbbb · 2 Jan 2026",
+    );
+  });
+
+  it("says where a feature is when the branches differ", () => {
+    const only = {
+      s: "code",
+      v: { s: "in" },
+      o: "feat/next",
+      on: [
+        ["feat/next", "code"],
+        ["spike", "mention"],
+      ] as Array<[string, string]>,
+    };
+    expect(whereBuilt(only, "main", en)).toBe(
+      "main: not found · feat/next: built · spike: possibly in the code",
+    );
+    expect(whereBuilt(only, "main", ru)).toBe(
+      "main: не найдено · feat/next: сделано · spike: возможно, есть в коде",
+    );
+    // Found by its words there, which nobody has read.
+    const unread = { s: only.s, o: only.o, on: only.on };
+    expect(whereBuilt(unread, "main", en)).toContain(
+      "feat/next: found in the code",
+    );
+    expect(
+      whereBuilt(
+        { s: "partial", v: { s: "partial" }, on: [["feat/next", "ui"]] },
+        "main",
+        ru,
+      ),
+    ).toBe("main: сделано частично · feat/next: сделано");
+    expect(
+      whereBuilt({ s: "removed", on: [["old", "code"]] }, "main", ru),
+    ).toBe("main: убрано из приложения · old: найдено в коде");
+  });
+
+  it("changes nothing on a page of one branch", () => {
+    const kinds = [{ k: "built" }, { k: "branch" }, { k: "partial" }];
+    const shown = (by: Parameters<typeof progressKinds>[1]) =>
+      progressKinds(kinds, by).map((x) => x.k);
+    expect(shown({ a: { s: "code" } })).toEqual(["built", "partial"]);
+    expect(shown({ a: { s: "code" }, b: { s: "code", o: "x" } })).toEqual([
+      "built",
+      "branch",
+      "partial",
+    ]);
+    expect(codeTitle(code, date)).toBeUndefined();
+    expect(whereBuilt({ s: "code" }, "main", en)).toBeNull();
+    expect(whereBuilt(null, "main", en)).toBeNull();
+  });
+
+  it("has its category in Russian", () => {
+    expect(ru("Only on a branch")).toBe("Только в ветке");
+    expect(ru("only on a branch")).toBe("только в ветке");
+    expect(ru("Another branch of the code has it, the main one does not")).toBe(
+      "Есть в другой ветке кода, в основной нет",
+    );
   });
 });
