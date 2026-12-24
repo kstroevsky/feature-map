@@ -9,6 +9,7 @@ import { rel } from "../canvas.mjs";
 import { gitBytes } from "../git.mjs";
 import { TOOL_DIR, inside } from "../paths.mjs";
 import { isOfTool, localEdits, ownedFiles } from "../setup.mjs";
+import { leadsTo } from "./bounds.mjs";
 import { quoted, real, several, words } from "./git.mjs";
 import { blobId, converted } from "./move-bytes.mjs";
 import {
@@ -34,12 +35,6 @@ import {
 
 /** What every build makes again: whoever has it behind a link of their own can keep it there. */
 const REBUILT = ["cache", "out"];
-
-/** Where a path really leads, also to what is not there yet. @param {string} file @returns {string} */
-const leadsTo = (file) =>
-  fs.existsSync(file) || path.dirname(file) === file
-    ? real(file)
-    : path.join(leadsTo(path.dirname(file)), path.basename(file));
 
 /**
  * The map's own data that is not in its folder, nor in a design's or the tool's: the branch would not have it, and the

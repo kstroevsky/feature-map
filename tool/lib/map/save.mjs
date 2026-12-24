@@ -5,7 +5,9 @@
 import path from "node:path";
 import { commitOf } from "../git.mjs";
 import { MAP_DIR } from "../paths.mjs";
+import { loadConfig } from "../project.mjs";
 import { holds } from "../ref.mjs";
+import { stray, strayText } from "./bounds.mjs";
 import { atWork, progress } from "./cut.mjs";
 import { changes, treeOf } from "./files.mjs";
 import { byName } from "./folder.mjs";
@@ -203,6 +205,13 @@ function save(dir, entry, message, o) {
     () => {
       const left = settleUnsaved(dir);
       return left ? [leftText(dir, message, left)] : [];
+    },
+    // Saved all the same: a map is mended by saving it.
+    () => {
+      const wrong = stray(
+        loadConfig(path.join(dir, "config.json"), { any: true }),
+      );
+      return wrong.length ? [strayText(wrong)] : [];
     },
   );
 }

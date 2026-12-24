@@ -209,7 +209,6 @@ test("odd names, links and programs arrive as they are", () => {
     q.put("feature-map/plan/run.sh", "#!/bin/sh\n");
     fs.chmodSync(path.join(q.root, "feature-map/plan/run.sh"), 0o755);
     fs.symlinkSync("run.sh", path.join(q.root, "feature-map/plan/link"));
-    fs.symlinkSync("../../app/src", path.join(q.root, "feature-map/plan/app"));
   });
   move(p);
   for (const name of odd)
@@ -220,7 +219,6 @@ test("odd names, links and programs arrive as they are", () => {
   const plan = p.git("ls-tree", firstOf(p), "plan/");
   assert.match(plan, /100755 blob \w+\tplan\/run\.sh/);
   assert.match(plan, /120000 blob \w+\tplan\/link/);
-  assert.equal(fs.existsSync(path.join(folder(p), "plan/app/Mixer.tsx")), true);
 });
 
 test("what the map's folder leaves out of Git is left out on the branch, too", () => {

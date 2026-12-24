@@ -38,6 +38,7 @@ import {
 import { MARKER, TOOL_DIR, checksPath, isOwnMap } from "./paths.mjs";
 import { dataProblems } from "./validation.mjs";
 import { loadProject } from "./settings.mjs";
+import { stray, strayText } from "./map/bounds.mjs";
 export { loadProject } from "./settings.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
@@ -570,6 +571,8 @@ export function migrate(
 /** Checks a feature map's structure and every reference between its files. Returns the problems found. */
 /** @param {WorkspaceConfig} cfg @returns {string[]} */
 export function doctor(cfg) {
+  const wrong = stray(cfg);
+  if (wrong.length) return [strayText(wrong)]; // the rest would be read from there
   /** @type {string[]} */
   const out = [];
   /** @param {"project" | "reference" | "rules" | "plan" | "pmData"} k @param {string} label */

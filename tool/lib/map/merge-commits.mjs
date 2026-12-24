@@ -98,7 +98,7 @@ function problemsOf(dir, tree) {
   let found;
   try {
     unpackTree(dir, tree, at, (f) => !f.path.startsWith("tool/"));
-    found = doctor(loadConfig(path.join(at, "config.json")));
+    found = doctor(loadConfig(path.join(at, "config.json"), { any: true }));
   } catch (e) {
     found = [words(e)];
   } finally {

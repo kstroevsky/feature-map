@@ -651,7 +651,7 @@ async function main() {
     return;
   }
   if (await runMapCommand(cmd, pos, opts)) return;
-  const cfg = loadConfig(pos[0] || defaultConfig());
+  const cfg = loadConfig(pos[0] || defaultConfig(), { any: cmd === "doctor" });
   /** @param {string | undefined} raw @returns {boolean | undefined} */
   const parseReadyOption = (raw) => {
     if (raw === undefined) return undefined;

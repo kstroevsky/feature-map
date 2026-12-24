@@ -184,6 +184,11 @@ export function fileStops(top, places, files) {
   );
   const links = files.filter((f) => f.mode === LINK);
   stop(
+    links.filter((f) => linkOf(top, places, f).to === null).map((f) => f.from),
+    (names) =>
+      `a link out of the map, which one on a branch of its own cannot have: ${names}. Put the file itself there, or remove the link`,
+  );
+  stop(
     links.filter((f) => leadsAway(top, places, f)).map((f) => f.from),
     (names) =>
       `a link that would lead somewhere else from the branch: ${names}. Put the file itself there`,
@@ -191,16 +196,25 @@ export function fileStops(top, places, files) {
   return out;
 }
 
-/** Whether a link means something else in its new place. @param {string} top @param {Places} places @param {MapFile} link */
-function leadsAway(top, places, { id, from, to }) {
+/**
+ * What a link says, and what that is on the branch: null when it leads out of the map.
+ * @param {string} top @param {Places} places @param {MapFile} link
+ */
+function linkOf(top, places, { id, from, to }) {
   const said = git(top, ["cat-file", "blob", id]);
   const old = path.resolve(path.dirname(path.join(top, utf8(from))), said);
   const design = /^design\/([^/]+)\//.exec(utf8(to))?.[1];
-  const moved = placed(places, old, design);
+  return { said, to: placed(places, old, design) };
+}
+
+/** Whether a link means something else in its new place. @param {string} top @param {Places} places @param {MapFile} link */
+function leadsAway(top, places, link) {
+  const { said, to } = linkOf(top, places, link);
   const dir = path.join(top, MAP_DIR);
   return (
-    path.resolve(path.dirname(path.join(dir, utf8(to))), said) !==
-    (moved === null ? old : path.join(dir, moved))
+    to !== null &&
+    path.resolve(path.dirname(path.join(dir, utf8(link.to))), said) !==
+      path.join(dir, to)
   );
 }
 

@@ -5,6 +5,7 @@ import path from "node:path";
 import { commitOf } from "../git.mjs";
 import { LAYOUT_VERSION } from "../layout.mjs";
 import { MAP_DIR, MARKER, isOwnMap } from "../paths.mjs";
+import { strayIds, straySources } from "./bounds.mjs";
 import { checkoutOf, trackedBy } from "./checkout.mjs";
 import { branchOut, quoted, real } from "./git.mjs";
 import { whoSaves } from "./message.mjs";
@@ -93,6 +94,13 @@ function placeStop({ cfg, top, common, from }) {
   return "";
 }
 
+/** What a map on a branch of its own may not name, and one in the code may. @param {WorkspaceConfig} cfg */
+const namedOutside = (cfg) =>
+  [...strayIds(cfg), ...straySources(cfg)].map(
+    (said) =>
+      `config.json names what a map on a branch of its own may not, a place outside the project or an id that is no plain name: ${said}. Correct it, and commit that`,
+  );
+
 /**
  * Looks at the map and all around it.
  * @param {WorkspaceConfig} given
@@ -143,6 +151,7 @@ export function look(given) {
       ...fileStops(top, places, seen.files),
       ...outsideData(cfg, top, places),
       ...outsideDesigns(cfg),
+      ...namedOutside(cfg),
       ...toolStops(cfg, places),
       ...ownTool(top, places),
     ]),
