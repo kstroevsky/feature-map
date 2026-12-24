@@ -56,6 +56,8 @@ Preserve `config.json`, `product/project.json`, `product/features.json`, `bindin
 
 Additive since 0.12.1, all optional, so older files stay valid and need no migration: `plan/coverage.json` (`boards`, `notes`, `app`, `docs`, `map`: reasons by key; a note's and a disagreement's reason holds a print of the text it was given for); `outcome` and `outcomeFrom` on suggestions (`accepted`, `later`, `rejected`), decisions (`decided`, with `answer`) and conflicts (`resolved`), which a `pmSuggestions` or `pmDecisions` status always overrides; `canvases[].marks`, `skipDesigns`, `import.app.ref` and `import.app.skipRefs` in the config; `standing` on a page board; `marks` and `notes` in the change log; `log/designs.json`. An older tool copy rejects a file that uses these keys in `doctor`, so upgrade the project's copy before writing them.
 
+Also additive and optional, on each answer in `plan/app.json`: `commit` (the commit it was read in, with `+` when a cited file had uncommitted changes), `code` (a fingerprint of each cited place), `match` (what the automatic check found then) and `also` (the answers of other branches, kept beside the newest). A place in `files` may name another branch: `<branch>:<path>[:<line>]`. An answer without these keys is used as it is. An older tool copy rejects them in `doctor`, so upgrade the project's copy before writing them.
+
 ## C12 — Graph runtime
 
 The workspace lazy-loads exactly `@antv/g6@5.1.1` with `G6_SRI`. Tests can load a local cached copy only after verifying the same SHA-384 SRI. Keep the existing layout and interaction workarounds. The dependency is deliberately pinned pending provenance/security review of later versions.
