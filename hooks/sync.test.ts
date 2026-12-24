@@ -1751,24 +1751,21 @@ test("/designs upgrade of a held map: who looks at the failed tests is told not 
   expect(w.spawns).toEqual([]);
 });
 
-test("what a check left half-done is not built and saved by an upgrade: the next check goes on with it", async ($, on) => {
+test("/designs upgrade does not save what a stopped check left half-done: the next check goes on with it", async ($, on) => {
   mock.clock(on);
   const w = world(on, { own: true, change: "a", ...LIVE_OK });
   w.stops = (argv) => argv[2] === "build";
   await start($);
   await designs($);
   w.stops = undefined;
-  w.where.build = "old";
-  w.after = (cmd) => {
-    if (cmd === "where") w.where.build = "old";
-  };
   w.files[OWN_TOOL] = 'export const VERSION = "0.10.0";';
-  expect(await designs($, "upgrade")).toContain(
-    "Not published: an earlier check stopped",
-  );
-  expect(ran(w, "save")).toEqual([]);
+  const before = w.procs.length;
+  expect(await designs($, "upgrade")).toContain("Run /designs");
+  // Both save the whole folder by themselves.
+  expect(
+    w.procs.slice(before).filter((p) => /^(upgrade|build|save)$/.test(p[2]!)),
+  ).toEqual([]);
   expect(w.spawns).toEqual([]);
-  w.after = undefined;
   await designs($);
   expect(String(w.spawns[0].prompt)).toContain("App: project/B1.dc.html");
 });

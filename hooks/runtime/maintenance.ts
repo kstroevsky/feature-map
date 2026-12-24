@@ -155,6 +155,8 @@ export async function upgradeTool($: any): Promise<string> {
     if (why && !newer(v.project, v.plugin)) return `${why}\n${byForce}`;
     return why || `The project's tool is up to date (${v.project}).`;
   }
+  // The upgrade and the build after it save the whole folder.
+  if (await begun($, c)) return unfinishedText;
   const u = await $.process.run(line, { cwd: c.root, timeoutMs: 60000 });
   if (u.exitCode !== 0) {
     const said = (u.stderr || u.stdout).trim();
