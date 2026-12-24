@@ -4,116 +4,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import * as B from "../bind.mjs";
 import { appOptions, gatherApp } from "../lib/app.mjs";
-import { loadConfig } from "../lib/project.mjs";
 import {
   newerBranches,
   recordDesigns,
   relatedDesigns,
   sourceWarnings,
 } from "../lib/sources.mjs";
+import { project } from "./helpers/repo.mjs";
 
-const BIND = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "bind.mjs",
-);
-
-/** A repository whose map is on `main` while the app went on, on `feat/next`. */
-function project() {
-  const root = fs.realpathSync(
-    fs.mkdtempSync(path.join(os.tmpdir(), "feature-sources-")),
-  );
-  /** @param {string} rel @param {string | object} body */
-  const put = (rel, body) => {
-    const file = path.join(root, rel);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(
-      file,
-      typeof body === "string" ? body : JSON.stringify(body, null, 1),
-    );
-  };
-  let day = 1;
-  /** @param {...string} args */
-  const git = (...args) => {
-    const at = `2026-01-${String(day).padStart(2, "0")}T12:00:00Z`;
-    return execFileSync(
-      "git",
-      [
-        "-C",
-        root,
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-        ...args,
-      ],
-      {
-        encoding: "utf8",
-        env: { ...process.env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at },
-      },
-    );
-  };
-  const commit = (/** @type {string} */ message) => {
-    git("add", "-A");
-    git("commit", "-qm", message);
-    day += 1;
-  };
-  git("init", "-qb", "main");
-  B.init("feature-map", {
-    name: "Drum Kit",
-    canvases: [
-      { id: "app", url: "https://example.invalid/artifact/AAAAAAAAAAAAAAAAAA" },
-    ],
-    phases: ["MVP"],
-    current: "MVP",
-    root,
-  });
-  put("design/app/Main.dc.html", "<x-dc><h1>Mixer</h1></x-dc>");
-  put("design/app/canvas.json", {
-    boards: { "Main.dc.html": { x: 0, y: 0, w: 400, h: 800, title: "Mixer" } },
-  });
-  put("feature-map/product/features.json", [
-    {
-      id: "mx-01",
-      area: "Mixer",
-      name: "Mute a drum",
-      desc: "«Mute the drum» silences it.",
-      src: "list.md MX-01",
-      phase: "mvp",
-      status: "drawn",
-    },
-  ]);
-  const file = path.join(root, "feature-map", "config.json");
-  const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
-  cfg.canvases[0].title = "Drum Kit · Structure";
-  cfg.import = { app: { code: ["../app/src"] } };
-  put("feature-map/config.json", cfg);
-  put("app/src/Mixer.tsx", "export const Mixer = () => <Text>Volume</Text>;\n");
-  commit("the map");
-  git("checkout", "-qb", "feat/next");
-  put(
-    "app/src/Mixer.tsx",
-    "export const Mixer = () => <Text>Mute the drum</Text>;\n",
-  );
-  commit("mute");
-  git("checkout", "-q", "main");
-  const load = () => loadConfig(file);
-  /** @param {(c: any) => void} change */
-  const edit = (change) => {
-    const c = JSON.parse(fs.readFileSync(file, "utf8"));
-    change(c);
-    put("feature-map/config.json", c);
-  };
-  return { root, put, git, commit, load, edit };
-}
 /** @param {ReturnType<typeof sourceWarnings>} list @param {string} kind */
 const of = (list, kind) =>
   list.filter((w) => w.kind === kind).map((w) => w.text);
@@ -169,11 +69,7 @@ test("a look at other code leaves the saved report alone, until --save makes it 
   const p = project();
   /** @param {...string} args */
   const app = (...args) =>
-    execFileSync(
-      "node",
-      [BIND, "app", path.join("feature-map", "config.json"), ...args],
-      { cwd: p.root, encoding: "utf8" },
-    );
+    p.run("app", path.join("feature-map", "config.json"), ...args);
   const report = path.join(p.root, "feature-map", "log", "app.json");
   const state = () =>
     JSON.parse(fs.readFileSync(report, "utf8")).byFeature["mx-01"].state;
