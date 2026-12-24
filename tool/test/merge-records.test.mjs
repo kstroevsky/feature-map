@@ -401,3 +401,28 @@ test("200 random pairs: every change of either side is there", () => {
     assert.deepEqual(KINDS[file].read(r.text), expected, `seed ${seed}`);
   }
 });
+
+test("200 random pairs with records that both sides changed: each is named, and is whose it is said to be", () => {
+  const files = Object.keys(KINDS);
+  for (let seed = 1; seed <= 200; seed++) {
+    const file = files[seed % files.length];
+    const { expected, both, ...sides } = randomPair(file, seed, 1 + (seed % 4));
+    const read = (keep) => {
+      const r = mergeFile(file, sides, keep);
+      return { ...r, records: KINDS[file].read(r.text) };
+    };
+    const names = [...both.keys()].sort();
+    const open = read();
+    assert.deepEqual(open.clashes.sort(), names, `seed ${seed}`);
+    assert.deepEqual(open.records, expected, `seed ${seed}`);
+    for (const side of ["mine", "branch"]) {
+      const r = read(() => side);
+      assert.deepEqual(r.clashes, [], `seed ${seed}`);
+      const said = new Map(expected);
+      for (const [name, says] of both)
+        if (says[side]) said.set(name, says[side]);
+        else said.delete(name);
+      assert.deepEqual(r.records, said, `seed ${seed}, ${side}`);
+    }
+  }
+});

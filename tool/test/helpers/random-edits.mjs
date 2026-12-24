@@ -1,4 +1,5 @@
-// Random pairs of edits of one map that touch different records, for the tests of the merge and of saving.
+// Random pairs of edits of one map, of different records and, when asked, of the same ones too, for the tests of the merge
+// and of saving.
 import { featureRowsJson } from "../../lib/layout.mjs";
 import { bindingKey } from "../../lib/map/merge-records.mjs";
 
@@ -15,7 +16,10 @@ function seeded(seed) {
   };
 }
 
-/** How each file is made from its records, and read back as records by name. */
+/**
+ * How each file is made from its records, and read back as records by name. The tool leaves only `b3` of an id like
+ * `звук-b3`, and those are different too: the merged map is a good one.
+ */
 export const KINDS = {
   "plan/app.json": {
     make: (id, note) => ({ state: "partial", note, by: id }),
@@ -52,22 +56,29 @@ export const KINDS = {
  * One base and two edits of it, 1–20 changes, additions and removals a side, never of one record on both.
  * `expected` is every record the merge must hold, by name.
  * @param {keyof typeof KINDS} file @param {number} seed
+ * @param {number} [shared]  how many records both sides change besides, each in its own way, or one removes: `both` has
+ *   what each of them says, by name (undefined: removed), and `expected` the branch's
  */
-export function randomPair(file, seed) {
+export function randomPair(file, seed, shared = 0) {
   const kind = KINDS[file],
     next = seeded(seed),
     word = () => WORDS[next(WORDS.length)];
   const base = Array.from({ length: 45 }, (_, i) =>
-    kind.make(`${word()}-${i}`, word()),
+    kind.make(`${word()}-b${i}`, word()),
   );
   const free = base.slice(),
     expected = new Map(base.map((r) => [kind.name(r), r]));
-  const side = (/** @type {string} */ who) => {
+  /** @param {object} old @param {string} who */
+  const edited = (old, who) => {
+    const key = "note" in old ? "note" : "name" in old ? "name" : "label";
+    return { ...old, [key]: `${who}: ${word()}` };
+  };
+  const side = (/** @type {string} */ who, /** @type {string} */ tag) => {
     const list = base.slice();
     for (let i = 1 + next(20); i > 0; i--) {
       const what = next(5);
       if (what < 2) {
-        const r = kind.make(`${who}-${word()}-${i}`, word());
+        const r = kind.make(`${who}-${word()}-${tag}${i}`, word());
         list.splice(next(list.length + 1), 0, r);
         expected.set(kind.name(r), r);
         continue;
@@ -78,17 +89,39 @@ export function randomPair(file, seed) {
         list.splice(at, 1);
         expected.delete(kind.name(old));
       } else {
-        const key = "note" in old ? "note" : "name" in old ? "name" : "label";
-        list[at] = { ...old, [key]: `${who}: ${word()}` };
+        list[at] = edited(old, who);
         expected.set(kind.name(old), list[at]);
       }
     }
-    return kind.write(list);
+    return list;
   };
+  const mine = side("моё", "m"),
+    branch = side("ветка", "t");
+  /** @type {Map<string, { mine: unknown, branch: unknown }>} */
+  const both = new Map();
+  for (let i = 0; i < shared && free.length; i++) {
+    const [old] = free.splice(next(free.length), 1),
+      name = kind.name(old),
+      gone = next(4); // 0: mine removes it, 1: the branch does
+    /** @param {object[]} list @param {string} who @param {boolean} removes */
+    const change = (list, who, removes) => {
+      const to = removes ? [] : [edited(old, who)];
+      list.splice(list.indexOf(old), 1, ...to);
+      return to[0];
+    };
+    const says = {
+      mine: change(mine, "моё", gone === 0),
+      branch: change(branch, "ветка", gone === 1),
+    };
+    both.set(name, says);
+    if (says.branch) expected.set(name, says.branch);
+    else expected.delete(name);
+  }
   return {
     base: kind.write(base),
-    mine: side("моё"),
-    branch: side("ветка"),
+    mine: kind.write(mine),
+    branch: kind.write(branch),
     expected,
+    both,
   };
 }
