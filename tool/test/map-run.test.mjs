@@ -277,7 +277,7 @@ test("a map in the code makes no commit, takes no lock, and prints what it did",
   old.git("checkout", "-q", "feat/next");
   const at = tip(old);
   const r = await command(old.root, ["app", cfg, ...words]);
-  assert.deepEqual([r.code, r.err, tip(old)], [0, "", at]);
+  assert.deepEqual([r.code, r.out, tip(old)], [1, "", at]);
   assert.equal(fs.existsSync(folder(old)), false);
   for (const q of [p, copy(empty), at_(place())]) {
     const s = await command(q.root, ["save", "x"]);

@@ -12,7 +12,7 @@ import { APART, glance, writes } from "./args.mjs";
 import { findMap } from "./branch.mjs";
 import { checkoutOf } from "./checkout.mjs";
 import { changes, treeOf } from "./files.mjs";
-import { idOf, real, several, words } from "./git.mjs";
+import { MAP_BRANCH, idOf, real, several, words } from "./git.mjs";
 import { withFolderLock } from "./lock.mjs";
 import { nameOf } from "./merge-commits.mjs";
 import { halfMoved } from "./move-started.mjs";
@@ -75,6 +75,20 @@ function projectOf({ cmd, pos, options }) {
   return common && halfMoved(root, common)?.here ? root : "";
 }
 
+/**
+ * The copy of a moved map that stays in the code until somebody deletes it: the page is not made from it any more. What
+ * to say when a command names its config, else "".
+ * @param {ReturnType<typeof glance>} line
+ */
+function oldCopy({ cmd, pos }) {
+  if (APART.includes(cmd) || !/\.json$/.test(pos[0] || "")) return "";
+  if (!fs.existsSync(pos[0])) return "";
+  const { kind, root } = findMap(path.dirname(path.resolve(pos[0])));
+  if (kind !== "own") return "";
+  const config = path.join(real(root), MAP_DIR, "config.json");
+  return `${pos[0]} is an old copy: the map has the branch ${MAP_BRANCH} now, use ${path.relative(real("."), config)}.`;
+}
+
 /** What a save says: what the command said, or the command itself. @param {string[]} argv @param {string[]} said */
 function messageOf(argv, said) {
   const { cmd, pos, options } = glance(argv);
@@ -101,7 +115,12 @@ function messageOf(argv, said) {
 export async function withMap(argv, run) {
   const line = glance(argv);
   const root = projectOf(line);
-  if (!root) return run();
+  if (!root) {
+    const old = oldCopy(line);
+    if (old && writes(line)) throw new Error(`${old} Nothing was changed`);
+    if (old) console.error(`note: ${old}`);
+    return run();
+  }
   const saves = !line.options.has("no-save");
   const dir = path.join(root, MAP_DIR);
   const { top, common, why } = checkoutOf(root);

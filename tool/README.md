@@ -179,7 +179,7 @@ It stops, says why and makes nothing when, among other things:
 - Git does not know your name and address;
 - the page needs a file that is not in Git.
 
-A moved map keeps its old `README.md`, which may name `tools/feature-bind/`. Delete the old copy in the code in a commit of its own, when you are happy with the new one. Until then `git log feature-map` is ambiguous: add `--` after it.
+A moved map keeps its old `README.md`, which may name `tools/feature-bind/`. Delete the old copy in the code in a commit of its own, when you are happy with the new one. Until then a command that writes refuses its `config.json` and names the one to use; a 0.12 copy of the tool does not, so change the commands in the project's instructions too. Until then `git log feature-map` is ambiguous: add `--` after it.
 
 ### Opening it
 
