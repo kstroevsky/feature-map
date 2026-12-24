@@ -10,6 +10,8 @@ export type MapStatus = {
   root: string;
   dir: string;
   config: string;
+  /** Why nobody can say where the map is: a map in the code can then be an old copy. "" when it was found out. */
+  unsure: string;
   notes: string[];
   tool: {
     /** The file that was checked: this one is run. "" when the marker names none that can be. */
@@ -40,22 +42,25 @@ export async function openMap($: any): Promise<MapStatus | null> {
     last = null;
     return null;
   }
-  const r = await where($, root, "--checkout", "--json");
+  let map: MapStatus;
+  let said = "";
   try {
-    const map: MapStatus = JSON.parse(r.stdout);
-    last = { root, map };
-    return map;
-  } catch {
-    last = null;
-    throw new Error(
-      "could not find out where the map is: " +
-        (r.stderr || r.stdout).trim().slice(0, 300),
-    );
+    const r = await where($, root, "--checkout", "--json");
+    said = r.stderr || r.stdout;
+    map = JSON.parse(r.stdout);
+  } catch (err: any) {
+    const unsure = said.trim().slice(0, 300) || String(err && err.message);
+    const at = { root, dir: "", config: "" };
+    map = { kind: "none", ...at, unsure, notes: [], tool: null };
   }
+  last = { root, map };
+  return map;
 }
 
-/** Why the map on its own branch is not open, or "". */
+/** Why there is no map to work on here, though the project may have one, or "". */
 export function closedText(map: MapStatus | null): string {
+  if (map && map.unsure)
+    return `Where the feature map is could not be found out, so nothing is synced or published: ${map.unsure}`;
   if (!map || map.kind !== "own" || map.config) return "";
   return "The feature map has a branch of its own, and is not open here.";
 }
@@ -65,7 +70,7 @@ const plain = (name: string) => name.replace(/[^\w./-]/g, "?").slice(0, 80);
 
 /** Why the copy of the tool on the branch is not run, or "". */
 export function unknownText(map: MapStatus | null): string {
-  if (!map || map.kind !== "own" || !map.config) return "";
+  if (!map || map.kind !== "own" || closedText(map)) return "";
   const { tool } = map;
   if (tool && (tool.known || tool.trusted)) return "";
   const changed = (tool && tool.changed) || [];
@@ -101,7 +106,8 @@ export async function checkedTool($: any): Promise<string> {
 /** A text for the person, with what the last look at the map has to say. */
 export async function withNotes($: any, text: string): Promise<string> {
   const map = lastMap(await $.session.root());
-  return [text, ...(map ? map.notes : []).map((n) => `! ${n}`)].join("\n");
+  const notes = (map ? map.notes : []).filter((n) => !text.includes(n));
+  return [text, ...notes.map((n) => `! ${n}`)].join("\n");
 }
 
 /** /designs trust: accepts the files that the map's copy of the tool has now. */

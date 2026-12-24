@@ -58,6 +58,7 @@ export function findMap(root, { checkout = false, moving = false } = {}) {
     made: false,
     moved: false,
     toolChanged: false,
+    unsure: "",
     notes: [],
   };
   try {
@@ -65,7 +66,8 @@ export function findMap(root, { checkout = false, moving = false } = {}) {
       look(status, status.root, checkout, moving);
     else status.notes.push(`there is no folder ${status.root}`);
   } catch (e) {
-    status.notes.push(words(e));
+    status.unsure = words(e);
+    status.notes.push(status.unsure);
   }
   return status;
 }
@@ -83,7 +85,8 @@ function look(status, at, checkout, moving) {
   if (!common) {
     if (isOwnMap({ __dir: dir })) own(status);
     // A map in a folder that has no repository needs none.
-    if (status.kind === "own" || !inCode(status, at) || top)
+    if (top || fs.existsSync(path.join(at, ".git"))) status.unsure = repo.why;
+    if (status.kind === "own" || !inCode(status, at) || status.unsure)
       status.notes.push(repo.why);
     return;
   }

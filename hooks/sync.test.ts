@@ -77,7 +77,13 @@ const RELEASED = {
   trusted: false,
   changed: [],
 };
-const FOUND = { made: false, moved: false, toolChanged: false, notes: [] };
+const FOUND = {
+  made: false,
+  moved: false,
+  toolChanged: false,
+  unsure: "",
+  notes: [],
+};
 const OWN = {
   ...FOUND,
   kind: "own",
@@ -184,6 +190,7 @@ function world(on: any, init: Partial<World> = {}): World {
       },
     });
     if (cmd === "where") {
+      if (typeof w.where === "string") return ok(w.where, 1);
       if (!argv.includes("--trust")) return ok(JSON.stringify(w.where));
       w.where.tool.trusted = true;
       return ok("accepted the files in .feature-map/tool");
@@ -1096,4 +1103,54 @@ test("a copy that changes in the middle of a sync is not run any more", async ($
   expect(ran(w, "pull").length).toBe(1);
   expect(ranOwn(since)).toBe(false);
   expect(w.spawns).toEqual([]);
+});
+
+const OLD_BUILD = {
+  mapFiles: { "boards/app.json": H("2") },
+  mapPage: "<html>newer</html>",
+};
+for (const [name, where, said] of [
+  [
+    "Git cannot be asked",
+    {
+      ...IN_CODE,
+      unsure: "Git is not installed",
+      notes: ["Git is not installed"],
+    },
+    "Git is not installed",
+  ],
+  ["`where` fails", "node: no such file", "node: no such file"],
+] as const)
+  test(`${name}: the copy in the code can be an old one, and is neither synced nor published`, async ($, on) => {
+    const clock = mock.clock(on);
+    const w = withBuild(world(on, { where, change: "a", ...OLD_BUILD }));
+    await start($);
+    expect(w.status.at(-1)).toContain("could not be found out");
+    for (const args of ["", "resume", "doctor", "fold", "upgrade"])
+      expect(await designs($, args)).toContain(said);
+    expect((await designs($)).split(said).length).toBe(2);
+    // Somebody publishes the map from this session: the old build is not compared with it, nor put in its place.
+    await $.tool.call({
+      tool: "Artifact",
+      action: "publish",
+      url: MAP,
+      file_path: "/x/index.html",
+    } as any);
+    await clock.advance(20_000);
+    expect(w.procs.every((p) => p[2] === "where")).toBe(true);
+    expect(w.spawns).toEqual([]);
+    expect(w.prompts).toEqual([]);
+    // It is looked for again at every check.
+    w.where = structuredClone(IN_CODE);
+    await clock.advance(5 * 60_000);
+    expect(ran(w, "status").length).toBe(1);
+  });
+
+test("without a repository a map in the code is synced, and nobody asks where it is", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { where: "nobody asks" });
+  delete w.files[`${ROOT}/.git`];
+  await start($);
+  expect(await designs($)).toContain("in step");
+  expect(ran(w, "where")).toEqual([]);
 });

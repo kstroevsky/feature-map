@@ -1,6 +1,6 @@
 import { changedRows, docsFrom } from "../live";
 import { builtInArtifactPort } from "../artifact-port";
-import { MAP_DIR, checkedTool, lastMap } from "./map";
+import { MAP_DIR, checkedTool, closedText, lastMap } from "./map";
 
 export type Canvas = {
   id: string;
@@ -51,15 +51,23 @@ export async function hhmm($: any): Promise<string> {
   );
 }
 
+/** Whether files say that there is a map: enough to look again, and not to work on one of them. */
+export async function hasMarker($: any, root: string): Promise<boolean> {
+  return (
+    (await $.fs.exists(`${root}/${MARKER}`)) ||
+    (await $.fs.exists(`${root}/${MAP_DIR}/${MARKER}`))
+  );
+}
+
 /** The project's marker: the map's own, else the one in the code. What `openMap` found decides, once it has looked. */
 export async function marker(
   $: any,
 ): Promise<{ root: string; own: boolean; home: string; mk: Marker } | null> {
   const root: string = await $.session.root();
   const map = lastMap(root);
+  if (closedText(map)) return null;
   const dir = `${root}/${MAP_DIR}`;
   const own = map ? map.kind === "own" : await $.fs.exists(`${dir}/${MARKER}`);
-  if (own && map && !map.config) return null;
   const home = own ? dir : root;
   if (!(await $.fs.exists(`${home}/${MARKER}`))) return null;
   const mk: Marker = JSON.parse(await $.fs.read(`${home}/${MARKER}`));

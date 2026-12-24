@@ -71,6 +71,7 @@ test("the folder, then the branch, then a map in the code", () => {
     made: true,
     moved: false,
     toolChanged: false,
+    unsure: "",
     notes: [],
   });
   assert.deepEqual(findMap(p.root, { checkout: true }), { ...s, made: false });
@@ -327,6 +328,39 @@ test("no repository, no checkout, no folder, no Git: a plain sentence", () => {
   assert.equal(own.status, 0);
   assert.match(own.stdout, /\.feature-map\/[\s\S]*Git is not installed/);
   assert.match(bind(loose, ["where"], noGit).stdout, /no feature map/);
+});
+
+test("a repository that Git cannot be asked about: the answer says that it is not sure, whatever the files show", () => {
+  const loose = place();
+  fs.mkdirSync(loose);
+  const where = (/** @type {Repo} */ q, env = {}) =>
+    JSON.parse(bind(q.root, ["where", "--checkout", "--json"], env).stdout);
+  // The map has moved, and its old copy is still in the code.
+  const moved = copy(inCodeAndMoved);
+  const git = where(moved, { PATH: loose });
+  assert.deepEqual(
+    [git.kind, git.unsure],
+    ["code", "Git is not installed, or not on the PATH"],
+  );
+  const config = path.join(moved.root, ".git/config");
+  const text = fs.readFileSync(config, "utf8");
+  fs.writeFileSync(config, "[core\n" + text);
+  assert.match(where(moved).unsure, /Git cannot open .*config/);
+  fs.writeFileSync(config, text.replace("bare = false", "bare = true"));
+  assert.match(where(moved).unsure, /no files checked out/);
+  fs.writeFileSync(config, text);
+  // Something else goes wrong on the way.
+  const mark = path.join(moved.root, ".git/feature-map-move");
+  fs.writeFileSync(mark, "");
+  const failed = where(moved);
+  assert.equal(failed.kind, "none");
+  assert.match(failed.unsure, /not a directory/);
+  fs.rmSync(mark);
+  assert.deepEqual([where(moved).kind, where(moved).unsure], ["own", ""]);
+  // Without a repository there is nothing to ask.
+  const plain = copy(inCode);
+  fs.rmSync(path.join(plain.root, ".git"), { recursive: true });
+  assert.deepEqual([where(plain).kind, where(plain).unsure], ["code", ""]);
 });
 
 test("where: a few plain lines, or one JSON object and nothing else", () => {

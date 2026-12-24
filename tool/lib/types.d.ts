@@ -895,6 +895,8 @@ export interface MapStatus {
   moved: boolean;
   /** And the tool in it is another one now. */
   toolChanged: boolean;
+  /** Why Git could not be asked, though there is a repository: a map in the code can then be an old copy. "" when it was. */
+  unsure: string;
   /** For people: what is in the way, and what to do. */
   notes: string[];
 }

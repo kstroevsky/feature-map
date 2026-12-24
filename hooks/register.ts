@@ -12,6 +12,7 @@ import type { Tier, Settle } from "./live";
 import {
   artifacts,
   context,
+  hasMarker,
   hhmm,
   node,
   changedFeaturesFile,
@@ -98,7 +99,7 @@ async function sync($: any, reason: string): Promise<string> {
       last = why;
       const unknown = unknownText(map);
       $.ui.status(
-        `designs: ${unknown ? "unknown copy of the tool" : "the map is not open"}, see /designs status`,
+        `designs: ${unknown ? "unknown copy of the tool" : map?.unsure ? "where the map is could not be found out" : "the map is not open"}, see /designs status`,
       );
       if (unknown && unknown !== toldOf) {
         toldOf = unknown;
@@ -512,13 +513,13 @@ export const register: Register = (on) => {
         'Feature map: /designs (check now) · status · log · doctor · init "<Name>" id=<url> · fold · tasks · upgrade · trust · reorganize · pause · resume',
     });
     try {
-      let failed = "";
-      const map = await openMap($).catch((err: any) => {
-        failed = String(err && err.message);
-        return null;
-      });
+      const map = await openMap($);
       const found = await marker($);
-      if (found || map?.kind === "own") {
+      if (
+        found ||
+        map?.kind === "own" ||
+        (map?.unsure && (await hasMarker($, map.root)))
+      ) {
         const minutes = Math.max(1, Number(found?.mk.every || 5));
         timer = $.clock.every(minutes * 60000, () => {
           if (!paused) void sync($, "scheduled");
@@ -536,8 +537,7 @@ export const register: Register = (on) => {
               `designs: tool ${v.plugin} available, /designs upgrade`,
             );
         }
-        const note =
-          failed || blocked(map).split("\n")[0] || (map && map.notes[0]);
+        const note = blocked(map).split("\n")[0] || (map && map.notes[0]);
         if (note) $.ui.status(`designs: ${note}`);
       }
     } catch {
@@ -582,13 +582,9 @@ export const register: Register = (on) => {
     }
     if (["fold", "upgrade", "reorganize", "doctor"].includes(arg)) {
       // These run the map's copy of the tool: it is looked at first. An upgrade replaces it, known or not.
-      try {
-        const map = await openMap($);
-        const why = arg === "upgrade" ? closedText(map) : blocked(map);
-        if (why) return { text: await withNotes($, why) };
-      } catch (err: any) {
-        return { text: String(err && err.message) };
-      }
+      const map = await openMap($);
+      const why = arg === "upgrade" ? closedText(map) : blocked(map);
+      if (why) return { text: await withNotes($, why) };
     }
     if (arg === "trust") {
       const { ok, text } = await acceptTool($);
