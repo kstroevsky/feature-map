@@ -20,34 +20,97 @@ process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"])
   delete process.env[name];
 
-export function project() {
-  const root = fs.realpathSync(
-    fs.mkdtempSync(path.join(os.tmpdir(), "feature-repo-")),
-  );
+/** What the tests do in a checkout, whichever folder it is in. @param {string} root */
+export function at(root) {
+  const file = path.join(root, "feature-map", "config.json");
   /** @param {string} rel @param {string | object} body */
   const put = (rel, body) => {
-    const file = path.join(root, rel);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const to = path.join(root, rel);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.writeFileSync(
-      file,
+      to,
       typeof body === "string" ? body : JSON.stringify(body, null, 1),
     );
   };
   let day = 1;
-  /** @param {...string} args */
-  const git = (...args) => {
-    const at = `2026-01-${String(day).padStart(2, "0")}T12:00:00Z`;
-    return execFileSync("git", ["-C", root, ...args], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at },
-    });
+  /** @param {string[]} args @param {import("node:child_process").ExecFileSyncOptions} [o] */
+  const call = (args, o = {}) => {
+    const now = `2026-01-${String(day).padStart(2, "0")}T12:00:00Z`;
+    return String(
+      execFileSync("git", ["-C", root, ...args], {
+        stdio: ["pipe", "pipe", "pipe"],
+        ...o,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_DATE: now,
+          GIT_COMMITTER_DATE: now,
+          ...o.env,
+        },
+      }),
+    );
   };
+  /** @param {...string} args */
+  const git = (...args) => call(args);
   const commit = (/** @type {string} */ message) => {
     git("add", "-A");
     git("commit", "-qm", message);
     day += 1;
   };
+  const load = () => loadConfig(file);
+  /** @param {(c: any) => void} change */
+  const edit = (change) => {
+    const c = JSON.parse(fs.readFileSync(file, "utf8"));
+    change(c);
+    put("feature-map/config.json", c);
+  };
+  /** The tool's command, run in the project. @param {...string} args */
+  const run = (...args) =>
+    execFileSync("node", [BIND, ...args], { cwd: root, encoding: "utf8" });
+  /**
+   * A commit on a branch that nobody has checked out. The files are changes to those the branch has, or to `start`.
+   * @param {string} branch
+   * @param {string} message
+   * @param {Record<string, string | null>} files  null: removed
+   * @param {string[][]} [start]  for a new branch, what `read-tree` takes, one after the other
+   */
+  const commitTo = (branch, message, files, start) => {
+    const own = fs.mkdtempSync(path.join(os.tmpdir(), "feature-index-"));
+    const env = { GIT_INDEX_FILE: path.join(own, "index") };
+    const plumb = (
+      /** @type {string[]} */ args,
+      /** @type {string} */ input = "",
+    ) => call(args, { env, input }).trim();
+    for (const from of start || [[branch]]) plumb(["read-tree", ...from]);
+    for (const [name, body] of Object.entries(files))
+      if (body === null) plumb(["update-index", "--force-remove", name]);
+      else {
+        const sha = plumb(["hash-object", "-w", "--stdin"], body);
+        plumb([
+          "update-index",
+          "--add",
+          "--cacheinfo",
+          `100644,${sha},${name}`,
+        ]);
+      }
+    const tree = plumb(["write-tree"]);
+    fs.rmSync(own, { recursive: true });
+    const parent = start ? [] : ["-p", branch];
+    const sha = plumb(["commit-tree", tree, ...parent, "-m", message]);
+    git("update-ref", `refs/heads/${branch}`, sha);
+    day += 1;
+    return sha;
+  };
+  return { root, put, git, commit, commitTo, load, edit, run };
+}
+
+/** @typedef {ReturnType<typeof at>} Repo */
+
+export function project() {
+  const root = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), "feature-repo-")),
+  );
+  const p = at(root);
+  const { put, git, commit } = p;
   git("init", "-qb", "main");
   git("config", "user.name", "t");
   git("config", "user.email", "t@example.invalid");
@@ -76,11 +139,10 @@ export function project() {
       status: "drawn",
     },
   ]);
-  const file = path.join(root, "feature-map", "config.json");
-  const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
-  cfg.canvases[0].title = "Drum Kit · Structure";
-  cfg.import = { app: { code: ["../app/src"] } };
-  put("feature-map/config.json", cfg);
+  p.edit((c) => {
+    c.canvases[0].title = "Drum Kit · Structure";
+    c.import = { app: { code: ["../app/src"] } };
+  });
   put("app/src/Mixer.tsx", "export const Mixer = () => <Text>Volume</Text>;\n");
   commit("the map");
   git("checkout", "-qb", "feat/next");
@@ -90,17 +152,7 @@ export function project() {
   );
   commit("mute");
   git("checkout", "-q", "main");
-  const load = () => loadConfig(file);
-  /** @param {(c: any) => void} change */
-  const edit = (change) => {
-    const c = JSON.parse(fs.readFileSync(file, "utf8"));
-    change(c);
-    put("feature-map/config.json", c);
-  };
-  /** The tool's command, run in the project. @param {...string} args */
-  const run = (...args) =>
-    execFileSync("node", [BIND, ...args], { cwd: root, encoding: "utf8" });
-  return { root, put, git, commit, load, edit, run };
+  return p;
 }
 
 /**
@@ -133,5 +185,40 @@ export function nestedProject() {
   inApp("mv", "src/Mixer.tsx", "src/New.tsx");
   inApp("commit", "-qam", "next");
   inApp("checkout", "-q", "main");
+  return p;
+}
+
+/**
+ * The project's map put on a branch of its own as `branch` does it, with the checkout and its branches as they were:
+ * they still have the old copy.
+ * @template {Repo} T
+ * @param {T} p
+ */
+export function ownMap(p) {
+  const text = (/** @type {string} */ file) =>
+    fs
+      .readFileSync(path.join(p.root, "feature-map", file), "utf8")
+      .replaceAll("../tools/feature-bind/", "tool/")
+      .replaceAll("../design/", "design/");
+  p.commitTo(
+    "feature-map",
+    "the map on a branch of its own",
+    {
+      "config.json": text("config.json"),
+      "product/project.json": text("product/project.json"),
+      ".feature-map.json": JSON.stringify({
+        config: "config.json",
+        map: "",
+        tool: "tool/bind.mjs",
+      }),
+      ".gitignore": ".cache/\ndist/\n",
+      ".gitattributes": "* -text\n",
+    },
+    [
+      ["HEAD:feature-map"],
+      ["--prefix=design/", "HEAD:design"],
+      ["--prefix=tool/", "HEAD:tools/feature-bind"],
+    ],
+  );
   return p;
 }
