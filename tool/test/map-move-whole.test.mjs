@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { layoutReadme } from "../lib/layout.mjs";
 import { folder } from "./helpers/map-repos.mjs";
 import {
   CFG,
@@ -196,4 +197,10 @@ test("the logs that every build writes anew are not taken, and are no reason to 
     namesIn(p, REF).filter((f) => f.startsWith("log/")),
     [],
   );
+});
+
+test("the README of the map's folder says where the tool is, in the code and on the branch", () => {
+  const said = layoutReadme();
+  assert.match(said, /`tools\/feature-bind\/` when [^\n]* project's code/);
+  assert.match(said, /`tool\/` when it has the branch `feature-map`/);
 });
