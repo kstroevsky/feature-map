@@ -19,7 +19,7 @@
 - Contracts C1–C12 hold. New fields are optional. No PM collection changes. The designs in Claude are only read.
 - `tool/panel/*` is rebuilt with `pnpm build`, never edited. Budgets: page 435,000 raw / 135,000 gzip (now 421,612 / 132,492), islands 139,000 / 41,500 (now 135,552 / 40,441), first load 568,000 / 176,000 (now 557,164 / 172,387).
 - A project with its map in its code (`feature-map/`) behaves as today, except for the answer fields and `import.app.ref`.
-- From the design, verbatim: branch `feature-map`; folder `.feature-map/`; marker `.feature-map.json`; refs `refs/feature-map/unsaved/<checkout>` and `refs/feature-map/lock`; **eight** lines on each side of a cited line; never rewrite or delete the branch; push only with `"push": true`, fetch first, never force.
+- From the design, verbatim: branch `feature-map`; folder `.feature-map/`; marker `.feature-map.json`; refs `refs/feature-map/unsaved/<checkout>`; the locks are in repositories of the tool's own, not among the code's refs; **eight** lines on each side of a cited line; never rewrite or delete the branch; push only with `"push": true`, fetch first, never force.
 - Every Git call goes through `tool/lib/git.mjs`: it names the folder, sets `core.hooksPath=/dev/null` and `core.fsmonitor=false` (which can name a hook too), drops the variables listed by `git rev-parse --local-env-vars`, and sets `GIT_OPTIONAL_LOCKS=0` and `GIT_TERMINAL_PROMPT=0`. The tool needs Git 2.29 (`worktree repair`) and the tests 2.32 (`GIT_CONFIG_GLOBAL`); the README says so. Everything here was tried on 2.50.1 only.
 - New test files are added to `test:cli` in `package.json`. Test repositories do not see the developer's Git settings (`GIT_CONFIG_GLOBAL=/dev/null`, a name and address in the repository's own config).
 - **The full check** (last step of Tasks 4, 6, 12 and 17): `pnpm build && pnpm check:template && pnpm check:budget && pnpm typecheck && pnpm check:legacy-types && pnpm lint && pnpm format:check && pnpm check:architecture && pnpm test:unit && pnpm test:cli && pnpm test:cdp && pnpm test:browser && pnpm check:reproducibility && git diff --check && claude plugin validate . && claude plugin test .`
@@ -503,7 +503,7 @@ test("200 random pairs: every change of either side is there", () => {
 ### Task 9: Finding the map and checking it out
 
 **Files:**
-- Create: `tool/lib/map/branch.mjs`, `tool/lib/map/folder.mjs`, `tool/lib/map/lock.mjs`, `tool/lib/map/commands.mjs`, `tool/test/map-branch.test.mjs`, `tool/test/map-folder.test.mjs`
+- Create: `tool/lib/map/branch.mjs`, `tool/lib/map/folder.mjs`, `tool/lib/map/lock.mjs`, `tool/lib/map/store.mjs`, `tool/lib/map/commands.mjs`, `tool/test/map-branch.test.mjs`, `tool/test/map-folder.test.mjs`
 - Modify: `tool/lib/paths.mjs` (`isOwnMap`, `evidenceRoot`), `tool/lib/app.mjs:121` (`appPath`), `tool/lib/evidence.mjs:607` (`evidencePath`), `tool/lib/layout.mjs:660-690` (`doctor`), `tool/bind.mjs:501-600` (dispatch, default config), `tool/test/helpers/repo.mjs` (`ownMap(p)`), `package.json`
 
 **Interfaces — Produces:**
@@ -515,7 +515,9 @@ interface MapStatus { kind: "code" | "own" | "none"; root: string; dir: string; 
 findMap(root: string, o?: { checkout?: boolean }): MapStatus
 forward(dir: string): { moved: boolean, toolChanged: boolean, notes: string[] }
 treeOf(dir: string): string                  // the folder's files as a tree, through a copy of its index
-swapLock(dir: string, ref: string, mine: string, free: (held: string) => boolean): boolean   // lock.mjs; false: someone holds it
+makeStore(store: string): void                   // store.mjs; a small bare repository that holds locks and nothing else
+swapLock(store: string, ref: string, mine: string, free: (held: string) => boolean): boolean   // store.mjs; false: someone holds it; `mine` is never the same twice
+freeLock(store: string, ref: string, mine: string): void
 withFolderLock<T>(dir: string, run: () => T | Promise<T>): Promise<T>   // lock.mjs; holds until `run` has finished; waits up to two minutes, then names the holder
 runMapCommand(cmd, pos, opts): Promise<boolean>   // commands.mjs: true when it was one of its commands
 // command: where [root] [--checkout] [--json]
@@ -575,7 +577,7 @@ test("the branch is gone and this folder still has it: the restoring command is 
 ```
 
 - [ ] **Step 2:** Run it. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement.** The exclude entry goes to `git rev-parse --git-path info/exclude` (shared by all checkouts) **before** `git worktree add --detach .feature-map <commit>`. `--force` is used only when Git lists the missing folder already. If the folder is there and Git cannot open it, its own two links are written again, never with `git worktree repair`: that also redirects every other checkout the repository lists, and in a copied project those are the original's. Everything `checkout: true` does holds one lock for this checkout of the code, the ref `refs/worktree/map-command` there: a blob with the process id, replaced by `swapLock` only with the right old value, when it is free or its process is gone. (Not a lock file: after a crash, two waiting commands took one over together in 3 of 25 rounds; with the ref in none. Without a lock, two first checkouts at once left no usable folder in 11 of 25.) A missing local branch is created at the fetched commit with an all-zero old value. `forward` moves only when `treeOf(dir)` equals `HEAD`'s tree. A map branch has `config.json` at its root and a marker whose `config` is `config.json`. No network calls.
+- [ ] **Step 3: Implement.** The exclude entry goes to `git rev-parse --git-path info/exclude` (shared by all checkouts) **before** `git worktree add --detach .feature-map <commit>`. `--force` is used only when Git lists the missing folder already. If the folder is there and Git cannot open it, its own two links are written again, never with `git worktree repair`: that also redirects every other checkout the repository lists, and in a copied project those are the original's. Everything `checkout: true` does holds one lock for this checkout of the code: a ref that holds a blob with the process id and the time, replaced by `swapLock` only with the right old value, when it is free or its process is gone. The ref is in a small bare repository of the tool's own at `git rev-parse --git-path feature-map-lock`, not among the code's refs: there, deleting it takes `packed-refs.lock`, and a value that `git gc` removes breaks the code's own `git fetch`. (Not a lock file: after a crash, two waiting commands took one over together in 3 of 25 rounds; with the ref in none. Without a lock, two first checkouts at once left no usable folder in 11 of 25.) A missing local branch is created at the fetched commit with an all-zero old value. `forward` moves only when `treeOf(dir)` equals `HEAD`'s tree. A map branch has `config.json` at its root and a marker whose `config` is `config.json`. No network calls.
 - [ ] **Step 4:** Run `pnpm test:cli`. Expected: PASS.
 - [ ] **Step 5: Commit** `Feature: find a map that has a branch of its own, and check it out`, then `Testing: …`.
 
@@ -585,7 +587,7 @@ test("the branch is gone and this folder still has it: the restoring command is 
 - Create: `tool/lib/map/save.mjs`, `tool/test/map-save.test.mjs`
 - Modify: `tool/lib/map/commands.mjs`, `tool/bind.mjs:282` (flags `no-save`; `mine` and `branch` may repeat) and its last lines (the runner), `package.json`
 
-**Interfaces — Consumes:** `mergeFile`, `treeOf`, `forward`, `unpackTree`, `doctor`; `swapLock` and `withFolderLock` (`lock.mjs`, Task 9). **Produces:**
+**Interfaces — Consumes:** `mergeFile`, `treeOf`, `forward`, `unpackTree`, `doctor`; `withFolderLock` (`lock.mjs`) and `marked` (`cut.mjs`) of Task 9. **Produces:**
 
 ```ts
 interface SaveResult { state: "nothing" | "saved" | "stopped"; commit: string; clashes: Array<{ file: string, record: string }>; problems: string[]; text: string }
@@ -679,7 +681,7 @@ test("a map in the code makes no commit", () => {
 ```
 
 - [ ] **Step 2:** Run it. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement** `saveMap` as above. `withFolderLock` of Task 9 holds the ref `refs/worktree/map-command` of the code's checkout, the same lock that opening the folder takes. `withMap`: take it, then look with `findMap(<the code's checkout>, { checkout: true })`, which opens, finishes or moves the folder forward, and go on only when it answers `kind: "own"` with a `config`; if that changed the files of the copy that is running, release the lock and run the same command line again in a new process with `FEATURE_MAP_RESTARTED=1` and end with its exit code; note `treeOf`, run with `console.log` copied, and save if the tree changed. With `--no-save` it takes the lock but neither moves forward nor saves. `where`, `save`, `branch` and `lock` do not go through it; `where --checkout` and `save` take the lock themselves. The message is the only line printed; for several, the first `  » ` line, else the first line, with up to 20 more in the body. A stopped save sets exit code 1.
+- [ ] **Step 3: Implement** `saveMap` as above. `withFolderLock` of Task 9 is the same lock that opening the folder takes: a ref in a store of the tool's own, in the Git directory of the code's checkout. `withMap`: take it, then look with `findMap(<the code's checkout>, { checkout: true })`, which opens, finishes or moves the folder forward, and go on only when it answers `kind: "own"` with a `config`; if that changed the files of the copy that is running, release the lock and run the same command line again in a new process with `FEATURE_MAP_RESTARTED=1` and end with its exit code; note `treeOf`, run with `console.log` copied, and save if the tree changed. With `--no-save` it takes the lock but neither moves forward nor saves. `where`, `save`, `branch` and `lock` do not go through it; `where --checkout` and `save` take the lock themselves. The message is the only line printed; for several, the first `  » ` line, else the first line, with up to 20 more in the body. A stopped save sets exit code 1.
 - [ ] **Step 4:** Run `pnpm test:cli`. Expected: PASS.
 - [ ] **Step 5: Commit** `Feature: save every change of the map to its branch, merged by record`, then `Testing: …`.
 
@@ -882,7 +884,7 @@ test("a stopped save is told to Claude with the records to choose between", asyn
 ```
 
 - [ ] **Step 2:** Run `node --test tool/test/map-save.test.mjs` and `claude plugin test .`. Expected: the new tests FAIL.
-- [ ] **Step 3: Implement.** The lock is a blob `{ id, at }` behind `refs/feature-map/lock`, taken with `swapLock` of Task 10 (tried: two at once never both got it in 40 rounds). It is taken again right before publishing. It saves double work; what keeps edits safe is the check on the old value in `saveMap`. A map in the code keeps its `sync.lock` file.
+- [ ] **Step 3: Implement.** The lock is a blob `{ id, at }` behind a ref in a store like the one of Task 9 (`store.mjs`), here in the **common** Git directory, so that all checkouts share it; it is taken with `swapLock` (tried: two at once never both got it in 40 rounds). Nothing of it is among the code's refs. It is taken again right before publishing. It saves double work; what keeps edits safe is the check on the old value in `saveMap`. A map in the code keeps its `sync.lock` file.
 - [ ] **Step 4:** Run both again, then `pnpm test:unit && pnpm typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `Feature: one session at a time keeps a shared map in step`, then `Testing: …`.
 

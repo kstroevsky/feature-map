@@ -138,8 +138,9 @@ folder. For a map in `.feature-map/`, the project is the folder above it.
 - Before a command reads the map, a checkout with nothing unsaved moves forward to the branch. One with unsaved edits
   stays where it is, and its next save is merged.
 - **One session syncs at a time, per repository.** The plugin's lock is a file in the map's cache, so with a map in every
-  checkout two sessions would pull and publish the same thing. It becomes a ref in the shared repository
-  (`refs/feature-map/lock`), taken with the same check on the old value.
+  checkout two sessions would pull and publish the same thing. It becomes a ref that all checkouts
+  share, taken with the same check on the old value. That ref is in a small repository of the tool's own inside the Git
+  directory: among the code's refs, `git gc` can delete what it names, and then the code's own `git fetch` fails.
 - The tool never rewrites or deletes the branch, and never pushes unless `"push": true` is set. `sources` says how many
   saves the remote does not have. With `push`, it fetches first and never forces.
 
