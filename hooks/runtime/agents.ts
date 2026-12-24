@@ -228,6 +228,11 @@ export async function handOff(
           `Build: ${p.id || "(no id)"} (the mod checks the published map against it)`,
           'Before publishing, read the destination map\'s index.html in this session with Artifact(action: "read", url: the map URL above, path: "index.html"). If that read is denied or fails, stop and report NEEDS DECISION.',
           "If publishing is denied, fails, or conflicts, stop and report NEEDS DECISION. Do not pass capabilities or force so the destination keeps its stored capabilities.",
+          ...(c.own && tier !== "publisher"
+            ? [
+                "If a command says `not saved`, do not publish: stop and report NEEDS DECISION with what it said.",
+              ]
+            : []),
         ]),
     ...(extra ? ["", extra] : []),
   ].join("\n");

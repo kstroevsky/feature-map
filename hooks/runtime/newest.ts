@@ -12,7 +12,10 @@ const TRIES = 3;
 
 /** The tool's reason goes into prompts: one line of it. */
 const line = (text = "") => text.replace(/\s+/g, " ").slice(0, 600);
-const holdOf = (map: MapStatus | null) => line(map?.hold);
+const holdOf = (map: MapStatus | null) =>
+  map?.build
+    ? line(map.hold)
+    : "nobody could say whether the last build is of the newest map and code";
 
 /** The edits in the map's folder that nobody saved, as the last look found them; "" without any. */
 export const editsIn = (c: Ctx) => (c.own ? line(lastMap(c.root)?.edits) : "");
@@ -46,7 +49,7 @@ export async function newest(
   for (let n = 0; ; n += 1) {
     const map = await look($);
     if (alone && editsIn(c)) return { build, saved, hold: editsIn(c) };
-    if (!map || !map.build || map.build === "current")
+    if (!map?.build || map.build === "current")
       return { build, saved, hold: holdOf(map) };
     if (n === TRIES)
       return {

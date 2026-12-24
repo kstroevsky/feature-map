@@ -399,7 +399,7 @@ async function sync($: any, reason: string): Promise<string> {
       last =
         (fixed || `Designs in step at ${time} (${reason}).`) +
         (imported
-          ? " Re-imported the checklist, test results, issues or parity."
+          ? ` Re-imported the checklist, test results, issues or parity${who?.hold && !foldText ? heldText(who) : "."}`
           : "") +
         getIssuesNote() +
         foldText +
