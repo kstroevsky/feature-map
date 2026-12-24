@@ -259,3 +259,23 @@ test("upgrade on the branch keeps a person's own files, and refuses to lose an e
   assert.equal(p.git("show", "feature-map:tool/notes.txt"), "mine");
   isLevel(p);
 });
+
+test("upgrade names a person's files in the folder of tests that it takes away, and keeps them", async () => {
+  const p = older();
+  const mine = path.join(toolIn(p), "test/deep/mine.test.mjs");
+  // The releases before 0.9.0 brought their tests: those go without a word.
+  const theirs = path.join(toolIn(p), "test/ui.test.mjs");
+  fs.mkdirSync(path.dirname(mine), { recursive: true });
+  fs.writeFileSync(theirs, "");
+  fs.writeFileSync(mine, "mine");
+  const refused = await command(p.root, ["upgrade"]);
+  assert.equal(refused.code, 1);
+  assert.match(
+    refused.err,
+    /local changes in \.feature-map\/tool: test\/deep\/mine\.test\.mjs\. /,
+  );
+  assert.equal(fs.readFileSync(mine, "utf8"), "mine");
+  fs.rmSync(mine);
+  assert.equal((await command(p.root, ["upgrade"])).code, 0);
+  assert.equal(fs.existsSync(theirs), false);
+});

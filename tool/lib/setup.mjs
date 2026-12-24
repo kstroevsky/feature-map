@@ -188,6 +188,31 @@ export function localEdits(dir, installed = ownedFiles(dir)) {
   ].filter((name) => installed[name] !== baseline.files[name]);
 }
 
+/** What the releases before 0.9.0 brought of the folders that an upgrade takes away. */
+const GONE_FILES = ["test/bind.test.mjs", "test/cdp.mjs", "test/ui.test.mjs"];
+
+/**
+ * A person's files in those folders.
+ * @param {string} dir
+ * @param {string[]} [names]
+ * @returns {string[]}
+ */
+const ownInGone = (dir, names = TOOL_GONE) =>
+  names.flatMap((name) => {
+    const full = path.join(dir, name);
+    const stat = lstatIfPresent(full);
+    if (stat?.isDirectory()) {
+      const inside = fs.readdirSync(full).sort();
+      return ownInGone(
+        dir,
+        inside.map((n) => `${name}/${n}`),
+      );
+    }
+    const ours =
+      GONE_FILES.includes(name) || path.basename(name) === ".DS_Store";
+    return stat && !ours ? [name] : [];
+  });
+
 /** Where a project whose map is in its code has its copy of the tool. */
 export const VENDORED = "tools/feature-bind";
 
@@ -215,7 +240,10 @@ export function vendor(root, { force = false, folder = VENDORED } = {}) {
     throw new Error(`${MANIFEST} is a symlink; remove it before upgrading`);
   const installed = toolStat ? ownedFiles(toolHere) : {};
   const from = toolStat ? versionAt(toolHere) : "";
-  const edits = toolStat && !force ? localEdits(toolHere, installed) : [];
+  const edits =
+    toolStat && !force
+      ? [...localEdits(toolHere, installed), ...ownInGone(toolHere)]
+      : [];
   if (edits.length) {
     throw new Error(
       `local changes in ${folder}: ${edits.slice(0, 8).join(", ")}${edits.length > 8 ? ` (+${edits.length - 8} more)` : ""}. Back them up or use --force to replace them`,
