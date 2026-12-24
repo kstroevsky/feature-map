@@ -15,7 +15,7 @@ import {
   relatedDesigns,
   sourceWarnings,
 } from "../lib/sources.mjs";
-import { project } from "./helpers/repo.mjs";
+import { nestedProject, project } from "./helpers/repo.mjs";
 
 /** @param {ReturnType<typeof sourceWarnings>} list @param {string} kind */
 const of = (list, kind) =>
@@ -354,6 +354,41 @@ test("flowcharts and unlisted codes come from the named branch too", () => {
   p.edit((c) => delete c.import.app.ref);
   assert.deepEqual(gatherJourneys(p.load())?.navigation, []);
   assert.deepEqual(docs(), []);
+});
+
+test("flowcharts of an app in a repository of its own are the branch's, and one from around it is marked", () => {
+  const p = nestedProject();
+  assert.deepEqual(gatherJourneys(p.load())?.navigation, [
+    { path: "app/docs/spec.md", edges: [{ from: "C", to: "D" }] },
+    { path: "docs/plan.md", edges: [{ from: "P", to: "Q" }], here: true },
+  ]);
+  assert.match(
+    p.run("flows", CONFIG),
+    /flowchart: app\/docs\/spec\.md, 1 edges\nflowchart: docs\/plan\.md, 1 edges \(read in this checkout, outside the repository of feat\/next\)\n/,
+  );
+  p.edit((c) => delete c.import.app.ref);
+  assert.deepEqual(gatherJourneys(p.load())?.navigation, [
+    { path: "app/docs/spec.md", edges: [{ from: "A", to: "B" }] },
+    { path: "docs/plan.md", edges: [{ from: "P", to: "Q" }] },
+  ]);
+});
+
+test("a source outside the app's own repository is read where it is, and said to be", () => {
+  const p = nestedProject();
+  p.put("list.md", "- [ ] `MX-02` — Solo\n");
+  p.put("app/docs/parity.md", "| `MX-01` | Mutes. |\n");
+  p.edit((c) => {
+    c.import.checklist = "../list.md";
+    c.import.parity = "../app/docs/parity.md";
+  });
+  const said = p.run("import", CONFIG);
+  assert.match(
+    said,
+    /^  ! not on feat\/next: app\/docs\/parity\.md\n  read in this checkout, outside the repository of feat\/next: list\.md\n/,
+  );
+  assert.match(said, /added: mx-02/);
+  p.edit((c) => delete c.import.app.ref);
+  assert.doesNotMatch(p.run("import", CONFIG), /not on|read in this checkout/);
 });
 
 test("saved screens outside the map's folder follow the branch; its own, and one given on the command line, do not", () => {

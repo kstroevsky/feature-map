@@ -19,7 +19,7 @@ import { liveScript, shownTexts } from "../lib/html.mjs";
 import { codeView } from "../lib/code-view.mjs";
 import { findChrome, launch, serve } from "../cdp.mjs";
 import { builtData } from "./helpers/page-data.mjs";
-import { project as repository } from "./helpers/repo.mjs";
+import { nestedProject, project as repository } from "./helpers/repo.mjs";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "feature-evidence-"));
 
@@ -510,6 +510,41 @@ test("which code the evidence is read from can be asked for", () => {
   assert.throws(() => gatherEvidence(p.load()), /no such branch or commit/);
   p.edit((c) => delete c.import.app.ref);
   assert.match(said(), /^read 1 documents /);
+});
+
+test("an app in a repository of its own is read on the branch, and what is around it is said to be read here", () => {
+  const p = nestedProject();
+  const r = gatherEvidence(p.load());
+  assert.deepEqual(
+    r.byFeature["mx-01"].docs.map((d) => [d.path, d.text]),
+    [
+      ["app/docs/spec.md", "MX-01 as it is there"],
+      ["docs/plan.md", "MX-01 as planned"],
+    ],
+  );
+  assert.deepEqual(
+    r.byFeature["mx-01"].code.map((c) => c.path),
+    ["app/src/New.tsx", "scripts/make.js"],
+  );
+  assert.deepEqual(r.scanned, {
+    docs: ["app/docs/spec.md", "docs/plan.md"],
+    code: 2,
+    here: { docs: ["docs/plan.md"], code: 1 },
+  });
+  const said = () => p.run("evidence", path.join("feature-map", "config.json"));
+  assert.match(
+    said(),
+    /^read at feat\/next: 1 documents that use feature codes and 1 source files\nread in this checkout, outside the repository of feat\/next: 1 documents that use feature codes and 1 source files \(docs\/plan\.md\)\n/,
+  );
+  // Without a branch it is all one checkout, and nothing more is said or saved.
+  p.edit((c) => delete c.import.app.ref);
+  const { scanned, ref } = gatherEvidence(p.load());
+  assert.deepEqual(scanned, {
+    docs: ["app/docs/spec.md", "docs/plan.md"],
+    code: 2,
+  });
+  assert.equal(ref, undefined);
+  assert.match(said(), /^read 2 documents .* 2 source files\n1 features/);
 });
 
 const chrome = findChrome();

@@ -20,12 +20,12 @@ import { notThere, sourceAt } from "./ref.mjs";
 import { loadFeatures, scan } from "./project.mjs";
 import { liveNorm, shownTexts } from "./html.mjs";
 import {
-  SKIP_DIRS,
   codePattern,
   codesIn,
   featureCode,
   quotedLabels,
 } from "./evidence.mjs";
+import { SKIP_DIRS } from "./project-files.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./types.js").BindingIndex} BindingIndex */

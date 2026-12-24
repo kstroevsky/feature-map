@@ -7,9 +7,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadCanvas, rel } from "./canvas.mjs";
-import { CODE_EXT, DOC_EXT, codeView } from "./code-view.mjs";
+import { codeView } from "./code-view.mjs";
 import { evidenceRoot } from "./paths.mjs";
-import { refOf, sourceAt } from "./ref.mjs";
+import { projectFiles } from "./project-files.mjs";
+import { readHere, refOf, sourceAt } from "./ref.mjs";
 import { loadFeatures } from "./project.mjs";
 import { inventory } from "./layout.mjs";
 import {
@@ -42,7 +43,9 @@ import { liveNorm, parseTokens, shownTexts, tokenString } from "./html.mjs";
 /**
  * @typedef {object} EvidenceReport
  * @property {string | null} root
- * @property {{ docs: string[], code: number }} scanned
+ * @property {string} [ref]  the copy of the branch that was read, as Git knows it; none for the checkout
+ * @property {{ docs: string[], code: number, here?: { docs: string[], code: number } }} scanned  here: those of them
+ *   that were read in the checkout although a branch is named, being outside its repository
  * @property {Record<string, FeatureEvidence>} byFeature
  * @property {BindingProposal[]} proposals
  * @property {Array<{ code: string, refs: DocRef[] }>} unknownCodes  codes the docs use that the feature list lacks
@@ -50,79 +53,10 @@ import { liveNorm, parseTokens, shownTexts, tokenString } from "./html.mjs";
 
 export { evidenceRoot };
 export const EVIDENCE_NOTE = "evidence: ";
-export const SKIP_DIRS = new Set([
-  "node_modules",
-  ".git",
-  ".hg",
-  "dist",
-  "build",
-  "out",
-  "output",
-  "coverage",
-  ".cache",
-  ".expo",
-  ".next",
-  ".turbo",
-  "Pods",
-  "DerivedData",
-  ".gradle",
-  "vendor",
-  ".venv",
-  "__pycache__",
-  ".playwright-mcp",
-]);
 // A line that changes, replaces or supersedes other codes. Not \b: it only knows Latin letters.
 const CHANGE_RE =
   /(?<!\p{L})(changes|replaces|supersedes|изменяет|меняет|заменяет)(?!\p{L})/iu;
-const MAX_FILES = 20000,
-  MAX_BYTES = 2 * 1024 * 1024;
-
-/**
- * Every file under the root worth reading, in a stable order: documents and source files, skipping dependencies,
- * build output, the map's own folder and the design copies.
- * @param {string} root
- * @param {string[]} skipAbs
- * @returns {{ docs: string[], code: string[] }}
- */
-export function listFiles(root, skipAbs) {
-  /** @type {string[]} */
-  const docs = [];
-  /** @type {string[]} */
-  const code = [];
-  let n = 0;
-  /** @param {string} dir */
-  const walk = (dir) => {
-    if (n > MAX_FILES) return;
-    /** @type {fs.Dirent[]} */
-    let entries;
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const e of entries) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        // Hidden folders hold tool state, caches and other checkouts (worktrees), never the project's own docs.
-        if (
-          e.name.startsWith(".") ||
-          SKIP_DIRS.has(e.name) ||
-          skipAbs.some((s) => p === s)
-        )
-          continue;
-        walk(p);
-      } else if (e.isFile()) {
-        if (++n > MAX_FILES) return;
-        const ext = path.extname(e.name).toLowerCase();
-        if (DOC_EXT.has(ext)) docs.push(p);
-        else if (CODE_EXT.has(ext) && !/\.min\.js$/.test(e.name)) code.push(p);
-      }
-    }
-  };
-  walk(root);
-  return { docs, code };
-}
+const MAX_BYTES = 2 * 1024 * 1024;
 
 export const normLabel = liveNorm;
 
@@ -326,6 +260,7 @@ export function gatherEvidence(cfg, o = {}) {
   const generic = (n) => shows(n).length > Math.max(3, nBoards * 0.25);
 
   const view = o.view || codeView(cfg, { ref: refOf(cfg) });
+  if (view.ref) report.ref = view.ref;
   // The branch has the map's folder, the designs and the tool too, as they were there.
   const skip = [
     path.resolve(cfg.__dir),
@@ -333,15 +268,16 @@ export function gatherEvidence(cfg, o = {}) {
     path
       .resolve(rel(cfg, cfg.page || "."))
       .replace(/[\\/]panel[\\/][^\\/]*$/, ""),
-  ].map(view.at);
+  ];
   const checklist =
     cfg.import && cfg.import.checklist
       ? sourceAt(cfg, view, cfg.import.checklist)
       : "";
-  const files = listFiles(view.dir, skip);
+  const files = projectFiles(view, skip);
   /** @param {string} p */
   const relp = (p) =>
     path.relative(root, view.real(p)).split(path.sep).join("/");
+  const here = { docs: /** @type {string[]} */ ([]), code: 0 };
   /** @param {string} id @returns {FeatureEvidence} */
   const ev = (id) =>
     (report.byFeature[id] ||= { docs: [], code: [], boards: [], related: [] });
@@ -508,7 +444,10 @@ export function gatherEvidence(cfg, o = {}) {
         });
       }
     });
-    if (any && !isList) report.scanned.docs.push(p);
+    if (any && !isList) {
+      report.scanned.docs.push(p);
+      if (readHere(view, file)) here.docs.push(p);
+    }
   }
 
   for (const file of files.code) {
@@ -520,6 +459,7 @@ export function gatherEvidence(cfg, o = {}) {
       continue;
     }
     report.scanned.code++;
+    if (readHere(view, file)) here.code++;
     const p = relp(file);
     const test =
       /(^|\/)(tests?|__tests__|e2e|\.maestro|androidTest|spec)(\/|$)|\.(test|spec)\.[a-z]+$/i.test(
@@ -535,6 +475,8 @@ export function gatherEvidence(cfg, o = {}) {
       }
     });
   }
+
+  if (here.docs.length || here.code) report.scanned.here = here;
 
   // One walkthrough per feature: the steps of the line that matched most labels on one board, in the line's order.
   /** @type {Map<string, BindingProposal[]>} */

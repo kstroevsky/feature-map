@@ -1,0 +1,80 @@
+// @ts-check
+// The project's documents and source files, as the code being read has them. A branch belongs to one repository: when
+// the app has one of its own inside the project, only that part is read on the branch, and the rest where it is.
+
+import fs from "node:fs";
+import path from "node:path";
+import { CODE_EXT, DOC_EXT } from "./code-view.mjs";
+
+/** @typedef {import("./types.js").CodeView} CodeView */
+
+export const SKIP_DIRS = new Set([
+  "node_modules",
+  ".git",
+  ".hg",
+  "dist",
+  "build",
+  "out",
+  "output",
+  "coverage",
+  ".cache",
+  ".expo",
+  ".next",
+  ".turbo",
+  "Pods",
+  "DerivedData",
+  ".gradle",
+  "vendor",
+  ".venv",
+  "__pycache__",
+  ".playwright-mcp",
+]);
+const MAX_FILES = 20000;
+
+/**
+ * Every file of the project worth reading, in a stable order: documents and source files, skipping dependencies, build
+ * output and the folders given.
+ * @param {CodeView} view
+ * @param {string[]} skip  folders by their paths in the checkout: the map's own, the design copies
+ * @returns {{ docs: string[], code: string[] }}  where to read each; `view.real` gives its path in the checkout
+ */
+export function projectFiles(view, skip) {
+  // From the checkout into the branch's copy, at the folder where its repository begins. The copy is in the map's
+  // cache, so a path already in it is not looked up again.
+  const into = (/** @type {string} */ p) =>
+    view.real(p) === p ? view.at(p) : p;
+  const left = new Set(skip.map(into));
+  /** @type {string[]} */
+  const docs = [];
+  /** @type {string[]} */
+  const code = [];
+  let n = 0;
+  /** @param {string} dir */
+  const walk = (dir) => {
+    if (n > MAX_FILES) return;
+    /** @type {fs.Dirent[]} */
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const e of entries) {
+      const p = into(path.join(dir, e.name));
+      if (e.isDirectory()) {
+        // Hidden folders hold tool state, caches and other checkouts (worktrees), never the project's own docs.
+        if (e.name.startsWith(".") || SKIP_DIRS.has(e.name) || left.has(p))
+          continue;
+        walk(p);
+      } else if (e.isFile()) {
+        if (++n > MAX_FILES) return;
+        const ext = path.extname(e.name).toLowerCase();
+        if (DOC_EXT.has(ext)) docs.push(p);
+        else if (CODE_EXT.has(ext) && !/\.min\.js$/.test(e.name)) code.push(p);
+      }
+    }
+  };
+  walk(into(view.root));
+  return { docs, code };
+}

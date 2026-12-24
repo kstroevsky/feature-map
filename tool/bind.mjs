@@ -79,7 +79,8 @@ import {
   unrecordedLine,
 } from "./lib/answer-report.mjs";
 import { codeView } from "./lib/code-view.mjs";
-import { importSources, refOf } from "./lib/ref.mjs";
+import { readLines } from "./lib/evidence-report.mjs";
+import { hereWords, importSources, refOf } from "./lib/ref.mjs";
 import { limitText } from "./lib/app-limits.mjs";
 import { captureDevice } from "./lib/app-capture.mjs";
 import { explain, gatherCoverage } from "./lib/coverage.mjs";
@@ -374,7 +375,8 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs evidence <config> [--bind [--all]] [--json]
                                                 What the project's docs and code say about each feature (by its code):
                                                 where it is described, which boards and labels they name, the code that
-                                                mentions it, on the branch import.app.ref names if there is one.
+                                                mentions it, on the branch import.app.ref names if there is one. What
+                                                is outside that branch's repository is read in this checkout, and said.
                                                 --bind turns the proposals that name their board into rules marked
                                                 "evidence:", replacing earlier ones; --all adds the rest.
   node bind.mjs app <config> [--code <dir>]... [--ui <file|dir>]... [--phase <phase>] [--save] [--todo] [--feature <id>] [--json]
@@ -962,7 +964,7 @@ async function main() {
     // describes has them.
     const I = cfg.import || {};
     const named = !pos[1] ? I : pos[1] === "tests" ? { runs: I.runs } : {};
-    const { missing, ...found } = importSources(cfg, named, () =>
+    const { missing, here, ...found } = importSources(cfg, named, () =>
       codeView(cfg, { ref: refOf(cfg) }),
     );
     /** @type {Omit<typeof found, "tests"> & { tests?: import("./lib/imports.mjs").JUnitTest[], issues?: string }} */
@@ -977,6 +979,8 @@ async function main() {
       ];
     } else if (pos[1]) Object.assign(what, { [pos[1]]: pos[2] });
     for (const l of missing) console.log("  ! " + l);
+    if (here.length)
+      console.log(`  ${hereWords(refOf(cfg))}: ${here.join(", ")}`);
     if (
       !missing.length &&
       !what.checklist &&
@@ -1297,10 +1301,7 @@ async function main() {
     }
     const e = Object.values(r.byFeature);
     const high = r.proposals.filter((x) => x.confidence === "high");
-    const at = refOf(cfg) && codeView(cfg, { ref: refOf(cfg) }).ref;
-    console.log(
-      `read ${at ? `at ${at}: ` : ""}${r.scanned.docs.length} documents that use feature codes and ${r.scanned.code} source files`,
-    );
+    for (const l of readLines(r)) console.log(l);
     console.log(
       `${e.filter((x) => x.docs.length).length} features described · ${e.filter((x) => x.boards.length).length} with boards named · ${e.filter((x) => x.code.length).length} mentioned in code`,
     );
@@ -1836,7 +1837,9 @@ async function main() {
         `no journey reaches ${c.features.missed.length} features: ${c.features.missed.slice(0, 30).join(" ")}${c.features.missed.length > 30 ? " …" : ""}`,
       );
     for (const n of r.navigation)
-      console.log(`flowchart: ${n.path}, ${n.edges.length} edges`);
+      console.log(
+        `flowchart: ${n.path}, ${n.edges.length} edges${n.here ? ` (${hereWords(refOf(cfg))})` : ""}`,
+      );
     console.log(
       `wrote ${path.relative(process.cwd(), journeysPath(cfg))}; one journey step by step: --journey <name>`,
     );

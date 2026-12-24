@@ -102,3 +102,36 @@ export function project() {
     execFileSync("node", [BIND, ...args], { cwd: root, encoding: "utf8" });
   return { root, put, git, commit, load, edit, run };
 }
+
+/**
+ * The same project with the app in a repository of its own, `app/`, inside it: `feat/next` is a branch of that one,
+ * and the project around it has no such branch. Both sides have documents, code and a flowchart.
+ */
+export function nestedProject() {
+  const p = project();
+  const chart = (/** @type {string} */ edge) =>
+    "```mermaid\ngraph TD\n  " + edge + "\n```\n";
+  const inApp = (/** @type {string[]} */ ...args) =>
+    p.git("-C", "app", ...args);
+  p.git("branch", "-qD", "feat/next");
+  p.git("rm", "-rq", "app");
+  p.put(".gitignore", ".cache/\napp/\n");
+  p.put("docs/plan.md", "MX-01 as planned\n" + chart("P --> Q"));
+  p.put("docs/words.md", "words\n");
+  p.put("scripts/make.js", "// MX-01\n");
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  p.commit("the project around the app");
+  p.put("app/docs/spec.md", "MX-01 as the checkout says\n" + chart("A --> B"));
+  p.put("app/src/Mixer.tsx", "// MX-01\n");
+  inApp("init", "-qb", "main");
+  inApp("config", "user.name", "t");
+  inApp("config", "user.email", "t@example.invalid");
+  inApp("add", "-A");
+  inApp("commit", "-qm", "the app");
+  inApp("checkout", "-qb", "feat/next");
+  p.put("app/docs/spec.md", "MX-01 as it is there\n" + chart("C --> D"));
+  inApp("mv", "src/Mixer.tsx", "src/New.tsx");
+  inApp("commit", "-qam", "next");
+  inApp("checkout", "-q", "main");
+  return p;
+}

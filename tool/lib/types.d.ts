@@ -850,7 +850,10 @@ export interface ExtractResult {
 export interface CodeView {
   /** The project's folder in the checkout; answers and evidence give paths from here. */
   root: string;
-  /** Where this view's files are on disk: `root`, or the same folder of the unpacked commit. */
+  /**
+   * Where this view has the project's folder: `root`, or the same folder of the unpacked commit. It is `root` too when
+   * the commit's repository is only a part of the project: `projectFiles` walks the project right in every case.
+   */
   dir: string;
   /** In full; "" outside git. */
   commit: string;

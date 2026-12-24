@@ -107,13 +107,26 @@ export function notThere(cfg, view, paths) {
   });
 }
 
+/**
+ * Whether a file is read in the checkout although a branch is named: the branch is of one repository, and says nothing
+ * about what is outside it.
+ * @param {CodeView} view
+ * @param {string} file  where it is read
+ */
+export const readHere = (view, file) =>
+  view.ref !== "" && view.real(file) === file;
+
+/** How to say so. @param {string} ref */
+export const hereWords = (ref) =>
+  `read in this checkout, outside the repository of ${ref}`;
+
 /** What a person calls a file of this view: its path in the project. @param {CodeView} view @param {string} file */
 const nameOf = (view, file) =>
   path.relative(view.root, view.real(file)).split(path.sep).join("/");
 
 /**
  * The sources to import, where the code being read has them. One that the branch does not have is left out and said in
- * `missing`: the checkout's own could be about other code.
+ * `missing`: the checkout's own could be about other code. `here` names those outside the branch's repository.
  * @param {WorkspaceConfig} cfg
  * @param {Pick<Import, "checklist" | "runs" | "tests" | "parity">} named  what to look for, as the config names it
  * @param {() => CodeView} read  the code; asked for only when a source is outside the map's folder
@@ -123,6 +136,8 @@ export function importSources(cfg, { checklist, runs, tests, parity }, read) {
   let view;
   /** @type {string[]} */
   const missing = [];
+  /** @type {string[]} */
+  const here = [];
   /** @param {string | undefined} p @returns {string}  "" when it is not named, or not there */
   const find = (p) => {
     if (!p) return "";
@@ -131,7 +146,11 @@ export function importSources(cfg, { checklist, runs, tests, parity }, read) {
     view ||= read();
     const lost = notThere(cfg, view, [p]);
     missing.push(...lost);
-    return lost.length ? "" : view.at(own);
+    if (lost.length) return "";
+    const file = view.at(own);
+    if (readHere(view, file) && fs.existsSync(file))
+      here.push(nameOf(view, file));
+    return file;
   };
   const list = find(checklist);
   const folder = find(runs);
@@ -150,5 +169,6 @@ export function importSources(cfg, { checklist, runs, tests, parity }, read) {
     }),
     parity: find(parity),
     missing,
+    here,
   };
 }
