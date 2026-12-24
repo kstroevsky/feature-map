@@ -1,5 +1,6 @@
 import { changedRows, docsFrom } from "../live";
 import { builtInArtifactPort } from "../artifact-port";
+import { MAP_DIR, blocked, lastMap } from "./map";
 
 export type Canvas = {
   id: string;
@@ -14,13 +15,19 @@ export type Marker = {
   tool?: string;
   every?: number;
   commit?: boolean | string;
+  push?: boolean;
 };
 export type Live = Record<
   string,
   { version: string; files: Record<string, string> }
 >;
 export type Ctx = {
+  /** The code: every command runs here. */
   root: string;
+  /** The map has a branch of its own, opened in `.feature-map/`. */
+  own: boolean;
+  /** The folder of the marker: its paths start there. */
+  home: string;
   mk: Marker;
   cfgPath: string;
   cfgDir: string;
@@ -44,26 +51,58 @@ export async function hhmm($: any): Promise<string> {
   );
 }
 
-export async function context($: any): Promise<Ctx | null> {
+/** The project's marker: the map's own, else the one in the code. What `openMap` found decides, once it has looked. */
+export async function marker(
+  $: any,
+): Promise<{ root: string; own: boolean; home: string; mk: Marker } | null> {
   const root: string = await $.session.root();
-  if (!(await $.fs.exists(`${root}/${MARKER}`))) return null;
-  const mk: Marker = JSON.parse(await $.fs.read(`${root}/${MARKER}`));
-  const cfgPath = `${root}/${mk.config}`;
+  const map = lastMap(root);
+  const dir = `${root}/${MAP_DIR}`;
+  const own = map ? map.kind === "own" : await $.fs.exists(`${dir}/${MARKER}`);
+  if (own && map && !map.config) return null;
+  const home = own ? dir : root;
+  if (!(await $.fs.exists(`${home}/${MARKER}`))) return null;
+  const mk: Marker = JSON.parse(await $.fs.read(`${home}/${MARKER}`));
+  return { root, own, home, mk };
+}
+
+const toolPath = (c: { own: boolean; mk: Marker }) =>
+  c.mk.tool || (c.own ? "tool/bind.mjs" : "tools/feature-bind/bind.mjs");
+/** A path of the marker as it is from the project's root, for people and for commands. */
+const fromRoot = (c: { own: boolean }, p: string) =>
+  c.own ? `${MAP_DIR}/${p}` : p;
+export const toolFromRoot = (c: Ctx) => fromRoot(c, toolPath(c));
+export const configFromRoot = (c: Ctx) => fromRoot(c, c.mk.config);
+
+export async function context($: any): Promise<Ctx | null> {
+  const found = await marker($);
+  if (!found) return null;
+  const { root, own, home, mk } = found;
+  const cfgPath = `${home}/${mk.config}`;
   const cfgDir = cfgPath.replace(/\/[^/]+$/, "");
   const cfg = JSON.parse(await $.fs.read(cfgPath));
   return {
     root,
+    own,
+    home,
     mk,
     cfgPath,
     cfgDir,
     cfg,
-    tool: `${root}/${mk.tool || "tools/feature-bind/bind.mjs"}`,
+    tool: `${home}/${toolPath(found)}`,
     pullDir: `${cfgDir}/${cfg.cache || ".pull"}`,
     canvases: (cfg.canvases || []).filter((c: Canvas) => c.url),
   };
 }
 
 export async function node($: any, c: Ctx, args: string[], timeoutMs = 120000) {
+  if (c.own) {
+    const map = lastMap(c.root);
+    const why = map
+      ? blocked(map)
+      : "The map's copy of the tool is not checked.";
+    if (why) throw new Error(why);
+  }
   return $.process.run(["node", c.tool, ...args], { cwd: c.root, timeoutMs });
 }
 

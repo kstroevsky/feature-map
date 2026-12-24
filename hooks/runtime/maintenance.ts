@@ -1,6 +1,7 @@
 import { listingFrom, savedFrom } from "../live";
 import { artifacts, context, node, readCollection, MARKER } from "./project";
 import type { Ctx } from "./project";
+import { blocked, openMap } from "./map";
 import { commitSync } from "./git";
 import { ask, handOff, handedTo } from "./agents";
 
@@ -129,7 +130,7 @@ export async function reorganize($: any): Promise<string> {
     .join("\n");
 }
 
-/** /designs upgrade: replaces the project's tools/feature-bind with the plugin's copy, then tests and rebuilds. */
+/** /designs upgrade: replaces the project's copy of the tool with the plugin's, then tests and rebuilds. */
 export async function upgradeTool($: any): Promise<string> {
   const c = await context($);
   if (!c) return `No ${MARKER} here.`;
@@ -142,6 +143,9 @@ export async function upgradeTool($: any): Promise<string> {
   );
   if (u.exitCode !== 0)
     return "Upgrade failed: " + (u.stderr || u.stdout).trim();
+  // The copy on the branch is another one now: it is looked at again before it runs.
+  const why = c.own ? blocked(await openMap($)) : "";
+  if (why) return `Tool upgraded ${v.project} → ${v.plugin}. ${why}`;
   const t = await $.process.run(
     [
       "env",
@@ -154,16 +158,22 @@ export async function upgradeTool($: any): Promise<string> {
   );
   const tests = /# pass (\d+)[\s\S]*# fail (\d+)/.exec(t.stdout) || [];
   const b = await node($, c, ["build", c.cfgPath], 180000);
+  const checked = c.own ? await selfCheck($) : "";
   $.ui.status(`designs: tool ${v.plugin}`);
   const head = [
     `[feature-map] Upgraded the project's feature-map tool from ${v.project} to ${v.plugin}:`,
     u.stdout.trim(),
     `Tests: ${tests[1] || "?"} passed, ${tests[2] || "?"} failed.`,
+    ...(checked ? ["Checks with the new copy:", checked] : []),
   ];
   // Failing (or unreadable) tests need the person; a clean upgrade only needs publishing.
   if (tests[2] !== "0") {
     ask($, c, head, b.stdout, "Show me the failures before publishing. ");
     return `Tool upgraded ${v.project} → ${v.plugin}; tests need a look.`;
+  }
+  if (/^✗/m.test(checked)) {
+    ask($, c, head, b.stdout, "Show me the failed checks before publishing. ");
+    return `Tool upgraded ${v.project} → ${v.plugin}; its checks need a look.`;
   }
   const who = await handOff($, c, head, b.stdout, []);
   return `Tool upgraded ${v.project} → ${v.plugin}; tests pass; ${handedTo(who)} publishes.`;

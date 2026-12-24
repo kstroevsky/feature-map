@@ -91,6 +91,8 @@ function harness(options: {
   };
   const c: Ctx = {
     root: "/proj",
+    own: false,
+    home: "/proj",
     mk: { config: "feature-map/.feature-map.json", map: "https://map.invalid" },
     cfgPath: "/proj/feature-map/config.json",
     cfgDir: "/proj/feature-map",

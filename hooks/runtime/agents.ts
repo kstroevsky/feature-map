@@ -1,6 +1,6 @@
 import { buildParts, notesToRead, tierFor } from "../live";
 import type { Tier } from "../live";
-import { outDir } from "./project";
+import { configFromRoot, outDir } from "./project";
 import type { Ctx } from "./project";
 
 export type SpawnResult =
@@ -162,7 +162,7 @@ export function askToReadNotes($: any, c: Ctx, build: string): boolean {
 
 /** Claude in the main session: for what needs the person (failed tests, a call an agent handed back), or when no agent can start. */
 export function ask($: any, c: Ctx, head: string[], build: string, extra = "") {
-  const dir = c.mk.config.replace(/[^/]+$/, "");
+  const dir = configFromRoot(c).replace(/[^/]+$/, "");
   submit($, {
     text: [
       ...taskLines(head, build),

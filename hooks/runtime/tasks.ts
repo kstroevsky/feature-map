@@ -1,4 +1,10 @@
-import { context, MARKER, readCollection } from "./project";
+import {
+  configFromRoot,
+  context,
+  MARKER,
+  readCollection,
+  toolFromRoot,
+} from "./project";
 import type { Ctx } from "./project";
 
 const OPEN_STATUSES = new Set(["pending", "accepted", "running"]);
@@ -153,8 +159,8 @@ function shellArg(value: string): string {
 }
 
 function formatTaskDetail(task: NormalizedTask, c: Ctx): string {
-  const tool = shellArg(c.mk.tool || "tools/feature-bind/bind.mjs");
-  const cfg = shellArg(c.mk.config);
+  const tool = shellArg(toolFromRoot(c));
+  const cfg = shellArg(configFromRoot(c));
   const taskArg = shellArg(task.docId);
   const lines = [
     `Task ${task.id} [${task.status}]`,

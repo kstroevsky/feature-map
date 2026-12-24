@@ -49,7 +49,7 @@ const norm = (p: string) => {
 /**
  * Commits what a sync changed (the feature map's folder and the design copies) with what changed as the message,
  * so every design version and every call has a history. Only those paths: anything else staged stays staged.
- * Projects opt in with `"commit": true` in .feature-map.json.
+ * Projects opt in with `"commit": true` in .feature-map.json. On a branch of its own the tool saves each command itself.
  */
 export async function commitSync(
   $: any,
@@ -57,7 +57,7 @@ export async function commitSync(
   title: string,
   lines: string[],
 ): Promise<string> {
-  if (!c.mk.commit) return "";
+  if (!c.mk.commit || c.own) return "";
   const cfgRel = norm(c.mk.config.replace(/\/?[^/]+$/, ""));
   const paths = [
     ...new Set([
@@ -107,8 +107,7 @@ export async function historyText($: any): Promise<string> {
       "20",
       "--date=format:%d %b %H:%M",
       "--format=%h  %ad  %s",
-      "--",
-      cfgRel,
+      ...(c.own ? ["refs/heads/feature-map", "--"] : ["--", cfgRel]),
     ],
     { cwd: c.root, timeoutMs: 20000 },
   );

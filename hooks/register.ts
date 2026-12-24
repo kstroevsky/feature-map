@@ -16,9 +16,18 @@ import {
   node,
   changedFeaturesFile,
   readFeatures,
+  marker,
   MARKER,
 } from "./runtime/project";
-import type { Canvas, Marker, Live } from "./runtime/project";
+import type { Canvas, Live } from "./runtime/project";
+import {
+  acceptTool,
+  blocked,
+  closedText,
+  openMap,
+  unknownText,
+  withNotes,
+} from "./runtime/map";
 import { holdLock, dropLock, commitSync, historyText } from "./runtime/git";
 import {
   newer,
@@ -57,6 +66,7 @@ import { getIssuesNote, importInto } from "./runtime/imports";
 // A project opts in with `.feature-map.json` at its root (written by `/designs init`):
 //   { "config": "feature-map/config.json", "map": "<feature map artifact URL>",
 //     "tool": "tools/feature-bind/bind.mjs", "every": 5 }
+// A map can also have a Git branch of its own, `feature-map`: the mod opens it in `.feature-map/` and works there.
 // At session start (to catch up) and every `every` minutes the mod lists each design's files with the Artifact tool and lets the
 // project's own tool compare them with the local copies. Nothing changed: only the status line
 // moves, with no model call and nothing in the chat. Boards changed: it pulls them (the tool keeps
@@ -75,11 +85,34 @@ const SETTLE_CAP = 30 * 60000;
 let settle: Settle = { sig: "", since: 0 };
 // The URLs each design answers to (its configured one, and the one the Artifact tool reports), by design id.
 const aliases = new Map<string, string>();
+// The unknown copy of the tool that Claude was told about: once, not at every check.
+let toldOf = "";
 
 async function sync($: any, reason: string): Promise<string> {
   if (running) return "A design check is already running.";
   running = true;
   try {
+    const map = await openMap($);
+    const why = blocked(map);
+    if (why) {
+      last = why;
+      const unknown = unknownText(map);
+      $.ui.status(
+        `designs: ${unknown ? "unknown copy of the tool" : "the map is not open"}, see /designs status`,
+      );
+      if (unknown && unknown !== toldOf) {
+        toldOf = unknown;
+        submit($, {
+          text: [
+            `[feature-map] ${unknown}`,
+            "",
+            "Show me what changed in the tool on the branch feature-map, and ask me. Do not run that copy, and do not accept it yourself.",
+          ].join("\n"),
+        });
+      }
+      return last;
+    }
+    toldOf = "";
     const c = await context($);
     if (!c)
       return `No ${MARKER} here: this project has no feature map. /designs init sets one up.`;
@@ -476,13 +509,17 @@ export const register: Register = (on) => {
     await $.command.register({
       name: "designs",
       description:
-        'Feature map: /designs (check now) · status · log · doctor · init "<Name>" id=<url> · fold · tasks · upgrade · reorganize · pause · resume',
+        'Feature map: /designs (check now) · status · log · doctor · init "<Name>" id=<url> · fold · tasks · upgrade · trust · reorganize · pause · resume',
     });
     try {
-      const root: string = await $.session.root();
-      if (await $.fs.exists(`${root}/${MARKER}`)) {
-        const mk: Marker = JSON.parse(await $.fs.read(`${root}/${MARKER}`));
-        const minutes = Math.max(1, Number(mk.every || 5));
+      let failed = "";
+      const map = await openMap($).catch((err: any) => {
+        failed = String(err && err.message);
+        return null;
+      });
+      const found = await marker($);
+      if (found || map?.kind === "own") {
+        const minutes = Math.max(1, Number(found?.mk.every || 5));
         timer = $.clock.every(minutes * 60000, () => {
           if (!paused) void sync($, "scheduled");
         });
@@ -499,6 +536,9 @@ export const register: Register = (on) => {
               `designs: tool ${v.plugin} available, /designs upgrade`,
             );
         }
+        const note =
+          failed || blocked(map).split("\n")[0] || (map && map.notes[0]);
+        if (note) $.ui.status(`designs: ${note}`);
       }
     } catch {
       /* no marker or unreadable: stay idle */
@@ -520,13 +560,15 @@ export const register: Register = (on) => {
           ? `\nMap: build ${b.buildId}, published and checked.`
           : `\nMap: the latest build (${b.buildId}) is not confirmed on the map yet${pub ? `; the map was last checked as build ${pub}` : ""}.`;
       return {
-        text:
+        text: await withNotes(
+          $,
           (paused ? "Paused. " : "") +
-          last +
-          map +
-          (via
-            ? ` (listing read from the tool's ${via === "record" ? "typed record" : "text, as a fallback"})`
-            : ""),
+            last +
+            map +
+            (via
+              ? ` (listing read from the tool's ${via === "record" ? "typed record" : "text, as a fallback"})`
+              : ""),
+        ),
       };
     }
     if (arg === "pause") {
@@ -538,6 +580,20 @@ export const register: Register = (on) => {
       paused = false;
       return { text: await sync($, "resumed") };
     }
+    if (["fold", "upgrade", "reorganize", "doctor"].includes(arg)) {
+      // These run the map's copy of the tool: it is looked at first. An upgrade replaces it, known or not.
+      try {
+        const map = await openMap($);
+        const why = arg === "upgrade" ? closedText(map) : blocked(map);
+        if (why) return { text: await withNotes($, why) };
+      } catch (err: any) {
+        return { text: String(err && err.message) };
+      }
+    }
+    if (arg === "trust") {
+      const { ok, text } = await acceptTool($);
+      return { text: ok ? `${text}\n${await sync($, "asked")}` : text };
+    }
     if (arg === "fold") return { text: await foldDecisions($) };
     if (arg === "tasks") return { text: await listTasks($, rest.join(" ")) };
     if (arg === "init") return { text: await initProject($, rest.join(" ")) };
@@ -545,7 +601,7 @@ export const register: Register = (on) => {
     if (arg === "log") return { text: await historyText($) };
     if (arg === "reorganize") return { text: await reorganize($) };
     if (arg === "doctor") return { text: await selfCheck($) };
-    return { text: await sync($, "asked") };
+    return { text: await withNotes($, await sync($, "asked")) };
   });
 
   // An agent this mod started reports here, not in the chat. The main session hears back only when the agent
