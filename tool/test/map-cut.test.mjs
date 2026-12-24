@@ -85,7 +85,7 @@ const level = (q) => {
   assert.equal(head(q), tip(q));
   assert.equal(inFolder(q, "status", "--porcelain", "--ignored"), "");
   assert.deepEqual(
-    fs.readdirSync(side(q)).filter((f) => /lock|next/.test(f)),
+    fs.readdirSync(side(q)).filter((f) => /lock|next|check/.test(f)),
     [],
   );
 };
@@ -185,6 +185,29 @@ test("a killed move forward is not open; `where --checkout` finishes it, also wh
   level(q);
 });
 
+test("a file that Git was writing when it was killed, with a part of its text or none, is written again", () => {
+  for (const make of [cutOpen, cutForward]) {
+    const q = make();
+    // The first is in every save, the other two only in the newer one or changed by it.
+    for (const [name, size] of /** @type {Array<[string, number]>} */ ([
+      ...(make === cutOpen ? [["config.json", 40]] : []),
+      ["a.txt", 0],
+      ["design/app/canvas.json", 1],
+    ]))
+      fs.truncateSync(path.join(folder(q), name), size);
+    const s = findMap(q.root, { checkout: true });
+    assert.deepEqual([!!s.config, s.notes], [true, []]);
+    level(q);
+  }
+  // The same when it was the finishing that was killed.
+  const q = cutForward();
+  fs.copyFileSync(side(q, "index"), side(q, "index.next"));
+  fs.truncateSync(path.join(folder(q), "config.json"), 0);
+  fs.rmSync(path.join(folder(q), ".gitignore"));
+  assert.equal(findMap(q.root, { checkout: true }).moved, true);
+  level(q);
+});
+
 test("a killed move forward with edits in the folder: nothing is replaced, and the lock to delete is named", () => {
   const q = cutForward();
   const edits = /** @type {Array<[string, string | null]>} */ ([
@@ -192,6 +215,7 @@ test("a killed move forward with edits in the folder: nothing is replaced, and t
     ["a.txt", "my own words\n"], // new in that save
     ["z.txt", "my own words\n"], // the same, and Git had not come to it
     ["config.json", null],
+    ["config.json", "{"], // its beginning, but no save was writing it
   ]);
   for (const [name, words] of edits) {
     const file = path.join(folder(q), name);

@@ -9,7 +9,7 @@ import { commitOf, git, gitBytes } from "../git.mjs";
 import { MAP_DIR } from "../paths.mjs";
 import { MAP_REF, WHOLE, mapGit, several } from "./git.mjs";
 
-/** @typedef {{ status: string, id: string, file: string }} Change */
+/** @typedef {{ status: string, was: string, id: string, file: string }} Change  was, id: what is in the file */
 
 /**
  * The files that only the code's own exclude list hides. Every checkout shares that list, the map's folder too, and a
@@ -105,8 +105,8 @@ function changes(dir, args, input) {
     [...args.slice(0, 1), "-r", "-z", "--no-renames", ...args.slice(1)],
     { input },
   ).toString("latin1");
-  return [...found.matchAll(/:\d+ \d+ \w+ (\w+) ([A-Z])\0([^\0]+)\0/g)].map(
-    ([, id, status, file]) => ({ id, status, file }),
+  return [...found.matchAll(/:\d+ \d+ (\w+) (\w+) ([A-Z])\0([^\0]+)\0/g)].map(
+    ([, was, id, status, file]) => ({ was, id, status, file }),
   );
 }
 
@@ -130,15 +130,36 @@ function brought(dir, head) {
   return known;
 }
 
-/** @param {string} dir @param {string} file  as `latin1` */
-const onDisk = (dir, file) =>
-  fs.existsSync(
-    Buffer.from(`${Buffer.from(dir).toString("latin1")}/${file}`, "latin1"),
-  );
+/** The path of a file named in `latin1`, byte by byte. @param {string} dir @param {string} file */
+const pathOf = (dir, file) =>
+  Buffer.concat([Buffer.from(`${dir}/`), Buffer.from(file, "latin1")]);
+
+/**
+ * Whether a file holds only the beginning of one of its versions, or nothing: Git was writing it when it was killed.
+ * @param {string} dir
+ * @param {string} file
+ * @param {string[]} versions
+ */
+function halfWritten(dir, file, versions) {
+  try {
+    const at = pathOf(dir, file);
+    if (!fs.lstatSync(at).isFile()) return false;
+    const part = fs.readFileSync(at);
+    return versions.some((id) => {
+      const whole = gitBytes(dir, ["cat-file", "blob", id]);
+      return (
+        part.length < whole.length &&
+        part.equals(whole.subarray(0, part.length))
+      );
+    });
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Finishes a checkout that was cut short: the folder is then as its own commit has it, and a move forward starts anew.
- * Only when every file in it is one that Git has: a file that was being written looks like somebody's edit.
+ * Only when Git has all that is in the files: an edit made since is not replaced.
  * @param {string} dir
  * @param {string} entry
  * @returns {string}  why not, and what to do; "" when it is done
@@ -161,33 +182,40 @@ export function finish(dir, entry) {
     fs.rmSync(path.join(dir, ".git")); // nothing but the link yet: the folder is opened as a new one
     return "";
   }
-  // In an index beside the real one: until it is complete, the folder still counts as cut short.
+  // Beside the real index: until that is there and complete, the folder counts as cut short. The second one is there
+  // from the moment files are written.
+  const check = path.join(entry, "index.check");
   const next = path.join(entry, "index.next");
-  const env = { GIT_INDEX_FILE: next };
-  for (const left of [next, `${next}.lock`]) fs.rmSync(left, { force: true });
+  const env = { GIT_INDEX_FILE: check };
+  // The commit's own files are written by a first checkout, and by this when it was killed itself.
+  const own = first || fs.existsSync(next);
+  for (const left of [check, `${check}.lock`, `${next}.lock`])
+    fs.rmSync(left, { force: true });
   mapGit(dir, ["read-tree", head], { env });
   const known = first ? new Map() : brought(dir, head);
   addAll(
     dir,
     env,
-    [...known.keys()].filter((file) => onDisk(dir, file)),
+    [...known.keys()].filter((file) => fs.existsSync(pathOf(dir, file))),
   );
   const tree = mapGit(dir, ["write-tree"], { env });
   const found = changes(dir, ["diff-tree", head, tree]);
   /** @param {Change} c */
   const added = (c) => c.status === "A" && !known.has(c.file);
-  const odd = found.filter(
-    (c) =>
-      !added(c) &&
-      !(c.status === "D"
-        ? first || known.has(c.file)
-        : known.get(c.file)?.has(c.id)),
-  );
+  const odd = found.filter((c) => {
+    if (added(c)) return false;
+    if (c.status === "D") return !own && !known.has(c.file);
+    const versions = [...(known.get(c.file) || [])];
+    if (versions.includes(c.id)) return false;
+    if (own && c.status !== "A") versions.push(c.was);
+    return !halfWritten(dir, c.file, versions);
+  });
   // What somebody staged and then put back in the file is only in the index that goes.
   if (!first)
     for (const c of changes(dir, ["diff-index", "--cached", head]))
       if (c.status !== "D" && !known.get(c.file)?.has(c.id)) odd.push(c);
   if (odd.length) {
+    fs.rmSync(check, { force: true });
     const files = new Set(odd.map((c) => c.file));
     return stop([...files].map((f) => Buffer.from(f, "latin1").toString()));
   }
@@ -199,7 +227,10 @@ export function finish(dir, entry) {
       input: Buffer.from(theirs.join(""), "latin1"),
     });
   const now = mapGit(dir, ["write-tree"], { env });
-  mapGit(dir, ["read-tree", "-m", "-u", now, head], { env });
+  fs.renameSync(check, next);
+  mapGit(dir, ["read-tree", "-m", "-u", now, head], {
+    env: { GIT_INDEX_FILE: next },
+  });
   fs.renameSync(next, index);
   for (const left of first ? [lock, locked] : [lock])
     fs.rmSync(left, { force: true });
