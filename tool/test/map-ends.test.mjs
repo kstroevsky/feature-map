@@ -4,8 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { folder, inFolder, tip } from "./helpers/map-repos.mjs";
-import { asCommand, one } from "./helpers/map-saves.mjs";
+import { asCommand, one, programOf } from "./helpers/map-saves.mjs";
+
+/** @typedef {import("./helpers/repo.mjs").Repo} Repo */
 
 const HALF = `fs.writeFileSync(".feature-map/plan/half.json", "[]");`;
 /** A repository with no commit in the map's folder: Git cannot make a tree of the folder then. */
@@ -66,4 +69,57 @@ test("a command that has ended well, and Git cannot read the folder: it says tha
   fs.rmSync(path.join(folder(p), "nested"), { recursive: true });
   assert.equal(asCommand(p, `console.log("x");`).status, 0);
   assert.equal(inFolder(p, "status", "--porcelain"), "?? plan/half.json");
+});
+
+/**
+ * Runs a text as a command, and sends it a signal at its first word.
+ * @param {Repo} p
+ * @param {string} body
+ * @param {NodeJS.Signals} signal
+ * @returns {Promise<{ code: number | null, by: string | null, err: string }>}
+ */
+const signalled = (p, body, signal) =>
+  new Promise((resolve) => {
+    const child = spawn(process.execPath, programOf(body), {
+      cwd: p.root,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let err = "";
+    child.stdout.once("data", () => child.kill(signal));
+    child.stderr.on("data", (d) => (err += d));
+    child.on("close", (code, by) => resolve({ code, by, err }));
+  });
+
+test("a command is stopped from outside: what it left is said, and it ends by that signal", async () => {
+  const waits = `await new Promise((r) => setTimeout(r, 20_000));`;
+  // Nothing is heard while it does this: the signal is, right after.
+  const works = `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700);`;
+  for (const [signal, rest] of /** @type {const} */ ([
+    ["SIGINT", waits],
+    ["SIGTERM", waits],
+    ["SIGHUP", waits],
+    ["SIGINT", works],
+    ["SIGTERM", `${works} throw new Error("stopped");`],
+  ])) {
+    const p = one();
+    const before = tip(p);
+    const r = await signalled(
+      p,
+      `${HALF} console.log("begun"); ${rest}`,
+      signal,
+    );
+    const at = `${signal} ${rest} ${r.err}`;
+    assert.deepEqual([r.code, r.by], [null, signal], at);
+    assert.match(
+      r.err,
+      /^not saved: .*plan\/half\.json.*\n {2}cd .* save begun\n$/,
+      at,
+    );
+    assert.equal(tip(p), before);
+    assert.equal(inFolder(p, "status", "--porcelain"), "?? plan/half.json");
+  }
+  // With nothing changed there is nothing to say.
+  const p = one();
+  const r = await signalled(p, `console.log("begun"); ${waits}`, "SIGINT");
+  assert.deepEqual([r.by, r.err], ["SIGINT", ""]);
 });

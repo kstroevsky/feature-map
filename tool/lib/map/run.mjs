@@ -133,6 +133,29 @@ export async function withMap(argv, run) {
   process.exitCode = status ?? 1;
 }
 
+/**
+ * Somebody ends the process from outside: first `say`, then the end that the signal is.
+ * @param {() => void} say
+ * @returns {() => void}  takes this away again
+ */
+function onSignal(say) {
+  /** @type {NodeJS.Signals[]} */
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+  const off = () => signals.forEach((s) => process.off(s, end));
+  /** @param {NodeJS.Signals} signal */
+  const end = (signal) => {
+    off();
+    say();
+    process.kill(process.pid, signal);
+  };
+  signals.forEach((s) => process.on(s, end));
+  return off;
+}
+
+/** A signal that came while the process was busy is heard now: Node looks for it once in each turn. */
+const heard = () =>
+  new Promise((resolve) => setImmediate(() => setImmediate(resolve)));
+
 /** @param {string} dir @param {string[]} argv @param {() => Promise<void>} run */
 async function saved(dir, argv, run) {
   /** @type {string} */
@@ -177,18 +200,20 @@ async function saved(dir, argv, run) {
     if (left()) process.exitCode ||= 1;
   };
   process.once("exit", ended);
+  const off = onSignal(left);
   console.log = (...args) => {
     said.push(format(...args));
     log(...args);
   };
   try {
-    await run();
+    await run().finally(heard);
   } catch (e) {
     left();
     throw e;
   } finally {
     console.log = log;
     process.off("exit", ended);
+    off();
   }
   try {
     if (treeOf(dir) === before) return;
