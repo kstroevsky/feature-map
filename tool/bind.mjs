@@ -447,7 +447,8 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs app <config> --verdict <id> --state in|partial|missing|removed [--note "..."] [--files a.tsx:12,b.ts]
                 [--ref <branch>] [--by claude]
                                                 Records what reading the code showed (plan/app.json), with the commit
-                                                and the cited code; --state clear removes it. A verdict wins over the
+                                                and the cited code; --state clear removes it (with --ref, on a map of
+                                                several branches, only the one used there). A verdict wins over the
                                                 match. It is about this checkout, or the branch named with --ref; a
                                                 place on another branch is written <branch>:<path>[:<line>].
                                                 Once the cited code changes, the answer no longer counts and --todo
