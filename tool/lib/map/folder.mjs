@@ -41,6 +41,22 @@ const checkouts = (top) =>
       head: /^HEAD (\w+)$/m.exec(entry)?.[1] || "",
     }));
 
+/** What the repository still has of a folder that is gone. @param {string} top @param {string} dir */
+const listed = (top, dir) =>
+  checkouts(top).find((c) => c.dir.normalize("NFC") === dir.normalize("NFC"));
+
+/**
+ * The commit a deleted folder was at, when the branch does not hold it: nothing else names it, and opening the folder at
+ * the branch would drop it. Else "".
+ * @param {string} top
+ * @param {string} dir
+ * @param {string} tip
+ */
+export function leftAt(top, dir, tip) {
+  const head = listed(top, dir)?.head || "";
+  return head && !holds(top, head, tip) && isMap(top, head) ? head : "";
+}
+
 /** The command that brings a deleted branch back, when a checkout still has it. @param {string} top */
 export function restoring(top) {
   const heads = checkouts(top)
@@ -71,17 +87,14 @@ export function hide(top) {
  * @param {string} commit
  */
 export function open(top, dir, commit) {
-  // Only over a folder that Git still lists and that is gone: `--force` would also pass other refusals.
-  const same = (/** @type {string} */ p) =>
-    p.normalize("NFC") === dir.normalize("NFC");
-  const listed = checkouts(top).some((c) => same(c.dir));
   mapGit(top, [
     // A person's setting for relative links would be written into the code's own settings.
     ...["-c", "worktree.useRelativePaths=false"],
     "worktree",
     "add",
     "--quiet",
-    ...(listed ? ["--force"] : []),
+    // Only over a folder that Git still lists and that is gone: it would also pass other refusals.
+    ...(listed(top, dir) ? ["--force"] : []),
     "--detach",
     MAP_DIR,
     commit,

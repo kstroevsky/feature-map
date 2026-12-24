@@ -149,6 +149,31 @@ test("forward: commits the branch does not have stay in the folder, and are said
   assert.match(shown.notes.join(), /checkout --detach feature-map`/);
 });
 
+test("a commit made by hand is still there when the folder was deleted and is opened again", () => {
+  for (const wayOut of ["clean", "rm"]) {
+    const q = opened(copy(gone));
+    q.put(".feature-map/plan/mine.json", "[]\n");
+    inFolder(q, "add", "-A");
+    inFolder(q, "commit", "-qm", "by hand");
+    const mine = head(q);
+    q.commitTo("feature-map", "a save", { "plan/new.json": "[]" });
+    if (wayOut === "clean") q.git("clean", "-ffdxq");
+    else fs.rmSync(folder(q), { recursive: true });
+    assert.equal(fs.existsSync(folder(q)), false);
+    assert.match(findMap(q.root).notes.join(), /commits that the branch/);
+    const s = findMap(q.root, { checkout: true });
+    assert.deepEqual([s.made, s.moved, head(q)], [true, false, mine]);
+    assert.match(s.notes.join(), /log feature-map\.\.HEAD/);
+    assert.ok(fs.existsSync(path.join(folder(q), "plan/mine.json")));
+    // Once the branch has them, the folder is opened at the branch.
+    q.git("update-ref", "refs/heads/feature-map", mine);
+    q.commitTo("feature-map", "a newer save", { "plan/new.json": "[]" });
+    fs.rmSync(folder(q), { recursive: true });
+    assert.deepEqual(findMap(q.root, { checkout: true }).notes, []);
+    assert.equal(head(q), tip(q));
+  }
+});
+
 test("the folder's files as a tree: every edit counts, and only its own ignore file", () => {
   const q = opened(copy(gone));
   const dir = folder(q);

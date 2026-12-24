@@ -11,6 +11,7 @@ import {
   forward,
   hide,
   isMap,
+  leftAt,
   open,
   restoring,
   shown,
@@ -147,18 +148,21 @@ function look(status, at, checkout) {
     );
   else if (!checkout)
     say(
-      `the map is not open in this checkout yet: \`where --checkout\` opens it in ${MAP_DIR}/`,
+      leftAt(top, dir, from)
+        ? `${MAP_DIR}/ was deleted, with commits that the branch ${MAP_BRANCH} does not have: \`where --checkout\` opens it at them again`
+        : `the map is not open in this checkout yet: \`where --checkout\` opens it in ${MAP_DIR}/`,
     );
   else {
     hide(top);
     if (!tip) makeBranch(top, from);
     try {
-      open(top, dir, from);
+      open(top, dir, leftAt(top, dir, from) || from);
       status.made = true;
     } catch (e) {
       if (placeOf(dir, common).place !== "open") throw e; // else another process was first
     }
     status.config = config;
+    say(standing(dir).why);
     if (shown(top))
       say(
         `a .gitignore shows ${MAP_DIR}/ again to the code's Git: add the line /${MAP_DIR}/ at its end`,
