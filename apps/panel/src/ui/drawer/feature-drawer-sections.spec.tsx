@@ -283,4 +283,51 @@ describe("drawer sections and evidence", () => {
     expect(footerHtml).toContain("1 of 4 in this list");
     expect(footerHtml).toContain("<kbd>j</kbd>");
   });
+
+  it("shows an answer to check again apart from the current state", () => {
+    const render = (
+      standing: string | null,
+      earlier: {
+        label: string;
+        by: string;
+        note: string;
+        why: string;
+      } | null,
+    ) =>
+      renderToStaticMarkup(
+        <DrawerAppEvidence
+          statusKey="code"
+          statusLabel="In the app's code"
+          screens={[]}
+          standing={standing}
+          earlier={earlier}
+          verdictPrefix={null}
+          verdictNote={null}
+          unverifiedHint={false}
+          places={[]}
+          totalPlaces={0}
+          expanded={false}
+          related={[]}
+          onToggleExpand={() => {}}
+          t={id}
+        />,
+      );
+    const again = render(null, {
+      label: "Partly in the app",
+      by: "claude · 2026-12-20",
+      note: "Only CSV is exported",
+      why: "The cited line is gone.",
+    });
+    expect(again).toContain("Earlier answer, to check again");
+    expect(again).toContain("Partly in the app");
+    expect(again).toContain("The cited line is gone.");
+    expect(again).toContain("claude · 2026-12-20: Only CSV is exported");
+
+    const held = render(
+      "Nothing has changed in the cited code since someone looked.",
+      null,
+    );
+    expect(held).toContain("Nothing has changed in the cited code");
+    expect(held).not.toContain("Earlier answer, to check again");
+  });
 });
