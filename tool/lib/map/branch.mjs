@@ -44,11 +44,12 @@ function makeBranch(top, commit) {
  * Where a project's map is: its folder in this checkout, then its branch, then a map in the code. An older copy in the
  * code does not count once the map has a branch. It never throws: what is in the way is in `notes`.
  * @param {string} root  the project's folder, or one in it
- * @param {{ checkout?: boolean, moving?: boolean }} [o]  checkout: open the map's folder and move it forward; without it
- *   nothing changes; moving: `branch` asks, which takes its own mark away when all is done
+ * @param {{ checkout?: boolean, moving?: boolean, wait?: number }} [o]  checkout: open the map's folder and move it
+ *   forward; without it nothing changes; moving: `branch` asks, which takes its own mark away when all is done; wait: how
+ *   long for another command in the folder, in milliseconds
  * @returns {MapStatus}
  */
-export function findMap(root, { checkout = false, moving = false } = {}) {
+export function findMap(root, { checkout, moving, wait } = {}) {
   /** @type {MapStatus} */
   const status = {
     kind: "none",
@@ -63,7 +64,7 @@ export function findMap(root, { checkout = false, moving = false } = {}) {
   };
   try {
     if (fs.statSync(root, { throwIfNoEntry: false })?.isDirectory())
-      look(status, status.root, checkout, moving);
+      look(status, status.root, !!checkout, !!moving, wait);
     else status.notes.push(`there is no folder ${status.root}`);
   } catch (e) {
     status.unsure = words(e);
@@ -72,8 +73,14 @@ export function findMap(root, { checkout = false, moving = false } = {}) {
   return status;
 }
 
-/** @param {MapStatus} status @param {string} at @param {boolean} checkout @param {boolean} moving */
-function look(status, at, checkout, moving) {
+/**
+ * @param {MapStatus} status
+ * @param {string} at
+ * @param {boolean} checkout
+ * @param {boolean} moving
+ * @param {number} [wait]
+ */
+function look(status, at, checkout, moving, wait) {
   let repo = checkoutOf(at);
   if (repo.top && isOwnMap({ __dir: repo.top })) {
     at = path.dirname(repo.top); // asked from inside the map: its project is the folder above
@@ -95,11 +102,12 @@ function look(status, at, checkout, moving) {
   if (!checkout || !something()) return settle(status, at, common, false);
   let inside = false;
   try {
-    withFolderLockSync(dir, () => {
+    const work = () => {
       inside = true;
       settle(status, at, common, true);
       if (!moving) clearOver(top, common);
-    });
+    };
+    withFolderLockSync(dir, work, wait);
   } catch (e) {
     if (inside) throw e;
     // Another command holds the folder, or nothing can be written here: what is there is still the answer.

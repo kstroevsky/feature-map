@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { once } from "node:events";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { findMap } from "../lib/map/branch.mjs";
 import { withFolderLock, withFolderLockSync } from "../lib/map/lock.mjs";
@@ -31,6 +31,7 @@ const LIB = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../lib/map",
 );
+const TOOL = path.resolve(LIB, "../../bind.mjs");
 /** @param {Repo} p */
 const held = (p) => holding(p) !== "";
 
@@ -152,6 +153,34 @@ test("a command that is still running is waited for, then named; one that was ki
   assert.deepEqual(said, Array(6).fill("done\n"));
   assert.equal(held(q), false);
   assert.equal(findMap(q.root, { checkout: true }).made, true);
+});
+
+test("`where --checkout` answers while another command works on, before the plugin gives up on it", async () => {
+  const q = opened(copy(gone));
+  const busy = other(
+    `await withFolderLock(args[0], () => {
+      console.log("in");
+      return new Promise((resolve) => setTimeout(resolve, 60000));
+    });`,
+    folder(q),
+  );
+  await once(busy.child.stdout, "data");
+  // The plugin waits for 60 seconds.
+  const r = spawnSync("node", [TOOL, "where", "--checkout", "--json"], {
+    cwd: q.root,
+    encoding: "utf8",
+    timeout: 40_000,
+  });
+  busy.child.kill("SIGKILL");
+  await busy.ended;
+  assert.equal(r.signal, null, "no answer");
+  const map = JSON.parse(r.stdout);
+  assert.equal(map.config, path.join(folder(q), "config.json"));
+  assert.equal(map.unsure, "");
+  assert.match(
+    map.notes.join(),
+    new RegExp(`process ${busy.child.pid}\\b.* is still working on the map`),
+  );
 });
 
 test("a stuck lock is deleted by a person, as they are told: the commands that wait go on", async () => {

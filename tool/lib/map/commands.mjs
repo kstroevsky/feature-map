@@ -193,6 +193,9 @@ function branch(file, { write }) {
   console.log(planText(plan));
 }
 
+/** `where` answers with what is there after this many milliseconds: the plugin gives up on it after 60 seconds. */
+const ANSWER = 20_000;
+
 /**
  * @typedef {{
  *   checkout?: boolean, json?: boolean, write?: boolean, from?: string, trust?: boolean, force?: boolean,
@@ -211,7 +214,8 @@ export async function runMapCommand(cmd, pos, opts) {
   else if (cmd === "branch") branch(pos[0], opts);
   else if (cmd === "upgrade") upgrade(pos[0] || ".", opts);
   else if (cmd === "where") {
-    const map = findMap(pos[0] || ".", { checkout: !!opts.checkout });
+    const { checkout } = opts;
+    const map = findMap(pos[0] || ".", { checkout, wait: ANSWER });
     const said = opts.trust ? trust(map) : "";
     console.log(
       opts.json
