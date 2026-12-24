@@ -144,7 +144,7 @@ test("forward: commits the branch does not have stay in the folder, and are said
   q.git("-C", FOLDER, "checkout", "-q", "feature-map");
   assert.match(
     findMap(q.root, { checkout: true }).notes.join(),
-    /git -C ".*\.feature-map" checkout --detach`/,
+    /git -C .*\.feature-map checkout --detach`/,
   );
   q.git("-C", FOLDER, "checkout", "-q", "--detach", "main");
   const shown = findMap(q.root, { checkout: true });

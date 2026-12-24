@@ -4,7 +4,7 @@
 
 import path from "node:path";
 import { MAP_DIR, TOOL_DIR, inside } from "../paths.mjs";
-import { real } from "./git.mjs";
+import { quoted, real } from "./git.mjs";
 import { unsavedRef } from "./unsaved.mjs";
 
 /** @typedef {import("./merge-commits.mjs").Clash} Clash */
@@ -12,10 +12,6 @@ import { unsavedRef } from "./unsaved.mjs";
 
 /** How many names or problems are listed. */
 const SHOWN = 20;
-
-/** A word as a shell reads it. @param {string} word */
-const quoted = (word) =>
-  /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
 
 /** What a clash is called. @param {Clash} clash */
 const called = ({ file, record }) => (record ? `${file}#${record}` : file);

@@ -148,7 +148,7 @@ test("the branch checked out by name: nothing moves, and the command that detach
   say(p, "mx-01", "here");
   const r = save(p);
   assert.equal(r.state, "stopped");
-  assert.ok(r.text.includes(`git -C "${byName}" checkout --detach`), r.text);
+  assert.ok(r.text.includes(`git -C ${byName} checkout --detach`), r.text);
   assert.deepEqual([tip(p), head(p)], [before, before]);
   p.git("-C", byName, "checkout", "-q", "--detach");
   assert.equal(save(p).state, "saved");

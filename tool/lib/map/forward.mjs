@@ -13,6 +13,7 @@ import {
   MAP_BRANCH,
   MAP_REF,
   branchOut,
+  gitLine,
   idOf,
   mapGit,
   refused,
@@ -37,9 +38,9 @@ export function standing(dir) {
   let why = "";
   if (!tip) why = restoring(dir) || `the branch ${MAP_BRANCH} is gone`;
   else if (branchOut(dir) === MAP_REF)
-    why = `${MAP_DIR}/ has the branch ${MAP_BRANCH} out by name, and a save from another checkout would look like an edit here: \`git -C "${dir}" checkout --detach\``;
+    why = `${MAP_DIR}/ has the branch ${MAP_BRANCH} out by name, and a save from another checkout would look like an edit here: ${gitLine(dir, "checkout --detach")}`;
   else if (!holds(dir, head, tip))
-    why = `${MAP_DIR}/ has commits that the branch ${MAP_BRANCH} does not, so it stays at them: \`git -C "${dir}" log ${MAP_BRANCH}..HEAD\` lists them, and \`git -C "${dir}" checkout --detach ${MAP_BRANCH}\` leaves them`;
+    why = `${MAP_DIR}/ has commits that the branch ${MAP_BRANCH} does not, so it stays at them: ${gitLine(dir, `log ${MAP_BRANCH}..HEAD`)} lists them, and ${gitLine(dir, `checkout --detach ${MAP_BRANCH}`)} leaves them`;
   return { head, tip, why };
 }
 

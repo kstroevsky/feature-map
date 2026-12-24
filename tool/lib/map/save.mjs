@@ -10,7 +10,15 @@ import { atWork, progress } from "./cut.mjs";
 import { changes, treeOf } from "./files.mjs";
 import { byName } from "./folder.mjs";
 import { forward, noteSaved, standing } from "./forward.mjs";
-import { MAP_BRANCH, MAP_REF, idOf, mapGit, several, words } from "./git.mjs";
+import {
+  MAP_BRANCH,
+  MAP_REF,
+  gitLine,
+  idOf,
+  mapGit,
+  several,
+  words,
+} from "./git.mjs";
 import { withFolderLockSync } from "./lock.mjs";
 import { contentsOf, mergeCommits, nameOf } from "./merge-commits.mjs";
 import { isCopy } from "./merge-records.mjs";
@@ -112,7 +120,7 @@ function ready(dir) {
   const other = byName(dir);
   return no(
     other
-      ? `${other} has the branch ${MAP_BRANCH} out by name, and a save would look like an edit there: \`git -C "${other}" checkout --detach\``
+      ? `${other} has the branch ${MAP_BRANCH} out by name, and a save would look like an edit there: ${gitLine(other, "checkout --detach")}`
       : "",
   );
 }
@@ -172,7 +180,7 @@ function save(dir, entry, message, o) {
   const base = baseOf(dir, head, tip);
   if (!base)
     return stopped(
-      `${MAP_DIR}/ is at a commit that has nothing in common with the branch ${MAP_BRANCH}. Its files stay as they are: copy what you need, then \`git -C "${dir}" checkout --detach ${MAP_BRANCH}\``,
+      `${MAP_DIR}/ is at a commit that has nothing in common with the branch ${MAP_BRANCH}. Its files stay as they are: copy what you need, then ${gitLine(dir, `checkout --detach ${MAP_BRANCH}`)}`,
     );
   const files = broken(dir, base, tree);
   if (files.length)

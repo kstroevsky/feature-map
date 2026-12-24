@@ -173,7 +173,7 @@ test("a killed first checkout whose folder was then deleted, or has nothing in i
   for (const checkout of [false, true])
     assert.match(
       findMap(q.root, { checkout }).notes.join(),
-      /locked.*worktree unlock ".*`where --checkout`/,
+      /locked.*worktree unlock .*`where --checkout`/,
     );
 });
 

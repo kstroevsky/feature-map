@@ -7,7 +7,7 @@ import path from "node:path";
 import { commitOf, gitBytes } from "../git.mjs";
 import { MAP_DIR } from "../paths.mjs";
 import { addAll, changes, copyIndex, undone, withIndex } from "./files.mjs";
-import { mapGit, several, words } from "./git.mjs";
+import { gitLine, mapGit, several, words } from "./git.mjs";
 import { holderOf, pause } from "./lock.mjs";
 import { headOf } from "./place.mjs";
 
@@ -106,7 +106,7 @@ export function atWork(dir, entry) {
   }
   const begun = Object.entries(BEGUN).find(([name]) => has(entry, name))?.[1];
   return begun
-    ? `\`git ${begun}\` is in progress in ${MAP_DIR}/, so nothing is changed there: finish it, or \`git -C "${dir}" ${begun} --abort\``
+    ? `\`git ${begun}\` is in progress in ${MAP_DIR}/, so nothing is changed there: finish it, or ${gitLine(dir, `${begun} --abort`)}`
     : "";
 }
 

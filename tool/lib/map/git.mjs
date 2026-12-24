@@ -47,6 +47,13 @@ export function words(e) {
   return (why || message || String(e)).split("\n")[0].replace(/^\w+: |;$/g, "");
 }
 
+/** A word as a shell reads it. @param {string} word */
+export const quoted = (word) =>
+  /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+
+/** A Git command for a person to paste, in the middle of a sentence. @param {string} dir @param {string} command */
+export const gitLine = (dir, command) => `\`git -C ${quoted(dir)} ${command}\``;
+
 /** The files Git names when it refuses to replace them. @param {unknown} e */
 export const refused = (e) =>
   [

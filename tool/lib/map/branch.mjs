@@ -15,6 +15,8 @@ import {
   MAP_BRANCH,
   MAP_REF,
   branchOut,
+  gitLine,
+  quoted,
   real,
   words,
 } from "./git.mjs";
@@ -258,10 +260,10 @@ function inTheWay(top, common) {
     return `this checkout has the map's branch out, not the code: check out a branch of the code in ${top}`;
   if (place === "free")
     return lockedAway(dir, common)
-      ? `${dir} is gone, and somebody locked it in Git: \`git -C "${top}" worktree unlock "${dir}"\`, then \`where --checkout\` opens it again`
+      ? `${dir} is gone, and somebody locked it in Git: ${gitLine(top, `worktree unlock ${quoted(dir)}`)}, then \`where --checkout\` opens it again`
       : "";
   if (place === "open")
-    return `${MAP_DIR}/ does not show the map: \`git -C "${dir}" checkout --detach ${MAP_BRANCH}\``;
+    return `${MAP_DIR}/ does not show the map: ${gitLine(dir, `checkout --detach ${MAP_BRANCH}`)}`;
   return whose
     ? `${dir} is not this checkout's own: Git keeps it for ${whose}. Move it away, then \`where --checkout\` opens the map there`
     : `${dir} is not the map's folder: move it away, then \`where --checkout\` opens the map there`;
