@@ -228,11 +228,25 @@ test("an answer about a branch that is not here stays", () => {
   );
 });
 
-/** Both orders of the two answers. @param {ReturnType<typeof start>} p */
-const orders = (p) => [
-  () => (p.say("in", "feat/a", OWN), p.say("missing", "main")),
-  () => (p.say("missing", "main"), p.say("in", "feat/a", OWN)),
+/** Both orders of the two answers. @param {ReturnType<typeof start>} p @param {string} [files] */
+const orders = (p, files = OWN) => [
+  () => (p.say("in", "feat/a", files), p.say("missing", "main")),
+  () => (p.say("missing", "main"), p.say("in", "feat/a", files)),
 ];
+
+/** `main` and `feat/a`, each with a commit the other does not have. */
+function parted() {
+  const p = start(["feat/a"]);
+  p.put("README.md", "words\n");
+  p.commit("main goes on");
+  return p;
+}
+
+/** Takes one branch into another. @param {ReturnType<typeof start>} p @param {string} from @param {string} into */
+function merge(p, from, into) {
+  p.git("checkout", "-q", into);
+  p.git("merge", "-q", "--no-ff", "--no-edit", from);
+}
 
 test("after a merge the answer whose commit holds the other is used", () => {
   for (const i of [0, 1]) {
@@ -245,48 +259,130 @@ test("after a merge the answer whose commit holds the other is used", () => {
   }
 });
 
-test("after a merge two answers that knew nothing of each other are to be looked at again", () => {
-  for (const i of [0, 1]) {
-    const p = start(["feat/a"]);
-    p.put("README.md", "words\n");
-    p.commit("main goes on");
-    orders(p)[i]();
-    p.git("merge", "-q", "--no-edit", "feat/a");
-    assert.match(p.uses("main"), /^(in or missing|missing or in)\?$/);
-    const said = p.todo();
-    assert.match(said, /to look at again \(1\); [^\n]*--ref main:\n {2}mx-02 /);
-    assert.match(said, /two answers disagree/);
-    for (const state of ["in", "missing"])
+test("after a merge `missing` says nothing of code that was not there when it was given", () => {
+  for (const i of [0, 1])
+    for (const [from, into] of [
+      ["feat/a", "main"],
+      ["main", "feat/a"],
+    ])
+      for (const files of [OWN, `${LINE},${OWN}`]) {
+        const p = parted();
+        orders(p, files)[i]();
+        merge(p, from, into);
+        assert.equal(p.uses(into), "in", `${from} into ${into}`);
+        assert.equal(p.uses(into, "code"), "in", "the check finds it too");
+        assert.doesNotMatch(p.todo(), /look at again/);
+      }
+});
+
+test("two answers about code that was there for both are to be looked at again after a merge", () => {
+  for (const i of [0, 1])
+    for (const [from, into] of [
+      ["feat/a", "main"],
+      ["main", "feat/a"],
+    ]) {
+      const p = parted();
+      orders(p, LINE)[i]();
+      assert.deepEqual([p.uses("main"), p.uses("feat/a")], ["missing", "in"]);
+      merge(p, from, into);
+      assert.match(p.uses(into), /^(in or missing|missing or in)\?$/);
+      const said = p.todo();
       assert.match(
         said,
-        new RegExp(`${state} \\(t, 2[^)]*, read at \\w{7}\\)`),
+        new RegExp(
+          `to look at again \\(1\\); two answers disagree[^\\n]*--ref ${into}:\\n {2}mx-02 `,
+        ),
       );
-    assert.throws(
-      () => answerCommand(p.load(), { confirm: ID, ref: "main" }),
-      /two answers disagree[^\n]*--verdict mx-02 --state/,
-    );
-    p.say("in", "main", OWN);
-    assert.deepEqual([p.uses("main"), p.uses("feat/a")], ["in", "in"]);
+      assert.doesNotMatch(said, /--confirm/, "it would be refused");
+      const summary = p.app();
+      assert.match(summary, /1 feature to look at again: two answers disagree/);
+      assert.doesNotMatch(summary, /the code changed since/);
+      for (const state of ["in", "missing"])
+        assert.match(
+          said,
+          new RegExp(`${state} \\(t, 2[^)]*, read at \\w{7}\\)`),
+        );
+      assert.throws(
+        () => answerCommand(p.load(), { confirm: ID, ref: into }),
+        /two answers disagree[^\n]*--verdict mx-02 --state/,
+      );
+      p.say("in", into, LINE);
+      assert.equal(p.uses(into), "in");
+    }
+});
+
+test("`removed`, and a `missing` whose code cannot be read, still disagree with `in` after a merge", () => {
+  const p = parted();
+  p.say("in", "feat/a", OWN);
+  p.say("removed", "main");
+  merge(p, "feat/a", "main");
+  assert.match(p.uses("main"), /^(in or removed|removed or in)\?$/);
+
+  const q = parted();
+  orders(q)[0]();
+  merge(q, "feat/a", "main");
+  const record = q.record();
+  const view = codeView(q.load(), { ref: "main" });
+  const readAt = () => {
+    throw new Error("not here");
+  };
+  const read = pickAnswer(record, { auto: "none", view: { ...view, readAt } });
+  assert.equal(read.standing?.why, "disagree");
+  // Read with changes nobody committed, it is not known what was there.
+  record.commit += "+";
+  assert.equal(
+    pickAnswer(record, { auto: "none", view }).standing?.why,
+    "disagree",
+  );
+});
+
+test("a branch keeps an answer the main line gave up, while the code is still there", () => {
+  const p = parted();
+  p.say("in", "feat/a", OWN);
+  merge(p, "feat/a", "main");
+  assert.equal(p.uses("main"), "in");
+  p.git("revert", "-m", "1", "--no-edit", "HEAD");
+  assert.equal(p.uses("main"), "in?");
+  p.say("missing", "main");
+  assert.deepEqual([p.uses("main"), p.uses("feat/a")], ["missing", "in"]);
+
+  for (const state of ["missing", "removed"]) {
+    const q = start(["feat/a"]);
+    q.say("in", "main", LINE);
+    q.commitTo("main", "drop", { [EXPORT]: null });
+    q.say(state, "main");
+    assert.deepEqual([q.uses("main"), q.uses("feat/a")], [state, "in"]);
   }
 });
 
-test("the same on a branch that takes in the main line", () => {
-  for (const i of [0, 1]) {
-    const p = start(["feat/a"]);
-    p.put("README.md", "words\n");
-    p.commit("main goes on");
-    orders(p)[i]();
-    p.git("checkout", "-q", "feat/a");
-    p.git("merge", "-q", "--no-edit", "main");
-    assert.match(p.uses("feat/a"), /^(in or missing|missing or in)\?$/);
-    assert.equal(p.uses("main"), "missing");
-    const said = p.todo();
-    assert.match(
-      said,
-      /to look at again \(1\); [^\n]*--ref feat\/a:\n {2}mx-02 /,
-    );
-    assert.match(said, /two answers disagree/);
-  }
+test("a clone without a listed branch keeps the answer named for it", () => {
+  const p = start(["feat/a", "feat/b"], { "feat/a": "main" });
+  p.git("branch", "feat/b", "feat/a");
+  p.say("in", "feat/a", OWN);
+  p.say("missing", "feat/b");
+  assert.deepEqual([p.uses("feat/a"), p.uses("feat/b")], ["in", "missing"]);
+  const at = p.head("feat/b");
+  p.git("branch", "-qD", "feat/b");
+  p.say("partial", "feat/a", OWN);
+  p.say("in", "main", LINE);
+  p.git("branch", "feat/b", at);
+  assert.deepEqual(
+    [p.uses("main"), p.uses("feat/a"), p.uses("feat/b")],
+    ["in", "partial", "missing"],
+  );
+  // Nor is it cleared by its use on a branch that is here.
+  p.git("branch", "-qD", "feat/b");
+  p.save({ ...p.record(), also: undefined, for: ["feat/a", "feat/b"] });
+  assert.match(p.say("clear", "feat/a").join("\n"), /feat\/b use it too/);
+});
+
+test("a map of one branch picks as it always did: the newest that holds", () => {
+  const p = parted();
+  p.edit((c) => delete c.import.app.branches);
+  p.say("partial", "main", LINE);
+  p.say("in", "feat/a", LINE);
+  merge(p, "feat/a", "main");
+  assert.equal(p.uses("main"), "in");
 });
 
 test("a squashed branch brings the code and not the commit: `missing` is to be looked at again", () => {
