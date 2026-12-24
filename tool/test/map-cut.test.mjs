@@ -88,6 +88,7 @@ const cutForward = (alone = false) => {
     ...SAVE,
     "README.md": null,
     "design/app/canvas.json": "{}\n",
+    "dist/page.html": "in the save, though Git ignores it\n",
     "tool/new.mjs": "\n",
   });
   killed(q, alone);
@@ -267,6 +268,7 @@ test("a move forward in which Git could not write a file: the missing file is no
     const q = opened(copy(gone));
     q.commitTo("feature-map", "a save", { "plan/new.json": "[]\n", ...more });
     const plan = path.join(folder(q), "plan");
+    t.after(() => fs.chmodSync(plan, 0o755));
     fs.chmodSync(plan, 0o555);
     for (let i = 0; i < 2; i += 1) {
       const s = findMap(q.root, { checkout: true });
@@ -281,6 +283,55 @@ test("a move forward in which Git could not write a file: the missing file is no
     assert.deepEqual([s.moved, s.notes], [true, []]);
     level(q);
   }
+});
+
+test("a file that Git could not delete, in a move forward or at the end of a killed one, is not taken for a new one", (t) => {
+  if (process.getuid?.() === 0) return t.skip("root may write everywhere");
+  for (const cut of [false, true])
+    for (const more of [{}, { "a.txt": "new\n" }]) {
+      const q = copy(gone);
+      q.commitTo("feature-map", "a save", { "plan/old.md": "old\n" });
+      opened(q);
+      const from = tip(q);
+      q.commitTo("feature-map", "newer", { "plan/old.md": null, ...more });
+      if (cut)
+        fs.writeFileSync(
+          side(q, "feature-map-checkout"),
+          `${tip(q)}\n${from}\n`,
+        );
+      const plan = path.join(folder(q), "plan");
+      t.after(() => fs.chmodSync(plan, 0o755));
+      fs.chmodSync(plan, 0o555);
+      for (let i = 0; i < 2; i += 1) {
+        const s = findMap(q.root, { checkout: true });
+        assert.deepEqual([s.moved, head(q)], [false, from]);
+        assert.match(s.notes.join(), /plan\/old\.md could not be deleted/);
+        assert.equal(!s.config, cut || "a.txt" in more);
+      }
+      fs.chmodSync(plan, 0o755);
+      const s = findMap(q.root, { checkout: true });
+      assert.deepEqual([s.moved, s.notes], [true, []]);
+      assert.equal(fs.existsSync(path.join(plan, "old.md")), false);
+      level(q);
+    }
+  // Both at once, and a file somebody makes in the meantime is not one of them.
+  const q = copy(gone);
+  q.commitTo("feature-map", "a save", { "plan/old.md": "old\n" });
+  opened(q);
+  const plan = path.join(folder(q), "plan");
+  const hook = `cat; echo mine > "${folder(q)}/mine.txt"`;
+  q.git("config", "filter.slow.smudge", hook);
+  q.commitTo("feature-map", "newer", {
+    ...SAVE,
+    "plan/old.md": null,
+    "plan/new.json": "[]\n",
+  });
+  t.after(() => fs.chmodSync(plan, 0o755));
+  fs.chmodSync(plan, 0o555);
+  assert.match(
+    findMap(q.root, { checkout: true }).notes.join(),
+    /: plan\/new\.json could not be written, and plan\/old\.md could not be deleted\. /,
+  );
 });
 
 test("only the tool was killed, by a time limit, and its Git goes on: it is waited for, and nothing is lost", () => {

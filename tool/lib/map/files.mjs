@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { git, gitBytes } from "../git.mjs";
-import { WHOLE, mapGit } from "./git.mjs";
+import { WHOLE, mapGit, several } from "./git.mjs";
 
 /** @typedef {{ status: string, was: string, id: string, file: string }} Change  was, id: what is in the file */
 
@@ -93,8 +93,9 @@ export function withIndex(run) {
 /**
  * The folder's files as a tree, with what is not saved yet, through a copy of its index: the folder is only read.
  * @param {string} dir
+ * @param {string} [from]  an index that is not in its place yet
  */
-export function treeOf(dir) {
+export function treeOf(dir, from) {
   const [index, below] = git(dir, [
     "rev-parse",
     "--git-path",
@@ -103,7 +104,7 @@ export function treeOf(dir) {
   ]).split("\n");
   if (below) throw new Error(`${dir} is not the map's folder`);
   return withIndex((copy, env) => {
-    copyIndex(path.resolve(dir, index), copy);
+    copyIndex(from || path.resolve(dir, index), copy);
     addAll(dir, env);
     return mapGit(dir, ["write-tree"], { env });
   });
@@ -124,4 +125,30 @@ export function changes(dir, command, ...args) {
   return [...found.matchAll(/:\d+ \d+ (\w+) (\w+) ([A-Z])\0([^\0]+)\0/g)].map(
     ([, was, id, status, file]) => ({ was, id, status, file }),
   );
+}
+
+/**
+ * What Git left undone when it moved the folder. It ends well also when it could not write or delete a file, and the
+ * next save would delete that file on the branch, or put it back there.
+ * @param {string} dir
+ * @param {string} from
+ * @param {string} to
+ * @param {string} [index]  the one it wrote, when that is not in its place yet
+ * @returns {string}  "" when every file is as it should be
+ */
+export function undone(dir, from, to, index) {
+  const moved = new Set(changes(dir, "diff-tree", from, to).map((c) => c.file));
+  if (!moved.size) return "";
+  /** @type {{ written: string[], deleted: string[] }} */
+  const not = { written: [], deleted: [] };
+  // A file that the move had nothing to do with is somebody's, of this moment.
+  for (const c of changes(dir, "diff-tree", to, treeOf(dir, index)))
+    if (moved.has(c.file))
+      not[c.status === "A" ? "deleted" : "written"].push(
+        Buffer.from(c.file, "latin1").toString(),
+      );
+  return Object.entries(not)
+    .filter(([, files]) => files.length)
+    .map(([what, files]) => `${several(files)} could not be ${what}`)
+    .join(", and ");
 }

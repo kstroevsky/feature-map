@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { commitOf, gitBytes } from "../git.mjs";
 import { MAP_DIR } from "../paths.mjs";
-import { addAll, changes, copyIndex, withIndex } from "./files.mjs";
+import { addAll, changes, copyIndex, undone, withIndex } from "./files.mjs";
 import { mapGit, several, words } from "./git.mjs";
 import { holderOf, pause } from "./lock.mjs";
 import { headOf } from "./place.mjs";
@@ -226,6 +226,8 @@ function bring(dir, entry, locks) {
       mapGit(dir, ["read-tree", "-m", "-u", now, to], {
         env: { GIT_INDEX_FILE: next },
       });
+      const why = undone(dir, head, to, next);
+      if (why) throw new Error(why);
       fs.renameSync(next, path.join(entry, "index"));
       if (to !== head)
         mapGit(dir, ["update-ref", "--no-deref", "HEAD", to, head]);

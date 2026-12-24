@@ -19,7 +19,7 @@ import {
   words,
 } from "./git.mjs";
 import { atWork, cutBy, marked, progress, unmark } from "./cut.mjs";
-import { treeOf } from "./files.mjs";
+import { treeOf, undone } from "./files.mjs";
 import { placeOf } from "./place.mjs";
 
 /**
@@ -192,11 +192,10 @@ export function forward(dir) {
         ...["checkout", "--quiet", "--no-overwrite-ignore", "--detach"],
         tip,
       ]);
-      // It ends well also when it could not write a file, and the next save would delete that file on the branch.
-      const not = mapGit(dir, ["diff-files", "--name-only"]);
-      if (!not) return;
+      const why = undone(dir, head, tip);
+      if (!why) return;
       mapGit(dir, ["reset", "--quiet", head]);
-      throw new Error(`${several(not.split("\n"))} could not be written`);
+      throw new Error(why);
     });
   } catch (e) {
     const files = refused(e);
