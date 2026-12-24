@@ -67,6 +67,7 @@ type World = {
   own: boolean; // the map has a branch of its own, opened in .feature-map/
   where: any; // what `where --json` of the plugin's tool prints
   after?: (cmd: string) => void; // what happens elsewhere while a command runs
+  reading?: () => Promise<unknown>; // what happens elsewhere while the live map is read
   stops?: (argv: string[]) => boolean; // the commands that end with an error, having done nothing more
   saveStopped: string; // why `save` stops; '' = it saves
   pmHeal: Record<string, any>; // the matches accepted in the live map
@@ -98,6 +99,7 @@ const OWN = {
   tool: RELEASED,
   build: "current",
   hold: "",
+  edits: "",
 };
 const IN_CODE = {
   ...OWN,
@@ -215,10 +217,12 @@ function world(on: any, init: Partial<World> = {}): World {
       const { value } = ok("", 1);
       return { value: { ...value, stderr: `feature-bind: no ${cmd} today` } };
     }
-    if (cmd === "save")
-      return w.saveStopped
-        ? ok(w.saveStopped, 1)
-        : ok("saved 0123abc to feature-map");
+    if (cmd === "save") {
+      if (w.saveStopped) return ok(w.saveStopped, 1);
+      if (w.where.hold === w.where.edits) w.where.hold = "";
+      w.where.edits = "";
+      return ok("saved 0123abc to feature-map");
+    }
     if (argv[0] === "sh") return ok("0123abc");
     if (argv[0] === "git")
       return ok(
@@ -280,10 +284,11 @@ function world(on: any, init: Partial<World> = {}): World {
     }
     return ok("");
   });
-  on("tool.call", (_: any, e: any) => {
+  on("tool.call", async (_: any, e: any) => {
     const a = e.input || e;
     w.log.push(`${e.tool} ${a.action || "publish"} ${a.url}`);
-    if (e.tool === "Artifact" && a.url === MAP && a.action === "list")
+    if (e.tool === "Artifact" && a.url === MAP && a.action === "list") {
+      await w.reading?.();
       return {
         text: "",
         result: {
@@ -296,6 +301,7 @@ function world(on: any, init: Partial<World> = {}): World {
           },
         },
       };
+    }
     if (e.tool === "Artifact" && a.url === MAP && a.action === "read") {
       files[`${a.out_dir}/index.html`] = w.mapPage;
       return {
@@ -1629,6 +1635,7 @@ test("held with a lost binding: the fixer still repairs it, and is told not to p
   const task = String(w.spawns[0].prompt);
   expect(task).toContain("Do not publish: import.app.ref");
   expect(task).toContain("fix offered: export:2");
+  expect(task).not.toContain("If a command says `not saved`");
   for (const left of ["Files map:", MAP, "Page to publish", "Artifact("])
     expect(task).not.toContain(left);
   // Its report starts no publisher either.
@@ -1768,4 +1775,159 @@ test("/designs upgrade does not save what a stopped check left half-done: the ne
   expect(w.spawns).toEqual([]);
   await designs($);
   expect(String(w.spawns[0].prompt)).toContain("App: project/B1.dc.html");
+});
+
+test("an old build is not published when the fixer reports while the live map is read", async ($, on) => {
+  mock.clock(on);
+  const w = builds(
+    world(on, { own: true, change: "a", build: LOST_WITH_FIX, ...OLD_BUILD }),
+  );
+  await start($);
+  await designs($);
+  const before = ran(w, "build").length;
+  w.build = CLEAN;
+  w.where.build = "old"; // the fixer has changed a rule
+  w.reading = () => {
+    w.reading = undefined;
+    return report($, "ag1", "Repaired.", "completed", "fixer");
+  };
+  await designs($);
+  expect(ran(w, "build")).toHaveLength(before + 1);
+  expect(w.log.filter((x) => / build |^agent /.test(x)).slice(-2)).toEqual([
+    expect.stringContaining(" build "),
+    "agent feature-map:publisher",
+  ]);
+});
+
+test("an accepted fix is kept and saved though another binding is lost", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, build: LOST_NO_FIX });
+  accepted(w);
+  await start($);
+  expect(await designs($)).toContain("1 accepted fix(es) applied");
+  expect(w.files[`${ROOT}/.feature-map/bindings.json`]).toBe("fixed");
+  expect(ran(w, "save")).toHaveLength(1);
+  expect(w.spawns[0].subagentType).toBe("feature-map:analyst");
+});
+
+const EDITS =
+  '.feature-map/ has unsaved edits: `save "<what changed>"` saves them';
+const BEGUN = `${ROOT}/.feature-map/.pull/sync-begun.json`;
+/** Somebody is at work in the map's folder. */
+const edit = (w: World) =>
+  Object.assign(w.where, { build: "old", hold: EDITS, edits: EDITS });
+const wrote = (w: World) =>
+  w.procs
+    .map((p) => p[2]!)
+    .filter((cmd) => /^(import|fold|heal|build|save)$/.test(cmd));
+
+test("edits nobody has saved: checks that start by themselves leave them alone, and the save lets the next one publish", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = builds(
+    world(on, {
+      ...{ own: true, runtimeChanged: true, ...OLD_BUILD },
+      fold: "  phase  export: 1 → 2",
+    }),
+  );
+  accepted(w); // there is a fix to apply, too
+  const { after } = w;
+  w.after = (cmd) => {
+    after!(cmd);
+    if (cmd === "build") w.files[OWN_BUILD] = JSON.stringify(BUILT);
+  };
+  edit(w);
+  // A file is half-typed: every command that reads it would stop.
+  w.stops = (argv) => /^(import|fold|heal|build)$/.test(argv[2]!);
+  await start($);
+  await clock.advance(20_000);
+  for (let n = 0; n < 2; n++) {
+    await clock.advance(5 * 60_000);
+    expect(wrote(w)).toEqual([]);
+    expect(w.procs.some((p) => p.includes("--record"))).toBe(false);
+    expect(w.files[BEGUN]).toBeUndefined();
+    expect(w.spawns).toEqual([]);
+    expect(await designs($, "status")).toContain(`Not published: ${EDITS}`);
+    expect(w.status.at(-1)).toContain("not published");
+  }
+  // Saved: the next check does what waited, the product manager's calls included.
+  Object.assign(w.where, { hold: "", edits: "" });
+  Object.assign(w, { stops: undefined, runtimeChanged: false });
+  await clock.advance(5 * 60_000);
+  expect(ran(w, "fold")).toHaveLength(1);
+  expect(w.spawns.map((s) => s.subagentType)).toEqual([
+    "feature-map:publisher",
+  ]);
+});
+
+test("edits that begin during a check are left alone too", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = builds(world(on, { own: true, ...OLD_BUILD }));
+  await start($);
+  w.after = (cmd) => {
+    if (cmd === "fold") edit(w);
+  };
+  await clock.advance(20_000);
+  expect(ran(w, "fold")).toHaveLength(1);
+  expect(ran(w, "build")).toEqual([]);
+  expect(ran(w, "save")).toEqual([]);
+  expect(w.files[BEGUN]).toBeUndefined();
+});
+
+test("/designs saves the edits and publishes them at once", async ($, on) => {
+  mock.clock(on);
+  const w = builds(world(on, { own: true, ...OLD_BUILD }));
+  edit(w);
+  await start($);
+  await designs($);
+  expect(wrote(w)).toEqual(["build", "save"]);
+  expect(w.spawns).toHaveLength(1);
+});
+
+test("a design change is synced and saved while somebody edits the map", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true, change: "a" });
+  edit(w);
+  await start($);
+  await clock.advance(20_000);
+  expect(ran(w, "save")).toHaveLength(1);
+  expect(w.spawns).toHaveLength(1);
+});
+
+test("an import that is held says why", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, {
+    own: true,
+    importOut: "the feature map's data changed",
+  });
+  w.files[`${ROOT}/.feature-map/config.json`] = JSON.stringify({
+    ...CFG,
+    import: { checklist: "../list.md" },
+  });
+  w.where.hold = NO_REF;
+  await start($);
+  await clock.advance(20_000);
+  expect(await designs($, "status")).toContain(
+    "issues or parity. Not published: import.app.ref",
+  );
+});
+
+test("who repairs bindings is told not to publish what was not saved", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, change: "a", build: LOST_WITH_FIX });
+  await start($);
+  await designs($);
+  expect(String(w.spawns[0].prompt)).toContain(
+    "If a command says `not saved`, do not publish",
+  );
+});
+
+test("a map is held when nobody can say whether its build is the newest", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, change: "a" });
+  w.after = (cmd) => {
+    if (cmd === "where") delete w.where.build;
+  };
+  await start($);
+  expect(await designs($)).toContain("Not published: ");
+  expect(w.spawns).toEqual([]);
 });

@@ -343,6 +343,9 @@ const where = async (p) => {
   const { build, hold } = JSON.parse(r.out);
   return { build, hold };
 };
+/** What `where` says of edits that are not saved. @param {Repo} p @returns {Promise<string>} */
+const edits = async (p) =>
+  JSON.parse((await command(p.root, ["where", "--json"])).out).edits;
 /** @param {Repo} p @param {string} branch */
 const commitOn = (p, branch) =>
   p.commitTo(branch, "more", { "app/src/More.tsx": `// ${tip(p, branch)}\n` });
@@ -470,6 +473,23 @@ test("the same map and code built in two checkouts on different branches give on
   await where(other);
   other.put("app/src/Mixer.tsx", "// not committed\n");
   assert.equal((await built(p)).buildId, (await built(other)).buildId);
+});
+
+test("unsaved edits are said by themselves, whatever else holds the map or cannot be read", async () => {
+  const p = one(); // names no branch
+  assert.equal(await edits(p), "");
+  say(p, "mx-01", "here");
+  assert.match((await where(p)).hold, /names no branch/);
+  assert.match(await edits(p), /has unsaved edits: `save "<what changed>"`/);
+  assert.equal(save(p).state, "saved");
+  assert.equal(await edits(p), "");
+  p.put(CONFIG, "{");
+  assert.match(await edits(p), /has unsaved edits/);
+  assert.equal(
+    JSON.parse((await command(copy(inCode).root, ["where", "--json"])).out)
+      .edits,
+    undefined,
+  );
 });
 
 test("a config that cannot be read: `where` still answers, and holds the map", async () => {

@@ -230,6 +230,42 @@ test("an uncertain agent spawn is persisted and cannot trigger scheduled duplica
   expect(w.spawns).toHaveLength(2);
 });
 
+test("a held map is not published when a person gives up on a publisher that may not have started", async () => {
+  const c = { ...context("held"), own: true } as Ctx;
+  const w = world([c]);
+  w.outcomes.push("throw", "started");
+  const map = {
+    ...{ kind: "own", root: c.root, dir: c.cfgDir, config: c.cfgPath },
+    ...{ unsure: "", notes: [], build: "current", hold: "", edits: "" },
+    tool: { file: c.tool, version: "1", known: true, trusted: false },
+  };
+  w.files.set(`${c.root}/.git`, "");
+  Object.assign(w.$, {
+    session: { root: async () => c.root },
+    plugin: { root: "/plugin" },
+    process: {
+      run: async () => ({
+        exitCode: 0,
+        stdout: JSON.stringify(map),
+        stderr: "",
+      }),
+    },
+  });
+  const { ensurePublished } = await import("../../hooks/runtime/publishing");
+
+  await ensurePublished(w.$, c);
+  expect(w.spawns).toHaveLength(1);
+  map.hold = "import.app.ref names no branch";
+  expect(await ensurePublished(w.$, c, true)).toContain(
+    "Not published: import.app.ref",
+  );
+  expect(w.spawns).toHaveLength(1);
+  // Not held any more: the same call publishes.
+  map.hold = "";
+  await ensurePublished(w.$, c, true);
+  expect(w.spawns).toHaveLength(2);
+});
+
 test("an explicit spawn denial falls back to the main session and that publication can be verified", async () => {
   const c = context("fallback");
   const w = world([c]);

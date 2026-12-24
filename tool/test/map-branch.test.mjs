@@ -372,9 +372,10 @@ test("where: a few plain lines, or one JSON object and nothing else", () => {
     /^the map is on the branch feature-map\n {2}commit {2}[0-9a-f]{7,} · 2026-01-01 · the map on a branch of its own\n {2}! .*`where --checkout`.*\n$/,
   );
   const json = bind(home, ["where", q.root, "--checkout", "--json"]);
-  const { tool, build, hold, ...map } = JSON.parse(json.stdout);
+  const { tool, build, hold, edits, ...map } = JSON.parse(json.stdout);
   assert.deepEqual(map, { ...findMap(q.root), made: true });
   assert.equal(build, "none");
+  assert.equal(edits, "");
   assert.match(hold, /^import\.app\.ref names no branch/);
   assert.equal(json.stderr, "");
   // The copy in these repositories has no lib/: it is no release, until somebody accepts it.
