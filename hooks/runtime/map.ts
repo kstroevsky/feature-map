@@ -85,6 +85,19 @@ export function unknownText(map: MapStatus | null): string {
 export const blocked = (map: MapStatus | null) =>
   closedText(map) || unknownText(map);
 
+/**
+ * The copy of the tool on the map's branch, to run one command with. It is looked at before each one: a save from
+ * another checkout can bring another copy in between, also at the end of a command that saves.
+ */
+export async function checkedTool($: any): Promise<string> {
+  const map = await openMap($);
+  const why = blocked(map);
+  if (why) throw new Error(why);
+  if (!map || map.kind !== "own" || !map.tool)
+    throw new Error("The feature map is no longer on a branch of its own.");
+  return map.tool.file;
+}
+
 /** A text for the person, with what the last look at the map has to say. */
 export async function withNotes($: any, text: string): Promise<string> {
   const map = lastMap(await $.session.root());

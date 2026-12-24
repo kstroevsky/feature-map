@@ -17,6 +17,7 @@ import { withFolderLock } from "./lock.mjs";
 import { nameOf } from "./merge-commits.mjs";
 import { halfMoved } from "./move-started.mjs";
 import { headOf } from "./place.mjs";
+import { rememberSelf, toolCheck, unknownText } from "./releases.mjs";
 import { saveCommand } from "./save-text.mjs";
 import { saveMap } from "./save.mjs";
 
@@ -116,6 +117,7 @@ export async function withMap(argv, run) {
   const tool = () =>
     inside(real(dir), real(TOOL_DIR)) ? idOf(root, `${headOf(dir)}:tool`) : "";
   const loaded = tool();
+  if (loaded) rememberSelf();
   const again = await withFolderLock(dir, async () => {
     const map = findMap(root, { checkout: saves });
     if (map.kind !== "own" || !map.config)
@@ -123,7 +125,14 @@ export async function withMap(argv, run) {
     if (!line.pos.length) near = map;
     // This process has the old copy in its memory, and the folder has a new one: since now, or since a command that
     // this one waited for.
-    if (tool() !== loaded && !process.env[RESTARTED]) return true;
+    if (tool() !== loaded && !process.env[RESTARTED]) {
+      const check = toolCheck(TOOL_DIR, { root });
+      if (check.known || check.trusted) return true;
+      const at = path.relative(real(root), real(TOOL_DIR));
+      throw new Error(
+        `\`${line.cmd}\` was not run, the tool has just changed: ${unknownText(at, check)}`,
+      );
+    }
     // What changes while a command only reads is somebody at work in the folder, who has not finished.
     await (saves && writes(line) ? saved(map.dir, argv, run) : run());
     return false;

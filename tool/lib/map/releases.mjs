@@ -45,6 +45,15 @@ let running;
 /** The files of the copy that runs: it knows itself, so a release never has to hold its own digest. */
 const ownFiles = () => (running ||= ownedFiles(TOOL_DIR));
 
+/** For a copy that lies in the map's folder: a newer one can take its place there while it runs. */
+export function rememberSelf() {
+  try {
+    ownFiles();
+  } catch {
+    running = {};
+  }
+}
+
 /** @param {Files} files */
 const isKnown = (files) => {
   const digest = digestOf(files);

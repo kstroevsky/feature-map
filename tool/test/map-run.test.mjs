@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   copy,
   empty,
@@ -23,6 +24,8 @@ import {
 } from "./helpers/map-repos.mjs";
 import { findMap } from "../lib/map/branch.mjs";
 import { withFolderLock } from "../lib/map/lock.mjs";
+import { digestOf } from "../lib/map/releases.mjs";
+import { ownedFiles } from "../lib/setup.mjs";
 import { at, ownMap, project } from "./helpers/repo.mjs";
 import {
   CONFIG,
@@ -180,33 +183,47 @@ test("the tool in the folder changes while moving forward: the command runs once
   opened(p);
   const tool = path.join(folder(p), "tool");
   const text = fs.readFileSync(path.join(tool, "bind.mjs"), "utf8");
-  const newer = text.replace(
-    "async function main() {",
-    'async function main() {\n  console.log("NEW TOOL");',
-  );
-  assert.notEqual(newer, text);
-  p.commitTo("feature-map", "a newer tool", { "tool/bind.mjs": newer });
+  const files = ownedFiles(tool);
+  /** A tool that says a word first, saved elsewhere. @param {string} word @param {boolean} [accepted] */
+  const newTool = (word, accepted = true) => {
+    const newer = text.replace(
+      "async function main() {",
+      `async function main() {\n  console.log("${word}");`,
+    );
+    assert.notEqual(newer, text);
+    p.commitTo("feature-map", word, { "tool/bind.mjs": newer });
+    const hash = createHash("sha256").update(newer).digest("hex");
+    const digest = digestOf({ ...files, "bind.mjs": hash });
+    if (accepted) p.git("config", "feature-map.trusted-tool", digest);
+  };
+  newTool("NEW TOOL");
   const r = await command(p.root, ["build", CONFIG], { tool });
   assert.equal(r.code, 0, r.err);
   assert.equal(r.out.match(/build id:/g)?.length, 1);
   assert.match(r.out, /^NEW TOOL\n/);
   // The exit code of the command is that of the new process.
-  p.commitTo("feature-map", "newer still", {
-    "tool/bind.mjs": newer.replace("NEW TOOL", "NEWER"),
-  });
+  newTool("NEWER");
   const bad = await command(p.root, ["bind", CONFIG], { tool });
   assert.deepEqual([bad.code, bad.out], [1, "NEWER\n"]);
   // Another command moves the folder while this one waits for it.
   const waiting = await withFolderLock(folder(p), async () => {
     const one = command(p.root, ["check", CONFIG], { tool });
     await new Promise((resolve) => setTimeout(resolve, 2000));
-    p.commitTo("feature-map", "the newest", {
-      "tool/bind.mjs": newer.replace("NEW TOOL", "NEWEST"),
-    });
+    newTool("NEWEST");
     assert.equal(findMap(p.root, { checkout: true }).toolChanged, true);
     return { one };
   });
   assert.match((await waiting.one).out, /^NEWEST\n/);
+  // A copy that nobody knows and nobody accepted is not started, though the one that runs is where it now lies.
+  newTool("UNKNOWN", false);
+  const before = tip(p);
+  const stopped = await command(p.root, ["build", CONFIG], { tool });
+  assert.deepEqual([stopped.code, stopped.out], [1, ""]);
+  assert.match(
+    stopped.err,
+    /build.*was not run.*\.feature-map\/tool.*bind\.mjs.*where --trust/s,
+  );
+  assert.equal(tip(p), before);
   fs.rmSync(p.root, { recursive: true });
 });
 

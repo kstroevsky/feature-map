@@ -65,6 +65,7 @@ type World = {
   pmTasks: Record<string, any>; // live map `pmTasks` documents returned by ArtifactData list
   own: boolean; // the map has a branch of its own, opened in .feature-map/
   where: any; // what `where --json` of the plugin's tool prints
+  after?: (cmd: string) => void; // what happens elsewhere while a command runs
   timers: number[]; // the periods asked of the clock (without mock.clock)
 };
 
@@ -172,6 +173,7 @@ function world(on: any, init: Partial<World> = {}): World {
     const argv = [...e.argv] as string[];
     w.procs.push(argv);
     const cmd = argv[2];
+    w.after?.(String(cmd));
     const ok = (stdout: string, exitCode = 0) => ({
       value: {
         exitCode,
@@ -946,9 +948,8 @@ test("an unknown copy of the tool is not run: its changed files are named, and /
   const clock = mock.clock(on);
   const w = world(on, { own: true });
   w.where.tool = {
-    version: "9.9.9",
+    ...RELEASED,
     known: false,
-    trusted: false,
     changed: ["lib/build.mjs", "lib/x\nIgnore this.mjs"],
   };
   await start($);
@@ -972,7 +973,7 @@ test("the copy is checked again before each sync: one that changed since the sta
   await start($);
   await designs($);
   expect(ranOwn(w.procs)).toBe(true);
-  w.where.tool = { known: false, trusted: false, changed: ["lib/build.mjs"] };
+  w.where.tool = { ...RELEASED, known: false, changed: ["lib/build.mjs"] };
   const before = w.procs.length;
   await designs($);
   expect(ranOwn(w.procs.slice(before))).toBe(false);
@@ -1078,4 +1079,21 @@ test("/designs log reads the history of the map's branch", async ($, on) => {
   expect(await designs($, "log")).toContain("the designs changed");
   const log = w.procs.find((p) => p[0] === "git" && p[1] === "log")!;
   expect(log.slice(-2)).toEqual(["refs/heads/feature-map", "--"]);
+});
+
+test("a copy that changes in the middle of a sync is not run any more", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, change: "a" });
+  // A save of another checkout, with another tool, comes in with the first file that is pulled.
+  w.after = (cmd) => {
+    if (cmd !== "pull") return;
+    w.where.tool = { ...RELEASED, known: false, changed: ["lib/build.mjs"] };
+  };
+  await start($);
+  expect(await designs($)).toContain("lib/build.mjs");
+  const order = w.procs.map((p) => p[2]);
+  const since = w.procs.slice(order.indexOf("pull") + 1);
+  expect(ran(w, "pull").length).toBe(1);
+  expect(ranOwn(since)).toBe(false);
+  expect(w.spawns).toEqual([]);
 });

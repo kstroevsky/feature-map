@@ -1,6 +1,6 @@
 import { changedRows, docsFrom } from "../live";
 import { builtInArtifactPort } from "../artifact-port";
-import { MAP_DIR, blocked, lastMap } from "./map";
+import { MAP_DIR, checkedTool, lastMap } from "./map";
 
 export type Canvas = {
   id: string;
@@ -99,14 +99,8 @@ export async function context($: any): Promise<Ctx | null> {
 }
 
 export async function node($: any, c: Ctx, args: string[], timeoutMs = 120000) {
-  if (c.own) {
-    const map = lastMap(c.root);
-    const why = map
-      ? blocked(map)
-      : "The map's copy of the tool is not checked.";
-    if (why) throw new Error(why);
-  }
-  return $.process.run(["node", c.tool, ...args], { cwd: c.root, timeoutMs });
+  const tool = c.own ? await checkedTool($) : c.tool;
+  return $.process.run(["node", tool, ...args], { cwd: c.root, timeoutMs });
 }
 
 export async function readCollection(
