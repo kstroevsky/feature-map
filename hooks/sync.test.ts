@@ -1812,7 +1812,7 @@ test("an accepted fix is kept and saved though another binding is lost", async (
 
 const EDITS =
   '.feature-map/ has unsaved edits: `save "<what changed>"` saves them';
-const BEGUN = `${ROOT}/.feature-map/.pull/sync-begun.json`;
+const BEGUN = `${ROOT}/.feature-map/.cache/sync-begun.json`;
 /** Somebody is at work in the map's folder. */
 const edit = (w: World) =>
   Object.assign(w.where, { build: "old", hold: EDITS, edits: EDITS });

@@ -85,6 +85,17 @@ export const toolFromRoot = (c: Ctx) =>
 export const configFromRoot = (c: Ctx) =>
   c.own ? `${MAP_DIR}/${c.mk.config}` : c.mk.config;
 
+/**
+ * Where the plugin keeps its own files in a map on a branch of its own. That branch ignores `.cache/`, so they are no
+ * edits; and nobody reviews its config, so a path that leads out of the folder is not followed.
+ */
+const ownCache = (said: unknown) =>
+  typeof said === "string" &&
+  said &&
+  !/^[/\\]|^[A-Za-z]:|(^|[/\\])\.\.([/\\]|$)/.test(said)
+    ? said
+    : ".cache";
+
 export async function context($: any): Promise<Ctx | null> {
   const found = await marker($);
   if (!found) return null;
@@ -101,7 +112,7 @@ export async function context($: any): Promise<Ctx | null> {
     cfgDir,
     cfg,
     tool: toolOf(root, own, mk),
-    pullDir: `${cfgDir}/${cfg.cache || ".pull"}`,
+    pullDir: `${cfgDir}/${own ? ownCache(cfg.cache) : cfg.cache || ".pull"}`,
     canvases: (cfg.canvases || []).filter((c: Canvas) => c.url),
   };
 }
