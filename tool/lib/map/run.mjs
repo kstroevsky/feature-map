@@ -59,8 +59,9 @@ function folderAround(file) {
 function projectOf({ cmd, pos, options }) {
   if (APART.includes(cmd) || (cmd === "query" && options.has("list")))
     return "";
-  if (!pos.length) {
-    near = findMap(".");
+  // What `upgrade` names is the project, not a config.
+  if (!pos.length || cmd === "upgrade") {
+    near = findMap(pos[0] || ".");
     return near.kind === "own" ? near.root : "";
   }
   // The config, or for `tag` a file with a design. It may not be there yet: the folder is opened then.

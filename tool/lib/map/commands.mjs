@@ -3,14 +3,23 @@
 
 import path from "node:path";
 import { git } from "../git.mjs";
+import { MAP_DIR, MARKER } from "../paths.mjs";
 import { loadConfig } from "../project.mjs";
+import {
+  VENDORED,
+  VERSION,
+  compareVersions,
+  vendor,
+  versionAt,
+} from "../setup.mjs";
 import { findMap } from "./branch.mjs";
 import { checkoutOf } from "./checkout.mjs";
-import { FETCHED_REF, MAP_BRANCH, MAP_REF } from "./git.mjs";
+import { FETCHED_REF, MAP_BRANCH, MAP_REF, words } from "./git.mjs";
 import { withFolderLockSync } from "./lock.mjs";
 import { movedText, planText, stopText } from "./move-text.mjs";
 import { moveMap, planMove } from "./move.mjs";
 import { headOf } from "./place.mjs";
+import { copyIn, toolCheck, trustTool, unknownText } from "./releases.mjs";
 import { defaultConfig } from "./run.mjs";
 import { saveMap } from "./save.mjs";
 
@@ -36,11 +45,85 @@ function commitLine(map) {
     : show(map.root, MAP_REF) || show(map.root, FETCHED_REF);
 }
 
+/** The folder of a map's copy of the tool: from the project, and in full. "" without one that can be checked. @param {MapStatus} map */
+function toolOf({ kind, root, dir, config }) {
+  if (!config) return { folder: "", at: "" };
+  const own = kind === "own";
+  const named = own
+    ? copyIn(dir, "tool/bind.mjs")
+    : copyIn(root, `${VENDORED}/bind.mjs`);
+  const folder = named && (own ? `${MAP_DIR}/${named}` : named);
+  return { folder, at: folder && path.join(root, folder) };
+}
+
+/** What is known about a map's copy of the tool; null when no map is open here. @param {MapStatus} map */
+function toolIn(map) {
+  if (!map.config) return null;
+  const { at } = toolOf(map);
+  return at
+    ? toolCheck(at, { root: map.root })
+    : { version: "", known: false, trusted: false, changed: [MARKER] };
+}
+
+/** Accepts the copy of the tool as it is now. @param {MapStatus} map @returns {string} */
+function trust(map) {
+  const { folder, at } = toolOf(map);
+  const check = at ? toolCheck(at) : null;
+  if (!check?.version)
+    throw new Error(
+      [
+        `there is no copy of the tool to accept in ${map.root}`,
+        ...map.notes,
+      ].join("\n"),
+    );
+  if (check.known) return `${folder} is a released copy: nothing to accept`;
+  try {
+    trustTool(at, map.root);
+  } catch (e) {
+    throw new Error(`${folder} is not accepted: ${words(e)}`);
+  }
+  return `accepted the files in ${folder} for this repository; when one of them changes, they are asked about again`;
+}
+
+/** Replaces the project's copy of the tool with the one that runs. @param {string} at @param {MapOptions} opts */
+function upgrade(at, { force }) {
+  const map = findMap(at);
+  const own = map.kind === "own";
+  if (own && !map.config) throw new Error(map.notes.join("\n"));
+  const root = own ? map.root : path.resolve(at);
+  const folder = own
+    ? toolOf(map).folder
+    : copyIn(root, `${VENDORED}/bind.mjs`);
+  if (!folder)
+    throw new Error(
+      `${MARKER} in ${own ? map.dir : root} names no copy of the tool in a folder of its own there: correct its "tool"`,
+    );
+  const here = versionAt(path.join(root, folder));
+  if (!here)
+    throw new Error(
+      own
+        ? `there is no copy of the tool in ${path.join(root, folder)}`
+        : `no ${folder} in ${root}: run init there first`,
+    );
+  if (compareVersions(here, VERSION) > 0 && !force)
+    throw new Error(
+      `the project's tool (${here}) is newer than this one (${VERSION}); add --force to replace it anyway`,
+    );
+  const r = vendor(root, { force: !!force, folder });
+  console.log(
+    r.copied
+      ? `${folder}: ${r.from} → ${r.to}. Your feature map's data was not touched; rebuild to see the change.`
+      : `${folder} is this copy (${VERSION}); nothing to do.`,
+  );
+}
+
 /** @param {MapStatus} map */
 function whereLines(map) {
   /** @param {string} p */
   const near = (p) => path.relative(process.cwd(), p) || ".";
   const commit = map.kind === "none" ? "" : commitLine(map);
+  // The copy in the code was reviewed with the code.
+  const tool = map.kind === "own" ? toolIn(map) : null;
   return [
     map.kind === "none"
       ? `no feature map in ${map.root}`
@@ -52,6 +135,9 @@ function whereLines(map) {
       ? [
           `  moved forward to the branch${map.toolChanged ? ", with another version of the tool" : ""}`,
         ]
+      : []),
+    ...(tool && !tool.known && !tool.trusted
+      ? [`  ! ${unknownText(toolOf(map).folder || near(map.dir), tool)}`]
       : []),
     ...map.notes.map((note) => `  ! ${note}`),
   ];
@@ -92,7 +178,7 @@ function branch(file, { write }) {
 
 /**
  * @typedef {{
- *   checkout?: boolean, json?: boolean, write?: boolean, from?: string,
+ *   checkout?: boolean, json?: boolean, write?: boolean, from?: string, trust?: boolean, force?: boolean,
  *   mine?: string | string[], branch?: string | string[],
  * }} MapOptions
  */
@@ -106,10 +192,14 @@ function branch(file, { write }) {
 export async function runMapCommand(cmd, pos, opts) {
   if (cmd === "save") save(pos.join(" "), opts);
   else if (cmd === "branch") branch(pos[0], opts);
+  else if (cmd === "upgrade") upgrade(pos[0] || ".", opts);
   else if (cmd === "where") {
     const map = findMap(pos[0] || ".", { checkout: !!opts.checkout });
+    const said = opts.trust ? trust(map) : "";
     console.log(
-      opts.json ? JSON.stringify(map, null, 2) : whereLines(map).join("\n"),
+      opts.json
+        ? JSON.stringify({ ...map, tool: toolIn(map) }, null, 2)
+        : said || whereLines(map).join("\n"),
     );
   } else return false;
   return true;

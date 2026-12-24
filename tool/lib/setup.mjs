@@ -61,8 +61,7 @@ export function versionAt(dir) {
     throw new Error(
       "symlink in managed tool files: bind.mjs; remove it before upgrading",
     );
-  if (!stat.isFile())
-    throw new Error("tools/feature-bind/bind.mjs must be a regular file");
+  if (!stat.isFile()) throw new Error(`${f} must be a regular file`);
   return (
     (/export const VERSION = "([^"]+)"/.exec(fs.readFileSync(f, "utf8")) ||
       [])[1] || "0.0.0"
@@ -107,15 +106,22 @@ export function ownedFiles(dir) {
     const stat = lstatIfPresent(full);
     if (!stat) return;
     if (stat.isSymbolicLink()) {
-      throw new Error(
-        `symlink in managed tool files: ${rel}; remove it before upgrading`,
+      throw Object.assign(
+        new Error(
+          `symlink in managed tool files: ${rel}; remove it before upgrading`,
+        ),
+        { file: rel },
       );
     }
     if (stat.isDirectory()) {
       for (const name of fs.readdirSync(full).sort())
         walk(path.join(rel, name));
     } else if (stat.isFile()) files.push(rel.split(path.sep).join("/"));
-    else throw new Error(`unsupported file type in managed tool files: ${rel}`);
+    else
+      throw Object.assign(
+        new Error(`unsupported file type in managed tool files: ${rel}`),
+        { file: rel },
+      );
   }
   for (const name of [...TOOL_FILES, ...TOOL_DIRS]) walk(name);
   return Object.fromEntries(
@@ -181,23 +187,26 @@ export function localEdits(dir, installed = ownedFiles(dir)) {
   ].filter((name) => installed[name] !== baseline.files[name]);
 }
 
+/** Where a project whose map is in its code has its copy of the tool. */
+export const VENDORED = "tools/feature-bind";
+
 /** Stage a replacement and protect local edits to a project's vendored tool. */
 /**
  * @param {string} root
- * @param {{ force?: boolean }} [options]
+ * @param {{ force?: boolean, folder?: string }} [options]  folder: where the copy is, from the root
  */
-export function vendor(root, { force = false } = {}) {
-  const toolHere = path.join(root, "tools", "feature-bind");
+export function vendor(root, { force = false, folder = VENDORED } = {}) {
+  const toolHere = path.join(root, folder);
   if (path.resolve(TOOL_DIR) === path.resolve(toolHere))
     return { dir: toolHere, from: VERSION, to: VERSION, copied: false };
   const toolStat = lstatIfPresent(toolHere);
   if (toolStat?.isSymbolicLink()) {
     throw new Error(
-      "tools/feature-bind is a symlink; replace it with a directory before upgrading",
+      `${folder} is a symlink; replace it with a directory before upgrading`,
     );
   }
   if (toolStat && !toolStat.isDirectory())
-    throw new Error("tools/feature-bind must be a directory before upgrading");
+    throw new Error(`${folder} must be a directory before upgrading`);
   const manifestStat = toolStat
     ? lstatIfPresent(path.join(toolHere, MANIFEST))
     : null;
@@ -208,7 +217,7 @@ export function vendor(root, { force = false } = {}) {
   const edits = toolStat && !force ? localEdits(toolHere, installed) : [];
   if (edits.length) {
     throw new Error(
-      `local changes in tools/feature-bind: ${edits.slice(0, 8).join(", ")}${edits.length > 8 ? ` (+${edits.length - 8} more)` : ""}. Back them up or use --force to replace them`,
+      `local changes in ${folder}: ${edits.slice(0, 8).join(", ")}${edits.length > 8 ? ` (+${edits.length - 8} more)` : ""}. Back them up or use --force to replace them`,
     );
   }
   const sourceFiles = ownedFiles(TOOL_DIR);

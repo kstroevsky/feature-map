@@ -290,7 +290,7 @@ const score = (x) => (x == null ? "–" : x.toFixed(3));
  *   task?: string, to?: string, relation?: string, decision?: string,
  *   summary?: string, details?: string, proposals?: string, error?: string,
  *   assignee?: string, out?: string, input?: string, changes?: string,
- *   "no-save"?: boolean, mine?: string | string[], branch?: string | string[],
+ *   "no-save"?: boolean, trust?: boolean, mine?: string | string[], branch?: string | string[],
  * }} CliOptions
  */
 
@@ -353,13 +353,15 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs init [folder] --name "Product" [--map <map url>] --canvas id=<design url>[,kind=html] ...
                 [--phases "MVP, Beta, Launch"] [--current MVP]
                                                 Creates a feature map (config, lists, settings, sync marker).
-  node bind.mjs where [root] [--checkout] [--json]
+  node bind.mjs where [root] [--checkout] [--json] [--trust]
                                                 Where the project's map is: in the code, or on a branch of its own,
                                                 feature-map, that each checkout of the code opens in its hidden folder
                                                 .feature-map/. --checkout opens that folder, or moves it forward to
                                                 the branch when all in it is saved; the code's branch and files stay as
                                                 they are. Without it nothing changes. A command with no <config> named
                                                 works on the map in that folder, if the project has one.
+                                                --trust accepts the copy of the tool there, as its files are now, for
+                                                this repository, when it is no release that this copy knows.
   node bind.mjs save "<message>" [--mine <record>]... [--branch <record>]... [--from <name>]
                                                 Saves the edits in .feature-map/ to the branch feature-map, together with
                                                 what other checkouts saved there. The tool's own commands do that
@@ -534,8 +536,8 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 Validates and emits a structured pmTasks result record.
   node bind.mjs version                         This copy's version.
   node <newer copy>/bind.mjs upgrade [project root] [--force]
-                                                Replaces the project's tools/feature-bind with this copy;
-                                                the feature map's own files are not touched.
+                                                Replaces the project's copy of the tool with this one, in the code
+                                                or on the map's branch; the feature map's own files are not touched.
 `;
 
 async function main() {
@@ -584,24 +586,6 @@ async function main() {
     for (const tool of tools) {
       console.log(`  ${tool.name} (${tool.cliCommand}) — ${tool.description}`);
     }
-    return;
-  }
-  if (cmd === "upgrade") {
-    // Run from the newer copy (the plugin's): node <plugin>/tool/bind.mjs upgrade [project root]
-    const root = path.resolve(pos[0] || ".");
-    const here = versionAt(path.join(root, "tools", "feature-bind"));
-    if (!here)
-      throw new Error(`no tools/feature-bind in ${root}: run init there first`);
-    if (compareVersions(here, VERSION) > 0 && !opts.force)
-      throw new Error(
-        `the project's tool (${here}) is newer than this one (${VERSION}); add --force to replace it anyway`,
-      );
-    const r = vendor(root, { force: !!opts.force });
-    console.log(
-      r.copied
-        ? `tools/feature-bind: ${r.from} → ${r.to}. Your feature map's data was not touched; rebuild to see the change.`
-        : `tools/feature-bind is this copy (${VERSION}); nothing to do.`,
-    );
     return;
   }
   if (cmd === "init") {

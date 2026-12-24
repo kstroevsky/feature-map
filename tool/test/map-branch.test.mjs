@@ -338,11 +338,12 @@ test("where: a few plain lines, or one JSON object and nothing else", () => {
     /^the map is on the branch feature-map\n {2}commit {2}[0-9a-f]{7,} · 2026-01-01 · the map on a branch of its own\n {2}! .*`where --checkout`.*\n$/,
   );
   const json = bind(home, ["where", q.root, "--checkout", "--json"]);
-  assert.deepEqual(JSON.parse(json.stdout), {
-    ...findMap(q.root),
-    made: true,
-  });
+  const { tool, ...map } = JSON.parse(json.stdout);
+  assert.deepEqual(map, { ...findMap(q.root), made: true });
   assert.equal(json.stderr, "");
+  // The copy in these repositories has no lib/: it is no release, until somebody accepts it.
+  assert.equal(tool.known, false);
+  bind(q.root, ["where", "--trust"]);
   assert.match(
     bind(q.root, ["where"]).stdout,
     /^the map is on the branch feature-map, open in \.feature-map\/\n {2}commit .*\n$/,

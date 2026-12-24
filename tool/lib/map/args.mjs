@@ -24,6 +24,7 @@ export const SWITCHES = [
   "here",
   "checkout",
   "no-save",
+  "trust",
 ];
 
 /**
@@ -48,14 +49,12 @@ export function glance([cmd = "", ...rest]) {
 }
 
 /** Commands about no map, or that take the lock and save themselves. */
-export const APART = [
-  "",
-  "help",
-  "--help",
-  "version",
-  "init",
-  "upgrade",
-].concat(["where", "save", "branch", "lock"]);
+export const APART = ["", "help", "--help", "version", "init"].concat([
+  "where",
+  "save",
+  "branch",
+  "lock",
+]);
 
 /** @typedef {(has: (option: string) => boolean) => boolean} Writes */
 /** @type {Writes} */
@@ -93,6 +92,7 @@ const WRITES = {
   bind: always,
   unbind: always,
   pull: always,
+  upgrade: always,
   tag: unless("dry"),
   untag: unless("dry"),
   extract: unless("dry"),

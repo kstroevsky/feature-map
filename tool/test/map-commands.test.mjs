@@ -74,6 +74,7 @@ const WRITING = [
   "bind --shows x",
   "unbind",
   "pull",
+  "upgrade",
   "evidence --bind",
   "app --save",
   "app --capture ios --as x",
@@ -122,7 +123,7 @@ test("each command of the help is known to read or to write", async () => {
   for (const args of read)
     assert.equal(writes(glance(args)), false, args.join(" "));
   const run = new Set(read.map(([cmd]) => cmd));
-  const always = ["bind", "unbind", "pull"];
+  const always = ["bind", "unbind", "pull", "upgrade"];
   assert.deepEqual(COMMANDS.filter((c) => !run.has(c)).sort(), always.sort());
 });
 
