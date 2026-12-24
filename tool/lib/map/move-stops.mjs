@@ -238,14 +238,16 @@ export function toolStops(cfg, places) {
     }
   const has = Object.keys(toolFiles()).map((name) => `tool/${name}`);
   const lost = pathsIn(cfg)
-    .map((p) => placed(places, path.resolve(places.map, p.value), p.id) || "")
-    .filter(
-      (p) =>
-        p.startsWith("tool/") && !has.some((f) => `${f}/`.startsWith(`${p}/`)),
-    );
+    .filter(({ value, id }) => {
+      const to = placed(places, path.resolve(places.map, value), id) || "";
+      return (
+        to.startsWith("tool/") && !has.some((f) => `${f}/`.startsWith(`${to}/`))
+      );
+    })
+    .map(({ value }) => value);
   if (lost.length)
     out.push(
-      `config.json names a file that version ${VERSION} of the tool does not have: ${several(lost)}`,
+      `config.json names a file of the tool that this version, ${VERSION}, does not have: ${several(lost)}. Copy it into the map's folder, set its path in config.json, and commit that`,
     );
   return out;
 }

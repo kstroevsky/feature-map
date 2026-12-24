@@ -158,6 +158,26 @@ test("the project's copy of the tool cannot be checked: it is said what to do ab
   assert.doesNotMatch(said, /upgrad/);
 });
 
+test("the config names a file that only the project's older tool has: it is named as it is there, and can be kept", async () => {
+  const p = movable((q) => {
+    q.put(`${TOOL}/runtime/older.js`, "// older\n");
+    shipped(q);
+    q.edit((c) => (c.canvases[0].runtime = `../${TOOL}/runtime/older.js`));
+  });
+  const said = await why(p);
+  assert.match(
+    said,
+    /does not have: [^\n]*\.\.\/tools\/feature-bind\/runtime\/older/,
+  );
+  assert.match(said, /Copy it into the map's folder/);
+  p.put("feature-map/older.js", "// older\n");
+  p.edit((c) => (c.canvases[0].runtime = "older.js"));
+  p.commit("a runtime of our own");
+  const r = await command(p.root, WRITE);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(p.git("show", `${REF}:older.js`), "// older\n");
+});
+
 test("a file does not arrive on the branch as it was: nothing is made", async () => {
   for (const change of [
     // It is left out, or another one is in its place.

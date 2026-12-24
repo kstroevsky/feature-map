@@ -173,7 +173,7 @@ test("what would mean something else from the new place is named", () => {
   const said = why(p);
   assert.equal(said.match(/^ {2}- /gm)?.length, 4, said);
   assert.match(said, /"plain" uses a file outside its folder[^\n]*shared\.css/);
-  assert.match(said, /does not have: tool\/runtime\/older\.js/);
+  assert.match(said, /does not have: [^\n]*feature-bind\/runtime\/older\.js/);
   assert.match(said, /a link that would lead[^\n]*: \S+ \(and 1 more\)/);
   assert.match(said, /something else in that place: feature-map\/tool\/notes/);
 });
