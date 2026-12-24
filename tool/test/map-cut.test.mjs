@@ -235,7 +235,7 @@ test("a lock of a moment ago, or of a command that is running, is not taken for 
   const lock = side(q, "index.lock");
   fs.writeFileSync(lock, "");
   spawnSync("/bin/sh", ["-c", `(sleep 0.3; rm '${lock}') >/dev/null 2>&1 &`]);
-  const s = findMap(q.root, { checkout: true });
+  const s = findMap(q.root);
   assert.deepEqual([!!s.config, s.notes], [true, []]);
   // Another command of the tool is saving or moving the folder: it is open all the same.
   fs.writeFileSync(lock, "");
