@@ -2,12 +2,11 @@
 // What `branch` would do with a map that is kept in the code, and what keeps it from doing it. Nothing is changed here.
 
 import path from "node:path";
-import { rel } from "../canvas.mjs";
-import { commitOf, git } from "../git.mjs";
+import { commitOf } from "../git.mjs";
 import { LAYOUT_VERSION } from "../layout.mjs";
 import { MAP_DIR, MARKER, isOwnMap } from "../paths.mjs";
 import { checkoutOf, trackedBy } from "./checkout.mjs";
-import { MAP_BRANCH, branchOut, quoted, real } from "./git.mjs";
+import { branchOut, quoted, real } from "./git.mjs";
 import { whoSaves } from "./message.mjs";
 import { datedAnswers } from "./move-answers.mjs";
 import { filesOf, leftOut, listed, rewrites, utf8 } from "./move-files.mjs";
