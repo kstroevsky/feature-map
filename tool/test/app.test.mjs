@@ -1110,6 +1110,35 @@ test("an answer from before is used as it was, counted, and confirming it record
   );
 });
 
+test("confirming an older answer reads each place where the answer says it was read", () => {
+  const p = answered();
+  p.git("checkout", "-q", "feat/next");
+  p.put("app/src/Both.tsx", "export const both = 2;\n");
+  p.commit("both, there");
+  p.git("checkout", "-q", "main");
+  p.put("app/src/Both.tsx", "export const both = 1;\n");
+  p.put("app/src/Here.tsx", "export const here = 1;\n");
+  p.commit("both and one more, here");
+  const files = [
+    `feat/next:${MIXER}:1`,
+    "app/src/Both.tsx:1",
+    "app/src/Here.tsx:1",
+  ];
+  p.record(files.join(","));
+  const { commit, code } = p.verdict();
+  const before = { state: "partial", files, at: "2026-01-01" };
+  p.old(before);
+  p.app("--confirm", "mx-01");
+  const now = p.verdict();
+  assert.deepEqual([now.files, now.commit, now.code], [files, commit, code]);
+  // On a branch asked for, all of them are read there.
+  p.old(before);
+  assert.throws(
+    () => p.app("--confirm", "mx-01", "--ref", "feat/next"),
+    /Here\.tsx:1: the cited file is gone/,
+  );
+});
+
 test("--confirm keeps an answer as it is, and needs one", () => {
   const p = answered();
   assert.throws(

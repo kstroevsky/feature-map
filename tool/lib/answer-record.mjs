@@ -112,7 +112,7 @@ export function makeAnswer(cfg, fields, { ref, auto } = {}) {
 }
 
 /**
- * The branch to confirm an answer on: the one asked for. An older answer says only by its places where it was read.
+ * The branch a confirmed answer is about: the one asked for. An older answer says only by its places where it was read.
  * @param {WorkspaceConfig} cfg
  * @param {string} id
  * @param {string} [ref]
@@ -137,6 +137,8 @@ export function confirmRef(cfg, id, ref) {
 export function confirmAnswer(cfg, id, { ref, auto, by, at }) {
   const about = confirmRef(cfg, id, ref);
   const view = codeView(cfg, { ref: about });
+  // As in makeAnswer: an older answer's place that names no branch was read in the code asked for.
+  const asked = about === ref ? view : codeView(cfg, { ref });
   const { answer, standing } = pickAnswer(readVerdicts(cfg)[id], {
     auto,
     view,
@@ -146,18 +148,19 @@ export function confirmAnswer(cfg, id, { ref, auto, by, at }) {
     ? placesNow(answer, view)
     : (answer.files || []).map(placeOf);
   const files = places.map(({ ref: from, path: file, line, why }) => {
-    const missing = view.read(file) === null;
+    const named = from !== "" && from === about;
+    const missing = (named ? view : asked).read(file) === null;
     if (missing || why === "gone")
       throw new Error(
         `${placeText({ ref: "", path: file, line })}: ${missing ? "the cited file is gone" : WHY_TEXT.gone}, so this needs a new answer: --verdict ${id} --state …`,
       );
     // Read on another branch before, it has now been looked at in this code.
-    return placeText({ ref: from === about ? from : "", path: file, line });
+    return placeText({ ref: named ? from : "", path: file, line });
   });
   return makeAnswer(
     cfg,
     { state: answer.state, note: answer.note, files, by: by || answer.by, at },
-    { ref: about, auto },
+    { ref, auto },
   );
 }
 
