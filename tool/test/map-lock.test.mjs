@@ -312,3 +312,15 @@ test("a lock from before the computer was started again is free, also when its n
     new RegExp(`process ${process.ppid}\\)`),
   );
 });
+
+test("a command that was killed while Git was changing the lock does not stop the rest", () => {
+  const q = opened(copy(gone));
+  const file = path.join(q.root, ".git", `${REF}.lock`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "");
+  assert.equal(
+    withFolderLockSync(folder(q), () => "in", 20_000),
+    "in",
+  );
+  assert.deepEqual([held(q), fs.existsSync(file)], [false, false]);
+});

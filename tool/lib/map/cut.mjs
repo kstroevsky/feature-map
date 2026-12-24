@@ -99,7 +99,7 @@ export function atWork(dir, entry) {
 
 /** What to say of a checkout that Git could not bring to its end. @param {unknown} e */
 export const cutBy = (e) =>
-  `a checkout was cut short in ${MAP_DIR}/: ${words(e)}. \`where --checkout\` finishes it when that is solved`;
+  `a checkout was cut short in ${MAP_DIR}/: ${words(e).replace(/\.$/, "")}. \`where --checkout\` finishes it when that is solved`;
 
 /** The path of a file named in `latin1`, byte by byte. @param {string} dir @param {string} file */
 const pathOf = (dir, file) =>
@@ -129,7 +129,7 @@ function halfWritten(dir, file, version) {
  */
 export function finish(dir, entry) {
   // Git's own locks: of a checkout, of the last command here, and of a folder that is being made.
-  const locks = ["index.lock", "index.next.lock"];
+  const locks = ["index.lock", "HEAD.lock", "index.next.lock"];
   if (!has(entry, "index")) locks.push("locked");
   const locked = () => locks.some((name) => has(entry, name));
   // Only the command that started it may have been killed, and Git goes on: it ends its work, or fails.

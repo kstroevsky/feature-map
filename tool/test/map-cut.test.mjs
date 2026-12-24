@@ -186,6 +186,8 @@ test("a killed move forward is not open; `where --checkout` finishes it, also wh
     assert.deepEqual([s.kind, s.config], ["own", ""]);
     assert.match(s.notes.join(), /cut short/);
     assert.equal(forward(folder(q)).moved, false);
+    // Git was killed at another moment: while it moved HEAD.
+    fs.writeFileSync(side(q, "HEAD.lock"), "");
     if (later)
       q.commitTo("feature-map", "later", { "a.txt": null, "z.txt": "zz" });
     const done = findMap(q.root, { checkout: true });

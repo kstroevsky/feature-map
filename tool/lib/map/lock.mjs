@@ -2,6 +2,7 @@
 // One command at a time in a map's folder. The lock is a ref that names a process, not a file: Git changes a ref only
 // from the value the caller saw, so of several commands that find a lock left by a killed one, one takes it over.
 
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { git } from "../git.mjs";
@@ -12,6 +13,8 @@ const REF = "refs/worktree/map-command";
 /** How long a command waits for another one, and how often it looks, in milliseconds. */
 const WAIT = 120_000;
 const PAUSE = 50;
+/** How often a waiting command sees the file with which Git changes a ref, before that counts as left by a killed one. */
+const LEFT = 40;
 
 /** What a lock holds, and the object it is in. @param {string} dir @param {string} ref */
 function read(dir, ref) {
@@ -97,6 +100,28 @@ function release(top) {
 }
 
 /**
+ * Git changes a ref with a file beside it, which is there for a moment. Killed in that moment it leaves the file, and
+ * nobody can change the ref any more. Nothing but these commands uses this ref.
+ * @param {string} top
+ * @returns {() => void}  to be called at every look: removes the file when it has stayed the same for long
+ */
+function clearing(top) {
+  const file = path.resolve(
+    top,
+    git(top, ["rev-parse", "--git-path", `${REF}.lock`]),
+  );
+  let seen = "";
+  let times = 0;
+  return () => {
+    const s = fs.statSync(file, { throwIfNoEntry: false });
+    const now = s ? `${s.ino} ${s.mtimeMs}` : "";
+    times = now && now === seen ? times + 1 : 0;
+    seen = now;
+    if (times > LEFT) fs.rmSync(file, { force: true });
+  };
+}
+
+/**
  * Takes the lock of a checkout. It stops at each `yield` for the caller to wait, in its own way.
  * @param {string} top
  * @param {number} wait
@@ -104,6 +129,8 @@ function release(top) {
  */
 function* enter(top, wait) {
   const until = Date.now() + wait;
+  /** @type {(() => void) | undefined} */
+  let clear;
   while (!entered.get(top)) {
     if (swapLock(top, REF, self, (held) => !runs(held))) break;
     if (Date.now() > until) {
@@ -112,6 +139,8 @@ function* enter(top, wait) {
         `another command (process ${pid || "unknown"}) is still working on the map of ${top}: try again when it has ended. If there is no such command, \`git -C "${top}" update-ref -d ${REF}\` lets others in`,
       );
     }
+    clear ??= clearing(top);
+    clear();
     yield;
   }
   entered.set(top, (entered.get(top) || 0) + 1);
