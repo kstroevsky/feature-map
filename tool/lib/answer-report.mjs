@@ -2,7 +2,15 @@
 // Answers about the app on the command line: `app --verdict` and `app --confirm` take one, and the lists say which to
 // look at again, and on which branch.
 
-import { WHY_TEXT, placeText, placesNow } from "./answers.mjs";
+import { isDeepStrictEqual } from "node:util";
+import {
+  WHY_TEXT,
+  onAnotherBranch,
+  placeText,
+  placesNow,
+  readAnswer,
+  standingOf,
+} from "./answers.mjs";
 import {
   answerRef,
   confirmAnswer,
@@ -10,7 +18,6 @@ import {
   makeAnswer,
   matchAt,
   saveAnswer,
-  savedAnswers,
 } from "./answer-record.mjs";
 import { appOptions, readVerdicts, writeVerdict } from "./app.mjs";
 import { codeView } from "./code-view.mjs";
@@ -67,30 +74,44 @@ function answer(cfg, id, o, at) {
   );
 }
 
+/** The code a map or a list is made from. @param {string} [ref] */
+const readIn = (ref) => (ref ? `at ${ref}` : "in this checkout");
+
 /**
- * The map may be made from another branch than the one just read: an answer whose code is not the same there is not
- * used on it.
+ * The map may be made from other code than the code just read: another branch, or this checkout when a branch was read.
+ * When it does not use the answer there, whoever gave it is told why.
  * @param {WorkspaceConfig} cfg
  * @param {string} id
- * @param {AppVerdict} saved
+ * @param {AppVerdict} made  the answer just saved
+ * @param {string} [ref]
  * @returns {string[]}
  */
-function elsewhere(cfg, id, saved) {
-  const ref = appOptions(cfg)?.ref;
-  if (!ref) return [];
-  /** @type {CodeView} */
-  let view;
+function elsewhere(cfg, id, made, ref) {
+  const app = appOptions(cfg);
+  if (!app) return [];
+  const about = answerRef(made.files, ref);
+  /** @type {{ auto: string, view: CodeView }} */
+  let there;
   try {
-    view = codeView(cfg, { ref });
+    const auto = about === app.ref ? made.match : matchAt(cfg, id, app.ref);
+    there = { auto: auto || "", view: codeView(cfg, { ref: app.ref }) };
   } catch (e) {
     return [/** @type {Error} */ (e).message];
   }
-  const differ = placesNow(saved, view).filter((p) => p.why);
-  if (!differ.length) return [];
-  const places = differ.map((p) => placeText({ ...p, ref: "" })).join(", ");
-  const own = savedAnswers(cfg)(id).verdict;
+  const { verdict: used } = readAnswer(readVerdicts(cfg)[id], there);
+  if (isDeepStrictEqual(used, made)) return [];
+  const from = `the map is made from ${app.ref || "this checkout"}`;
+  const keeps = used && `keeps the answer given there (${used.state})`;
+  const { why } = standingOf(made, there);
+  if (!why) return [`${from}, which ${keeps}`];
+  const differ = placesNow(made, there.view).filter((p) => p.why);
+  const reason = differ.length
+    ? `${differ.map((p) => placeText({ ...p, ref: "" })).join(", ")} is not the same`
+    : why === "stronger"
+      ? "the automatic check finds more"
+      : "an answer that cites no code does not count";
   return [
-    `the map is made from ${ref}, where ${places} is not the same: ${own ? `it keeps the answer given there (${own.state})` : `it does not use this answer. Read it there too, and record it with${atRef(ref)}`}`,
+    `${from}, where ${reason}: it ${keeps || `does not use this answer. Read it ${readIn(app.ref)} too, and record it with --verdict ${id} --state …${atRef(app.ref)}${about ? `, or name ${about} in import.app.ref to make the map from it` : ""}`}`,
   ];
 }
 
@@ -110,7 +131,7 @@ export function answerCommand(cfg, o) {
   saveAnswer(cfg, id, made, o.ref);
   return [
     `${id}: ${o.confirm ? "still " : ""}${said(made)}`,
-    ...elsewhere(cfg, id, made),
+    ...elsewhere(cfg, id, made, o.ref),
   ];
 }
 
@@ -135,7 +156,8 @@ const toCheckAgain = (r) =>
   );
 
 /**
- * The answers whose code changed, each with the places that did.
+ * The answers whose code changed, each with the places that did. One read on another branch is listed apart: confirming
+ * it would say again what holds there, and the map would still not use it.
  * @param {WorkspaceConfig} cfg
  * @param {AppReport} r
  * @param {{ names: Map<string, string>, ref?: string }} o  ref: the branch the report was made from
@@ -145,20 +167,36 @@ export function againLines(cfg, r, { names, ref }) {
   const list = toCheckAgain(r);
   if (!list.length) return [];
   const view = codeView(cfg, { ref });
+  const anew = `--verdict <id> --state …${atRef(ref)}`;
+  /** @param {(typeof list)[number]} item @param {boolean} [apart] */
+  const lines = ({ id, earlier, why }, apart) => {
+    const places = placesNow(earlier, view);
+    const changed = places.flatMap((p) =>
+      p.why ? [`${placeText({ ...p, ref: "" })}: ${WHY_TEXT[p.why]}`] : [],
+    );
+    const from =
+      places.find((p) => p.ref)?.ref || (earlier.commit || "").slice(0, 7);
+    return [
+      `  ${id} · ${String(names.get(id) || "").slice(0, 90)}`,
+      `      ${said(earlier)} (${byWhom(earlier)}${apart ? `, read at ${from}` : ""})`,
+      ...(changed.length ? changed : [WHY_TEXT[why]]).map((l) => "      " + l),
+    ];
+  };
+  const apart = list.filter((x) => onAnotherBranch(x.earlier, view));
+  const own = list.filter((x) => !apart.includes(x));
   return [
-    `to look at again (${list.length}); record each with --confirm <id>${atRef(ref)} if the answer still holds, else with --verdict <id> --state …${atRef(ref)}:`,
-    ...list.flatMap(({ id, earlier, why }) => {
-      const changed = placesNow(earlier, view).flatMap((p) =>
-        p.why ? [`${placeText({ ...p, ref: "" })}: ${WHY_TEXT[p.why]}`] : [],
-      );
-      return [
-        `  ${id} · ${String(names.get(id) || "").slice(0, 90)}`,
-        `      ${said(earlier)} (${byWhom(earlier)})`,
-        ...(changed.length ? changed : [WHY_TEXT[why]]).map(
-          (l) => "      " + l,
-        ),
-      ];
-    }),
+    ...(own.length
+      ? [
+          `to look at again (${own.length}); record each with --confirm <id>${atRef(ref)} if the answer still holds, else with ${anew}:`,
+        ]
+      : []),
+    ...own.flatMap((x) => lines(x)),
+    ...(apart.length
+      ? [
+          `to look at again, read on another branch (${apart.length}): read each ${readIn(ref)} and record it with ${anew}, or name its branch in import.app.ref to make the map from it:`,
+        ]
+      : []),
+    ...apart.flatMap((x) => lines(x, true)),
   ];
 }
 

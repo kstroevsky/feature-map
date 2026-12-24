@@ -226,6 +226,17 @@ export function pageAnswer({ verdict, standing, earlier }) {
 }
 
 /**
+ * True for an answer read on a branch that this history does not hold: not for one whose commit a rebase or a squash
+ * replaced, which no branch holds any more.
+ * @param {AppVerdict} answer
+ * @param {CodeView} view
+ */
+export function onAnotherBranch(answer, view) {
+  const commit = hashOf(answer);
+  return commit !== "" && !view.has(commit) && view.onABranch(commit);
+}
+
+/**
  * The record after a new answer. Only the answers of other branches stay beside it: not those of this history, nor
  * those of code no branch holds any more.
  * @param {AppVerdict | undefined} previous
@@ -234,9 +245,8 @@ export function pageAnswer({ verdict, standing, earlier }) {
  * @returns {AppVerdict}
  */
 export function replaceAnswer(previous, next, view) {
-  const also = (previous ? answersIn(previous) : []).filter((a) => {
-    const commit = hashOf(a);
-    return commit !== "" && !view.has(commit) && view.onABranch(commit);
-  });
+  const also = (previous ? answersIn(previous) : []).filter((a) =>
+    onAnotherBranch(a, view),
+  );
   return also.length ? { ...next, also } : next;
 }

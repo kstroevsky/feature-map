@@ -974,6 +974,69 @@ test("an answer describes the code that was looked at: this checkout, or the bra
   assert.throws(() => p.app("--here", "--ref", "main"), /--here .*--ref/);
 });
 
+test("an answer that the map does not use is not recorded without a word", () => {
+  const p = answered();
+  const told =
+    /made from this checkout, where app\/src\/Mixer\.tsx:1 is not the same: it does not use this answer/;
+  assert.match(p.record(MIXER + ":1", "--ref", "feat/next"), told);
+  assert.equal(p.feature().verdict, undefined);
+
+  // An older one counted until its code was recorded. The list does not ask to confirm it once more.
+  const there = `feat/next:${MIXER}:1`;
+  p.old({ state: "in", files: [there], at: "2026-01-01" });
+  assert.equal(p.feature().state, "code");
+  assert.match(p.app("--confirm", "mx-01"), told);
+  const list = p.app("--todo");
+  assert.match(
+    list,
+    /to look at again, read on another branch \(1\): .*in this checkout.*--verdict <id> .*import\.app\.ref.*\n.*mx-01.*\n.*read at feat\/next/,
+  );
+  assert.doesNotMatch(list, /--confirm/);
+
+  // Either way the list names ends it.
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  assert.equal(p.feature().standing?.state, "here");
+  p.edit((c) => delete c.import.app.ref);
+  assert.doesNotMatch(p.record(MIXER + ":1"), /the map/);
+  assert.equal(p.feature().standing?.state, "here");
+  assert.doesNotMatch(p.app("--todo"), /to look at again/);
+});
+
+test("the map says why it does not use an answer: no code cited, more found, or its own answer", () => {
+  const p = answered();
+  /** @param {string} state @param {...string} more */
+  const say = (state, ...more) =>
+    p.app("--verdict", "mx-01", "--state", state, ...more);
+  assert.match(
+    say("in", "--ref", "feat/next"),
+    /made from this checkout, where an answer that cites no code does not count/,
+  );
+  say("clear");
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  assert.match(
+    say("missing"),
+    /made from feat\/next, where the automatic check finds more: .*--ref feat\/next/,
+  );
+  // The same code on both branches, and two answers about it.
+  const same = ["--files", "design/app/Main.dc.html"];
+  assert.doesNotMatch(say("partial", ...same, "--ref", "feat/next"), /the map/);
+  assert.match(
+    say("in", ...same),
+    /made from feat\/next, which keeps the answer given there \(partial\)/,
+  );
+  assert.equal(p.feature().verdict?.state, "partial");
+});
+
+test("an answer whose own branch went on is confirmed as before", () => {
+  const p = answered();
+  p.record(MIXER + ":12");
+  p.mixer((l) => (l[13] = "changed"));
+  p.commit("around");
+  const list = p.app("--todo");
+  assert.match(list, /to look at again \(1\).*--confirm <id>/);
+  assert.doesNotMatch(list, /another branch/);
+});
+
 test("--here with --save makes the checkout the code the map reads", () => {
   const p = answered();
   p.edit((c) => (c.import.app.ref = "feat/next"));
