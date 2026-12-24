@@ -92,6 +92,36 @@ function answer(cfg, id, o, at) {
 const readIn = (ref) => (ref ? `at ${ref}` : "in this checkout");
 
 /**
+ * What the map uses of a feature's answers on one code, and whether it is the one just saved.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} id
+ * @param {AppVerdict} made
+ * @param {{ auto: string, view: CodeView }} there
+ */
+function usedThere(cfg, id, made, there) {
+  const { verdict, earlier } = readAnswer(readVerdicts(cfg)[id], there);
+  if (verdict) delete verdict.for; // the record's own, not a part of what was said
+  return { used: verdict, earlier, mine: isDeepStrictEqual(verdict, made) };
+}
+
+/**
+ * This checkout's branch, when the map reads it too and has the answer there: it reads what is committed.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} id
+ * @param {AppVerdict} made
+ * @param {string[]} [branches]
+ */
+function branchHere(cfg, id, made, branches) {
+  const { branch } = codeView(cfg);
+  if (!branches?.includes(branch)) return undefined;
+  const there = {
+    auto: made.match || "",
+    view: codeView(cfg, { ref: branch }),
+  };
+  return usedThere(cfg, id, made, there).mine ? branch : undefined;
+}
+
+/**
  * The map may be made from other code than the code just read: another branch, or this checkout when a branch was read.
  * When it does not use the answer there, whoever gave it is told why.
  * @param {WorkspaceConfig} cfg
@@ -103,7 +133,8 @@ const readIn = (ref) => (ref ? `at ${ref}` : "in this checkout");
 function elsewhere(cfg, id, made, ref) {
   const app = appOptions(cfg);
   if (!app) return [];
-  const about = answerRef(made.files, ref);
+  const about =
+    answerRef(made.files, ref) || branchHere(cfg, id, made, app.branches);
   /** @type {{ auto: string, view: CodeView }} */
   let there;
   try {
@@ -112,9 +143,8 @@ function elsewhere(cfg, id, made, ref) {
   } catch (e) {
     return [/** @type {Error} */ (e).message];
   }
-  const { verdict: used } = readAnswer(readVerdicts(cfg)[id], there);
-  if (used) delete used.for; // the record's own, not a part of what was said
-  if (isDeepStrictEqual(used, made)) return [];
+  const { used, earlier, mine } = usedThere(cfg, id, made, there);
+  if (mine) return [];
   if (about && app.branches?.includes(about)) {
     if (used?.state === "removed")
       return [
@@ -132,7 +162,10 @@ function elsewhere(cfg, id, made, ref) {
   const from = `the map is made from ${app.ref || "this checkout"}`;
   const keeps = used && `keeps the answer given there (${used.state})`;
   const { why } = standingOf(made, there);
-  if (!why) return [`${from}, which ${keeps}`];
+  if (!why)
+    return [
+      `${from}, which ${keeps || `still asks to look again at the answer given there (${earlier?.state})`}`,
+    ];
   const differ = placesNow(made, there.view).filter((p) => p.why);
   const reason = differ.length
     ? `${differ.map((p) => placeText({ ...p, ref: "" })).join(", ")} is not the same`
