@@ -62,11 +62,12 @@ function save(message, { mine = [], branch = [], from }) {
   const map = findMap(".");
   if (map.kind !== "own")
     throw new Error(
-      map.kind === "code"
-        ? "this map is in the code, and is saved with it: only a map on a branch of its own is saved like this"
-        : [`no map on a branch of its own in ${map.root}`, ...map.notes].join(
-            "\n",
-          ),
+      [
+        map.kind === "code"
+          ? "this map is in the code, and is saved with it: only a map on a branch of its own is saved like this"
+          : `no map on a branch of its own in ${map.root}`,
+        ...map.notes,
+      ].join("\n"),
     );
   const { common, why } = checkoutOf(map.root);
   if (!common) throw new Error(`not saved, it stays in ${map.dir}: ${why}`);

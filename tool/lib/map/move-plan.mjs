@@ -19,7 +19,7 @@ import {
   toolStops,
   uncommitted,
 } from "./move-stops.mjs";
-import { startedAt } from "./move-started.mjs";
+import { halfMoved } from "./move-started.mjs";
 
 /** @typedef {import("../types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./move-files.mjs").MapFile} MapFile */
@@ -56,7 +56,10 @@ function placeStop({ cfg, top, common, from }) {
   const command = (/** @type {string} */ words) =>
     `\`${words} ${quoted(path.relative(process.cwd(), config))} --write\``;
   if (isOwnMap(cfg))
-    return `this map already has a branch of its own, and ${MAP_DIR}/ is where it is open`;
+    return (
+      (common && halfMoved(path.dirname(cfg.__dir))?.text) ||
+      `this map already has a branch of its own, and ${MAP_DIR}/ is where it is open`
+    );
   if (!common) return checkoutOf(cfg.__dir).why;
   if (!from) return "nothing is committed yet: commit the map first";
   if ((cfg.layout || 1) < LAYOUT_VERSION)
@@ -93,14 +96,11 @@ export function look(given) {
     stops.push(wrong);
     return seen;
   }
-  const { from: started, elsewhere } = startedAt(top, common);
-  seen.begun = started !== null;
-  if (elsewhere)
-    stops.push(
-      `an earlier \`branch --write\` was stopped in another checkout, ${elsewhere}: run it again there, it goes on or takes back what it made`,
-    );
-  // What an earlier run left is dealt with before the branch is looked at again.
-  else if (!seen.begun) stops.push(...branchStops(top, common));
+  const half = halfMoved(top, common);
+  // What an earlier run left here is dealt with before the branch is looked at again.
+  seen.begun = !!half?.here && !half.branch;
+  if (!seen.begun) stops.push(...branchStops(top, common));
+  if (half?.here && half.branch) stops.push(half.text);
   if (!whoSaves(top))
     stops.push(
       `Git does not know who makes the commits: git config user.name "Your Name", and git config user.email "you@example.com"`,

@@ -20,7 +20,7 @@ import { layOut } from "./move-files.mjs";
 import { look } from "./move-plan.mjs";
 import { toolFile } from "./move-places.mjs";
 import { uncommitted } from "./move-stops.mjs";
-import { endStarted, setStarted } from "./move-started.mjs";
+import { endStarted, setStarted, started } from "./move-started.mjs";
 import { nameSome, stopText } from "./move-text.mjs";
 import { changedIn, folderOf, settle, takeBack } from "./move-undo.mjs";
 import { moveRef } from "./refs.mjs";
@@ -182,9 +182,10 @@ function anew(cfg, top, common) {
  */
 export function moveMap(cfg) {
   const seen = look(cfg);
-  const { top, common, stops, begun } = seen;
+  const { top, common, stops } = seen;
   // What an earlier run left comes first: it may only have to be finished.
-  if (stops.length && !begun) throw new Error(stopText(stops));
+  if (stops.length && !(common && started(top)))
+    throw new Error(stopText(stops));
   const made = withFolderLockSync(folderOf(top), () => move(cfg, top, common));
   // Last of all, so that a run that was stopped anywhere before is known as one.
   endStarted(top);

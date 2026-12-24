@@ -11,10 +11,10 @@ import { findMap } from "./branch.mjs";
 import { atWork, finish, progress } from "./cut.mjs";
 import { changes, treeOf } from "./files.mjs";
 import { listed } from "./folder.mjs";
-import { MAP_REF, mapGit, several, words } from "./git.mjs";
+import { MAP_REF, gitLine, mapGit, several, words } from "./git.mjs";
 import { utf8 } from "./move-files.mjs";
-import { endStarted, started } from "./move-started.mjs";
-import { lockedAway, placeOf } from "./place.mjs";
+import { endStarted, halfMoved, started } from "./move-started.mjs";
+import { headOf, lockedAway, placeOf } from "./place.mjs";
 
 /** @typedef {import("./move.mjs").Moved} Moved */
 
@@ -83,8 +83,9 @@ export const changedIn = (dir, rev) =>
  * @returns {{ done: Moved | null, note: string }}
  */
 export function settle(top, common) {
+  const nothing = { done: null, note: "" };
   const mark = started(top);
-  if (!mark) return { done: null, note: "" };
+  if (!mark) return nothing;
   const { first, last } = mark;
   const tip = commitOf(top, MAP_REF);
   if (tip && last && holds(top, last, tip)) {
@@ -99,22 +100,26 @@ export function settle(top, common) {
     };
   }
   const dir = folderOf(top);
+  const half = halfMoved(top, common);
+  const head = commitOf(top, headOf(dir));
+  const wentOn = !!head && head !== first;
+  if (half?.here && !half.branch && wentOn && !last)
+    throw new Error(
+      `${MAP_DIR}/ is left of a move that was stopped before both pages were compared, and has commits made since: ${gitLine(dir, `log ${first}..HEAD`)} lists them. Keep what you need of them somewhere else, then ${gitLine(dir, `checkout --detach ${first}`)}, and run \`branch --write\` again`,
+    );
+  // Opened anew since, or somebody went on from there: the folder is a map's, and nothing that was left.
+  if (!half?.here || wentOn) {
+    endStarted(top);
+    return nothing;
+  }
   const there = fs.existsSync(dir);
-  const { place } = placeOf(dir, common);
-  const head = place === "open" ? commitOf(dir, "HEAD") : "";
-  // Somebody made the branch from the folder, or the folder went on from there and its branch was deleted since: then
-  // it is a map's, and nothing that was left.
-  const theirs = [tip, head === first ? "" : head].some(
-    (c) => c && holds(top, first, c),
-  );
-  const why = theirs ? "" : takeBack(top, common, first);
+  const why = takeBack(top, common, first);
   if (why) throw new Error(why);
   endStarted(top);
   return {
     done: null,
-    note:
-      there && !theirs
-        ? `an earlier run was stopped half-way, and the ${MAP_DIR}/ it left was removed first`
-        : "",
+    note: there
+      ? `an earlier run was stopped half-way, and the ${MAP_DIR}/ it left was removed first`
+      : "",
   };
 }

@@ -1,9 +1,11 @@
 // A project whose map is still in the code, ready to be moved to a branch of its own, for the tests of `branch`.
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { build, sha256 } from "../../lib/build.mjs";
 import { loadConfig } from "../../lib/project.mjs";
-import { copy, filesIn, inCode, place } from "./map-repos.mjs";
+import { copy, filesIn, holding, inCode, place } from "./map-repos.mjs";
+import { command } from "./map-saves.mjs";
 
 /** @typedef {import("./repo.mjs").Repo} Repo */
 
@@ -100,3 +102,38 @@ export const namesIn = (p, rev) =>
 export const contentId = (p, file) =>
   build(loadConfig(path.join(p.root, file)), { dry: true, out: place() })
     .contentId;
+
+export const WRITE = ["branch", CFG, "--write"];
+/**
+ * A process of the tool with something in the way of its Git commands.
+ * @param {Repo} p
+ * @param {string} body  what to do with `words`, the command, before it is run
+ */
+export const meddled = (p, body) => {
+  const text = `import cp from "node:child_process";
+    import fs from "node:fs";
+    import { syncBuiltinESMExports } from "node:module";
+    const run = cp.execFileSync;
+    cp.execFileSync = (file, args, o) => {
+      const words = args.join(" ");
+      ${body}
+      return run(file, args, o);
+    };
+    syncBuiltinESMExports();`;
+  const NODE_OPTIONS = `--import=data:text/javascript,${encodeURIComponent(text)}`;
+  return command(p.root, WRITE, { env: { NODE_OPTIONS } });
+};
+/** Killed right before it starts this Git command. @param {Repo} p @param {string} git */
+export const killedAt = async (p, git) => {
+  const r = await meddled(
+    p,
+    `if (words.includes(${JSON.stringify(git)})) process.kill(process.pid, "SIGKILL");`,
+  );
+  assert.equal(r.code, null, `it was not killed at ${git}: ${r.out}${r.err}`);
+};
+/** Nothing is left of any run. @param {Repo} p */
+export const settled = (p) => {
+  const own = p.git("rev-parse", "--absolute-git-dir").trim();
+  assert.equal(fs.existsSync(path.join(own, "feature-map-move")), false);
+  assert.equal(holding(p), "");
+};

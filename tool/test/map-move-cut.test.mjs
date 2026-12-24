@@ -4,53 +4,22 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { folder, head, inFolder, linked, tip } from "./helpers/map-repos.mjs";
 import {
-  folder,
-  head,
-  holding,
-  inFolder,
-  linked,
-  tip,
-} from "./helpers/map-repos.mjs";
-import { CFG, REF, code, movable, refs } from "./helpers/map-moves.mjs";
+  CFG,
+  REF,
+  WRITE,
+  code,
+  killedAt,
+  meddled,
+  movable,
+  refs,
+  settled,
+} from "./helpers/map-moves.mjs";
 import { command } from "./helpers/map-saves.mjs";
 
 /** @typedef {import("./helpers/repo.mjs").Repo} Repo */
 
-const WRITE = ["branch", CFG, "--write"];
-/**
- * A process of the tool with something in the way of its Git commands.
- * @param {Repo} p
- * @param {string} body  what to do with `words`, the command, before it is run
- */
-const meddled = (p, body) => {
-  const text = `import cp from "node:child_process";
-    import fs from "node:fs";
-    import { syncBuiltinESMExports } from "node:module";
-    const run = cp.execFileSync;
-    cp.execFileSync = (file, args, o) => {
-      const words = args.join(" ");
-      ${body}
-      return run(file, args, o);
-    };
-    syncBuiltinESMExports();`;
-  const NODE_OPTIONS = `--import=data:text/javascript,${encodeURIComponent(text)}`;
-  return command(p.root, WRITE, { env: { NODE_OPTIONS } });
-};
-/** Killed right before it starts this Git command. @param {Repo} p @param {string} git */
-const killedAt = async (p, git) => {
-  const r = await meddled(
-    p,
-    `if (words.includes(${JSON.stringify(git)})) process.kill(process.pid, "SIGKILL");`,
-  );
-  assert.equal(r.code, null, `it was not killed at ${git}: ${r.out}${r.err}`);
-};
-/** Nothing is left of any run. @param {Repo} p */
-const settled = (p) => {
-  const own = p.git("rev-parse", "--absolute-git-dir").trim();
-  assert.equal(fs.existsSync(path.join(own, "feature-map-move")), false);
-  assert.equal(holding(p), "");
-};
 /** @param {Repo} p */
 const whole = (p) => {
   assert.equal(tip(p, REF), head(p));
@@ -83,8 +52,13 @@ test("killed at any step: the code is as it was, and the same command brings it 
     assert.deepEqual(code(p), before, git);
     assert.equal(p.git("for-each-ref", REF) !== "", /finished/.test(said), git);
     const plan = await command(p.root, ["branch", CFG]);
-    assert.equal(plan.code, 0, plan.err);
-    assert.match(plan.out, /! an earlier run was stopped before its end/);
+    assert.match(
+      plan.out + plan.err,
+      /finished/.test(said)
+        ? /the map already has a branch of its own/
+        : /! an earlier run was stopped before its end/,
+      git,
+    );
     const next = await command(p.root, WRITE);
     assert.equal(next.code, 0, git + next.err);
     assert.match(next.out, new RegExp(said), git);
@@ -173,7 +147,7 @@ test("a run that was stopped in another checkout is finished there", async () =>
   await killedAt(q, `update-ref --no-deref ${REF} `);
   const r = await command(p.root, WRITE);
   assert.equal(r.code, 1);
-  assert.ok(r.err.includes(`stopped in another checkout, ${q.root}: `), r.err);
+  assert.ok(r.err.includes(`stopped half-way in ${q.root}: `), r.err);
   assert.doesNotMatch(r.err, /git branch feature-map/);
   assert.equal((await command(q.root, WRITE)).code, 0);
   whole(q);

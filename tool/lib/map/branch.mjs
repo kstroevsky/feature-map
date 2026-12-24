@@ -21,6 +21,7 @@ import {
   words,
 } from "./git.mjs";
 import { withFolderLockSync } from "./lock.mjs";
+import { halfMoved } from "./move-started.mjs";
 import { headOf, join, lockedAway, placeOf } from "./place.mjs";
 
 export { MAP_DIR };
@@ -122,7 +123,14 @@ const sayIn = (status) => (note) => {
  * @param {boolean} checkout
  */
 function settle(status, at, common, checkout) {
-  if (!opened(status, common, checkout)) closed(status, at, common, checkout);
+  const half = halfMoved(status.root, common);
+  if (half?.here) {
+    // Its folder is not the map: the one in the code still is, or a branch that came from somewhere else.
+    if (half.branch) own(status, false);
+    else inCode(status, at);
+    status.notes.push(half.text);
+  } else if (!opened(status, common, checkout))
+    closed(status, at, common, checkout);
 }
 
 /**
@@ -203,7 +211,8 @@ function closed(status, at, common, checkout) {
     }
   if (known === "no") {
     const lost = from ? "" : restoring(top);
-    if (lost) own(status, false);
+    // Of a move that was stopped in another checkout there is no branch to bring back: the map is in the code.
+    if (lost && !halfMoved(top, common)) own(status, false);
     else if (!inCode(status, at) && from)
       say(
         `the branch ${MAP_BRANCH} is not a map: it has no ${MARKER} at its root that names config.json`,

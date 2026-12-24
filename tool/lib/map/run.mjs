@@ -15,6 +15,7 @@ import { changes, treeOf } from "./files.mjs";
 import { idOf, real, several, words } from "./git.mjs";
 import { withFolderLock } from "./lock.mjs";
 import { nameOf } from "./merge-commits.mjs";
+import { halfMoved } from "./move-started.mjs";
 import { headOf } from "./place.mjs";
 import { saveCommand } from "./save-text.mjs";
 import { saveMap } from "./save.mjs";
@@ -66,7 +67,10 @@ function projectOf({ cmd, pos, options }) {
   const dir = folderAround(pos[0]);
   if (!dir) return "";
   const root = path.dirname(dir);
-  return isOwnMap({ __dir: dir }) || findMap(root).kind === "own" ? root : "";
+  if (isOwnMap({ __dir: dir }) || findMap(root).kind === "own") return root;
+  // What a stopped move left there is no map: `withMap` says how to go on.
+  const { common } = checkoutOf(root);
+  return common && halfMoved(root, common)?.here ? root : "";
 }
 
 /** What a save says: what the command said, or the command itself. @param {string[]} argv @param {string[]} said */
