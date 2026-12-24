@@ -1,6 +1,6 @@
 ---
 name: feature-map
-description: Set up, extend and maintain a product feature map bound to Claude Design canvases (the feature-map plugin) - a product manager's control panel published as an artifact, where each feature opens on the real design. Use when the person asks for a feature map, to bind design elements to features, to add user flows, to sync the map with changed designs, to fold PM decisions back into the feature list, or works in a project with a .feature-map.json at its root.
+description: Set up, extend and maintain a product feature map bound to Claude Design canvases (the feature-map plugin) - a product manager's control panel published as an artifact, where each feature opens on the real design. Use when the person asks for a feature map, to bind design elements to features, to add user flows, to sync the map with changed designs, to fold PM decisions back into the feature list, or works in a project with a .feature-map.json at its root, or a .feature-map/ folder or a feature-map branch.
 ---
 
 # Feature map
@@ -25,6 +25,17 @@ Everything mechanical is a command. Your judgment goes into three things only, e
 An older project moves into this layout with `/designs reorganize` (`bind.mjs migrate <config> --write`): it moves the files, splits `pm-data.js` into `plan/`, turns `features.js` and `project.js` into JSON, then reads everything back and compares; any difference undoes every move. `bind.mjs doctor <config>` checks the structure, every data file against its schema (`tools/feature-bind/schemas/`; a misspelt key gets a "did you mean"), and every reference (flows, suggestions, questions and bindings naming features, screens and views that exist). Run it after editing any data file by hand. `/designs doctor` runs it as part of a check of the whole chain.
 
 The local design folders (`design/<id>/`) are exact copies of the designs in Claude. Never write tags into them and never write to the designs in Claude.
+
+## A map on a branch of its own
+
+Some maps are not in `feature-map/` but on the Git branch `feature-map`, open in the hidden folder `.feature-map/` of the checkout (`node <plugin>/tool/bind.mjs where` says which; `where --checkout` opens it). Then, wherever this skill says:
+
+- `tools/feature-bind/bind.mjs`, read `.feature-map/tool/bind.mjs`. `<config>` is `.feature-map/config.json`; the other files have the same places inside the folder, and the design copies are in `.feature-map/design/<id>/`. A copy of `feature-map/` left in the code is old: do not read or edit it.
+- A search from the project's root skips the folder. Search it by name: `rg <words> .feature-map`.
+- A command that changes the map saves it to the branch by itself. After you edit a file by hand, run `node .feature-map/tool/bind.mjs save "<what changed>"`. Unsaved edits are lost when the checkout is removed.
+- A save that stops names each record changed twice and prints the commands that settle it: `--mine` keeps this folder's version, `--branch` the saved one. Read both and ask the person which to keep. Do not publish until it is settled.
+- Do not run a copy of the tool that the plugin calls unknown, and do not accept it yourself: `/designs trust` is the person's call.
+- Never push the branch unless the person asks. `bind.mjs branch <config>` moves a map there; run `--write` only on their yes.
 
 ## Setting up a new project
 

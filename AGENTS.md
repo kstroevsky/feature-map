@@ -16,7 +16,7 @@ Feature Map is a modular monolith evolving along three independent layers:
 | `apps/panel/src/app/` | Modular TypeScript panel application shell (bootstrap, routing, selectors, commands, PM sync, views, drawer, Graph, Workspace G6 scene/chrome, `window.FeatureMapPanel`). Compiled to `tool/panel/fm-panel.js`. |
 | `apps/panel/legacy/` | Editable HTML template & stylesheet (`panel.html`). Never hand-edit generated files in `tool/panel/`. |
 | `apps/panel/dev/`, `packages/fixtures/` | Local dev host (`mock-host.js`, `legacy-preview.mjs`) and synthetic fixtures (`pnpm dev`). Never imported by production `apps/panel/src/` or `tool/`. |
-| `tool/` | Zero-dependency, self-contained CLI (`bind.mjs`, `lib/*.mjs`, `viewer.js`, `runtime/`, `schemas/`, generated `panel/`). Copied into consumer projects as `tools/feature-bind/` (C3). Type-checked via `tsc --checkJs --strict`. |
+| `tool/` | Zero-dependency, self-contained CLI (`bind.mjs`, `lib/*.mjs`, `viewer.js`, `runtime/`, `schemas/`, generated `panel/`). Copied into consumer projects as `tools/feature-bind/`, or as `tool/` on a map's own branch (C3). Type-checked via `tsc --checkJs --strict`. |
 | `hooks/` | Claude Code plugin mod (`register.ts`, `live.ts`, `artifact-port.ts`, `runtime/*.ts`). Tested via `claude plugin test .`. |
 | `agents/`, `skills/` | Agent definitions and skill instructions for Claude Code workflows. |
 
