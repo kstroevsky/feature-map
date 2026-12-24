@@ -175,7 +175,8 @@ export function importChecklist(
       r.retired = today;
       changes.retired.push(idOf(r));
     }
-  if (write) {
+  // Rows that are the same stay as they are written: a new layout alone would pass for somebody's edit.
+  if (write && Object.values(changes).some((ids) => ids.length)) {
     fs.mkdirSync(path.dirname(featFile), { recursive: true });
     fs.writeFileSync(
       featFile,
