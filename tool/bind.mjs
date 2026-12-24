@@ -376,7 +376,8 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 words only, which nobody has read. It also compares the ranges the list
                                                 promises ("from 0 to 100") with the limits of the app's controls.
                                                 --ref <branch> reads the code as that branch has it, without
-                                                touching the checked-out files; --save keeps it (import.app.ref).
+                                                touching the checked-out files. Other settings than the project's
+                                                only print; --save makes them the project's (import.app).
   node bind.mjs app <config> --capture <url> [--as <name>]
                                                 Saves what a web build shows (headless Chrome) as a built-app screen.
   node bind.mjs app <config> --capture ios|android --as <screen> [--device <name or id>]
@@ -1566,8 +1567,15 @@ async function main() {
     const r = /** @type {import("./lib/app.mjs").AppReport} */ (
       gatherApp(cfg, { options })
     );
-    fs.mkdirSync(path.dirname(appPath(cfg)), { recursive: true });
-    fs.writeFileSync(appPath(cfg), JSON.stringify(r, null, 1) + "\n");
+    // The saved report is the project's own check, as a build writes it: a look at another branch or folder only prints.
+    const settings = (/** @type {import("./lib/types.js").AppOptions} */ o) =>
+      JSON.stringify([o.code.map(real), o.ui.map(real), o.phase, o.ref || ""]);
+    const own =
+      !!opts.save || (!!saved && settings(options) === settings(saved));
+    if (own) {
+      fs.mkdirSync(path.dirname(appPath(cfg)), { recursive: true });
+      fs.writeFileSync(appPath(cfg), JSON.stringify(r, null, 1) + "\n");
+    }
     if (opts.json) {
       console.log(JSON.stringify(r, null, 1));
       return;
@@ -1645,7 +1653,11 @@ async function main() {
       console.log(
         `${open.length} features no match settles: list them with --todo, read the code, record each with --verdict`,
       );
-    console.log(`wrote ${path.relative(process.cwd(), appPath(cfg))}`);
+    console.log(
+      own
+        ? `wrote ${path.relative(process.cwd(), appPath(cfg))}`
+        : "not saved: these are not the project's own settings (--save makes them so)",
+    );
     return;
   }
   if (cmd === "areas") {
