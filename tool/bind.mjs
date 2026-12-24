@@ -1611,11 +1611,11 @@ async function main() {
     );
     const r = combine(reads);
     // The saved report is the project's own check, as a build writes it: a look at another branch or folder only prints.
-    // So does one at screens typed here, when a build reads that folder on the branch.
-    const typedOver = (/** @type {import("./lib/types.js").AppOptions} */ o) =>
-      !!o.ref &&
-      !!o.uiTyped &&
-      o.ui.some((p) => !inside(real(cfg.__dir), real(p)));
+    // So does one at screens typed here, when a build reads that folder on the branch, also with --save.
+    const typed = options.ref && options.uiTyped ? options.ui.map(real) : [];
+    const typedOver = typed.some(
+      (p) => !inside(real(cfg.__dir), p) && appView(cfg, options).at(p) !== p,
+    );
     const settings = (/** @type {import("./lib/types.js").AppOptions} */ o) =>
       JSON.stringify([
         o.code.map(real),
@@ -1623,10 +1623,10 @@ async function main() {
         o.phase,
         o.ref || "",
         o.branches || [],
-        typedOver(o),
       ]);
-    const own =
+    const same =
       !!opts.save || (!!saved && settings(options) === settings(saved));
+    const own = same && !typedOver;
     if (own) {
       fs.mkdirSync(path.dirname(appPath(cfg)), { recursive: true });
       fs.writeFileSync(appPath(cfg), JSON.stringify(r, null, 1) + "\n");
@@ -1745,7 +1745,9 @@ async function main() {
     console.log(
       own
         ? `wrote ${path.relative(process.cwd(), appPath(cfg))}`
-        : "not saved: these are not the project's own settings (--save makes them so)",
+        : same
+          ? `not saved: the screens read are this checkout's, and the map's are those at ${copy}`
+          : "not saved: these are not the project's own settings (--save makes them so)",
     );
     return;
   }
