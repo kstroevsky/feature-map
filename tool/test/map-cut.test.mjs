@@ -262,6 +262,28 @@ test("a killed move forward with edits in the folder: nothing is replaced, and t
   assert.match(s.notes.join(), /not saved/);
 });
 
+test("a move forward in which Git could not write a file: the missing file is not taken for a deletion", (t) => {
+  if (process.getuid?.() === 0) return t.skip("root may write everywhere");
+  for (const more of [{}, { "a.txt": "new\n" }]) {
+    const q = opened(copy(gone));
+    q.commitTo("feature-map", "a save", { "plan/new.json": "[]\n", ...more });
+    const plan = path.join(folder(q), "plan");
+    fs.chmodSync(plan, 0o555);
+    for (let i = 0; i < 2; i += 1) {
+      const s = findMap(q.root, { checkout: true });
+      assert.equal(s.moved, false);
+      assert.match(s.notes.join(), /plan\/new\.json/);
+      // With nothing else in the save, the folder is as it was.
+      assert.equal(!s.config, "a.txt" in more);
+      assert.notEqual(head(q), tip(q));
+    }
+    fs.chmodSync(plan, 0o755);
+    const s = findMap(q.root, { checkout: true });
+    assert.deepEqual([s.moved, s.notes], [true, []]);
+    level(q);
+  }
+});
+
 test("only the tool was killed, by a time limit, and its Git goes on: it is waited for, and nothing is lost", () => {
   patience.ms = WAIT;
   for (const make of [cutOpen, cutForward]) {

@@ -187,12 +187,17 @@ export function forward(dir) {
     if (!saved.includes(tree))
       return stay(`${MAP_DIR}/ has edits that are not saved, ${behind}`);
     // A file that Git ignores is not in the tree above: without the flag it would be replaced without a word.
-    marked(entry, { from: head, to: tip }, () =>
+    marked(entry, { from: head, to: tip }, () => {
       mapGit(dir, [
         ...["checkout", "--quiet", "--no-overwrite-ignore", "--detach"],
         tip,
-      ]),
-    );
+      ]);
+      // It ends well also when it could not write a file, and the next save would delete that file on the branch.
+      const not = mapGit(dir, ["diff-files", "--name-only"]);
+      if (!not) return;
+      mapGit(dir, ["reset", "--quiet", head]);
+      throw new Error(`${several(not.split("\n"))} could not be written`);
+    });
   } catch (e) {
     const files = refused(e);
     // Refused, or failed before it wrote anything: the folder is as it was.
