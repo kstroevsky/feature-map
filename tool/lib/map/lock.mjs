@@ -2,6 +2,7 @@
 // One command at a time in a map's folder. The lock is a ref that names a process, not a file: Git changes a ref only
 // from the value the caller saw, so of several commands that find a lock left by a killed one, one takes it over.
 
+import os from "node:os";
 import path from "node:path";
 import { git } from "../git.mjs";
 import { real } from "./git.mjs";
@@ -41,11 +42,27 @@ export function swapLock(dir, ref, mine, free) {
   }
 }
 
-/** Whether the process a lock names is still there. @param {string} held */
-function runs(held) {
-  if (!/^[1-9]\d*$/.test(held)) return false;
+/** What this process writes into a lock: its number, and the time. */
+const self = `${process.pid} ${Date.now()}`;
+
+/** When the computer was started, or 0 where that is not told. */
+function started() {
   try {
-    process.kill(Number(held), 0);
+    return Date.now() - os.uptime() * 1000;
+  } catch {
+    return 0;
+  }
+}
+
+/** Whether the other process a lock names is still there. @param {string} held */
+function runs(held) {
+  const [pid, taken] = /^[1-9]\d* \d+$/.test(held)
+    ? held.split(" ").map(Number)
+    : [];
+  // After a restart its number can be that of any program; and this process knows what it holds itself.
+  if (!pid || pid === process.pid || taken < started()) return false;
+  try {
+    process.kill(pid, 0);
     return true;
   } catch (e) {
     // Not allowed to signal it: it is there, and somebody else's.
@@ -53,12 +70,10 @@ function runs(held) {
   }
 }
 
-const self = String(process.pid);
-
 /** The other process that is working in a map's folder now, or "". @param {string} dir */
 export function holderOf(dir) {
   const { held } = read(path.dirname(dir), REF);
-  return held !== self && runs(held) ? held : "";
+  return runs(held) ? held.split(" ")[0] : "";
 }
 
 /** Waits, with nothing else going on meanwhile. @param {number} ms */
@@ -90,11 +105,11 @@ function release(top) {
 function* enter(top, wait) {
   const until = Date.now() + wait;
   while (!entered.get(top)) {
-    if (swapLock(top, REF, self, (held) => held === self || !runs(held))) break;
+    if (swapLock(top, REF, self, (held) => !runs(held))) break;
     if (Date.now() > until) {
-      const { held } = read(top, REF);
+      const pid = read(top, REF).held.split(" ")[0];
       throw new Error(
-        `another command (process ${held || "unknown"}) is still working on the map of ${top}: try again when it has ended. If there is no such command, \`git -C "${top}" update-ref -d ${REF}\` lets others in`,
+        `another command (process ${pid || "unknown"}) is still working on the map of ${top}: try again when it has ended. If there is no such command, \`git -C "${top}" update-ref -d ${REF}\` lets others in`,
       );
     }
     yield;

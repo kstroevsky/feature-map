@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
@@ -100,7 +101,9 @@ test("the folder is held until the work has finished or failed; the same process
     assert.equal(held(q), true, "still, after what was inside");
     assert.equal(held(second), false, "every checkout has its own");
     const text = q.git("cat-file", "blob", REF);
-    assert.equal(text, String(process.pid));
+    const [, pid, time] = /^(\d+) (\d+)$/.exec(text) || [];
+    assert.equal(pid, String(process.pid));
+    assert.ok(Math.abs(Date.now() - Number(time)) < 3_600_000, text);
   });
   assert.deepEqual(steps, ["async", "sync"]);
   assert.equal(held(q), false);
@@ -288,4 +291,24 @@ test("a slow `git add` or `git checkout` by hand is not disturbed, and neither i
   }
   assert.equal(await first.end(), 0);
   assert.deepEqual(findMap(r.root, { checkout: true }).notes, []);
+});
+
+test("a lock from before the computer was started again is free, also when its number is that of another program", () => {
+  const q = opened(copy(gone));
+  const take = (/** @type {number} */ at) => {
+    const file = path.join(q.root, ".git", "held");
+    fs.writeFileSync(file, `${process.ppid} ${Math.round(at)}`);
+    q.git("update-ref", REF, q.git("hash-object", "-w", file).trim());
+  };
+  take(Date.now() - os.uptime() * 1000 - 60_000);
+  assert.equal(
+    withFolderLockSync(folder(q), () => "in", 200),
+    "in",
+  );
+  assert.equal(held(q), false);
+  take(Date.now());
+  assert.throws(
+    () => withFolderLockSync(folder(q), () => "in", 200),
+    new RegExp(`process ${process.ppid}\\)`),
+  );
 });

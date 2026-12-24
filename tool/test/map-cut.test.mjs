@@ -96,7 +96,7 @@ const LOCK = "refs/worktree/map-command";
 /** The folder's lock, as another process holds it. @param {Repo} q @param {number} pid */
 const held = (q, pid) => {
   const file = path.join(q.root, ".git", "pid");
-  fs.writeFileSync(file, String(pid));
+  fs.writeFileSync(file, `${pid} ${Date.now()}`);
   q.git("update-ref", LOCK, q.git("hash-object", "-w", file).trim());
 };
 /** @param {Repo} q */
