@@ -187,7 +187,7 @@ export function ask(
       "",
       hold
         ? `${extra}Do not publish: ${hold}. Never write to the designs.`
-        : `${extra}Read each changed file in full. Before publishing, read the destination map's index.html in this session with Artifact(action: "read", url: "${c.mk.map || "the feature map"}", path: "index.html"). If that read is denied or fails, stop and report NEEDS DECISION. Publish ${dir}${c.cfg.out || "dist"}/index.html to ${c.mk.map || "the feature map"} with files ${buildParts(build).files}. If publishing is denied, fails, or conflicts, stop and report NEEDS DECISION. Do not pass capabilities or force so the destination keeps its stored capabilities. Never write to the designs. The mod checks the published map against build ${buildParts(build).id || "(no id)"} afterwards.`,
+        : `${extra}Read each changed file in full. Before publishing, read the destination map's index.html in this session with Artifact(action: "read", url: "${c.mk.map || "the feature map"}", path: "index.html"). If that read is denied or fails, stop and report NEEDS DECISION. Publish ${dir}${c.cfg.out || "dist"}/index.html to ${c.mk.map || "the feature map"} with files ${buildParts(build).files}. If publishing is denied, fails, or conflicts, stop and report NEEDS DECISION. Do not pass capabilities or force so the destination keeps its stored capabilities. ${c.own ? "If a command says `not saved`, do not publish: stop and report NEEDS DECISION with what it said. " : ""}Never write to the designs. The mod checks the published map against build ${buildParts(build).id || "(no id)"} afterwards.`,
     ].join("\n"),
   });
 }
