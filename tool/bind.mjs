@@ -79,7 +79,7 @@ import {
   unrecordedLine,
 } from "./lib/answer-report.mjs";
 import { codeView } from "./lib/code-view.mjs";
-import { readLines } from "./lib/evidence-report.mjs";
+import { boundLine, readLines } from "./lib/evidence-report.mjs";
 import { hereWords, importSources, refOf } from "./lib/ref.mjs";
 import { limitText } from "./lib/app-limits.mjs";
 import { captureDevice } from "./lib/app-capture.mjs";
@@ -378,7 +378,8 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 mentions it, on the branch import.app.ref names if there is one. What
                                                 is outside that branch's repository is read in this checkout, and said.
                                                 --bind turns the proposals that name their board into rules marked
-                                                "evidence:", replacing earlier ones; --all adds the rest.
+                                                "evidence:", replacing earlier ones; --all adds the rest. A feature
+                                                bound from a checklist the branch lacks keeps the rules it has.
   node bind.mjs app <config> [--code <dir>]... [--ui <file|dir>]... [--phase <phase>] [--save] [--todo] [--feature <id>] [--json]
                                                 What the app itself has, for features the canvas does not make plain:
                                                 reads the app's source (its on-screen words, element ids, feature codes,
@@ -1317,10 +1318,11 @@ async function main() {
         `codes the docs use that the feature list lacks: ${r.unknownCodes.map((x) => x.code + " (" + x.refs[0].path + ":" + x.refs[0].line + ")").join(", ")}`,
       );
     if (opts.bind) {
-      const a = applyEvidence(cfg, r.proposals, { medium: !!opts.all });
-      console.log(
-        `bound ${a.features.length} features with ${a.added} evidence rules${a.removed ? ` (replacing ${a.removed})` : ""}; rules without an "evidence:" note are left as they are`,
-      );
+      const a = applyEvidence(cfg, r.proposals, {
+        medium: !!opts.all,
+        gone: r.gone,
+      });
+      console.log(boundLine(a, r));
       // Checked on the rendered boards: a rule whose element does not appear when its board opens shows nothing, unless
       // it is a later step of a walkthrough whose first step appears (clicking it may reveal the rest).
       const rc = await renderCheck(cfg);
@@ -2196,6 +2198,7 @@ async function main() {
             : `areas: ${ar.areas}, grouping score ${score(ar.modularity)}${ar.warnings ? `; ${ar.warnings} thing${ar.warnings === 1 ? "" : "s"} to look at` : ""}: \`areas <config>\` explains it`,
         );
       const ev = built.evidence;
+      for (const l of ev?.missing || []) console.log("  ! " + l);
       if (ev && ev.proposed.length)
         console.log(
           `the project's docs place ${ev.proposed.length} unbound features on named boards (${ev.proposed.slice(0, 8).join(", ")}${ev.proposed.length > 8 ? ", …" : ""}): see them with \`bind.mjs evidence <config>\`, apply with --bind`,

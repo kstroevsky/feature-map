@@ -93,19 +93,26 @@ export function sourceAt(cfg, view, p) {
 }
 
 /**
- * What to say about each path the config names that the branch being read does not have.
+ * The paths the config names that the branch being read does not have, as they are in the project.
  * @param {WorkspaceConfig} cfg
  * @param {CodeView} view
  * @param {string[]} paths
  */
-export function notThere(cfg, view, paths) {
+export function goneFrom(cfg, view, paths) {
   return paths.flatMap((p) => {
     const file = sourceAt(cfg, view, p);
     return file === rel(cfg, p) || fs.existsSync(file)
       ? []
-      : [`not on ${view.ref}: ${nameOf(view, file)}`];
+      : [nameOf(view, file)];
   });
 }
+
+/** How to say so. @param {string} ref @param {string} name */
+export const notOn = (ref, name) => `not on ${ref}: ${name}`;
+
+/** Both at once. @param {WorkspaceConfig} cfg @param {CodeView} view @param {string[]} paths */
+export const notThere = (cfg, view, paths) =>
+  goneFrom(cfg, view, paths).map((name) => notOn(view.ref, name));
 
 /**
  * Whether a file is read in the checkout although a branch is named: the branch is of one repository, and says nothing

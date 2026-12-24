@@ -695,6 +695,8 @@ export interface BuildResult extends CheckResult {
     features: number;
     proposed: string[];
     unknownCodes: string[];
+    /** What to say about documents the config names that the branch being read does not have. */
+    missing: string[];
   } | null;
   /** The app check: features found in the app, checked by reading the code, and placed by it. */
   app: {

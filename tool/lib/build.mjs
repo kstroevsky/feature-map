@@ -22,6 +22,7 @@ import { checksPath, issuesPath, parityPath } from "./imports.mjs";
 import { loadPlan, loadProject, snapshotPath } from "./layout.mjs";
 import { healProposals, screensOf, variantGroups } from "./heal.mjs";
 import { evidencePath, gatherEvidence, pageEvidence } from "./evidence.mjs";
+import { goneLines } from "./evidence-report.mjs";
 import { appOptions, appPath, gatherApp, pageApp, placeByApp } from "./app.mjs";
 import { gatherAreas, recordAreas } from "./areas.mjs";
 import { packBindings, unpackBindings } from "./page-data.mjs";
@@ -783,7 +784,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   // What the project's own docs and code say about each feature, read again at every build so the map follows them.
   const evidence =
     cfg.import && cfg.import.evidence === false ? null : gatherEvidence(cfg);
-  /** @type {{ features: number, proposed: string[], unknownCodes: string[] } | null} */
+  /** @type {{ features: number, proposed: string[], unknownCodes: string[], missing: string[] } | null} */
   let evidenceNote = null;
   if (evidence && evidence.root) {
     data.evidence = pageEvidence(evidence);
@@ -804,6 +805,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
         ),
       ].sort(),
       unknownCodes: evidence.unknownCodes.map((x) => x.code),
+      missing: goneLines(evidence),
     };
   }
   // What the app itself has: read from its source (and saved screens of a built app) when the project names it.

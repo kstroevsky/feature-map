@@ -9,8 +9,9 @@ import path from "node:path";
 import { loadCanvas, rel } from "./canvas.mjs";
 import { codeView } from "./code-view.mjs";
 import { evidenceRoot } from "./paths.mjs";
+import { EVIDENCE_NOTE, fromEvidence, rulesToKeep } from "./evidence-rules.mjs";
 import { projectFiles } from "./project-files.mjs";
-import { readHere, refOf, sourceAt } from "./ref.mjs";
+import { goneFrom, readHere, refOf, sourceAt } from "./ref.mjs";
 import { loadFeatures } from "./project.mjs";
 import { inventory } from "./layout.mjs";
 import {
@@ -44,6 +45,7 @@ import { liveNorm, parseTokens, shownTexts, tokenString } from "./html.mjs";
  * @typedef {object} EvidenceReport
  * @property {string | null} root
  * @property {string} [ref]  the copy of the branch that was read, as Git knows it; none for the checkout
+ * @property {string[]} [gone]  documents the config names that the branch does not have, when there are any
  * @property {{ docs: string[], code: number, here?: { docs: string[], code: number } }} scanned  here: those of them
  *   that were read in the checkout although a branch is named, being outside its repository
  * @property {Record<string, FeatureEvidence>} byFeature
@@ -51,8 +53,7 @@ import { liveNorm, parseTokens, shownTexts, tokenString } from "./html.mjs";
  * @property {Array<{ code: string, refs: DocRef[] }>} unknownCodes  codes the docs use that the feature list lacks
  */
 
-export { evidenceRoot };
-export const EVIDENCE_NOTE = "evidence: ";
+export { EVIDENCE_NOTE, evidenceRoot };
 // A line that changes, replaces or supersedes other codes. Not \b: it only knows Latin letters.
 const CHANGE_RE =
   /(?<!\p{L})(changes|replaces|supersedes|изменяет|меняет|заменяет)(?!\p{L})/iu;
@@ -273,6 +274,12 @@ export function gatherEvidence(cfg, o = {}) {
     cfg.import && cfg.import.checklist
       ? sourceAt(cfg, view, cfg.import.checklist)
       : "";
+  const gone = goneFrom(
+    cfg,
+    view,
+    cfg.import?.checklist ? [cfg.import.checklist] : [],
+  );
+  if (gone.length) report.gone = gone;
   const files = projectFiles(view, skip);
   /** @param {string} p */
   const relp = (p) =>
@@ -550,18 +557,20 @@ export function pageEvidence(r) {
  * and a feature with such a rule gets no evidence rules.
  * @param {WorkspaceConfig} cfg
  * @param {BindingProposal[]} proposals
- * @param {{ medium?: boolean }} [options]
- * @returns {{ added: number, removed: number, features: string[] }}
+ * @param {{ medium?: boolean, gone?: string[] }} [options]  gone: documents that could not be read. The features bound
+ *   from them keep the evidence rules they have.
+ * @returns {{ added: number, removed: number, kept: number, features: string[] }}
  */
-export function applyEvidence(cfg, proposals, { medium = false } = {}) {
+export function applyEvidence(
+  cfg,
+  proposals,
+  { medium = false, gone = [] } = {},
+) {
   const all = readBindings(cfg);
   const before = all.rules.length;
+  const kept = rulesToKeep(all.rules, gone);
   all.rules = all.rules.filter(
-    (r) =>
-      !(
-        ("find" in r || "live" in r) &&
-        String(r.note || "").startsWith(EVIDENCE_NOTE)
-      ),
+    (r) => kept.has(r) || !(("find" in r || "live" in r) && fromEvidence(r)),
   );
   const removed = before - all.rules.length;
   /** @type {Set<string>} */
@@ -611,6 +620,7 @@ export function applyEvidence(cfg, proposals, { medium = false } = {}) {
   return {
     added: byPlace.size,
     removed,
+    kept: kept.size,
     features: [...new Set(use.map((x) => x.feature))].sort(),
   };
 }
@@ -626,9 +636,6 @@ export function dropEvidenceRules(cfg, drop) {
   const all = readBindings(cfg);
   const before = all.rules.length;
   /** @typedef {(typeof all.rules)[number]} Rule */
-  /** @param {Rule} r */
-  const fromEvidence = (r) =>
-    "note" in r && String(r.note || "").startsWith(EVIDENCE_NOTE);
   /** Steps each walkthrough has: "id~variant" → step numbers. @param {Rule[]} rules */
   const stepsOf = (rules) => {
     /** @type {Map<string, Set<number>>} */
