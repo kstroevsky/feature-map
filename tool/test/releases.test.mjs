@@ -120,6 +120,24 @@ test("a file more, a link, or no copy at all is not known, and nothing is thrown
   assert.equal(toolCheck(place("nowhere")).known, false);
 });
 
+test("a file of the Finder in a copy, or in the copy that runs, changes nothing", async () => {
+  const finder = (/** @type {string} */ dir) =>
+    fs.writeFileSync(path.join(dir, "lib/.DS_Store"), "");
+  const p = opened(copy(moved));
+  finder(toolIn(p));
+  assert.deepEqual(toolCheck(toolIn(p)), {
+    version: VERSION,
+    known: true,
+    trusted: false,
+    changed: [],
+  });
+  fs.rmSync(path.join(toolIn(p), "lib/.DS_Store"));
+  const running = copied();
+  finder(running);
+  const r = await command(p.root, ["where", "--json"], { tool: running });
+  assert.equal(JSON.parse(r.out).tool.known, true);
+});
+
 test("a marker can only name a bind.mjs in a folder below it", () => {
   const home = place();
   fs.mkdirSync(home);

@@ -109,13 +109,8 @@ export const isData = (to) => to.endsWith(".json") && !to.startsWith("design/");
 export const rewrites = ({ to }) =>
   path.posix.basename(to) === ".gitattributes";
 
-/** The files of this copy of the tool. A Finder's file is not one. */
-export const toolFiles = () =>
-  Object.fromEntries(
-    Object.entries(ownedFiles(TOOL_DIR)).filter(
-      ([name]) => path.posix.basename(name) !== ".DS_Store",
-    ),
-  );
+/** The files of this copy of the tool. */
+export const toolFiles = () => ownedFiles(TOOL_DIR);
 
 /** A path as `--stdin-paths` reads it. @param {string} name */
 const quotedPath = (name) =>

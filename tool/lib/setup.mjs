@@ -95,13 +95,14 @@ export const manifestText = (files) =>
 const digest = (file) =>
   crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
-/** Hash each shipped file, including the contents of the copied tool directories. */
+/** Hash each shipped file, including the contents of the copied tool directories. A Finder's file is not one. */
 /** @param {string} dir @returns {Record<string, string>} */
 export function ownedFiles(dir) {
   /** @type {string[]} */
   const files = [];
   /** @param {string} rel */
   function walk(rel) {
+    if (path.basename(rel) === ".DS_Store") return;
     const full = path.join(dir, rel);
     const stat = lstatIfPresent(full);
     if (!stat) return;
