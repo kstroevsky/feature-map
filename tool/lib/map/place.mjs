@@ -48,9 +48,10 @@ export const headOf = (dir) => `worktrees/${path.basename(entryOf(dir))}/HEAD`;
 export function placeOf(dir, common = commonOf(path.dirname(dir))) {
   /** @param {string} [whose] @returns {Place} */
   const taken = (whose = "") => ({ place: "taken", entry: "", whose });
-  if (!fs.existsSync(dir)) return { place: "free", entry: "", whose: "" };
-  if (!fs.statSync(dir).isDirectory()) return taken();
-  if (!fs.readdirSync(dir).length)
+  const there = fs.lstatSync(dir, { throwIfNoEntry: false });
+  // A link is not followed: the map would be checked out where it leads, and the code's Git would show the link.
+  if (there && !there.isDirectory()) return taken();
+  if (!there || !fs.readdirSync(dir).length)
     return { place: "free", entry: "", whose: "" };
 
   const link = entryOf(dir);

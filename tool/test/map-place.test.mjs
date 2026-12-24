@@ -127,6 +127,28 @@ test("a folder that another living repository or checkout uses is left alone, an
   assert.ok(s.notes[0].includes(side.root), s.notes[0]);
 });
 
+test("a .feature-map that is a link to another folder is left alone, also when nothing is behind it", () => {
+  const q = copy(gone);
+  const away = place();
+  for (const there of [false, true]) {
+    if (there) fs.mkdirSync(away);
+    else fs.symlinkSync(away, folder(q));
+    const status = q.git("status", "--porcelain");
+    for (const checkout of [true, false]) {
+      const s = findMap(q.root, { checkout });
+      assert.deepEqual([s.kind, s.config, s.made], ["own", "", false]);
+      assert.match(s.notes.join(), /move it away, then `where --checkout`/);
+    }
+    assert.equal(q.git("status", "--porcelain"), status);
+  }
+  assert.deepEqual(fs.readdirSync(away), []);
+  // Nor when it leads to a map that is open somewhere else.
+  const other = opened(copy(gone));
+  fs.unlinkSync(folder(q));
+  fs.symlinkSync(folder(other), folder(q));
+  assert.equal(findMap(q.root, { checkout: true }).config, "");
+});
+
 test("a checkout moved by hand, its map inside: the repository learns the new place", () => {
   const main = copy(gone);
   const side = opened(linked(main, "side"));
