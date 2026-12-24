@@ -16,6 +16,8 @@ import {
   branchOut,
   idOf,
   mapGit,
+  refused,
+  several,
   words,
 } from "./git.mjs";
 import { placeOf } from "./place.mjs";
@@ -202,9 +204,18 @@ export function forward(dir) {
   try {
     if (treeOf(dir) !== idOf(dir, `${head}^{tree}`))
       return stay(`${MAP_DIR}/ has edits that are not saved, ${behind}`);
-    mapGit(dir, ["checkout", "--quiet", "--detach", tip]);
+    // A file that Git ignores is not in the tree above: without the flag it would be replaced without a word.
+    mapGit(dir, [
+      ...["checkout", "--quiet", "--no-overwrite-ignore", "--detach"],
+      tip,
+    ]);
   } catch (e) {
-    return stay(`${words(e)}, ${behind}`); // a file that cannot be read, or was edited just now
+    const files = refused(e);
+    return stay(
+      files.length
+        ? `a newer save would replace ${several(files)} in ${MAP_DIR}/, which is not saved, ${behind}: move it away, then \`where --checkout\``
+        : `${words(e)}, ${behind}`, // a file that cannot be read
+    );
   }
   return {
     moved: true,

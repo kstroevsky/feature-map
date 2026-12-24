@@ -47,6 +47,18 @@ export function words(e) {
   return (why || message || String(e)).split("\n")[0].replace(/^\w+: |;$/g, "");
 }
 
+/** The files Git names when it refuses to replace them. @param {unknown} e */
+export const refused = (e) =>
+  [
+    ...String(/** @type {{ stderr?: Buffer }} */ (e).stderr || "").matchAll(
+      /^\t(.+)$/gm,
+    ),
+  ].map((m) => m[1]);
+
+/** The first of several names, and how many more. @param {string[]} names */
+export const several = (names) =>
+  names[0] + (names.length > 1 ? ` (and ${names.length - 1} more)` : "");
+
 /** Where a repository keeps its data. @param {string} top */
 export const commonOf = (top) =>
   real(path.resolve(top, git(top, ["rev-parse", "--git-common-dir"])));

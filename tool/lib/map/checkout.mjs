@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { git } from "../git.mjs";
 import { MAP_DIR, MARKER } from "../paths.mjs";
-import { noGit, real, words } from "./git.mjs";
+import { noGit, real, several, words } from "./git.mjs";
 
 /** @typedef {import("../types.js").MapStatus} MapStatus */
 
@@ -79,10 +79,10 @@ export function trackedBy(top) {
     .filter(
       (n) => !/\/HEAD$/.test(n) && !own.includes(n.replace(/^[^/]+\//, "")),
     );
-  const [first, ...rest] = [...own, ...fetched];
-  if (!first && !here) return { note: "", near: false };
+  const all = [...own, ...fetched];
+  if (!all.length && !here) return { note: "", near: false };
   return {
-    note: `${first || "this checkout"} tracks ${MAP_DIR}/${rest.length ? ` (and ${rest.length} more)` : ""}: checking it out puts those files in the place of the map's. Take them out of that branch first: \`git rm -r --cached ${MAP_DIR}\`, then commit`,
+    note: `${all.length ? several(all) : "this checkout"} tracks ${MAP_DIR}/: checking it out puts those files in the place of the map's. Take them out of that branch first: \`git rm -r --cached ${MAP_DIR}\`, then commit`,
     near: here || own.length > 0,
   };
 }

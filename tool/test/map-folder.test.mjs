@@ -103,6 +103,29 @@ test("forward: a clean folder moves to the branch; one with edits stays", () => 
   assert.equal(forward(folder(edited)).moved, false);
 });
 
+test("forward: a file here that Git ignores is not replaced by one of that name in a newer save", () => {
+  const q = copy(gone);
+  const hidden = place("hidden");
+  fs.writeFileSync(hidden, "*.local.json\n");
+  q.git("config", "core.excludesFile", hidden);
+  opened(q);
+  const before = head(q);
+  // By the map's own .gitignore, and by a person's own list.
+  for (const name of ["dist/mine.txt", "plan/notes.local.json"]) {
+    q.put(`.feature-map/${name}`, "my own words\n");
+    q.commitTo("feature-map", "a save", { [name]: "theirs\n" });
+    const s = findMap(q.root, { checkout: true });
+    assert.deepEqual([s.moved, head(q)], [false, before]);
+    assert.ok(s.notes.join().includes(name), s.notes.join());
+    assert.match(s.notes.join(), /stays behind the branch/);
+    const file = path.join(folder(q), name);
+    assert.equal(fs.readFileSync(file, "utf8"), "my own words\n");
+    fs.rmSync(file);
+    q.commitTo("feature-map", "without it", { [name]: null });
+  }
+  assert.equal(findMap(q.root, { checkout: true }).moved, true);
+});
+
 test("forward: commits the branch does not have stay in the folder, and are said", () => {
   const q = opened(copy(gone));
   q.put(".feature-map/plan/mine.json", "[]\n");
