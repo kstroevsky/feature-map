@@ -13,6 +13,7 @@ import { EVIDENCE_NOTE, fromEvidence, rulesToKeep } from "./evidence-rules.mjs";
 import { projectFiles, mapFolders } from "./project-files.mjs";
 import { goneFrom, readHere, refOf, sourceAt } from "./ref.mjs";
 import { loadFeatures } from "./project.mjs";
+import { linkTo } from "./evidence-report.mjs";
 import { inventory } from "./layout.mjs";
 import {
   readBindings,
@@ -46,6 +47,7 @@ import { liveNorm, parseTokens, shownTexts, tokenString } from "./html.mjs";
  * @property {string | null} root
  * @property {string} [ref]  the copy of the branch that was read, as Git knows it; none for the checkout
  * @property {string[]} [gone]  documents the config names that the branch does not have, when there are any
+ * @property {Record<string, string>} [links]  those of them that are links there, or are in a linked folder -> the link
  * @property {{ docs: string[], code: number, here?: { docs: string[], code: number } }} scanned  here: those of them
  *   that were read in the checkout although a branch is named, being outside its repository
  * @property {Record<string, FeatureEvidence>} byFeature
@@ -273,6 +275,11 @@ export function gatherEvidence(cfg, o = {}) {
     cfg.import?.checklist ? [cfg.import.checklist] : [],
   );
   if (gone.length) report.gone = gone;
+  const links = gone.flatMap((name) => {
+    const link = linkTo(view, name);
+    return link ? [[name, link]] : [];
+  });
+  if (links.length) report.links = Object.fromEntries(links);
   const files = projectFiles(view, mapFolders(cfg, view));
   /** @param {string} p */
   const relp = (p) =>
