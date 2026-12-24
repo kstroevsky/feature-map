@@ -1893,6 +1893,21 @@ test("a design change is synced and saved while somebody edits the map", async (
   expect(w.spawns).toHaveLength(1);
 });
 
+test("what an import wrote before it stopped is saved, not left as somebody's edits", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true });
+  w.files[`${ROOT}/.feature-map/config.json`] = JSON.stringify({
+    ...CFG,
+    import: { checklist: "../list.md", runs: "../runs" },
+  });
+  w.stops = (argv) => argv[2] === "import";
+  await start($);
+  await clock.advance(20_000);
+  expect(ran(w, "save")).toHaveLength(1);
+  expect(w.files[BEGUN]).toBeUndefined();
+  expect(await designs($, "status")).toContain("Could not import");
+});
+
 test("an import that is held says why", async ($, on) => {
   const clock = mock.clock(on);
   const w = world(on, {
@@ -1917,6 +1932,17 @@ test("who repairs bindings is told not to publish what was not saved", async ($,
   await start($);
   await designs($);
   expect(String(w.spawns[0].prompt)).toContain(
+    "If a command says `not saved`, do not publish",
+  );
+});
+
+test("Claude in the main session is told not to publish what was not saved", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true, change: "a", spawn: "deny" });
+  await start($);
+  await designs($);
+  await clock.advance(5);
+  expect(w.prompts[0]).toContain(
     "If a command says `not saved`, do not publish",
   );
 });
