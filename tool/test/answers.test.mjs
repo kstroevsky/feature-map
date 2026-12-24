@@ -20,15 +20,17 @@ const GONE = "c".repeat(40);
 const lines = (from, to) =>
   Array.from({ length: to - from + 1 }, (_, i) => `l${from + i}\n`).join("");
 
-/** A view over files in memory: `history` is what `has` knows, `branches` what some branch holds. */
+/** A view over files in memory: `history` is what `has` knows, `branches` what some branch holds, `own` what this one
+ * has beside the main line. */
 const viewWith = (
   files,
-  { commit = A, history = [A], branches = [A, B] } = {},
+  { commit = A, history = [A], branches = [A, B], own = [] } = {},
 ) => ({
   commit,
   read: (file) => files[file] ?? null,
   has: (c) => new Set(history).has(c),
   onABranch: (c) => new Set(branches).has(c),
+  own: (c) => new Set(own).has(c),
 });
 
 const same = lines(1, 40);

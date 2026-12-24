@@ -271,6 +271,7 @@ export interface WorkspaceConfig extends FeatureWorkspaceConfig {
       phase?: string;
       exclude?: string[];
       ref?: string;
+      branches?: string[];
       skipRefs?: string[];
     };
     areas?: AreaOptions;
@@ -376,6 +377,8 @@ export interface AppOptions {
   exclude: string[];
   /** The branch or commit to read the project from; the checked-out files without it. */
   ref?: string;
+  /** The other branches the product is being built on, beside `ref`: a feature counts when one of them has it. */
+  branches?: string[];
   /** Branches whose newer code does not count ("codex/*"). */
   skipRefs?: string[];
 }
@@ -708,6 +711,8 @@ export interface BuildResult extends CheckResult {
     words: number;
     placed: number;
     phase: string;
+    /** How many are on the main line and how many only on other branches, in words; "" with one branch. */
+    where: string;
     /** What to say about folders and saved screens that the branch being read does not have. */
     missing: string[];
   } | null;
@@ -877,6 +882,11 @@ export interface CodeView {
   has(commit: string): boolean;
   /** Held by some branch, local or fetched. */
   onABranch(commit: string): boolean;
+  /**
+   * In this code's history and not in that of the main line it was made from; on the main line, all of its history.
+   * Always false when the map reads one branch.
+   */
+  own(commit: string): boolean;
 }
 
 /** Where a project's map is (`where`). */

@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { shortHash } from "./fingerprint.mjs";
+import { gatherBranches } from "./app-branches.mjs";
 import { appOptions, appPath, gatherApp } from "./app.mjs";
 import { loadPlan } from "./layout.mjs";
 import { check, loadFeatures, rel } from "./project.mjs";
@@ -45,7 +46,8 @@ const WEIGHT = { screen: 1, board: 1, flow: 2 };
 function appReportOf(cfg, fresh) {
   if (fresh) {
     const options = appOptions(cfg);
-    return options ? gatherApp(cfg, { options }) : null;
+    const main = options && gatherApp(cfg, { options });
+    return main ? gatherBranches(cfg, main, { options }) : null;
   }
   const f = appPath(cfg);
   if (!fs.existsSync(f)) return null;

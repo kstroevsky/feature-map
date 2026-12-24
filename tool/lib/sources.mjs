@@ -8,7 +8,7 @@ import { appOptions } from "./app.mjs";
 import { readSync } from "./build.mjs";
 import { loadCanvas, rel } from "./canvas.mjs";
 import { commitOf, git, repositoryOf } from "./git.mjs";
-import { refOf, resolveRef } from "./ref.mjs";
+import { holds, refOf, resolveRef } from "./ref.mjs";
 import { loadProject } from "./settings.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
@@ -55,6 +55,12 @@ export function newerBranches(cfg) {
   const read = options.ref ? resolveRef(repo.root, options.ref) : null;
   const base = options.ref ? read?.commit : commitOf(repo.root, "HEAD");
   if (!base) return null;
+  // What a listed branch has is read too.
+  const listed = (options.branches || []).flatMap(
+    (b) => resolveRef(repo.root, b)?.commit || [],
+  );
+  /** @param {string} sha */
+  const unread = (sha) => [sha, ...[base, ...listed].map((c) => "^" + c)];
   /** @param {...string} args */
   const run = (...args) => git(repo.root, args);
   try {
@@ -85,7 +91,7 @@ export function newerBranches(cfg) {
           "log",
           "-1",
           "--format=%cI",
-          `${base}..${sha}`,
+          ...unread(sha),
           "--",
           ...repo.paths,
         );
@@ -95,7 +101,7 @@ export function newerBranches(cfg) {
         const commits = +run(
           "rev-list",
           "--count",
-          `${base}..${sha}`,
+          ...unread(sha),
           "--",
           ...repo.paths,
         );
@@ -105,6 +111,23 @@ export function newerBranches(cfg) {
   } catch {
     return null;
   }
+}
+
+/**
+ * The listed branches the main line already has all of.
+ * @param {WorkspaceConfig} cfg
+ * @returns {string[]}
+ */
+function mergedBranches(cfg) {
+  const options = appOptions(cfg);
+  const top = options && repositoryOf(options.code)?.root;
+  const main = top && options.ref && resolveRef(top, options.ref)?.commit;
+  return main
+    ? (options.branches || []).filter((b) => {
+        const commit = resolveRef(top, b)?.commit;
+        return commit && holds(top, commit, main);
+      })
+    : [];
 }
 
 /** Words that say which product a design is of. @param {string} s */
@@ -195,8 +218,10 @@ export function sourceWarnings(cfg, { now = Date.now() } = {}) {
     const top = app.newer.slice(0, 3);
     // Only when its two copies have parted: the map reads the remote one, whatever `--ref` or the config says.
     const own = app.newer.find((b) => b.ref === refOf(cfg));
-    const fix =
-      "read one with `app <config> --ref <branch>`, name it in import.app.ref to always read it, or list branches that do not count in import.app.skipRefs";
+    const always = appOptions(cfg)?.branches
+      ? "add it to import.app.branches to always read it too"
+      : "name it in import.app.ref to always read it";
+    const fix = `read one with \`app <config> --ref <branch>\`, ${always}, or list branches that do not count in import.app.skipRefs`;
     out.push({
       kind: "app",
       text: `the app is read from ${app.from} (its code last changed ${app.at.slice(0, 10)}), and ${app.newer.length} branch${app.newer.length === 1 ? " has" : "es have"} newer code: ${top.map((b) => `${b.ref} (${b.commits} commit${b.commits === 1 ? "" : "s"}, ${b.at.slice(0, 10)})`).join(", ")}${app.newer.length > top.length ? ", …" : ""}`,
@@ -205,6 +230,13 @@ export function sourceWarnings(cfg, { now = Date.now() } = {}) {
         : fix,
     });
   }
+  const merged = mergedBranches(cfg);
+  if (merged.length)
+    out.push({
+      kind: "app",
+      text: `${refOf(cfg)} already has all of ${merged.join(", ")}`,
+      fix: `take ${merged.length === 1 ? "it" : "them"} off import.app.branches`,
+    });
 
   const sync = readSync(cfg);
   for (const raw of cfg.canvases || []) {

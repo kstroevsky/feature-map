@@ -111,6 +111,12 @@ import {
   gatherApp,
   inApp,
 } from "./lib/app.mjs";
+import {
+  answerGroups,
+  combine,
+  readBranches,
+  whereText,
+} from "./lib/app-branches.mjs";
 import { gatherJourneys, journeysPath, mergeFlows } from "./lib/journeys.mjs";
 import { gatherAreas } from "./lib/areas.mjs";
 import {
@@ -411,7 +417,9 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 --ref <branch> reads the code as that branch has it, without
                                                 touching the checked-out files: its copy here or on origin, whichever
                                                 holds the other, and the one on origin when they have parted. --here
-                                                reads this checkout when import.app.ref names a branch. Other settings
+                                                reads this checkout when import.app.ref names a branch. The branches in
+                                                import.app.branches are read beside that one: a feature counts when any
+                                                of them has it, and each list names the --ref to answer with. Other settings
                                                 than the project's only print; --save makes them the project's
                                                 (import.app).
   node bind.mjs app <config> --capture <url> [--as <name>]
@@ -1470,6 +1478,9 @@ async function main() {
       phase: opts.phase != null ? String(opts.phase) : saved ? saved.phase : "",
       exclude: saved ? saved.exclude : [],
       ref: opts.here ? undefined : opts.ref ? String(opts.ref) : saved?.ref,
+      // A look at this checkout or at one branch reads that code only.
+      branches:
+        opts.here || (opts.ref && !opts.save) ? undefined : saved?.branches,
     };
     if (opts.save) {
       const raw = JSON.parse(fs.readFileSync(cfg.__file, "utf8"));
@@ -1484,7 +1495,10 @@ async function main() {
         ...(opts.ref ? { ref: String(opts.ref) } : {}),
       };
       if (raw.import.app.phase === "") delete raw.import.app.phase;
-      if (opts.here) delete raw.import.app.ref;
+      if (opts.here) {
+        delete raw.import.app.ref;
+        delete raw.import.app.branches;
+      }
       fs.writeFileSync(cfg.__file, JSON.stringify(raw, null, 2) + "\n");
       console.log(
         `saved import.app in ${path.relative(process.cwd(), cfg.__file)}: every build runs the check`,
@@ -1583,9 +1597,14 @@ async function main() {
       );
       return;
     }
-    const r = /** @type {import("./lib/app.mjs").AppReport} */ (
-      gatherApp(cfg, { options })
+    const reads = readBranches(
+      cfg,
+      /** @type {import("./lib/app.mjs").AppReport} */ (
+        gatherApp(cfg, { options })
+      ),
+      { options },
     );
+    const r = combine(reads);
     // The saved report is the project's own check, as a build writes it: a look at another branch or folder only prints.
     // So does one at screens typed here, when a build reads that folder on the branch.
     const typedOver = (/** @type {import("./lib/types.js").AppOptions} */ o) =>
@@ -1598,6 +1617,7 @@ async function main() {
         o.ui.map(real),
         o.phase,
         o.ref || "",
+        o.branches || [],
         typedOver(o),
       ]);
     const own =
@@ -1619,6 +1639,10 @@ async function main() {
       console.log(
         `  ${x.state}${x.verdict ? ` (checked by ${x.verdict.by || "someone"}${x.verdict.note ? ": " + x.verdict.note : ""}; the match says ${x.auto})` : ""}${x.screens.length ? " · screens: " + x.screens.join(", ") : ""}`,
       );
+      if (x.on)
+        console.log(
+          `  ${[[options.ref, reads.main.byFeature[id].state], ...x.on].map(([b, s]) => `${b}: ${s}`).join(" · ")}`,
+        );
       for (const l of standingLines(x)) console.log("  " + l);
       for (const h of x.hits)
         console.log(
@@ -1627,7 +1651,10 @@ async function main() {
       for (const l of x.limits || []) console.log(`  # ${limitText(l)}`);
       if (x.related.length)
         console.log(`  shares files with: ${x.related.join(", ")}`);
-      for (const l of readAt(options.ref, copy)) console.log("  " + l);
+      const from = x.only
+        ? readAt(x.only, appView(cfg, { ...options, ref: x.only }).ref)
+        : readAt(options.ref, copy);
+      for (const l of from) console.log("  " + l);
       return;
     }
     const c = r.counts;
@@ -1638,7 +1665,7 @@ async function main() {
     for (const l of r.missing || []) console.log("  ! " + l);
     for (const l of readAt(options.ref, copy)) console.log(l);
     console.log(
-      `in the app: ${c.inApp} of ${c.features} features (${c.ui} seen in the built app, ${c.code - c.words} read in the code, ${c.words} by their words only${c.partial ? `, ${c.partial} partly` : ""})${c.checked ? ` · ${c.checked} checked by reading the code` : ""}`,
+      `in the app: ${c.inApp} of ${c.features} features${whereText(c, options.ref)} (${c.ui} seen in the built app, ${c.code - c.words} read in the code, ${c.words} by their words only${c.partial ? `, ${c.partial} partly` : ""})${c.checked ? ` · ${c.checked} checked by reading the code` : ""}`,
     );
     console.log(
       `not settled: ${c.mention} only hinted at, ${c.none} not found${c.missing ? ` · ${c.missing} checked and missing` : ""}${c.removed ? ` · ${c.removed} removed on purpose` : ""}`,
@@ -1661,14 +1688,22 @@ async function main() {
         `numbers no control confirms, read the code (${unseen.length}): ${unseen.map(({ id, l }) => `${id} (${l.says.join("–")})`).join(", ")}`,
       );
     if (opts.words) {
-      console.log(
-        `found by their words only (${c.words}); read the code and record each with --verdict <id> --state …${at}:`,
+      const byWords = Object.entries(r.byFeature).filter(
+        ([, x]) => x.state === "code" && !x.verdict,
       );
-      for (const [id, x] of Object.entries(r.byFeature))
-        if (x.state === "code" && !x.verdict)
+      // Each is read, and answered, on the branch it was found on.
+      const from = [undefined, ...(r.branches || []).map((b) => b.branch)];
+      for (const only of from) {
+        const list = byWords.filter(([, x]) => x.only === only);
+        if (!list.length && (only || byWords.length)) continue;
+        console.log(
+          `found by their words only (${list.length}); read the code and record each with --verdict <id> --state …${only ? atRef(only) : at}:`,
+        );
+        for (const [id, x] of list)
           console.log(
             `  ${id} · ${String(names.get(id) || "").slice(0, 90)}\n      look at: ${[...new Set(x.hits.filter((h) => !h.neg).map((h) => h.path + (h.line ? ":" + h.line : "")))].slice(0, 4).join(", ")}`,
           );
+      }
     } else if (c.words)
       console.log(
         `${c.words} features are found by their words only, which shows the words are there and not that it works: list them with --words`,
@@ -1676,9 +1711,10 @@ async function main() {
     const open = Object.entries(r.byFeature).filter(
       ([, x]) => !x.verdict && !x.earlier && !inApp(x.state),
     );
+    const groups = answerGroups(reads, options.ref);
     for (const l of opts.todo
-      ? againLines(cfg, r, { names, ref: options.ref })
-      : againLine(r))
+      ? groups.flatMap((g) => againLines(cfg, g, { names, ref: g.ref }))
+      : againLine(groups))
       console.log(l);
     if (opts.todo) {
       console.log(
@@ -1688,7 +1724,7 @@ async function main() {
         console.log(
           `  ${id} · ${String(names.get(id) || "").slice(0, 90)}${x.hits.length ? "\n      look at: " + [...new Set(x.hits.map((h) => h.path + (h.kind === "term" ? " (" + h.text + ")" : "")))].slice(0, 4).join(", ") : ""}`,
         );
-      for (const l of unrecordedLine(r, options.ref)) console.log(l);
+      for (const l of unrecordedLine(reads.main, options.ref)) console.log(l);
     } else if (open.length)
       console.log(
         `${open.length} features no match settles: list them with --todo, read the code, record each with --verdict`,
@@ -2196,7 +2232,7 @@ async function main() {
       for (const l of ap?.missing || []) console.log("  ! " + l);
       if (ap)
         console.log(
-          `app check: ${ap.inApp} of ${ap.features} features found in the app${ap.checked || ap.words ? ` (${[ap.checked && `${ap.checked} checked by reading the code`, ap.words && `${ap.words} by their words only`].filter(Boolean).join(", ")})` : ""}${ap.placed ? `; ${ap.placed} unplaced ones shown in ${ap.phase}` : ""}: details with \`bind.mjs app <config>\``,
+          `app check: ${ap.inApp} of ${ap.features} features found in the app${ap.where}${ap.checked || ap.words ? ` (${[ap.checked && `${ap.checked} checked by reading the code`, ap.words && `${ap.words} by their words only`].filter(Boolean).join(", ")})` : ""}${ap.placed ? `; ${ap.placed} unplaced ones shown in ${ap.phase}` : ""}: details with \`bind.mjs app <config>\``,
         );
       // The grouping's score, when this build changed it (the first build records it).
       const ar = built.areas;

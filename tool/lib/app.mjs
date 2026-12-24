@@ -43,7 +43,9 @@ import { SKIP_DIRS } from "./project-files.mjs";
 /**
  * verdict: the answer of someone who read the code, only while it holds; standing: of the verdict, or why `earlier` no
  * longer holds (an answer made before answers recorded their code has none); earlier: the answer to check again.
- * @typedef {{ state: AppState, auto: AppState, screens: string[], hits: AppHit[], related: string[], verdict?: AppVerdict, standing?: Standing, earlier?: AppVerdict, limits?: import("./app-limits.mjs").Limit[] }} AppFeature
+ * With several branches read (app-branches.mjs), only: the branch it is on, when the main line does not have it; on:
+ * the branches whose state differs from the main line's.
+ * @typedef {{ state: AppState, auto: AppState, screens: string[], hits: AppHit[], related: string[], verdict?: AppVerdict, standing?: Standing, earlier?: AppVerdict, limits?: import("./app-limits.mjs").Limit[], only?: string, on?: Array<[branch: string, state: AppState]> }} AppFeature
  */
 /**
  * @typedef {object} AppReport
@@ -53,8 +55,11 @@ import { SKIP_DIRS } from "./project-files.mjs";
  * @property {Array<{ name: string, path: string, texts: number }>} ui  built-app screens read
  * @property {string[]} [missing]  what to say about folders and saved screens that the branch being read does not have
  * @property {Record<string, AppFeature>} byFeature
- * @property {Record<AppState, number> & { inApp: number, features: number, checked: number, words: number }} counts  words: in the app by its words only,
- *   with nobody having read the code and no built screen showing it
+ * @property {Record<AppState, number> & { inApp: number, features: number, checked: number, words: number, main?: number, elsewhere?: number }} counts  words: in the app by its words only,
+ *   with nobody having read the code and no built screen showing it; main and elsewhere: on the main line, and only on
+ *   another branch, when several are read
+ * @property {Array<{ branch: string, commit: string, at: string } | { branch: string, missing: true }>} [branches]  the
+ *   other branches the config lists, as they were read
  */
 /** @typedef {import("./types.js").AppOptions} AppOptions */
 
@@ -96,12 +101,16 @@ export function inApp(s) {
 export function appOptions(cfg) {
   const o = cfg.import && /** @type {any} */ (cfg.import).app;
   if (!o || !Array.isArray(o.code) || !o.code.length) return null;
+  const branches = Array.isArray(o.branches)
+    ? [...new Set(o.branches.map(String))].filter((b) => b !== o.ref)
+    : [];
   return {
     code: o.code.map((/** @type {string} */ p) => rel(cfg, p)),
     ui: (o.ui || []).map((/** @type {string} */ p) => rel(cfg, p)),
     phase: typeof o.phase === "string" ? o.phase : "",
     exclude: Array.isArray(o.exclude) ? o.exclude.map(String) : [],
     ...(typeof o.ref === "string" && o.ref ? { ref: o.ref } : {}),
+    ...(branches.length ? { branches } : {}),
     ...(Array.isArray(o.skipRefs) ? { skipRefs: o.skipRefs.map(String) } : {}),
   };
 }
@@ -136,10 +145,11 @@ export function readVerdicts(cfg) {
  * @param {string} id
  * @param {AppVerdict | null} v
  * @param {import("./types.js").CodeView} [view]  the code it is about: the answers of other branches stay beside it
+ * @param {import("./types.js").CodeView} [main]  the main line, when the map reads other branches beside it
  */
-export function writeVerdict(cfg, id, v, view) {
+export function writeVerdict(cfg, id, v, view, main) {
   const all = readVerdicts(cfg);
-  if (v) all[id] = view ? replaceAnswer(all[id], v, view) : v;
+  if (v) all[id] = view ? replaceAnswer(all[id], v, view, main) : v;
   else delete all[id];
   /** @type {Record<string, AppVerdict>} */
   const sorted = {};
@@ -1500,26 +1510,6 @@ export function gatherApp(cfg, given = {}) {
       .slice(0, 8)
       .map(([x]) => x);
 
-  /** @type {AppReport["counts"]} */
-  const counts = {
-    ui: 0,
-    code: 0,
-    partial: 0,
-    mention: 0,
-    missing: 0,
-    removed: 0,
-    none: 0,
-    inApp: 0,
-    features: features.length,
-    checked: 0,
-    words: 0,
-  };
-  for (const r of Object.values(byFeature)) {
-    counts[r.state]++;
-    if (r.state === "code" && !r.verdict) counts.words++;
-    if (inApp(r.state)) counts.inApp++;
-    if (r.verdict) counts.checked++;
-  }
   return {
     dirs: opts.code.map(relp),
     files: {
@@ -1537,8 +1527,36 @@ export function gatherApp(cfg, given = {}) {
     })),
     ...(missing.length ? { missing } : {}),
     byFeature,
-    counts,
+    counts: countStates(byFeature, features.length),
   };
+}
+
+/**
+ * @param {Record<string, AppFeature>} byFeature
+ * @param {number} features  how many the list has
+ * @returns {AppReport["counts"]}
+ */
+export function countStates(byFeature, features) {
+  const counts = {
+    ui: 0,
+    code: 0,
+    partial: 0,
+    mention: 0,
+    missing: 0,
+    removed: 0,
+    none: 0,
+    inApp: 0,
+    features,
+    checked: 0,
+    words: 0,
+  };
+  for (const r of Object.values(byFeature)) {
+    counts[r.state]++;
+    if (r.state === "code" && !r.verdict) counts.words++;
+    if (inApp(r.state)) counts.inApp++;
+    if (r.verdict) counts.checked++;
+  }
+  return counts;
 }
 
 /**
@@ -1546,10 +1564,16 @@ export function gatherApp(cfg, given = {}) {
  * @param {AppReport} r
  */
 export function pageApp(r) {
-  /** @type {Record<string, { s: AppState, a: AppState, w: string[], h: Array<[string, string, number, string, number]>, r: string[] } & ReturnType<typeof pageAnswer>>} */
+  /** @type {Record<string, { s: AppState, a: AppState, w: string[], h: Array<[string, string, number, string, number]>, r: string[], o?: string, on?: AppFeature["on"] } & ReturnType<typeof pageAnswer>>} */
   const by = {};
   for (const [id, x] of Object.entries(r.byFeature)) {
-    if (x.state === "none" && !x.hits.length && !x.verdict && !x.earlier)
+    if (
+      x.state === "none" &&
+      !x.hits.length &&
+      !x.verdict &&
+      !x.earlier &&
+      !x.on
+    )
       continue;
     by[id] = {
       s: x.state,
@@ -1566,6 +1590,8 @@ export function pageApp(r) {
         ]),
       r: x.related,
       ...pageAnswer(x),
+      ...(x.only ? { o: x.only } : {}),
+      ...(x.on ? { on: x.on } : {}),
     };
   }
   return { by, dirs: r.dirs, ui: r.ui.map((u) => u.name), counts: r.counts };

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadFeatures, rel } from "./project.mjs";
+import { NO_MAIN_LINE } from "./ref.mjs";
 import { loadProject } from "./settings.mjs";
 
 // ---------- every data file against its schema (tool/schemas), and the values that depend on the settings ----------
@@ -157,6 +158,8 @@ export function dataProblems(cfg) {
         : null;
     if (raw) validate(configSchema, raw, "config", out);
   }
+  const app = cfg.import?.app;
+  if (app?.branches?.length && !app.ref) out.push(`config: ${NO_MAIN_LINE}`);
   const featureSchema = sch("features");
   if (fs.existsSync(fFile) && fFile.endsWith(".json") && featureSchema?.items) {
     const rows = /** @type {unknown[]} */ (

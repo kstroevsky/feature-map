@@ -19,7 +19,7 @@ import {
   matchAt,
   saveAnswer,
 } from "./answer-record.mjs";
-import { appOptions, readVerdicts, writeVerdict } from "./app.mjs";
+import { appOptions, inApp, readVerdicts, writeVerdict } from "./app.mjs";
 import { codeView } from "./code-view.mjs";
 import { loadFeatures } from "./project.mjs";
 
@@ -28,6 +28,7 @@ import { loadFeatures } from "./project.mjs";
 /** @typedef {import("./types.js").CodeView} CodeView */
 /** @typedef {import("./app.mjs").AppReport} AppReport */
 /** @typedef {import("./app.mjs").AppFeature} AppFeature */
+/** @typedef {import("./app.mjs").AppState} AppState */
 /** @typedef {{ verdict?: string, confirm?: string, state?: string, note?: string, files?: string, by?: string, ref?: string }} AnswerOptions */
 
 /** @param {AppVerdict} a */
@@ -100,6 +101,20 @@ function elsewhere(cfg, id, made, ref) {
   }
   const { verdict: used } = readAnswer(readVerdicts(cfg)[id], there);
   if (isDeepStrictEqual(used, made)) return [];
+  if (about && app.branches?.includes(about)) {
+    if (used?.state === "removed")
+      return [
+        `the map shows it as removed: that is the answer given on ${app.ref}`,
+      ];
+    const has = used
+      ? used.state !== "missing"
+      : inApp(/** @type {AppState} */ (there.auto || "none"));
+    return has
+      ? [
+          `the map shows what ${app.ref} has: an answer about ${about} counts for a feature ${app.ref} does not have`,
+        ]
+      : [];
+  }
   const from = `the map is made from ${app.ref || "this checkout"}`;
   const keeps = used && `keeps the answer given there (${used.state})`;
   const { why } = standingOf(made, there);
@@ -111,7 +126,7 @@ function elsewhere(cfg, id, made, ref) {
       ? "the automatic check finds more"
       : "an answer that cites no code does not count";
   return [
-    `${from}, where ${reason}: it ${keeps || `does not use this answer. Read it ${readIn(there.view.ref)} too, and record it with --verdict ${id} --state …${atRef(app.ref)}${about ? `, or name ${about} in import.app.ref to make the map from it` : ""}`}`,
+    `${from}, where ${reason}: it ${keeps || `does not use this answer. Read it ${readIn(there.view.ref)} too, and record it with --verdict ${id} --state …${atRef(app.ref)}${about ? `, or ${app.branches ? `add ${about} to import.app.branches to read it too` : `name ${about} in import.app.ref to make the map from it`}` : ""}`}`,
   ];
 }
 
@@ -154,7 +169,9 @@ export const readAt = (ref, copy = ref) =>
 /** @param {AppVerdict} a */
 const byWhom = (a) => [a.by, a.at].filter(Boolean).join(", ") || "nobody named";
 
-/** @param {AppReport} r */
+/** @typedef {Pick<AppReport, "byFeature">} Answered */
+
+/** @param {Answered} r */
 const toCheckAgain = (r) =>
   Object.entries(r.byFeature).flatMap(([id, { earlier, standing }]) =>
     earlier && standing?.why ? [{ id, earlier, why: standing.why }] : [],
@@ -164,7 +181,7 @@ const toCheckAgain = (r) =>
  * The answers whose code changed, each with the places that did. One read on another branch is listed apart: confirming
  * it would say again what holds there, and the map would still not use it.
  * @param {WorkspaceConfig} cfg
- * @param {AppReport} r
+ * @param {Answered} r
  * @param {{ names: Map<string, string>, ref?: string }} o  ref: the branch the report was made from
  * @returns {string[]}
  */
@@ -198,16 +215,16 @@ export function againLines(cfg, r, { names, ref }) {
     ...own.flatMap((x) => lines(x)),
     ...(apart.length
       ? [
-          `to look at again, read on another branch (${apart.length}): read each ${readIn(view.ref)} and record it with ${anew}, or name its branch in import.app.ref to make the map from it:`,
+          `to look at again, read on another branch (${apart.length}): read each ${readIn(view.ref)} and record it with ${anew}, or ${appOptions(cfg)?.branches ? "add its branch to import.app.branches to read it too" : "name its branch in import.app.ref to make the map from it"}:`,
         ]
       : []),
     ...apart.flatMap((x) => lines(x, true)),
   ];
 }
 
-/** The same in one line, for a summary. @param {AppReport} r @returns {string[]} */
-export function againLine(r) {
-  const n = toCheckAgain(r).length;
+/** The same in one line, for a summary. @param {Answered[]} reports @returns {string[]} */
+export function againLine(reports) {
+  const n = reports.flatMap(toCheckAgain).length;
   return n
     ? [
         `${n} answer${n === 1 ? "" : "s"} to look at again: the code changed since; list ${n === 1 ? "it" : "them"} with --todo`,

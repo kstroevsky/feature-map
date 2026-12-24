@@ -351,6 +351,14 @@
        "type": "string",
        "description": "The branch or commit to read the project from: the app, the documents, the checklist, the test runs and the parity document. Without it, the checked-out files."
       },
+      "branches": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "minLength": 1
+       },
+       "description": "The other branches the product is being built on, beside the main line in ref: a feature counts when any of them has it, and the page says where it is. Only the app is read there; the rest comes from ref."
+      },
       "skipRefs": {
        "type": "array",
        "items": {

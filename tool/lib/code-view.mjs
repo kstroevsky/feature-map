@@ -8,7 +8,7 @@ import path from "node:path";
 import { rel } from "./canvas.mjs";
 import { commitOf, git, gitBytes, repositoryOf, unpackTree } from "./git.mjs";
 import { evidenceRoot, inside } from "./paths.mjs";
-import { namedSources, resolveRef } from "./ref.mjs";
+import { namedSources, refOf, resolveRef } from "./ref.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./types.js").CodeView} CodeView */
@@ -57,8 +57,14 @@ export const CODE_EXT = new Set([
 ]);
 const KNOWN_EXT = new Set([...SOURCE_EXT, ...DOC_EXT, ...CODE_EXT]);
 const MAX_BYTES = 2 * 1024 * 1024;
-/** Unpacked commits kept, the last used first. */
+/** Unpacked commits kept, the last used first; with other branches listed, as many more. */
 const KEPT = 3;
+
+/** How many other branches the config lists. @param {WorkspaceConfig} cfg */
+function branchesBeside(cfg) {
+  const branches = cfg.import?.app?.branches;
+  return Array.isArray(branches) ? branches.length : 0;
+}
 
 /** @param {string} dir */
 const usedAt = (dir) => {
@@ -115,7 +121,7 @@ function unpacked(cfg, top, commit, folders, named) {
     .filter((n) => n !== name && !n.includes(".part-"))
     .map((n) => path.join(home, n))
     .sort((a, b) => usedAt(b) - usedAt(a))
-    .slice(KEPT - 1)
+    .slice(KEPT + branchesBeside(cfg) - 1)
     .forEach((old) => fs.rmSync(old, { recursive: true, force: true }));
   return dir;
 }
@@ -138,7 +144,7 @@ function branchOf(top, ref) {
 /**
  * The commits `rev-list` names, asked for once.
  * @param {string} top
- * @param {string[] | null} args  null when there is nothing to ask
+ * @param {() => string[] | null} args  null when there is nothing to ask
  */
 function listed(top, args) {
   /** @type {Set<string> | undefined} */
@@ -146,7 +152,10 @@ function listed(top, args) {
   return (/** @type {string} */ commit) => {
     if (!set)
       try {
-        set = new Set(args ? git(top, ["rev-list", ...args]).split("\n") : []);
+        const asked = args();
+        set = new Set(
+          asked ? git(top, ["rev-list", ...asked]).split("\n") : [],
+        );
       } catch {
         set = new Set();
       }
@@ -258,7 +267,13 @@ export function codeView(cfg, { ref } = {}) {
         return true; // unknown is not clean
       }
     },
-    has: listed(top, commit ? [commit] : null),
-    onABranch: listed(top, top ? ["--branches", "--remotes"] : null),
+    has: listed(top, () => (commit ? [commit] : null)),
+    onABranch: listed(top, () => (top ? ["--branches", "--remotes"] : null)),
+    own: listed(top, () => {
+      if (!commit || !branchesBeside(cfg)) return null;
+      const main = resolveRef(top, refOf(cfg))?.commit;
+      if (!main) return null;
+      return commit === main ? [commit] : [commit, "^" + main];
+    }),
   };
 }

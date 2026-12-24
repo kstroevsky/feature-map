@@ -11,6 +11,16 @@ import { namedSources } from "../ref.mjs";
 
 /** @typedef {import("../types.js").WorkspaceConfig} WorkspaceConfig */
 
+/** The date of a commit. @param {string} top  the repository @param {string} commit */
+export const committedAt = (top, commit) =>
+  git(top, [
+    "log",
+    "-1",
+    "--no-show-signature",
+    "--format=%cI",
+    commit,
+  ]).replace(/\+00:00$/, "Z");
+
 /**
  * The code read under `ref`, or in this checkout without one; null outside Git and before the first commit. The date
  * is the commit's, so two builds of one state say the same.
@@ -29,13 +39,7 @@ export function readCode(cfg, ref = "") {
     return {
       branch: ref || view.branch,
       commit: view.commit,
-      at: git(top, [
-        "log",
-        "-1",
-        "--no-show-signature",
-        "--format=%cI",
-        view.commit,
-      ]).replace(/\+00:00$/, "Z"),
+      at: committedAt(top, view.commit),
       ...(!ref && changed(cfg, view, top, code) ? { changed: true } : {}),
     };
   } catch {

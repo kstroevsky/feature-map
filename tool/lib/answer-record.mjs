@@ -211,5 +211,6 @@ export function matchAt(cfg, id, ref) {
  */
 export function saveAnswer(cfg, id, answer, ref) {
   const about = answerRef(answer.files, ref);
-  writeVerdict(cfg, id, answer, codeView(cfg, { ref: about }));
+  const main = appOptions(cfg)?.branches ? mapView(cfg) : undefined;
+  writeVerdict(cfg, id, answer, codeView(cfg, { ref: about }), main);
 }

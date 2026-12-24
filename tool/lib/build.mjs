@@ -26,6 +26,7 @@ import { evidencePath, gatherEvidence, pageEvidence } from "./evidence.mjs";
 import { readCode } from "./map/code.mjs";
 import { refOf } from "./ref.mjs";
 import { goneLines } from "./evidence-report.mjs";
+import { gatherBranches, whereText } from "./app-branches.mjs";
 import { appOptions, appPath, gatherApp, pageApp, placeByApp } from "./app.mjs";
 import { gatherAreas, recordAreas } from "./areas.mjs";
 import { packBindings, unpackBindings } from "./page-data.mjs";
@@ -849,11 +850,16 @@ export function build(
   }
   // What the app itself has: read from its source (and saved screens of a built app) when the project names it.
   const named = appOptions(cfg);
-  const appOpts = named && here ? { ...named, ref: undefined } : named;
-  const app = appOpts
+  const appOpts =
+    named && here ? { ...named, ref: undefined, branches: undefined } : named;
+  const main = appOpts
     ? gatherApp(cfg, { options: appOpts, bindings: res.bindings })
     : null;
-  /** @type {{ inApp: number, features: number, checked: number, words: number, placed: number, phase: string, missing: string[] } | null} */
+  const app =
+    main && appOpts
+      ? gatherBranches(cfg, main, { options: appOpts, bindings: res.bindings })
+      : null;
+  /** @type {{ inApp: number, features: number, checked: number, words: number, placed: number, phase: string, where: string, missing: string[] } | null} */
   let appNote = null;
   if (app) {
     data.app = pageApp(app);
@@ -868,6 +874,7 @@ export function build(
       words: app.counts.words,
       placed: 0,
       phase: appOpts ? appOpts.phase : "",
+      where: whereText(app.counts, appOpts?.ref),
       missing: app.missing || [],
     };
   }
@@ -1054,8 +1061,15 @@ export function build(
     .replace(JSON.stringify(SYNC_SLOT), () => json(readSync(cfg)));
   // Beside the sync record, outside the content id: a new commit that changes nothing shown is no new publication.
   const code = readCode(cfg, here ? "" : refOf(cfg));
+  const branches = app?.branches?.filter((b) => "commit" in b);
   html = html.replace(JSON.stringify(CODE_SLOT), () =>
-    json(code && { ...code, ...(here ? { here: true } : {}) }),
+    json(
+      code && {
+        ...code,
+        ...(here ? { here: true } : {}),
+        ...(branches?.length ? { branches } : {}),
+      },
+    ),
   );
   const buildId = id16(html + "\n" + JSON.stringify(fileHashes));
   html = html.replace(BUILD_ID_SLOT, buildId);

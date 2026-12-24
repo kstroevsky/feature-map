@@ -18,6 +18,10 @@ export function refOf(cfg) {
   return typeof ref === "string" ? ref : "";
 }
 
+/** What `doctor` and the build say about `import.app.branches` with no `ref` beside it. */
+export const NO_MAIN_LINE =
+  "import.app.branches lists the other branches the product is being built on: name the main line in import.app.ref";
+
 /** Whether a commit is in the history of another. @param {string} root @param {string} commit @param {string} holder */
 export function holds(root, commit, holder) {
   try {

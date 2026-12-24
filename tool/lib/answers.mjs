@@ -121,7 +121,10 @@ export function placesNow(answer, view) {
 }
 
 /** A recorded commit without the mark of uncommitted changes, which Git does not know. @param {AppVerdict} a */
-const hashOf = (a) => (a.commit || "").replace(/\+$/, "");
+export const hashOf = (a) => (a.commit || "").replace(/\+$/, "");
+
+/** @param {AppVerdict} a */
+const isBuilt = (a) => a.state === "in" || a.state === "partial";
 
 /**
  * @param {AppVerdict} answer
@@ -132,7 +135,7 @@ export function standingOf(answer, { auto, view }) {
   const places = placesNow(answer, view);
   const files = places.map(placeText);
   const here = !view.commit || view.has(hashOf(answer));
-  const built = answer.state === "in" || answer.state === "partial";
+  const built = isBuilt(answer);
   // The worst first: a place that is gone needs a new answer, whatever the others say.
   let why = /** @type {Why[]} */ (["file", "gone", "around"]).find((w) =>
     places.some((p) => p.why === w),
@@ -169,10 +172,15 @@ export function pickAnswer(answer, o) {
   // An older one is used as it is.
   // Outside git an answer that cites nothing has `match` alone, and must still be judged.
   if (!isRecorded(answer)) return { answer: all[0], standing: null };
-  const judged = all.map((a) => ({ answer: a, standing: standingOf(a, o) }));
+  // What somebody read on this branch goes before the main line's answer, which its history may hold too.
+  const own = all.filter((a) => o.view.own(hashOf(a)));
+  const judged = all
+    .filter((a) => !own.length || own.includes(a) || !o.view.has(hashOf(a)))
+    .map((a) => ({ answer: a, standing: standingOf(a, o) }));
   return (
     judged.find((j) => j.standing.state === "here") ||
     judged.find((j) => j.standing.state === "carried") ||
+    judged.find((j) => own.includes(j.answer)) ||
     judged[0]
   );
 }
@@ -236,17 +244,26 @@ export function onAnotherBranch(answer, view) {
   return commit !== "" && !view.has(commit) && view.onABranch(commit);
 }
 
+/** Whether code that was read and is there is the same here. @param {AppVerdict} answer @param {CodeView} view */
+const holdsBuilt = (answer, view) =>
+  isBuilt(answer) &&
+  !!answer.files?.length &&
+  placesNow(answer, view).every((p) => !p.why);
+
 /**
  * The record after a new answer. Only the answers of other branches stay beside it: not those of this history, nor
- * those of code no branch holds any more.
+ * those of code no branch holds any more. When the map reads other branches beside a main line, an answer about one of
+ * them leaves the main line's in place, unless the code it cites is the same there.
  * @param {AppVerdict | undefined} previous
  * @param {AppVerdict} next
  * @param {CodeView} view
+ * @param {CodeView} [main]  the main line, when there are other branches
  * @returns {AppVerdict}
  */
-export function replaceAnswer(previous, next, view) {
-  const also = (previous ? answersIn(previous) : []).filter((a) =>
-    onAnotherBranch(a, view),
+export function replaceAnswer(previous, next, view, main) {
+  const apart = main && !main.has(hashOf(next)) && !holdsBuilt(next, main);
+  const also = (previous ? answersIn(previous) : []).filter(
+    (a) => onAnotherBranch(a, view) || (apart && main.has(hashOf(a))),
   );
   return also.length ? { ...next, also } : next;
 }
