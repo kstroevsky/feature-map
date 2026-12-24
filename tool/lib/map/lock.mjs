@@ -1,6 +1,7 @@
 // @ts-check
 // One command at a time in a map's folder. The lock is a ref that names a process, not a file: Git changes a ref only
 // from the value the caller saw, so of several commands that find a lock left by a killed one, one takes it over.
+// A free lock is an empty ref. It is not deleted: for that Git locks the packed refs of the code's whole repository.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -16,14 +17,18 @@ const PAUSE = 50;
 /** How often a waiting command sees the file with which Git changes a ref, before that counts as left by a killed one. */
 const LEFT = 40;
 
-/** What a lock holds, and the object it is in. @param {string} dir @param {string} ref */
+/** What a lock holds, "" when it is free, and the object it names. @param {string} dir @param {string} ref */
 function read(dir, ref) {
   const [about, ...held] = git(dir, ["cat-file", "--batch"], {
     input: `${ref}\n`,
   }).split("\n");
-  const id = /^(\w+) blob \d+$/.exec(about)?.[1] || "";
-  return { id, held: id ? held.join("\n") : "" };
+  const [, id = "", type] = /^(\w+) (\w+) \d+$/.exec(about) || [];
+  return { id, held: type === "blob" ? held.join("\n") : "" };
 }
+
+/** An object with a value for a lock. @param {string} dir @param {string} value */
+const store = (dir, value) =>
+  git(dir, ["hash-object", "-w", "--stdin"], { input: value });
 
 /**
  * Puts a value into a lock that is free, or whose holder is gone.
@@ -35,8 +40,8 @@ function read(dir, ref) {
  */
 export function swapLock(dir, ref, mine, free) {
   const { id, held } = read(dir, ref);
-  if (id && !free(held)) return false;
-  const next = git(dir, ["hash-object", "-w", "--stdin"], { input: mine });
+  if (held && !free(held)) return false;
+  const next = store(dir, mine); // fails at once where nothing can be written
   try {
     git(dir, ["update-ref", ref, next, id || "0".repeat(next.length)]);
     return true;
@@ -92,7 +97,7 @@ function release(top) {
   for (let left = 3; left; left -= 1)
     try {
       const { id, held } = read(top, REF);
-      if (held === self) git(top, ["update-ref", "-d", REF, id]);
+      if (held === self) git(top, ["update-ref", REF, store(top, ""), id]);
       return;
     } catch {
       // the last time too: the lock names a process that is about to end
@@ -136,7 +141,7 @@ function* enter(top, wait) {
     if (Date.now() > until) {
       const pid = read(top, REF).held.split(" ")[0];
       throw new Error(
-        `another command (process ${pid || "unknown"}) is still working on the map of ${top}: try again when it has ended. If there is no such command, \`git -C "${top}" update-ref -d ${REF}\` lets others in`,
+        `another command (process ${pid || "unknown"}) is still working on the map of ${top}: try again when it has ended. If there is no such command, \`git -C "${top}" update-ref ${REF} HEAD\` lets others in`,
       );
     }
     clear ??= clearing(top);

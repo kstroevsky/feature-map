@@ -94,10 +94,10 @@ const cutForward = (alone = false) => {
   return q;
 };
 const LOCK = "refs/worktree/map-command";
-/** The folder's lock, as another process holds it. @param {Repo} q @param {number} pid */
+/** The folder's lock, as another process holds it, or let go. @param {Repo} q @param {number} [pid] */
 const held = (q, pid) => {
   const file = path.join(q.root, ".git", "pid");
-  fs.writeFileSync(file, `${pid} ${Date.now()}`);
+  fs.writeFileSync(file, pid ? `${pid} ${Date.now()}` : "");
   q.git("update-ref", LOCK, q.git("hash-object", "-w", file).trim());
 };
 /** @param {Repo} q */
@@ -124,7 +124,7 @@ test("a first checkout that was killed is not open; `where --checkout` finishes 
   const now = findMap(q.root);
   assert.deepEqual([now.config, now.notes.length], ["", 1]);
   assert.match(now.notes[0], /another command is opening/);
-  q.git("update-ref", "-d", LOCK);
+  held(q);
   // A file somebody has already added is kept.
   q.put(".feature-map/plan/mine.json", "[]\n");
   q.commitTo("feature-map", "a newer save", { "plan/new.json": "[]\n" });
