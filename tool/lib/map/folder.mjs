@@ -58,7 +58,7 @@ export const byName = (top) =>
   )?.dir || "";
 
 /** What the repository still has of a folder that is gone. @param {string} top @param {string} dir */
-const listed = (top, dir) =>
+export const listed = (top, dir) =>
   checkouts(top).find((c) => c.dir.normalize("NFC") === dir.normalize("NFC"));
 
 /**
@@ -127,12 +127,12 @@ export function open(top, dir, commit) {
   );
 }
 
-/** Whether the code's own ignore files undo the line of `hide`. @param {string} top */
+/** What to say when the code's own ignore files undo the line of `hide`, else "". @param {string} top */
 export function shown(top) {
   try {
     git(top, ["check-ignore", "--quiet", MAP_DIR]);
-    return false;
+    return "";
   } catch {
-    return true;
+    return `a .gitignore shows ${MAP_DIR}/ again to the code's Git: add the line /${MAP_DIR}/ at its end`;
   }
 }

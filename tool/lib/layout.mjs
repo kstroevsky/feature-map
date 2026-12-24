@@ -192,7 +192,7 @@ export function addRow(cfg, row) {
 export function layoutReadme() {
   return `# The feature map's files
 
-Written by the feature-map tool (\`tools/feature-bind/bind.mjs\`); \`bind.mjs doctor\` checks this structure, and \`tools/feature-bind/schemas/\` describes every file (editors use it for completion).
+Written by the feature-map tool, \`bind.mjs\`: in \`tools/feature-bind/\` when the map is kept in the project's code, and here in \`tool/\` when it has the branch \`feature-map\` of its own. \`bind.mjs doctor\` checks this structure, and the tool's \`schemas/\` describe every file (editors use them for completion).
 
 | Folder | Holds | Written by |
 |---|---|---|
@@ -205,7 +205,7 @@ Written by the feature-map tool (\`tools/feature-bind/bind.mjs\`); \`bind.mjs do
 | \`FEATURES.md\`, \`DESIGNS.md\` | the features and the designs as tables, for reading anywhere (GitHub, an editor) | the tool, at each build |
 | \`.cache/\`, \`dist/\` | pulls, listings, the lock; the built map | the tool; not committed |
 
-The design copies are not here: they stay where the project keeps them (see the canvases in \`config.json\`), byte for byte as in Claude.
+The design copies are byte for byte as in Claude, where the canvases in \`config.json\` say: in the project's own folder for them, or here in \`design/\` when the map has a branch of its own.
 `;
 }
 /** The plan (Claude's drafts): from plan/<kind>.json files, or from an older project's single pm-data.js. */

@@ -170,7 +170,23 @@ function pagePlan(cfg) {
     coverage: _reasons,
     ...plan
   } = /** @type {Record<string, unknown>} */ (loadPlan(cfg));
-  return plan;
+  return Object.fromEntries(
+    Object.entries(plan).map(([kind, data]) => [kind, withoutSchema(data)]),
+  );
+}
+
+/**
+ * A file's data without the line that tells an editor where its schema is: that is about the file's place, and the page
+ * would become another one when the map moves.
+ * @template T
+ * @param {T} data
+ * @returns {T}
+ */
+function withoutSchema(data) {
+  if (!data || typeof data !== "object" || !Object.hasOwn(data, "$schema"))
+    return data;
+  const { $schema: _, ...rest } = /** @type {{ $schema?: unknown }} */ (data);
+  return /** @type {T} */ (rest);
 }
 
 /** What the last sync with the live designs recorded (written by the sync procedure), if any. */
@@ -608,14 +624,22 @@ export function summaryOf(res, entry) {
 /**
  * Builds the map into the out folder. With `dry` (and an `out` of its own) it is a build for checking: the project's
  * dist, change log, offered fixes and FEATURES.md / DESIGNS.md are left as they are. `here` is a local page of this
- * checkout, whatever branch the map describes: it writes only under the cache and opens from there by itself.
+ * checkout, whatever branch the map describes: it writes only under the cache and opens from there by itself. `now` and
+ * `toolFile` are for two builds that are compared: the time of a change that is not in the log yet, and where a file of
+ * the tool is read that the config names.
  * @param {WorkspaceConfig} cfg
- * @param {{out?: string | null, dry?: boolean, here?: boolean}} [options]
+ * @param {{out?: string | null, dry?: boolean, here?: boolean, now?: string, toolFile?: (file: string) => string}} [options]
  * @returns {BuildResult}
  */
 export function build(
   cfg,
-  { out: outDir = null, dry: checking = false, here = false } = {},
+  {
+    out: outDir = null,
+    dry: checking = false,
+    here = false,
+    now,
+    toolFile = (file) => file,
+  } = {},
 ) {
   if (!cfg.page) throw new Error("Build configuration is missing 'page'");
   const dry = checking || here;
@@ -727,7 +751,7 @@ export function build(
     files[name] = path.relative(process.cwd(), path.join(out, name));
     if (c.runtime && !runtimeName) {
       runtimeName = "dc-runtime.js";
-      fs.copyFileSync(c.runtime, path.join(out, runtimeName));
+      fs.copyFileSync(toolFile(c.runtime), path.join(out, runtimeName));
       files[runtimeName] = path.relative(
         process.cwd(),
         path.join(out, runtimeName),
@@ -738,7 +762,7 @@ export function build(
   const featureMeta = {};
   for (const f of res.features)
     featureMeta[f.id] = { name: f.name, area: f.area, phase: f.phase };
-  const news = recordNews(cfg, res, changes, undefined, { write: !dry });
+  const news = recordNews(cfg, res, changes, now, { write: !dry });
   // Element prints only serve the change log; the page does not need them.
   /** @type {Record<string, Array<Omit<FeatureBinding, "sig">>>} */
   const pageBindings = {};
@@ -847,7 +871,7 @@ export function build(
       missing: app.missing || [],
     };
   }
-  const page = rel(cfg, cfg.page);
+  const page = toolFile(rel(cfg, cfg.page));
   let html = fs.readFileSync(page, "utf8");
   /**
    * The tool's code and styles and the project's data go beside the page under fixed names, and the page links them.
@@ -949,7 +973,9 @@ export function build(
         ? script(
             "project",
             cfg.project.endsWith(".json")
-              ? "window.PROJECT = " + json(loadProject(cfg)) + ";"
+              ? "window.PROJECT = " +
+                  json(withoutSchema(loadProject(cfg))) +
+                  ";"
               : fs.readFileSync(rel(cfg, cfg.project), "utf8"),
           )
         : script("project", "window.PROJECT = {};"),

@@ -3,11 +3,15 @@
 
 import path from "node:path";
 import { git } from "../git.mjs";
+import { loadConfig } from "../project.mjs";
 import { findMap } from "./branch.mjs";
 import { checkoutOf } from "./checkout.mjs";
 import { FETCHED_REF, MAP_BRANCH, MAP_REF } from "./git.mjs";
 import { withFolderLockSync } from "./lock.mjs";
+import { movedText, planText, stopText } from "./move-text.mjs";
+import { moveMap, planMove } from "./move.mjs";
 import { headOf } from "./place.mjs";
+import { defaultConfig } from "./run.mjs";
 import { saveMap } from "./save.mjs";
 
 /** @typedef {import("../types.js").MapStatus} MapStatus */
@@ -76,9 +80,18 @@ function save(message, { mine = [], branch = [], from }) {
   if (state === "stopped") process.exitCode = 1;
 }
 
+/** Gives a map in the code a branch of its own. @param {string | undefined} file @param {MapOptions} opts */
+function branch(file, { write }) {
+  const cfg = loadConfig(file || defaultConfig());
+  if (write) return console.log(movedText(moveMap(cfg)));
+  const plan = planMove(cfg);
+  if (plan.stops.length) throw new Error(stopText(plan.stops));
+  console.log(planText(plan));
+}
+
 /**
  * @typedef {{
- *   checkout?: boolean, json?: boolean, from?: string,
+ *   checkout?: boolean, json?: boolean, write?: boolean, from?: string,
  *   mine?: string | string[], branch?: string | string[],
  * }} MapOptions
  */
@@ -91,6 +104,7 @@ function save(message, { mine = [], branch = [], from }) {
  */
 export async function runMapCommand(cmd, pos, opts) {
   if (cmd === "save") save(pos.join(" "), opts);
+  else if (cmd === "branch") branch(pos[0], opts);
   else if (cmd === "where") {
     const map = findMap(pos[0] || ".", { checkout: !!opts.checkout });
     console.log(

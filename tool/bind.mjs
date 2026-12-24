@@ -368,6 +368,12 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 this folder's version, --branch the saved one. <record> is written as
                                                 it was printed, <file>#<record>, or a whole <file>, or all. --from
                                                 settles a save that stopped in another checkout.
+  node bind.mjs branch <config> [--write]       Gives a map that is a folder in the code a branch of its own, feature-map:
+                                                the last committed map with its designs and the tool, opened in the
+                                                hidden folder .feature-map/. Only prints what it would do; --write does
+                                                it, and keeps the branch only if it builds the same page as before.
+                                                The code's own branch, files and history stay as they are, the old copy
+                                                of the map too, and nothing is pushed.
   node bind.mjs inventory <config> [--board <file>] [--json]
                                                 Every button, link, field and heading, with a ready rule.
   node bind.mjs bind <config> <board file> (--text ... | --attr ...) [--nth N] [--label ...] [--variant <name>] [--view <id>] <feature[:step]>...

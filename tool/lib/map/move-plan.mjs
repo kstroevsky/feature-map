@@ -1,0 +1,148 @@
+// @ts-check
+// What `branch` would do with a map that is kept in the code, and what keeps it from doing it. Nothing is changed here.
+
+import path from "node:path";
+import { rel } from "../canvas.mjs";
+import { commitOf, git } from "../git.mjs";
+import { LAYOUT_VERSION } from "../layout.mjs";
+import { MAP_DIR, MARKER, isOwnMap } from "../paths.mjs";
+import { checkoutOf, trackedBy } from "./checkout.mjs";
+import { MAP_BRANCH, branchOut, quoted, real } from "./git.mjs";
+import { whoSaves } from "./message.mjs";
+import { datedAnswers } from "./move-answers.mjs";
+import { filesOf, leftOut, listed, rewrites, utf8 } from "./move-files.mjs";
+import { markerIn, placed, placesOf } from "./move-places.mjs";
+import {
+  branchStops,
+  designStops,
+  fileStops,
+  outsideDesigns,
+  toolStops,
+  uncommitted,
+} from "./move-stops.mjs";
+import { startedAt } from "./move-started.mjs";
+
+/** @typedef {import("../types.js").WorkspaceConfig} WorkspaceConfig */
+/** @typedef {import("./move-files.mjs").MapFile} MapFile */
+/** @typedef {import("./move-places.mjs").Places} Places */
+/**
+ * cfg: with the real path of its folder; from: the code's commit; branch: the one it is on, or ""; hidden: files of the
+ * map that Git ignores, by their names on the branch; begun: an earlier run was stopped half-way
+ * @typedef {{
+ *   cfg: WorkspaceConfig, top: string, common: string, from: string, branch: string,
+ *   places: Places, files: MapFile[], hidden: string[], stops: string[], notes: string[], begun: boolean,
+ * }} Look
+ */
+
+/** The files Git ignores in the folders that move. @param {WorkspaceConfig} cfg @param {string} top @param {Places} places */
+function hiddenIn(cfg, top, places) {
+  const stays = leftOut(cfg);
+  const args = ["ls-files", "--others", "--ignored", "--exclude-standard"];
+  const dirs = [places.map, ...places.designs.map((d) => d.dir)];
+  const names = listed(top, [...args, "--directory"], dirs).map((name) => {
+    const to = placed(places, path.join(top, utf8(name))) || "";
+    return name.endsWith("/") ? `${to}/` : to;
+  });
+  // Git also names the folder around an ignored one, when nothing else is in it.
+  return [...new Set(names)].filter(
+    (to) =>
+      !stays(to.replace(/\/$/, "")) &&
+      !names.some((n) => n !== to && to.endsWith("/") && n.startsWith(to)),
+  );
+}
+
+/** What the map's own place says against it, before anything else is looked at. @param {Look} seen */
+function placeStop({ cfg, top, common, from }) {
+  const config = path.join(cfg.__dir, path.basename(cfg.__file));
+  const command = (/** @type {string} */ words) =>
+    `\`${words} ${quoted(path.relative(process.cwd(), config))} --write\``;
+  if (isOwnMap(cfg))
+    return `this map already has a branch of its own, and ${MAP_DIR}/ is where it is open`;
+  if (!common) return checkoutOf(cfg.__dir).why;
+  if (!from) return "nothing is committed yet: commit the map first";
+  if ((cfg.layout || 1) < LAYOUT_VERSION)
+    return `the map's files are in an older layout: run ${command("migrate")}, look it through and commit it first`;
+  if (path.dirname(cfg.__dir) !== top)
+    return `the map has to be in the repository's top folder, or its paths into the code would lead somewhere else from ${MAP_DIR}/. It is in ${path.relative(top, cfg.__dir) || "."}: move it to ${path.join(top, "feature-map")}, set the paths in config.json and ${MARKER} right, and commit it`;
+  if (path.basename(cfg.__dir) === MAP_DIR)
+    return `the map's folder in the code is called ${MAP_DIR}, and a map on a branch of its own is opened under that name: rename the folder, and commit it`;
+  const named = markerIn(top).config;
+  if (typeof named !== "string" || real(path.join(top, named)) !== real(config))
+    return `${path.join(top, MARKER)} does not name this map: its "config" has to be ${path.relative(top, config)}`;
+  return "";
+}
+
+/**
+ * Looks at the map and all around it.
+ * @param {WorkspaceConfig} given
+ * @returns {Look}
+ */
+export function look(given) {
+  const cfg = { ...given, __dir: real(given.__dir) };
+  const { top, common } = checkoutOf(cfg.__dir);
+  /** @type {Look} */
+  const seen = {
+    ...{ cfg, top, common },
+    from: common && commitOf(top, "HEAD"),
+    branch: common && branchOut(top).replace(/^refs\/heads\//, ""),
+    places: { map: cfg.__dir, designs: [], tools: [], all: [] },
+    ...{ files: [], hidden: [], stops: [], notes: [], begun: false },
+  };
+  const { stops } = seen;
+  const wrong = placeStop(seen);
+  if (wrong) {
+    stops.push(wrong);
+    return seen;
+  }
+  const { from: started, elsewhere } = startedAt(top, common);
+  seen.begun = started !== null;
+  if (elsewhere)
+    stops.push(
+      `an earlier \`branch --write\` was stopped in another checkout, ${elsewhere}: run it again there, it goes on or takes back what it made`,
+    );
+  // What an earlier run left is dealt with before the branch is looked at again.
+  else if (!seen.begun) stops.push(...branchStops(top, common));
+  if (!whoSaves(top))
+    stops.push(
+      `Git does not know who makes the commits: git config user.name "Your Name", and git config user.email "you@example.com"`,
+    );
+  const places = placesOf(cfg, top);
+  seen.places = places;
+  const designs = designStops(top, places);
+  stops.push(...designs);
+  if (designs.length) return seen;
+  const files = filesOf(cfg, top, places);
+  seen.files = files.filter((f) => !rewrites(f));
+  const left = files.filter(rewrites).map((f) => utf8(f.from));
+  if (left.length)
+    seen.notes.push(
+      `the branch keeps every file byte for byte, so what tells Git to change them is not taken: ${left.join(", ")}`,
+    );
+  seen.hidden = hiddenIn(cfg, top, places);
+  stops.push(
+    ...uncommitted(top, places),
+    ...fileStops(top, places, seen.files),
+    ...outsideDesigns(cfg),
+    ...toolStops(cfg, places),
+  );
+  const { note } = trackedBy(top);
+  if (note && !stops.includes(note)) seen.notes.push(note);
+  return seen;
+}
+
+/**
+ * What `branch --write` would do. left: what is said of the answers that stay as they are.
+ * @param {WorkspaceConfig} cfg
+ * @returns {{ from: string, files: number, stops: string[], answers: { filled: number, left: string[] } } & { seen: Look }}
+ */
+export function planMove(cfg) {
+  const seen = look(cfg);
+  const { from, files, stops } = seen;
+  const { filled, left } = stops.length
+    ? { filled: 0, left: [] }
+    : datedAnswers(seen.cfg, seen.places);
+  return {
+    ...{ from, files: files.length, stops },
+    ...{ answers: { filled, left }, seen },
+  };
+}

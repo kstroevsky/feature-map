@@ -236,10 +236,7 @@ function closed(status, at, common, checkout) {
   own(status);
   status.made = true;
   say(standing(dir).why);
-  if (shown(top))
-    say(
-      `a .gitignore shows ${MAP_DIR}/ again to the code's Git: add the line /${MAP_DIR}/ at its end`,
-    );
+  say(shown(top));
 }
 
 /** What there is to say about an open folder that nobody asked to move. @param {string} dir @param {string} place */

@@ -87,14 +87,18 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-const MANIFEST = ".feature-map-vendor.json";
+/** Beside a project's copy of the tool: the version it is, and its files as they were then. */
+export const MANIFEST = ".feature-map-vendor.json";
+/** @param {Record<string, string>} files */
+export const manifestText = (files) =>
+  JSON.stringify({ format: 1, version: VERSION, files }, null, 2) + "\n";
 /** @param {string} file */
 const digest = (file) =>
   crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
 /** Hash each shipped file, including the contents of the copied tool directories. */
 /** @param {string} dir @returns {Record<string, string>} */
-function ownedFiles(dir) {
+export function ownedFiles(dir) {
   /** @type {string[]} */
   const files = [];
   /** @param {string} rel */
@@ -237,14 +241,7 @@ export function vendor(root, { force = false } = {}) {
       }
     }
     fs.rmSync(path.join(staged, MANIFEST), { recursive: true, force: true });
-    fs.writeFileSync(
-      path.join(staged, MANIFEST),
-      JSON.stringify(
-        { format: 1, version: VERSION, files: sourceFiles },
-        null,
-        2,
-      ) + "\n",
-    );
+    fs.writeFileSync(path.join(staged, MANIFEST), manifestText(sourceFiles));
     if (toolStat) fs.renameSync(toolHere, backup);
     try {
       fs.renameSync(staged, toolHere);
