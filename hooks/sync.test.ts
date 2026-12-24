@@ -1109,6 +1109,75 @@ test("/designs upgrade on the branch: the new copy is looked at, then checked it
   );
 });
 
+test("/designs upgrade: a new copy that is not known is not run either", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, change: "a", ...LIVE_OK });
+  w.files[OWN_TOOL] = 'export const VERSION = "0.10.0";';
+  // Another checkout saved its own copy at the same moment.
+  w.after = (cmd) => {
+    if (cmd === "where" && ran(w, "upgrade").length)
+      w.where.tool = { ...RELEASED, known: false, changed: ["lib/build.mjs"] };
+  };
+  await start($);
+  const said = await designs($, "upgrade");
+  expect(said).toContain("Tool upgraded 0.10.0 → 9.9.9.");
+  expect(said).toContain("lib/build.mjs");
+  expect(w.procs.some((p) => p[0] === "env")).toBe(false);
+  expect(ranOwn(w.procs)).toBe(false);
+  expect(w.spawns).toEqual([]);
+});
+
+test("/designs upgrade on the branch: failed checks go to the person, not to the publisher", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true }); // the live map lists no files
+  w.files[OWN_TOOL] = 'export const VERSION = "0.10.0";';
+  await start($);
+  expect(await designs($, "upgrade")).toContain("its checks need a look");
+  await clock.advance(5);
+  expect(w.prompts.join()).toContain("✗ the map: ");
+  expect(w.prompts.join()).toContain("Show me the failed checks");
+  expect(w.spawns).toEqual([]);
+});
+
+test("a map on its own branch is saved by the tool: the plugin commits nothing, whatever the marker says", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true, change: "a", gitStatus: " M x" });
+  const marker = `${ROOT}/.feature-map/.feature-map.json`;
+  for (const commit of [true, "maps"]) {
+    w.files[marker] = JSON.stringify({
+      config: "config.json",
+      map: MAP,
+      commit,
+    });
+    w.pulled = "";
+    await start($);
+    expect(await designs($)).toContain("pulled and rebuilt");
+  }
+  expect(w.procs.filter((p) => p[0] === "git" || p[0] === "sh")).toEqual([]);
+});
+
+test("/designs trust that is refused says why, and nothing is run", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { own: true });
+  w.where.tool = { ...RELEASED, known: false, changed: ["lib/build.mjs"] };
+  await start($);
+  w.where = "the config is locked";
+  const before = w.procs.length;
+  expect(await designs($, "trust")).toBe("Not accepted: the config is locked");
+  expect(w.procs.slice(before).map((p) => p[2])).toEqual(["where"]);
+});
+
+test("when no agent can start, Claude is told the page in the folder of the map's branch", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true, change: "a", spawn: "deny" });
+  await start($);
+  await designs($);
+  await clock.advance(5);
+  expect(w.prompts.join()).toContain(
+    `Publish .feature-map/dist/index.html to ${MAP}`,
+  );
+});
+
 test("/designs log reads the history of the map's branch", async ($, on) => {
   mock.clock(on);
   const w = world(on, { own: true, gitLog: "abc1234  the designs changed" });
