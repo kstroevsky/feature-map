@@ -35,6 +35,10 @@ export function citedPlace(text) {
   };
 }
 
+/** The reverse of `citedPlace`. @param {{ ref: string, path: string, line: number }} place */
+export const placeText = ({ ref, path, line }) =>
+  (ref ? ref + ":" : "") + path + (line ? ":" + line : "");
+
 /** The lines as they are compared: spacing does not count. @param {string} text */
 function linesOf(text) {
   const lines = text.split("\n");
@@ -52,7 +56,9 @@ export function printOf(text, line) {
   const lines = linesOf(text);
   if (!line) return shortHash(lines.join("\n"));
   if (line < 1 || line > lines.length)
-    throw new RangeError(`line ${line} of a file with ${lines.length} lines`);
+    throw new RangeError(
+      `it has ${lines.length} lines, so there is no line ${line}`,
+    );
   const near = lines.slice(Math.max(0, line - 1 - NEAR), line + NEAR);
   return `${near.length}.${shortHash(near.join("\n"))}.${shortHash(lines[line - 1])}`;
 }
@@ -112,7 +118,7 @@ export function standingOf(answer, { auto, view }) {
     // The branch says where it was read; it is compared with the same path here.
     const now = comparePrint(print, view.read(path), line);
     if (now.why) broken.add(now.why);
-    return (ref ? ref + ":" : "") + path + (now.line ? ":" + now.line : "");
+    return placeText({ ref, path, line: now.line });
   });
   const here = !view.commit || view.has(hashOf(answer));
   const built = answer.state === "in" || answer.state === "partial";

@@ -389,7 +389,7 @@ test("what the app already has gets a row with its code as the source, once it w
   assert.throws(
     () =>
       run("--add", "undo-tap", "--title", "Undo", ...area, "--files", "no.tsx"),
-    /no such file/,
+    /not in the code being read: no\.tsx/,
   );
   run(
     ...["--add", "undo-tap", "--title", "Undo a tap", ...area],

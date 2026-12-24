@@ -69,6 +69,7 @@ import {
   evidencePath,
   gatherEvidence,
 } from "./lib/evidence.mjs";
+import { answerCommand } from "./lib/answer-report.mjs";
 import { limitText } from "./lib/app-limits.mjs";
 import { captureDevice } from "./lib/app-capture.mjs";
 import { explain, gatherCoverage } from "./lib/coverage.mjs";
@@ -89,7 +90,6 @@ import {
   captureWeb,
   gatherApp,
   inApp,
-  writeVerdict,
 } from "./lib/app.mjs";
 import { gatherJourneys, journeysPath, mergeFlows } from "./lib/journeys.mjs";
 import { gatherAreas } from "./lib/areas.mjs";
@@ -398,9 +398,12 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 its source and as the check's verdict. <key> is a screen --discover
                                                 prints, or a new id with --title, --area and --files for a feature found
                                                 while reading. Without --write it is a draft to show.
-  node bind.mjs app <config> --verdict <id> --state in|partial|missing|removed [--note "..."] [--files a,b] [--by claude]
-                                                Records what reading the code showed (plan/app.json); --state clear
-                                                removes it. A verdict wins over the match.
+  node bind.mjs app <config> --verdict <id> --state in|partial|missing|removed [--note "..."] [--files a.tsx:12,b.ts]
+                [--ref <branch>] [--by claude]
+                                                Records what reading the code showed (plan/app.json), with the commit
+                                                and the cited code; --state clear removes it. A verdict wins over the
+                                                match. It is about this checkout, or the branch named with --ref; a
+                                                place on another branch is written <branch>:<path>[:<line>].
   node bind.mjs areas <config> [--all] [--json]   Whether the areas group features that belong together: scores the grouping
                                                 against the app screens, boards and flow steps the features share
                                                 (modularity: 0 is no better than chance), and lists features whose
@@ -1382,31 +1385,7 @@ async function main() {
       return;
     }
     if (opts.verdict) {
-      const id = String(opts.verdict);
-      const ids = new Set(loadFeatures(cfg).map((f) => f.id));
-      if (!ids.has(id)) throw new Error(`unknown feature "${id}"`);
-      const state = String(opts.state || "");
-      if (state === "clear") {
-        writeVerdict(cfg, id, null);
-        console.log(`cleared the app verdict of ${id}`);
-        return;
-      }
-      if (!["in", "partial", "missing", "removed"].includes(state))
-        throw new Error(
-          "--state must be in, partial, missing, removed or clear",
-        );
-      /** @type {import("./lib/app.mjs").AppVerdict} */
-      const v = { state: /** @type {any} */ (state) };
-      if (opts.note) v.note = String(opts.note);
-      if (opts.files)
-        v.files = String(opts.files)
-          .split(",")
-          .map((x) => x.trim())
-          .filter(Boolean);
-      v.by = String(opts.by || "claude");
-      v.at = new Date().toISOString().slice(0, 10);
-      writeVerdict(cfg, id, v);
-      console.log(`${id}: ${state}${v.note ? " · " + v.note : ""}`);
+      for (const line of answerCommand(cfg, opts)) console.log(line);
       return;
     }
     const saved = appOptions(cfg);
@@ -1498,12 +1477,13 @@ async function main() {
           state: text(opts.state),
           note: text(opts.note),
           by: text(opts.by),
+          ref: options.ref,
           write: !!opts.write,
         },
       );
       console.log(JSON.stringify(row, null, 1));
       console.log(
-        `app check: ${verdict.state}, read in ${verdict.files.join(", ")}`,
+        `app check: ${verdict.state}, read in ${verdict.files?.join(", ") || "the running app"}`,
       );
       console.log(
         file

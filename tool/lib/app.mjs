@@ -7,6 +7,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { replaceAnswer } from "./answers.mjs";
 import { compareLimits } from "./app-limits.mjs";
 import { rel } from "./canvas.mjs";
 import { SOURCE_EXT, codeView } from "./code-view.mjs";
@@ -117,10 +118,11 @@ export function readVerdicts(cfg) {
  * @param {WorkspaceConfig} cfg
  * @param {string} id
  * @param {AppVerdict | null} v
+ * @param {import("./types.js").CodeView} [view]  the code it is about: the answers of other branches stay beside it
  */
-export function writeVerdict(cfg, id, v) {
+export function writeVerdict(cfg, id, v, view) {
   const all = readVerdicts(cfg);
-  if (v) all[id] = v;
+  if (v) all[id] = view ? replaceAnswer(all[id], v, view) : v;
   else delete all[id];
   /** @type {Record<string, AppVerdict>} */
   const sorted = {};

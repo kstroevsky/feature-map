@@ -4,8 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { proposeChange } from "./agent.mjs";
-import { writeVerdict } from "./app.mjs";
-import { evidenceRoot } from "./evidence.mjs";
+import { makeAnswer, saveAnswer } from "./answer-record.mjs";
 import { slug } from "./html.mjs";
 import { addRow, loadPlan } from "./layout.mjs";
 import { loadFeatures, rel } from "./project.mjs";
@@ -56,7 +55,8 @@ export function proposeUnit(cfg, unit, given = {}) {
  * @param {WorkspaceConfig} cfg
  * @param {string} key  the unit's key, or a new id for a feature that is only a part of one
  * @param {AppUnit | undefined} unit
- * @param {{ id?: string, title?: string, area?: string, phase?: string, desc?: string, files?: string[], state?: string, note?: string, by?: string, write?: boolean, now?: string }} given
+ * @param {{ id?: string, title?: string, area?: string, phase?: string, desc?: string, files?: string[], state?: string, note?: string, by?: string, ref?: string, write?: boolean, now?: string }} given
+ *   ref: the branch the unit was found on, this checkout without it
  */
 export function rowFromCode(cfg, key, unit, given) {
   const files = given.files?.length ? given.files : unit ? [unit.path] : [];
@@ -66,16 +66,25 @@ export function rowFromCode(cfg, key, unit, given) {
     throw new Error(
       `the app has no "${key}": name the code that shows the feature, --files <path[:line],...>`,
     );
-  const root = evidenceRoot(cfg) || path.resolve(cfg.__dir);
-  // With another branch read, the file may not be in the checkout: the unit itself is the proof then.
-  for (const f of files) {
-    const at = path.resolve(root, f.replace(/:\d+$/, ""));
-    if (f !== unit?.path && !fs.existsSync(at))
-      throw new Error(`no such file in the project: ${f}`);
-  }
   const state = given.state || "in";
   if (!["in", "partial"].includes(state))
     throw new Error("--state must be in or partial: the app has the feature");
+  // A saved screen of the running app is on no branch: with one read it shows the feature, but is no code to cite.
+  const cited =
+    given.ref && unit?.kind === "seen"
+      ? files.filter((f) => f !== unit.path)
+      : files;
+  const verdict = makeAnswer(
+    cfg,
+    {
+      state: /** @type {"in" | "partial"} */ (state),
+      note: given.note,
+      files: cited,
+      by: given.by || "claude",
+      at: (given.now || new Date().toISOString()).slice(0, 10),
+    },
+    { ref: given.ref },
+  );
   const known = loadFeatures(cfg);
   const id = slug(given.id || (unit ? "" : key) || name) || "app-" + key;
   const same = known.find((f) => f.id === id || f.name === name);
@@ -93,16 +102,9 @@ export function rowFromCode(cfg, key, unit, given) {
     phase: given.phase || "-",
     src: "App code: " + files.join(", "),
   };
-  const verdict = {
-    state: /** @type {"in" | "partial"} */ (state),
-    ...(given.note ? { note: given.note } : {}),
-    files,
-    by: given.by || "claude",
-    at: (given.now || new Date().toISOString()).slice(0, 10),
-  };
   if (!given.write) return { row, verdict, file: "" };
   const file = addRow(cfg, row);
-  writeVerdict(cfg, id, verdict);
+  saveAnswer(cfg, id, verdict, given.ref);
   // A proposal to add this very screen is answered by the row.
   const plan = /** @type {Record<string, any>} */ (loadPlan(cfg));
   const asked = (plan.suggestions || []).find(
