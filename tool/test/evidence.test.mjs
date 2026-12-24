@@ -454,6 +454,7 @@ function onABranch() {
   p.git("merge", "-q", "main");
   p.git("rm", "-q", "docs/here.md");
   p.put("docs/spec.md", "words\nMX-01 as it is there, and MX-07\n");
+  p.put("guide/start.md", "MX-01 in a folder only that branch has\n");
   p.put("app/src/Mixer.tsx", "// MX-01\n");
   p.put("feature-map/notes.md", "MX-01 in another copy of the map\n");
   p.put("tools/feature-bind/notes.md", "MX-01 in another copy of the tool\n");
@@ -473,6 +474,11 @@ test("documents and code are read from the branch the map describes, by their pa
       line: 2,
       text: "MX-01 as it is there, and MX-07",
     },
+    {
+      path: "guide/start.md",
+      line: 1,
+      text: "MX-01 in a folder only that branch has",
+    },
   ]);
   assert.deepEqual(r.byFeature["mx-01"].code, [
     { path: "app/src/Mixer.tsx", line: 1, test: false },
@@ -487,7 +493,10 @@ test("documents and code are read from the branch the map describes, by their pa
 test("the map's own folder on that branch is not read as a document of the project", () => {
   const p = onABranch();
   // Nor are the tool and the designs beside it.
-  assert.deepEqual(gatherEvidence(p.load()).scanned.docs, ["docs/spec.md"]);
+  assert.deepEqual(gatherEvidence(p.load()).scanned.docs, [
+    "docs/spec.md",
+    "guide/start.md",
+  ]);
 });
 
 test("the labels of the checklist are those of the named branch", () => {
@@ -505,7 +514,7 @@ test("which code the evidence is read from can be asked for", () => {
   const here = gatherEvidence(cfg, { view: codeView(cfg) });
   assert.deepEqual(here.scanned.docs, ["docs/here.md"]);
   const said = () => p.run("evidence", path.join("feature-map", "config.json"));
-  assert.match(said(), /^read at feat\/next: 1 documents /);
+  assert.match(said(), /^read at feat\/next: 2 documents /);
   p.edit((c) => (c.import.app.ref = "feat/gone"));
   assert.throws(() => gatherEvidence(p.load()), /no such branch or commit/);
   p.edit((c) => delete c.import.app.ref);
@@ -598,6 +607,7 @@ test("a feature keeps all its evidence rules while the source of one is gone; th
     rule("ex-01:2 ex-02", "Copy link", "docs/a.md:1"),
     rule("ex-02", "Share sheet", "docs/b.md:1"),
     rule("ex-03", "Export now", "my-list.md:3"),
+    rule("ex-03", "Copy link", "list.mdx:3"),
     rule("ex-03", "Share sheet", ""),
   ];
   const write = () => fs.writeFileSync(file, JSON.stringify({ rules }));
@@ -619,7 +629,7 @@ test("a feature keeps all its evidence rules while the source of one is gone; th
   write();
   // Rules 2 and 3 share a feature with the first one: a walkthrough half kept and half made again has two first steps.
   const a = applyEvidence(cfg, [again], { gone: ["list.md"] });
-  assert.deepEqual([a.added, a.removed, a.kept], [0, 1, 3]);
+  assert.deepEqual([a.added, a.removed, a.kept], [0, 2, 3]);
   assert.deepEqual(left(), [
     "ex-01:1 Export",
     "ex-01:2 ex-02 Copy link",
@@ -628,7 +638,7 @@ test("a feature keeps all its evidence rules while the source of one is gone; th
   ]);
   write();
   const b = applyEvidence(cfg, [again]);
-  assert.deepEqual([b.added, b.removed, b.kept], [1, 4, 0]);
+  assert.deepEqual([b.added, b.removed, b.kept], [1, 5, 0]);
   assert.deepEqual(left(), ["ex-03 Share sheet", "ex-01:1 Share sheet"]);
 });
 

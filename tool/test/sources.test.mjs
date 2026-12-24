@@ -379,6 +379,7 @@ test("a source outside the app's own repository is read where it is, and said to
   p.put("app/docs/parity.md", "| `MX-01` | Mutes. |\n");
   p.edit((c) => {
     c.import.checklist = "../list.md";
+    c.import.runs = "../runs"; // nowhere: nothing is read, and nothing said
     c.import.parity = "../app/docs/parity.md";
   });
   const said = p.run("import", CONFIG);
