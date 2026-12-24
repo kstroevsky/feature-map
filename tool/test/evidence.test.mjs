@@ -590,6 +590,44 @@ test("a checklist the branch does not have is said, and the bindings made from i
   assert.match(built, /1 of 1 features bound/);
 });
 
+test("a checklist that is a link on the branch is said to be one, and the link is not followed", () => {
+  const config = path.join("feature-map", "config.json");
+  // The document itself is the link, or a folder above it is.
+  for (const [file, link, to] of [
+    ["list.md", "list.md", "real/list.md"],
+    ["docs/list.md", "docs", "real"],
+  ]) {
+    const p = repository();
+    p.put("real/list.md", "- [ ] `MX-01` — «Mixer»\n");
+    p.git("checkout", "-q", "feat/next");
+    fs.mkdirSync(path.join(p.root, "real"), { recursive: true });
+    fs.writeFileSync(
+      path.join(p.root, "real/list.md"),
+      "- [ ] `MX-01` — «Mixer»\n",
+    );
+    fs.rmSync(path.join(p.root, link), { recursive: true, force: true });
+    fs.symlinkSync(to, path.join(p.root, link));
+    p.git("add", "real/list.md", link);
+    p.git("commit", "-qm", "a link");
+    p.git("checkout", "-q", "main");
+    p.edit((c) => {
+      c.import.checklist = "../" + file;
+      c.import.app.ref = "feat/next";
+    });
+    const r = gatherEvidence(p.load());
+    assert.deepEqual([r.gone, r.links], [[file], { [file]: link }]);
+    const line = `! ${file === link ? "" : file + ": "}${link} is a link on feat/next, which is not followed\n`;
+    for (const said of [
+      p.run("evidence", config),
+      p.run("evidence", config, "--bind", "--all"),
+      p.run("build", config),
+    ]) {
+      assert.ok(said.includes(line), said);
+      assert.doesNotMatch(said, /not on feat\/next/);
+    }
+  }
+});
+
 test("a feature keeps all its evidence rules while the source of one is gone; the others follow the documents", () => {
   const { load } = project();
   const cfg = load();
