@@ -54,6 +54,17 @@ function runs(held) {
 }
 
 const self = String(process.pid);
+
+/** The other process that is working in a map's folder now, or "". @param {string} dir */
+export function holderOf(dir) {
+  const { held } = read(path.dirname(dir), REF);
+  return held !== self && runs(held) ? held : "";
+}
+
+/** Waits, with nothing else going on meanwhile. @param {number} ms */
+export const pause = (ms) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
 /** How many times this process is in each checkout: what is inside a command does not wait for it. */
 const entered = /** @type {Map<string, number>} */ (new Map());
 
@@ -130,7 +141,7 @@ export function withFolderLockSync(dir, run, wait = WAIT) {
   const steps = enter(real(path.dirname(dir)), wait);
   let step = steps.next();
   while (!step.done) {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, PAUSE);
+    pause(PAUSE);
     step = steps.next();
   }
   try {

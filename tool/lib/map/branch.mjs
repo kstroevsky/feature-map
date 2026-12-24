@@ -7,6 +7,7 @@ import { commitOf, git } from "../git.mjs";
 import { MAP_DIR, MARKER, isOwnMap } from "../paths.mjs";
 import { holds } from "../ref.mjs";
 import { checkoutOf, inCode, trackedBy } from "./checkout.mjs";
+import { finish } from "./files.mjs";
 import {
   forward,
   hide,
@@ -26,10 +27,11 @@ import {
   words,
 } from "./git.mjs";
 import { withFolderLockSync } from "./lock.mjs";
-import { headOf, join, placeOf } from "./place.mjs";
+import { headOf, join, lockedAway, placeOf, progress } from "./place.mjs";
 
 export { MAP_DIR };
-export { forward, treeOf } from "./folder.mjs";
+export { treeOf } from "./files.mjs";
+export { forward } from "./folder.mjs";
 export { FETCHED_REF, MAP_BRANCH, MAP_REF, mapGit } from "./git.mjs";
 
 /** @typedef {import("../types.js").MapStatus} MapStatus */
@@ -113,6 +115,11 @@ function own(status, open = true) {
   Object.assign(status, { kind: "own", dir, config });
 }
 
+/** @param {MapStatus} status @returns {(note: string) => void} */
+const sayIn = (status) => (note) => {
+  if (note) status.notes.push(note);
+};
+
 /**
  * With `checkout` it is called with the folder locked: another command may have changed all this a moment ago.
  * @param {MapStatus} status
@@ -121,22 +128,57 @@ function own(status, open = true) {
  * @param {boolean} checkout
  */
 function settle(status, at, common, checkout) {
+  if (!opened(status, common, checkout)) closed(status, at, common, checkout);
+}
+
+/**
+ * The map as this checkout has it open.
+ * @param {MapStatus} status
+ * @param {string} common
+ * @param {boolean} checkout
+ * @returns {boolean}  false: it is not, or no longer
+ */
+function opened(status, common, checkout) {
   const { root: top } = status;
   const dir = path.join(top, MAP_DIR);
-  const say = (/** @type {string} */ note) => {
-    if (note) status.notes.push(note);
-  };
-  const here = placeOf(dir, common);
-  if (here.entry && mapAt(top, headOf(dir)) !== "no") {
-    own(status);
-    say(trackedBy(top).note);
-    if (checkout) {
-      join(dir, here.entry);
-      keep(status, top);
-    } else say(whereItIs(dir, here.place));
-    return;
+  const say = sayIn(status);
+  const { place, entry } = placeOf(dir, common);
+  if (!entry) return false;
+  const how = progress(dir, entry);
+  const begun = how !== "whole" && !commitOf(top, headOf(dir));
+  if (!begun && mapAt(top, headOf(dir)) === "no") return false;
+  own(status, false);
+  if (checkout) join(dir, entry);
+  if (how !== "whole") {
+    const first = !fs.existsSync(path.join(entry, "index"));
+    const why = checkout
+      ? finish(dir, entry)
+      : how === "busy"
+        ? `another command is opening the map in ${MAP_DIR}/ just now: try again in a moment`
+        : `a checkout was cut short in ${MAP_DIR}/, and not all of the map is there: \`where --checkout\` finishes it`;
+    say(why);
+    if (why) return true;
+    if (placeOf(dir, common).place === "free") return false;
+    status.made = first;
   }
+  own(status);
+  say(trackedBy(top).note);
+  if (checkout) keep(status, top);
+  else say(whereItIs(dir, place));
+  return true;
+}
 
+/**
+ * The map when it is not open here: on its branch, or in the code.
+ * @param {MapStatus} status
+ * @param {string} at
+ * @param {string} common
+ * @param {boolean} checkout
+ */
+function closed(status, at, common, checkout) {
+  const { root: top } = status;
+  const dir = path.join(top, MAP_DIR);
+  const say = sayIn(status);
   const tip = commitOf(top, MAP_REF);
   const from = tip || commitOf(top, FETCHED_REF);
   let known = mapAt(top, from);
@@ -162,7 +204,7 @@ function settle(status, at, common, checkout) {
   own(status, false);
   const tracked = trackedBy(top);
   say(tracked.note);
-  const blocked = inTheWay(top, here);
+  const blocked = inTheWay(top, common);
   if (blocked || tracked.near) return say(blocked);
   const left = leftAt(top, dir, from);
   if (!checkout)
@@ -197,12 +239,16 @@ function whereItIs(dir, place) {
     : `the branch ${MAP_BRANCH} has newer saves: \`where --checkout\` brings them here`;
 }
 
-/** Why the map cannot be opened in its folder, or "". @param {string} top @param {import("./place.mjs").Place} here */
-function inTheWay(top, { place, whose }) {
+/** Why the map cannot be opened in its folder, or "". @param {string} top @param {string} common */
+function inTheWay(top, common) {
   const dir = path.join(top, MAP_DIR);
+  const { place, whose } = placeOf(dir, common);
   if (branchOut(top) === MAP_REF)
     return `this checkout has the map's branch out, not the code: check out a branch of the code in ${top}`;
-  if (place === "free") return "";
+  if (place === "free")
+    return lockedAway(dir, common)
+      ? `${dir} is gone, and somebody locked it in Git: \`git -C "${top}" worktree unlock "${dir}"\`, then \`where --checkout\` opens it again`
+      : "";
   if (place === "open")
     return `${MAP_DIR}/ does not show the map: \`git -C "${dir}" checkout --detach ${MAP_BRANCH}\``;
   return whose

@@ -4,15 +4,13 @@
 // not see it. Nothing here changes the code, its branches or its settings.
 
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { commitOf, git, gitBytes } from "../git.mjs";
+import { commitOf, git } from "../git.mjs";
 import { MAP_DIR, MARKER, marksOwnMap } from "../paths.mjs";
 import { holds } from "../ref.mjs";
 import {
   MAP_BRANCH,
   MAP_REF,
-  WHOLE,
   branchOut,
   idOf,
   mapGit,
@@ -20,7 +18,8 @@ import {
   several,
   words,
 } from "./git.mjs";
-import { placeOf } from "./place.mjs";
+import { treeOf } from "./files.mjs";
+import { placeOf, progress } from "./place.mjs";
 
 /**
  * Whether a commit is of a map alone: its marker and its config at the root. unread: a clone made without the contents
@@ -113,7 +112,8 @@ export function open(top, dir, commit) {
     "add",
     "--quiet",
     // Only over a folder that Git still lists and that is gone: it would also pass other refusals.
-    ...(listed(top, dir) ? ["--force"] : []),
+    // Twice: also when it was locked by a checkout that was cut short.
+    ...(listed(top, dir) ? ["--force", "--force"] : []),
     "--detach",
     MAP_DIR,
     commit,
@@ -127,74 +127,6 @@ export function shown(top) {
     return false;
   } catch {
     return true;
-  }
-}
-
-/**
- * The files that only the code's own exclude list hides. Every checkout shares that list, the map's folder too, and a
- * `design/` in it would keep new boards out of the map without a word. As bytes: names are not always UTF-8.
- * @param {string} dir
- * @param {Record<string, string>} env
- */
-function hiddenByCode(dir, env) {
-  const others = gitBytes(
-    dir,
-    [
-      ...[...WHOLE, "ls-files", "--others", "-z"],
-      ...["--exclude-per-directory=.gitignore", "--exclude=.DS_Store"],
-    ],
-    { env },
-  ).toString("latin1");
-  if (!others) return null;
-  // For each file: the list that hides it, the line, the pattern, the name. `./`, or a name could start as an option of
-  // a path does, with a colon.
-  const found = gitBytes(
-    dir,
-    [...WHOLE, "check-ignore", "--verbose", "-z", "--stdin"],
-    { env, input: Buffer.from(others.replace(/[^\0]+/g, "./$&"), "latin1") },
-  )
-    .toString("latin1")
-    .split("\0");
-  const names = found.filter(
-    (_, i) => i % 4 === 3 && /[\\/]info[\\/]exclude$/.test(found[i - 3]),
-  );
-  return names.length ? Buffer.from(names.join("\0"), "latin1") : null;
-}
-
-/**
- * The folder's files as a tree, with what is not saved yet, through a copy of its index: the folder is only read.
- * @param {string} dir
- */
-export function treeOf(dir) {
-  const [index, below] = git(dir, [
-    "rev-parse",
-    "--git-path",
-    "index",
-    "--show-prefix",
-  ]).split("\n");
-  if (below) throw new Error(`${dir} is not the map's folder`);
-  const own = fs.mkdtempSync(path.join(os.tmpdir(), "feature-index-"));
-  const copy = path.join(own, "index");
-  const env = { GIT_INDEX_FILE: copy };
-  try {
-    const from = path.resolve(dir, index);
-    const { atime, mtime } = fs.statSync(from);
-    fs.copyFileSync(from, copy);
-    // Git looks inside a file as young as its index: with a younger one it would miss an edit of the same second.
-    fs.utimesSync(copy, atime, mtime);
-    mapGit(dir, ["add", "--all", "--", ".", ":(exclude,glob)**/.DS_Store"], {
-      env,
-    });
-    const hidden = hiddenByCode(dir, env);
-    if (hidden)
-      mapGit(
-        dir,
-        ["add", "--force", "--pathspec-from-file=-", "--pathspec-file-nul"],
-        { env: { ...env, GIT_LITERAL_PATHSPECS: "1" }, input: hidden },
-      );
-    return mapGit(dir, ["write-tree"], { env });
-  } finally {
-    fs.rmSync(own, { recursive: true, force: true });
   }
 }
 
@@ -228,13 +160,18 @@ export function forward(dir) {
     notes: why ? [why] : [],
   });
   // A copied folder still names the original's entry: Git run in it would move the original.
-  if (placeOf(dir).place !== "open")
+  const { place, entry } = placeOf(dir);
+  if (place !== "open")
     return stay(`${dir} is not tied to this project: see \`where\``);
+  if (progress(dir, entry) !== "whole")
+    return stay(`a checkout was cut short in ${MAP_DIR}/: see \`where\``);
   const { head, tip, why } = standing(dir);
   if (why || head === tip) return stay(why);
   const behind = `so it stays behind the branch ${MAP_BRANCH}`;
   try {
-    if (treeOf(dir) !== idOf(dir, `${head}^{tree}`))
+    // As the branch has it: a move forward that was cut short at its very end.
+    const saved = [head, tip].map((commit) => idOf(dir, `${commit}^{tree}`));
+    if (!saved.includes(treeOf(dir)))
       return stay(`${MAP_DIR}/ has edits that are not saved, ${behind}`);
     // A file that Git ignores is not in the tree above: without the flag it would be replaced without a word.
     mapGit(dir, [
@@ -245,7 +182,7 @@ export function forward(dir) {
     const files = refused(e);
     return stay(
       files.length
-        ? `a newer save would replace ${several(files)} in ${MAP_DIR}/, which is not saved, ${behind}: move it away, then \`where --checkout\``
+        ? `${MAP_DIR}/ stays behind the branch ${MAP_BRANCH}: a newer save would replace ${several(files)}, which is not saved. Move that away, then \`where --checkout\``
         : `${words(e)}, ${behind}`, // a file that cannot be read
     );
   }

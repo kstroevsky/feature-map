@@ -4,8 +4,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { isOwnMap } from "../paths.mjs";
 import { commonOf, real } from "./git.mjs";
+import { holderOf, pause } from "./lock.mjs";
 
 /**
  * free: nothing is there; open: this checkout's own; moved: the same, but its links are those of the place the project
@@ -33,7 +33,8 @@ const folderOf = (entry) => {
 };
 
 /** @param {string} a @param {string} b */
-const same = (a, b) => !!a && real(a) === real(b);
+const same = (a, b) =>
+  !!a && real(a).normalize("NFC") === real(b).normalize("NFC");
 
 /** The commit a checkout is at, as every checkout of its repository can ask for it. @param {string} dir */
 export const headOf = (dir) => `worktrees/${path.basename(entryOf(dir))}/HEAD`;
@@ -67,9 +68,46 @@ export function placeOf(dir, common = commonOf(path.dirname(dir))) {
   // then the copied entry names the same original.
   const theirs = folderOf(link);
   if (theirs && !same(theirs, holder)) return taken(theirs);
-  return holder && isOwnMap({ __dir: dir })
-    ? { place: "moved", entry, whose: "" }
-    : taken();
+  return holder ? { place: "moved", entry, whose: "" } : taken();
+}
+
+/**
+ * Whether a person locked the folder, which is gone: Git then keeps its entry, and is not overruled. A checkout that was
+ * cut short leaves a lock too, but no index.
+ * @param {string} dir
+ * @param {string} common
+ */
+export function lockedAway(dir, common) {
+  const all = path.join(common, "worktrees");
+  return (fs.existsSync(all) ? fs.readdirSync(all) : [])
+    .map((id) => path.join(all, id))
+    .some(
+      (entry) =>
+        same(folderOf(entry), dir) &&
+        ["index", "locked"].every((f) => fs.existsSync(path.join(entry, f))),
+    );
+}
+
+/** How old Git's lock on an index is, in milliseconds, before it counts as left behind. */
+const LEFT = 2000;
+
+/**
+ * How far the last checkout in the folder came. whole: to its end; busy: another command is making it now; cut: it was
+ * killed, and the folder has some files of one commit and some of another, or not all.
+ * @param {string} dir
+ * @param {string} entry
+ * @returns {"whole" | "busy" | "cut"}
+ */
+export function progress(dir, entry) {
+  const index = path.join(entry, "index");
+  for (;;) {
+    const lock = fs.statSync(`${index}.lock`, { throwIfNoEntry: false });
+    const there = fs.existsSync(index);
+    if (there && !lock) return "whole";
+    if (holderOf(dir)) return there ? "whole" : "busy";
+    if (!lock || Date.now() - lock.mtimeMs > LEFT) return "cut";
+    pause(50); // a Git command somebody runs by hand holds it for a moment
+  }
 }
 
 /**
