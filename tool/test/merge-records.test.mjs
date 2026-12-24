@@ -177,7 +177,7 @@ const RULE = { canvas: "c", file: "Main.dc.html", find: { tag: "b", nth: 1 } };
 test("a binding is known by where it points, not by what it binds", () => {
   const again = { find: { nth: 1, tag: "b" }, file: RULE.file, canvas: "c" };
   assert.equal(bindingKey({ ...again, feature: "x" }), bindingKey(RULE));
-  for (const other of [{ view: "v" }, { live: true }, { file: "B.dc.html" }])
+  for (const other of [{ live: true }, { file: "B.dc.html" }])
     assert.notEqual(bindingKey({ ...RULE, ...other }), bindingKey(RULE));
   const at = (feature) => json({ rules: [{ ...RULE, feature }] });
   const r = mergeFile("bindings/bindings.json", {
@@ -186,6 +186,49 @@ test("a binding is known by where it points, not by what it binds", () => {
     branch: at("c"),
   });
   assert.deepEqual(r.clashes, [bindingKey(RULE)]);
+});
+
+const rules = (...list) => json({ rules: list });
+
+test("the view is what a rule says, not where it points: two views of one rule clash", () => {
+  const at = (view) => rules({ ...RULE, view });
+  const sides = {
+    base: rules(RULE),
+    mine: at("mixer"),
+    branch: at("player"),
+  };
+  const r = mergeFile("bindings/bindings.json", sides);
+  assert.deepEqual(r, { text: sides.branch, clashes: [bindingKey(RULE)] });
+});
+
+/** Both sides add something else beside two rules that share their place: every rule has a name, so all stay. */
+const addBeside = (...pair) => {
+  const more = (file) => ({ ...RULE, file, feature: file });
+  const r = mergeFile("bindings/bindings.json", {
+    base: rules(...pair),
+    mine: rules(...pair, more("m.dc.html")),
+    branch: rules(...pair, more("b.dc.html")),
+  });
+  assert.deepEqual(r.clashes, []);
+  assert.equal(JSON.parse(r.text).rules.length, 4);
+};
+
+test("an evidence rule and a person's rule on one element are two rules", () => {
+  const person = { ...RULE, feature: "a", note: "by hand" };
+  const evidence = { ...RULE, feature: "b", note: "evidence: the list" };
+  assert.notEqual(bindingKey(person), bindingKey(evidence));
+  addBeside(person, evidence);
+});
+
+test("script rules are told apart by the place they add after", () => {
+  const script = (after) => ({
+    canvas: "c",
+    file: RULE.file,
+    after,
+    insert: ' data-feature="a"',
+  });
+  assert.notEqual(bindingKey(script("<b")), bindingKey(script("<i")));
+  addBeside(script("<b"), script("<i"));
 });
 
 const twins = {
@@ -206,11 +249,10 @@ test("a list with an item that has no id is one record, in a file or under its k
     branch: flows({ id: "a" }, { id: "b" }),
   });
   assert.deepEqual(r.clashes, [""]);
-  const rules = (...list) => json({ rules: list });
   const b = mergeFile("bindings/bindings.json", {
     base: rules(RULE),
     mine: rules(RULE, RULE),
-    branch: rules(RULE, { ...RULE, view: "v" }),
+    branch: rules(RULE, { ...RULE, live: true }),
   });
   assert.deepEqual(b.clashes, ["rules"]);
 });

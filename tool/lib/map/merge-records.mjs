@@ -44,13 +44,14 @@ function content(v) {
 /** What a binding rule points at, which is what makes it that rule. @param {object} rule @returns {string} */
 export function bindingKey(rule) {
   const r = /** @type {Record<string, unknown>} */ (rule);
-  return content(
-    Object.fromEntries(
-      ["canvas", "file", "view", "find", "live"]
-        .filter((k) => r[k] !== undefined)
-        .map((k) => [k, r[k]]),
-    ),
-  );
+  // A script rule's place is `after`. `view`, like `label`, is what a rule says, and can be edited.
+  const place = ["canvas", "file", "find", "live", "after"]
+    .filter((k) => r[k] !== undefined)
+    .map((k) => [k, r[k]]);
+  // `evidence --bind` keeps rules of its own beside a person's on the same element.
+  if (String(r.note ?? "").startsWith("evidence: "))
+    place.push(["evidence", true]);
+  return content(Object.fromEntries(place));
 }
 
 /** A list's items by name, or null when one has none or two share one. */
