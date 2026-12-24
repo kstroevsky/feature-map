@@ -170,12 +170,14 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
   const answers = savedAnswers(cfg, view);
   const appPhase = options?.phase || "";
   const appMap = appData?.byFeature || appData?.by || appData?.features || null;
-  // Read here for the same reason: the saved report is about the code the published map reads. Without a project
-  // root there is nothing to read, and the saved one is all there is.
+  // Read here for the same reason: the saved report is about the code the published map reads. Without a project root
+  // there is nothing to read, and the saved one does not say of which commit it is: it is told only where none is named.
   /** @type {Record<string, any> | null} */
   const evidData = evidenceRoot(cfg)
     ? gatherEvidence(cfg, { view })
-    : readOptionalJson(evidencePath(cfg));
+    : cfg.import?.evidence === false || view.commit
+      ? null
+      : readOptionalJson(evidencePath(cfg));
   const changelogData = readOptionalJson(
     rel(cfg, cfg.changelog || "changelog.json"),
   );
