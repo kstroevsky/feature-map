@@ -4,7 +4,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../git.mjs";
-import { FETCHED_REF, MAP_BRANCH, MAP_REF, findMap } from "./branch.mjs";
+import { findMap } from "./branch.mjs";
+import { FETCHED_REF, MAP_BRANCH, MAP_REF } from "./git.mjs";
+import { headOf } from "./place.mjs";
 
 /** @typedef {import("../types.js").MapStatus} MapStatus */
 
@@ -37,7 +39,7 @@ function commitLine(map) {
   };
   if (map.kind === "code") return show(map.root, "--", map.dir);
   return map.config
-    ? show(map.dir)
+    ? show(map.root, headOf(map.dir))
     : show(map.root, MAP_REF) || show(map.root, FETCHED_REF);
 }
 

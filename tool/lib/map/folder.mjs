@@ -7,68 +7,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { commitOf, git, gitBytes } from "../git.mjs";
-import { MAP_DIR, MARKER, isOwnMap, marksOwnMap } from "../paths.mjs";
+import { MAP_DIR, MARKER, marksOwnMap } from "../paths.mjs";
 import { holds } from "../ref.mjs";
-
-export const MAP_BRANCH = "feature-map";
-export const MAP_REF = `refs/heads/${MAP_BRANCH}`;
-/** The remote copy, as fetched. */
-export const FETCHED_REF = `refs/remotes/origin/${MAP_BRANCH}`;
-
-/** The code's sparse checkout is a setting of every checkout, the map's folder included: there it is off. */
-const WHOLE = ["-c", "core.sparseCheckout=false"];
-
-/**
- * Git where the map's files are: every command that works on them goes through here.
- * @param {string} dir
- * @param {string[]} args
- * @param {import("../git.mjs").GitOptions} [o]
- */
-export const mapGit = (dir, args, o) => git(dir, [...WHOLE, ...args], o);
-
-/** @param {string} p */
-export const real = (p) => {
-  try {
-    return fs.realpathSync.native(p);
-  } catch {
-    return path.resolve(p);
-  }
-};
-
-/** Git's program is not there at all. @param {unknown} e */
-export const noGit = (e) => {
-  const { code, syscall } = /** @type {NodeJS.ErrnoException} */ (e);
-  return code === "ENOENT" && !!syscall?.startsWith("spawn");
-};
-
-/** What went wrong, in Git's own words. @param {unknown} e */
-export function words(e) {
-  if (noGit(e)) return "Git is not installed, or not on the PATH";
-  const { stderr, message } = /** @type {Error & { stderr?: Buffer }} */ (e);
-  const said = String(stderr || "")
-    .split("\n")
-    .filter(Boolean);
-  const why = said.find((l) => /^(fatal|error): /.test(l)) || said[0];
-  return (why || message || String(e)).split("\n")[0].replace(/^\w+: |;$/g, "");
-}
-
-/** What a revision names, or "". @param {string} dir @param {string} rev */
-function idOf(dir, rev) {
-  try {
-    return git(dir, ["rev-parse", "--verify", "--quiet", rev]);
-  } catch {
-    return "";
-  }
-}
-
-/** The branch a checkout has out by name, or "". @param {string} dir */
-export function branchOut(dir) {
-  try {
-    return git(dir, ["symbolic-ref", "--quiet", "HEAD"]);
-  } catch {
-    return "";
-  }
-}
+import {
+  MAP_BRANCH,
+  MAP_REF,
+  WHOLE,
+  branchOut,
+  idOf,
+  mapGit,
+  words,
+} from "./git.mjs";
+import { placeOf } from "./place.mjs";
 
 /** Whether a commit is of a map alone: its marker and its config at the root. @param {string} top @param {string} rev */
 export function isMap(top, rev) {
@@ -78,31 +28,6 @@ export function isMap(top, rev) {
   } catch {
     return false;
   }
-}
-
-/**
- * What is where the map's folder goes. free: nothing; open: this repository's checkout; lost: the same, but Git cannot
- * open it, as after the project was moved or copied; taken: something else.
- * @param {string} dir
- * @param {string} common
- * @returns {"free" | "open" | "lost" | "taken"}
- */
-export function placeOf(dir, common) {
-  if (!fs.existsSync(dir)) return "free";
-  try {
-    if (!fs.readdirSync(dir).length) return "free";
-    const link = fs.readFileSync(path.join(dir, ".git"), "utf8");
-    if (!/^gitdir: .*[\\/]worktrees[\\/]/.test(link)) return "taken";
-  } catch {
-    return "taken"; // a file, or a folder with no `.git` file
-  }
-  try {
-    const own = git(dir, ["rev-parse", "--git-common-dir"]);
-    if (real(path.resolve(dir, own)) === common) return "open";
-  } catch {
-    // Git says why; the marker says whether to repair it
-  }
-  return isOwnMap({ __dir: dir }) ? "lost" : "taken";
 }
 
 /** The repository's checkouts, those whose folder is gone included. @param {string} top */
@@ -266,6 +191,9 @@ export function forward(dir) {
     toolChanged: false,
     notes: why ? [why] : [],
   });
+  // A copied folder still names the original's entry: Git run in it would move the original.
+  if (placeOf(dir).place !== "open")
+    return stay(`${dir} is not tied to this project: see \`where\``);
   const { head, tip, why } = standing(dir);
   if (why || head === tip) return stay(why);
   const behind = `so it stays behind the branch ${MAP_BRANCH}`;

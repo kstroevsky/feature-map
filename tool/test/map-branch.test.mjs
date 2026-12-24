@@ -161,7 +161,7 @@ test("without checkout nothing changes, on disk or in Git", () => {
     [fetched, /not open in this checkout yet/],
     [removed, /not open in this checkout yet/],
     [behind, /newer saves/],
-    [renamed, /cannot open/],
+    [renamed, /moved or copied from/],
   ])) {
     const before = everything(repo);
     const s = findMap(repo.root);
@@ -279,25 +279,6 @@ test("a folder deleted by hand is checked out again, and the code's checkout hoo
   assert.equal(fs.existsSync(hookRan), false);
   q.git("checkout", "-q", "--detach");
   assert.equal(fs.existsSync(hookRan), true, "the hooks do work");
-});
-
-test("the project's folder was renamed or copied on disk: the map opens again, each its own", () => {
-  const was = opened(copy(gone));
-  was.put(".feature-map/plan/mine.json", "[]\n");
-  const renamed = at(place("Мой проект й"));
-  fs.renameSync(was.root, renamed.root);
-  const s = findMap(renamed.root, { checkout: true });
-  assert.deepEqual([s.kind, s.made], ["own", false]);
-  assert.equal(inFolder(renamed, "status", "--porcelain"), "?? plan/mine.json");
-  const twin = copy(renamed);
-  assert.equal(findMap(twin.root, { checkout: true }).kind, "own");
-  for (const repo of [renamed, twin])
-    assert.equal(
-      fs.realpathSync(
-        path.resolve(folder(repo), inFolder(repo, "rev-parse", "--git-dir")),
-      ),
-      path.join(repo.root, ".git", "worktrees", "-feature-map"),
-    );
 });
 
 test("any folder of a project, whatever its path and wherever Git keeps its data", () => {
