@@ -248,20 +248,6 @@ export function DrawerAppEvidence({
         </p>
       ) : null}
       {standing ? <p className="who">{t(standing)}</p> : null}
-      {earlier ? (
-        <>
-          <p className="evrow">
-            <span className="l">{t("Earlier answer, to check again")}</span>
-            <span className="tag">{t(earlier.label)}</span>
-          </p>
-          <p className="who">{t(earlier.why)}</p>
-          {earlier.by || earlier.note ? (
-            <p className="who" data-i18n-skip="">
-              {[earlier.by, earlier.note].filter(Boolean).join(": ")}
-            </p>
-          ) : null}
-        </>
-      ) : null}
       {totalPlaces ? (
         <>
           <ul className="elist evlist" aria-label={t("Where it is in the app")}>
@@ -296,6 +282,22 @@ export function DrawerAppEvidence({
             </button>
           ) : null}
         </>
+      ) : null}
+      {earlier ? (
+        <div className="earlier" role="group" aria-labelledby="dr-app-earlier">
+          <p className="evrow">
+            <span className="l" id="dr-app-earlier">
+              {t("Earlier answer, to check again")}
+            </span>
+            <span className="tag">{t(earlier.label)}</span>
+          </p>
+          <p className="who">{t(earlier.why)}</p>
+          {earlier.by || earlier.note ? (
+            <p className="who" data-i18n-skip="">
+              {[earlier.by, earlier.note].filter(Boolean).join(": ")}
+            </p>
+          ) : null}
+        </div>
       ) : null}
       {related.length ? (
         <p className="evrow">

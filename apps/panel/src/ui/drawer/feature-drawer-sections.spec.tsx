@@ -330,4 +330,45 @@ describe("drawer sections and evidence", () => {
     expect(held).toContain("Nothing has changed in the cited code");
     expect(held).not.toContain("Earlier answer, to check again");
   });
+
+  it("keeps an earlier answer apart from today's evidence, in a named group", () => {
+    const html = renderToStaticMarkup(
+      <DrawerAppEvidence
+        statusKey="code"
+        statusLabel="In the app's code"
+        screens={[]}
+        standing={null}
+        earlier={{
+          label: "Partly in the app",
+          by: "claude",
+          note: "Only CSV is exported",
+          why: "The cited line is gone.",
+        }}
+        verdictPrefix={null}
+        verdictNote={null}
+        unverifiedHint={false}
+        places={[
+          {
+            key: "p1",
+            marker: "·",
+            negative: false,
+            kindLabel: "Mentions export",
+            detail: null,
+            location: "src/reports.ts",
+          },
+        ]}
+        totalPlaces={4}
+        expanded={false}
+        related={[{ id: "other", name: "Other feature" }]}
+        onToggleExpand={() => {}}
+        t={id}
+      />,
+    );
+    const group = html.indexOf('role="group"');
+    expect(group).toBeGreaterThan(html.indexOf("Show all 4 places"));
+    expect(group).toBeLessThan(html.indexOf("Built with"));
+    expect(html.indexOf("src/reports.ts")).toBeLessThan(group);
+    const name = /aria-labelledby="(dr-app-[^"]+)"/.exec(html)?.[1];
+    expect(html).toContain(`id="${name}">Earlier answer, to check again<`);
+  });
 });
