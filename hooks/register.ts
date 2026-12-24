@@ -345,8 +345,10 @@ async function sync($: any, reason: string): Promise<string> {
         },
       );
       let who: Handed | null = null;
+      // A fold or an import that stopped may have written some of it: unsaved, that would pass for somebody's edits.
+      const stopped = !!left || (!!foldNote && !!(await begun($, c)));
       // On a branch of its own there can be more to save: the record of the runtime, and what a stopped sync left.
-      const more = c.own && (runtimeChanged || !!left);
+      const more = c.own && (runtimeChanged || stopped);
       if (!fixed && (folded || imported || more)) {
         const b = await changeWhole($, c, ["build", c.cfgPath], 180000);
         committed = await commitSync(
@@ -356,7 +358,7 @@ async function sync($: any, reason: string): Promise<string> {
             ? "feature-map: the checklist or the test runs changed"
             : folded
               ? "feature-map: the product manager's calls"
-              : left
+              : stopped
                 ? "feature-map: what a stopped check had changed"
                 : "feature-map: the design's runtime changed",
           calls,
