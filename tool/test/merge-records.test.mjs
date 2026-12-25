@@ -435,3 +435,32 @@ test("200 random pairs with records that both sides changed: each is named, and 
     }
   }
 });
+
+test("an empty part that one side added stays; one that a side took away goes", () => {
+  for (const [file, key, empty] of [
+    ["log/changelog.json", "notes", {}],
+    ["log/changelog.json", "entries", []],
+    ["bindings/bindings.json", "rules", []],
+    ["plan/app.json", "features", {}],
+  ]) {
+    const was = json({ a: 1 });
+    const added = json({ a: 1, [key]: empty });
+    const other = json({ a: 2 });
+    for (const [mine, branch] of [
+      [added, other],
+      [other, added],
+    ])
+      assert.deepEqual(
+        JSON.parse(mergeFile(file, { base: was, mine, branch }).text),
+        { a: 2, [key]: empty },
+        `${file} ${key}`,
+      );
+    const changed = json({ a: 2, [key]: empty });
+    const { text } = mergeFile(file, {
+      base: added,
+      mine: was,
+      branch: changed,
+    });
+    assert.deepEqual(JSON.parse(text), { a: 2 });
+  }
+});
