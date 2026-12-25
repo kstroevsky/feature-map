@@ -229,6 +229,12 @@ test("trust is for these exact files and this repository, and is not on the bran
   change(toolIn(p));
   assert.match(p.run("where", p.root, "--trust"), /accepted/);
   assert.equal(toolCheck(toolIn(p), { root: p.root }).trusted, true);
+  // Given again, as the plugin does it with nothing to show, and in a terminal.
+  for (const more of [["--files", ""], ["--files", "0".repeat(64)], []])
+    assert.match(
+      p.run("where", p.root, "--trust", ...more),
+      /is accepted already/,
+    );
   assert.equal(where().trusted, true);
   assert.doesNotMatch(p.run("where"), /--trust/);
   assert.equal(
