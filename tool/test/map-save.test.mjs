@@ -576,6 +576,33 @@ test("a commit that comes while the build runs leaves that build old", async () 
   assert.equal((await where(p)).build, "old");
 });
 
+test("an edit that comes while the build runs leaves that build old; what the build writes itself does not", async () => {
+  const p = reads(one(), { ref: "main" });
+  const lib = (/** @type {string} */ name) =>
+    JSON.stringify(path.join(TOOL, "lib", name));
+  const during = (/** @type {string} */ edit) => {
+    const r = asCommand(
+      p,
+      `const { build } = await import(${lib("build.mjs")});
+      const { loadConfig } = await import(${lib("project.mjs")});
+      const fs = await import("node:fs");
+      let done = false;
+      const cfg = loadConfig(${JSON.stringify(CONFIG)});
+      Object.defineProperty(cfg, "out", { get() {
+        if (!done) ${edit};
+        done = true;
+        return "dist";
+      } });
+      build(cfg);`,
+    );
+    assert.equal(r.status, 0, r.stderr);
+  };
+  during(`fs.writeFileSync(".feature-map/plan/flows.json", "[ ]\\n")`);
+  assert.equal((await where(p)).build, "old");
+  during(`fs.rmSync(".feature-map/log", { recursive: true, force: true })`);
+  assert.equal((await where(p)).build, "current");
+});
+
 test("the same map and code built in two checkouts on different branches give one build id", async () => {
   const [p, other] = two();
   reads(p, { ref: "main" });
