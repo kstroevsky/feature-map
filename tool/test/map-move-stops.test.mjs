@@ -253,3 +253,27 @@ test("a person's files among the old tests of the tool are named; those a releas
     /has files of its own[^\n]*: tools\/feature-bind\/test\/mine\.test\.mjs\./,
   );
 });
+
+test("a list of boards, or a part of the page, from outside the map is named before anything is made", () => {
+  const p = movable((q) => {
+    const panel = path.join(q.root, "tools/feature-bind/panel");
+    const own = fs.readFileSync(path.join(panel, "panel.html"), "utf8");
+    q.put("shared/more.js", "// of the project\n");
+    q.put("shared/list.json", { boards: {} });
+    q.put(
+      "tools/feature-bind/panel/mine.html",
+      `${own}<!-- @inline ../../../shared/more.js -->`,
+    );
+    q.put("design/plain/a.html", "<p>A</p>");
+    q.edit((c) => {
+      c.page = "../tools/feature-bind/panel/mine.html";
+      const dir = "../design/plain";
+      const canvas = "../../shared/list.json";
+      c.canvases.push({ id: "plain", kind: "html", dir, canvas });
+    });
+    shipped(q);
+  });
+  const said = why(p);
+  assert.match(said, /"plain" uses a file outside its folder[^\n]*list\.json/);
+  assert.match(said, /the page's template takes in [^\n]*shared\/more\.js/);
+});

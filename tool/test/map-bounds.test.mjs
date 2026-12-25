@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { build } from "../lib/build.mjs";
 import { doctor } from "../lib/layout.mjs";
 import { loadConfig } from "../lib/project.mjs";
 import { copy, folder, inCode, inFolder, place } from "./helpers/map-repos.mjs";
@@ -47,6 +48,14 @@ const OUT = path.relative(folder(p), away);
 const LEADS_OUT = [
   ["canvases.runtime: ../.env", (c) => (c.canvases[0].runtime = "../.env")],
   ["canvases.dir: ../.git/hooks", (c) => (c.canvases[0].dir = "../.git/hooks")],
+  [
+    `canvases.canvas: ${path.join("../..", OUT, "key")}`,
+    (c) => (c.canvases[0].canvas = path.join("../..", OUT, "key")),
+  ],
+  [
+    `canvases.regions: ${path.join("../..", OUT, "key")}`,
+    (c) => (c.canvases[0].regions = path.join("../..", OUT, "key")),
+  ],
   ["out: ../dist", (c) => (c.out = "../dist")],
   [`cache: ${away}`, (c) => (c.cache = away)],
   ["historyDir: ../h", (c) => (c.historyDir = "../h")],
@@ -84,6 +93,42 @@ test("a path that leads out is refused by name, and nothing is written there", a
   }
   assert.equal(outside(), before);
   assert.doesNotMatch(page(), new RegExp(SECRET));
+});
+
+test("the page's template takes in only files of the map, whoever wrote the line that names them", async () => {
+  const own = path.join(folder(p), "tool/panel");
+  const panel = fs.readFileSync(path.join(own, "panel.html"), "utf8");
+  const mine = path.join(own, "mine.html");
+  const settings = path.join(folder(p), "product/project.json");
+  const project = fs.readFileSync(settings, "utf8");
+  const link = path.join(own, "linked.js");
+  const wanted = path.join(away, "key");
+  const line = (/** @type {string} */ to) => `<!-- @inline ${to} -->`;
+  named((c) => (c.page = "tool/panel/mine.html"));
+  for (const to of [wanted, path.relative(own, wanted), "../../../.env"]) {
+    fs.writeFileSync(mine, panel + line(to));
+    assert.throws(() => loadConfig(file), /page, @inline: /);
+    const r = await run("build", "--no-save");
+    assert.equal(r.code, 1);
+    assert.ok(r.err.includes(`page, @inline: ${to}`), r.err);
+  }
+  fs.writeFileSync(mine, panel + line("./linked.js"));
+  fs.symlinkSync(wanted, link);
+  assert.notEqual((await run("build", "--no-save")).code, 0);
+  fs.unlinkSync(link);
+  // The project's own words are put into the template before that.
+  fs.writeFileSync(mine, panel);
+  const said = { ...JSON.parse(project), boardsIntro: line(wanted) };
+  fs.writeFileSync(settings, JSON.stringify(said));
+  const r = await run("build", "--no-save");
+  assert.equal(r.code, 1, "the intro");
+  assert.match(r.err, /page, @inline: /);
+  assert.doesNotMatch(page(), new RegExp(SECRET));
+  fs.writeFileSync(settings, project);
+  fs.writeFileSync(path.join(own, "more.js"), "// of the map\n");
+  fs.writeFileSync(mine, panel + line("./more.js"));
+  assert.equal((await run("build", "--no-save")).code, 0);
+  for (const f of [mine, path.join(own, "more.js")]) fs.unlinkSync(f);
 });
 
 test("a canvas id that is no plain name is refused", () => {
@@ -182,4 +227,17 @@ test("a map in the code may keep its designs and its pages where it likes", () =
     c.canvases[0].id = "a design";
   });
   assert.equal(q.load().out, "../../dist");
+  const panel = path.join(q.root, "tools/feature-bind/panel");
+  const own = fs.readFileSync(path.join(panel, "panel.html"), "utf8");
+  q.put("shared/more.js", "// of the project\n");
+  q.put(
+    "tools/feature-bind/panel/mine.html",
+    `${own}<!-- @inline ../../../shared/more.js -->`,
+  );
+  q.edit((c) => {
+    c.out = "dist";
+    c.canvases[0].id = "app";
+    c.page = "../tools/feature-bind/panel/mine.html";
+  });
+  assert.match(build(q.load()).page, /index\.html$/);
 });
