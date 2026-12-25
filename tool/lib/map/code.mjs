@@ -81,13 +81,15 @@ function changed(cfg, view, top, code) {
       (DOC_EXT.has(ext) || CODE_EXT.has(ext))
     );
   };
-  return gitBytes(top, [
-    "status",
-    "--porcelain",
-    "-z",
-    "--no-renames",
-    "--untracked-files=all",
-  ])
+  /** @type {Buffer} */
+  let listed;
+  try {
+    const options = ["--porcelain", "-z", "--no-renames"];
+    listed = gitBytes(top, ["status", ...options, "--untracked-files=all"]);
+  } catch {
+    return true; // nobody can say that all of it is committed
+  }
+  return listed
     .toString("utf8")
     .split("\0")
     .some((entry) => entry && read(path.join(top, entry.slice(3))));
