@@ -644,7 +644,7 @@ tr.gh th { background: var(--s2); padding: 0; border-bottom: 1px solid var(--lin
 .hint { margin-top: .75rem; font-size: .8rem; color: var(--ink-3); }
 
 /* ---------- detail drawer ---------- */
-.drawer { position: fixed; z-index: 30; top: calc(var(--top-h) + env(safe-area-inset-top, 0px)); right: 0; bottom: 0; width: min(540px, 100vw); background: var(--s1); border-left: 1px solid var(--line-strong); overflow-y: auto; overscroll-behavior: contain; padding: 1.1rem max(22px, env(safe-area-inset-right, 0px)) calc(2.5rem + env(safe-area-inset-bottom, 0px)) 1.5rem; display: grid; gap: 1.35rem; align-content: start; }
+.drawer { position: fixed; z-index: 30; top: calc(var(--top-h) + env(safe-area-inset-top, 0px)); right: 0; bottom: 0; width: min(540px, 100vw); background: var(--s1); border-left: 1px solid var(--line-strong); overflow-y: auto; overscroll-behavior: contain; padding: 1.1rem max(22px, env(safe-area-inset-right, 0px)) calc(2.5rem + env(safe-area-inset-bottom, 0px)) 1.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.35rem; align-content: start; }
 .dr-top { display: flex; align-items: center; gap: .4rem; }
 .dr-crumb { font-size: .78rem; color: var(--ink-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: auto; }
 .ib { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 8px; border: 1px solid var(--line); color: var(--ink-2); flex: none; }
@@ -678,7 +678,7 @@ textarea:disabled { opacity: .7; }
 .evlist li { overflow-wrap: anywhere; }
 .evrow { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: 0; font-size: .82rem; }
 .evrow .l { color: var(--ink-3); margin-right: .2rem; }
-.evrow .tag { border-style: solid; border-color: var(--line); color: var(--ink-2); }
+.evrow .tag { flex: 0 1 auto; white-space: normal; overflow-wrap: anywhere; border-radius: .8rem; border-style: solid; border-color: var(--line); color: var(--ink-2); }
 .evrow .tag.mono { font-size: .74rem; }
 a.tag { text-decoration: none; }
 .evrow .evtest { border-style: dashed; }
