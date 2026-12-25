@@ -310,6 +310,29 @@ test("the copy that the move left in the code: writing to it is refused with the
   assert.equal(read.code, 0, read.err);
   assert.ok(JSON.parse(read.out));
   assert.match(read.err, /old copy.*\.feature-map\/config\.json/);
+  // Another map of the same repository is no copy of it.
+  const file = path.join(p.root, OLD);
+  p.put(
+    "apps/other/feature-map/config.json",
+    fs.readFileSync(file, "utf8").replaceAll('"../', '"../../../'),
+  );
+  fs.cpSync(
+    path.join(p.root, "feature-map"),
+    path.join(p.root, "apps/other/feature-map"),
+    { recursive: true, force: false },
+  );
+  const OTHER = "apps/other/feature-map/config.json";
+  const other = await command(p.root, ["build", OTHER]);
+  assert.equal(other.code, 0, other.err);
+  assert.doesNotMatch(other.err, /is an old copy/);
+  // The branch names no folder and the marker is gone: that cannot be told, so it is only said.
+  fs.rmSync(path.join(p.root, ".feature-map.json"));
+  const unsure = await command(p.root, ["build", OLD]);
+  assert.equal(unsure.code, 0, unsure.err);
+  assert.match(
+    unsure.err,
+    /^note: .*may be an old copy.*\.feature-map\/config/,
+  );
   // Without a branch of its own it is the map.
   const code = copy(inCode);
   const r = await command(code.root, ["build", OLD]);

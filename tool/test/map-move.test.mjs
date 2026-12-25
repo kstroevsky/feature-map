@@ -257,3 +257,17 @@ test("no old answers: one commit is enough", () => {
   assert.equal(tip(p), firstOf(p));
   assert.doesNotMatch(out, /answer/);
 });
+
+test("the branch says which folder it is from: that copy is refused, another map is not even remarked on", async () => {
+  const p = movable();
+  p.run(...WRITE);
+  fs.rmSync(path.join(p.root, ".feature-map.json"));
+  const old = await command(p.root, ["build", CFG]);
+  assert.deepEqual([old.code, old.out], [1, ""]);
+  assert.match(old.err, /is an old copy/);
+  fs.cpSync(path.join(p.root, "feature-map"), path.join(p.root, "other-map"), {
+    recursive: true,
+  });
+  const other = await command(p.root, ["build", "other-map/config.json"]);
+  assert.deepEqual([other.code, other.err], [0, ""]);
+});
