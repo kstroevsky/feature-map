@@ -553,85 +553,269 @@
   "Clear all filters": "Сбросить все фильтры",
   "to navigate": "навигация",
   "to open": "открыть",
-  "to close": "закрыть"
+  "to close": "закрыть",
+  "This copy is not open in Claude, so priorities, notes and decisions cannot be saved here.": "Эта копия открыта не в Claude, поэтому приоритеты, заметки и решения здесь не сохранить.",
+  "Priorities, phase moves, notes and decisions are saved for everyone with edit access.": "Приоритеты, переносы между этапами, заметки и решения сохраняются для всех, у кого есть право редактирования.",
+  "You can see decisions; recording them needs edit access.": "Решения видны; чтобы записывать их, нужно право редактирования.",
+  "The saved decisions have not loaded yet; what you see may be out of date.": "Сохранённые решения ещё не загрузились; данные на странице могут быть устаревшими.",
+  "Not deleted": "Не удалено",
+  "a record you just changed": "запись, которую вы только что изменили",
+  "A note you just changed was deleted. The saved version is now shown.": "Заметку, которую вы только что изменили, удалили. Показана сохранённая версия.",
+  "A record you just changed was deleted. The saved version is now shown.": "Запись, которую вы только что изменили, удалили. Показана сохранённая версия.",
+  "The task was sent, but its latest status could not be saved.": "Задание отправлено, но его последний статус не сохранился.",
+  "An agent task was sent, but its status could not be saved.": "Задание агенту отправлено, но его статус не сохранился.",
+  "Copy failed: select the text and copy it by hand": "Не удалось скопировать: выделите текст и скопируйте вручную",
+  "Open this page in Claude to record priorities, notes and decisions.": "Откройте эту страницу в Claude, чтобы записывать приоритеты, заметки и решения.",
+  "Connecting to saved decisions…": "Подключение к сохранённым решениям…",
+  "Recording decisions needs edit access to this page.": "Чтобы записывать решения, нужно право редактирования этой страницы.",
+  "Open this page in Claude to see the calls recorded on it.": "Откройте эту страницу в Claude, чтобы увидеть записанные на ней решения.",
+  "Plays on the design": "Проигрывается в дизайне",
+  "Drawn, not bound yet": "Нарисовано, ещё не привязано",
+  "Works in a live build of the design": "Работает в живой сборке дизайна",
+  "Working buttons on the design": "Рабочие кнопки в дизайне",
+  "Drawn, not clickable": "Нарисовано, но не кликабельно",
+  "Described only": "Только описано",
+  "not phased": "без этапа",
+  "Has a phase and a priority, is designed, works on every platform, and nothing waits for a call": "Есть этап и приоритет, нарисовано, работает на всех платформах, ничего не ждёт решения",
+  "Has a phase and a priority, is designed, and nothing waits for a call": "Есть этап и приоритет, нарисовано, ничего не ждёт решения",
+  "A quality of the product, not a screen: it is checked in the build, not on the design": "Качество продукта, а не экран: проверяется в сборке, а не в дизайне",
+  "A quality: nothing on the design to outline": "Качество: в дизайне нечего обводить",
+  "No priority set": "Приоритет не задан",
+  "Suggested": "Предложено",
+  "Suggested addition": "Предложенная функция",
+  "Untriaged": "Не разобрано",
+  "Connections to show": "Какие связи показывать",
+  "Show suggestions": "Какие предложения показать",
+  "Acceptance criterion": "Критерий приёмки",
+  "Sent request": "Отправленный запрос",
+  "Compare the ways it is drawn": "Сравнить, как нарисовано",
+  "On the design": "В дизайне",
+  "Loading the design…": "Загрузка дизайна…",
+  "Not ready to build": "Не готово к разработке",
+  "Not ready to build yet": "Ещё не готово к разработке",
+  "Not in the current list": "Нет в текущем списке",
+  "Not bound to a design yet.": "Ещё не привязано к дизайну.",
+  "Not drawn yet. Only the spec describes it.": "Ещё не нарисовано. Только описано в требованиях.",
+  "Scope, open questions, links to issues": "Объём, открытые вопросы, ссылки на задачи",
+  "Claude's suggestions": "Предложения Claude",
+  "What is weak now": "Что слабо сейчас",
+  "move ·": "перейти ·",
+  "show": "показать",
+  "inferred": "предположено",
+  "Set": "Указано",
+  "Changed": "Изменено",
+  "Chosen": "Выбрано",
+  "chosen": "выбран",
+  "not chosen": "не выбран",
+  "Not chosen": "Не выбран",
+  "Undo reject": "Отменить отклонение",
+  "Choose": "Выбрать",
+  "Clear the choice": "Сбросить выбор",
+  "Write why": "Написать почему",
+  "Why this way: what it does better, what to take from the others": "Почему этот вариант: чем он лучше и что взять из остальных",
+  "Left the design without a choice:": "Исчезли из дизайна до выбора:",
+  "Recorded in the bindings.": "Записано в привязках.",
+  "Walkthroughs and user flows play the chosen way; the others stay here to compare.": "Проходы по шагам и сценарии проигрывают выбранный вариант; остальные остаются здесь для сравнения.",
+  "Choose the one to build. Until then, walkthroughs and flows play the first way not rejected.": "Выберите вариант для разработки. До этого проходы по шагам и сценарии проигрывают первый неотклонённый.",
+  "Fix offered:": "Предложено исправление:",
+  "Use this match": "Принять это соответствие",
+  "Accepted · queued for the next design check": "Принято · ждёт следующей проверки дизайна",
+  "The design changed under this feature.": "Дизайн этой функции изменился.",
+  "Binding lost": "Привязка потеряна",
+  "May point elsewhere": "Может указывать не туда",
+  "Changed, same controls": "Изменён, элементы те же",
+  "Ways drawn": "Варианты",
+  "is no longer on the design, as decided": "больше нет в дизайне, как и решено",
+  "is no longer on the design; no way was chosen yet": "больше нет в дизайне; вариант ещё не выбран",
+  "Not synced yet: the page shows the design copies it was built from.": "Синхронизации ещё не было: страница показывает копии дизайна, из которых собрана.",
+  "Changed in the last sync:": "Изменено при последней синхронизации:",
+  "No design changes since the map was first synced.": "С первой синхронизации карты дизайн не менялся.",
+  "unknown": "неизвестна",
+  "the feature list": "списка функций",
+  "the project's materials": "материалов проекта",
+  "a walkthrough on a live board": "прохода по шагам на живом макете",
+  "works": "работает",
+  "differs": "отличается",
+  "does not work": "не работает",
+  "not checked yet": "ещё не проверено",
+  "open": "открыта",
+  "closed": "закрыта",
+  "Ideas and notes": "Идеи и заметки",
+  "An idea, a question, a risk or an acceptance criterion": "Идея, вопрос, риск или критерий приёмки",
+  "Kind of note": "Вид заметки",
+  "Add": "Добавить",
+  "Delete for good?": "Удалить навсегда?",
+  "Nothing yet. Collect ideas, questions, risks and acceptance criteria here as they come; everyone with edit access sees them.": "Пока пусто. Собирайте здесь идеи, вопросы, риски и критерии приёмки по мере появления; их видят все, у кого есть право редактирования.",
+  "Open this page in Claude to ask Claude about this feature here.": "Откройте эту страницу в Claude, чтобы спросить Claude об этой функции.",
+  "Asking Claude is not available in this view.": "Здесь нельзя спросить Claude.",
+  "Ask anything about this feature": "Спросите что угодно об этой функции",
+  "Claude sees this feature's details, design elements, flows, decisions, your note and ideas. It cannot see the code or change the design.": "Claude видит подробности функции, элементы дизайна, сценарии, решения, вашу заметку и идеи. Код он не видит и дизайн не меняет.",
+  "Asking Claude is turned off for this page.": "Для этой страницы вопросы к Claude отключены.",
+  "Claude is busy. Try again in a minute.": "Claude занят. Попробуйте через минуту.",
+  "Claude did not answer. Try again.": "Claude не ответил. Попробуйте ещё раз.",
+  "Discard": "Убрать",
+  "Agent task handoff": "Передача задания агенту",
+  "Agent task history": "История заданий агенту",
+  "Linked proposals": "Связанные предложения",
+  "Mark cancelled": "Отметить отменённым",
+  "Open this page in a supported host to send a task.": "Чтобы отправить задание, откройте эту страницу в Claude.",
+  "Task handoff is unavailable here.": "Здесь нельзя передать задание.",
+  "Task handoff is disabled here.": "Передача заданий здесь отключена.",
+  "Task handoff is unavailable in this view.": "В этом виде нельзя передать задание.",
+  "Task tracking requires edit access.": "Чтобы следить за заданиями, нужно право редактирования.",
+  "Sending is not available in this view.": "Отсюда нельзя отправить задание.",
+  "No Claude session. Open Claude Code on this project.": "Нет сеанса Claude. Откройте Claude Code в этом проекте.",
+  "Only page editors can send tasks.": "Отправлять задания могут только редакторы страницы.",
+  "Claude Code receives the anchored request in this page's comment thread and can inspect the project and designs.": "Claude Code получит запрос в комментариях этой страницы и сможет посмотреть проект и дизайн.",
+  "Not sent: allow this page to submit tasks, then send again. Your text is kept.": "Не отправлено: разрешите странице отправлять задания и повторите. Текст сохранён.",
+  "Not sent: the task destination is temporarily unavailable. Your text is kept.": "Не отправлено: получатель временно недоступен. Текст сохранён.",
+  "You can't submit tasks through this destination. Your text is kept.": "Этому получателю нельзя отправлять задания. Текст сохранён.",
+  "Not sent. Your text is kept; try again.": "Не отправлено. Текст сохранён; попробуйте ещё раз.",
+  "Task marked as cancelled.": "Задание отмечено отменённым.",
+  "The task could not be marked as cancelled. Try again.": "Не удалось отметить задание отменённым. Попробуйте ещё раз.",
+  "pending": "ожидает",
+  "queued": "в очереди",
+  "running": "выполняется",
+  "in_progress": "выполняется",
+  "completed": "выполнено",
+  "done": "выполнено",
+  "failed": "не удалось",
+  "cancelled": "отменено",
+  "accepted": "принято",
+  "later": "позже",
+  "rejected": "отклонено",
+  "waiting": "ожидает решения",
+  "Improve": "Улучшение",
+  "Improves": "Улучшение",
+  "New feature": "Новая функция",
+  "Feature change": "Изменение функции",
+  "Relationship": "Связь",
+  "Decision proposal": "Предложенное решение",
+  "Why it matters": "Почему это важно",
+  "On the board": "На макете",
+  "Where": "Где",
+  "Recommendation": "Рекомендация",
+  "Depends on": "Зависит от",
+  "What was decided, and why": "Что решено и почему",
+  "How it was resolved": "Как это разрешили",
+  "Write the decision": "Записать решение",
+  "Write how it was resolved": "Записать, как разрешили",
+  "Nothing waiting: every suggestion has a call.": "Ничего не ждёт: по каждому предложению есть решение.",
+  "None here.": "Здесь пусто.",
+  "What is missing or wrong in this flow": "Чего не хватает в сценарии или что в нём не так",
+  "Add a note on this flow": "Добавить заметку к сценарию",
+  "Has a note": "Есть заметка",
+  "button": "кнопка",
+  "textarea": "поле",
+  "input": "поле",
+  "select": "поле",
+  "No features yet.": "Функций пока нет.",
+  "Gap": "Пробел",
+  "moved": "перенесено",
+  "(new)": "(новый)",
+  "(test)": "(тест)",
+  "Copy as Markdown": "Скопировать как Markdown",
+  "Flow copied as Markdown": "Сценарий скопирован как Markdown",
+  "Copy a link to this flow": "Скопировать ссылку на сценарий",
+  "Decisions that shape this flow": "Решения, от которых зависит сценарий",
+  "Settled": "Решено",
+  "Nothing here with these filters.": "С этими фильтрами здесь ничего нет.",
+  "Product rules, how this map was made, and its sources.": "Правила продукта, как сделана эта карта и её источники.",
+  "Claude drafted these from the project's materials": "Claude составил их по материалам проекта",
+  ": mark each one Agreed or Needs changes.": ": отметьте каждый как «Согласовано» или «Нужны изменения».",
+  "Everything that needs a product call: features drawn more than one way, questions the materials leave open, places where boards disagree, and Claude's suggestions. What you record here is saved in this page for everyone with edit access, and Claude reads it back when you ask it to update the feature list.": "Всё, что требует решения о продукте: функции, нарисованные несколькими способами, вопросы, которые материалы оставляют открытыми, места, где макеты расходятся, и предложения Claude. Записанное здесь сохраняется на странице для всех, у кого есть право редактирования, и Claude прочитает это, когда вы попросите обновить список функций.",
+  "The latest priorities, phase moves, triage, decisions and flow reviews recorded on this page, newest first.": "Последние приоритеты, переносы между этапами, разбор предложений, решения и отзывы о сценариях с этой страницы, сначала новые.",
+  "Features drawn more than one way. Compare them on the design and choose the one to build; walkthroughs and user flows then play it. Claude records the choice in the bindings when you ask it to update the feature list.": "Функции, нарисованные несколькими способами. Сравните варианты в дизайне и выберите, какой разрабатывать; его и будут проигрывать проходы по шагам и сценарии. Claude запишет выбор в привязки, когда вы попросите обновить список функций.",
+  "; until it is decided, it is an assumption.": "; пока вопрос не решён, это лишь предположение.",
+  "Where a board says something the rules or a later board removed. The recommendation is Claude's.": "Где в макете осталось то, что убрали правила или более поздний макет. Рекомендация — от Claude.",
+  "Where each feature is drawn, and which screens open inside this page.": "Где нарисована каждая функция и какие экраны открываются на этой странице.",
+  "Every outlined element and walkthrough on these screens. Click a feature to see it on the design.": "Все обведённые элементы и проходы по шагам на этих экранах. Нажмите на функцию, чтобы увидеть её в дизайне.",
+  "Last design change": "Последнее изменение дизайна",
+  "Click a feature count to see those features in the list.": "Нажмите на число функций, чтобы увидеть их в списке.",
+  "Use it for": "Для чего",
+  "Mirrored design": "Копия дизайна",
+  "Open details": "Открыть подробности",
+  "click,": "щелчок,",
+  "-click, drag,": "-щелчок, рамка,",
+  "Actions for the selected features": "Действия с выделенными функциями",
+  "Name the selection above to keep it as a list.": "Назовите выделенное выше, чтобы сохранить его списком.",
+  "Select features (Shift-click or drag), then press n to keep them as a list.": "Выделите функции (щелчком с Shift или рамкой) и нажмите n, чтобы сохранить их списком.",
+  "Link to another feature": "Связать с другой функцией",
+  "new": "новое",
+  "the original phase": "исходный этап",
+  "Accept design match": "Принять соответствие дизайну",
+  "Add idea": "Добавить идею",
+  "Delete idea": "Удалить идею",
+  "Mark idea done": "Отметить идею выполненной",
+  "Reopen idea": "Вернуть идею",
+  "Clear the queue": "Очистить очередь",
+  "Move cancelled": "Перенос отменён",
+  "cleared": "очищено",
+  "back to waiting": "снова ждёт решения",
+  "no choice": "без выбора",
+  "note": "заметка",
+  "why": "почему",
+  "decided": "решено",
+  "resolved": "решено",
+  "someone else": "Кто-то ещё",
+  "agreed": "согласован",
+  "needs changes": "нужны изменения",
+  "proposed": "предложен",
+  "Not phased · No phase yet": "Без этапа · этап ещё не назначен",
+  "Conflict between boards": "Противоречие между макетами",
+  "· with": "· вместе с:",
+  "Open canvas in Claude": "Открыть холст в Claude",
+  "Previous feature ([)": "Предыдущая функция ([)",
+  "Next feature (])": "Следующая функция (])",
+  "Features in the list": "Функции в списке",
+  "This board did not render here.": "Этот макет здесь не отобразился.",
+  "Its runtime could not start inside this page. The list on the right still shows what is bound; open the canvas in Claude to see it.": "Он не смог запуститься внутри этой страницы. Справа всё равно видно, что привязано; чтобы увидеть макет, откройте холст в Claude.",
+  "Numbered elements form the walkthrough; buttons and links with a number are pressed during playback. Elements marked · are bound without a step. You can also click the board itself. The element names here were written by Claude when binding; the boards are the designers'.": "Элементы с номерами составляют проход по шагам; кнопки и ссылки с номером нажимаются при проигрывании. Элементы с точкой · привязаны без шага. Можно нажимать и на сам макет. Названия элементов написал Claude при привязке; макеты — дизайнеров.",
+  "Every bound element is outlined. This feature has no walkthrough steps; Tour visits each element.": "Все привязанные элементы обведены. У этой функции нет шагов; «Показать элементы» обойдёт их по очереди.",
+  "Each way is zoomed to its own elements. Zoom out to see both whole boards; drag or scroll to move one. Play one to walk through it.": "Каждый вариант приближен к своим элементам. Уменьшите масштаб, чтобы увидеть оба макета целиком; двигайте макет мышью или прокруткой. Проиграйте один, чтобы пройти его по шагам.",
+  "The board as it was before the last change. Outlines show on the current design only.": "Макет до последнего изменения. Обводка видна только на текущем дизайне.",
+  "Before the last design change": "До последнего изменения дизайна",
+  "No design board is bound to this way.": "К этому варианту не привязан ни один макет.",
+  "The design did not load here; open it on the design.": "Дизайн здесь не загрузился; откройте его в просмотре дизайна.",
+  "The design did not load here.": "Дизайн здесь не загрузился."
  },
  "phrases": {
-  "Moved by you from ": "Перенесено вами из ",
-  "Since your last visit: ": "С вашего прошлого визита: ",
-  "Drawn on ": "Нарисовано на ",
-  "Status from ": "Статус из ",
-  "the feature list, and the designs agree": "списка функций, и дизайн совпадает",
-  "the feature list": "списка функций",
-  "elements outlined on ": "элементы обведены на ",
-  "a walkthrough on a live board": "проход по шагам на живом макете",
-  "a walkthrough on ": "проход по шагам на ",
   "changed on the design": "изменилось в дизайне",
   "now shown on the design": "теперь есть в дизайне",
   "no longer on the design": "больше нет в дизайне",
   "added to the list": "добавлено в список",
   "edited in the list": "изменено в списке",
-  "moved to ": "перенесено в ",
-  "Boards updated: ": "Обновлены макеты: ",
-  "Removed from the list: ": "Удалено из списка: ",
-  "Confirmed by ": "Подтвердил(а) ",
-  "Confirmed": "Подтверждено",
-  " from ": " из ",
-  "Removed from the checklist on ": "Удалено из чек-листа ",
   "Intentionally different from the original. ": "Намеренно отличается от оригинала. ",
   " The original: ": " В оригинале: ",
   "As in the original: ": "Как в оригинале: ",
-  "Works on ": "Работает на ",
-  "works on every platform": "работает на всех платформах",
-  "does not work": "не работает",
-  "not checked yet": "ещё не проверено",
-  "works": "работает",
-  "differs": "отличается",
-  " · build ": " · сборка ",
   "without a priority": "без приоритета",
   "not designed": "не нарисовано",
   "with a way to choose": "нужно выбрать вариант",
   "with an open question": "с открытым вопросом",
   "with a suggestion to triage": "с предложением на решение",
   "not working everywhere yet": "работает ещё не везде",
-  " of ": " из ",
   "On the live board: ": "На живом макете: ",
   "On the canvas: ": "На холсте: ",
-  "Not ": "Не ",
-  "Your note on ": "Ваша заметка о ",
-  "Priority for ": "Приоритет для ",
-  "Show all ": "Показать все ",
   "Show fewer": "Показать меньше",
-  "Loading ": "Загрузка ",
-  "Step ": "Шаг ",
-  "Play the ": "Проиграть ",
-  "Show the ": "Показать ",
-  "Comparing ": "Сравнение ",
-  "Remove filter ": "Убрать фильтр ",
   "Element names here were written by Claude when binding; the boards are the designers'.": "Названия элементов написал Claude при привязке; макеты — дизайнеров.",
   "Waiting on: ": "Ждёт: ",
   "Picked on the overview: ": "Выбрано в обзоре: ",
   " in your queue": " в вашей очереди",
   " (set by you)": " (задано вами)",
   "Condition of ": "Состояние: ",
-  " · with ": " · с ",
   "Needs ": "Нужна ",
   "Needed by ": "Нужна для ",
   "Related to ": "Связана с ",
-  "Suggestion · ": "Предложение · ",
   "Up: ": "Выше: ",
   "Down: ": "Ниже: ",
   "Take out of your queue: ": "Убрать из очереди: ",
-  "Undone: ": "Отменено: ",
-  "Redone: ": "Повторено: ",
-  "Undo: ": "Отменить: ",
-  "Redo: ": "Повторить: ",
   "The graph could not load here. ": "Граф здесь не загрузился. ",
-  "Remove from “": "Убрать из «",
   "Order of “": "Порядок «",
   "Size: connections · ": "Размер: связи · ",
   " (in the app)": " (есть в приложении)",
   " (roadmap, inferred)": " (по плану, предположительно)",
-  " (roadmap)": " (по плану)"
+  " (roadmap)": " (по плану)",
+  " (new)": " (новый)"
  },
  "patterns": [
   [
@@ -937,6 +1121,846 @@
   [
    "^The design changed on (.+) after you approved this feature\\. Re-review and re-approve when ready\\.$",
    "Дизайн изменился $1 после вашего одобрения. Проверьте изменения и одобрите снова, когда будет готово."
+  ],
+  [
+   "^Not ([a-z].+) yet$",
+   "Пока не $1"
+  ],
+  [
+   "^(.+) changed (.+) while your edit was recent\\. The saved version is now shown\\.$",
+   "Чужая правка ({t $1}) заменила вашу: {t $2}. Показана сохранённая версия."
+  ],
+  [
+   "^“([^“”]+)”$",
+   "«$1»"
+  ],
+  [
+   "^How people move through (.+), step by step across screens\\. Each step names its screen and the features it uses; steps on a bound design play as one walkthrough, and the rest show where the design is missing\\.$",
+   "Как люди пользуются продуктом $1: шаг за шагом, от экрана к экрану. У каждого шага указаны экран и функции; шаги с привязанным дизайном проигрываются одним проходом, а остальные показывают, где дизайна не хватает."
+  ],
+  [
+   "^This page mirrors the designs in Claude\\. When a Claude Code session starts on the (.+) project, and every few minutes while it runs, the feature-map plugin checks them, pulls boards that changed, re-applies the bindings and has Claude republish this page\\. Changes made while no session runs show up at the next start\\. The designs themselves are never written to\\.$",
+   "Эта страница повторяет дизайн из Claude. Когда начинается сеанс Claude Code в проекте $1 и каждые несколько минут, пока он идёт, плагин feature-map проверяет дизайн, забирает изменившиеся макеты, заново применяет привязки и просит Claude опубликовать страницу. Изменения, сделанные без сеанса, появятся при следующем запуске. Сам дизайн никогда не меняется."
+  ],
+  [
+   "^(Plays on the design|Drawn, not bound yet|Not drawn) · (.+)$",
+   "{t $1} · {t $2}"
+  ],
+  [
+   "^phase (\\S+)$",
+   "этап $1"
+  ],
+  [
+   "^Phase (\\d+)$",
+   "Этап $1"
+  ],
+  [
+   "^(\\d+) lost design bindings$",
+   "потеряна привязка к дизайну: $1"
+  ],
+  [
+   "^(\\d+) features? lost design bindings$",
+   "$1 {plural $1|функция потеряла|функции потеряли|функций потеряли} привязку к дизайну"
+  ],
+  [
+   "^Designs synced (.+)$",
+   "Дизайн синхронизирован $1"
+  ],
+  [
+   "^Mirrors the designs in Claude as last checked (.+)\\.$",
+   "Повторяет дизайн в Claude по состоянию на $1."
+  ],
+  [
+   "^(.+) · from (.+)$",
+   "{t $1} · из {t $2}"
+  ],
+  [
+   "^the feature list, and the designs agree \\((.+)\\)$",
+   "списка функций, и дизайн совпадает ({t $1})"
+  ],
+  [
+   "^elements outlined on (.+)$",
+   "элементы обведены на $1"
+  ],
+  [
+   "^a walkthrough on (.+)$",
+   "прохода по шагам на $1"
+  ],
+  [
+   "^ from (.+)\\. Status from (.+)\\. $",
+   " из {t $1}. Статус из {t $2}. "
+  ],
+  [
+   "^Status from (.+)\\. Confirmed by (.+) · (.+)\\. $",
+   "Статус из {t $1}. Подтвердил(а) $2 · $3. "
+  ],
+  [
+   "^Status from (.+)\\. Confirmed by (.+)\\. $",
+   "Статус из {t $1}. Подтвердил(а) $2. "
+  ],
+  [
+   "^Status from (.+)\\. Confirmed · (.+)\\. $",
+   "Статус из {t $1}. Подтверждено · $2. "
+  ],
+  [
+   "^Status from (.+)\\. Confirmed\\. $",
+   "Статус из {t $1}. Подтверждено. "
+  ],
+  [
+   "^(works|differs|does not work|not checked yet) · build (.+)$",
+   "{t $1} · сборка $2"
+  ],
+  [
+   "^(works|differs|does not work|not checked yet)( ·| \\()(.+)$",
+   "{t $1}$2$3"
+  ],
+  [
+   "^(.+): ((?:works|differs|does not work|not checked yet)(?: .+)?)$",
+   "$1: {t $2}"
+  ],
+  [
+   "^Works on (.+)$",
+   "Работает на $1"
+  ],
+  [
+   "^Show (.+) on the design$",
+   "Показать в дизайне: $1"
+  ],
+  [
+   "^Show (.+) on the design: (\\d+) elements?, (\\d+)-step walkthrough$",
+   "Показать в дизайне: $1 ($2 {plural $2|элемент|элемента|элементов}, проход в $3 {plural $3|шаг|шага|шагов})"
+  ],
+  [
+   "^Show (.+) on the design: (\\d+) elements?$",
+   "Показать в дизайне: $1 ($2 {plural $2|элемент|элемента|элементов})"
+  ],
+  [
+   "^Show the outlined elements$",
+   "Показать обведённые элементы"
+  ],
+  [
+   "^Play the (\\d+)-step walkthrough$",
+   "Проиграть проход в $1 {plural $1|шаг|шага|шагов}"
+  ],
+  [
+   "^(\\d+) suggestions?, (\\d+) waiting for your call$",
+   "$1 {plural $1|предложение|предложения|предложений}, ждут вашего решения: $2"
+  ],
+  [
+   "^(\\d+) on$",
+   "включено: $1"
+  ],
+  [
+   "^(\\d+) rows? copied$",
+   "$1 {plural $1|строка скопирована|строки скопированы|строк скопировано}"
+  ],
+  [
+   "^Gap: (.+)$",
+   "Пробел: $1"
+  ],
+  [
+   "^Your note: ([\\s\\S]+)$",
+   "Ваша заметка: $1"
+  ],
+  [
+   "^Your note on (.+)$",
+   "Ваша заметка о $1"
+  ],
+  [
+   "^Details: (.+)$",
+   "Подробности: $1"
+  ],
+  [
+   "^How it looks on (.+)$",
+   "Как это выглядит на $1"
+  ],
+  [
+   "^Removed from the checklist on (.+); kept with what was decided about it$",
+   "Удалено из чек-листа $1; сохранено вместе с решениями о функции"
+  ],
+  [
+   "^Moved by you from (.+)$",
+   "Перенесено вами с этапа {t $1}"
+  ],
+  [
+   "^(\\d+) of (\\d+) in this list$",
+   "$1 из $2 в этом списке"
+  ],
+  [
+   "^Not bound to a design yet\\. Drawn on (.+); open it from Sources below\\.$",
+   "Ещё не привязано к дизайну. Нарисовано на $1; откройте из источников ниже."
+  ],
+  [
+   "^(.+): left out of readiness\\.$",
+   "{t $1}: в готовности не учитывается."
+  ],
+  [
+   "^Proposed for (.+) in (.+)\\. An accepted addition joins the feature list when you ask Claude to update it\\.$",
+   "Предложено на этап {t $1}, раздел $2. Принятая функция попадёт в список функций, когда вы попросите Claude его обновить."
+  ],
+  [
+   "^Proposed for (.+)\\. An accepted addition joins the feature list when you ask Claude to update it\\.$",
+   "Предложено на этап {t $1}. Принятая функция попадёт в список функций, когда вы попросите Claude его обновить."
+  ],
+  [
+   "^Proposed in (.+)\\. An accepted addition joins the feature list when you ask Claude to update it\\.$",
+   "Предложено в раздел $1. Принятая функция попадёт в список функций, когда вы попросите Claude его обновить."
+  ],
+  [
+   "^Proposed\\. An accepted addition joins the feature list when you ask Claude to update it\\.$",
+   "Предложено. Принятая функция попадёт в список функций, когда вы попросите Claude его обновить."
+  ],
+  [
+   "^(Set|Changed|Chosen) by (.+) · (.+)$",
+   "{t $1}: $2 · $3"
+  ],
+  [
+   "^(Set|Changed|Chosen) · (.+)$",
+   "{t $1} · $2"
+  ],
+  [
+   "^Recorded in the bindings: (.+) chosen\\.$",
+   "Записано в привязках: выбран вариант «$1»."
+  ],
+  [
+   "^(.+) left the design, as decided; its rules can be cleared \\((.+)\\)\\.$",
+   "Больше нет в дизайне, как и решено: $1. Правила можно очистить ($2)."
+  ],
+  [
+   "^(.+)\\. Choose another way, or ask Claude to bind it again\\.$",
+   "$1. Выберите другой вариант или попросите Claude привязать заново."
+  ],
+  [
+   "^(.+): (.+) chosen$",
+   "$1: выбран вариант «$2»"
+  ],
+  [
+   "^Why, for (.+)$",
+   "Почему: $1"
+  ],
+  [
+   "^((?:Lost|May point elsewhere): .+)\\. Its walkthrough may miss steps until the binding rule is fixed\\.$",
+   "{t $1}. Пока правило привязки не исправлено, в проходе может не хватать шагов."
+  ],
+  [
+   "^((?:Lost|May point elsewhere): .+?); ((?:Lost|May point elsewhere): .+)$",
+   "{t $1}; {t $2}"
+  ],
+  [
+   "^Lost: (.+)$",
+   "Потеряно: $1"
+  ],
+  [
+   "^May point elsewhere: (.+)$",
+   "Может указывать не туда: $1"
+  ],
+  [
+   "^“(.+)” is gone from (.+); the closest element now is (.+) “(.+)” \\((\\d+)% alike\\)\\.$",
+   "«$1» больше нет в $2; ближайший элемент теперь — {t $3} «$4» (сходство $5%)."
+  ],
+  [
+   "^Show all (\\d+) elements$",
+   "Показать все $1 {plural $1|элемент|элемента|элементов}"
+  ],
+  [
+   "^Your call on (.+)$",
+   "Ваше решение: $1"
+  ],
+  [
+   "^Decision on (.+)$",
+   "Решение: $1"
+  ],
+  [
+   "^Status of (.+)$",
+   "Статус: $1"
+  ],
+  [
+   "^Priority for (.+)$",
+   "Приоритет: $1"
+  ],
+  [
+   "^Review of (.+)$",
+   "Отзыв о сценарии: $1"
+  ],
+  [
+   "^New note on (.+)$",
+   "Новая заметка: $1"
+  ],
+  [
+   "^Question for Claude about (.+)$",
+   "Вопрос для Claude: $1"
+  ],
+  [
+   "^Request for (.+)$",
+   "Задание: $1"
+  ],
+  [
+   "^Save as (.+)$",
+   "Сохранить как: {t $1}"
+  ],
+  [
+   "^sent request$",
+   "отправленный запрос"
+  ],
+  [
+   "^idea$",
+   "идея"
+  ],
+  [
+   "^question$",
+   "вопрос"
+  ],
+  [
+   "^risk$",
+   "риск"
+  ],
+  [
+   "^acceptance criterion$",
+   "критерий приёмки"
+  ],
+  [
+   "^Hand it to (.+)$",
+   "Передать: $1"
+  ],
+  [
+   "^Send to (.+)$",
+   "Отправить: $1"
+  ],
+  [
+   "^Sent to the destination\\.$",
+   "Отправлено."
+  ],
+  [
+   "^Sent to (.+)\\.$",
+   "Отправлено: $1."
+  ],
+  [
+   "^What should (.+) change, check or design for this feature\\?$",
+   "Что $1 нужно изменить, проверить или нарисовать для этой функции?"
+  ],
+  [
+   "^Task (.+) saved\\.$",
+   "Задание $1 сохранено."
+  ],
+  [
+   "^New feature · (.+)$",
+   "Новая функция · $1"
+  ],
+  [
+   "^(Improves|Feature change|Relationship|Decision proposal|Proposal) · (.+)$",
+   "{t $1} · $2"
+  ],
+  [
+   "^[Cc]onflict · ((?:open|resolved)(?: · note)?)$",
+   "Противоречие · {t $1}"
+  ],
+  [
+   "^Conflict · (.+)$",
+   "Противоречие · $1"
+  ],
+  [
+   "^(\\d+) of (\\d+) steps? play$",
+   "проигрывается $1 из $2 {plural $2|шага|шагов|шагов}"
+  ],
+  [
+   "^(\\d+) of (\\d+) steps? play · (\\d+) parts?$",
+   "проигрывается $1 из $2 {plural $2|шага|шагов|шагов} · $3 {plural $3|часть|части|частей}"
+  ],
+  [
+   "^(\\d+) parts?$",
+   "$1 {plural $1|часть|части|частей}"
+  ],
+  [
+   "^(\\d+) controls?$",
+   "$1 {plural $1|элемент управления|элемента управления|элементов управления}"
+  ],
+  [
+   "^Step (\\d+) · (.+): (.+)$",
+   "Шаг $1 · $2: {t $3}"
+  ],
+  [
+   "^Drawn on (.+), not bound yet$",
+   "Нарисовано на $1, ещё не привязано"
+  ],
+  [
+   "^(Live|Clickable|Drawn|Not drawn) · (.+)$",
+   "{t $1} · {t $2}"
+  ],
+  [
+   "^possible from (.+)$",
+   "возможен с этапа {t $1}"
+  ],
+  [
+   "^[Ff]low · ((?:proposed|agreed|needs changes)(?: · note)?)$",
+   "Сценарий · {t $1}"
+  ],
+  [
+   "^[Qq]uestion · ((?:open|decided)(?: · note)?)$",
+   "Вопрос · {t $1}"
+  ],
+  [
+   "^(open|decided|resolved|proposed|agreed|needs changes) · note$",
+   "{t $1} · заметка"
+  ],
+  [
+   "^([Ii]dea|[Qq]uestion|[Rr]isk|[Aa]cceptance criterion|[Ss]ent request) · ([\\s\\S]*)$",
+   "{t $1} · $2"
+  ],
+  [
+   "^[Ss]uggestion · (.+)$",
+   "Предложение · {t $1}"
+  ],
+  [
+   "^[Ff]eature · (.+)$",
+   "Функция · {t $1}"
+  ],
+  [
+   "^(.+) · note$",
+   "{t $1} · заметка"
+  ],
+  [
+   "^(Must|Should|Could|Won't) · (.+)$",
+   "{t $1} · {t $2}"
+  ],
+  [
+   "^moved to (.+)$",
+   "перенесено на этап {t $1}"
+  ],
+  [
+   "^[Ww]ays drawn · (.+) · why$",
+   "Варианты · {t $1} · почему"
+  ],
+  [
+   "^[Ww]ays drawn · (.+)$",
+   "Варианты · {t $1}"
+  ],
+  [
+   "^chose (.+)$",
+   "выбран «$1»"
+  ],
+  [
+   "^rejected (.+)$",
+   "отклонено: $1"
+  ],
+  [
+   "^[Aa]gent task · ([a-z_]+) · ([\\s\\S]+)$",
+   "Задание агенту · {t $1} · $2"
+  ],
+  [
+   "^[Aa]gent task · ([a-z_]+)$",
+   "Задание агенту · {t $1}"
+  ],
+  [
+   "^Since your last visit: (.+)$",
+   "С вашего прошлого визита: {t $1}"
+  ],
+  [
+   "^New since your last visit: (.+)$",
+   "Новое с вашего прошлого визита: {t $1}"
+  ],
+  [
+   "^and (\\d+) more: Show these features lists them all\\.$",
+   "и ещё $1: «Показать эти функции» покажет все."
+  ],
+  [
+   "^Boards updated: (.+)\\.$",
+   "Обновлены макеты: {t $1}."
+  ],
+  [
+   "^Removed from the list: (.+)\\.$",
+   "Удалено из списка: $1."
+  ],
+  [
+   "^Remove filter (.+)$",
+   "Убрать фильтр: {t $1}"
+  ],
+  [
+   "^(\\d+) controls? on the screens below (?:is|are) not bound to any feature: bind them, or leave them if they belong to no feature\\.$",
+   "На экранах ниже {plural $1|не привязан|не привязаны|не привязаны} ни к одной функции $1 {plural $1|элемент управления|элемента управления|элементов управления}: привяжите их или оставьте, если они не относятся ни к одной функции."
+  ],
+  [
+   "^Every binding was found in the current designs \\((\\d+) rules?\\) · synced (.*)\\.$",
+   "Все привязки нашлись в текущем дизайне (правил: $1) · синхронизировано $2."
+  ],
+  [
+   "^(\\d+) files? in step with the design · version (.+)$",
+   "$1 {plural $1|файл совпадает|файла совпадают|файлов совпадают} с дизайном · версия {t $2}"
+  ],
+  [
+   "^Nothing here$",
+   "Здесь пусто"
+  ],
+  [
+   "^(.+), (\\d+) features?$",
+   "{t $1}, $2 {plural $2|функция|функции|функций}"
+  ],
+  [
+   "^Position in (.+)$",
+   "Позиция в списке «$1»"
+  ],
+  [
+   "^Name of (.+)$",
+   "Название: $1"
+  ],
+  [
+   "^New list “(.+)”$",
+   "Новый список «$1»"
+  ],
+  [
+   "^Delete the list “(.+)”$",
+   "Удалить список «$1»"
+  ],
+  [
+   "^Move (.+) to the top of the queue$",
+   "Поставить в начало очереди: $1"
+  ],
+  [
+   "^Add (.+) to the end of the queue$",
+   "Добавить в конец очереди: $1"
+  ],
+  [
+   "^Move “(.+)” up in the queue$",
+   "Поднять «$1» в очереди"
+  ],
+  [
+   "^Move “(.+)” down in the queue$",
+   "Опустить «$1» в очереди"
+  ],
+  [
+   "^Move “(.+)” in the queue$",
+   "Переставить «$1» в очереди"
+  ],
+  [
+   "^Remove (.+) from the queue$",
+   "Убрать из очереди: $1"
+  ],
+  [
+   "^Add (.+) to “(.+)”$",
+   "Добавить в «$2»: $1"
+  ],
+  [
+   "^Remove from “(.+)”$",
+   "Убрать из «$1»"
+  ],
+  [
+   "^Remove (.+) from “(.+)”$",
+   "Убрать из «$2»: $1"
+  ],
+  [
+   "^Set condition for (.+)$",
+   "Задать состояние: $1"
+  ],
+  [
+   "^Set priority for “(.+)”$",
+   "Задать приоритет: «$1»"
+  ],
+  [
+   "^Set priority for (.+)$",
+   "Задать приоритет: $1"
+  ],
+  [
+   "^Move “(.+)” to #(\\d+) in “(.+)”$",
+   "Переставить «$1» на место $2 в «$3»"
+  ],
+  [
+   "^Move (.+) to #(\\d+) in “Your queue”$",
+   "Переставить на место $2 в «Ваша очередь»: {t $1}"
+  ],
+  [
+   "^Move (\\d+ features?) to #(\\d+) in “(.+)”$",
+   "Переставить на место $2 в «$3»: {t $1}"
+  ],
+  [
+   "^Move (.+) to #(\\d+) in “(.+)”$",
+   "Переставить на место $2 в «$3»: $1"
+  ],
+  [
+   "^Move “(.+)” up in “(.+)”$",
+   "Поднять «$1» в «$2»"
+  ],
+  [
+   "^Move “(.+)” down in “(.+)”$",
+   "Опустить «$1» в «$2»"
+  ],
+  [
+   "^Move “(.+)” to (.+)$",
+   "Перенести «$1» на этап: {t $2}"
+  ],
+  [
+   "^Move (\\d+ .+) to (.+)$",
+   "Перенести на этап: {t $2} ($1)"
+  ],
+  [
+   "^Link “(.+)” and “(.+)”$",
+   "Связать «$1» и «$2»"
+  ],
+  [
+   "^“(.+)” needs “(.+)”$",
+   "«$1» зависит от «$2»"
+  ],
+  [
+   "^“(.+)” is related to “(.+)”$",
+   "«$1» и «$2» связаны"
+  ],
+  [
+   "^Note on flow “(.+)”$",
+   "Заметка к сценарию «$1»"
+  ],
+  [
+   "^Review flow “(.+)”$",
+   "Отзыв о сценарии «$1»"
+  ],
+  [
+   "^Note on “(.+)”$",
+   "Заметка к «$1»"
+  ],
+  [
+   "^Note on (\\d+ .+)$",
+   "Заметка: $1"
+  ],
+  [
+   "^(Idea|Question|Risk|Acceptance criterion) on (.+)$",
+   "{t $1}: $2"
+  ],
+  [
+   "^Choose (.+) for (.+)$",
+   "Выбрать «$1» для «$2»"
+  ],
+  [
+   "^Reject (.+) for (.+)$",
+   "Отклонить «$1» для «$2»"
+  ],
+  [
+   "^Restore (.+) for (.+)$",
+   "Вернуть «$1» для «$2»"
+  ],
+  [
+   "^Clear the choice for (.+)$",
+   "Сбросить выбор для «$1»"
+  ],
+  [
+   "^Update the rationale for (.+)$",
+   "Изменить обоснование для «$1»"
+  ],
+  [
+   "^Update status of “(.+)”$",
+   "Изменить статус: «$1»"
+  ],
+  [
+   "^Update note on “(.+)”$",
+   "Изменить заметку: «$1»"
+  ],
+  [
+   "^Set suggestion “(.+)” to (.+)$",
+   "Предложение «$1»: {t $2}"
+  ],
+  [
+   "^Confirm “(.+)”$",
+   "Подтвердить «$1»"
+  ],
+  [
+   "^Unconfirm “(.+)”$",
+   "Снять подтверждение: «$1»"
+  ],
+  [
+   "^Can't undo “(.+)”: “(.+)” has changed since then\\.$",
+   "Нельзя отменить «{t $1}»: «$2» с тех пор изменилось."
+  ],
+  [
+   "^Can't redo “(.+)”: “(.+)” has changed since then\\.$",
+   "Нельзя повторить «{t $1}»: «$2» с тех пор изменилось."
+  ],
+  [
+   "^Undone: (.+)$",
+   "Отменено: {t $1}"
+  ],
+  [
+   "^Redone: (.+)$",
+   "Повторено: {t $1}"
+  ],
+  [
+   "^(Undo|Redo): (.+) \\((\\S+)\\)$",
+   "{t $1}: {t $2} ($3)"
+  ],
+  [
+   "^Undo: (.+)$",
+   "Отменить: {t $1}"
+  ],
+  [
+   "^Redo: (.+)$",
+   "Повторить: {t $1}"
+  ],
+  [
+   "^Selected (\\d+) features?: (.+)$",
+   "Выделено $1: {t $2}"
+  ],
+  [
+   "^(\\d+) features? → (.+)$",
+   "$1 {plural $1|функция|функции|функций} → {t $2}"
+  ],
+  [
+   "^(No priority|Must|Should|Could|Won't|Status from the map|Approved|Ready for approval|Needs a decision|Needs decision|Needs more work|Needs refinement|Experimental) · (\\d+ .+)$",
+   "{t $1} · $2"
+  ],
+  [
+   "^Delete the list (.+)$",
+   "Удалить список: $1"
+  ],
+  [
+   "^Add the (\\d+) selected features? to (.+)$",
+   "Добавить $1 {plural $1|выделенную функцию|выделенные функции|выделенных функций} в {t $2}"
+  ],
+  [
+   "^Picked up (.+)\\. Use the left and right arrow keys to choose a phase, Enter to move, or Escape to cancel\\.$",
+   "Взята функция «$1». Стрелками влево и вправо выберите этап, Enter — перенести, Escape — отменить."
+  ],
+  [
+   "^(.+) will move to (.+)\\.$",
+   "«$1» перейдёт на этап {t $2}."
+  ],
+  [
+   "^(.+) moved to (.+)\\.$",
+   "«$1» теперь на этапе {t $2}."
+  ],
+  [
+   "^(.+) remains in its current phase\\.$",
+   "«$1» остаётся на своём этапе."
+  ],
+  [
+   "^Move cancelled for (.+)\\.$",
+   "Перенос отменён: «$1»."
+  ],
+  [
+   "^Open (“.+”)$",
+   "Открыть {t $1}"
+  ],
+  [
+   "^Press (“.+”)$",
+   "Нажать {t $1}"
+  ],
+  [
+   "^Write in (“.+”)$",
+   "Написать в {t $1}"
+  ],
+  [
+   "^Step (\\d+)$",
+   "Шаг $1"
+  ],
+  [
+   "^Element (\\d+) of (\\d+)$",
+   "Элемент $1 из $2"
+  ],
+  [
+   "^Every bound element is outlined\\. Press Play to walk through (\\d+) steps?\\.$",
+   "Все привязанные элементы обведены. Нажмите «Проиграть шаги», чтобы пройти $1 {plural $1|шаг|шага|шагов}."
+  ],
+  [
+   "^Done · (\\d+) steps?\\. Play again, or click any element on the right\\.$",
+   "Готово · $1 {plural $1|шаг|шага|шагов}. Проиграйте снова или нажмите любой элемент справа."
+  ],
+  [
+   "^Comparing (.+) and (.+)$",
+   "Сравнение: $1 и $2"
+  ],
+  [
+   "^Before the last change: (.+)$",
+   "До последнего изменения: $1"
+  ],
+  [
+   "^Before the last design change · replaced (.+)$",
+   "До последнего изменения дизайна · заменено $1"
+  ],
+  [
+   "^Loading (.+)…$",
+   "Загрузка: $1…"
+  ],
+  [
+   "^([+−] )?heading “([\\s\\S]+)”$",
+   "$1заголовок «$2»"
+  ],
+  [
+   "^([+−] )?button “([\\s\\S]+)”$",
+   "$1кнопка «$2»"
+  ],
+  [
+   "^([+−] )?a “([\\s\\S]+)”$",
+   "$1ссылка «$2»"
+  ],
+  [
+   "^([+−] )?(?:input|textarea|select) “([\\s\\S]+)”$",
+   "$1поле «$2»"
+  ],
+  [
+   "^([+−] )?([a-z][a-z0-9-]*) “([\\s\\S]+)”$",
+   "$1$2 «$3»"
+  ],
+  [
+   "^([^:;]+): ((?:feature|suggestion|idea|question|risk|acceptance criterion|sent request|conflict|ways drawn|flow|agent task) · .+)$",
+   "{t $1}: {t $2}"
+  ],
+  [
+   "^(.+?); (.+?)(\\.?)$",
+   "{t $1}; {t $2}$3"
+  ],
+  [
+   "^moved to (.+)\\.$",
+   "перенесено на этап {t $1}."
+  ],
+  [
+   "^(.+) · with (.+) and (\\d+) more$",
+   "{t $1} · вместе с: $2 и ещё $3"
+  ],
+  [
+   "^(.+) · with (.+)$",
+   "{t $1} · вместе с: $2"
+  ],
+  [
+   "^Not (?!now$)([a-z].+)$",
+   "Пока не $1"
+  ],
+  [
+   "^(\\d+) of (\\d+)$",
+   "$1 из $2"
+  ],
+  [
+   "^of (\\d+) designed and decided$",
+   "из $1 нарисованы и решены"
+  ],
+  [
+   "^of (\\d+) (.+)$",
+   "из $1 {t $2}"
+  ],
+  [
+   "^Show all (\\d+)$",
+   "Показать все: $1"
+  ],
+  [
+   "^(Decided|Resolved) by (.+) · (.+)$",
+   "{t $1}: $2 · $3"
+  ],
+  [
+   "^(Decided|Resolved|Set|Changed|Chosen) · (.+)$",
+   "{t $1} · $2"
+  ],
+  [
+   "^Steps? ([\\d, ]+) · (.+)$",
+   "Шаг $1 · $2"
+  ],
+  [
+   "^Delete (.+)$",
+   "Удалить: $1"
+  ],
+  [
+   "^(.+) → (Not phased)$",
+   "$1 → {t $2}"
+  ],
+  [
+   "^(.+) is related to (.+)$",
+   "$1 и $2 связаны"
+  ],
+  [
+   "^(.+) needs (.+)$",
+   "$1 зависит от $2"
   ]
  ]
 }
