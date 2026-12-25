@@ -21,7 +21,7 @@ import {
   words,
 } from "./git.mjs";
 import { withFolderLockSync } from "./lock.mjs";
-import { cleaned, commit, whoSaves } from "./message.mjs";
+import { cleaned, commit, fromLine, whoSaves } from "./message.mjs";
 import { answersText, datedAnswers } from "./move-answers.mjs";
 import { asInGit, withKept } from "./move-bytes.mjs";
 import { differText, pageOf } from "./move-compare.mjs";
@@ -55,7 +55,7 @@ function firstMessage({ top, places, from, branch }) {
   return cleaned(
     [
       "The map, moved from the code to a branch of its own",
-      `From the commit ${from}${branch ? ` of ${branch}` : ""}: ${[...new Set(near)].join(", ")}.`,
+      fromLine(from, branch, [...new Set(near)]),
       `The tool in tool/ is version ${VERSION}.`,
     ].join("\n"),
   );

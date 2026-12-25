@@ -1,7 +1,8 @@
 // @ts-check
 // The commits of the map's branch: whose they are, and what they say.
 
-import { mapGit } from "./git.mjs";
+import { commitOf, git } from "../git.mjs";
+import { FETCHED_REF, MAP_REF, mapGit } from "./git.mjs";
 
 /** @typedef {Record<string, string>} Person  the variables that tell Git */
 
@@ -84,3 +85,23 @@ export const commit = (dir, who, message, tree, parents) =>
     ],
     { env: who, input: message + "\n" },
   );
+
+/** Where a moved map is from, for the message of its first commit: its folder, then the designs'. @param {string} from @param {string} branch @param {string[]} folders */
+export const fromLine = (from, branch, folders) =>
+  `From the commit ${from}${branch ? ` of ${branch}` : ""}: ${folders.join(", ")}.`;
+
+/**
+ * The folder of the code that the map's branch was made from, as its first commit says; null when it does not say.
+ * @param {string} top
+ */
+export function cameFrom(top) {
+  try {
+    const ref = commitOf(top, MAP_REF) || commitOf(top, FETCHED_REF);
+    const args = ["log", "--max-parents=0", "--format=%B", ref];
+    const said = /^From the commit [0-9a-f]{40,}(?: of [^:]+)?: (.+?)\/[,.]/m;
+    const folder = said.exec(git(top, args))?.[1];
+    return folder ? { folder } : null;
+  } catch {
+    return null;
+  }
+}

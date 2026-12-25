@@ -15,6 +15,8 @@ import { changes, treeOf } from "./files.mjs";
 import { MAP_BRANCH, idOf, real, several, words } from "./git.mjs";
 import { withFolderLock } from "./lock.mjs";
 import { nameOf } from "./merge-commits.mjs";
+import { cameFrom } from "./message.mjs";
+import { markerIn } from "./move-places.mjs";
 import { halfMoved } from "./move-started.mjs";
 import { headOf } from "./place.mjs";
 import { rememberSelf, toolCheck, unknownText } from "./releases.mjs";
@@ -76,17 +78,47 @@ function projectOf({ cmd, pos, options }) {
 }
 
 /**
+ * Whether the project's map was moved from this config: a repository can have other maps. null: that cannot be told.
+ * The branch says the folder, and the code's marker, while it is there, the config.
+ * @param {string} root
+ * @param {string} config
+ */
+function movedFrom(root, config) {
+  const from = cameFrom(root);
+  if (from && real(path.dirname(config)) !== real(path.join(root, from.folder)))
+    return false;
+  const named = markerIn(root).config;
+  const same =
+    typeof named === "string"
+      ? real(path.join(root, named)) === real(config)
+      : !!from && path.basename(config) === "config.json";
+  return same || null;
+}
+
+/**
  * The copy of a moved map that stays in the code until somebody deletes it: the page is not made from it any more. What
  * to say when a command names its config, else "".
  * @param {ReturnType<typeof glance>} line
+ * @returns {{ old: string, sure: boolean }}
  */
 function oldCopy({ cmd, pos }) {
-  if (APART.includes(cmd) || !/\.json$/.test(pos[0] || "")) return "";
-  if (!fs.existsSync(pos[0])) return "";
+  const none = { old: "", sure: false };
+  if (APART.includes(cmd) || !/\.json$/.test(pos[0] || "")) return none;
+  if (!fs.existsSync(pos[0])) return none;
   const { kind, root } = findMap(path.dirname(path.resolve(pos[0])));
-  if (kind !== "own") return "";
+  const from = kind === "own" ? movedFrom(root, path.resolve(pos[0])) : false;
+  if (from === false) return none;
   const config = path.join(real(root), MAP_DIR, "config.json");
-  return `${pos[0]} is an old copy: the map has the branch ${MAP_BRANCH} now, use ${path.relative(real("."), config)}.`;
+  const use = `use ${path.relative(real("."), config)}`;
+  return from
+    ? {
+        old: `${pos[0]} is an old copy: the map has the branch ${MAP_BRANCH} now, ${use}.`,
+        sure: true,
+      }
+    : {
+        old: `${pos[0]} may be an old copy: a map of this project has the branch ${MAP_BRANCH}. If it is that one, ${use}.`,
+        sure: false,
+      };
 }
 
 /** What a save says: what the command said, or the command itself. @param {string[]} argv @param {string[]} said */
@@ -116,8 +148,8 @@ export async function withMap(argv, run) {
   const line = glance(argv);
   const root = projectOf(line);
   if (!root) {
-    const old = oldCopy(line);
-    if (old && writes(line)) throw new Error(`${old} Nothing was changed`);
+    const { old, sure } = oldCopy(line);
+    if (sure && writes(line)) throw new Error(`${old} Nothing was changed`);
     if (old) console.error(`note: ${old}`);
     return run();
   }
