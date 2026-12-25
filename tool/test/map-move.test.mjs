@@ -4,8 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { build } from "../lib/build.mjs";
 import { gitBytes } from "../lib/git.mjs";
-import { folder, head, inFolder, tip } from "./helpers/map-repos.mjs";
+import { loadConfig } from "../lib/project.mjs";
+import { folder, head, inFolder, place, tip } from "./helpers/map-repos.mjs";
 import {
   BOARD,
   CFG,
@@ -21,8 +23,10 @@ import {
   namesIn,
   onBranch,
   refs,
+  settled,
 } from "./helpers/map-moves.mjs";
 import { command } from "./helpers/map-saves.mjs";
+import { builtData } from "./helpers/page-data.mjs";
 
 /** @typedef {import("./helpers/repo.mjs").Repo} Repo */
 
@@ -270,4 +274,51 @@ test("the branch says which folder it is from: that copy is refused, another map
   });
   const other = await command(p.root, ["build", "other-map/config.json"]);
   assert.deepEqual([other.code, other.err], [0, ""]);
+});
+
+const MUTE = "export const Mute = () => (\n  <Text>Mute the drum</Text>\n);\n";
+
+test("a map with saved screens in its folder, or in a design's, is moved, and the page names their new place", () => {
+  for (const [at, to, more] of /** @type {const} */ ([
+    ["feature-map/log/app-ui", "log/app-ui", {}],
+    ["design/app/screens", "design/app/screens", {}],
+    ["feature-map/log/app-ui", "log/app-ui", { evidence: false }],
+  ])) {
+    const p = movable((q) => {
+      q.put("app/src/Mute.tsx", MUTE);
+      q.put(`${at}/mixer.txt`, "Mute the drum\n");
+      q.edit((c) => {
+        c.import.app.ui = [path.posix.relative("feature-map", at)];
+        Object.assign(c.import, more);
+      });
+    });
+    const said = p.run(...WRITE);
+    assert.match(said, /saved screens/);
+    const out = place();
+    build(loadConfig(path.join(p.root, OWN)), { dry: true, out });
+    const data = JSON.stringify(builtData(out));
+    // Without evidence the project is the map's folder itself.
+    const top = "evidence" in more ? "" : ".feature-map/";
+    assert.ok(data.includes(`"${top}${to}/mixer.txt"`));
+    assert.ok(!data.includes(`"${at}/mixer.txt"`));
+    assert.match(onBranch(p, "config.json"), new RegExp(`"${to}"`));
+    settled(p);
+  }
+});
+
+test("saved screens do not hide another difference of the page", async () => {
+  const p = movable((q) => {
+    q.put("app/src/Mute.tsx", MUTE);
+    q.put("feature-map/log/app-ui/mixer.txt", "Mute the drum\n");
+    q.edit((c) => (c.import.app.ui = ["log/app-ui"]));
+  });
+  const r = await meddled(
+    p,
+    `if (words.includes("worktree add") && !globalThis.once) {
+      globalThis.once = true;
+      fs.appendFileSync("docs/plan.md", "MX-02 too, since now\\n");
+    }`,
+  );
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.err, /builds a different page/);
 });
