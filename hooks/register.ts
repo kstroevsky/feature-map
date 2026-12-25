@@ -27,6 +27,7 @@ import {
   blocked,
   closedText,
   openMap,
+  told,
   unknownText,
   withNotes,
 } from "./runtime/map";
@@ -119,6 +120,7 @@ async function sync($: any, reason: string): Promise<string> {
     const why = blocked(map);
     if (why) {
       last = why;
+      told(map);
       const unknown = unknownText(map);
       $.ui.status(
         `designs: ${unknown ? "unknown copy of the tool" : map?.unsure ? "where the map is could not be found out" : "the map is not open"}, see /designs status`,
@@ -669,7 +671,10 @@ export const register: Register = (on) => {
       const map = await openMap($);
       const runs = ["fold", "reorganize", "doctor"].includes(arg);
       const why = runs ? blocked(map) : closedText(map);
-      if (why) return { text: await withNotes($, why) };
+      if (why) {
+        told(map);
+        return { text: await withNotes($, why) };
+      }
     }
     if (arg === "trust") {
       const { ok, text } = await acceptTool($);

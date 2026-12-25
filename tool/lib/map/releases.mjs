@@ -14,8 +14,8 @@ import { several, words } from "./git.mjs";
 /** @typedef {Record<string, string>} Files  the SHA-256 of each file of a copy, by its name */
 /**
  * known: a release, or the copy that runs; trusted: a person accepted these files for this repository; changed: the
- * files that are not the release's, when it can be told
- * @typedef {{ version: string, known: boolean, trusted: boolean, changed: string[] }} ToolCheck
+ * files that are not the release's, when it can be told; digest: one hash for all its files, "" when not all can be read
+ * @typedef {{ version: string, known: boolean, trusted: boolean, changed: string[], digest: string }} ToolCheck
  */
 
 /** One hash for all files of a copy. @param {Files} files */
@@ -97,13 +97,17 @@ function isTrusted(root, digest) {
  */
 export function toolCheck(dir, { root } = {}) {
   /** @type {ToolCheck} */
-  const check = { version: "", known: false, trusted: false, changed: [] };
+  const check = {
+    ...{ version: "", known: false, trusted: false },
+    ...{ changed: [], digest: "" },
+  };
   try {
     const files = ownedFiles(dir);
+    check.digest = digestOf(files);
     check.version = versionAt(dir);
     if (!check.version) return check;
     check.known = isKnown(files);
-    check.trusted = !!root && isTrusted(root, digestOf(files));
+    check.trusted = !!root && isTrusted(root, check.digest);
     const released = check.known ? null : releasedFiles(dir, check.version);
     if (released)
       check.changed = [
@@ -116,12 +120,12 @@ export function toolCheck(dir, { root } = {}) {
 }
 
 /**
- * Accepts the files a copy has now, for this repository: it is in Git's settings here, not on the branch.
- * @param {string} dir
+ * Accepts the files with this digest for this repository: it is in Git's settings here, not on the branch.
+ * @param {string} digest
  * @param {string} root
  */
-export function trustTool(dir, root) {
-  git(root, ["config", "--local", TRUSTED, digestOf(ownedFiles(dir))]);
+export function trustTool(digest, root) {
+  git(root, ["config", "--local", TRUSTED, digest]);
 }
 
 /**
@@ -145,6 +149,9 @@ export function copyIn(home, usual) {
   return plain && parts.pop() === "bind.mjs" ? parts.join("/") : "";
 }
 
+/** As many characters of a digest name the files of a copy. */
+export const SHORT = 12;
+
 /** What a person can do about a copy that is not known. @param {string} dir @param {ToolCheck} check */
-export const unknownText = (dir, { version, changed }) =>
-  `the copy of the tool in ${dir} (${version || "no version"}) is no release that this one (${VERSION}) knows${changed.length ? ` (changed: ${several(changed)})` : ""}: look at it, then \`where --trust\` accepts these files for this repository. If the copy is the newer one, update this tool instead (in Claude Code, the feature-map plugin)`;
+export const unknownText = (dir, { version, changed, digest }) =>
+  `the copy of the tool in ${dir} (${version || "no version"}) is no release that this one (${VERSION}) knows${changed.length ? ` (changed: ${several(changed)})` : ""}: look at it, then \`where --trust${digest && ` --files ${digest.slice(0, SHORT)}`}\` accepts these files for this repository. If the copy is the newer one, update this tool instead (in Claude Code, the feature-map plugin)`;

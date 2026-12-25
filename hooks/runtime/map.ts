@@ -26,6 +26,8 @@ export type MapStatus = {
     known: boolean;
     trusted: boolean;
     changed: string[];
+    /** One hash for all its files, "" when not all could be read. */
+    digest: string;
   } | null;
 };
 
@@ -74,6 +76,14 @@ export function closedText(map: MapStatus | null): string {
 /** File names from the branch go into prompts: only what a name of the tool's files can have. */
 const plain = (name: string) => name.replace(/[^\w./-]/g, "?").slice(0, 80);
 
+const digestOf = (map: MapStatus | null) => map?.tool?.digest || "";
+/** The files of the unknown copy that the person was told of last: only these can be accepted. */
+let shown = "";
+/** Notes that the person is told of the copy as it was looked at. */
+export function told(map: MapStatus | null): void {
+  if (unknownText(map)) shown = digestOf(map);
+}
+
 /** Why the copy of the tool on the branch is not run, or "". */
 export function unknownText(map: MapStatus | null): string {
   if (!map || map.kind !== "own" || closedText(map)) return "";
@@ -81,6 +91,7 @@ export function unknownText(map: MapStatus | null): string {
   if (tool && (tool.known || tool.trusted)) return "";
   const changed = (tool && tool.changed) || [];
   const names = changed.slice(0, 8).map(plain);
+  const digest = digestOf(map).slice(0, 12);
   return [
     `The copy of the tool on the map's branch${tool && tool.version ? ` (${plain(tool.version)})` : ""} is not a release this plugin knows, so it was not run.`,
     ...(names.length
@@ -88,7 +99,7 @@ export function unknownText(map: MapStatus | null): string {
           `Changed files: ${names.join(", ")}${changed.length > names.length ? ` (+${changed.length - names.length} more)` : ""}.`,
         ]
       : []),
-    "If the copy is newer than the plugin, update the plugin. If you know these changes, /designs trust accepts the files as they are now, for this repository.",
+    `If the copy is newer than the plugin, update the plugin. If you know these changes, /designs trust accepts these files${digest && ` (${digest})`}, for this repository.`,
   ].join("\n");
 }
 
@@ -116,7 +127,7 @@ export async function withNotes($: any, text: string): Promise<string> {
   return [text, ...notes.map((n) => `! ${n}`)].join("\n");
 }
 
-/** /designs trust: accepts the files that the map's copy of the tool has now. */
+/** /designs trust: accepts the files of the map's copy of the tool that the person was told of. */
 export async function acceptTool(
   $: any,
 ): Promise<{ ok: boolean; text: string }> {
@@ -126,7 +137,14 @@ export async function acceptTool(
       ok: false,
       text: "Only a map with a branch of its own has a copy of the tool to accept.",
     };
-  const r = await where($, root, "--trust");
+  if (!shown) {
+    const map = await openMap($);
+    told(map);
+    const why = blocked(map);
+    if (why) return { ok: false, text: why };
+  }
+  const r = await where($, root, "--trust", "--files", shown);
+  shown = "";
   return r.exitCode === 0
     ? { ok: true, text: r.stdout.trim() }
     : { ok: false, text: "Not accepted: " + (r.stderr || r.stdout).trim() };

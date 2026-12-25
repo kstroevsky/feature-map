@@ -367,7 +367,7 @@ const HELP = `feature-bind: bind design elements to features and build a feature
   node bind.mjs init [folder] --name "Product" [--map <map url>] --canvas id=<design url>[,kind=html] ...
                 [--phases "MVP, Beta, Launch"] [--current MVP]
                                                 Creates a feature map (config, lists, settings, sync marker).
-  node bind.mjs where [root] [--checkout] [--json] [--trust]
+  node bind.mjs where [root] [--checkout] [--json] [--trust [--files <digest>]]
                                                 Where the project's map is: in the code, or on a branch of its own,
                                                 feature-map, that each checkout of the code opens in its hidden folder
                                                 .feature-map/. --checkout opens that folder, or moves it forward to
@@ -375,7 +375,8 @@ const HELP = `feature-bind: bind design elements to features and build a feature
                                                 they are. Without it nothing changes. A command with no <config> named
                                                 works on the map in that folder, if the project has one.
                                                 --trust accepts the copy of the tool there, as its files are now, for
-                                                this repository, when it is no release that this copy knows.
+                                                this repository, when it is no release that this copy knows;
+                                                with --files only if they are still those that where named.
   node bind.mjs save "<message>" [--mine <record>]... [--branch <record>]... [--from <name>]
                                                 Saves the edits in .feature-map/ to the branch feature-map, together with
                                                 what other checkouts saved there. The tool's own commands do that

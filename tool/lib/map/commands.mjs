@@ -20,7 +20,13 @@ import { movedText, planText, stopText } from "./move-text.mjs";
 import { moveMap, planMove } from "./move.mjs";
 import { newest } from "./newest.mjs";
 import { headOf } from "./place.mjs";
-import { copyIn, toolCheck, trustTool, unknownText } from "./releases.mjs";
+import {
+  SHORT,
+  copyIn,
+  toolCheck,
+  trustTool,
+  unknownText,
+} from "./releases.mjs";
 import { defaultConfig } from "./run.mjs";
 import { saveCommand } from "./save-text.mjs";
 import { saveMap, unsavedSaves } from "./save.mjs";
@@ -73,6 +79,7 @@ function toolIn(map) {
         known: false,
         trusted: false,
         changed: [MARKER],
+        digest: "",
       };
 }
 
@@ -84,8 +91,13 @@ export function refuseSecond(root) {
   throw new Error([why, ...map.notes].join("\n"));
 }
 
-/** Accepts the copy of the tool as it is now. @param {MapStatus} map @returns {string} */
-function trust(map) {
+/**
+ * Accepts the copy of the tool as it is now.
+ * @param {MapStatus} map
+ * @param {string} [shown]  the digest of the files a person was shown, or its beginning: only those are accepted
+ * @returns {string}
+ */
+function trust(map, shown) {
   const { folder, at } = toolOf(map);
   const check = at ? toolCheck(at) : null;
   if (!check?.version)
@@ -96,8 +108,15 @@ function trust(map) {
       ].join("\n"),
     );
   if (check.known) return `${folder} is a released copy: nothing to accept`;
+  if (
+    shown !== undefined &&
+    (shown.length < SHORT || !check.digest.startsWith(shown))
+  )
+    throw new Error(
+      `not accepted: the files in ${folder} have changed since they were shown. \`where\` says what they are now`,
+    );
   try {
-    trustTool(at, map.root);
+    trustTool(check.digest, map.root);
   } catch (e) {
     throw new Error(`${folder} is not accepted: ${words(e)}`);
   }
@@ -224,7 +243,8 @@ const ANSWER = 20_000;
 
 /**
  * @typedef {{
- *   checkout?: boolean, json?: boolean, write?: boolean, from?: string, trust?: boolean, force?: boolean,
+ *   checkout?: boolean, json?: boolean, write?: boolean, from?: string, trust?: boolean, files?: string,
+ *   force?: boolean,
  *   mine?: string | string[], branch?: string | string[],
  * }} MapOptions
  */
@@ -242,7 +262,7 @@ export async function runMapCommand(cmd, pos, opts) {
   else if (cmd === "where") {
     const { checkout } = opts;
     const map = findMap(pos[0] || ".", { checkout, wait: ANSWER });
-    const said = opts.trust ? trust(map) : "";
+    const said = opts.trust ? trust(map, opts.files) : "";
     console.log(
       opts.json
         ? JSON.stringify(statusOf(map), null, 2)

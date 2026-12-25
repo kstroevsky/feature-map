@@ -233,7 +233,7 @@ The folder stays behind the branch until its save is settled.
 
 ### The copy of the tool, and upgrading it
 
-The copy on the branch is a program that no pull request reviews. The plugin runs it only when its files are those of a release it knows. Otherwise it names the changed files and asks. If you know the changes, `/designs trust` (or `node <plugin>/tool/bind.mjs where --trust`, run with the plugin's copy, not the branch's) accepts the files as they are now, for this repository. The acceptance is kept in the repository's local Git settings, not on the branch.
+The copy on the branch is a program that no pull request reviews. The plugin runs it only when its files are those of a release it knows. Otherwise it names the changed files and asks. If you know the changes, `/designs trust` (or `node <plugin>/tool/bind.mjs where --trust`, run with the plugin's copy, not the branch's) accepts the files that were shown, for this repository; when they have changed since, it says so instead. The acceptance is kept in the repository's local Git settings, not on the branch.
 
 `upgrade` replaces the copy that `.feature-map.json` names and saves it, so one upgrade reaches every checkout:
 

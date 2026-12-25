@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { VERSION, vendor, versionAt } from "../lib/setup.mjs";
+import { VERSION, ownedFiles, vendor, versionAt } from "../lib/setup.mjs";
 import { legacyVendorHashes } from "../lib/legacy-vendor-hashes.mjs";
 import { RELEASES, copyIn, digestOf, toolCheck } from "../lib/map/releases.mjs";
 import { withOriginalTool } from "./helpers/original-panel.mjs";
@@ -67,7 +67,9 @@ const older = () => {
 
 test("this copy and the stored 0.11.0 one are known; one changed file is named", async () => {
   const dir = copied();
-  assert.deepEqual(toolCheck(dir), {
+  const { digest, ...check } = toolCheck(dir);
+  assert.equal(digest, digestOf(ownedFiles(dir)));
+  assert.deepEqual(check, {
     version: VERSION,
     known: true,
     trusted: false,
@@ -125,7 +127,8 @@ test("a file of the Finder in a copy, or in the copy that runs, changes nothing"
     fs.writeFileSync(path.join(dir, "lib/.DS_Store"), "");
   const p = opened(copy(moved));
   finder(toolIn(p));
-  assert.deepEqual(toolCheck(toolIn(p)), {
+  const { digest: _, ...check } = toolCheck(toolIn(p));
+  assert.deepEqual(check, {
     version: VERSION,
     known: true,
     trusted: false,
@@ -178,6 +181,7 @@ test("`where --json` says which file it looked at, and none for a name that is a
     known: false,
     trusted: false,
     changed: [".feature-map.json"],
+    digest: "",
   });
 });
 
@@ -188,7 +192,10 @@ test("trust is for these exact files and this repository, and is not on the bran
   change(toolIn(clone));
   const before = tip(p);
   const where = () => JSON.parse(p.run("where", p.root, "--json")).tool;
-  assert.deepEqual(where(), {
+  const shown = where();
+  assert.match(shown.digest, /^[0-9a-f]{64}$/);
+  assert.deepEqual(shown, {
+    digest: shown.digest,
     file: path.join(toolIn(p), "bind.mjs"),
     version: VERSION,
     known: false,

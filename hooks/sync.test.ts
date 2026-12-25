@@ -82,6 +82,7 @@ const RELEASED = {
   known: true,
   trusted: false,
   changed: [],
+  digest: "0".repeat(64),
 };
 const FOUND = {
   made: false,
@@ -210,6 +211,8 @@ function world(on: any, init: Partial<World> = {}): World {
     if (cmd === "where") {
       if (typeof w.where === "string") return ok(w.where, 1);
       if (!argv.includes("--trust")) return ok(JSON.stringify(w.where));
+      if (argv[argv.indexOf("--files") + 1] !== w.where.tool.digest)
+        return ok("the files have changed since they were shown", 1);
       w.where.tool.trusted = true;
       return ok("accepted the files in .feature-map/tool");
     }
@@ -1233,6 +1236,7 @@ test("/designs trust that is refused says why, and nothing is run", async ($, on
   const w = world(on, { own: true });
   w.where.tool = { ...RELEASED, known: false, changed: ["lib/build.mjs"] };
   await start($);
+  await designs($);
   w.where = "the config is locked";
   const before = w.procs.length;
   expect(await designs($, "trust")).toBe("Not accepted: the config is locked");
