@@ -105,10 +105,17 @@ export function at(root) {
 
 /** @typedef {ReturnType<typeof at>} Repo */
 
+/** The folders of the projects made here, removed when the process that made them ends. @type {string[]} */
+const made = [];
+process.once("exit", () => {
+  for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
+});
+
 export function project() {
   const root = fs.realpathSync(
     fs.mkdtempSync(path.join(os.tmpdir(), "feature-repo-")),
   );
+  made.push(root);
   const p = at(root);
   const { put, git, commit } = p;
   git("init", "-qb", "main");
