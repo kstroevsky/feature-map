@@ -129,6 +129,27 @@ test("a commit made by hand in the folder while the branch moved on is kept, wit
   assert.deepEqual([save(p).commit, tip(p)], [head(p), head(p)]);
 });
 
+test("Git cannot compare the folder with the branch: its own words are said, not that they have nothing in common", () => {
+  const p = one();
+  say(p, "mx-01", "here");
+  elsewhere(p, "mx-02", "there");
+  // A commit between the two that Git has lost.
+  elsewhere(p, "mx-03", "later");
+  const lost = p.git("rev-parse", "feature-map~1").trim();
+  const file = path.join(
+    p.root,
+    ".git/objects",
+    lost.slice(0, 2),
+    lost.slice(2),
+  );
+  fs.chmodSync(file, 0o600);
+  fs.writeFileSync(file, "broken");
+  const { state, text } = save(p);
+  assert.equal(state, "stopped");
+  assert.doesNotMatch(text, /nothing in common/);
+  assert.equal(note(p, "mx-01"), "here");
+});
+
 test("Git does not know who is saving: nothing moves, the edits stay, and the commands are printed", () => {
   const [nobody, other] = two();
   nobody.git("config", "--unset", "user.name");
