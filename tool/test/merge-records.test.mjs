@@ -417,12 +417,12 @@ test("200 random pairs with records that both sides changed: each is named, and 
     assert.deepEqual(open.records, expected, `seed ${seed}`);
     // By the same names: whether a record is the same in two versions.
     for (const name of names) {
-      const same = (a, b) => sameIn(file, name, sides[a], sides[b]);
+      const same = (a, b) => sameIn(file, sides[a], sides[b])(name);
       assert.equal(same("mine", "branch"), false, `seed ${seed}, ${name}`);
       assert.equal(same("branch", "branch"), true);
       const kept = mergeFile(file, sides, () => "mine").text;
-      assert.equal(sameIn(file, name, kept, sides.mine), true);
-      assert.equal(sameIn(file, name, kept, sides.branch), false);
+      assert.equal(sameIn(file, kept, sides.mine)(name), true);
+      assert.equal(sameIn(file, kept, sides.branch)(name), false);
     }
     for (const side of ["mine", "branch"]) {
       const r = read(() => side);

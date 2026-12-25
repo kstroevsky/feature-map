@@ -187,15 +187,15 @@ function sameText(file, a, b) {
 }
 
 /**
- * Whether a record is the same in two versions of a file, by the name that `mergeFile` gave it; "" is the whole file.
+ * Which records are the same in two versions of a file, by the name that `mergeFile` gave them; "" is the whole file.
  * One that is in neither is the same, and so is one that cannot be told.
  * @param {string} file
- * @param {string} record
  * @param {string | null} a
  * @param {string | null} b
+ * @returns {(record: string) => boolean}
  */
-export function sameIn(file, record, a, b) {
-  if (record === "" || sameText(file, a, b)) return sameText(file, a, b);
+export function sameIn(file, a, b) {
+  if (sameText(file, a, b)) return () => true;
   const [x, y] = [a, b].map((t) => (t === null ? undefined : parsed(t)));
   /** @type {Map<string, boolean>} */
   const same = new Map();
@@ -203,7 +203,7 @@ export function sameIn(file, record, a, b) {
     same.set(name, content(was) === content(is));
     return is;
   });
-  return same.get(record) ?? true;
+  return (record) => record !== "" && (same.get(record) ?? true);
 }
 
 /**

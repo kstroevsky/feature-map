@@ -56,11 +56,22 @@ function putBack(dir, base, later, changed) {
       .flatMap(([file, ids]) => [...ids, now.get(file) ?? ""])
       .filter((id) => id && !isNone(id)),
   );
-  return changed.filter(({ file, record }) =>
-    [...(versions.get(file) ?? [])].some((id) => {
+  // A version is read once, however many records are asked about.
+  /** @type {Map<string, Array<(record: string) => boolean>>} */
+  const same = new Map();
+  /** @param {string} file */
+  const sames = (file) => {
+    const known = same.get(file);
+    if (known) return known;
+    const found = [...(versions.get(file) ?? [])].map((id) => {
       const [then, is] = textsOf(contents, [id, now.get(file) ?? id]);
-      return sameIn(file, record, then, is);
-    }),
+      return sameIn(file, then, is);
+    });
+    same.set(file, found);
+    return found;
+  };
+  return changed.filter(({ file, record }) =>
+    sames(file).some((is) => is(record)),
   );
 }
 
