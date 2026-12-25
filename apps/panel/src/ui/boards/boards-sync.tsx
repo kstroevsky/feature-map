@@ -228,7 +228,9 @@ export function BoardsDriftList({
               <div className="heal">
                 <span>
                   <b>{t("Fix offered: ")}</b>
-                  {`“${item.label}” ${t("is gone from")} ${item.file}; ${t("the closest element now is")} ${item.tag} “${item.to}” (${item.scorePercent}% ${t("alike")}).`}
+                  {t(
+                    `“${item.label}” is gone from ${item.file}; the closest element now is ${item.tag} “${item.to}” (${item.scorePercent}% alike).`,
+                  )}
                 </span>
                 {item.accepted ? (
                   <span className="sts done">
@@ -257,16 +259,20 @@ export function BoardsDriftList({
 function ControlMiniList({
   items,
   sign = "",
+  t,
 }: {
   items: readonly CoverageControlItem[];
   sign?: string;
+  t: (text: string) => string;
 }) {
   if (!items.length) return null;
   return (
     <ul className="mini">
       {items.map((item, idx) => (
         <li key={`${sign}:${item.label}:${idx}`}>
-          {`${sign}${item.kind === "heading" ? "heading" : item.tag || ""} “${item.label}”`}
+          {t(
+            `${sign}${item.kind === "heading" ? "heading" : item.tag || ""} “${item.label}”`,
+          )}
         </li>
       ))}
     </ul>
@@ -326,7 +332,7 @@ export function BoardsCoverageBody({
             {row.unbound.length ? (
               <details className="dd">
                 <summary>{t(plural(row.unbound.length, "control"))}</summary>
-                <ControlMiniList items={row.unbound} />
+                <ControlMiniList items={row.unbound} t={t} />
               </details>
             ) : (
               <span className="muted">—</span>
@@ -339,8 +345,8 @@ export function BoardsCoverageBody({
                 <summary>
                   {`+${row.changed.added.length} / −${row.changed.removed.length}${row.changed.when ? ` · ${row.changed.when}` : ""}`}
                 </summary>
-                <ControlMiniList items={row.changed.added} sign="+ " />
-                <ControlMiniList items={row.changed.removed} sign="− " />
+                <ControlMiniList items={row.changed.added} sign="+ " t={t} />
+                <ControlMiniList items={row.changed.removed} sign="− " t={t} />
               </details>
             ) : (
               <span className="muted">

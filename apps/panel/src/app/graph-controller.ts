@@ -348,7 +348,7 @@ function edgeTip(e: GraphSourceEdge) {
   }
   return [
     el("b", {
-      text: a + (e.kind === "needs" ? " needs " : " is related to ") + b,
+      text: T(a + (e.kind === "needs" ? " needs " : " is related to ") + b),
     }),
     tipLine(T("Your link")),
   ];

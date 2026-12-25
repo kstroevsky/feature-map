@@ -19,9 +19,9 @@ export function captionFor(
     : action === "select"
       ? it.label
       : action === "click"
-        ? (q && q.isLink ? "Open" : "Press") + " “" + it.label + "”"
+        ? tr((q && q.isLink ? "Open" : "Press") + " “" + it.label + "”")
         : rec && rec.tag === "textarea"
-          ? "Write in “" + it.label + "”"
+          ? tr("Write in “" + it.label + "”")
           : it.label;
   return it.prefix ? it.prefix + " — " + c : c;
 }

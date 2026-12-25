@@ -410,7 +410,7 @@ export function createDesignPreviewEngine(
         errorHost.appendChild(
           h("p", {
             class: "fb-pfail",
-            text: "No design board is bound to this way.",
+            text: tr("No design board is bound to this way."),
           }),
         );
         return;

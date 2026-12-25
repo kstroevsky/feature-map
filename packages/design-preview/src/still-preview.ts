@@ -199,8 +199,9 @@ export function renderStillPreview(
         if (dead || showScheduled) return;
         detach();
         box.classList.add("is-failed");
-        waitEl.textContent =
-          "The design did not load here; open it on the design.";
+        waitEl.textContent = tr(
+          "The design did not load here; open it on the design.",
+        );
       }, READY_TIMEOUT_MS);
     }
     postBridgeCommand(ifr.contentWindow, nonce, { type: "measure" });
@@ -258,7 +259,7 @@ export function renderStillPreview(
       if (dead) return;
       detach();
       box.classList.add("is-failed");
-      waitEl.textContent = "The design did not load here.";
+      waitEl.textContent = tr("The design did not load here.");
     });
 
   return {

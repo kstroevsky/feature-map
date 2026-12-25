@@ -1009,7 +1009,7 @@ export function renderDrawer(): void {
       codeFiles: evid.c.map((x, idx) => ({
         key: `${x[0]}:${x[1]}:${idx}`,
         fileName: x[0].split("/").pop() || x[0],
-        title: `${x[0]}:${x[1]}${x[2] ? " (test)" : ""}`,
+        title: `${x[0]}:${x[1]}${x[2] ? T(" (test)") : ""}`,
         isTest: !!x[2],
       })),
       hasTests: evid.c.some((x) => !!x[2]),

@@ -255,7 +255,7 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
             <b>{tooltip.content.name}</b>
             <span className="m">{tooltip.content.meta}</span>
             {tooltip.content.description ? (
-              <span className="d">{t(tooltip.content.description)}</span>
+              <span className="d">{tooltip.content.description}</span>
             ) : null}
             <span className="k">
               <span className={"ov-sw sw-" + tooltip.content.category.swatch} />
@@ -285,7 +285,7 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
             {tooltip.content.newReasons.length ? (
               <span className="m">
                 {t("New since your last visit")}:{" "}
-                {tooltip.content.newReasons.join("; ")}
+                {t(tooltip.content.newReasons.join("; "))}
               </span>
             ) : null}
           </div>,
@@ -393,8 +393,9 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
       {filtersActive || picked ? (
         <div className="ov-note" role="status">
           <span>
-            {projection.highlightedCount} {t("of")} {projection.totalCount}{" "}
-            {t("match")}
+            {t(
+              `${projection.highlightedCount} of ${projection.totalCount} match`,
+            )}
           </span>
           <button
             type="button"
