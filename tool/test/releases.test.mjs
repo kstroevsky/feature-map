@@ -5,7 +5,13 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { VERSION, ownedFiles, vendor, versionAt } from "../lib/setup.mjs";
+import {
+  VERSION,
+  localEdits,
+  ownedFiles,
+  vendor,
+  versionAt,
+} from "../lib/setup.mjs";
 import { legacyVendorHashes } from "../lib/legacy-vendor-hashes.mjs";
 import { RELEASES, copyIn, digestOf, toolCheck } from "../lib/map/releases.mjs";
 import { withOriginalTool } from "./helpers/original-panel.mjs";
@@ -303,4 +309,16 @@ test("upgrade names a person's files in the folder of tests that it takes away, 
   fs.rmSync(mine);
   assert.equal((await command(p.root, ["upgrade"])).code, 0);
   assert.equal(fs.existsSync(theirs), false);
+});
+
+test("a file of the Finder in an old copy's own list does not keep it from being upgraded", () => {
+  const dir = copied();
+  const file = path.join(dir, MANIFEST);
+  const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+  manifest.files["lib/.DS_Store"] = "0".repeat(64);
+  fs.writeFileSync(file, JSON.stringify(manifest));
+  assert.deepEqual(localEdits(dir), []);
+  manifest.files["lib/gone.mjs"] = "0".repeat(64);
+  fs.writeFileSync(file, JSON.stringify(manifest));
+  assert.deepEqual(localEdits(dir), ["lib/gone.mjs"]);
 });
