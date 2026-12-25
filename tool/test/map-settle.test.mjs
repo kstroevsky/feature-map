@@ -302,3 +302,30 @@ test("what was edited once more is in the later save: the stopped one goes", () 
   assert.deepEqual(names(p), []);
   assert.equal(p.git("for-each-ref", "refs/feature-map"), "");
 });
+
+test("many records and many saves since: each version of a file is read once, not once for each record", (t) => {
+  const p = one();
+  const ids = Array.from({ length: 12 }, (_, i) => `mx-${i + 1}`);
+  /** @param {string} words */
+  const all = (words) =>
+    answered(Object.fromEntries(ids.map((id) => [id, { note: words }])));
+  p.commitTo("feature-map", "before", { [APP]: all("x") });
+  findMap(p.root, { checkout: true });
+  p.put(`.feature-map/${APP}`, all("mine"));
+  for (let i = 1; i <= 20; i += 1)
+    p.commitTo("feature-map", `save ${i}`, { [APP]: all(`theirs ${i}`) });
+  assert.equal(save(p).state, "stopped");
+  p.put(`.feature-map/${APP}`, all("mine again"));
+  const { parse } = JSON;
+  let large = 0;
+  t.mock.method(
+    JSON,
+    "parse",
+    (/** @type {string} */ text, /** @type {any} */ o) => {
+      if (String(text).includes("theirs")) large += 1;
+      return parse(text, o);
+    },
+  );
+  assert.equal(save(p, "again", { mine: ["all"] }).state, "saved");
+  assert.ok(large < 100, `${large} times`);
+});
