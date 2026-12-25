@@ -128,12 +128,14 @@ function ready(dir) {
   );
 }
 
-/** The commit two others go on from, or "". @param {string} dir @param {string} a @param {string} b */
+/** The commit two others go on from, or "" when they have none. @param {string} dir @param {string} a @param {string} b */
 function baseOf(dir, a, b) {
   try {
     return mapGit(dir, ["merge-base", a, b]);
-  } catch {
-    return "";
+  } catch (e) {
+    // It ends with 1 and without a word when there is none. Anything else is a fault, which has words.
+    if (/** @type {{ status?: number }} */ (e).status === 1) return "";
+    throw e;
   }
 }
 
