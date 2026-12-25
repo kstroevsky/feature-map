@@ -1902,7 +1902,7 @@ async function main() {
         `flowchart: ${n.path}, ${n.edges.length} edges${n.here ? ` (${hereWords(refOf(cfg))})` : ""}`,
       );
     console.log(
-      `wrote ${path.relative(process.cwd(), journeysPath(cfg))}; one journey step by step: --journey <name>`,
+      `${opts.dry ? "nothing written" : `wrote ${path.relative(process.cwd(), journeysPath(cfg))}`}; one journey step by step: --journey <name>`,
     );
     return;
   }
