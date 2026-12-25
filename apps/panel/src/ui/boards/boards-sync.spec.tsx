@@ -379,9 +379,56 @@ describe("Boards sync, drift, and coverage views", () => {
     expect(markup).not.toContain("<script>");
     expect(markup).toContain("▶ 2");
     expect(translated).toContain("2 steps");
+    expect(translated).toContain("heading “Welcome”");
+    expect(translated).toContain("− button “Cancel”");
     expect(markup).toContain("1 control");
     expect(markup).toContain("+1 / −1 · 20 Dec");
     expect(markup).toContain("Changed, same controls");
     expect(markup).toContain("None yet");
+  });
+
+  it("translates an offered match as one sentence", () => {
+    const seen: string[] = [];
+    const t = (text: string) => (seen.push(text), text);
+    renderToStaticMarkup(
+      <ul>
+        <BoardsDriftList
+          synced={true}
+          unboundControlCount={0}
+          variantsGone={[]}
+          problems={[
+            {
+              id: "export",
+              firstFeatureId: "export",
+              label: "Export",
+              detail: "Button removed",
+              kind: "broken",
+            },
+          ]}
+          ruleCount={1}
+          syncedWhen="20 Dec"
+          heals={[
+            {
+              key: "k1",
+              feature: "export",
+              proposalHash: "a".repeat(64),
+              label: "Export",
+              file: "Main.html",
+              tag: "button",
+              to: "Download",
+              scorePercent: 92,
+              accepted: false,
+              canAccept: true,
+            },
+          ]}
+          onOpenFeatureDrawer={() => {}}
+          onAcceptHeal={() => {}}
+          t={t}
+        />
+      </ul>,
+    );
+    expect(seen).toContain(
+      "“Export” is gone from Main.html; the closest element now is button “Download” (92% alike).",
+    );
   });
 });

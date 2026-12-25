@@ -246,6 +246,28 @@ describe("User Flows React presentation", () => {
     expect(markup).not.toContain("<img");
   });
 
+  it("translates the heading and who reviewed the flow", () => {
+    const actions = {
+      onPlayFlow: noop,
+      onCopyMarkdown: noop,
+      onCopyLink: noop,
+      onSetReviewStatus: noop,
+      onSetReviewNote: noop,
+      onOpenNote: noop,
+      onSelectStep: noop,
+      onOpenFeature: noop,
+    };
+    const markup = renderToStaticMarkup(
+      <FlowDetailTop
+        flow={flow}
+        {...actions}
+        t={(text) => `translated:${text}`}
+      />,
+    );
+    expect(markup).toContain("translated:User flow · New customer");
+    expect(markup).toContain("translated:Changed by Alex · 14 Dec");
+  });
+
   it("preserves read-only review messaging and hides the note action", () => {
     const readOnly: FlowDetailView = {
       ...flow,
