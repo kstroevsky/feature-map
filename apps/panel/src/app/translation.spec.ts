@@ -24,6 +24,8 @@ describe("the page in Russian", () => {
     ],
     ["Not drawn · not phased", "Не нарисовано · без этапа"],
     ["Not phased · No phase yet", "Без этапа · этап ещё не назначен"],
+    ["Drawn on ", "Нарисовано на "],
+    ["Since your last visit: ", "С вашего прошлого визита: "],
     ["Loading the design…", "Загрузка дизайна…"],
     ["Element 1 of 3", "Элемент 1 из 3"],
     ["3 of 12 match", "3 из 12 подходят"],
@@ -32,6 +34,7 @@ describe("the page in Russian", () => {
       "Также нужны 2 функции без этапа",
     ],
     ["No features yet.", "Функций пока нет."],
+    ["Show all 7", "Показать все 7"],
     [
       "The design did not load here; open it on the design.",
       "Дизайн здесь не загрузился; откройте его в просмотре дизайна.",
@@ -64,6 +67,7 @@ describe("the page in Russian", () => {
     ],
     ["Your call on Out of Office", "Ваше решение: Out of Office"],
     ["Decision on Show the price?", "Решение: Show the price?"],
+    ["Priority for Not now", "Приоритет для Not now"],
     ["Status of Not now", "Статус: Not now"],
     [
       "Bound on the same board · with Works from Home, Next",

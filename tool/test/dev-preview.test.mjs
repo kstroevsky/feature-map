@@ -1499,7 +1499,7 @@ test(
         assert.ok(
           await until(() =>
             page.eval(
-              '!!window.FeatureMapPanel.pm.heal["drift-heal-1"]?.accepted && !document.querySelector(\'#driftList [data-fkey="heal:drift-heal-1"]\') && document.getElementById("driftList").textContent.includes("Accepted")',
+              '!!window.FeatureMapPanel.pm.heal["drift-heal-1"]?.accepted && !document.querySelector(\'#driftList [data-fkey="heal:drift-heal-1"]\') && document.getElementById("driftList").textContent.includes("Принято")',
             ),
           ),
           "accepting a drift heal writes pmHeal and renders the accepted badge",
@@ -1543,7 +1543,7 @@ test(
           page.eval(`(() =>
             !!window.FeatureMapIslands?.mountDecisionsOverview &&
             document.querySelectorAll("#dtiles .kpi").length >= 3 &&
-            document.querySelector("#activity li.who")?.textContent.includes("Open this page in Claude")
+            document.querySelector("#activity li.who")?.textContent.includes("Откройте эту страницу в Claude")
           )()`),
         );
         assert.ok(ready, "the Decisions overview island mounts");
@@ -1702,8 +1702,8 @@ test(
           "Все2",
         ]);
         assert.equal(initial.addTitle, "Add audit log");
-        assert.equal(initial.addSub, "New feature · Reports · claude-code");
-        assert.equal(initial.impSub, "Improves · Designer");
+        assert.equal(initial.addSub, "Новая функция · Reports · claude-code");
+        assert.equal(initial.impSub, "Улучшение · Designer");
         assert.equal(initial.chipText, "Export report");
         assert.deepEqual(initial.triageLabels, [
           {
@@ -1787,7 +1787,7 @@ test(
         assert.ok(
           await until(() =>
             page.eval(
-              'document.querySelector("#sugTable tbody td.t")?.textContent === "None here."',
+              'document.querySelector("#sugTable tbody td.t")?.textContent === "Здесь пусто."',
             ),
           ),
           "filtered empty state renders cleanly",
