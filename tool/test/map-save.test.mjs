@@ -603,6 +603,27 @@ test("an edit that comes while the build runs leaves that build old; what the bu
   assert.equal((await where(p)).build, "current");
 });
 
+test("another folder for the page or the cache is no edit of the map, and is not saved", async () => {
+  const p = reads(one(), { ref: "main" });
+  const file = path.join(folder(p), "config.json");
+  const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
+  const more = { out: "web/page", cache: "./own cache" };
+  fs.writeFileSync(file, JSON.stringify({ ...cfg, ...more }));
+  assert.equal(save(p).state, "saved");
+  const { code, err } = await command(p.root, ["build", CONFIG]);
+  assert.equal(code, 0, err);
+  fs.mkdirSync(path.join(folder(p), "own cache"), { recursive: true });
+  fs.writeFileSync(path.join(folder(p), "own cache/sync.lock"), "{}");
+  assert.deepEqual(await where(p), { build: "current", hold: "" });
+  const files = () => p.git("ls-tree", "-r", "--name-only", "feature-map");
+  assert.doesNotMatch(files(), /^"?(web|own cache)\//m);
+  // A folder that the map has files in is the map's, whatever the config calls it.
+  fs.writeFileSync(file, JSON.stringify({ ...cfg, cache: "plan" }));
+  fs.writeFileSync(path.join(folder(p), "plan/note.md"), "x");
+  assert.equal(save(p).state, "saved");
+  assert.match(files(), /^plan\/note\.md$/m);
+});
+
 test("the same map and code built in two checkouts on different branches give one build id", async () => {
   const [p, other] = two();
   reads(p, { ref: "main" });
