@@ -188,7 +188,12 @@ export function localEdits(dir, installed = ownedFiles(dir)) {
   }
   return [
     ...new Set([...Object.keys(installed), ...Object.keys(baseline.files)]),
-  ].filter((name) => installed[name] !== baseline.files[name]);
+  ].filter(
+    (name) =>
+      installed[name] !== baseline.files[name] &&
+      // An older version took the Finder's for its own.
+      path.basename(name) !== ".DS_Store",
+  );
 }
 
 /**
