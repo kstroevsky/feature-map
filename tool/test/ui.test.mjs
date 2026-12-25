@@ -5249,6 +5249,41 @@ uiTest("a revoked write immediately becomes read-only", async () => {
 });
 
 uiTest(
+  "a long name in the drawer wraps, so nothing is cut off at its edge",
+  async () => {
+    await open();
+    await page.eval(
+      `document.querySelector('tr.fr[data-id="export"] .fname').click()`,
+    );
+    await until(() => page.eval("!document.getElementById('drawer').hidden"));
+    const size = await page.eval(`(() => {
+      const drawer = document.getElementById("drawer");
+      const row = document.createElement("p");
+      row.className = "evrow";
+      const link = document.createElement("a");
+      link.className = "tag";
+      link.textContent = "Check a recording bar by bar and save a passage of it for practice, ".repeat(3);
+      row.append(link);
+      drawer.append(row);
+      drawer.querySelector(".dr-crumb").textContent = "Projects and export, ".repeat(6);
+      const size = {
+        shown: drawer.clientWidth,
+        needed: drawer.scrollWidth,
+        lines: link.getBoundingClientRect().height,
+      };
+      row.remove();
+      return size;
+    })()`);
+    assert.ok(size.shown > 0);
+    assert.ok(
+      size.needed <= size.shown,
+      `the drawer needs ${size.needed}px and shows ${size.shown}px`,
+    );
+    assert.ok(size.lines > 30, "the name takes more than one line");
+  },
+);
+
+uiTest(
   "drawer priority controls use the feature command and preserve the selected value",
   async () => {
     await open();
