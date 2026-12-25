@@ -138,7 +138,7 @@ const wordsOf = (s) =>
         w,
       ),
   );
-/** "Spoko Drums" and "SpokoDrums" are one name. @param {string} s */
+/** "Demo App" and "DemoApp" are one name. @param {string} s */
 const joined = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 /** The id in an artifact's address. @param {string} url */
 const idOf = (url) => (url.match(/[\w-]{16,}(?=[/?#]|$)/g) || []).pop() || url;
