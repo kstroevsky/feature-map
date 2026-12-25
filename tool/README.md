@@ -245,7 +245,7 @@ It refuses a copy with local changes unless you add `--force`.
 
 ### What the map may name
 
-Nobody reviews the map's branch, so its `config.json` may not lead out of its place. The map's own data, its designs (`canvases[].dir`, `runtime`), `out` and `cache` are inside `.feature-map/`; the app's code, documents and tests that `import` names may be in the project's code, not outside the project. Links count as the place they lead to, and a canvas `id` has only Latin letters, digits, `.`, `_` and `-`. Otherwise every command stops and names the path; `doctor`, `where` and `save` still work, so you can correct it.
+Nobody reviews the map's branch, so its `config.json` may not lead out of its place. The map's own data, its designs (`canvases[].dir`, `canvas`, `regions`, `runtime`), what the page's template takes in with `@inline`, `out` and `cache` are inside `.feature-map/`; the app's code, documents and tests that `import` names may be in the project's code, not outside the project. Links count as the place they lead to, and a canvas `id` has only Latin letters, digits, `.`, `_` and `-`. Otherwise every command stops and names the path; `doctor`, `where` and `save` still work, so you can correct it.
 
 ### Sharing it
 

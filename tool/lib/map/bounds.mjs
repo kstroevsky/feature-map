@@ -72,6 +72,24 @@ function strayLinks(map, cache) {
   return out;
 }
 
+/** A line of the page's template that takes in the file it names. */
+export const INLINE = /<!--\s*@inline\s+(\S+)\s*-->/g;
+
+/** The files a template takes in from outside the map. @param {string} map @param {string} page @param {string} html */
+const strayInlines = (map, page, html) =>
+  [...html.matchAll(INLINE)]
+    .filter(
+      ([, to]) => !inside(map, leadsTo(path.resolve(path.dirname(page), to))),
+    )
+    .map(([, to]) => `page, @inline: ${to}`);
+
+/** The same at the time of the build: words of the project are in the template by then. @param {WorkspaceConfig} cfg @param {string} page @param {string} html */
+export function refuseInlines(cfg, page, html) {
+  if (!isOwnMap(cfg)) return;
+  const away = strayInlines(real(cfg.__dir), page, html);
+  if (away.length) throw new Error(strayText(away));
+}
+
 /**
  * What in a map leads where it must not: each named as the config has it. Nothing for a map in the code, which is
  * reviewed with it.
@@ -90,10 +108,26 @@ export function stray(cfg) {
   ]
     .filter(({ value }) => !inside(map, leadsTo(rel(cfg, value))))
     .map(({ key, value }) => `${key}: ${value}`);
+  const lists = (cfg.canvases || []).flatMap(
+    ({ dir, canvas = "canvas.json", regions = "regions.json" }) => {
+      const at = rel(cfg, String(dir));
+      if (!inside(map, leadsTo(at))) return []; // said already
+      return Object.entries({ canvas, regions })
+        .filter(([, file]) => !inside(map, leadsTo(path.join(at, file))))
+        .map(([key, file]) => `canvases.${key}: ${file}`);
+    },
+  );
+  const page = cfg.page ? rel(cfg, cfg.page) : "";
+  const inlines =
+    page && inside(map, leadsTo(page)) && fs.existsSync(page)
+      ? strayInlines(map, page, fs.readFileSync(page, "utf8"))
+      : [];
   const cache = leadsTo(rel(cfg, cfg.cache || ".cache"));
   return [
     ...strayIds(cfg),
     ...own,
+    ...lists,
+    ...inlines,
     ...straySources(cfg),
     ...strayLinks(map, cache),
   ];

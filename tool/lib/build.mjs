@@ -24,6 +24,7 @@ import { healProposals, screensOf, variantGroups } from "./heal.mjs";
 import { codeView } from "./code-view.mjs";
 import { evidencePath, gatherEvidence, pageEvidence } from "./evidence.mjs";
 import { readCode } from "./map/code.mjs";
+import { INLINE, refuseInlines } from "./map/bounds.mjs";
 import { builtFrom, noteBuilt } from "./map/newest.mjs";
 import { isOwnMap } from "./paths.mjs";
 import { refOf } from "./ref.mjs";
@@ -933,7 +934,8 @@ export function build(
         project.boardsIntro ||
         "Where each feature is drawn, and which screens open inside this page.",
     );
-  html = html.replace(/<!--\s*@inline\s+(\S+)\s*-->/g, (_, p) => {
+  refuseInlines(cfg, page, html);
+  html = html.replace(INLINE, (_, p) => {
     const f = path.resolve(path.dirname(page), p);
     const ext = f.endsWith(".css") ? "css" : "js";
     return asset(path.basename(f, "." + ext), ext, fs.readFileSync(f, "utf8"));

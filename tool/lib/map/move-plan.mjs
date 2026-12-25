@@ -24,6 +24,7 @@ import {
   designStops,
   fileStops,
   outsideDesigns,
+  outsidePage,
   toolStops,
   uncommitted,
 } from "./move-stops.mjs";
@@ -151,6 +152,7 @@ export function look(given) {
       ...fileStops(top, places, seen.files),
       ...outsideData(cfg, top, places),
       ...outsideDesigns(cfg),
+      ...outsidePage(cfg, places),
       ...namedOutside(cfg),
       ...toolStops(cfg, places),
       ...ownTool(top, places),

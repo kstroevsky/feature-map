@@ -8,6 +8,7 @@ import { deps } from "../build.mjs";
 import { commitOf, git } from "../git.mjs";
 import { MAP_DIR, MARKER, inside } from "../paths.mjs";
 import { VERSION, compareVersions, versionAt } from "../setup.mjs";
+import { INLINE } from "./bounds.mjs";
 import { trackedBy } from "./checkout.mjs";
 import { mapAt, restoring } from "./folder.mjs";
 import {
@@ -227,6 +228,7 @@ export function outsideDesigns(cfg) {
     const away = [
       ...files.map((f) => f.abs),
       path.join(canvas.dir, c?.regions || ""),
+      path.join(canvas.dir, c?.canvas || ""),
     ].filter((file) => !inside(canvas.dir, file) && fs.existsSync(file));
     if (away.length)
       out.push(
@@ -234,6 +236,20 @@ export function outsideDesigns(cfg) {
       );
   }
   return out;
+}
+
+/** What the page's template takes in from outside the map. @param {WorkspaceConfig} cfg @param {Places} places */
+export function outsidePage(cfg, places) {
+  const page = path.resolve(cfg.__dir, cfg.page || "");
+  if (!cfg.page || !fs.existsSync(page)) return []; // the build says so
+  const away = [...fs.readFileSync(page, "utf8").matchAll(INLINE)]
+    .map(([, to]) => path.resolve(path.dirname(page), to))
+    .filter((file) => placed(places, file) === null);
+  return away.length
+    ? [
+        `the page's template takes in what is not of the map: ${several(away.map((f) => path.relative(cfg.__dir, f)))}. Put it beside the template`,
+      ]
+    : [];
 }
 
 /** Whether this copy of the tool can take the place of the project's. @param {WorkspaceConfig} cfg @param {Places} places */
