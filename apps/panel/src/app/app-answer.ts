@@ -3,6 +3,7 @@ import type { AppCheckEntry } from "./project-data";
 
 const WHY: Record<string, string> = {
   around: "The line is still there, but the code around it changed.",
+  unprinted: "The place it points to cannot be compared.",
   gone: "The cited line is gone.",
   file: "The cited file changed or is gone.",
   stronger: "The app check now finds it in the code.",
