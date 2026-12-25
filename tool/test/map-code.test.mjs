@@ -178,13 +178,27 @@ test("build --here shows the code in front of you and never looks like a build t
   const published = p.build();
   assert.match(published, /between the sources: 1 disagreement/);
   p.put("app/src/Mixer.tsx", "export const Mixer = () => <Text>Loud</Text>;\n");
-  p.put("docs/here.md", "MX-01 only here\n");
+  p.put("docs/here.md", "MX-01 only here, and MX-77\n");
+  // A board that leads nowhere on the map.
+  const canvas = path.join(p.root, "design/app/canvas.json");
+  const { boards, ...rest } = JSON.parse(fs.readFileSync(canvas, "utf8"));
+  const lost = { x: 900, y: 0, w: 400, h: 800, title: "Lost" };
+  p.put("design/app/canvas.json", {
+    ...rest,
+    boards: { ...boards, "Lost.dc.html": lost },
+  });
+  p.put("design/app/Lost.dc.html", "<x-dc><h1>Lost</h1></x-dc>");
   const before = filesOf(p.out(""));
 
   const out = p.build("--here");
   assert.match(out, /local page: .*\.cache\/here\/index\.html/);
   assert.doesNotMatch(out, /publish files:|build id:|summary:/);
   assert.doesNotMatch(out, /disagreement/, "the answer is judged here");
+  // Without --here those commands read the map's branch, and say something else.
+  assert.match(out, /coverage: /);
+  assert.match(out, /bind\.mjs app <config> --here/);
+  assert.doesNotMatch(out, /`(coverage|evidence|sources|areas) <config>`/);
+  assert.doesNotMatch(out, /bind\.mjs evidence/);
   assert.deepEqual(filesOf(p.out("")), before, "nothing else is written");
 
   const page = builtData(p.out(".cache/here")).FEATURE_BIND;
