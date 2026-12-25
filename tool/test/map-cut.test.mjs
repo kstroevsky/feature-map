@@ -37,6 +37,18 @@ const shell = (p, command, ...args) =>
     stdio: "ignore",
   });
 
+/** Kills it with all it started, or alone. Not in the shell: that of Linux has no process groups without a terminal. */
+const KILL = `
+  const [alone, bind] = process.argv.slice(1);
+  const it = require("node:child_process").spawn(
+    process.execPath, [bind, "where", "--checkout"], { detached: true, stdio: "ignore" });
+  it.on("exit", (code, signal) => { process.stdout.write(String(signal)); process.exit(); });
+  setInterval(() => {
+    if (require("node:fs").existsSync(".git/slow"))
+      process.kill(alone === "true" ? it.pid : -it.pid, "SIGKILL");
+  }, 20);
+`;
+
 /**
  * `where --checkout`, killed at a moment that is certain: Git writes `m.txt` until the file `go` is there. The files
  * before it are written, those after it are not. Its Git command is killed with it, or goes on.
@@ -47,11 +59,11 @@ const killed = (p, alone) => {
   const slow =
     "touch ../.git/slow; for i in $(seq 200); do [ -e ../.git/go ] && break; sleep 0.05; done; cat";
   p.git("config", "filter.slow.smudge", slow);
-  shell(
-    p,
-    `set -m; "$@" & while ! [ -e .git/slow ]; do sleep 0.02; done; kill -9 ${alone ? "" : "-- -"}$!`,
-    ...[process.execPath, BIND, "where", "--checkout"],
-  );
+  const end = spawnSync(process.execPath, ["-e", KILL, String(alone), BIND], {
+    cwd: p.root,
+    encoding: "utf8",
+  });
+  assert.equal(end.stdout, "SIGKILL", end.stderr);
   p.git("config", "--unset", "filter.slow.smudge");
   assert.equal(fs.existsSync(side(p, "index.lock")), true, "it was killed");
 };
