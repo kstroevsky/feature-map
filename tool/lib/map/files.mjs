@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { git, gitBytes } from "../git.mjs";
+import { inside } from "../paths.mjs";
 import { WHOLE, mapGit, several } from "./git.mjs";
 
 /**
@@ -18,8 +19,9 @@ import { WHOLE, mapGit, several } from "./git.mjs";
  * are not always UTF-8.
  * @param {string} dir
  * @param {Record<string, string>} env
+ * @param {string[]} built  folders that are not the map
  */
-function hiddenByCode(dir, env) {
+function hiddenByCode(dir, env, built) {
   const others = gitBytes(
     dir,
     [
@@ -27,14 +29,23 @@ function hiddenByCode(dir, env) {
       ...["--exclude-per-directory=.gitignore", "--exclude=.DS_Store"],
     ],
     { env },
-  ).toString("latin1");
-  if (!others) return [];
+  )
+    .toString("latin1")
+    .split("\0")
+    .filter((file) => {
+      const name = Buffer.from(file, "latin1").toString();
+      return file && !built.some((folder) => name.startsWith(`${folder}/`));
+    });
+  if (!others.length) return [];
   // For each file: the list that hides it, the line, the pattern, the name. `./`, or a name could start as an option of
   // a path does, with a colon.
   const found = gitBytes(
     dir,
     [...WHOLE, "check-ignore", "--verbose", "-z", "--stdin"],
-    { env, input: Buffer.from(others.replace(/[^\0]+/g, "./$&"), "latin1") },
+    {
+      env,
+      input: Buffer.from(others.map((f) => `./${f}\0`).join(""), "latin1"),
+    },
   )
     .toString("latin1")
     .split("\0");
@@ -44,16 +55,55 @@ function hiddenByCode(dir, env) {
 }
 
 /**
+ * The folders for the built page and the cache, by names in the config that no `.gitignore` may know: they are not the
+ * map. One that the index has files in is.
+ * @param {string} dir
+ * @param {Record<string, string>} env
+ */
+function builtFolders(dir, env) {
+  let cfg;
+  try {
+    cfg = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  } catch {
+    return [];
+  }
+  return [cfg?.out, cfg?.cache]
+    .filter((name) => typeof name === "string" && name)
+    .map((name) => path.relative(dir, path.resolve(dir, name)))
+    .filter((name) => name && inside(dir, path.resolve(dir, name)))
+    .map((name) => name.split(path.sep).join("/"))
+    .filter((name) => !mapGit(dir, ["ls-files", "--", literal(name)], { env }));
+}
+/** @param {string} dir @param {string} name @param {Record<string, string>} env */
+function isIgnored(dir, name, env) {
+  try {
+    git(dir, ["check-ignore", "--quiet", "--", name], { env });
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** @param {string} name */
+const literal = (name) => `:(literal)${name}`;
+
+/**
  * Puts all files of the folder into an index, new and changed ones too.
  * @param {string} dir
  * @param {Record<string, string>} env
  * @param {string[]} [also]  files to put there even when Git ignores them
  */
 export function addAll(dir, env, also = []) {
-  mapGit(dir, ["add", "--all", "--", ".", ":(exclude,glob)**/.DS_Store"], {
-    env,
-  });
-  const more = [...hiddenByCode(dir, env), ...also];
+  const built = builtFolders(dir, env);
+  // Git refuses to be told of one that it ignores already.
+  const not = built
+    .filter((name) => !isIgnored(dir, name, env))
+    .map((name) => `:(exclude,literal)${name}`);
+  mapGit(
+    dir,
+    ["add", "--all", "--", ".", ":(exclude,glob)**/.DS_Store", ...not],
+    { env },
+  );
+  const more = [...hiddenByCode(dir, env, built), ...also];
   if (more.length)
     mapGit(
       dir,
