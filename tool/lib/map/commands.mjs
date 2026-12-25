@@ -99,7 +99,7 @@ export function refuseSecond(root) {
  */
 function trust(map, shown) {
   const { folder, at } = toolOf(map);
-  const check = at ? toolCheck(at) : null;
+  const check = at ? toolCheck(at, { root: map.root }) : null;
   if (!check?.version)
     throw new Error(
       [
@@ -108,6 +108,8 @@ function trust(map, shown) {
       ].join("\n"),
     );
   if (check.known) return `${folder} is a released copy: nothing to accept`;
+  if (check.trusted)
+    return `${folder} is accepted already: its files are those that were accepted for this repository`;
   if (
     shown !== undefined &&
     (shown.length < SHORT || !check.digest.startsWith(shown))
