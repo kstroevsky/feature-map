@@ -716,3 +716,16 @@ export const ProjectsScreen = () => <ExportPanel />;
   assert.equal(r.journeys.find((j) => j.id === "tempo")?.helper, false);
   assert.equal(r.journeys.find((j) => j.id === "suite")?.helper, true);
 });
+
+test("`flows --dry` does not say that it wrote something", () => {
+  const { cfgFile } = project();
+  withApp(cfgFile);
+  const file = path.join(path.dirname(cfgFile), "log/journeys.json");
+  const flows = (/** @type {string[]} */ ...a) =>
+    execFileSync("node", [BIND, "flows", cfgFile, ...a], { encoding: "utf8" });
+  const dry = flows("--dry");
+  assert.doesNotMatch(dry, /wrote/);
+  assert.match(dry, /nothing written.*--journey <name>/);
+  assert.equal(fs.existsSync(file), false);
+  assert.match(flows(), /wrote .*journeys\.json; one journey step by step/);
+});
