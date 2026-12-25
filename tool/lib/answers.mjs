@@ -343,13 +343,7 @@ export function pageAnswer({ verdict, standing, earlier }) {
   /** @param {AppVerdict} a @returns {PageAnswer} */
   const said = (a) => ({ s: a.state, n: a.note, by: a.by, at: a.at });
   if (earlier && standing?.why)
-    // The page has no words for a place without a fingerprint.
-    return {
-      e: {
-        ...said(earlier),
-        w: standing.why === "unprinted" ? "around" : standing.why,
-      },
-    };
+    return { e: { ...said(earlier), w: standing.why } };
   if (!verdict) return {};
   return {
     v: {
