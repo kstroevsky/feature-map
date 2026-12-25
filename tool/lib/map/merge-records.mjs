@@ -20,7 +20,7 @@ export { bindingKey };
 
 // Written by the tool itself from what else is there: nobody is asked which of two of them to keep.
 // A folder under log/ (app-ui/, history/) holds data, which can clash; when a board was replaced is only a time.
-const isGenerated = (/** @type {string} */ file) =>
+export const isGenerated = (/** @type {string} */ file) =>
   /^log\/([^/]+|history\/[^/]+\/\.meta)\.json$/.test(file) ||
   [
     "FEATURES.md",

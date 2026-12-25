@@ -24,7 +24,7 @@ import { healProposals, screensOf, variantGroups } from "./heal.mjs";
 import { codeView } from "./code-view.mjs";
 import { evidencePath, gatherEvidence, pageEvidence } from "./evidence.mjs";
 import { readCode } from "./map/code.mjs";
-import { codeCommits, noteBuilt } from "./map/newest.mjs";
+import { builtFrom, noteBuilt } from "./map/newest.mjs";
 import { isOwnMap } from "./paths.mjs";
 import { refOf } from "./ref.mjs";
 import { goneLines } from "./evidence-report.mjs";
@@ -646,7 +646,7 @@ export function build(
 ) {
   if (!cfg.page) throw new Error("Build configuration is missing 'page'");
   const dry = checking || here;
-  const from = !dry && isOwnMap(cfg) ? codeCommits(cfg) : "";
+  const from = !dry && isOwnMap(cfg) ? builtFrom(cfg) : null;
   const res = check(cfg);
   const out =
     outDir ||

@@ -6,12 +6,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { rel } from "../canvas.mjs";
 import { commitOf, repositoryOf } from "../git.mjs";
-import { MAP_DIR, evidenceRoot } from "../paths.mjs";
+import { MAP_DIR, evidenceRoot, inside } from "../paths.mjs";
 import { holds, refOf, resolveRef } from "../ref.mjs";
-import { treeOf } from "./files.mjs";
+import { changes, treeOf } from "./files.mjs";
 import { mapAt } from "./folder.mjs";
 import { standing } from "./forward.mjs";
 import { FETCHED_REF, MAP_BRANCH, gitLine, idOf, words } from "./git.mjs";
+import { nameOf } from "./merge-commits.mjs";
+import { isGenerated } from "./merge-records.mjs";
 import { saveCommand } from "./save-text.mjs";
 import { stoppedHere, unsavedRef } from "./unsaved.mjs";
 
@@ -50,15 +52,46 @@ export function codeCommits(cfg) {
     .join(" ");
 }
 
+/** What a build is about to read. @param {WorkspaceConfig} cfg @returns {{ map: string, code: string }} */
+export function builtFrom(cfg) {
+  const code = codeCommits(cfg);
+  try {
+    return { map: treeOf(path.resolve(cfg.__dir)), code };
+  } catch {
+    return { map: "", code }; // no note is written then
+  }
+}
+
 /**
- * Notes what a build was made from, once it has written everything: the map with the files the build itself changed.
+ * The map after a build: with the files that the build itself changed, but not with an edit that came while it ran. That
+ * may not be in the page.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} before
+ */
+function mapBuilt(cfg, before) {
+  const dir = path.resolve(cfg.__dir);
+  const after = treeOf(dir);
+  const own = ["heal", "out", "cache"].flatMap((key) => {
+    const name = cfg[/** @type {"heal" | "out" | "cache"} */ (key)];
+    return name ? [rel(cfg, name)] : [];
+  });
+  const edited = changes(dir, "diff-tree", before, after).some((c) => {
+    const name = nameOf(c.file);
+    const at = path.join(dir, name);
+    return !isGenerated(name) && !own.some((place) => inside(place, at));
+  });
+  return edited ? before : after;
+}
+
+/**
+ * Notes what a build was made from, once it has written everything.
  * @param {WorkspaceConfig} cfg
  * @param {string} file  its build.json
- * @param {string} code  what `codeCommits` said before the build: a commit that came since may not be in it
+ * @param {{ map: string, code: string }} before  what `builtFrom` said before the build
  */
-export function noteBuilt(cfg, file, code) {
+export function noteBuilt(cfg, file, before) {
   try {
-    const from = { map: treeOf(path.resolve(cfg.__dir)), code };
+    const from = { ...before, map: mapBuilt(cfg, before.map) };
     const built = JSON.parse(fs.readFileSync(file, "utf8"));
     fs.writeFileSync(file, JSON.stringify({ ...built, from }, null, 1) + "\n");
   } catch {
