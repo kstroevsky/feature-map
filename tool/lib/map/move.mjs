@@ -27,7 +27,7 @@ import { asInGit, withKept } from "./move-bytes.mjs";
 import { differText, pageOf } from "./move-compare.mjs";
 import { configOf, layOut, utf8 } from "./move-files.mjs";
 import { look } from "./move-plan.mjs";
-import { toolFile } from "./move-places.mjs";
+import { namedAsMoved, toolFile } from "./move-places.mjs";
 import { uncommitted } from "./move-stops.mjs";
 import { endStarted, ownAttempts, setStarted } from "./move-started.mjs";
 import { nameSome, nextStep, stopText } from "./move-text.mjs";
@@ -150,10 +150,13 @@ function anew(cfg, top, common) {
   const now = new Date().toISOString();
   const kept = asInGit(seen.cfg, top, files);
   let before;
+  let renamed = false;
   try {
-    before = withKept(seen.cfg, top, places, kept, (old) =>
-      pageOf(old, { now, toolFile: toolFile(places) }),
-    );
+    before = withKept(seen.cfg, top, places, kept, (old, original) => {
+      const as = namedAsMoved(old, places, top, original);
+      renamed = !!as;
+      return pageOf(as || old, { now, toolFile: toolFile(places) });
+    });
   } catch (e) {
     throw new Error(
       `the map in the code builds no page, so there is nothing to compare the moved one with, and nothing was made: ${words(e)}. \`build ${quoted(path.relative(process.cwd(), seen.cfg.__file))}\` says so, too: mend that, commit it, and run this again`,
@@ -193,6 +196,11 @@ function anew(cfg, top, common) {
     ...{ page, filled },
     notes: [
       ...[...left, shown(top), ...seen.notes, ...notes].filter(Boolean),
+      ...(renamed
+        ? [
+            "the page names the saved screens of the map by their new place, and is the same but for that",
+          ]
+        : []),
       ...(kept.size
         ? [
             `these files have other line ends here than in Git, and the branch has them as Git has them: ${several([...kept.keys()].map(utf8))}`,

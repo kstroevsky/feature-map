@@ -237,6 +237,8 @@ export interface CanvasConfig {
 
 export interface WorkspaceConfig extends FeatureWorkspaceConfig {
   __file: string;
+  /** For the page of a map that is about to move: where a file, or a folder, will be. */
+  __moved?: (file: string) => string;
   layout?: number;
   canvases?: CanvasConfig[];
   rules?: string;

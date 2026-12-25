@@ -1084,8 +1084,10 @@ export function readApp(cfg, opts) {
   const ui = opts.uiTyped ? opts.ui : named.map((p) => sourceAt(cfg, view, p));
   const missing = notThere(cfg, view, [...opts.code, ...named]);
   /** @param {string} p */
-  const relp = (p) =>
-    path.relative(root, view.real(p)).split(path.sep).join("/");
+  const relp = (p) => {
+    const [from, to] = [root, view.real(p)].map(cfg.__moved || ((f) => f));
+    return path.relative(from, to).split(path.sep).join("/");
+  };
   const features = loadFeatures(cfg);
   /** @type {Map<string, string>} */
   const byCode = new Map();

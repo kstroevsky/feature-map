@@ -117,11 +117,11 @@ export function asInGit(cfg, top, files) {
  * @param {string} top
  * @param {Places} places
  * @param {Kept} kept
- * @param {(cfg: WorkspaceConfig) => T} run
+ * @param {(cfg: WorkspaceConfig, original: (file: string) => string) => T} run  original: the file that a copy is of
  * @returns {T}
  */
 export function withKept(cfg, top, places, kept, run) {
-  if (!kept.size) return run(cfg);
+  if (!kept.size) return run(cfg, (file) => file);
   const own = fs.mkdtempSync(path.join(os.tmpdir(), "feature-map-kept-"));
   try {
     const files = [...kept].map(([from, blob]) => ({
@@ -155,7 +155,10 @@ export function withKept(cfg, top, places, kept, run) {
         fs.writeFileSync(to, blob);
       }
     }
-    return run(readFrom(cfg, places, copies));
+    return run(readFrom(cfg, places, copies), (file) => {
+      const of = [...copies].find(([, copy]) => inside(copy, file));
+      return of ? path.join(of[0], path.relative(of[1], file)) : file;
+    });
   } finally {
     fs.rmSync(own, { recursive: true, force: true });
   }

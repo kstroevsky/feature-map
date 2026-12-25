@@ -5,7 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { MARKER, TOOL_DIR, inside } from "../paths.mjs";
+import { MAP_DIR, MARKER, TOOL_DIR, inside } from "../paths.mjs";
 import { real } from "./git.mjs";
 
 /** @typedef {import("../types.js").WorkspaceConfig} WorkspaceConfig */
@@ -85,6 +85,30 @@ export function placed(places, file, id) {
   if (!best) return null;
   const rest = path.relative(best.dir, file).split(path.sep).join("/");
   return path.posix.join(best.to, rest).replace(/^\.$/, "");
+}
+
+/**
+ * The config of the old map for a page that names the saved screens of the map by their new place, as the moved one
+ * does; null when the map has none of its own.
+ * @param {WorkspaceConfig} cfg
+ * @param {Places} places
+ * @param {string} top
+ * @param {(file: string) => string} original  the file that a copy is of
+ * @returns {WorkspaceConfig | null}
+ */
+export function namedAsMoved(cfg, places, top, original) {
+  /** @param {string} file */
+  const moved = (file) => {
+    const to = placed(places, original(file));
+    return to === null ? file : path.join(top, MAP_DIR, to);
+  };
+  const ui = pathsIn(cfg).filter(({ key }) => key === "import.app.ui");
+  return ui.some(({ value }) => {
+    const file = path.resolve(places.map, value);
+    return moved(file) !== file;
+  })
+    ? { ...cfg, __moved: moved }
+    : null;
 }
 
 /**
@@ -182,7 +206,7 @@ export function pathsIn(cfg) {
  *   places in a list; id: of the design it is said of
  * @returns {Record<string, unknown>}
  */
-function each({ __dir, __file, ...said }, change) {
+function each({ __dir, __file, __moved, ...said }, change) {
   /** @param {unknown} value @param {string} key @param {string} [id] @returns {unknown} */
   const walk = (value, key, id) => {
     if (typeof value === "string") return change(value, key, id);
