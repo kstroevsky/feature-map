@@ -2191,7 +2191,10 @@ async function main() {
       gatherCoverage(cfg, { checked: r, app: false, here }),
     );
     if (left)
-      console.log(`coverage: ${left}: \`coverage <config>\` lists them`);
+      // Those commands read the branch the map is of: what they list is not what this checkout has.
+      console.log(
+        `coverage: ${left}${here ? "" : ": `coverage <config>` lists them"}`,
+      );
     // Those are about what the published map is made from, not about this checkout.
     const old = here ? [] : sourceWarnings(cfg);
     if (old.length)
@@ -2248,7 +2251,7 @@ async function main() {
       for (const l of ap?.missing || []) console.log("  ! " + l);
       if (ap)
         console.log(
-          `app check: ${ap.inApp} of ${ap.features} features found in the app${ap.where}${ap.checked || ap.words ? ` (${[ap.checked && `${ap.checked} checked by reading the code`, ap.words && `${ap.words} by their words only`].filter(Boolean).join(", ")})` : ""}${ap.placed ? `; ${ap.placed} unplaced ones shown in ${ap.phase}` : ""}: details with \`bind.mjs app <config>\``,
+          `app check: ${ap.inApp} of ${ap.features} features found in the app${ap.where}${ap.checked || ap.words ? ` (${[ap.checked && `${ap.checked} checked by reading the code`, ap.words && `${ap.words} by their words only`].filter(Boolean).join(", ")})` : ""}${ap.placed ? `; ${ap.placed} unplaced ones shown in ${ap.phase}` : ""}: details with \`bind.mjs app <config>${here ? " --here" : ""}\``,
         );
       // The grouping's score, when this build changed it (the first build records it).
       const ar = built.areas;
@@ -2264,7 +2267,7 @@ async function main() {
       for (const l of ev?.missing || []) console.log("  ! " + l);
       if (ev && ev.proposed.length)
         console.log(
-          `the project's docs place ${ev.proposed.length} unbound features on named boards (${ev.proposed.slice(0, 8).join(", ")}${ev.proposed.length > 8 ? ", …" : ""}): see them with \`bind.mjs evidence <config>\`, apply with --bind`,
+          `the project's docs place ${ev.proposed.length} unbound features on named boards (${ev.proposed.slice(0, 8).join(", ")}${ev.proposed.length > 8 ? ", …" : ""})${here ? "" : ": see them with `bind.mjs evidence <config>`, apply with --bind"}`,
         );
       if (ev && ev.unknownCodes.length)
         console.log(
