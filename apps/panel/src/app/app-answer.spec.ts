@@ -9,6 +9,7 @@ const carried = (commit: string) =>
   `Read at ${commit}, on other code; the cited code is the same here.`;
 const WHY = {
   around: "The line is still there, but the code around it changed.",
+  unprinted: "The place it points to cannot be compared.",
   gone: "The cited line is gone.",
   file: "The cited file changed or is gone.",
   stronger: "The app check now finds it in the code.",
@@ -86,6 +87,7 @@ describe("what the drawer says behind an answer", () => {
       ]),
       ["Earlier answer, to check again", "Прежний ответ, проверьте снова"],
       [WHY.around, "Строка на месте, но код вокруг неё изменился."],
+      [WHY.unprinted, "Место, на которое указывает ответ, не с чем сравнить."],
       [WHY.gone, "Указанной строки больше нет."],
       [WHY.file, "Указанный файл изменился или удалён."],
       [WHY.stronger, "Теперь проверка приложения находит это в коде."],
