@@ -152,8 +152,8 @@ function mergeRecords(file, values, pick) {
         (k, b, m, br) => pick(some.prefix + k, b, m, br),
       );
       // A side removed the whole key and nothing in it is left.
-      if (!records.length && (mine === undefined || branch === undefined))
-        return undefined;
+      const removed = mine === undefined || branch === undefined;
+      if (!records.length && base !== undefined && removed) return undefined;
       return some.list
         ? records.map(([, v]) => v)
         : Object.fromEntries(records);
