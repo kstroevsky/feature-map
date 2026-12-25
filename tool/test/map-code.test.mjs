@@ -88,6 +88,15 @@ test("the page says when what it read was not committed, and the map's own folde
   assert.equal(p.built().code.changed, true, "a file that is gone");
 });
 
+test("Git cannot say what is not committed: the page still names the commit, and says that there may be more", () => {
+  const p = mapped();
+  assert.equal(readCode(p.load())?.changed, undefined);
+  // `status` reads the index, and what names the commit does not.
+  fs.writeFileSync(path.join(p.root, ".git/index"), "no index");
+  const { commit, changed } = readCode(p.load()) || {};
+  assert.deepEqual([commit, changed], [p.head(), true]);
+});
+
 test("the tool's own copy in the project is not what the build read", () => {
   const p = mapped();
   p.edit((c) => (c.page = "../tools/feature-bind/panel/panel.html"));
