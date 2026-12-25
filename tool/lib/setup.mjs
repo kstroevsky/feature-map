@@ -130,10 +130,13 @@ export function ownedFiles(dir) {
   );
 }
 
+/** What the releases before 0.9.0 brought of the folders that an upgrade takes away. */
+const GONE_FILES = ["test/bind.test.mjs", "test/cdp.mjs", "test/ui.test.mjs"];
+
 /** Whether a copy of the tool brings a file of that name, or an older one did. @param {string} name */
 export const isOfTool = (name) =>
-  [...TOOL_FILES, MANIFEST].includes(name) ||
-  [...TOOL_DIRS, ...TOOL_GONE].includes(name.split("/")[0]);
+  [...TOOL_FILES, MANIFEST, ...GONE_FILES].includes(name) ||
+  TOOL_DIRS.includes(name.split("/")[0]);
 
 /** Report edits to a previous install before any files are replaced. */
 /**
@@ -187,9 +190,6 @@ export function localEdits(dir, installed = ownedFiles(dir)) {
     ...new Set([...Object.keys(installed), ...Object.keys(baseline.files)]),
   ].filter((name) => installed[name] !== baseline.files[name]);
 }
-
-/** What the releases before 0.9.0 brought of the folders that an upgrade takes away. */
-const GONE_FILES = ["test/bind.test.mjs", "test/cdp.mjs", "test/ui.test.mjs"];
 
 /**
  * A person's files in those folders.
