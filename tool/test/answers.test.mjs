@@ -6,6 +6,7 @@ import {
   WHY_TEXT,
   citedPlace,
   comparePrint,
+  pageAnswer,
   pickAnswer,
   printOf,
   standingOf,
@@ -342,4 +343,13 @@ test("the schema takes the new fields, and checks the answers beside one", () =>
     problems({ ...answer, also: [{ state: "in", also: [] }] })[0],
     /unknown field "also"/,
   );
+});
+
+test("the page hears why an answer is to be looked at again, also when nothing could be compared", () => {
+  const earlier = { state: /** @type {const} */ ("in"), note: "bow only" };
+  for (const why of /** @type {const} */ (["around", "unprinted"]))
+    assert.equal(
+      pageAnswer({ earlier, standing: { state: "again", why } }).e?.w,
+      why,
+    );
 });
