@@ -12,7 +12,19 @@ export interface FeatureKpisBlocker {
   disabled: boolean;
 }
 
+/** How much of the phase the app already has; the readiness beside it is then about what is left. */
+export interface FeatureKpisApp {
+  inApp: number;
+  /** The part of `inApp` someone confirmed. */
+  confirmed: number;
+  total: number;
+  active: boolean;
+  parts: readonly FeatureKpisBlocker[];
+}
+
 export interface FeatureKpisProps {
+  app?: FeatureKpisApp | null;
+  onToggleApp?: () => void;
   phaseOptions: readonly FeatureKpisPhaseOption[];
   selectedPhase: string;
   phaseTitle: string;
@@ -31,7 +43,12 @@ export interface FeatureKpisProps {
 
 const id = (text: string) => text;
 
+const percent = (part: number, total: number) =>
+  `${total ? (part / total) * 100 : 0}%`;
+
 export function FeatureKpis({
+  app = null,
+  onToggleApp,
   phaseOptions,
   selectedPhase,
   phaseTitle,
@@ -47,7 +64,19 @@ export function FeatureKpis({
   onOpenFlows,
   t = id,
 }: FeatureKpisProps) {
-  const progress = total ? (ready / total) * 100 : 0;
+  const chip = (item: FeatureKpisBlocker) => (
+    <button
+      key={item.key}
+      type="button"
+      className={"rd-chip" + (item.count ? "" : " zero")}
+      aria-pressed={item.active}
+      disabled={item.disabled}
+      data-fkey={`rc:${item.key}`}
+      onClick={() => onToggleBlocker(item.key)}
+    >
+      <b>{item.count}</b> {t(item.label)}
+    </button>
+  );
 
   return (
     <>
@@ -65,40 +94,69 @@ export function FeatureKpis({
           </button>
         ))}
       </div>
-      <button
-        type="button"
-        className="rd-main"
-        aria-pressed={readyActive}
-        data-fkey="rd-main"
-        onClick={onToggleReady}
-      >
-        <span className="k">{t(phaseTitle)}</span>
-        <span className="rd-num">
-          <b>{ready}</b>
-          {t(` of ${total} ${t(readyText)}`)}
-        </span>
-        <span className="rd-bar" aria-hidden="true">
-          <i style={{ width: `${progress}%` }} />
-        </span>
-      </button>
+      {app ? (
+        <>
+          <button
+            type="button"
+            className="rd-main"
+            aria-pressed={app.active}
+            data-fkey="rd-app"
+            onClick={onToggleApp}
+          >
+            <span className="k">{t(phaseTitle)}</span>
+            <span className="rd-num">
+              <b>{app.inApp}</b>
+              {t(` of ${app.total} in the app`)}
+            </span>
+            <span className="rd-bar" aria-hidden="true">
+              <i style={{ width: percent(app.confirmed, app.total) }} />
+              <i
+                className="found"
+                style={{ width: percent(app.inApp - app.confirmed, app.total) }}
+              />
+            </span>
+          </button>
+          <div
+            className="rd-chips in-app"
+            role="group"
+            aria-label={t("How far the app is")}
+          >
+            {app.parts.map(chip)}
+          </div>
+        </>
+      ) : null}
+      {app && !total ? null : (
+        <button
+          type="button"
+          className={app ? "rd-chip" : "rd-main"}
+          aria-pressed={readyActive}
+          data-fkey="rd-main"
+          onClick={onToggleReady}
+        >
+          {app ? (
+            <>
+              <b>{t(`${ready} of ${total} left`)}</b> {t(readyText)}
+            </>
+          ) : (
+            <>
+              <span className="k">{t(phaseTitle)}</span>
+              <span className="rd-num">
+                <b>{ready}</b>
+                {t(` of ${total} ${t(readyText)}`)}
+              </span>
+              <span className="rd-bar" aria-hidden="true">
+                <i style={{ width: percent(ready, total) }} />
+              </span>
+            </>
+          )}
+        </button>
+      )}
       <div
         className="rd-chips"
         role="group"
         aria-label={t("What blocks the rest")}
       >
-        {blockers.map((blocker) => (
-          <button
-            key={blocker.key}
-            type="button"
-            className={"rd-chip" + (blocker.count ? "" : " zero")}
-            aria-pressed={blocker.active}
-            disabled={blocker.disabled}
-            data-fkey={`rc:${blocker.key}`}
-            onClick={() => onToggleBlocker(blocker.key)}
-          >
-            <b>{blocker.count}</b> {t(blocker.label)}
-          </button>
-        ))}
+        {blockers.map(chip)}
       </div>
       {flowSummary ? (
         <button type="button" className="rd-chip" onClick={onOpenFlows}>

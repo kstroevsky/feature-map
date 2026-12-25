@@ -78,10 +78,17 @@ export interface PlanSuggestion {
   proposedBy?: string;
   taskId?: string;
   features: string[];
+  /** What the source already settles, until the product manager says otherwise, and where that is written. */
+  outcome?: string;
+  outcomeFrom?: string;
 }
 
 export interface PlanDecision {
   id: string;
+  outcome?: string;
+  outcomeFrom?: string;
+  /** The answer a settled question already has. */
+  answer?: string;
   question?: string;
   title?: string;
   assumption?: string;

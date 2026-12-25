@@ -164,7 +164,7 @@ function FlowReview({
           ))}
         </div>
         {flow.reviewByline ? (
-          <span className="who">{flow.reviewByline}</span>
+          <span className="who">{t(flow.reviewByline)}</span>
         ) : null}
       </div>
       <DisclosureNoteSlot
@@ -283,7 +283,8 @@ export function FlowDetailTop({
     <>
       <div className="fl-head">
         <span className="eyebrow" data-i18n-skip="">
-          User flow{flow.persona && " · " + flow.persona}
+          {t("User flow")}
+          {flow.persona && " · " + flow.persona}
         </span>
         <h2 data-i18n-skip="">{flow.title}</h2>
         <p className="goal" data-i18n-skip="">

@@ -7,10 +7,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadCanvas, rel } from "./canvas.mjs";
+import { codeView } from "./code-view.mjs";
+import { evidenceRoot, isOwnMap } from "./paths.mjs";
+import { EVIDENCE_NOTE, fromEvidence, rulesToKeep } from "./evidence-rules.mjs";
+import { projectFiles, mapFolders } from "./project-files.mjs";
+import { goneFrom, readHere, refOf, sourceAt } from "./ref.mjs";
 import { loadFeatures } from "./project.mjs";
+import { linkTo } from "./evidence-report.mjs";
 import { inventory } from "./layout.mjs";
 import {
   readBindings,
+  boardTexts,
   readBoard,
   ruleTokens,
   writeBindings,
@@ -38,122 +45,21 @@ import { liveNorm, parseTokens, shownTexts, tokenString } from "./html.mjs";
 /**
  * @typedef {object} EvidenceReport
  * @property {string | null} root
- * @property {{ docs: string[], code: number }} scanned
+ * @property {string} [ref]  the copy of the branch that was read, as Git knows it; none for the checkout
+ * @property {string[]} [gone]  documents the config names that the branch does not have, when there are any
+ * @property {Record<string, string>} [links]  those of them that are links there, or are in a linked folder -> the link
+ * @property {{ docs: string[], code: number, here?: { docs: string[], code: number } }} scanned  here: those of them
+ *   that were read in the checkout although a branch is named, being outside its repository
  * @property {Record<string, FeatureEvidence>} byFeature
  * @property {BindingProposal[]} proposals
  * @property {Array<{ code: string, refs: DocRef[] }>} unknownCodes  codes the docs use that the feature list lacks
  */
 
-export const EVIDENCE_NOTE = "evidence: ";
-export const SKIP_DIRS = new Set([
-  "node_modules",
-  ".git",
-  ".hg",
-  "dist",
-  "build",
-  "out",
-  "output",
-  "coverage",
-  ".cache",
-  ".expo",
-  ".next",
-  ".turbo",
-  "Pods",
-  "DerivedData",
-  ".gradle",
-  "vendor",
-  ".venv",
-  "__pycache__",
-  ".playwright-mcp",
-]);
-const DOC_EXT = new Set([".md", ".markdown", ".mdx"]);
-const CODE_EXT = new Set([
-  ".ts",
-  ".tsx",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".swift",
-  ".kt",
-  ".java",
-  ".py",
-  ".dart",
-  ".yaml",
-  ".yml",
-]);
+export { EVIDENCE_NOTE, evidenceRoot };
 // A line that changes, replaces or supersedes other codes. Not \b: it only knows Latin letters.
 const CHANGE_RE =
   /(?<!\p{L})(changes|replaces|supersedes|изменяет|меняет|заменяет)(?!\p{L})/iu;
-const MAX_FILES = 20000,
-  MAX_BYTES = 2 * 1024 * 1024;
-
-/**
- * The folder to read: `import.evidence.root`, or the nearest folder above the config holding `.feature-map.json`
- * (the project's root). Without either nothing is read, so a map kept loose in a home folder never scans it.
- * @param {WorkspaceConfig} cfg
- * @returns {string | null}
- */
-export function evidenceRoot(cfg) {
-  const opt = cfg.import && cfg.import.evidence;
-  if (opt === false) return null;
-  if (opt && opt.root) return rel(cfg, opt.root);
-  let dir = path.resolve(cfg.__dir);
-  for (let i = 0; i < 4; i++) {
-    if (fs.existsSync(path.join(dir, ".feature-map.json"))) return dir;
-    const up = path.dirname(dir);
-    if (up === dir) break;
-    dir = up;
-  }
-  return null;
-}
-
-/**
- * Every file under the root worth reading, in a stable order: documents and source files, skipping dependencies,
- * build output, the map's own folder and the design copies.
- * @param {string} root
- * @param {string[]} skipAbs
- * @returns {{ docs: string[], code: string[] }}
- */
-export function listFiles(root, skipAbs) {
-  /** @type {string[]} */
-  const docs = [];
-  /** @type {string[]} */
-  const code = [];
-  let n = 0;
-  /** @param {string} dir */
-  const walk = (dir) => {
-    if (n > MAX_FILES) return;
-    /** @type {fs.Dirent[]} */
-    let entries;
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const e of entries) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        // Hidden folders hold tool state, caches and other checkouts (worktrees), never the project's own docs.
-        if (
-          e.name.startsWith(".") ||
-          SKIP_DIRS.has(e.name) ||
-          skipAbs.some((s) => p === s)
-        )
-          continue;
-        walk(p);
-      } else if (e.isFile()) {
-        if (++n > MAX_FILES) return;
-        const ext = path.extname(e.name).toLowerCase();
-        if (DOC_EXT.has(ext)) docs.push(p);
-        else if (CODE_EXT.has(ext) && !/\.min\.js$/.test(e.name)) code.push(p);
-      }
-    }
-  };
-  walk(root);
-  return { docs, code };
-}
+const MAX_BYTES = 2 * 1024 * 1024;
 
 export const normLabel = liveNorm;
 
@@ -194,6 +100,33 @@ export function codesIn(line, re) {
   return [...new Set(out)];
 }
 
+/** A row of a table or a list that opens with a code of its own: a document defining a feature. */
+const DEFINES_RE =
+  /^\s*(?:\|\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|#{1,6}\s+)[`*_]*([A-Z][A-Z0-9]{0,7})-(\d{1,4})(?!\d)/;
+
+/**
+ * Codes a document defines under a prefix the list does not have at all (a whole area it lacks). Only a document that
+ * also defines codes of the list is read this way: elsewhere a row opening with UTF-8 or RFC-7231 is no feature.
+ * @param {string} text
+ * @param {Map<string, string>} byCode
+ * @returns {Array<{ code: string, line: number, text: string }>}
+ */
+export function strangeCodes(text, byCode) {
+  let known = 0;
+  const prefixes = new Set([...byCode.keys()].map((c) => c.split("-")[0]));
+  /** @type {Array<{ code: string, line: number, text: string }>} */
+  const out = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    const m = DEFINES_RE.exec(line);
+    if (!m) return;
+    const code = m[1] + "-" + Number(m[2]);
+    if (byCode.has(code)) known++;
+    else if (!prefixes.has(m[1]))
+      out.push({ code, line: i + 1, text: snippet(line) });
+  });
+  return known >= 3 ? out : [];
+}
+
 /** @param {string[]} prefixes @returns {RegExp} */
 export function codePattern(prefixes) {
   const p = prefixes
@@ -231,9 +164,10 @@ export function quotedLabels(line) {
 /**
  * Reads the project's documents and code for feature codes and proposes bindings from the labels they quote.
  * @param {WorkspaceConfig} cfg
+ * @param {{ view?: import("./types.js").CodeView }} [o]  view: the code to read, by default the branch the map describes
  * @returns {EvidenceReport}
  */
-export function gatherEvidence(cfg) {
+export function gatherEvidence(cfg, o = {}) {
   /** @type {EvidenceReport} */
   const report = {
     root: null,
@@ -258,13 +192,17 @@ export function gatherEvidence(cfg) {
 
   // Boards: names a document can use for them, and their controls by label.
   const canvases = (cfg.canvases || []).map((c) => loadCanvas(cfg, c));
-  /** The whole texts each board can show: text nodes, attribute values, script strings. @type {Map<string, Set<string>>} */
+  /** The whole texts each board's own file can show: text nodes, attribute values, script strings. @type {Map<string, Set<string>>} */
   const hay = new Map();
+  /** The same with what the boards inside it show. A label on six boards that all draw one editor is still that editor's,
+   * so this is read only for a board a document names. @type {Map<string, Set<string>>} */
+  const whole = new Map();
   for (const c of canvases)
     for (const b of c.boards)
       if (!b.missing && !b.image)
         try {
           hay.set(c.id + "|" + b.file, shownTexts(readBoard(c, b)));
+          whole.set(c.id + "|" + b.file, boardTexts(c, b));
         } catch {
           /* unreadable board: no text */
         }
@@ -324,18 +262,29 @@ export function gatherEvidence(cfg) {
   /** @param {string} n */
   const generic = (n) => shows(n).length > Math.max(3, nBoards * 0.25);
 
-  const skip = [
-    path.resolve(cfg.__dir),
-    ...canvases.map((c) => path.resolve(c.dir)),
-    path
-      .resolve(rel(cfg, cfg.page || "."))
-      .replace(/[\\/]panel[\\/][^\\/]*$/, ""),
-  ];
+  const view = o.view || codeView(cfg, { ref: refOf(cfg) });
+  if (view.ref) report.ref = view.ref;
+  // The branch has the map's folder, the designs and the tool too, as they were there.
   const checklist =
-    cfg.import && cfg.import.checklist ? rel(cfg, cfg.import.checklist) : "";
-  const files = listFiles(root, skip);
+    cfg.import && cfg.import.checklist
+      ? sourceAt(cfg, view, cfg.import.checklist)
+      : "";
+  const gone = goneFrom(
+    cfg,
+    view,
+    cfg.import?.checklist ? [cfg.import.checklist] : [],
+  );
+  if (gone.length) report.gone = gone;
+  const links = gone.flatMap((name) => {
+    const link = linkTo(view, name);
+    return link ? [[name, link]] : [];
+  });
+  if (links.length) report.links = Object.fromEntries(links);
+  const files = projectFiles(view, mapFolders(cfg, view));
   /** @param {string} p */
-  const relp = (p) => path.relative(root, p).split(path.sep).join("/");
+  const relp = (p) =>
+    path.relative(root, view.real(p)).split(path.sep).join("/");
+  const here = { docs: /** @type {string[]} */ ([]), code: 0 };
   /** @param {string} id @returns {FeatureEvidence} */
   const ev = (id) =>
     (report.byFeature[id] ||= { docs: [], code: [], boards: [], related: [] });
@@ -358,6 +307,11 @@ export function gatherEvidence(cfg) {
     }
     const p = relp(file);
     let any = false;
+    for (const x of strangeCodes(text, byCode)) {
+      const list = unknown.get(x.code) || [];
+      if (list.length < 3) list.push({ path: p, line: x.line, text: x.text });
+      unknown.set(x.code, list);
+    }
     text.split(/\r?\n/).forEach((line, i) => {
       const codes = codesIn(line, re);
       if (!codes.length) return;
@@ -468,7 +422,7 @@ export function gatherEvidence(cfg) {
       for (const b of where) {
         const key = b.canvas + "|" + b.file;
         const list = controls.get(key) || [];
-        const h = hay.get(key) || new Set();
+        const h = whole.get(key) || new Set();
         quotes.forEach((q) => {
           const n = liveNorm(q);
           const hit = list.filter((x) => x.label === n);
@@ -497,7 +451,10 @@ export function gatherEvidence(cfg) {
         });
       }
     });
-    if (any && !isList) report.scanned.docs.push(p);
+    if (any && !isList) {
+      report.scanned.docs.push(p);
+      if (readHere(view, file)) here.docs.push(p);
+    }
   }
 
   for (const file of files.code) {
@@ -509,6 +466,7 @@ export function gatherEvidence(cfg) {
       continue;
     }
     report.scanned.code++;
+    if (readHere(view, file)) here.code++;
     const p = relp(file);
     const test =
       /(^|\/)(tests?|__tests__|e2e|\.maestro|androidTest|spec)(\/|$)|\.(test|spec)\.[a-z]+$/i.test(
@@ -524,6 +482,8 @@ export function gatherEvidence(cfg) {
       }
     });
   }
+
+  if (here.docs.length || here.code) report.scanned.here = here;
 
   // One walkthrough per feature: the steps of the line that matched most labels on one board, in the line's order.
   /** @type {Map<string, BindingProposal[]>} */
@@ -566,8 +526,9 @@ function snippet(line) {
   return t.length > 220 ? t.slice(0, 219).trimEnd() + "…" : t;
 }
 
-/** Where the evidence is kept between builds. @param {WorkspaceConfig} cfg */
+/** Where the evidence is kept between builds; not committed on a branch of the map's own. @param {WorkspaceConfig} cfg */
 export function evidencePath(cfg) {
+  if (isOwnMap(cfg)) return rel(cfg, ".cache/evidence.json");
   return rel(
     cfg,
     (cfg.layout || 1) >= 2 ? "log/evidence.json" : "evidence.json",
@@ -597,26 +558,28 @@ export function pageEvidence(r) {
  * and a feature with such a rule gets no evidence rules.
  * @param {WorkspaceConfig} cfg
  * @param {BindingProposal[]} proposals
- * @param {{ medium?: boolean }} [options]
- * @returns {{ added: number, removed: number, features: string[] }}
+ * @param {{ medium?: boolean, gone?: string[] }} [options]  gone: documents that could not be read. The features bound
+ *   from them, and those that would be left without a rule, keep the evidence rules they have.
+ * @returns {{ added: number, removed: number, kept: number, features: string[] }}
  */
-export function applyEvidence(cfg, proposals, { medium = false } = {}) {
+export function applyEvidence(
+  cfg,
+  proposals,
+  { medium = false, gone = [] } = {},
+) {
   const all = readBindings(cfg);
   const before = all.rules.length;
+  const sure = proposals.filter((x) => x.confidence === "high" || medium);
+  const again = new Set(sure.map((x) => x.feature));
+  const kept = rulesToKeep(all.rules, gone, again);
   all.rules = all.rules.filter(
-    (r) =>
-      !(
-        ("find" in r || "live" in r) &&
-        String(r.note || "").startsWith(EVIDENCE_NOTE)
-      ),
+    (r) => kept.has(r) || !(("find" in r || "live" in r) && fromEvidence(r)),
   );
   const removed = before - all.rules.length;
   /** @type {Set<string>} */
   const own = new Set();
   for (const r of all.rules) for (const t of ruleTokens(r)) own.add(t.id);
-  const use = proposals.filter(
-    (x) => !own.has(x.feature) && (x.confidence === "high" || medium),
-  );
+  const use = sure.filter((x) => !own.has(x.feature));
   /** @type {Map<string, import("./types.js").StoredHtmlBindingRule | import("./types.js").LiveBindingRule>} */
   const byPlace = new Map();
   for (const x of use) {
@@ -658,6 +621,7 @@ export function applyEvidence(cfg, proposals, { medium = false } = {}) {
   return {
     added: byPlace.size,
     removed,
+    kept: kept.size,
     features: [...new Set(use.map((x) => x.feature))].sort(),
   };
 }
@@ -673,9 +637,6 @@ export function dropEvidenceRules(cfg, drop) {
   const all = readBindings(cfg);
   const before = all.rules.length;
   /** @typedef {(typeof all.rules)[number]} Rule */
-  /** @param {Rule} r */
-  const fromEvidence = (r) =>
-    "note" in r && String(r.note || "").startsWith(EVIDENCE_NOTE);
   /** Steps each walkthrough has: "id~variant" → step numbers. @param {Rule[]} rules */
   const stepsOf = (rules) => {
     /** @type {Map<string, Set<number>>} */

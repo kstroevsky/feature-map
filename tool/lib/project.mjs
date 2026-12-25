@@ -17,6 +17,8 @@ import {
 import { collectBoard } from "./board.mjs";
 import { elementsFrom, loadRules, ruleTokens } from "./rules.mjs";
 import { loadCanvas, rel } from "./canvas.mjs";
+import { leadsTo, refuseOutside, stray, strayText } from "./map/bounds.mjs";
+import { inside, isOwnMap } from "./paths.mjs";
 export { loadCanvas, rel } from "./canvas.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
@@ -43,13 +45,19 @@ export { loadCanvas, rel } from "./canvas.mjs";
 
 // ---------- project config ----------
 
-/** @param {string} file @returns {WorkspaceConfig} */
-export function loadConfig(file) {
+/**
+ * @param {string} file
+ * @param {{ any?: boolean }} [options]  any: also one that leads out of its place, for who says what is wrong with it
+ * @returns {WorkspaceConfig}
+ */
+export function loadConfig(file, { any = false } = {}) {
   const full = path.resolve(file);
   /** @type {WorkspaceConfig} */
   const cfg = JSON.parse(fs.readFileSync(full, "utf8"));
   cfg.__dir = path.dirname(full);
   cfg.__file = full;
+  const wrong = any ? [] : stray(cfg);
+  if (wrong.length) throw new Error(strayText(wrong));
   return cfg;
 }
 /** Runs a small settings script ("window.NAME = …") and returns window[NAME]. */
@@ -127,6 +135,7 @@ export function loadFeatures(cfg) {
 /** @param {WorkspaceConfig} cfg @returns {ScanResult} */
 export function scan(cfg) {
   const canvases = (cfg.canvases || []).map((c) => loadCanvas(cfg, c));
+  refuseOutside(cfg, canvases);
   /** @type {BindingIndex} */
   const bindings = {};
   /** @type {DriftEntry[]} */
@@ -448,6 +457,8 @@ export function pull(cfg, canvasId, publishedPath, fromFile, expectSha = "") {
     ? publishedPath.slice(root.length)
     : publishedPath;
   const dest = path.join(rel(cfg, raw.dir), relPath);
+  if (isOwnMap(cfg) && !inside(leadsTo(rel(cfg, raw.dir)), leadsTo(dest)))
+    throw new Error(`${relPath} is outside the design; nothing written`);
   const next = fs.readFileSync(fromFile);
   const want = String(expectSha || "").toLowerCase();
   if (want) {

@@ -305,6 +305,8 @@ test("0.11.0 and current migrate legacy projects into the same layout", async ()
           fs.readFileSync(file(name), "utf8"),
         ]),
       );
+      // Its words about where the tool and the designs are have changed since: the map can have a branch of its own.
+      files["README.md"] = files["README.md"].match(/^(#|\|).*$/gm).join("\n");
       const plan = bind.loadPlan(next);
       const problems = bind.doctor(next);
       fs.writeFileSync(

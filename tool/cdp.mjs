@@ -120,6 +120,8 @@ function waitForExit(proc, timeoutMs) {
 
 /** @param {ChromeProcess} proc */
 async function stopProcess(proc) {
+  // Chrome may start its updater, which inherits this pipe and outlives Chrome: left open, it keeps this process alive.
+  proc.stderr?.destroy();
   if (!proc.pid || proc.exitCode !== null || proc.signalCode !== null) return;
   if (proc.kill("SIGTERM")) await waitForExit(proc, 2000);
   if (

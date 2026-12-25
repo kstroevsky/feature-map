@@ -3,6 +3,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { readMarks } from "./marks.mjs";
 
 /** @typedef {import("./types.js").WorkspacePathConfig} WorkspacePathConfig */
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
@@ -21,6 +22,8 @@ export function loadCanvas(cfg, c) {
   const dir = rel(cfg, c.dir);
   /** @type {LoadedBoardDraft[]} */
   let boards;
+  /** @type {ReturnType<typeof readMarks> | null} */
+  let marks = null;
   const cj = path.join(dir, c.canvas || "canvas.json");
   const explicit =
     Array.isArray(c.boards) &&
@@ -56,6 +59,8 @@ export function loadCanvas(cfg, c) {
     const j = JSON.parse(fs.readFileSync(cj, "utf8"));
     const manifestBoards = j.boards || {};
     const order = j.order || Object.keys(manifestBoards);
+    marks = readMarks(j, c.marks);
+    const { standings } = marks;
     boards = order.map((f) => {
       const board = manifestBoards[f];
       return {
@@ -63,6 +68,7 @@ export function loadCanvas(cfg, c) {
         title: board?.title || f,
         w: board?.w || 1440,
         h: board?.h || 900,
+        ...(standings[f] ? { standing: standings[f] } : {}),
       };
     });
   } else {
@@ -96,5 +102,7 @@ export function loadCanvas(cfg, c) {
     clearStorage: c.clearStorage || [],
     runtime: c.runtime ? rel(cfg, c.runtime) : null,
     boards: loadedBoards,
+    notes: marks ? marks.notes : [],
+    unknownMarks: marks ? marks.unknown : [],
   };
 }

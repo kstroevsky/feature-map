@@ -1940,7 +1940,7 @@
 				if (dead || showScheduled) return;
 				detach();
 				box.classList.add("is-failed");
-				waitEl.textContent = "The design did not load here; open it on the design.";
+				waitEl.textContent = tr("The design did not load here; open it on the design.");
 			}, READY_TIMEOUT_MS);
 			postBridgeCommand(ifr.contentWindow, nonce, { type: "measure" });
 		};
@@ -1986,7 +1986,7 @@
 			if (dead) return;
 			detach();
 			box.classList.add("is-failed");
-			waitEl.textContent = "The design did not load here.";
+			waitEl.textContent = tr("The design did not load here.");
 		});
 		return {
 			board: b.title,
@@ -2002,7 +2002,7 @@
 	// packages/design-preview/src/walkthrough-player.ts
 	function captionFor(it, action, q) {
 		const rec = it.recs[0];
-		const c = it.note ? it.note : action === "select" ? it.label : action === "click" ? (q && q.isLink ? "Open" : "Press") + " “" + it.label + "”" : rec && rec.tag === "textarea" ? "Write in “" + it.label + "”" : it.label;
+		const c = it.note ? it.note : action === "select" ? it.label : action === "click" ? tr((q && q.isLink ? "Open" : "Press") + " “" + it.label + "”") : rec && rec.tag === "textarea" ? tr("Write in “" + it.label + "”") : it.label;
 		return it.prefix ? it.prefix + " — " + c : c;
 	}
 	function stepCaption(ctx, it, action, q) {
@@ -2303,7 +2303,7 @@
 				if (!b0) {
 					errorHost.appendChild(h("p", {
 						class: "fb-pfail",
-						text: "No design board is bound to this way."
+						text: tr("No design board is bound to this way.")
 					}));
 					return;
 				}

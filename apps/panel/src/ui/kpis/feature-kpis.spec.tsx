@@ -37,6 +37,40 @@ const props: FeatureKpisProps = {
 };
 
 describe("Feature KPIs React presentation", () => {
+  it("leads with what the app has, then the readiness of what is left", () => {
+    const app = {
+      inApp: 8,
+      confirmed: 6,
+      total: 10,
+      active: false,
+      parts: [
+        {
+          key: "app:partial",
+          label: "partly built",
+          count: 2,
+          active: false,
+          disabled: false,
+        },
+      ],
+    };
+    const markup = renderToStaticMarkup(
+      <FeatureKpis {...props} ready={0} total={2} app={app} />,
+    );
+    expect(markup).toContain("<b>8</b> of 10 in the app");
+    expect(markup).toContain('style="width:60%"');
+    expect(markup).toContain('class="found" style="width:20%"');
+    expect(markup).toContain('data-fkey="rc:app:partial"');
+    expect(markup).toContain("<b>0 of 2 left</b> verified everywhere");
+    expect(markup.indexOf("in the app")).toBeLessThan(
+      markup.indexOf("0 of 2 left"),
+    );
+
+    const done = renderToStaticMarkup(
+      <FeatureKpis {...props} ready={0} total={0} blockers={[]} app={app} />,
+    );
+    expect(done).not.toContain('data-fkey="rd-main"');
+  });
+
   it("preserves phase controls, readiness progress and blocker states", () => {
     const markup = renderToStaticMarkup(<FeatureKpis {...props} />);
 

@@ -121,10 +121,15 @@ export function uniq<T>(items: readonly T[]): T[] {
   return items.filter((item, index) => items.indexOf(item) === index);
 }
 
+/** The page's own language when it has a dictionary, else the browser's. */
+const dateLocale = () =>
+  (window as unknown as { FEATURE_MAP_I18N?: { lang?: string } })
+    .FEATURE_MAP_I18N?.lang;
+
 export function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "";
   try {
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString(dateLocale(), {
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -137,7 +142,7 @@ export function fmtDate(iso: string | null | undefined): string {
 export function fmtWhen(iso: string | null | undefined): string {
   if (!iso) return "";
   try {
-    return new Date(iso).toLocaleString(undefined, {
+    return new Date(iso).toLocaleString(dateLocale(), {
       day: "numeric",
       month: "short",
       hour: "2-digit",

@@ -61,8 +61,7 @@ export function versionAt(dir) {
     throw new Error(
       "symlink in managed tool files: bind.mjs; remove it before upgrading",
     );
-  if (!stat.isFile())
-    throw new Error("tools/feature-bind/bind.mjs must be a regular file");
+  if (!stat.isFile()) throw new Error(`${f} must be a regular file`);
   return (
     (/export const VERSION = "([^"]+)"/.exec(fs.readFileSync(f, "utf8")) ||
       [])[1] || "0.0.0"
@@ -87,31 +86,43 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-const MANIFEST = ".feature-map-vendor.json";
+/** Beside a project's copy of the tool: the version it is, and its files as they were then. */
+export const MANIFEST = ".feature-map-vendor.json";
+/** @param {Record<string, string>} files */
+export const manifestText = (files) =>
+  JSON.stringify({ format: 1, version: VERSION, files }, null, 2) + "\n";
 /** @param {string} file */
 const digest = (file) =>
   crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
-/** Hash each shipped file, including the contents of the copied tool directories. */
+/** Hash each shipped file, including the contents of the copied tool directories. A Finder's file is not one. */
 /** @param {string} dir @returns {Record<string, string>} */
-function ownedFiles(dir) {
+export function ownedFiles(dir) {
   /** @type {string[]} */
   const files = [];
   /** @param {string} rel */
   function walk(rel) {
+    if (path.basename(rel) === ".DS_Store") return;
     const full = path.join(dir, rel);
     const stat = lstatIfPresent(full);
     if (!stat) return;
     if (stat.isSymbolicLink()) {
-      throw new Error(
-        `symlink in managed tool files: ${rel}; remove it before upgrading`,
+      throw Object.assign(
+        new Error(
+          `symlink in managed tool files: ${rel}; remove it before upgrading`,
+        ),
+        { file: rel },
       );
     }
     if (stat.isDirectory()) {
       for (const name of fs.readdirSync(full).sort())
         walk(path.join(rel, name));
     } else if (stat.isFile()) files.push(rel.split(path.sep).join("/"));
-    else throw new Error(`unsupported file type in managed tool files: ${rel}`);
+    else
+      throw Object.assign(
+        new Error(`unsupported file type in managed tool files: ${rel}`),
+        { file: rel },
+      );
   }
   for (const name of [...TOOL_FILES, ...TOOL_DIRS]) walk(name);
   return Object.fromEntries(
@@ -119,13 +130,21 @@ function ownedFiles(dir) {
   );
 }
 
+/** What the releases before 0.9.0 brought of the folders that an upgrade takes away. */
+const GONE_FILES = ["test/bind.test.mjs", "test/cdp.mjs", "test/ui.test.mjs"];
+
+/** Whether a copy of the tool brings a file of that name, or an older one did. @param {string} name */
+export const isOfTool = (name) =>
+  [...TOOL_FILES, MANIFEST, ...GONE_FILES].includes(name) ||
+  TOOL_DIRS.includes(name.split("/")[0]);
+
 /** Report edits to a previous install before any files are replaced. */
 /**
  * @param {string} dir
  * @param {Record<string, string>} [installed]
  * @returns {string[]}
  */
-function localEdits(dir, installed = ownedFiles(dir)) {
+export function localEdits(dir, installed = ownedFiles(dir)) {
   const file = path.join(dir, MANIFEST);
   const manifestStat = lstatIfPresent(file);
   if (manifestStat?.isSymbolicLink())
@@ -169,26 +188,56 @@ function localEdits(dir, installed = ownedFiles(dir)) {
   }
   return [
     ...new Set([...Object.keys(installed), ...Object.keys(baseline.files)]),
-  ].filter((name) => installed[name] !== baseline.files[name]);
+  ].filter(
+    (name) =>
+      installed[name] !== baseline.files[name] &&
+      // An older version took the Finder's for its own.
+      path.basename(name) !== ".DS_Store",
+  );
 }
+
+/**
+ * A person's files in those folders.
+ * @param {string} dir
+ * @param {string[]} [names]
+ * @returns {string[]}
+ */
+const ownInGone = (dir, names = TOOL_GONE) =>
+  names.flatMap((name) => {
+    const full = path.join(dir, name);
+    const stat = lstatIfPresent(full);
+    if (stat?.isDirectory()) {
+      const inside = fs.readdirSync(full).sort();
+      return ownInGone(
+        dir,
+        inside.map((n) => `${name}/${n}`),
+      );
+    }
+    const ours =
+      GONE_FILES.includes(name) || path.basename(name) === ".DS_Store";
+    return stat && !ours ? [name] : [];
+  });
+
+/** Where a project whose map is in its code has its copy of the tool. */
+export const VENDORED = "tools/feature-bind";
 
 /** Stage a replacement and protect local edits to a project's vendored tool. */
 /**
  * @param {string} root
- * @param {{ force?: boolean }} [options]
+ * @param {{ force?: boolean, folder?: string }} [options]  folder: where the copy is, from the root
  */
-export function vendor(root, { force = false } = {}) {
-  const toolHere = path.join(root, "tools", "feature-bind");
+export function vendor(root, { force = false, folder = VENDORED } = {}) {
+  const toolHere = path.join(root, folder);
   if (path.resolve(TOOL_DIR) === path.resolve(toolHere))
     return { dir: toolHere, from: VERSION, to: VERSION, copied: false };
   const toolStat = lstatIfPresent(toolHere);
   if (toolStat?.isSymbolicLink()) {
     throw new Error(
-      "tools/feature-bind is a symlink; replace it with a directory before upgrading",
+      `${folder} is a symlink; replace it with a directory before upgrading`,
     );
   }
   if (toolStat && !toolStat.isDirectory())
-    throw new Error("tools/feature-bind must be a directory before upgrading");
+    throw new Error(`${folder} must be a directory before upgrading`);
   const manifestStat = toolStat
     ? lstatIfPresent(path.join(toolHere, MANIFEST))
     : null;
@@ -196,10 +245,13 @@ export function vendor(root, { force = false } = {}) {
     throw new Error(`${MANIFEST} is a symlink; remove it before upgrading`);
   const installed = toolStat ? ownedFiles(toolHere) : {};
   const from = toolStat ? versionAt(toolHere) : "";
-  const edits = toolStat && !force ? localEdits(toolHere, installed) : [];
+  const edits =
+    toolStat && !force
+      ? [...localEdits(toolHere, installed), ...ownInGone(toolHere)]
+      : [];
   if (edits.length) {
     throw new Error(
-      `local changes in tools/feature-bind: ${edits.slice(0, 8).join(", ")}${edits.length > 8 ? ` (+${edits.length - 8} more)` : ""}. Back them up or use --force to replace them`,
+      `local changes in ${folder}: ${edits.slice(0, 8).join(", ")}${edits.length > 8 ? ` (+${edits.length - 8} more)` : ""}. Back them up or use --force to replace them`,
     );
   }
   const sourceFiles = ownedFiles(TOOL_DIR);
@@ -237,14 +289,7 @@ export function vendor(root, { force = false } = {}) {
       }
     }
     fs.rmSync(path.join(staged, MANIFEST), { recursive: true, force: true });
-    fs.writeFileSync(
-      path.join(staged, MANIFEST),
-      JSON.stringify(
-        { format: 1, version: VERSION, files: sourceFiles },
-        null,
-        2,
-      ) + "\n",
-    );
+    fs.writeFileSync(path.join(staged, MANIFEST), manifestText(sourceFiles));
     if (toolStat) fs.renameSync(toolHere, backup);
     try {
       fs.renameSync(staged, toolHere);

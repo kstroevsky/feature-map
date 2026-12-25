@@ -21,7 +21,15 @@ import {
 import { checksPath, issuesPath, parityPath } from "./imports.mjs";
 import { loadPlan, loadProject, snapshotPath } from "./layout.mjs";
 import { healProposals, screensOf, variantGroups } from "./heal.mjs";
+import { codeView } from "./code-view.mjs";
 import { evidencePath, gatherEvidence, pageEvidence } from "./evidence.mjs";
+import { readCode } from "./map/code.mjs";
+import { INLINE, refuseInlines } from "./map/bounds.mjs";
+import { builtFrom, noteBuilt } from "./map/newest.mjs";
+import { isOwnMap } from "./paths.mjs";
+import { refOf } from "./ref.mjs";
+import { goneLines } from "./evidence-report.mjs";
+import { gatherBranches, whereText } from "./app-branches.mjs";
 import { appOptions, appPath, gatherApp, pageApp, placeByApp } from "./app.mjs";
 import { gatherAreas, recordAreas } from "./areas.mjs";
 import { packBindings, unpackBindings } from "./page-data.mjs";
@@ -155,13 +163,34 @@ export function status(cfg, live) {
 
 // ---------- build ----------
 
-/** The plan files the page reads: the app check's verdicts reach it once, inside the check's own data. */
+/**
+ * The plan files the page reads: the app check's verdicts reach it once, inside the check's own data, and the reasons
+ * for what the map leaves out are for whoever keeps it.
+ */
 /** @param {WorkspaceConfig} cfg */
 function pagePlan(cfg) {
-  const { app: _verdicts, ...plan } = /** @type {Record<string, unknown>} */ (
-    loadPlan(cfg)
+  const {
+    app: _verdicts,
+    coverage: _reasons,
+    ...plan
+  } = /** @type {Record<string, unknown>} */ (loadPlan(cfg));
+  return Object.fromEntries(
+    Object.entries(plan).map(([kind, data]) => [kind, withoutSchema(data)]),
   );
-  return plan;
+}
+
+/**
+ * A file's data without the line that tells an editor where its schema is: that is about the file's place, and the page
+ * would become another one when the map moves.
+ * @template T
+ * @param {T} data
+ * @returns {T}
+ */
+function withoutSchema(data) {
+  if (!data || typeof data !== "object" || !Object.hasOwn(data, "$schema"))
+    return data;
+  const { $schema: _, ...rest } = /** @type {{ $schema?: unknown }} */ (data);
+  return /** @type {T} */ (rest);
 }
 
 /** What the last sync with the live designs recorded (written by the sync procedure), if any. */
@@ -242,6 +271,17 @@ export function recordNews(
       boards[c.id + "/" + b.file] = shortHash(fs.readFileSync(b.path));
       titles[c.id + "/" + b.file] = b.title;
     }
+  // What the canvases say about their boards: the marks by board, and the notes with a print of their text.
+  /** @type {Record<string, string>} */
+  const marks = {};
+  /** @type {Record<string, [string, string]>} */
+  const notes = {};
+  for (const c of res.canvases) {
+    for (const b of c.boards)
+      if (b.standing) marks[c.id + "/" + b.file] = b.standing.k;
+    for (const n of c.notes)
+      if (!n.heading) notes[c.id + "/" + n.id] = [n.sha, n.title];
+  }
   const entries = log && Array.isArray(log.entries) ? log.entries.slice() : [];
   /** @type {BuildNews | null} */
   let entry = null;
@@ -286,6 +326,40 @@ export function recordNews(
           }
           return out;
         }),
+      // An older log has neither: the first build with them only records where they stand.
+      marks: log.marks
+        ? [...new Set([...Object.keys(log.marks), ...Object.keys(marks)])]
+            .filter(
+              (k) =>
+                (log.marks || {})[k] !== marks[k] && titles[k] !== undefined,
+            )
+            .map((k) => ({
+              canvas: k.slice(0, k.indexOf("/")),
+              board: k.slice(k.indexOf("/") + 1),
+              title: titles[k],
+              from: (log.marks || {})[k] || "",
+              to: marks[k] || "",
+            }))
+        : [],
+      notes: log.notes
+        ? [
+            ...new Set([...Object.keys(log.notes), ...Object.keys(notes)]),
+          ].flatMap((k) => {
+            const was = (log.notes || {})[k],
+              is = notes[k];
+            if (was && is && was[0] === is[0]) return [];
+            return [
+              {
+                canvas: k.slice(0, k.indexOf("/")),
+                id: k.slice(k.indexOf("/") + 1),
+                title: (is || was)[1],
+                change: /** @type {"new" | "changed" | "gone"} */ (
+                  !was ? "new" : is ? "changed" : "gone"
+                ),
+              },
+            ];
+          })
+        : [],
     };
     for (const k of /** @type {(keyof BuildNewsChanges)[]} */ (Object.keys(e)))
       if (!e[k]?.length) delete e[k];
@@ -294,7 +368,11 @@ export function recordNews(
   if (entry) entries.push(entry);
   const kept = entries.slice(-NEWS_KEEP);
   const text =
-    JSON.stringify({ prints, rows, boards, entries: kept }, null, 1) + "\n";
+    JSON.stringify(
+      { prints, rows, boards, marks, notes, entries: kept },
+      null,
+      1,
+    ) + "\n";
   if (write && text !== raw) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
@@ -318,12 +396,17 @@ export function newsLine(entry) {
   if (n(entry.edited)) parts.push(n(entry.edited) + " edited in the list");
   if (n(entry.boards))
     parts.push(plural(n(entry.boards), "board") + " changed");
+  if (n(entry.marks))
+    parts.push(plural(n(entry.marks), "board mark") + " changed");
+  if (n(entry.notes))
+    parts.push(plural(n(entry.notes), "canvas note") + " changed");
   return parts.join(", ");
 }
 
 export const BUILD_ID_SLOT = "__feature_map_build_id__";
 const CONTENT_ID_SLOT = "__feature_map_content_id__";
 const SYNC_SLOT = "__feature_map_sync__";
+const CODE_SLOT = "__feature_map_code__";
 /**
  * Where the tool's scripts and styles (APP_DIR) and the project's data (DATA_DIR) are published beside the page, one
  * file each under a fixed name. Claude serves each version of a map from an address of its own, so a fixed name never
@@ -423,7 +506,8 @@ export function writeViews(cfg, res, entries) {
       lastChange[b.canvas + "/" + b.board] = String(e.at || "").slice(0, 10);
   let D = head("designs");
   for (const c of res.canvases) {
-    D += `\n## ${mdCell(c.title)}${/^https:\/\//.test(c.url || "") ? ` · [open in Claude](${c.url})` : ""}\n\n| Board | Features on it | Last changed |\n|---|---|---|\n`;
+    const marked = c.boards.some((b) => b.standing);
+    D += `\n## ${mdCell(c.title)}${/^https:\/\//.test(c.url || "") ? ` · [open in Claude](${c.url})` : ""}\n\n| Board |${marked ? " Mark |" : ""} Features on it | Last changed |\n|---|${marked ? "---|" : ""}---|---|\n`;
     for (const b of c.boards.filter((x) => !x.missing)) {
       const on = res.features
         .filter((f) =>
@@ -432,7 +516,7 @@ export function writeViews(cfg, res, entries) {
           ),
         )
         .map((f) => f.name);
-      D += `| ${mdCell(b.title)} (\`${mdCell(b.file)}\`) | ${mdCell(on.join(", ")) || "none"} | ${lastChange[c.id + "/" + b.file] || ""} |\n`;
+      D += `| ${mdCell(b.title)} (\`${mdCell(b.file)}\`) |${marked ? ` ${b.standing ? mdCell([b.standing.t, b.standing.why].filter(Boolean).join(" · ")) : ""} |` : ""} ${mdCell(on.join(", ")) || "none"} | ${lastChange[c.id + "/" + b.file] || ""} |\n`;
     }
   }
   /** @type {string[]} */
@@ -448,6 +532,9 @@ export function writeViews(cfg, res, entries) {
   }
   return out;
 }
+
+/** How the summary's line about canvas notes starts. The plugin looks for it: nobody sees these notes on the map. */
+export const CANVAS_NOTES_CHANGED = "Canvas notes to read: ";
 
 /**
  * What a build changed, in feature names, written by code: the change log's entry for this build and the
@@ -499,6 +586,20 @@ export function summaryOf(res, entry) {
             )
             .join(", "),
       );
+    if (entry.marks?.length)
+      out.push(
+        "Marks changed on the canvas: " +
+          entry.marks
+            .map((m) => `${m.title} (${m.from || "none"} → ${m.to || "none"})`)
+            .join(", "),
+      );
+    if (entry.notes?.length)
+      out.push(
+        CANVAS_NOTES_CHANGED +
+          entry.notes
+            .map((n) => `${n.canvas}/${n.id} ${n.change} “${n.title}”`)
+            .join("; "),
+      );
   }
   /** @type {Array<[CheckProblem["kind"], string]>} */
   const kinds = [
@@ -526,15 +627,33 @@ export function summaryOf(res, entry) {
 
 /**
  * Builds the map into the out folder. With `dry` (and an `out` of its own) it is a build for checking: the project's
- * dist, change log, offered fixes and FEATURES.md / DESIGNS.md are left as they are.
+ * dist, change log, offered fixes and FEATURES.md / DESIGNS.md are left as they are. `here` is a local page of this
+ * checkout, whatever branch the map describes: it writes only under the cache and opens from there by itself. `now` and
+ * `toolFile` are for two builds that are compared: the time of a change that is not in the log yet, and where a file of
+ * the tool is read that the config names.
  * @param {WorkspaceConfig} cfg
- * @param {{out?: string | null, dry?: boolean}} [options]
+ * @param {{out?: string | null, dry?: boolean, here?: boolean, now?: string, toolFile?: (file: string) => string}} [options]
  * @returns {BuildResult}
  */
-export function build(cfg, { out: outDir = null, dry = false } = {}) {
+export function build(
+  cfg,
+  {
+    out: outDir = null,
+    dry: checking = false,
+    here = false,
+    now,
+    toolFile = (file) => file,
+  } = {},
+) {
   if (!cfg.page) throw new Error("Build configuration is missing 'page'");
+  const dry = checking || here;
+  const from = !dry && isOwnMap(cfg) ? builtFrom(cfg) : null;
   const res = check(cfg);
-  const out = outDir || rel(cfg, cfg.out || "dist");
+  const out =
+    outDir ||
+    (here
+      ? path.join(rel(cfg, cfg.cache || ".cache"), "here")
+      : rel(cfg, cfg.out || "dist"));
   fs.mkdirSync(path.join(out, "boards"), { recursive: true });
   // Keep the previous build's generated assets until the replacement page is ready.
   // This also lets a data-only rebuild leave unchanged code files untouched.
@@ -637,7 +756,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     files[name] = path.relative(process.cwd(), path.join(out, name));
     if (c.runtime && !runtimeName) {
       runtimeName = "dc-runtime.js";
-      fs.copyFileSync(c.runtime, path.join(out, runtimeName));
+      fs.copyFileSync(toolFile(c.runtime), path.join(out, runtimeName));
       files[runtimeName] = path.relative(
         process.cwd(),
         path.join(out, runtimeName),
@@ -648,7 +767,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   const featureMeta = {};
   for (const f of res.features)
     featureMeta[f.id] = { name: f.name, area: f.area, phase: f.phase };
-  const news = recordNews(cfg, res, changes, undefined, { write: !dry });
+  const news = recordNews(cfg, res, changes, now, { write: !dry });
   // Element prints only serve the change log; the page does not need them.
   /** @type {Record<string, Array<Omit<FeatureBinding, "sig">>>} */
   const pageBindings = {};
@@ -673,6 +792,9 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
           h: b.h,
           live: b.live || undefined,
           views: b.views || undefined,
+          standing: b.standing
+            ? { k: b.standing.k, t: b.standing.t, why: b.standing.why }
+            : undefined,
         })),
     })),
     features: featureMeta,
@@ -685,7 +807,10 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     changes,
     unbound,
     heal,
-    news: news.entries,
+    // The canvas's notes are for whoever keeps the map: an entry about nothing else is no news to its readers.
+    news: news.entries.flatMap(({ notes, ...entry }) =>
+      Object.keys(entry).length > 1 ? [entry] : [],
+    ),
     checks: fs.existsSync(checksPath(cfg))
       ? JSON.parse(fs.readFileSync(checksPath(cfg), "utf8"))
       : null,
@@ -700,8 +825,10 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   };
   // What the project's own docs and code say about each feature, read again at every build so the map follows them.
   const evidence =
-    cfg.import && cfg.import.evidence === false ? null : gatherEvidence(cfg);
-  /** @type {{ features: number, proposed: string[], unknownCodes: string[] } | null} */
+    cfg.import && cfg.import.evidence === false
+      ? null
+      : gatherEvidence(cfg, here ? { view: codeView(cfg) } : {});
+  /** @type {{ features: number, proposed: string[], unknownCodes: string[], missing: string[] } | null} */
   let evidenceNote = null;
   if (evidence && evidence.root) {
     data.evidence = pageEvidence(evidence);
@@ -722,14 +849,21 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
         ),
       ].sort(),
       unknownCodes: evidence.unknownCodes.map((x) => x.code),
+      missing: goneLines(evidence),
     };
   }
   // What the app itself has: read from its source (and saved screens of a built app) when the project names it.
-  const appOpts = appOptions(cfg);
-  const app = appOpts
+  const named = appOptions(cfg);
+  const appOpts =
+    named && here ? { ...named, ref: undefined, branches: undefined } : named;
+  const main = appOpts
     ? gatherApp(cfg, { options: appOpts, bindings: res.bindings })
     : null;
-  /** @type {{ inApp: number, features: number, checked: number, placed: number, phase: string } | null} */
+  const app =
+    main && appOpts
+      ? gatherBranches(cfg, main, { options: appOpts, bindings: res.bindings })
+      : null;
+  /** @type {{ inApp: number, features: number, checked: number, words: number, placed: number, phase: string, where: string, missing: string[] } | null} */
   let appNote = null;
   if (app) {
     data.app = pageApp(app);
@@ -741,11 +875,14 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
       inApp: app.counts.inApp,
       features: app.counts.features,
       checked: app.counts.checked,
+      words: app.counts.words,
       placed: 0,
       phase: appOpts ? appOpts.phase : "",
+      where: whereText(app.counts, appOpts?.ref),
+      missing: app.missing || [],
     };
   }
-  const page = rel(cfg, cfg.page);
+  const page = toolFile(rel(cfg, cfg.page));
   let html = fs.readFileSync(page, "utf8");
   /**
    * The tool's code and styles and the project's data go beside the page under fixed names, and the page links them.
@@ -797,7 +934,8 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
         project.boardsIntro ||
         "Where each feature is drawn, and which screens open inside this page.",
     );
-  html = html.replace(/<!--\s*@inline\s+(\S+)\s*-->/g, (_, p) => {
+  refuseInlines(cfg, page, html);
+  html = html.replace(INLINE, (_, p) => {
     const f = path.resolve(path.dirname(page), p);
     const ext = f.endsWith(".css") ? "css" : "js";
     return asset(path.basename(f, "." + ext), ext, fs.readFileSync(f, "utf8"));
@@ -825,6 +963,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
         buildId: BUILD_ID_SLOT,
         contentId: CONTENT_ID_SLOT,
         sync: SYNC_SLOT,
+        code: CODE_SLOT,
       }) +
       ");</script>",
   );
@@ -846,7 +985,9 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
         ? script(
             "project",
             cfg.project.endsWith(".json")
-              ? "window.PROJECT = " + json(loadProject(cfg)) + ";"
+              ? "window.PROJECT = " +
+                  json(withoutSchema(loadProject(cfg))) +
+                  ";"
               : fs.readFileSync(rel(cfg, cfg.project), "utf8"),
           )
         : script("project", "window.PROJECT = {};"),
@@ -923,9 +1064,30 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   html = html
     .replace(CONTENT_ID_SLOT, contentId)
     .replace(JSON.stringify(SYNC_SLOT), () => json(readSync(cfg)));
+  // Beside the sync record, outside the content id: a new commit that changes nothing shown is no new publication.
+  const code = readCode(cfg, here ? "" : refOf(cfg));
+  const branches = app?.branches?.filter((b) => "commit" in b);
+  html = html.replace(JSON.stringify(CODE_SLOT), () =>
+    json(
+      code && {
+        ...code,
+        ...(here ? { here: true } : {}),
+        ...(branches?.length ? { branches } : {}),
+      },
+    ),
+  );
   const buildId = id16(html + "\n" + JSON.stringify(fileHashes));
   html = html.replace(BUILD_ID_SLOT, buildId);
-  fs.writeFileSync(path.join(out, "index.html"), html);
+  // Opened from disk, a page cannot fetch the files beside it, so a local page carries those it would ask for.
+  const fetched = Object.fromEntries(
+    Object.entries(files).filter(
+      ([k]) => !k.startsWith(APP_DIR + "/") && !k.startsWith(DATA_DIR + "/"),
+    ),
+  );
+  fs.writeFileSync(
+    path.join(out, "index.html"),
+    here ? standalonePage(html, fetched) : html,
+  );
   const standalone = path.join(out, standaloneName(project));
   fs.writeFileSync(standalone, standalonePage(html, files));
   const summary = summaryOf(res, news.entry);
@@ -933,7 +1095,14 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
   fs.writeFileSync(
     path.join(out, "build.json"),
     JSON.stringify(
-      { buildId, contentId, page: "index.html", files: fileHashes, summary },
+      {
+        buildId,
+        contentId,
+        ...(code ? { code: { branch: code.branch, commit: code.commit } } : {}),
+        page: "index.html",
+        files: fileHashes,
+        summary,
+      },
       null,
       1,
     ) + "\n",
@@ -969,6 +1138,7 @@ export function build(cfg, { out: outDir = null, dry = false } = {}) {
     } catch (error) {
       areasError = error instanceof Error ? error.message : String(error);
     }
+  if (from) noteBuilt(cfg, path.join(out, "build.json"), from);
   return {
     ...res,
     out,

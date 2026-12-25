@@ -1,4 +1,8 @@
-import { isDecisionReviewOpen } from "../decisions/decision-review";
+import {
+  isDecisionReviewOpen,
+  settledStatus,
+} from "../decisions/decision-review";
+import type { StandingKey } from "../project/design-standing";
 import {
   needsVariant,
   type Variant,
@@ -14,6 +18,28 @@ export interface AssessmentFacts {
   pendingSuggestions: number;
   /** The app check found the feature in the app: it exists, so having no phase does not make it an experiment. */
   inApp?: boolean;
+  /** Where the canvas's marks say its drawing stands (`designStanding`), when every board that draws it is marked. */
+  standing?: StandingKey | null;
+}
+
+/** A drawing still under discussion, or refused, settles nothing. What the app already has needs no drawing to exist. */
+function drawingIs(facts: AssessmentFacts, standing: StandingKey): boolean {
+  return !facts.inApp && facts.standing === standing;
+}
+
+/** Someone still has to answer something before the feature can be built. */
+function needsCall(facts: AssessmentFacts): boolean {
+  return !!(
+    facts.openCount ||
+    facts.needsVariant ||
+    facts.pendingSuggestions ||
+    drawingIs(facts, "discuss")
+  );
+}
+
+/** Nothing on the design shows how it should be: it is drawn nowhere, or only where it was refused. */
+function lacksDesign(row: AssessableRow, facts: AssessmentFacts): boolean {
+  return (row.status === "none" && !row.quality) || drawingIs(facts, "refused");
 }
 
 /** Keep app-removed features out of assessment alongside existing exclusions. */
@@ -26,6 +52,8 @@ export function isAssessmentExcluded(
 
 export interface AssessmentItemReference {
   id: string;
+  /** What its source already states about it, when the product manager has said nothing. */
+  outcome?: string | null | undefined;
 }
 
 export interface AssessmentStatusRecord {
@@ -91,15 +119,18 @@ export function countOpenAssessmentItems(
   items: readonly AssessmentItemReference[],
   records: Readonly<Record<string, AssessmentStatusRecord | undefined>>,
 ): number {
-  return items.filter((item) => isDecisionReviewOpen(records[item.id]?.status))
-    .length;
+  return items.filter((item) =>
+    isDecisionReviewOpen(settledStatus(records[item.id]?.status, item.outcome)),
+  ).length;
 }
 
 export function countPendingAssessmentSuggestions(
   suggestions: readonly AssessmentItemReference[],
   records: Readonly<Record<string, AssessmentStatusRecord | undefined>>,
 ): number {
-  return suggestions.filter((item) => !records[item.id]?.status).length;
+  return suggestions.filter(
+    (item) => !settledStatus(records[item.id]?.status, item.outcome),
+  ).length;
 }
 
 /** Treat review and approved conditions as completed design work. */
@@ -147,9 +178,8 @@ export function automaticCondition(
   facts: AssessmentFacts,
 ): string {
   if (facts.excluded) return "out";
-  if (facts.openCount || facts.needsVariant || facts.pendingSuggestions)
-    return "decision";
-  if (row.status === "none" && !row.quality) return "develop";
+  if (needsCall(facts)) return "decision";
+  if (lacksDesign(row, facts)) return "develop";
   if (facts.phase === "-" && !facts.inApp) return "experimental";
   return "review";
 }
@@ -178,9 +208,8 @@ export function workspaceStatus(
   if (override === "develop") return "refine";
   if (override === "experimental") return "experimental";
   if (facts.excluded) return "out";
-  if (facts.openCount || facts.needsVariant || facts.pendingSuggestions)
-    return "decision";
-  if ((row.status === "none" && !row.quality) || facts.drifted) return "refine";
+  if (needsCall(facts)) return "decision";
+  if (lacksDesign(row, facts) || facts.drifted) return "refine";
   if (facts.phase === "-" && !facts.inApp) return "experimental";
   return "approved";
 }
@@ -189,10 +218,23 @@ export interface ReadinessFacts extends AssessmentFacts {
   priority: string;
   hasPlatforms: boolean;
   fullyChecked: boolean;
+  /** The app already has all of it: nothing is left to get ready. */
+  built?: boolean;
+  /** What has it is another branch of the code, not the main line. */
+  onBranch?: boolean;
 }
 
+/** The one key a built feature carries in place of blockers, so no count or filter takes it for work left to do. */
+export const BUILT_KEY = "built";
+/** The same for one that only another branch has. */
+export const BRANCH_KEY = "branch";
+
+/** Either of the two: not a blocker. */
+export const isBuiltKey = (key: string): boolean =>
+  key === BUILT_KEY || key === BRANCH_KEY;
+
 export interface ReadinessSummary {
-  /** Rows that participate in readiness after excluded and non-feature rows are removed. */
+  /** Rows that participate in readiness after excluded, built and non-feature rows are removed. */
   total: number;
   ready: number;
   blockerCounts: Readonly<Record<string, number>>;
@@ -203,13 +245,14 @@ export function blockersOf(
   facts: ReadinessFacts,
 ): string[] | null {
   if (row.kind !== "feature" || facts.excluded) return null;
+  if (facts.built) return [facts.onBranch ? BRANCH_KEY : BUILT_KEY];
   const blockers: string[] = [];
   if (facts.phase === "-") blockers.push("unplaced");
   if (!facts.priority) blockers.push("noprio");
-  if (row.status === "none" && !row.quality) blockers.push("undesigned");
+  if (lacksDesign(row, facts)) blockers.push("undesigned");
   if (facts.needsVariant) blockers.push("variant");
   if (facts.hasPlatforms && !facts.fullyChecked) blockers.push("unverified");
-  if (facts.openCount) blockers.push("open");
+  if (facts.openCount || drawingIs(facts, "discuss")) blockers.push("open");
   if (facts.pendingSuggestions) blockers.push("untriaged");
   return blockers;
 }
@@ -227,7 +270,7 @@ export function summarizeReadiness(
   let ready = 0;
 
   for (const blockers of rows) {
-    if (blockers === null) continue;
+    if (blockers === null || blockers.some(isBuiltKey)) continue;
     total += 1;
 
     if (!blockers.length) {
@@ -246,6 +289,8 @@ export function summarizeReadiness(
 export function readyBucket(blockers: string[] | null): string {
   if (blockers == null) return "out";
   if (!blockers.length) return "ready";
+  const built = blockers.find(isBuiltKey);
+  if (built) return built;
   if (blockers.includes("undesigned")) return "design";
   if (["open", "variant", "untriaged"].some((key) => blockers.includes(key)))
     return "call";

@@ -16,8 +16,10 @@ import {
   quotedLabels,
 } from "../lib/evidence.mjs";
 import { liveScript, shownTexts } from "../lib/html.mjs";
+import { codeView } from "../lib/code-view.mjs";
 import { findChrome, launch, serve } from "../cdp.mjs";
 import { builtData } from "./helpers/page-data.mjs";
+import { nestedProject, project as repository } from "./helpers/repo.mjs";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "feature-evidence-"));
 
@@ -438,6 +440,290 @@ test("no project root, no reading: a map without a marker or with evidence off r
   assert.deepEqual(gatherEvidence(load()).byFeature, {});
 });
 
+/** Documents that differ between `main`, checked out, and `feat/next`, which the map reads. */
+function onABranch() {
+  const p = repository();
+  p.edit((c) => {
+    c.import.app.ref = "feat/next";
+    c.import.checklist = "../list.txt";
+  });
+  p.put("docs/here.md", "MX-01 as it is here\n");
+  p.put("list.txt", "- [ ] `MX-01` — «Mixer»\n");
+  p.commit("documents");
+  p.git("checkout", "-q", "feat/next");
+  p.git("merge", "-q", "main");
+  p.git("rm", "-q", "docs/here.md");
+  p.put("docs/spec.md", "words\nMX-01 as it is there, and MX-07\n");
+  p.put("guide/start.md", "MX-01 in a folder only that branch has\n");
+  p.put("app/src/Mixer.tsx", "// MX-01\n");
+  p.put("feature-map/notes.md", "MX-01 in another copy of the map\n");
+  p.put("tools/feature-bind/notes.md", "MX-01 in another copy of the tool\n");
+  p.put("design/app/notes.md", "MX-01 beside another copy of the design\n");
+  p.commit("other documents");
+  p.git("checkout", "-q", "main");
+  return p;
+}
+
+test("documents and code are read from the branch the map describes, by their paths in the project", () => {
+  const p = onABranch();
+  const r = gatherEvidence(p.load());
+  assert.equal(r.root, p.root);
+  assert.deepEqual(r.byFeature["mx-01"].docs, [
+    {
+      path: "docs/spec.md",
+      line: 2,
+      text: "MX-01 as it is there, and MX-07",
+    },
+    {
+      path: "guide/start.md",
+      line: 1,
+      text: "MX-01 in a folder only that branch has",
+    },
+  ]);
+  assert.deepEqual(r.byFeature["mx-01"].code, [
+    { path: "app/src/Mixer.tsx", line: 1, test: false },
+  ]);
+  assert.deepEqual(r.unknownCodes[0].refs[0].path, "docs/spec.md");
+  assert.equal(p.git("status", "--porcelain"), "");
+  // The same for a config that names the branch and no app to check.
+  p.edit((c) => (c.import.app = { ref: "feat/next" }));
+  assert.deepEqual(gatherEvidence(p.load()).byFeature, r.byFeature);
+});
+
+test("the map's own folder on that branch is not read as a document of the project", () => {
+  const p = onABranch();
+  // Nor are the tool and the designs beside it.
+  assert.deepEqual(gatherEvidence(p.load()).scanned.docs, [
+    "docs/spec.md",
+    "guide/start.md",
+  ]);
+});
+
+test("the labels of the checklist are those of the named branch", () => {
+  const p = onABranch();
+  const from = () => gatherEvidence(p.load()).proposals.map((x) => x.from);
+  p.put("list.txt", "words\n");
+  assert.deepEqual(from(), ["list.txt:1"]);
+  p.edit((c) => delete c.import.app.ref);
+  assert.deepEqual(from(), []);
+});
+
+test("which code the evidence is read from can be asked for", () => {
+  const p = onABranch();
+  const cfg = p.load();
+  const here = gatherEvidence(cfg, { view: codeView(cfg) });
+  assert.deepEqual(here.scanned.docs, ["docs/here.md"]);
+  const said = () => p.run("evidence", path.join("feature-map", "config.json"));
+  assert.match(said(), /^read at feat\/next: 2 documents /);
+  p.edit((c) => (c.import.app.ref = "feat/gone"));
+  assert.throws(() => gatherEvidence(p.load()), /no such branch or commit/);
+  p.edit((c) => delete c.import.app.ref);
+  assert.match(said(), /^read 1 documents /);
+});
+
+test("an app in a repository of its own is read on the branch, and what is around it is said to be read here", () => {
+  const p = nestedProject();
+  const r = gatherEvidence(p.load());
+  assert.deepEqual(
+    r.byFeature["mx-01"].docs.map((d) => [d.path, d.text]),
+    [
+      ["app/docs/spec.md", "MX-01 as it is there"],
+      ["docs/plan.md", "MX-01 as planned"],
+    ],
+  );
+  assert.deepEqual(
+    r.byFeature["mx-01"].code.map((c) => c.path),
+    ["app/src/New.tsx", "scripts/make.js"],
+  );
+  assert.deepEqual(r.scanned, {
+    docs: ["app/docs/spec.md", "docs/plan.md"],
+    code: 2,
+    here: { docs: ["docs/plan.md"], code: 1 },
+  });
+  const said = () => p.run("evidence", path.join("feature-map", "config.json"));
+  assert.match(
+    said(),
+    /^read at feat\/next: 1 documents that use feature codes and 1 source files\nread in this checkout, outside the repository of feat\/next: 1 documents that use feature codes and 1 source files \(docs\/plan\.md\)\n/,
+  );
+  // Without a branch it is all one checkout, and nothing more is said or saved.
+  p.edit((c) => delete c.import.app.ref);
+  const { scanned, ref } = gatherEvidence(p.load());
+  assert.deepEqual(scanned, {
+    docs: ["app/docs/spec.md", "docs/plan.md"],
+    code: 2,
+  });
+  assert.equal(ref, undefined);
+  assert.match(said(), /^read 2 documents .* 2 source files\n1 features/);
+});
+
+test("a checklist the branch does not have is said, and the bindings made from it stay", () => {
+  const p = repository();
+  const config = path.join("feature-map", "config.json");
+  const say = (/** @type {string[]} */ ...args) => p.run(...args);
+  const { rules, __dir } = p.load();
+  const bindings = () =>
+    fs.readFileSync(path.resolve(__dir, rules || "bindings.json"), "utf8");
+  p.edit((c) => (c.import.checklist = "../list.md"));
+  p.put("list.md", "- [ ] `MX-01` — «Mixer»\n");
+  const first = gatherEvidence(p.load());
+  applyEvidence(p.load(), first.proposals, { medium: true });
+  const before = bindings();
+  assert.match(before, /evidence: list\.md:1 «Mixer»/);
+  assert.equal(first.gone, undefined);
+
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  const r = gatherEvidence(p.load());
+  assert.deepEqual([r.ref, r.gone], ["feat/next", ["list.md"]]);
+  assert.match(
+    say("evidence", config),
+    /source files\n {2}! not on feat\/next: list\.md\n/,
+  );
+  const bound = say("evidence", config, "--bind", "--all");
+  assert.match(bound, /! not on feat\/next: list\.md\n/);
+  assert.match(
+    bound,
+    /bound 0 features with 0 evidence rules; kept 1 as they were, since list\.md is not on feat\/next;/,
+  );
+  assert.equal(bindings(), before);
+  const built = say("build", config);
+  assert.match(built, /! not on feat\/next: list\.md\n/);
+  assert.match(built, /1 of 1 features bound/);
+});
+
+test("a checklist that is a link on the branch is said to be one, and the link is not followed", () => {
+  const config = path.join("feature-map", "config.json");
+  // The document itself is the link, or a folder above it is.
+  for (const [file, link, to] of [
+    ["list.md", "list.md", "real/list.md"],
+    ["docs/list.md", "docs", "real"],
+  ]) {
+    const p = repository();
+    p.put("real/list.md", "- [ ] `MX-01` — «Mixer»\n");
+    p.git("checkout", "-q", "feat/next");
+    fs.mkdirSync(path.join(p.root, "real"), { recursive: true });
+    fs.writeFileSync(
+      path.join(p.root, "real/list.md"),
+      "- [ ] `MX-01` — «Mixer»\n",
+    );
+    fs.rmSync(path.join(p.root, link), { recursive: true, force: true });
+    fs.symlinkSync(to, path.join(p.root, link));
+    p.git("add", "real/list.md", link);
+    p.git("commit", "-qm", "a link");
+    p.git("checkout", "-q", "main");
+    p.edit((c) => {
+      c.import.checklist = "../" + file;
+      c.import.app.ref = "feat/next";
+    });
+    const r = gatherEvidence(p.load());
+    assert.deepEqual([r.gone, r.links], [[file], { [file]: link }]);
+    const line = `! ${file === link ? "" : file + ": "}${link} is a link on feat/next, which is not followed\n`;
+    for (const said of [
+      p.run("evidence", config),
+      p.run("evidence", config, "--bind", "--all"),
+      p.run("build", config),
+    ]) {
+      assert.ok(said.includes(line), said);
+      assert.doesNotMatch(said, /not on feat\/next/);
+    }
+  }
+});
+
+test("a feature keeps all its evidence rules while the source of one is gone; the others follow the documents", () => {
+  const { load } = project();
+  const cfg = load();
+  /** @param {string} feature @param {string} label @param {string} from @returns {any} */
+  const rule = (feature, label, from) => ({
+    canvas: "proto",
+    file: "Board.html",
+    live: { text: label },
+    feature,
+    note: from && `evidence: ${from} «${label}»`,
+  });
+  const file = path.resolve(cfg.__dir, cfg.rules || "bindings.json");
+  const rules = [
+    rule("ex-01:1", "Export", "list.md:3"),
+    rule("ex-01:2 ex-02", "Copy link", "docs/a.md:1"),
+    rule("ex-02", "Share sheet", "docs/b.md:1"),
+    rule("ex-03", "Export now", "my-list.md:3"),
+    rule("ex-03", "Copy link", "list.mdx:3"),
+    rule("ex-03", "Share sheet", ""),
+  ];
+  const write = () => fs.writeFileSync(file, JSON.stringify({ rules }));
+  const left = () =>
+    JSON.parse(fs.readFileSync(file, "utf8")).rules.map(
+      (/** @type {any} */ r) => r.feature + " " + r.live.text,
+    );
+  /** @type {any} */
+  const again = {
+    feature: "ex-01",
+    canvas: "proto",
+    file: "Board.html",
+    text: "Share sheet",
+    label: "Share sheet",
+    confidence: "high",
+    step: 1,
+    from: "docs/a.md:2",
+  };
+  write();
+  // Rules 2 and 3 share a feature with the first one: a walkthrough half kept and half made again has two first steps.
+  const a = applyEvidence(cfg, [again], { gone: ["list.md"] });
+  assert.deepEqual([a.added, a.removed, a.kept], [0, 2, 3]);
+  assert.deepEqual(left(), [
+    "ex-01:1 Export",
+    "ex-01:2 ex-02 Copy link",
+    "ex-02 Share sheet",
+    "ex-03 Share sheet",
+  ]);
+  write();
+  const b = applyEvidence(cfg, [again]);
+  assert.deepEqual([b.added, b.removed, b.kept], [1, 5, 0]);
+  assert.deepEqual(left(), ["ex-03 Share sheet", "ex-01:1 Share sheet"]);
+});
+
+test("a rule that a present document and a missing one led to stays while the missing one is gone", () => {
+  const { load } = project();
+  const cfg = load();
+  const file = path.resolve(cfg.__dir, cfg.rules || "bindings.json");
+  /** @param {string} feature @param {string} label @returns {any} */
+  const rule = (feature, label) => ({
+    canvas: "proto",
+    file: "Board.html",
+    live: { text: label },
+    feature,
+    note: `evidence: docs/a.md:1 «${label}»`,
+  });
+  // The note names the document read first: that the checklist gave the rule ex-02 is not written anywhere.
+  const rules = [
+    rule("ex-01 ex-02", "Copy link"),
+    rule("ex-03", "Share sheet"),
+    { ...rule("ex-03", "Export"), note: "mine" },
+  ];
+  /** @type {any} */
+  const again = {
+    feature: "ex-01",
+    canvas: "proto",
+    file: "Board.html",
+    text: "Copy link",
+    label: "Copy link",
+    confidence: "high",
+    step: null,
+    from: "docs/a.md:1",
+  };
+  const left = (/** @type {string[] | undefined} */ gone) => {
+    fs.writeFileSync(file, JSON.stringify({ rules }));
+    applyEvidence(cfg, [again], { gone });
+    return JSON.parse(fs.readFileSync(file, "utf8")).rules.map(
+      (/** @type {any} */ r) => r.feature + " " + r.live.text,
+    );
+  };
+  assert.deepEqual(left(["list.md"]), [
+    "ex-01 ex-02 Copy link",
+    "ex-03 Export",
+  ]);
+  // With every document there, what they no longer say goes.
+  assert.deepEqual(left(undefined), ["ex-03 Export", "ex-01 Copy link"]);
+});
+
 const chrome = findChrome();
 test(
   "a text rule's script tags the element the board's script renders",
@@ -454,9 +740,11 @@ test(
         ]) + "</body>",
       ),
     );
-    const srv = await serve(dir);
+    // Chrome first: a server left open by a failed start keeps the whole test run waiting.
     const page = await launch(/** @type {string} */ (chrome));
+    let srv;
     try {
+      srv = await serve(dir);
       await page.goto(srv.url + "/index.html");
       const tagged = async () =>
         page.eval(
@@ -481,7 +769,7 @@ test(
       assert.deepEqual(page.errors, []);
     } finally {
       await page.close();
-      srv.close();
+      srv?.close();
     }
   },
 );

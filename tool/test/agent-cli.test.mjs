@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as tool from "../bind.mjs";
+import { project as repository } from "./helpers/repo.mjs";
 
 const BIND_BIN = fileURLToPath(new URL("../bind.mjs", import.meta.url));
 
@@ -497,7 +498,8 @@ test("context returns canonical default statuses, distinct walkthroughSteps, blo
     assert.equal(featCtx.feature.boundCount, 2);
     // Two bindings share step 1 -> distinct walkthroughSteps is 1, matching FB.steps.
     assert.equal(featCtx.feature.walkthroughSteps, 1);
-    assert.deepEqual(featCtx.feature.blockers, ["open"]);
+    // The app has it (a verdict on its code), so nothing is left to get ready.
+    assert.deepEqual(featCtx.feature.blockers, ["built"]);
     assert.equal(featCtx.feature.priority, "must");
     assert.equal(featCtx.feature.pmNote, "Must ship with PDF header");
     assert.equal(
@@ -595,6 +597,9 @@ test("search filters by derived status, readiness, suggestions, and deduplicates
     const proj = JSON.parse(fs.readFileSync(projPath, "utf8"));
     proj.designStatus = "list";
     fs.writeFileSync(projPath, JSON.stringify(proj, null, 2) + "\n");
+    // Without an app check, a feature is measured by its design as before.
+    fs.rmSync(path.join(ws.fmDir, "log", "app.json"), { force: true });
+    fs.rmSync(path.join(ws.fmDir, "plan", "app.json"), { force: true });
 
     const listMode = runJson(ws.root, BIND_BIN, [
       "context",
@@ -767,12 +772,20 @@ test("app verdict in plan/app.json and packed appData.by override log/app.json m
     assert.equal(clearedFeat.appEvidence.status, "code");
     assert.equal(clearedFeat.appEvidence.verdictNote, undefined);
     assert.equal(clearedFeat.feature.excluded, undefined);
-    assert.equal(clearedFeat.feature.ready, true);
+    // In the app's code again: left out of what is still to build, and not called ready to build.
+    assert.deepEqual(clearedFeat.feature.blockers, ["built"]);
+    assert.equal(clearedFeat.feature.ready, false);
 
     // import.app.phase places unphased features found in the app, matching placeByApp.
     const cfgObj = JSON.parse(fs.readFileSync(ws.configFile, "utf8"));
     cfgObj.import = { app: { code: ["../src"], phase: "1" } };
     fs.writeFileSync(ws.configFile, JSON.stringify(cfgObj, null, 2) + "\n");
+    // With the app named, it is read at each call rather than taken from the saved report.
+    fs.mkdirSync(path.join(ws.root, "src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(ws.root, "src", "SignIn.tsx"),
+      "export const SignIn = () => <Button>Sign in</Button>;\n",
+    );
     const featsObj = JSON.parse(fs.readFileSync(ws.featuresPath, "utf8"));
     featsObj.find((f) => f.id === "sign-in").phase = "-";
     fs.writeFileSync(ws.featuresPath, JSON.stringify(featsObj, null, 2) + "\n");
@@ -794,10 +807,12 @@ test("app verdict in plan/app.json and packed appData.by override log/app.json m
     ]);
     assert.equal(appPlaced.feature.phase, "1");
     assert.equal(appPlaced.feature.inferred, true);
-    assert.deepEqual(appPlaced.feature.blockers, []);
-    assert.equal(appPlaced.feature.ready, true);
+    assert.deepEqual(appPlaced.feature.blockers, ["built"]);
+    assert.equal(appPlaced.feature.ready, false);
 
     // Packed appData.by ({ s: "removed" }) is also read accurately when no plan/app.json overrides it.
+    delete cfgObj.import; // no app to read: the saved report is what there is
+    fs.writeFileSync(ws.configFile, JSON.stringify(cfgObj, null, 2) + "\n");
     fs.rmSync(path.join(ws.fmDir, "plan", "app.json"));
     fs.writeFileSync(
       path.join(ws.fmDir, "log", "app.json"),
@@ -1917,4 +1932,249 @@ test("CLI query surfaces approvalOutdated when design changed after PM approval 
   } finally {
     ws.dispose();
   }
+});
+
+test("what a source already settled is no open question, and the product manager's call wins over it", () => {
+  const ws = makeWorkspace();
+  try {
+    /** @param {string} name @param {(list: any[]) => void} change */
+    const edit = (name, change) => {
+      const file = path.join(ws.fmDir, "plan", name + ".json");
+      const list = JSON.parse(fs.readFileSync(file, "utf8"));
+      change(list);
+      fs.writeFileSync(file, JSON.stringify(list, null, 2) + "\n");
+    };
+    edit("suggestions", (list) =>
+      list.push({
+        id: "sug-passkey",
+        kind: "improve",
+        title: "Add passkey option",
+        problem: "",
+        proposal: "",
+        features: ["sign-in"],
+      }),
+    );
+    const none = path.join(ws.root, "pm-none.json");
+    fs.writeFileSync(none, "{}");
+    /** @param {string} pm */
+    const blockers = (pm) =>
+      runJson(ws.root, BIND_BIN, [
+        "context",
+        ws.configFile,
+        "sign-in",
+        "--pm",
+        pm,
+        "--json",
+      ]).feature.blockers;
+    assert.ok(blockers(none).includes("untriaged"));
+    assert.ok(blockers(none).includes("open"));
+
+    const outcomeFrom = "canvas mark “Agreed”";
+    edit("suggestions", (list) =>
+      Object.assign(list.at(-1), { outcome: "accepted", outcomeFrom }),
+    );
+    edit("conflicts", (list) =>
+      Object.assign(list[0], { outcome: "resolved", outcomeFrom }),
+    );
+    edit("decisions", (list) =>
+      Object.assign(list[1], {
+        outcome: "decided",
+        outcomeFrom,
+        answer: "No watermark",
+      }),
+    );
+    const settled = blockers(none);
+    assert.ok(!settled.includes("untriaged") && !settled.includes("open"));
+
+    const decided = runJson(ws.root, BIND_BIN, [
+      "decisions",
+      ws.configFile,
+      "--status",
+      "decided",
+      "--pm",
+      none,
+      "--json",
+    ]).decisions;
+    assert.deepEqual(
+      decided.map((/** @type {any} */ d) => [d.id, d.decision]),
+      [["dec-pdf-watermark", "No watermark"]],
+    );
+
+    const reopened = path.join(ws.root, "pm-reopened.json");
+    fs.writeFileSync(
+      reopened,
+      JSON.stringify({ pmDecisions: { "conf-auth-gate": { status: "open" } } }),
+    );
+    assert.ok(blockers(reopened).includes("open"));
+  } finally {
+    ws.dispose();
+  }
+});
+
+test("agents are not told an answer that no longer holds", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  const lines = Array.from({ length: 30 }, (_, i) => `const l${i} = ${i};`);
+  const mixer = (/** @type {string[]} */ l) =>
+    p.put("app/src/Mixer.tsx", l.join("\n") + "\n");
+  const evidence = () =>
+    JSON.parse(p.run("context", cfg, "mx-01", "--json")).appEvidence;
+  /** @param {string} state */
+  const record = (state) =>
+    p.run(
+      ...["app", cfg, "--verdict", "mx-01", "--state", state],
+      ...["--note", "bow only", "--files", "app/src/Mixer.tsx:12"],
+    );
+  mixer(lines);
+  p.commit("mixer");
+  record("partial");
+  p.run("app", cfg);
+  assert.equal(evidence().status, "partial");
+  assert.equal(evidence().verdictNote, "bow only");
+  mixer(["// one line down", ...lines]);
+  assert.deepEqual(evidence().examples, ["app/src/Mixer.tsx:13"]);
+
+  mixer(lines.with(13, "changed"));
+  p.commit("around");
+  const e = evidence();
+  assert.match(
+    e.verdictNote,
+    /^out of date \(the line is still there, the code around it changed\): bow only$/,
+  );
+  assert.notEqual(e.status, "partial");
+  p.run("app", cfg);
+  assert.deepEqual(evidence(), e, "the same from a report made after it");
+
+  // "Removed" leaves a feature out of the work only while it holds.
+  record("removed");
+  const feature = () =>
+    JSON.parse(p.run("context", cfg, "mx-01", "--json")).feature;
+  assert.equal(feature().excluded, true);
+  mixer(lines);
+  assert.equal(feature().excluded, undefined);
+});
+
+test("agents are answered from this checkout's code, whatever the published map reads", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  const run = (/** @type {string[]} */ ...args) =>
+    JSON.parse(p.run(...args, "--json"));
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  p.run("app", cfg); // the saved report: feat/next has the feature
+  p.put("app/src/Mixer.tsx", "export const Mixer = () => <Text>Loud</Text>;\n");
+  const head = p.git("rev-parse", "HEAD").trim();
+  const code = { branch: "main", commit: head, changed: true };
+  const r = run("context", cfg, "mx-01");
+  assert.deepEqual(r.code, code);
+  assert.equal(r.appEvidence.status, "none");
+  assert.deepEqual(run("search", cfg, "mute").code, code);
+  assert.deepEqual(run("query", cfg, "get_project_context").code, code);
+  p.git("checkout", "-q", "--", "app");
+  p.git("checkout", "-q", "feat/next");
+  assert.equal(run("context", cfg, "mx-01").appEvidence.status, "code");
+});
+
+test("without an app to read, agents get the saved report and still the commit", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  p.edit((c) => delete c.import.app);
+  p.put("feature-map/log/app.json", {
+    byFeature: { "mx-01": { state: "code", auto: "code" } },
+  });
+  const r = JSON.parse(p.run("context", cfg, "mx-01", "--json"));
+  assert.equal(r.appEvidence.status, "code");
+  assert.equal(r.code.commit, p.git("rev-parse", "HEAD").trim());
+});
+
+test("a saved report of the documents is not told beside a commit it was not read at", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  const told = () => JSON.parse(p.run("context", cfg, "mx-01", "--json"));
+  p.put("feature-map/log/evidence.json", {
+    byFeature: { "mx-01": { docs: [{ path: "old.md", line: 1, text: "x" }] } },
+  });
+  p.edit((c) => (c.import.evidence = false));
+  assert.ok(told().code.commit);
+  assert.doesNotMatch(JSON.stringify(told()), /old\.md/, "turned off");
+  p.edit((c) => delete c.import.evidence);
+  fs.rmSync(path.join(p.root, ".feature-map.json"));
+  assert.ok(told().code.commit);
+  assert.doesNotMatch(JSON.stringify(told()), /old\.md/, "no root to read");
+});
+
+test("an answer holds for agents only if the code it cites is the same here", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  const evidence = () =>
+    JSON.parse(p.run("context", cfg, "mx-01", "--json")).appEvidence;
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  p.run(
+    ...["app", cfg, "--verdict", "mx-01", "--state", "partial"],
+    ...["--files", "app/src/Mixer.tsx:1", "--ref", "feat/next"],
+  );
+  const other = 'about feat/next, not the code here: it said "partial"';
+  assert.equal(evidence().verdictNote, other);
+  // Named by the place it cites, when the map does not read that branch.
+  p.edit((c) => delete c.import.app.ref);
+  p.run(
+    ...["app", cfg, "--verdict", "mx-01", "--state", "partial"],
+    ...["--files", "feat/next:app/src/Mixer.tsx:1"],
+  );
+  assert.equal(evidence().verdictNote, other);
+  // Named by its commit, when nothing says which branch it was.
+  const commit = p.git("rev-parse", "feat/next").slice(0, 7);
+  p.run(
+    ...["app", cfg, "--verdict", "mx-01", "--state", "partial"],
+    ...["--files", "app/src/Mixer.tsx:1", "--ref", "feat/next"],
+  );
+  assert.equal(evidence().verdictNote, other.replace("feat/next", commit));
+  p.git("checkout", "-q", "feat/next");
+  assert.equal(evidence().status, "partial");
+});
+
+test("the documents and code agents are told about are this checkout's, like the commit named", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  p.git("checkout", "-q", "feat/next");
+  p.put("docs/next.md", "MX-01 as the branch has it\n");
+  p.put("app/src/next.ts", "// MX-01\n");
+  p.commit("documents of the branch");
+  p.git("checkout", "-q", "main");
+  p.put("docs/main.md", "MX-01 as this checkout has it\n");
+  p.put("app/src/main.ts", "// MX-01\n");
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  p.run("evidence", cfg); // the saved report, about the published map
+  for (const args of [
+    ["context", cfg, "mx-01"],
+    ["evidence", cfg, "--feature", "mx-01"],
+  ]) {
+    const said = p.run(...args, "--json");
+    assert.match(said, /docs\/main\.md/, args[0]);
+    assert.match(said, /app\/src\/main\.ts/, args[0]);
+    assert.doesNotMatch(said, /next\.(md|ts)/, args[0]);
+  }
+  assert.match(p.run("evidence", cfg), /read at feat\/next/);
+});
+
+test("agents hear that the map's branch is not in this clone, beside an answer that was read there", () => {
+  const p = repository();
+  const cfg = path.join("feature-map", "config.json");
+  const note = () =>
+    JSON.parse(p.run("context", cfg, "mx-01", "--json")).appEvidence
+      .verdictNote;
+  const record = (/** @type {string[]} */ ...more) =>
+    p.run(
+      ...["app", cfg, "--verdict", "mx-01", "--state", "partial"],
+      ...["--files", "app/src/Mixer.tsx:1", ...more],
+    );
+  p.edit((c) => (c.import.app.ref = "feat/next"));
+  record("--ref", "feat/next");
+  assert.doesNotMatch(note(), /not in this clone/);
+  p.git("branch", "-qD", "feat/next");
+  const told =
+    /^out of date \(.*\): it said "partial"; it was read in other code, and feat\/next, which the map is made from, is not in this clone \(fetch it first\?\)$/;
+  assert.match(note(), told);
+  record("--note", "bow only");
+  p.put("app/src/Mixer.tsx", "// other\n");
+  assert.match(note(), /: bow only$/, "this one was read here");
 });

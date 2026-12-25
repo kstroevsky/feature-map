@@ -28,7 +28,26 @@ jobs:
       - run: pnpm check:reproducibility
       - run: git diff --exit-code -- tool/panel/panel.html tool/panel/fm-core.js tool/panel/fm-islands.js
 
-  tool-and-page:
+  tool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Preserve the immutable 0.11.0 reference.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.29.0
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - name: The binding tool
+        run: pnpm test:cli
+
+  # Apart from the tool's tests: one after the other they need more than 20 minutes.
+  page:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -43,8 +62,6 @@ jobs:
           version: 11.29.0
           run_install: false
       - run: pnpm install --frozen-lockfile
-      - name: The binding tool
-        run: pnpm test:cli
       - name: Chrome DevTools startup failure cleanup
         run: pnpm test:cdp
       - name: Legacy map and development host in headless Chrome

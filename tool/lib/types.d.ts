@@ -232,10 +232,13 @@ export interface CanvasConfig {
   runtimeFrom?: string;
   images?: string;
   regions?: string;
+  marks?: CanvasMarksConfig;
 }
 
 export interface WorkspaceConfig extends FeatureWorkspaceConfig {
   __file: string;
+  /** For the page of a map that is about to move: where a file, or a folder, will be. */
+  __moved?: (file: string) => string;
   layout?: number;
   canvases?: CanvasConfig[];
   rules?: string;
@@ -255,6 +258,8 @@ export interface WorkspaceConfig extends FeatureWorkspaceConfig {
   page?: string;
   out?: string;
   views?: boolean;
+  /** Other designs of the product that do not belong on the map, and why. */
+  skipDesigns?: Array<{ url: string; why: string }>;
   import?: {
     checklist?: string;
     runs?: string;
@@ -262,7 +267,15 @@ export interface WorkspaceConfig extends FeatureWorkspaceConfig {
     issues?: boolean;
     parity?: string;
     evidence?: false | { root?: string };
-    app?: { code: string[]; ui?: string[]; phase?: string; exclude?: string[] };
+    app?: {
+      code: string[];
+      ui?: string[];
+      phase?: string;
+      exclude?: string[];
+      ref?: string;
+      branches?: string[];
+      skipRefs?: string[];
+    };
     areas?: AreaOptions;
   };
 }
@@ -319,9 +332,151 @@ export interface ImageRegionSpec {
   regions?: ImageRegion[];
 }
 
+/** Where a board stands: built, partly built, agreed and not built, under discussion, put off, or refused. */
+export type StandingKey =
+  | "done"
+  | "partial"
+  | "agreed"
+  | "discuss"
+  | "later"
+  | "refused";
+
+/** A board's mark: its standing, the team's own words for it, what the mark adds, and where it was read. */
+export interface BoardStanding {
+  k: StandingKey;
+  t: string;
+  why?: string;
+  /** The id of the canvas area that marks it, or "config". */
+  from: string;
+}
+
+/** What the marks of a canvas mean, where its legend does not say (`canvases[].marks`). */
+export interface CanvasMarksConfig {
+  /** An area's colour as the canvas names it → the standing it marks. */
+  colors?: Record<string, StandingKey>;
+  /** One board's standing, over anything the canvas shows. */
+  boards?: Record<string, StandingKey | { k: StandingKey; why?: string }>;
+}
+
+/** A note written on the canvas around its boards. */
+export interface CanvasNote {
+  id: string;
+  title: string;
+  text: string;
+  heading: boolean;
+  /** The board it is written beside. */
+  near?: string;
+  sha: string;
+}
+
+/** How the app's code is read (`import.app` in the config, or the command line). */
+export interface AppOptions {
+  code: string[];
+  ui: string[];
+  /** `ui` was typed on the command line: those files are read as given, not on the branch. */
+  uiTyped?: boolean;
+  phase: string;
+  exclude: string[];
+  /** The branch or commit to read the project from; the checked-out files without it. */
+  ref?: string;
+  /** The other branches the product is being built on, beside `ref`: a feature counts when one of them has it. */
+  branches?: string[];
+  /** Branches whose newer code does not count ("codex/*"). */
+  skipRefs?: string[];
+}
+
+export interface SourceWarning {
+  kind: "app" | "boards" | "sync" | "designs";
+  text: string;
+  fix: string;
+}
+
+/** Why a board, a canvas note or an app screen leads to nothing on the map, or what it led to (plan/coverage.json). */
+export interface CoverageReasons {
+  /** By "canvas/board file"; a `*` covers a family of boards. */
+  boards?: Record<string, string>;
+  /** By "canvas/note id", with a print of the text that was read. */
+  notes?: Record<string, { why: string; sha: string }>;
+  /** By the app screen's key. */
+  app?: Record<string, string>;
+  /** By the feature code a document uses. */
+  docs?: Record<string, string>;
+  /** Disagreements between the sources someone has looked into, by the feature, suggestion, question or conflict. */
+  map?: Record<string, { why: string; sha: string }>;
+}
+
+export interface CoverageReport {
+  boards: Array<{
+    key: string;
+    canvas: string;
+    file: string;
+    title: string;
+    standing?: StandingKey;
+    /** The things on the map that name it. */
+    by: string[];
+    /** The board it shows in another state. */
+    of?: string;
+    why?: string;
+    how: "bound" | "named" | "explained" | "refused" | "state" | "open";
+  }>;
+  notes: Array<{
+    key: string;
+    title: string;
+    text: string;
+    sha: string;
+    near?: string;
+    why?: string;
+    how: "read" | "changed" | "open";
+  }>;
+  /** Null when the config names no app to read. */
+  app: Array<{
+    key: string;
+    title: string;
+    path: string;
+    features: string[];
+    why?: string;
+    how: "explained" | "open";
+  }> | null;
+  /** Feature codes the project's documents use and the list does not have. */
+  docs: Array<{
+    key: string;
+    path: string;
+    line: number;
+    text: string;
+    why?: string;
+    how: "explained" | "open";
+  }>;
+  disagree: Array<{ id: string; text: string }>;
+  stale: string[];
+  unknownMarks: Array<{
+    canvas: string;
+    color: string;
+    name: string;
+    boards: string[];
+  }>;
+  open: { boards: number; notes: number; app: number; docs: number };
+}
+
+export interface CanvasManifestNote {
+  kind?: string;
+  text?: string;
+  name?: string;
+  color?: string;
+  fill?: string;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  maxW?: number;
+}
+
 export interface CanvasManifest {
   order?: string[];
-  boards?: Record<string, { title?: string; w?: number; h?: number }>;
+  boards?: Record<
+    string,
+    { title?: string; x?: number; y?: number; w?: number; h?: number }
+  >;
+  notes?: Record<string, CanvasManifestNote>;
 }
 
 export interface LoadedBoardDraft {
@@ -333,6 +488,8 @@ export interface LoadedBoardDraft {
   regions?: ImageRegion[];
   live?: boolean;
   views?: BoardViewConfig[];
+  /** Where the canvas's marks say the board stands. */
+  standing?: BoardStanding;
   path?: string;
   missing?: boolean;
 }
@@ -351,6 +508,10 @@ export interface LoadedCanvas {
   clearStorage: string[];
   runtime: string | null;
   boards: LoadedBoard[];
+  /** The notes written on the canvas, its legend left out. */
+  notes: CanvasNote[];
+  /** Colours the canvas marks boards with and neither its legend nor the config explains. */
+  unknownMarks: Array<{ color: string; name: string; boards: string[] }>;
 }
 
 export interface FeatureBinding {
@@ -487,6 +648,21 @@ export interface BuildNews {
     added?: number;
     removed?: number;
   }>;
+  /** Boards whose mark on the canvas changed (agreed → built). */
+  marks?: Array<{
+    canvas: string;
+    board: string;
+    title: string;
+    from: string;
+    to: string;
+  }>;
+  /** Notes written, reworded or taken off the canvas. The page does not carry them. */
+  notes?: Array<{
+    canvas: string;
+    id: string;
+    title: string;
+    change: "new" | "changed" | "gone";
+  }>;
 }
 
 export type BuildNewsChanges = Omit<BuildNews, "at">;
@@ -495,6 +671,8 @@ export interface BuildNewsLog {
   prints?: Record<string, string>;
   rows?: Record<string, [string, string, string]>;
   boards?: Record<string, string>;
+  marks?: Record<string, string>;
+  notes?: Record<string, [string, string]>;
   entries?: BuildNews[];
 }
 
@@ -524,14 +702,21 @@ export interface BuildResult extends CheckResult {
     features: number;
     proposed: string[];
     unknownCodes: string[];
+    /** What to say about documents the config names that the branch being read does not have. */
+    missing: string[];
   } | null;
   /** The app check: features found in the app, checked by reading the code, and placed by it. */
   app: {
     inApp: number;
     features: number;
     checked: number;
+    words: number;
     placed: number;
     phase: string;
+    /** How many are on the main line and how many only on other branches, in words; "" with one branch. */
+    where: string;
+    /** What to say about folders and saved screens that the branch being read does not have. */
+    missing: string[];
   } | null;
   /** The grouping into areas: its score now, and before when this build changed it (null on older layouts). */
   areas?: {
@@ -670,4 +855,118 @@ export interface ExtractedFile {
 export interface ExtractResult {
   rules: BindingRule[];
   files: ExtractedFile[];
+}
+
+/** The project's files, in the checkout or as a commit has them. */
+export interface CodeView {
+  /** The project's folder in the checkout; answers and evidence give paths from here. */
+  root: string;
+  /**
+   * Where this view has the project's folder: `root`, or the same folder of the unpacked commit. It is `root` too when
+   * the commit's repository is only a part of the project: `projectFiles` walks the project right in every case.
+   */
+  dir: string;
+  /** In full; "" outside git. */
+  commit: string;
+  /** The name people use for it, as in the config; "" when there is none. */
+  branch: string;
+  /** What Git calls the copy read, for whoever opens it there: "feat/next", or "origin/feat/next"; "" for the checkout. */
+  ref: string;
+  /** An absolute path in the checkout -> the same file in this view. */
+  at(path: string): string;
+  /** The reverse of `at`. */
+  real(path: string): string;
+  /** By its path from `root`. */
+  read(file: string): string | null;
+  /** The same file in another commit, a plain hash; throws when Git cannot read it. */
+  readAt(commit: string, file: string): string | null;
+  /** Uncommitted changes; always false for a commit. */
+  changed(files: string[]): boolean;
+  /** In this code's history; takes a plain hash. */
+  has(commit: string): boolean;
+  /** Held by some branch, local or fetched. */
+  onABranch(commit: string): boolean;
+  /** The branches that hold a commit, as people name them; a plain hash. */
+  branchesWith(commit: string): string[];
+  /** Whether a file of a commit is, or lies behind, a link there: links are not followed. */
+  linked(file: string): boolean;
+  /** Whether a commit's history holds another; both plain hashes. */
+  contains(commit: string, older: string): boolean;
+  /** What `for` of an answer calls this code; "" when the map reads one branch. */
+  name: string;
+  /**
+   * In this code's history and not in that of the main line it was made from; on the main line, all of its history.
+   * Always false when the map reads one branch.
+   */
+  own(commit: string): boolean;
+}
+
+/** Where a project's map is (`where`). */
+export interface MapStatus {
+  /** own: on a branch of its own; code: a folder in the code. */
+  kind: "code" | "own" | "none";
+  /** The project: the checkout's top folder, or the one a map in the code has its marker in. */
+  root: string;
+  /** The map's folder. For a map of its own that is not open here, where it will be. */
+  dir: string;
+  /** What to pass to a command; "" while there is no map to read here. */
+  config: string;
+  /** This call opened the folder. */
+  made: boolean;
+  /** This call moved the folder forward to its branch. */
+  moved: boolean;
+  /** And the tool in it is another one now. */
+  toolChanged: boolean;
+  /** Why Git could not be asked, though there is a repository: a map in the code can then be an old copy. "" when it was. */
+  unsure: string;
+  /** For people: what is in the way, and what to do. */
+  notes: string[];
+  /** `where --json`, of a map of its own that is open here: whether the last build is of the newest map and code. */
+  build?: "none" | "current" | "old";
+  /** And why the map must not be published from here, for people; "" when it may. */
+  hold?: string;
+  /** What in its folder is not saved, for people; "" when all of it is. */
+  edits?: string;
+}
+
+/** What someone decided about a feature after reading the code (plan/app.json). */
+export interface AppVerdict {
+  state: "in" | "partial" | "missing" | "removed";
+  note?: string;
+  files?: string[];
+  by?: string;
+  at?: string;
+  /** The code commit it was checked at, 40 hex; "+" added when the cited files had uncommitted changes. */
+  commit?: string;
+  /** Cited place, as written in `files` -> its fingerprint. */
+  code?: Record<string, string>;
+  /** What the automatic check found then. */
+  match?: "none" | "mention" | "code" | "ui";
+  /**
+   * The branches that use this answer, where the history of the code would choose another; for the others it counts
+   * only when they have none. Written only when the map reads several branches.
+   */
+  for?: string[];
+  /** Answers of other branches, newest first; they have no `also` of their own. */
+  also?: AppVerdict[];
+}
+
+/** Why an answer has to be checked again. */
+export type Why =
+  | "around"
+  | "gone"
+  | "file"
+  | "unprinted"
+  | "stronger"
+  | "uncited"
+  | "disagree";
+
+/** Whether an answer holds on the code in front of the reader. */
+export interface Standing {
+  state: "here" | "carried" | "again";
+  why?: Why;
+  /** The cited places, with today's line numbers. */
+  files: string[];
+  /** The answer it disagrees with. */
+  other?: AppVerdict;
 }

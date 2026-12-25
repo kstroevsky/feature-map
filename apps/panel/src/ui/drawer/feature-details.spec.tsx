@@ -144,15 +144,33 @@ describe("FeatureDrawerDetails", () => {
       />,
     );
 
-    expect(markup).toContain("translated:Report export");
     expect(markup).toContain("translated:Now");
     expect(markup).toContain("translated:High");
     expect(markup).toContain("translated:Drafted by Claude");
     expect(markup).toContain("translated:Confirm");
-    expect(markup).toContain("translated:Keep the export name");
     expect(markup).toContain(
       'aria-label="translated:Checked in the running app"',
     );
     expect(markup).toContain('aria-label="translated:Issues"');
+  });
+
+  it("leaves the project's own words as they are written", () => {
+    const markup = renderToStaticMarkup(
+      <FeatureDrawerDetails
+        {...baseProps}
+        t={(text) => `translated:${text}`}
+      />,
+    );
+
+    for (const own of [
+      "Report export",
+      "Export a session as a reusable report.",
+      "Keep the export name",
+      "The new flow is intentionally shorter.",
+      "Legacy export screen",
+    ]) {
+      expect(markup).toContain(own);
+      expect(markup).not.toContain("translated:" + own);
+    }
   });
 });

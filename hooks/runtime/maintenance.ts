@@ -1,8 +1,18 @@
 import { listingFrom, savedFrom } from "../live";
 import { artifacts, context, node, readCollection, MARKER } from "./project";
 import type { Ctx } from "./project";
-import { commitSync } from "./git";
-import { ask, handOff, handedTo } from "./agents";
+import { blocked, lastMap, openMap, unknownText } from "./map";
+import { shellArg } from "./tasks";
+import {
+  begun,
+  change,
+  changeWhole,
+  commitSync,
+  noteEnded,
+  unfinishedText,
+} from "./git";
+import { ask, handOff, handedTo, heldText } from "./agents";
+import { notNow } from "./newest";
 
 const versionIn = (src: string) =>
   (/export const VERSION = "([^"]+)"/.exec(src) || [])[1] || "0.0.0";
@@ -99,14 +109,17 @@ export async function selfCheck($: any): Promise<string> {
 export async function reorganize($: any): Promise<string> {
   const c = await context($);
   if (!c) return `No ${MARKER} here.`;
-  const m = await node($, c, ["migrate", c.cfgPath, "--write"]);
+  if (await begun($, c)) return unfinishedText;
+  const m = await change($, c, ["migrate", c.cfgPath, "--write"]);
   if (m.exitCode !== 0)
     return "Not reorganized: " + (m.stderr || m.stdout).trim().slice(0, 400);
-  if (/already in the layout/.test(m.stdout))
+  if (/already in the layout/.test(m.stdout)) {
+    await noteEnded($, c);
     return "The feature map is already in the folder layout.";
+  }
   const c2 = await context($);
   const d = c2 ? await node($, c2, ["doctor", c2.cfgPath]) : null;
-  const b = c2 ? await node($, c2, ["build", c2.cfgPath], 180000) : null;
+  const b = c2 ? await changeWhole($, c2, ["build", c2.cfgPath], 180000) : null;
   const committed = c2
     ? await commitSync(
         $,
@@ -129,19 +142,29 @@ export async function reorganize($: any): Promise<string> {
     .join("\n");
 }
 
-/** /designs upgrade: replaces the project's tools/feature-bind with the plugin's copy, then tests and rebuilds. */
+/** /designs upgrade: replaces the project's copy of the tool with the plugin's, then tests and rebuilds. */
 export async function upgradeTool($: any): Promise<string> {
   const c = await context($);
   if (!c) return `No ${MARKER} here.`;
   const v = await toolVersions($, c);
-  if (!newer(v.plugin, v.project))
-    return `The project's tool is up to date (${v.project}).`;
-  const u = await $.process.run(
-    ["node", `${$.plugin.root}/tool/bind.mjs`, "upgrade", c.root],
-    { cwd: c.root, timeoutMs: 60000 },
-  );
-  if (u.exitCode !== 0)
-    return "Upgrade failed: " + (u.stderr || u.stdout).trim();
+  const line = ["node", `${$.plugin.root}/tool/bind.mjs`, "upgrade", c.root];
+  // Changes in the copy may be somebody's work: giving them up is for the person, in a terminal.
+  const byForce = `To replace the copy with the plugin's (${v.plugin}) and lose the changes in it: \`${line.map(shellArg).join(" ")} --force\``;
+  if (!newer(v.plugin, v.project)) {
+    const why = c.own ? unknownText(lastMap(c.root)) : "";
+    if (why && !newer(v.project, v.plugin)) return `${why}\n${byForce}`;
+    return why || `The project's tool is up to date (${v.project}).`;
+  }
+  // The upgrade and the build after it save the whole folder.
+  if (await begun($, c)) return unfinishedText;
+  const u = await $.process.run(line, { cwd: c.root, timeoutMs: 60000 });
+  if (u.exitCode !== 0) {
+    const said = (u.stderr || u.stdout).trim();
+    return `Upgrade failed: ${said}${/--force/.test(said) ? `\n${byForce}` : ""}`;
+  }
+  // The copy on the branch is another one now: it is looked at again before it runs.
+  const why = c.own ? blocked(await openMap($)) : "";
+  if (why) return `Tool upgraded ${v.project} → ${v.plugin}. ${why}`;
   const t = await $.process.run(
     [
       "env",
@@ -154,17 +177,27 @@ export async function upgradeTool($: any): Promise<string> {
   );
   const tests = /# pass (\d+)[\s\S]*# fail (\d+)/.exec(t.stdout) || [];
   const b = await node($, c, ["build", c.cfgPath], 180000);
+  const checked = c.own ? await selfCheck($) : "";
   $.ui.status(`designs: tool ${v.plugin}`);
   const head = [
     `[feature-map] Upgraded the project's feature-map tool from ${v.project} to ${v.plugin}:`,
     u.stdout.trim(),
     `Tests: ${tests[1] || "?"} passed, ${tests[2] || "?"} failed.`,
+    ...(checked ? ["Checks with the new copy:", checked] : []),
   ];
   // Failing (or unreadable) tests need the person; a clean upgrade only needs publishing.
-  if (tests[2] !== "0") {
-    ask($, c, head, b.stdout, "Show me the failures before publishing. ");
-    return `Tool upgraded ${v.project} → ${v.plugin}; tests need a look.`;
-  }
+  const done = `Tool upgraded ${v.project} → ${v.plugin}`;
+  for (const [bad, what, looked] of [
+    [tests[2] !== "0", "failures", "tests need a look"],
+    [/^✗/m.test(checked), "failed checks", "its checks need a look"],
+  ] as const)
+    if (bad) {
+      const show = `Show me the ${what} before publishing. `;
+      ask($, c, head, b.stdout, show, await notNow($, c));
+      return `${done}; ${looked}.`;
+    }
   const who = await handOff($, c, head, b.stdout, []);
-  return `Tool upgraded ${v.project} → ${v.plugin}; tests pass; ${handedTo(who)} publishes.`;
+  return who.hold
+    ? `${done}; tests pass${heldText(who)}`
+    : `${done}; tests pass; ${handedTo(who.to)} publishes.`;
 }

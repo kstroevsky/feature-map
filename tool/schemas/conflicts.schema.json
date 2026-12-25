@@ -31,6 +31,17 @@
     "items": {
      "type": "string"
     }
+   },
+   "outcome": {
+    "type": "string",
+    "enum": [
+     "resolved"
+    ],
+    "description": "What the source already settles. The product manager's own call on the map wins over it."
+   },
+   "outcomeFrom": {
+    "type": "string",
+    "description": "Where the source states the outcome: a mark or a note on the canvas, a document."
    }
   },
   "additionalProperties": false,

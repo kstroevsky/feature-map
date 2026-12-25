@@ -8,6 +8,8 @@ import {
   spawnAgent,
   submit,
 } from "./agents";
+import { NotSaved } from "./git";
+import { newest, notNow } from "./newest";
 import type { Tier } from "../live";
 
 // ---------- checking that the map is the project's latest build ----------
@@ -395,6 +397,18 @@ export async function confirmPublish(
 
     if (hasActiveAgents(c)) return;
 
+    const why = await notNow($, c);
+    if (why) {
+      // The agent has reported, so its attempt is over; the next build is another one.
+      if (saved.block && saved.block.status !== "blocked")
+        await clearPublishBlock($, c);
+      setLast(
+        `${time} · the map is not build ${b.buildId}. Not published: ${why}.`,
+      );
+      $.ui.status("designs: not published, see /designs status");
+      return;
+    }
+
     const block = saved.block;
     // A normal design-sync handoff or main-session publish is already one
     // attempt, even if it did not originate from ensurePublished().
@@ -469,86 +483,106 @@ export async function ensurePublished(
   if (checksInFlight.has(key)) return "";
   checksInFlight.add(key);
   try {
-    const b = await readBuilt($, c);
-    if (!b || !c.mk.map) return "";
-
-    const saved = await readPublishBlock($, c);
-    let block = saved.block;
-    const known = await knownPublished($, c);
-    const check = await checkLive($, c, b);
-    if (check.status === "verified") {
-      if (known !== b.buildId || block || saved.invalid)
-        await recordPublished($, c, b);
-      return "";
+    if (!c.mk.map) return "";
+    for (;;) {
+      const said = await publishLatest($, c, manualRetry);
+      if (said !== null) return said;
     }
-
-    if (check.status === "unavailable") {
-      const reason = check.problems.join("; ");
-      const changed = await blockPublish($, c, b, reason);
-      if (changed) submit($, { text: verificationPrompt(c, b, reason) });
-      return ` Could not verify the destination map. Publishing is paused: ${reason}.`;
-    }
-
-    if (saved.invalid && !manualRetry) {
-      const reason = "The saved publishing state is unreadable.";
-      const changed = await blockPublish($, c, b, reason);
-      if (changed) submit($, { text: verificationPrompt(c, b, reason) });
-      return ` Publishing is paused because its saved state is unreadable. Review it and run /designs for a deliberate retry.`;
-    }
-
-    // A confirmed failure of an older build should not indefinitely block a new one.
-    // Pending or uncertain attempts may still be publishing the older build.
-    if (
-      block &&
-      block.buildId !== b.buildId &&
-      block.status === "blocked" &&
-      !hasActiveAgents(c)
-    ) {
-      await clearPublishBlock($, c);
-      block = null;
-    }
-
-    if (block) {
-      if (block.status === "pending" && hasActiveAgent(c, "publisher"))
-        return ` Publisher agent is still working on build ${b.buildId}.`;
-
-      if (hasActiveAgent(c, "publisher"))
-        return ` Publisher agent is still active for build ${b.buildId}.`;
-
-      if (hasActiveAgents(c, "publisher"))
-        return " Another feature-map agent is still working. Publishing will wait for its report.";
-
-      if (!manualRetry) {
-        if (block.status === "pending") {
-          const reason =
-            "A previous publisher attempt has no matching agent report.";
-          const changed = await blockPublish($, c, b, reason);
-          if (changed) submit($, { text: uncertainSpawnPrompt(c, b, reason) });
-        }
-        return ` Publishing is paused for build ${b.buildId}. ${block.reason} Run /designs for a deliberate retry after reviewing the destination.`;
-      }
-
-      await clearPublishBlock($, c);
-      if (block.status === "uncertain") clearUncertainAgents(c, "publisher");
-      block = null;
-    } else if (saved.invalid && manualRetry) {
-      await clearPublishBlock($, c);
-    }
-
-    if (hasActiveAgents(c))
-      return " A feature-map agent is still working. Publishing will wait for its report.";
-
-    const started = await startPublisher(
-      $,
-      c,
-      b,
-      1,
-      `The project's latest build (${b.buildId}) is not on the map (${check.problems.join("; ")}). Publish it.`,
-    );
-    return ` ${started.message}`;
   } catch (err) {
+    if (err instanceof NotSaved) throw err;
     return ` Could not establish a safe publishing state: ${errorText(err)}.`;
   } finally {
     checksInFlight.delete(key);
   }
+}
+
+/** One try of it. Null when the last agent finished meanwhile: what it left has not been looked at. */
+async function publishLatest(
+  $: any,
+  c: Ctx,
+  manualRetry: boolean,
+): Promise<string | null> {
+  // An agent at work in the map's folder has not finished: nothing is built or saved under its hands.
+  const now = hasActiveAgents(c) ? null : await newest($, c, "", !manualRetry);
+  const built = now ? now.saved : "";
+  const b = await readBuilt($, c);
+  if (!b) return built;
+
+  const saved = await readPublishBlock($, c);
+  let block = saved.block;
+  const known = await knownPublished($, c);
+  const check = await checkLive($, c, b);
+  if (check.status === "verified") {
+    if (known !== b.buildId || block || saved.invalid)
+      await recordPublished($, c, b);
+    return built;
+  }
+
+  if (now && now.hold) return `${built} Not published: ${now.hold}.`;
+
+  if (check.status === "unavailable") {
+    const reason = check.problems.join("; ");
+    const changed = await blockPublish($, c, b, reason);
+    if (changed) submit($, { text: verificationPrompt(c, b, reason) });
+    return `${built} Could not verify the destination map. Publishing is paused: ${reason}.`;
+  }
+
+  if (saved.invalid && !manualRetry) {
+    const reason = "The saved publishing state is unreadable.";
+    const changed = await blockPublish($, c, b, reason);
+    if (changed) submit($, { text: verificationPrompt(c, b, reason) });
+    return ` Publishing is paused because its saved state is unreadable. Review it and run /designs for a deliberate retry.`;
+  }
+
+  // A confirmed failure of an older build should not indefinitely block a new one.
+  // Pending or uncertain attempts may still be publishing the older build.
+  if (
+    block &&
+    block.buildId !== b.buildId &&
+    block.status === "blocked" &&
+    !hasActiveAgents(c)
+  ) {
+    await clearPublishBlock($, c);
+    block = null;
+  }
+
+  if (block) {
+    if (block.status === "pending" && hasActiveAgent(c, "publisher"))
+      return ` Publisher agent is still working on build ${b.buildId}.`;
+
+    if (hasActiveAgent(c, "publisher"))
+      return ` Publisher agent is still active for build ${b.buildId}.`;
+
+    if (hasActiveAgents(c, "publisher"))
+      return " Another feature-map agent is still working. Publishing will wait for its report.";
+
+    if (!manualRetry) {
+      if (block.status === "pending") {
+        const reason =
+          "A previous publisher attempt has no matching agent report.";
+        const changed = await blockPublish($, c, b, reason);
+        if (changed) submit($, { text: uncertainSpawnPrompt(c, b, reason) });
+      }
+      return ` Publishing is paused for build ${b.buildId}. ${block.reason} Run /designs for a deliberate retry after reviewing the destination.`;
+    }
+
+    await clearPublishBlock($, c);
+    if (block.status === "uncertain") clearUncertainAgents(c, "publisher");
+  } else if (saved.invalid && manualRetry) {
+    await clearPublishBlock($, c);
+  }
+
+  if (hasActiveAgents(c))
+    return " A feature-map agent is still working. Publishing will wait for its report.";
+
+  if (c.own && !now) return null;
+
+  const started = await startPublisher(
+    $,
+    c,
+    b,
+    1,
+    `The project's latest build (${b.buildId}) is not on the map (${check.problems.join("; ")}). Publish it.`,
+  );
+  return `${built} ${started.message}`;
 }

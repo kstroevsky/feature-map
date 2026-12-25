@@ -1,4 +1,6 @@
 // Feature detail drawer, still preview slot, feature note drafts, variants block, and Claude/agent workspace tab.
+import { answerStanding, earlierAnswer } from "./app-answer";
+import { whereBuilt } from "./app-code";
 import {
   acceptDesignMatch,
   addIdea,
@@ -36,6 +38,8 @@ import {
   appRec,
   appState,
   APPV,
+  pageCode,
+  progressOf,
   BMAP,
   boardName,
   boardTitleOf,
@@ -83,6 +87,7 @@ import {
 import {
   approvalOutdated,
   blockersOf,
+  openWorkOf,
   choiceOf,
   connectionsOf,
   decisionReviewState,
@@ -105,6 +110,7 @@ import {
   variantsOf,
   vState,
   vTitle,
+  settledLine,
   whoLineText,
   type HealProposalInput,
 } from "./selectors";
@@ -781,7 +787,7 @@ export function renderDrawer(): void {
       suggestionTitle: s.title,
       status: suggStatus(s.id),
       canWrite: !!PM.canWrite,
-      whoLine: whoLineText(PM.sugg[s.id], "Set"),
+      whoLine: settledLine(s, PM.sugg[s.id], "Set"),
       readOnlyMessage: roNoteText(),
       proposedSummary:
         "Proposed" +
@@ -926,15 +932,24 @@ export function renderDrawer(): void {
     onChange,
     t: T,
   });
-  const blockers = blockersOf(r);
+  const built = !!blockersOf(r)?.some(fmCore().isBuiltKey);
+  const blockers = openWorkOf(r);
   const RT = READY_TEXT.charAt(0).toUpperCase() + READY_TEXT.slice(1);
+  const inAppText =
+    { found: "Found in the app's code", branch: "Only on a branch" }[
+      progressOf(r)
+    ] || "Already in the app";
   const checkItems: Array<[string, string]> = [
-    ["unplaced", "In a phase"],
-    ["noprio", "Has a priority"],
-    [
-      "undesigned",
-      r.quality ? "Designed: a quality, not a screen" : "Designed",
-    ],
+    ...(built
+      ? []
+      : ([
+          ["unplaced", "In a phase"],
+          ["noprio", "Has a priority"],
+          [
+            "undesigned",
+            r.quality ? "Designed: a quality, not a screen" : "Designed",
+          ],
+        ] as Array<[string, string]>)),
     ...(PLATS.length
       ? ([
           ["unverified", "Works on " + PLATS.map((p) => p.t).join(", ")],
@@ -953,8 +968,8 @@ export function renderDrawer(): void {
           ? `${PRI[prio(r)] ? PRI[prio(r)]!.t : "Left out"}: left out of readiness.`
           : ""
         : null,
-    ready: blockers != null && blockers.length === 0,
-    readyLabel: RT,
+    ready: built || (blockers != null && blockers.length === 0),
+    readyLabel: built ? inAppText : RT,
     notReadyLabel: "Not " + READY_TEXT,
     notReadyHeading: "Not " + READY_TEXT + " yet",
     items:
@@ -994,7 +1009,7 @@ export function renderDrawer(): void {
       codeFiles: evid.c.map((x, idx) => ({
         key: `${x[0]}:${x[1]}:${idx}`,
         fileName: x[0].split("/").pop() || x[0],
-        title: `${x[0]}:${x[1]}${x[2] ? " (test)" : ""}`,
+        title: `${x[0]}:${x[1]}${x[2] ? T(" (test)") : ""}`,
         isTest: !!x[2],
       })),
       hasTests: evid.c.some((x) => !!x[2]),
@@ -1021,9 +1036,16 @@ export function renderDrawer(): void {
     }
     const allApp = !!st.allEls["app:" + r.id];
     drawerBag.mount("mountDrawerAppEvidence", drawerSlot(drawer), {
-      statusKey: appSt,
-      statusLabel: appDef.t,
+      statusKey: appRecord?.o ? "branch" : appSt,
+      statusLabel: appRecord?.o ? "Only on a branch" : appDef.t,
+      where: whereBuilt(appRecord, pageCode()?.branch || "", T),
       screens: appRecord && Array.isArray(appRecord.w) ? appRecord.w : [],
+      standing: answerStanding(appRecord?.v),
+      // An answer says "in" where the check's states say where it was seen.
+      earlier: earlierAnswer(appRecord?.e, (s) => {
+        const state = s === "in" ? "code" : s;
+        return APPV.find((x) => x.k === state)?.t || state;
+      }),
       verdictPrefix: appRecord?.v
         ? "Checked by reading the code" +
           (appRecord.v.by ? ` (${appRecord.v.by})` : "") +
@@ -1185,7 +1207,7 @@ export function renderDrawer(): void {
             ? "Later"
             : phShort(String(s.phase))
           : null,
-      whoLine: whoLineText(PM.sugg[s.id], "Set"),
+      whoLine: settledLine(s, PM.sugg[s.id], "Set"),
     };
   });
   const drawerDecisions = [

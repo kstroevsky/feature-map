@@ -45,13 +45,42 @@ Area history records fingerprints for feature grouping and its relationship grap
 
 **The app check.** The canvas says how a feature is drawn; the app says whether it exists. `app <config> --code <folder>…` reads the app's source: the words it shows (string literals, text between tags, `t('…')` keys with their dictionary entries, so a design in one language finds an app keyed in another), element ids (`testID`, `data-testid`, Android ids), feature codes in comments, tests and device flows (a line saying a code was removed or is not supported does not count), and its screens (`…Screen`, `…Page`, files under `screens/` or `pages/`, reached through the imports; a file most screens import names none). A feature is matched by its code, by the labels its description quotes, by the words of the design elements bound to it, and by an app text of two to six words that its description holds (at most three features share one, and two common words make no phrase). Technical words alone (`MIDI`, `swing`) only hint. Saved screens of a built app (`--ui`: a Maestro `hierarchy` JSON, an Android `uiautomator` XML dump, a saved page, or `--capture <url>` for a web build) mark the features they show as seen there. What reading the code showed is recorded with `--verdict` in `plan/app.json` and wins over the match; a feature recorded as `removed` (dropped on purpose) reads "Left out", not as work still to do. With `--save` the folders go into `import.app` (`{ "code": […], "ui": […], "phase": "P0", "exclude": […] }`, paths from the config's folder) and every build writes `log/app.json`, shows "In the app" in each drawer and as a filter, and stops calling a feature without a phase "Experimental" when the app has it; `phase` shows such features in that phase on the page, marked as placed by the app check, without changing the list.
 
+**Answers and their code.** `app <config> --verdict` records the commit and a fingerprint of each cited place: the line with eight on each side, or the whole file when no line is given. The answer is about this checkout, or about the branch `--ref <branch>` names; one place on another branch is written `<branch>:<path>[:<line>]`. It is then in one of three states, and the drawer says which:
+
+- **Read here:** its commit is in this history and the cited code is the same.
+- **Carried over:** its commit is not in this history, and the cited code is the same here.
+- **To check again:** the cited code changed or is gone, the automatic check now finds more than when the feature was answered missing or removed, or an `in` or `partial` answer that cites nothing was read in other code. It no longer counts: the feature shows what the check finds, `--todo` lists the answer with what changed, and the drawer shows it apart.
+
+After reading the code again, `--confirm <id>` records that the answer still holds, in this checkout or at `--ref <branch>`; where the cited line or file is gone, record a new `--verdict`. `--confirm` also records the code of an answer that names no commit. When `import.app.ref` names a branch, the lists read that branch and say which `--ref` to answer with; `--here` makes them read this checkout. An answer that `--todo` lists as read on another branch is not for confirming: read the code the map is made from and record it with `--verdict`, or name that branch in `import.app.ref`.
+
+With an app to compare with, the page answers "how much is built" before "what is ready to build". The Overview opens coloured by it, the readiness strip starts with it, and the feature table's status shows it: `Built` (seen in the running app, or read in the code and recorded), `Found in code` (its words match, nobody has confirmed it), `Partly built`, `Not built`, `Not found` (nothing matched, which is no proof that it is missing) and `Left out`. Readiness then counts only what is still to build: a feature that is built or found in the code has the single blocker `built` (in `context` and `search` too, where the app evidence says which of the two it is), so record `--verdict <id> --state partial` or `missing` when a match is wrong. A map without an app check looks as before.
+
+**Words and numbers.** A match by words says the words are there. The check counts those apart from what somebody read in the code, `--words` lists them with the files, and `build` prints both. It also compares the ranges a feature promises ("from 0 to 100", `40–250`) with the limits of the controls beside its words (`min`/`max`, `minimumValue`, `0...100`, a clamp; constants are followed when they have one value), and prints those that differ and those no control confirms. A range that differs is a disagreement in `coverage` until a verdict says `partial` or the list is corrected.
+
+**Which code is read.** The checked-out files, or, when `import.app.ref` names a branch, that branch, taken from git into the cache without touching the checkout. Everything read from the project then follows it: the app and the saved screens in `import.app.ui`, the documents and their flowcharts, the checklist, test runs, test reports and parity that `import` names. What does not follow it: the map's own folder, a file or folder typed on the command line, and issues. Code in another repository than the app's is read where it is, and said to be. A source the branch does not have is said (`not on <branch>: <path>`) and what was imported from it earlier stays; it is never read from the checkout instead, so a test report that Git ignores has to be typed on the command line. A branch that is both here and, fetched, as `origin/` has it is read from the copy that holds the other one, and from origin's when they have parted. `--ref` names a branch for one run of the app check. A check with other settings than the project's own (`--ref`, `--code`, `--ui`, `--phase`) only prints what it found; `log/app.json` changes when `--save` makes them the project's, and with every build.
+
+A product built on several branches names its main line in `import.app.ref` and the others in `import.app.branches` (`["feat/next", "fix/tempo"]`). The app is read on each: a feature is the main line's when that has it or had it removed on purpose, else it is taken from the branch that shows it best, and the page then says `Only on a branch` and which one. Everything else (documents, lists, saved screens) still comes from `ref`; answer about a branch with `--ref <branch>`: what the main line and the other branches use stays as it was. A match by words alone on a branch does not outweigh an answer given on the main line; `app --todo` lists it as one to read on that branch. After a merge the answer whose commit holds the other counts. Where neither does, `missing` gives way to an answer that found the feature in code that was not there when `missing` was recorded; if they still disagree, `--todo` gives both. `--verdict <id> --state clear --ref <branch>` removes only the answer used on that branch.
+
+**The code in front of you.** `build <config> --here` makes a local page from this checkout, uncommitted changes included, whatever `import.app.ref` says: the app, the documents and the recorded answers are all judged here. It writes only under `.cache/here/`, so `dist/`, the change log, the saved reports and `FEATURES.md` stay as they are; open `.cache/here/index.html` in a browser. It is never published. What agents ask (`context`, `search`, `query` and their shorthands) is answered from this checkout too: the documents and code references are read here at each call, and so is the app with `import.app` set (else the saved report is used), and each result names the code in `code`: `{ branch, commit, changed }` (left out outside Git).
+
+**What the list lacks.** `app <config> --discover` reads the same app the other way round. Each screen, sheet, dialog and panel of the source, with the files only it uses, is compared by its own words (a text two of them show describes neither) with the features. It lists those that no feature describes, those that nothing in the app opens, the places where the app itself says it is not finished ("coming soon", a stub's error), and saved screens of the running app that neither the code nor the list explains. `--unit <key>` prints one's words. `--propose <key> --title "…"` adds it to `plan/suggestions.json` as an addition, which the product manager accepts or declines in the map; the feature list is not touched, and what was proposed once is not offered again. `--add <key>` drafts a row for something the app already has, with the files that show it as its source and as the check's verdict, and `--write` puts it into the list; with a new id, `--title`, `--area` and `--files` it does so for a feature that is only a part of a screen. A suggestion you already have counts as the screen's proposal once its text names the screen's file (`ScanImportScreen.tsx`). A new function inside a screen the list already describes is not found this way: read the code, or the documents (`coverage` lists the codes they define and the list lacks).
+
+**The running app.** `app <config> --capture ios|android --as <screen>` saves the texts and element ids of the screen that a simulator or device shows now, through Maestro (iOS; it adds its helper app to the simulator, and the first read can take over a minute) or `adb` (Android). It never taps or types: open each screen yourself and save it under its own name. With several running, `--device <name or id>` picks one. An accessibility tree saved as `.txt` (one element a line, its label in quotes) is read too. A feature seen on a saved screen is `Built`.
+
+**What the map leaves out.** `coverage <config>` goes through every board, every note on a Claude Design canvas, every app screen and every feature code the project's documents define, and lists those that lead to nothing on the map: no binding, and no feature, suggestion, question, conflict or flow that names them. A board that shows a covered one in another state (`EditorEmpty` beside `Editor`), and one the canvas marks as refused, count as accounted for. `--explain <key> "<why>"` records a reason in `plan/coverage.json`; a reason for a note holds until the note is reworded. It also lists where the sources contradict each other. `check` and `build` print one `coverage:` line, which is advice and never fails them.
+
+**Marks on the canvas.** Coloured areas around boards become the board's standing (built, partly built, agreed, to discuss, later, refused), from the area's own name or the canvas's legend. Nothing is guessed: a colour nobody explains is reported, and `canvases[].marks` in the config says what it means. The standing is shown on the Boards view and in DESIGNS.md, and the change log records when a mark or a note changed. A suggestion, question or conflict can carry an `outcome` with `outcomeFrom`, when a source already settles it; the product manager's own call wins over it.
+
+**Whether the sources are current.** `sources <config>` warns about app code on newer branches, boards the canvas has and the local copy lacks, designs not compared for 14 days, and, given a saved list of artifacts (`--designs <list.json>`), other designs of the product. `skipDesigns` and `import.app.skipRefs` name what does not count.
+
 ## A new project, step by step
 
 1. `node tools/feature-bind/bind.mjs init feature-map --name "Product" --canvas app=<design url> [--canvas proto=<url>,kind=html]` writes `feature-map/` (`config.json`, `product/features.json`, `product/project.json`, `product/reference.html`, `plan/*.json`, `bindings/bindings.json`) and `.feature-map.json`, and copies this tool in when run from elsewhere. With the feature-map plugin, `/designs init "Product" app=<url>` does this and pulls the designs.
 2. Pull the designs (`/designs`, or SYNC.md by hand). A plain-HTML design lists its boards in the config.
 3. Fill `product/features.json` (one object per line with named fields: `id?, area, name, desc, phase, status, note, src`, and `quality: true` for a feature with no screen, such as performance) and `product/project.json` (name, map url, summary, rules, phases). Every data file names its JSON Schema (`$schema`, in `schemas/`), so an editor checks it as you type.
 4. `bind.mjs evidence <config>` shows what the project's docs and code already say about each feature and the bindings their quoted labels propose; `--bind` applies them. Then `bind.mjs inventory <config>` lists every button, link, field and heading with a ready locator; `bind.mjs bind <config> <board file> --text "<text>" <feature>:<step>` adds a checked rule, `--shows "<words>"` a text rule for a control a script draws.
-5. `bind.mjs build <config>` and publish `dist/index.html` with the files it prints (capabilities: db, user with profile, sample, comments).
+5. `bind.mjs sources <config>` and `bind.mjs coverage <config>` say what is missing or out of date: add it, or record why it does not belong.
+6. `bind.mjs build <config>` and publish `dist/index.html` with the files it prints (capabilities: db, user with profile, sample, comments).
 
 The page is the shared template `panel/panel.html`; a project only supplies data. The tests live in the plugin, not in a project's copy: `FEATURE_MAP_CONFIG=feature-map/config.json node --test <plugin>/tool/test/bind.test.mjs` runs them with checks on the project.
 
@@ -80,6 +109,17 @@ node $B app $CFG --code ../apps/mobile/src --ui log/app-ui --phase P0 --save   #
 node $B app $CFG --todo                                # features no match settles, with the files to read
 node $B app $CFG --verdict ed-15 --state in --note "…" --files src/history.ts:12   # what reading the code showed
 node $B app $CFG --capture http://localhost:8081 --as home   # what a web build shows, saved for the check
+node $B app $CFG --capture ios --as editor             # what a running simulator shows now (android: a device)
+node $B app $CFG --discover                            # screens and sheets of the app that no feature describes
+node $B app $CFG --propose score-scan --title "…"      # one of them, proposed to the product manager
+node $B app $CFG --words                               # features found by their words only: nobody has read the code
+node $B app $CFG --ref main --save                     # read the app's code from a branch, without switching to it
+node $B build $CFG --here                              # a local page of this checkout, never published
+node $B app $CFG --add score-scan --area "Import"      # a row for something the app already has: a draft until --write
+node $B sources $CFG [--designs artifacts.json]        # newer branches, missing boards, other designs of the product
+node $B coverage $CFG                                  # boards, notes, app screens and codes that lead nowhere
+node $B coverage $CFG --read all                       # the canvas's notes in full
+node $B coverage $CFG --explain "app/Land*" "why"      # why one needs nothing
 node $B unbind $CFG export --board Export.dc.html
 node $B heal $CFG [--accept <key=proposalHash,...> | --all | --auto] # exact reviewed fixes; --auto: only those that meet the rule
 node $B impact $CFG Export.dc.html draft.html          # which bindings a draft of a board would break
@@ -113,6 +153,122 @@ New projects start with one folder per writer (`config.json`, `product/`, `plan/
 
 `node $B impact $CFG <board> <draft>` says, before a board is changed in Claude, which bindings the draft would break or move and which controls it adds or removes.
 
+## A map on a branch of its own
+
+A map can live on its own Git branch, `feature-map`. The branch has no parent and is never merged. Each checkout of the code opens it in the hidden folder `.feature-map/`, so the same map is there whatever branch the code is on. The folder holds the map, the design copies (`design/`), the map's own copy of the tool (`tool/`) and `.feature-map.json`. The code's Git does not see it.
+
+The tool needs Git 2.29 or newer for this; its tests need 2.32.
+
+Below, `<plugin>` is this plugin's folder.
+
+### Moving a map there
+
+```bash
+node <plugin>/tool/bind.mjs branch feature-map/config.json          # says what it would do; nothing changes
+node <plugin>/tool/bind.mjs branch feature-map/config.json --write  # does it
+```
+
+`--write` makes the branch from the last committed map and puts the tool that runs on it. It keeps the branch only if it builds the same page as before. The code's branch, files and history stay as they are, the old copy of the map too.
+
+It stops, says why and makes nothing when, among other things:
+
+- the map is not committed, or is in an older layout (`migrate` first);
+- the map's folder is not at the top of the repository, or a design is outside it or not in Git;
+- there is a `feature-map` branch or a `.feature-map/` already, or a branch named `feature-map/…`;
+- the project has a newer copy of the tool;
+- Git does not know your name and address;
+- the page needs a file that is not in Git.
+
+A moved map keeps its old `README.md`, which may name `tools/feature-bind/`. Delete the old copy in the code in a commit of its own, when you are happy with the new one. Until then a command that writes refuses its `config.json` and names the one to use; a 0.12 copy of the tool does not, so change the commands in the project's instructions too. Until then `git log feature-map` is ambiguous: add `--` after it.
+
+### Opening it
+
+The plugin opens the map when a session starts. By hand, in any checkout:
+
+```bash
+node <plugin>/tool/bind.mjs where --checkout
+```
+
+`where` alone says where the map is and changes nothing. `--checkout` opens the folder, or moves it forward to the branch when all in it is saved.
+
+Without the plugin, make the local branch if a clone does not have it (`git branch feature-map origin/feature-map`), hide the folder, then open it:
+
+```bash
+echo '/.feature-map/' >> "$(git rev-parse --git-path info/exclude)"
+git worktree add --detach .feature-map feature-map
+```
+
+A clone of one branch (CI, cloud sessions) does not have the map's branch. Fetch it first: `git fetch origin feature-map:refs/remotes/origin/feature-map`. Without that, an old copy of the map left in the code is taken for the map.
+
+### Working and saving
+
+Run the map's own copy of the tool, from the project: `node .feature-map/tool/bind.mjs check`. A command with no `<config>` works on the map in `.feature-map/`.
+
+A command that changes the map's files saves them at once, as one commit on the branch, and says `saved <commit> to feature-map`. `--no-save` leaves the change in the folder. After an edit by hand, or after `--no-save`:
+
+```bash
+node .feature-map/tool/bind.mjs save "what changed"
+```
+
+A command that fails half-way is not saved. It says what it left and prints the `save` command.
+
+Two checkouts can save one after the other: their changes are put together record by record (one feature, one answer, one binding).
+
+**Save before you remove a checkout.** `git worktree remove` on a code checkout deletes its `.feature-map/` without a word, because the folder is ignored. Edits that are not saved go with it. So does `git clean -ffdx`.
+
+Let one Claude session at a time sync a map. A lock between sessions is not built yet.
+
+### A stopped save
+
+A save stops when the same record was changed here and in another save, or when a changed file is not whole JSON. Nothing is lost. It names the record and prints two commands: `--mine` keeps this folder's version, `--branch` the one on the branch. Give a record as printed (`plan/app.json#mx-01`), a whole file, or `all`.
+
+The stopped save is also kept under `refs/feature-map/unsaved/`, so it outlives its checkout. To settle it from another checkout, find its name and pass it with `--from`:
+
+```bash
+git for-each-ref refs/feature-map/unsaved
+node .feature-map/tool/bind.mjs save "what changed" --from <name> --mine all   # or --branch all
+```
+
+The folder stays behind the branch until its save is settled.
+
+### The copy of the tool, and upgrading it
+
+The copy on the branch is a program that no pull request reviews. The plugin runs it only when its files are those of a release it knows. Otherwise it names the changed files and asks. If you know the changes, `/designs trust` (or `node <plugin>/tool/bind.mjs where --trust`, run with the plugin's copy, not the branch's) accepts the files that were shown, for this repository; when they have changed since, it says so instead. The acceptance is kept in the repository's local Git settings, not on the branch.
+
+`upgrade` replaces the copy that `.feature-map.json` names and saves it, so one upgrade reaches every checkout:
+
+```bash
+node <newer copy>/bind.mjs upgrade
+```
+
+It refuses a copy with local changes unless you add `--force`.
+
+### What the map may name
+
+Nobody reviews the map's branch, so its `config.json` may not lead out of its place. The map's own data, its designs (`canvases[].dir`, `canvas`, `regions`, `runtime`), what the page's template takes in with `@inline`, `out` and `cache` are inside `.feature-map/`; the app's code, documents and tests that `import` names may be in the project's code, not outside the project. Links count as the place they lead to, and a canvas `id` has only Latin letters, digits, `.`, `_` and `-`. Otherwise every command stops and names the path; `doctor`, `where` and `save` still work, so you can correct it.
+
+### Sharing it
+
+The tool pushes nothing. Until you run `git push origin feature-map`, the branch is on this computer only.
+
+A new clone opens the pushed map with `where --checkout`. Later saves from another computer do not come by themselves: `git fetch`, and when the fetched map has saves that yours lacks, `where --json` says so in `hold` with the command that brings them, and the plugin publishes nothing until then. **A clone that has not fetched cannot know.** Its plugin would publish its older map, so fetch before you start Claude there, or keep to one computer that writes and publishes.
+
+### Other tools
+
+Only Git is told to leave `.feature-map/` alone. Add it to `.easignore`, `.dockerignore` and the ignore files of linters and formatters. Search tools skip it from the project's root; search it by name: `rg <words> .feature-map`.
+
+### Undoing a move
+
+The move changed nothing in the code, so undoing it is removing the branch. **Everything saved on the branch since the move goes with it.** Save and copy what you want to keep, then:
+
+```bash
+git worktree remove .feature-map     # in each checkout that has it
+git worktree prune                   # forgets folders that are gone
+git branch -D feature-map
+```
+
+If you pushed it, also `git push origin --delete feature-map`, and remove it from every other clone. While any of these still has the branch, the map is taken to be there.
+
 ## The design runtime
 
 Claude Design boards run on a runtime the map carries (`runtime/dc-support.js`, or one adopted per canvas). Each sync records the runtime the canvas ships; when it changes, the plugin says so. `node $B render-check $CFG` opens every board in headless Chrome and counts the bound elements that appear; `node $B runtime $CFG --try <file>` adopts a new runtime only if every board renders at least as many as with the current one. A runtime is never switched unchecked.
@@ -140,7 +296,7 @@ Feature ids are made from a given `id` when a row has one (in any language), els
 
 ## The build's id and summary
 
-`build` writes `dist/build.json`: `buildId` (a hash of the page and every file published with it; the same inputs give the same id), `contentId` (the same hash without the record of the last sync with the designs), `files` (each published file's sha256) and `summary` (what this build changed, in feature names, and the binding problems now open). Both ids are also in the page (`FEATURE_BIND.buildId`, `FEATURE_BIND.contentId`), so a published map can be checked against the build. A design change viewers cannot see, such as a board moved on the canvas or the canvas's own notes, gives a new build id but the same content id: the plugin then leaves the map as it is instead of publishing it again. The build prints the summary as `  » ` lines and `build id: <id>`.
+`build` writes `dist/build.json`: `code` (the branch and commit the project was read from; left out outside Git), `buildId` (a hash of the page and every file published with it; the same inputs give the same id), `contentId` (the same hash without `code` and the record of the last sync with the designs), `files` (each published file's sha256) and `summary` (what this build changed, in feature names, and the binding problems now open). Both ids are also in the page (`FEATURE_BIND.buildId`, `FEATURE_BIND.contentId`), so a published map can be checked against the build. The page carries that code as `FEATURE_BIND.code` and the Overview says it: `Read from <branch> at <commit>, <date>`, with `, with changes not yet committed` when a map without `import.app.ref` was built from files that were not committed (the map's own folder does not count). A new commit that changes nothing shown gives a new build id and keeps the content id. A design change viewers cannot see, such as a board moved on the canvas or the canvas's own notes, gives a new build id but the same content id: the plugin then leaves the map as it is instead of publishing it again. The build prints the summary as `  » ` lines and `build id: <id>`.
 
 The page opens in the dark theme. Each build also writes `dist/<Name>-feature-map.html`: the same page as one file, with the boards, runtime and other published text files inside it, to send to someone outside Claude. It needs the internet (fonts, the graph library, the runtime's scripts) and has no shared database or comments, so the calls made in it stay in that browser.
 
@@ -165,6 +321,8 @@ The page reads the log for **New since your last visit**: a strip above the read
 ```json
 { "file": "App.html", "title": "App", "views": [{ "id": "settings", "title": "Settings", "click": "[data-tab=settings]" }] }
 ```
+
+**Marks.** What the coloured areas on a canvas mean, where its legend does not say, or the standing of single boards: `"marks": { "colors": { "#f5c542": "discuss" }, "boards": { "Old.dc.html": { "k": "refused", "why": "…" } } }`. The standings are `done`, `partial`, `agreed`, `discuss`, `later` and `refused`.
 
 **Screenshots as boards.** A design that exists only as screenshots is a canvas of kind `images`: a `regions.json` beside the images names each one's size and regions (`{ "home.png": { "title": "Home", "w": 1170, "h": 2532, "regions": [{ "id": "save", "label": "Save", "x": 40, "y": 2300, "w": 300, "h": 120 }] } }`). Regions bind like elements (`bind … --attr 'data-region="save"'`), and the images are published with the map.
 

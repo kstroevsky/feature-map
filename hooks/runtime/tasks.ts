@@ -1,5 +1,12 @@
-import { context, MARKER, readCollection } from "./project";
+import {
+  configFromRoot,
+  context,
+  MARKER,
+  readCollection,
+  toolFromRoot,
+} from "./project";
 import type { Ctx } from "./project";
+import { blocked, lastMap } from "./map";
 
 const OPEN_STATUSES = new Set(["pending", "accepted", "running"]);
 const STATUS_ORDER = [
@@ -144,7 +151,7 @@ function formatTaskLine(task: NormalizedTask): string {
 const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled"]);
 const SAFE_SHELL_TOKEN = /^[A-Za-z0-9._/@:+-]+$/;
 
-function shellArg(value: string): string {
+export function shellArg(value: string): string {
   // eslint-disable-next-line no-control-regex -- intentionally strip ASCII control chars from external task IDs before emitting shell hints
   const cleaned = value.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
   if (!cleaned) return "''";
@@ -153,8 +160,8 @@ function shellArg(value: string): string {
 }
 
 function formatTaskDetail(task: NormalizedTask, c: Ctx): string {
-  const tool = shellArg(c.mk.tool || "tools/feature-bind/bind.mjs");
-  const cfg = shellArg(c.mk.config);
+  const tool = shellArg(toolFromRoot(c));
+  const cfg = shellArg(configFromRoot(c));
   const taskArg = shellArg(task.docId);
   const lines = [
     `Task ${task.id} [${task.status}]`,
@@ -172,6 +179,9 @@ function formatTaskDetail(task: NormalizedTask, c: Ctx): string {
     lines.push(`Proposals: ${task.result.proposalIds.join(", ")}`);
   }
   if (task.error) lines.push(`Error: ${task.error}`);
+  // People and agents run what stands here: nothing for a copy of the tool that this plugin does not run itself.
+  const why = blocked(lastMap(c.root));
+  if (why) return [...lines, why].join("\n");
   lines.push(
     `Stage proposals: node ${tool} propose ${cfg} --task ${taskArg} --kind improve --title "..." [--write]`,
   );
@@ -249,8 +259,10 @@ export async function listTasks($: any, rawArg = ""): Promise<string> {
     return formatTaskDetail(match, c);
   }
 
-  const footer =
-    "Inspect one task with /designs tasks <id>, stage proposals with bind.mjs propose, and format outcomes with bind.mjs task-result.";
+  const why = blocked(lastMap(c.root));
+  const footer = why
+    ? `Inspect one task with /designs tasks <id>.\n${why}`
+    : "Inspect one task with /designs tasks <id>, stage proposals with bind.mjs propose, and format outcomes with bind.mjs task-result.";
 
   if (lower === "all") {
     return [

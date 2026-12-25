@@ -14,10 +14,10 @@ export { checksPath } from "./paths.mjs";
 /** @typedef {{ k: string, t: string, match?: string }} ProjectPlatform */
 /** @typedef {{ platforms?: ProjectPlatform[] }} ProjectSettings */
 /** @typedef {"works" | "fails" | "differs" | "unchecked"} CheckResult */
-/** @typedef {{ file: string, platform: string, device: string, build: string, date: string, tester: string, source?: string, results: Record<string, CheckResult>, notes: Record<string, string> }} TestRun */
-/** @typedef {Omit<TestRun, "results" | "notes"> & { checked: number }} TestRunSummary */
+/** @typedef {{ file: string, platform: string, device: string, build: string, date: string, tester: string, source?: string, checked?: number, results: Record<string, CheckResult>, notes: Record<string, string> }} TestRun */
+/** @typedef {Omit<TestRun, "results" | "notes" | "checked"> & { checked: number }} TestRunSummary */
 /** @typedef {{ v: CheckResult, run: string, date?: string, build?: string, note?: string }} PlatformFeatureStatus */
-/** @typedef {{ path: string, platform: string }} JUnitTest */
+/** @typedef {{ path: string, platform: string, file?: string, gone?: boolean }} JUnitTest  file: where it is read, when not at its path; gone: the code being read does not have it */
 /** @typedef {{ number: number, title: string, state: string, url?: string, labels?: Array<string | { name?: string }> }} GitHubIssue */
 /** @typedef {{ number: number, title: string, state: string, url?: string }} IssueSummary */
 /** @typedef {{ state: "matches" | "different", ref?: string, note?: string }} ParityEntry */
@@ -97,17 +97,21 @@ export function shortName(text) {
  * that heading as `section`.
  * @param {ImportConfig & { import?: { areas?: import("./types.js").AreaOptions } }} cfg
  * @param {string} file
- * @param {{ write?: boolean, today?: string }} [options]
+ * @param {{ write?: boolean, today?: string, name?: string }} [options]  name: what a message calls the file
  * @returns {{ changes: { added: string[], updated: string[], retired: string[], back: string[] }, count: number, rows: FeatureRowInput[], notes: string[] }}
  */
 export function importChecklist(
   cfg,
   file,
-  { write = false, today = new Date().toISOString().slice(0, 10) } = {},
+  {
+    write = false,
+    today = new Date().toISOString().slice(0, 10),
+    name = file,
+  } = {},
 ) {
   const { items } = parseChecklist(fs.readFileSync(file, "utf8"));
   if (!items.length)
-    throw new Error(`${file}: no items of the form - [ ] \`CODE\` — text`);
+    throw new Error(`${name}: no items of the form - [ ] \`CODE\` — text`);
   const { areaOf, notes } = checklistAreas(
     items,
     (cfg.import && cfg.import.areas) || {},
@@ -171,7 +175,8 @@ export function importChecklist(
       r.retired = today;
       changes.retired.push(idOf(r));
     }
-  if (write) {
+  // Rows that are the same stay as they are written: a new layout alone would pass for somebody's edit.
+  if (write && Object.values(changes).some((ids) => ids.length)) {
     fs.mkdirSync(path.dirname(featFile), { recursive: true });
     fs.writeFileSync(
       featFile,
@@ -313,12 +318,42 @@ export function junitRun(xml, file, platform) {
   };
 }
 /**
+ * The runs imported before, with what of each still counts: a later run may have replaced the rest.
+ * @param {ImportConfig} cfg
+ * @returns {TestRun[]}
+ */
+function savedRuns(cfg) {
+  const file = checksPath(cfg);
+  if (!fs.existsSync(file)) return [];
+  /** @type {{ runs?: TestRunSummary[], status?: Record<string, Record<string, PlatformFeatureStatus>> }} */
+  const { runs = [], status = {} } = JSON.parse(fs.readFileSync(file, "utf8"));
+  return runs.map((r) => {
+    const own = Object.entries(status).flatMap(([id, by]) =>
+      by[r.platform]?.run === r.file
+        ? [{ id, v: by[r.platform].v, note: by[r.platform].note }]
+        : [],
+    );
+    return {
+      ...r,
+      results: Object.fromEntries(own.map((x) => [x.id, x.v])),
+      notes: Object.fromEntries(
+        own.flatMap((x) => (x.note ? [[x.id, x.note]] : [])),
+      ),
+    };
+  });
+}
+/**
  * @param {ImportConfig} cfg
  * @param {string | null | undefined} dir
- * @param {{ write?: boolean, tests?: JUnitTest[] }} [options]
+ * @param {{ write?: boolean, tests?: JUnitTest[], runsGone?: boolean }} [options]  runsGone: the code being read does
+ *   not have the folder. What was imported from a source that is gone stays.
  * @returns {{ runs: TestRunSummary[], status: Record<string, Record<string, PlatformFeatureStatus>>, unmapped: string[] }}
  */
-export function importRuns(cfg, dir, { write = false, tests = [] } = {}) {
+export function importRuns(
+  cfg,
+  dir,
+  { write = false, tests = [], runsGone = false } = {},
+) {
   const project = /** @type {ProjectSettings | null} */ (loadProject(cfg));
   const plats = project?.platforms || [];
   if (!plats.length)
@@ -327,8 +362,19 @@ export function importRuns(cfg, dir, { write = false, tests = [] } = {}) {
     );
   /** @type {TestRun[]} */
   const runs = [];
+  const before = runsGone || tests.some((t) => t.gone) ? savedRuns(cfg) : [];
   for (const t of tests) {
-    const f = rel(cfg, t.path);
+    if (t.gone) {
+      const i = before.findIndex(
+        (r) =>
+          r.source === "tests" &&
+          r.file === path.basename(t.path) &&
+          r.platform === t.platform,
+      );
+      if (i >= 0) runs.push(...before.splice(i, 1));
+      continue;
+    }
+    const f = t.file || rel(cfg, t.path);
     if (!fs.existsSync(f)) continue;
     if (!plats.some((p) => p.k === t.platform))
       throw new Error(
@@ -338,6 +384,7 @@ export function importRuns(cfg, dir, { write = false, tests = [] } = {}) {
       junitRun(fs.readFileSync(f, "utf8"), path.basename(f), t.platform),
     );
   }
+  if (runsGone) runs.push(...before.filter((r) => r.source !== "tests"));
   const runsDir = dir && fs.existsSync(dir) ? dir : "";
   for (const f of runsDir
     ? fs
@@ -403,7 +450,9 @@ export function importRuns(cfg, dir, { write = false, tests = [] } = {}) {
   const out = {
     runs: runs.map(({ results, notes, ...r }) => ({
       ...r,
-      checked: Object.values(results).filter((v) => v !== "unchecked").length,
+      checked:
+        r.checked ??
+        Object.values(results).filter((v) => v !== "unchecked").length,
     })),
     status,
   };

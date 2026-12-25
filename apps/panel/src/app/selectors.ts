@@ -1,4 +1,5 @@
 // Derived selectors, facet definitions, filtering, grouping, table projection, and baseline export.
+import { statusText } from "./app-code";
 import { dict, fmtDate, ownProp, plural, T } from "./dom";
 import {
   fmCore,
@@ -11,6 +12,7 @@ import {
   ALL,
   APPD,
   appRec,
+  appFacts,
   appState,
   APPV,
   AREAS,
@@ -50,6 +52,10 @@ import {
   PLATS,
   PRI,
   PRIO,
+  PROGRESS,
+  progressOf,
+  pageCode,
+  progressShown,
   PROJECT,
   READY,
   RULES_TEXT,
@@ -187,11 +193,15 @@ export function excluded(r: AppFeatureRow): boolean {
 }
 
 export function suggStatus(id: string): string {
-  return PM.sugg[id]?.status || "";
+  return fmCore().settledStatus(
+    PM.sugg[id]?.status,
+    SUG.find((s) => s.id === id)?.outcome,
+  );
 }
 
 export function decState(id: string): string {
-  return PM.dec[id]?.status || "open";
+  const item = DEC.concat(CONF).find((d) => d.id === id);
+  return fmCore().settledStatus(PM.dec[id]?.status, item?.outcome) || "open";
 }
 
 export function decisionReviewState(id: string, kind: "question" | "conflict") {
@@ -216,17 +226,37 @@ function assessmentFacts(r: AppFeatureRow) {
     needsVariant: needsVariant(r),
     pendingSuggestions: pendingSugg(r),
     inApp: core.isAppFeaturePresent(state),
+    standing: standingOf(r.id),
   };
 }
 
-export function blockersOf(r: AppFeatureRow) {
+/** Where the canvas's marks say a feature's drawing stands; null when they do not say. */
+function standingOf(id: string) {
+  return hasFB && FBD
+    ? fmCore().designStanding(FBD.bindings?.[id] || [], FBD.canvases)
+    : null;
+}
+
+function readinessOf(r: AppFeatureRow, built: boolean) {
   const core = fmCore();
   return core.blockersOf(r, {
     ...assessmentFacts(r),
+    built,
+    onBranch: appFacts(r).onBranch,
     priority: prio(r),
     hasPlatforms: !!PLATS.length,
     fullyChecked: core.allPlatformsWork(PLATS, CHECKS[r.id] || {}),
   });
+}
+
+/** What keeps a feature from being built; ["built"] when the app already has it, ["branch"] when only a branch does. */
+export function blockersOf(r: AppFeatureRow) {
+  return readinessOf(r, fmCore().isBuilt(appState(r)));
+}
+
+/** What is still open about a feature, built or not. */
+export function openWorkOf(r: AppFeatureRow) {
+  return readinessOf(r, false);
 }
 
 function readyKeys(r: AppFeatureRow): string[] {
@@ -278,6 +308,7 @@ function wsStatusWithCondition(
       pendingSuggestions: pendingSugg(r),
       drifted: !!DRIFT[r.id],
       phase: effPhase(r),
+      standing: standingOf(r.id),
     },
     condition,
   ) as "approved" | "decision" | "refine" | "experimental" | "out";
@@ -668,7 +699,7 @@ export function featureTableRow(r: AppFeatureRow) {
   let status: Record<string, unknown>;
   if (r.kind === "add") {
     status = { kind: "suggested", className: "st sugg", text: "Suggested" };
-  } else if (r.quality && r.status === "none") {
+  } else if (!APPD && r.quality && r.status === "none") {
     status = {
       kind: "quality",
       className: "st quality",
@@ -677,11 +708,17 @@ export function featureTableRow(r: AppFeatureRow) {
     };
   } else {
     const statMeta = STAT[r.status];
+    // With an app to look at, a row says how much of the feature it has; the design has its own column.
+    const inApp = APPD && PROGRESS.find((x) => x.k === progressOf(r));
     status = {
       kind: "status",
-      className: "st " + r.status,
-      title: statusTitle(r),
-      text: statMeta?.t || r.status,
+      className: "st " + (inApp ? "in-" + inApp.k : r.status),
+      title: inApp
+        ? [appRec(r)?.o, T(inApp.s), T(statusTitle(r))]
+            .filter(Boolean)
+            .join(" · ")
+        : statusTitle(r),
+      text: inApp ? inApp.t : statMeta?.t || r.status,
       platforms: PLATS.map((p) => {
         const check = checkOf(r.id, p.k);
         const description = checkLine(p, check);
@@ -914,6 +951,18 @@ export function whoLineText(
   return `${verb || "Changed"}${name ? " by " + name : ""} · ${fmtDate(rec.at)}`;
 }
 
+/** Who settled an item: the person who recorded it, else the source that already states it. */
+export function settledLine(
+  item: { outcome?: string; outcomeFrom?: string },
+  rec: { at?: string; by?: string | null; status?: string } | undefined,
+  verb: string,
+): string | null {
+  if (rec?.status != null || !item.outcome) return whoLineText(rec, verb);
+  return item.outcomeFrom
+    ? `${T("Settled by")} ${item.outcomeFrom}`
+    : T("Settled by the source");
+}
+
 export function roNoteText(always?: boolean): string {
   if (!always && PM.canWrite) return "";
   return PM.mode === "local"
@@ -945,7 +994,11 @@ function appEvidenceOf(r: AppFeatureRow, limit: number) {
   const ap = appRec(r);
   const st0 = APPV.find((x) => x.k === appState(r));
   return {
-    status: st0 ? st0.t : "not found",
+    status: statusText(
+      st0 ? st0.t : "not found",
+      ap,
+      pageCode()?.branch || "the main line",
+    ),
     screens: ap && Array.isArray(ap.w) ? ap.w : [],
     examples:
       ap && Array.isArray(ap.h)
@@ -1023,7 +1076,7 @@ export function featureContext(r: AppFeatureRow): string {
     decisions: r.decs.map((d) => ({
       question: d.question || "",
       status: decState(d.id),
-      decision: PM.dec[d.id]?.text,
+      decision: PM.dec[d.id]?.text ?? d.answer,
     })),
     conflicts: r.confs.map((c) => ({
       title: c.title || "",
@@ -1226,6 +1279,7 @@ export function connectionsOf(id: string) {
 
 export function formatWaitingOn(blockers: readonly string[]): string {
   return blockers
+    .filter((k) => !fmCore().isBuiltKey(k))
     .map((k) => {
       const found = READY.find((y) => y.k === k);
       return found ? T(found.t) : k;
@@ -1425,8 +1479,8 @@ export function initSelectors(): void {
         ? {
             k: "app",
             t: "In the app",
-            vals: APPV,
-            get: (r: AppFeatureRow) => [appState(r) || "none"],
+            vals: progressShown(),
+            get: (r: AppFeatureRow) => [progressOf(r)],
           }
         : null,
       { k: "flags", t: "Flags", vals: FLAGS, get: flagsOf },

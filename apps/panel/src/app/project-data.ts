@@ -3,6 +3,7 @@ import type {
   FeatureBindApi,
   FeatureBindData,
 } from "../../../../packages/design-preview/src/types";
+import { progressKinds, type PageCode } from "./app-code";
 import { byId, dict, localizeStaticShell, ownProp, slug, uniq } from "./dom";
 import {
   fmCore,
@@ -19,10 +20,25 @@ import {
 export interface AppCheckEntry {
   s?: string;
   h?: Array<[string, string, number, string, number]>;
-  v?: { s?: string; f?: string[]; n?: string; at?: string; by?: string };
+  v?: {
+    s?: string;
+    f?: string[];
+    n?: string;
+    at?: string;
+    by?: string;
+    st?: "here" | "carried";
+    c?: string;
+  };
+  e?: { s?: string; n?: string; by?: string; at?: string; w?: string };
   r?: string[];
   scr?: string[];
   w?: string[];
+  /** The only branch that has it, when the main line does not. */
+  o?: string;
+  /** Then the main line's own state, unless it found nothing. */
+  m?: string;
+  /** The branches whose state differs from the main line's. */
+  on?: Array<[branch: string, state: string]>;
 }
 
 export interface AppCheckData {
@@ -95,6 +111,52 @@ export const APPV = [
   { k: "missing", t: "Not in the app" },
   { k: "removed", t: "Removed from the app" },
   { k: "none", t: "Not found in the app" },
+] as const;
+
+/** How much of a feature the app has (see appProgressOf): the filter, the Overview and the strip share these words. */
+export const PROGRESS = [
+  {
+    k: "built",
+    t: "Built",
+    s: "Seen in the running app, or confirmed by reading its code",
+    sw: "good",
+  },
+  {
+    k: "found",
+    t: "Found in the code",
+    s: "Its words are in the app's code; nobody has read that code yet",
+    sw: "found",
+  },
+  {
+    k: "branch",
+    t: "Only on a branch",
+    s: "Another branch of the code has it, the main one does not",
+    sw: "branch",
+  },
+  {
+    k: "partial",
+    t: "Partly built",
+    s: "The app has some of it",
+    sw: "warn",
+  },
+  {
+    k: "missing",
+    t: "Not built",
+    s: "Someone read the code: it is not there",
+    sw: "bad",
+  },
+  {
+    k: "unknown",
+    t: "Not found yet",
+    s: "The check did not find it and nobody has read the code: it may still be there",
+    sw: "hollow",
+  },
+  {
+    k: "removed",
+    t: "Removed from the app",
+    s: "The team took it out on purpose",
+    sw: "faint",
+  },
 ] as const;
 
 export const CHECK_T: Record<string, { t: string; m: string }> = {
@@ -386,6 +448,25 @@ export function appState(r: { id: string }): string | null | undefined {
   return fmCore().resolveAppFeatureState(appRec(r), !!APPD);
 }
 
+export function appFacts(r: { id: string }) {
+  const rec = appRec(r);
+  return { state: appState(r), checked: !!rec?.v, onBranch: !!rec?.o };
+}
+
+/** The code the page was read from; null when the map cannot say. */
+export function pageCode(): PageCode | null {
+  return ((hasFB && FBD?.code) || null) as PageCode | null;
+}
+
+/** The kinds of progress this page has. */
+export function progressShown() {
+  return progressKinds(PROGRESS, APPD?.by || {});
+}
+
+export function progressOf(r: { id: string }): string {
+  return fmCore().appProgressOf(appFacts(r));
+}
+
 export function checkOf(id: string, key: string): PlatformCheck | null {
   return CHECKS[id]?.[key] || null;
 }
@@ -531,6 +612,12 @@ export function initProjectData(): void {
     { k: "unplaced", t: "No phase" },
     ...(PLATS.length
       ? [{ k: "unverified", t: "Not working everywhere yet" }]
+      : []),
+    ...(APPD
+      ? [
+          { k: "built", t: "Already in the app" },
+          ...progressShown().filter((x) => x.k === "branch"),
+        ]
       : []),
   ];
 

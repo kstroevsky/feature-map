@@ -88,7 +88,7 @@ export function FeatureDrawerDetails({
   return (
     <>
       <h2 className="dr-title" tabIndex={-1}>
-        {t(featureName)}
+        {featureName}
       </h2>
       <div className="dr-pills">
         <span className="cellrow">
@@ -114,7 +114,7 @@ export function FeatureDrawerDetails({
               title={t(platform.title)}
               aria-label={t(platform.title)}
             >
-              {t(platform.name)} {platform.marker}
+              {platform.name} {platform.marker}
             </span>
           ))}
           {status.gap ? (
@@ -133,7 +133,7 @@ export function FeatureDrawerDetails({
           </span>
         ) : null}
       </div>
-      {description ? <p className="dr-desc">{t(description)}</p> : null}
+      {description ? <p className="dr-desc">{description}</p> : null}
       <p className={`who prov${provenance.confirmed ? "" : " draft"}`}>
         {provenance.confirmed ? (
           <>
@@ -186,7 +186,7 @@ export function FeatureDrawerDetails({
           {checks.map((check) => (
             <li key={check.platform}>
               <span className={`plat ${check.state}`}>
-                {t(check.platform)} {check.marker}
+                {check.platform} {check.marker}
               </span>{" "}
               {t(check.detail)}
             </li>
@@ -200,18 +200,18 @@ export function FeatureDrawerDetails({
             {parity.state === "different" ? (
               <>
                 <b>{t("Intentionally different from the original. ")}</b>
-                {parity.note ? t(parity.note) : ""}
+                {parity.note}
                 {parity.reference ? (
                   <span className="who">
                     {t(" The original: ")}
-                    {t(parity.reference)}
+                    {parity.reference}
                   </span>
                 ) : null}
               </>
             ) : (
               <>
                 <b>{t("As in the original: ")}</b>
-                {parity.reference ? t(parity.reference) : ""}
+                {parity.reference}
               </>
             )}
           </span>
@@ -233,10 +233,10 @@ export function FeatureDrawerDetails({
                   rel="noopener"
                   data-fkey={"dr-issue:" + issue.number}
                 >
-                  #{issue.number} {t(issue.title)}
+                  #{issue.number} {issue.title}
                 </a>
               ) : (
-                `#${issue.number} ${t(issue.title)}`
+                `#${issue.number} ${issue.title}`
               )}
             </li>
           ))}

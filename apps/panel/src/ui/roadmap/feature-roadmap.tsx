@@ -309,7 +309,7 @@ export function FeatureRoadmap({
         )}
       </span>
       <span className="sr" role="status" aria-live="polite" aria-atomic="true">
-        {announcement}
+        {t(announcement)}
       </span>
     </>
   );

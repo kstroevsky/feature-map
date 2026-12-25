@@ -181,6 +181,15 @@ export interface DrawerAppEvidenceProps {
   statusKey: string;
   statusLabel: string;
   screens: readonly string[];
+  /** Where it is when the branches differ, already translated: branch names are not words. */
+  where: string | null;
+  standing: string | null;
+  earlier: {
+    label: string;
+    by: string;
+    note: string;
+    why: string;
+  } | null;
   verdictPrefix: string | null;
   verdictNote: string | null;
   unverifiedHint: boolean;
@@ -196,6 +205,9 @@ export function DrawerAppEvidence({
   statusKey,
   statusLabel,
   screens,
+  where,
+  standing,
+  earlier,
   verdictPrefix,
   verdictNote,
   unverifiedHint,
@@ -228,16 +240,22 @@ export function DrawerAppEvidence({
           </>
         ) : null}
       </p>
+      {where ? (
+        <p className="who" data-i18n-skip="">
+          {where}
+        </p>
+      ) : null}
       {verdictPrefix ? (
         <p className="who">
           {t(verdictPrefix)}
           {verdictNote ? <span data-i18n-skip="">{verdictNote}</span> : null}
         </p>
-      ) : unverifiedHint ? (
+      ) : unverifiedHint && !earlier ? (
         <p className="who">
           {t("Reading the code will tell whether it is there.")}
         </p>
       ) : null}
+      {standing ? <p className="who">{t(standing)}</p> : null}
       {totalPlaces ? (
         <>
           <ul className="elist evlist" aria-label={t("Where it is in the app")}>
@@ -272,6 +290,22 @@ export function DrawerAppEvidence({
             </button>
           ) : null}
         </>
+      ) : null}
+      {earlier ? (
+        <div className="earlier" role="group" aria-labelledby="dr-app-earlier">
+          <p className="evrow">
+            <span className="l" id="dr-app-earlier">
+              {t("Earlier answer, to check again")}
+            </span>
+            <span className="tag">{t(earlier.label)}</span>
+          </p>
+          {earlier.why ? <p className="who">{t(earlier.why)}</p> : null}
+          {earlier.by || earlier.note ? (
+            <p className="who" data-i18n-skip="">
+              {[earlier.by, earlier.note].filter(Boolean).join(": ")}
+            </p>
+          ) : null}
+        </div>
       ) : null}
       {related.length ? (
         <p className="evrow">

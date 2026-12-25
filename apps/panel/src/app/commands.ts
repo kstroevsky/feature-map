@@ -656,7 +656,7 @@ export function basePeekProps(
     design: row.design,
     bound: !!(r.bound && hasFB),
     outdatedApproval: approvalOutdated(r),
-    waitingOn: b.length ? formatWaitingOn(b) : null,
+    waitingOn: formatWaitingOn(b) || null,
     note: pmF(r.id).note || "",
     noteOpen: !!st.openTA[prefix + ":" + r.id],
     canWrite: !!PM.canWrite,

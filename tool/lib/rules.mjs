@@ -283,7 +283,60 @@ export function applyJsRules(src, rules) {
   return { out, report };
 }
 
-/** A design file as the viewer should see it: the file on disk with its rules applied. */
+/**
+ * The design files a board shows inside itself: `<dc-import name="Presets">` draws Presets.dc.html there, so the words
+ * on that screen are not in the board's own file.
+ * @param {string} dir  the folder the board's own file is in
+ * @param {string} src
+ * @returns {Array<{ name: string, path: string }>}
+ */
+export function importedFiles(dir, src) {
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  for (const m of src.matchAll(/<dc-import\b[^>]*?\sname\s*=\s*"([^"{}]+)"/g)) {
+    const name = m[1].trim();
+    if (out.has(name)) continue;
+    const file = [name + ".dc.html", name + ".html"]
+      .map((f) => path.resolve(dir, f))
+      .find(
+        (f) => f.startsWith(path.resolve(dir) + path.sep) && fs.existsSync(f),
+      );
+    if (file) out.set(name, file);
+  }
+  return [...out].map(([name, file]) => ({ name, path: file }));
+}
+
+/** Every whole text a board can show, with what the boards inside it show. @param {string} dir @param {string} src */
+export function textsShown(dir, src) {
+  const out = shownTexts(src);
+  /** @type {Set<string>} */
+  const seen = new Set();
+  /** @param {string} from @param {string} html */
+  const follow = (from, html) => {
+    for (const { path: file } of importedFiles(from, html)) {
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const inner = fs.readFileSync(file, "utf8");
+      for (const t of shownTexts(inner)) out.add(t);
+      follow(path.dirname(file), inner);
+    }
+  };
+  follow(dir, src);
+  return out;
+}
+
+/** @param {LoadedCanvas} c @param {LoadedBoard} b */
+export const boardTexts = (c, b) =>
+  textsShown(path.dirname(b.path), readBoard(c, b));
+
+/** The canvas's boards that a board shows inside itself. @param {LoadedCanvas} c @param {LoadedBoard} b */
+export const boardsInside = (c, b) =>
+  b.image || b.missing
+    ? []
+    : importedFiles(path.dirname(b.path), readBoard(c, b)).flatMap((x) =>
+        c.boards.filter((o) => o.path === x.path && o !== b),
+      );
+
 /** A board's HTML as the tool reads it: the file itself, or for a screenshot the page made from its regions. */
 /** @param {LoadedCanvas} c @param {LoadedBoard} b */
 export function readBoard(c, b) {
@@ -312,8 +365,11 @@ export function boundSource(canvas, absPath, ctx, raw = null) {
   );
   // Text rules bind what the board renders; here they are only checked: their text must still be in the file.
   if (ctx.report && !/\.js$/i.test(absPath)) {
-    const shown = shownTexts(src);
-    for (const r of all.filter(isLiveBindingRule)) {
+    const live = all.filter(isLiveBindingRule);
+    const shown = live.length
+      ? textsShown(path.dirname(absPath), src)
+      : new Set();
+    for (const r of live) {
       const found = shown.has(liveNorm(r.live.text)) ? 1 : 0;
       ctx.report.push({
         canvas: canvas.id,

@@ -16,10 +16,12 @@ import {
   looksShown,
   readApp,
 } from "./app.mjs";
-import { evidenceRoot, listFiles } from "./evidence.mjs";
+import { evidenceRoot } from "./paths.mjs";
+import { mapFolders, projectFiles } from "./project-files.mjs";
+import { readHere } from "./ref.mjs";
 import { liveNorm } from "./html.mjs";
 import { flowProblems, loadPlan } from "./layout.mjs";
-import { loadCanvas, rel } from "./canvas.mjs";
+import { rel } from "./canvas.mjs";
 import { check, loadFeatures, scan } from "./project.mjs";
 import { schemaOf, validate } from "./validation.mjs";
 
@@ -836,7 +838,8 @@ function propose(j, screenOf) {
  * @property {{ device: number, tests: number, docs: number }} read
  * @property {Journey[]} journeys
  * @property {FlowProposal[]} proposals  one per journey that is not a helper, with steps
- * @property {Array<{ path: string, edges: NavEdge[] }>} navigation
+ * @property {Array<{ path: string, edges: NavEdge[], here?: true }>} navigation  here: read in the checkout although a
+ *   branch is named, being outside its repository
  * @property {{ features: { inApp: number, reached: number, missed: string[] }, surfaces: { all: string[], reached: string[], missed: string[] } }} coverage
  * @property {{ steps: number, resolved: number }} counts
  */
@@ -970,13 +973,9 @@ export function gatherJourneys(cfg, given = {}) {
   // The docs' flowcharts: which screen leads to which.
   /** @type {JourneyReport["navigation"]} */
   const navigation = [];
-  const root = evidenceRoot(cfg);
-  if (root) {
-    const skip = [
-      path.resolve(cfg.__dir),
-      ...(cfg.canvases || []).map((c) => path.resolve(loadCanvas(cfg, c).dir)),
-    ];
-    for (const d of listFiles(root, skip).docs) {
+  if (evidenceRoot(cfg)) {
+    const skip = mapFolders(cfg, model.view);
+    for (const d of projectFiles(model.view, skip).docs) {
       let src;
       try {
         src = fs.readFileSync(d, "utf8");
@@ -987,8 +986,9 @@ export function gatherJourneys(cfg, given = {}) {
       const edges = mermaidEdges(src);
       if (edges.length)
         navigation.push({
-          path: path.relative(root, d).split(path.sep).join("/"),
+          path: model.relp(d),
           edges,
+          ...(readHere(model.view, d) ? { here: true } : {}),
         });
     }
   }

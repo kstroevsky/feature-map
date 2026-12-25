@@ -10,12 +10,13 @@ import {
   labelOf,
   liveNorm,
   parseTokens,
-  shownTexts,
   sameSlot,
   slug,
   tokenString,
 } from "./html.mjs";
 import {
+  boardTexts,
+  boardsInside,
   elementsFrom,
   findMatches,
   isHtmlBindingRule,
@@ -34,9 +35,10 @@ import {
   readWindow,
   rel,
 } from "./project.mjs";
-import { TOOL_DIR, checksPath } from "./paths.mjs";
+import { MARKER, TOOL_DIR, checksPath, isOwnMap } from "./paths.mjs";
 import { dataProblems } from "./validation.mjs";
 import { loadProject } from "./settings.mjs";
+import { stray, strayText } from "./map/bounds.mjs";
 export { loadProject } from "./settings.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
@@ -63,7 +65,7 @@ export { loadProject } from "./settings.mjs";
 /** @typedef {{ file: string, previous: Buffer | null }} WrittenFile */
 /** @typedef {{ moves: MigrationMove[], converts: MigrationConversion[], planFiles?: string[], config?: { from: string, to: string }, already?: boolean, written?: boolean }} MigrationResult */
 /** @typedef {{ canvas: LoadedCanvas, board: LoadedBoard }} BoardMatch */
-/** @typedef {{ canvas: string, board: string, title: string, items: Array<{ tag: string, kind: "heading" | "control", label: string, bound: string[] | null, find: FindLocator }> }} BoardInventory */
+/** @typedef {{ canvas: string, board: string, title: string, standing?: string, inside: string[], items: Array<{ tag: string, kind: "heading" | "control", label: string, bound: string[] | null, find: FindLocator }> }} BoardInventory */
 /** @typedef {TagOptions & { canvas?: string, variant?: string, view?: string }} BindRuleOptions */
 /** @typedef {{ board?: string, variant?: string }} UnbindRuleOptions */
 /** @typedef {{ [key: string]: unknown, pmFeatures?: Record<string, { phase?: string | number }>, pmSuggestions?: Record<string, { status?: string }>, pmVariants?: Record<string, { chosen?: string, rejected?: string[], why?: string, at?: string }> }} FoldData */
@@ -154,11 +156,44 @@ export function namedRows(cfg) {
     return o;
   });
 }
+/**
+ * Adds one row to the feature list, after the last one of its area. Only a list in the current layout: an older one is
+ * migrated first.
+ * @param {WorkspaceConfig} cfg
+ * @param {{ id: string, area: string, name: string, desc: string, phase: string, src: string }} row
+ * @returns {string}  the file written
+ */
+export function addRow(cfg, row) {
+  const file = rel(cfg, cfg.features.file);
+  if (!file.endsWith(".json"))
+    throw new Error(
+      "rows are added to a JSON feature list: move the project to the current layout first (migrate)",
+    );
+  const rows = /** @type {FeatureSourceRecord[]} */ (
+    JSON.parse(fs.readFileSync(file, "utf8"))
+  );
+  const { id, area, name, desc, phase, src } = row;
+  const last = rows.map((r) => r.area).lastIndexOf(area);
+  rows.splice(last < 0 ? rows.length : last + 1, 0, {
+    id,
+    area,
+    name,
+    desc,
+    phase,
+    inferred: false,
+    status: "none",
+    note: "",
+    src,
+  });
+  fs.writeFileSync(file, featureRowsJson(rows));
+  return file;
+}
+
 /** The folder's own README: what each part is and who writes it. Written by init and migrate. */
 export function layoutReadme() {
   return `# The feature map's files
 
-Written by the feature-map tool (\`tools/feature-bind/bind.mjs\`); \`bind.mjs doctor\` checks this structure, and \`tools/feature-bind/schemas/\` describes every file (editors use it for completion).
+Written by the feature-map tool, \`bind.mjs\`: in \`tools/feature-bind/\` when the map is kept in the project's code, and here in \`tool/\` when it has the branch \`feature-map\` of its own. \`bind.mjs doctor\` checks this structure, and the tool's \`schemas/\` describe every file (editors use them for completion).
 
 | Folder | Holds | Written by |
 |---|---|---|
@@ -171,7 +206,7 @@ Written by the feature-map tool (\`tools/feature-bind/bind.mjs\`); \`bind.mjs do
 | \`FEATURES.md\`, \`DESIGNS.md\` | the features and the designs as tables, for reading anywhere (GitHub, an editor) | the tool, at each build |
 | \`.cache/\`, \`dist/\` | pulls, listings, the lock; the built map | the tool; not committed |
 
-The design copies are not here: they stay where the project keeps them (see the canvases in \`config.json\`), byte for byte as in Claude.
+The design copies are byte for byte as in Claude, where the canvases in \`config.json\` say: in the project's own folder for them, or here in \`design/\` when the map has a branch of its own.
 `;
 }
 /** The plan (Claude's drafts): from plan/<kind>.json files, or from an older project's single pm-data.js. */
@@ -536,6 +571,8 @@ export function migrate(
 /** Checks a feature map's structure and every reference between its files. Returns the problems found. */
 /** @param {WorkspaceConfig} cfg @returns {string[]} */
 export function doctor(cfg) {
+  const wrong = stray(cfg);
+  if (wrong.length) return [strayText(wrong)]; // the rest would be read from there
   /** @type {string[]} */
   const out = [];
   /** @param {"project" | "reference" | "rules" | "plan" | "pmData"} k @param {string} label */
@@ -629,6 +666,9 @@ export function doctor(cfg) {
       "README.md",
       "FEATURES.md",
       "DESIGNS.md",
+      ...(isOwnMap(cfg)
+        ? [MARKER, ".git", ".gitattributes", ".gitignore", "design", "tool"]
+        : []),
       ...[
         cfg.features.file,
         cfg.project,
@@ -720,7 +760,15 @@ export function inventory(cfg, { board: only } = {}) {
           find: locatorFor(src, els, x.el),
         };
       });
-      out.push({ canvas: c.id, board: b.file, title: b.title, items });
+      out.push({
+        canvas: c.id,
+        board: b.file,
+        title: b.title,
+        ...(b.standing ? { standing: b.standing.t } : {}),
+        // What another board draws here has no element in this file: its words are bound with a text rule.
+        inside: boardsInside(c, b).map((x) => x.file),
+        items,
+      });
     }
   }
   return out;
@@ -817,7 +865,7 @@ export function bindLiveRule(cfg, file, text, tokens, opts = {}) {
   const { canvas: c, board: b } = boardFor(cfg, file, opts.canvas);
   const want = liveNorm(text);
   if (!want) throw new Error("--live needs the words the element shows");
-  const found = shownTexts(readBoard(c, b)).has(want) ? 1 : 0;
+  const found = boardTexts(c, b).has(want) ? 1 : 0;
   if (!found)
     throw new Error(
       `${b.file} never shows "${text}" as a whole text (checked its markup and script strings)`,

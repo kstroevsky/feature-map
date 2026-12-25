@@ -3,11 +3,18 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { appOptions, appPath, readVerdicts, verdictsPath } from "./app.mjs";
-import { evidencePath } from "./evidence.mjs";
+import { savedAnswers } from "./answer-record.mjs";
+import { WHY_TEXT, citedPlace, hashOf, onAnotherBranch } from "./answers.mjs";
+import { appOptions, appPath, gatherApp, verdictsPath } from "./app.mjs";
+import { codeView } from "./code-view.mjs";
+import { readCode } from "./map/code.mjs";
+import { evidenceRoot } from "./paths.mjs";
+import { evidencePath, gatherEvidence } from "./evidence.mjs";
 import { screensOf, variantGroups } from "./heal.mjs";
 import { slug } from "./html.mjs";
 import { checksPath } from "./imports.mjs";
+import { repositoryOf } from "./git.mjs";
+import { holds, resolveRef } from "./ref.mjs";
 import { loadPlan, loadProject, snapshotPath } from "./layout.mjs";
 import { check, loadFeatures, rel } from "./project.mjs";
 import { closest, schemaOf, validate } from "./validation.mjs";
@@ -19,12 +26,14 @@ import {
   countOpenAssessmentItems,
   countPendingAssessmentSuggestions,
   createFeatureSourceResolver,
+  designStanding,
   executeProductQuery,
   featureIdsFromReference,
   hasLiveBinding,
   isAppFeaturePresent,
   isApprovalOutdated,
   isAssessmentExcluded,
+  isBuilt,
   isExcluded,
   latestFeatureDesignChangeAt,
   listQueryTools,
@@ -32,6 +41,7 @@ import {
   resolveFeatureDesignStatus,
   resolveProjectVocabularies,
   resolveVariantChoice,
+  settledStatus,
   variantState,
 } from "../panel/fm-queries.mjs";
 
@@ -103,6 +113,33 @@ function readOptionalJson(file) {
 }
 
 /**
+ * Says of an answer that it was never about the code here, and which branch it is about: as its places say, else the
+ * branch the map reads that has its commit, else the commit. "" for one about this code.
+ * @param {WorkspaceConfig} cfg
+ * @param {import("./types.js").CodeView} view
+ * @returns {(answer: import("./types.js").AppVerdict) => string}
+ */
+function notHere(cfg, view) {
+  const { code = [], ref, branches = [] } = appOptions(cfg) || {};
+  /** @type {Array<{ name: string, commit: string }> | undefined} */
+  let read;
+  const root = () => repositoryOf(code)?.root || view.root;
+  return (answer) => {
+    if (!onAnotherBranch(answer, view)) return "";
+    const commit = hashOf(answer);
+    read ||= [ref, ...branches].flatMap((name) => {
+      const at = name && resolveRef(root(), name);
+      return at ? [{ name, commit: at.commit }] : [];
+    });
+    const about =
+      (answer.files || []).map((f) => citedPlace(f).ref).find(Boolean) ||
+      read.find((b) => holds(root(), commit, b.commit))?.name ||
+      commit.slice(0, 7);
+    return `about ${about}, not the code here`;
+  };
+}
+
+/**
  * Load PM call records from an explicit export file or the project's committed snapshot.json.
  * @param {WorkspaceConfig} cfg
  * @param {string | undefined} [pmFile]
@@ -148,12 +185,29 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
   const pmIdeas = /** @type {Record<string, any>} */ (pm.pmIdeas || {});
   const pmTasks = /** @type {Record<string, any>} */ (pm.pmTasks || {});
 
-  const appData = readOptionalJson(appPath(cfg));
+  // Agents work on this checkout, so the app is read here at each call, whatever branch the map describes.
+  const options = appOptions(cfg);
+  /** @type {Record<string, any> | null} */
+  const appData = options
+    ? gatherApp(cfg, {
+        options: { ...options, ref: undefined },
+        bindings: checked.bindings,
+      })
+    : readOptionalJson(appPath(cfg));
   const hasVerdictsFile = fs.existsSync(verdictsPath(cfg));
-  const appVerdicts = hasVerdictsFile ? readVerdicts(cfg) : {};
-  const appPhase = appOptions(cfg)?.phase || "";
+  const view = codeView(cfg);
+  const answers = savedAnswers(cfg, view);
+  const elsewhere = notHere(cfg, view);
+  const appPhase = options?.phase || "";
   const appMap = appData?.byFeature || appData?.by || appData?.features || null;
-  const evidData = readOptionalJson(evidencePath(cfg));
+  // Read here for the same reason: the saved report is about the code the published map reads. Without a project root
+  // there is nothing to read, and the saved one does not say of which commit it is: it is told only where none is named.
+  /** @type {Record<string, any> | null} */
+  const evidData = evidenceRoot(cfg)
+    ? gatherEvidence(cfg, { view })
+    : cfg.import?.evidence === false || view.commit
+      ? null
+      : readOptionalJson(evidencePath(cfg));
   const changelogData = readOptionalJson(
     rel(cfg, cfg.changelog || "changelog.json"),
   );
@@ -318,9 +372,9 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
 
     // App evidence & verdict precedence: when plan/app.json (or layout 1-2 app-verdicts.json)
     // exists, it is authoritative (including cleared verdicts reverting to appEntry.auto);
-    // otherwise fall back to any verdict embedded in log/app.json.
+    // otherwise fall back to any verdict embedded in log/app.json. One whose code has changed counts for nothing and is
+    // told as out of date.
     const appEntry = own(appMap, feature.id);
-    const fileVerdict = own(appVerdicts, feature.id);
     const entryVerdict =
       appEntry && typeof appEntry === "object"
         ? appEntry.verdict ||
@@ -332,9 +386,6 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
               }
             : undefined)
         : undefined;
-    const activeVerdict = hasVerdictsFile
-      ? fileVerdict
-      : fileVerdict || entryVerdict;
     const rawAutoState =
       appEntry && typeof appEntry === "object"
         ? appEntry.auto ||
@@ -344,6 +395,12 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
           appEntry.status ||
           ""
         : "";
+    const saved = answers(feature.id, String(rawAutoState));
+    const activeVerdict = hasVerdictsFile ? saved.verdict : entryVerdict;
+    const outOfDate =
+      saved.earlier && saved.standing?.why
+        ? `${elsewhere(saved.earlier) || `out of date (${WHY_TEXT[saved.standing.why]})`}: ${saved.earlier.note || `it said "${saved.earlier.state}"`}`
+        : undefined;
     const resolvedAppState = activeVerdict?.state
       ? activeVerdict.state === "in"
         ? rawAutoState === "ui"
@@ -370,7 +427,12 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
           ? "none"
           : "";
 
-    if ((appEntry && typeof appEntry === "object") || activeVerdict || appMap) {
+    if (
+      (appEntry && typeof appEntry === "object") ||
+      activeVerdict ||
+      outOfDate ||
+      appMap
+    ) {
       const matchExamples = Array.isArray(appEntry?.examples)
         ? appEntry.examples
         : Array.isArray(appEntry?.hits)
@@ -390,9 +452,8 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
                     : String(hit),
                 )
             : [];
-      const verdictFiles = Array.isArray(activeVerdict?.files)
-        ? activeVerdict.files.slice(0, 4)
-        : [];
+      const cited = activeVerdict && (saved.standing || activeVerdict).files;
+      const verdictFiles = Array.isArray(cited) ? cited.slice(0, 4) : [];
       appEvidenceByFeature[feature.id] = {
         status: resolvedAppState || "none",
         screens: Array.isArray(appEntry?.screens)
@@ -401,7 +462,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
             ? appEntry.w
             : [],
         examples: matchExamples.length ? matchExamples : verdictFiles,
-        verdictNote: activeVerdict?.note || undefined,
+        verdictNote: outOfDate || activeVerdict?.note || undefined,
       };
     }
 
@@ -563,6 +624,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
         pmSuggestions,
       ),
       inApp: isAppFeaturePresent(resolvedAppState),
+      standing: designStanding(bindings, checked.canvases),
     };
     const assessableRow = {
       kind: "feature",
@@ -572,6 +634,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
     const rawBlockers = blockersOf(assessableRow, {
       ...assessmentFacts,
       priority,
+      built: isBuilt(resolvedAppState),
       hasPlatforms: vocab.platforms.length > 0,
       fullyChecked: allPlatformsWork(
         vocab.platforms,
@@ -797,8 +860,8 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
         features: Array.isArray(decision.features)
           ? [...decision.features]
           : [],
-        status: saved?.status || "open",
-        decision: saved?.text || undefined,
+        status: settledStatus(saved?.status, decision.outcome) || "open",
+        decision: saved?.text || decision.answer || undefined,
         note: saved?.note || undefined,
       };
     }),
@@ -816,7 +879,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
         features: Array.isArray(conflict.features)
           ? [...conflict.features]
           : [],
-        status: saved?.status || "open",
+        status: settledStatus(saved?.status, conflict.outcome) || "open",
         note: saved?.note || undefined,
       };
     }),
@@ -836,7 +899,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
           : [],
         problem: suggestion.problem || undefined,
         proposal: suggestion.proposal || undefined,
-        status: saved?.status || "",
+        status: settledStatus(saved?.status, suggestion.outcome),
         taskId: suggestion.taskId || undefined,
         proposedBy: suggestion.proposedBy || undefined,
       };
@@ -863,7 +926,11 @@ export function listAgentQueryTools() {
  */
 export function runAgentQuery(cfg, toolName, input = {}, options = {}) {
   const snapshot = buildProjectQuerySnapshot(cfg, options);
-  return executeProductQuery(snapshot, toolName, input);
+  const result = executeProductQuery(snapshot, toolName, input);
+  const code = readCode(cfg);
+  if (!code) return result;
+  const { branch, commit, changed = false } = code;
+  return { ...result, code: { branch, commit, changed } };
 }
 
 /**

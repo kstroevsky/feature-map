@@ -7,17 +7,22 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { pageAnswer, placesHeld, readAnswer } from "./answers.mjs";
+import { replaceAnswer } from "./answers-kept.mjs";
+import { compareLimits } from "./app-limits.mjs";
 import { rel } from "./canvas.mjs";
+import { SOURCE_EXT, codeView } from "./code-view.mjs";
+import { notThere, sourceAt } from "./ref.mjs";
 import { loadFeatures, scan } from "./project.mjs";
 import { liveNorm, shownTexts } from "./html.mjs";
 import {
-  SKIP_DIRS,
   codePattern,
   codesIn,
-  evidenceRoot,
   featureCode,
   quotedLabels,
 } from "./evidence.mjs";
+import { TOOL_DIR, evidenceRoot, inside, isOwnMap } from "./paths.mjs";
+import { SKIP_DIRS } from "./project-files.mjs";
 
 /** @typedef {import("./types.js").WorkspaceConfig} WorkspaceConfig */
 /** @typedef {import("./types.js").BindingIndex} BindingIndex */
@@ -29,43 +34,31 @@ import {
  * term: a technical word of its description in the code; ui: one of these seen in a built app's screen.
  * @typedef {{ kind: "code" | "test" | "label" | "bound" | "phrase" | "term" | "ui", path: string, line: number, text: string, neg?: boolean }} AppHit
  */
-/** @typedef {{ state: VerdictState, note?: string, files?: string[], by?: string, at?: string }} AppVerdict */
-/** @typedef {{ state: AppState, auto: AppState, screens: string[], hits: AppHit[], related: string[], verdict?: AppVerdict }} AppFeature */
+/** @typedef {import("./types.js").AppVerdict} AppVerdict */
+/** @typedef {import("./types.js").Standing} Standing */
+/**
+ * verdict: the answer of someone who read the code, only while it holds; standing: of the verdict, or why `earlier` no
+ * longer holds (an answer made before answers recorded their code has none); earlier: the answer to check again.
+ * With several branches read (app-branches.mjs), only: the branch it is on, when the main line does not have it, and
+ * main: what was found there then; on: the branches whose state differs from the main line's.
+ * @typedef {{ state: AppState, auto: AppState, screens: string[], hits: AppHit[], related: string[], verdict?: AppVerdict, standing?: Standing, earlier?: AppVerdict, limits?: import("./app-limits.mjs").Limit[], only?: string, main?: AppState, on?: Array<[branch: string, state: AppState]> }} AppFeature
+ */
 /**
  * @typedef {object} AppReport
  * @property {string[]} dirs  the folders read, relative to the project
  * @property {{ source: number, tests: number, dicts: number }} files
  * @property {string[]} screens
  * @property {Array<{ name: string, path: string, texts: number }>} ui  built-app screens read
+ * @property {string[]} [missing]  what to say about folders and saved screens that the branch being read does not have
  * @property {Record<string, AppFeature>} byFeature
- * @property {Record<AppState, number> & { inApp: number, features: number, checked: number }} counts
+ * @property {Record<AppState, number> & { inApp: number, features: number, checked: number, words: number, main?: number, elsewhere?: number }} counts  words: in the app by its words only,
+ *   with nobody having read the code and no built screen showing it; main and elsewhere: on the main line, and only on
+ *   another branch, when several are read
+ * @property {Array<{ branch: string, commit: string, at: string } | { branch: string, missing: true }>} [branches]  the
+ *   other branches the config lists, as they were read
  */
-/** @typedef {{ code: string[], ui: string[], phase: string, exclude: string[] }} AppOptions */
+/** @typedef {import("./types.js").AppOptions} AppOptions */
 
-const SOURCE_EXT = new Set([
-  ".ts",
-  ".tsx",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".vue",
-  ".svelte",
-  ".swift",
-  ".kt",
-  ".kts",
-  ".java",
-  ".dart",
-  ".m",
-  ".mm",
-  ".html",
-  ".htm",
-  ".xml",
-  ".strings",
-  ".json",
-  ".yaml",
-  ".yml",
-]);
 const MARKUP_EXT = new Set([".html", ".htm", ".xml", ".vue", ".svelte"]);
 const JS_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
 const TEST_RE =
@@ -104,16 +97,26 @@ export function inApp(s) {
 export function appOptions(cfg) {
   const o = cfg.import && /** @type {any} */ (cfg.import).app;
   if (!o || !Array.isArray(o.code) || !o.code.length) return null;
+  const branches = Array.isArray(o.branches)
+    ? [...new Set(o.branches.map(String))].filter((b) => b !== o.ref)
+    : [];
   return {
     code: o.code.map((/** @type {string} */ p) => rel(cfg, p)),
     ui: (o.ui || []).map((/** @type {string} */ p) => rel(cfg, p)),
     phase: typeof o.phase === "string" ? o.phase : "",
     exclude: Array.isArray(o.exclude) ? o.exclude.map(String) : [],
+    ...(typeof o.ref === "string" && o.ref ? { ref: o.ref } : {}),
+    ...(branches.length ? { branches } : {}),
+    ...(Array.isArray(o.skipRefs) ? { skipRefs: o.skipRefs.map(String) } : {}),
   };
 }
 
-/** Where the last check is kept. @param {WorkspaceConfig} cfg */
+/**
+ * Where the last check is kept. It is about one state of the code, so a map on a branch of its own does not commit it.
+ * @param {WorkspaceConfig} cfg
+ */
 export function appPath(cfg) {
+  if (isOwnMap(cfg)) return rel(cfg, ".cache/app.json");
   return rel(cfg, (cfg.layout || 1) >= 2 ? "log/app.json" : "app.json");
 }
 
@@ -132,15 +135,53 @@ export function readVerdicts(cfg) {
   return (raw && raw.features) || {};
 }
 
+/** @param {string} p */
+const realPath = (p) => {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+};
+
+/**
+ * Where the file of answers finds its schema: as it says, else in the project's own copy of the tool. A copy outside
+ * the project, as the plugin's, is on one computer only.
+ * @param {WorkspaceConfig} cfg
+ * @param {string} f  the file
+ * @returns {string | undefined}
+ */
+function schemaLine(cfg, f) {
+  const said = fs.existsSync(f)
+    ? JSON.parse(fs.readFileSync(f, "utf8"))?.$schema
+    : undefined;
+  const dir = realPath(path.dirname(f));
+  const home = realPath(
+    (!isOwnMap(cfg) && evidenceRoot({ ...cfg, import: undefined })) ||
+      cfg.__dir,
+  );
+  if (
+    typeof said === "string" &&
+    (/^[a-z][a-z\d+.-]+:/i.test(said) || inside(home, path.resolve(dir, said)))
+  )
+    return said;
+  const own = path.join(realPath(TOOL_DIR), "schemas", "app.schema.json");
+  return inside(home, own)
+    ? path.relative(dir, own).split(path.sep).join("/")
+    : said;
+}
+
 /**
  * Records a decision about one feature (or clears it with state null), in a stable order.
  * @param {WorkspaceConfig} cfg
  * @param {string} id
  * @param {AppVerdict | null} v
+ * @param {import("./types.js").CodeView} [view]  the code it is about: the answers of other branches stay beside it
+ * @param {import("./answers-kept.mjs").Listed} [listed]  the branches the map reads, when there are several
  */
-export function writeVerdict(cfg, id, v) {
+export function writeVerdict(cfg, id, v, view, listed) {
   const all = readVerdicts(cfg);
-  if (v) all[id] = v;
+  if (v) all[id] = view ? replaceAnswer(all[id], v, view, listed) : v;
   else delete all[id];
   /** @type {Record<string, AppVerdict>} */
   const sorted = {};
@@ -151,16 +192,7 @@ export function writeVerdict(cfg, id, v) {
     f,
     JSON.stringify(
       {
-        $schema: path
-          .relative(
-            path.dirname(f),
-            path.resolve(
-              path.dirname(new URL(import.meta.url).pathname),
-              "../schemas/app.schema.json",
-            ),
-          )
-          .split(path.sep)
-          .join("/"),
+        $schema: schemaLine(cfg, f),
         features: sorted,
       },
       null,
@@ -878,8 +910,14 @@ const RESOLVE_EXT = [
  * @returns {{ texts: Set<string>, ids: Set<string> }}
  */
 export function readUiDump(file) {
-  const src = fs.readFileSync(file, "utf8");
-  const ext = path.extname(file).toLowerCase();
+  return readUiSource(
+    fs.readFileSync(file, "utf8"),
+    path.extname(file).toLowerCase(),
+  );
+}
+
+/** @param {string} src @param {string} ext @returns {{ texts: Set<string>, ids: Set<string> }} */
+export function readUiSource(src, ext) {
   /** @type {Set<string>} */
   const texts = new Set(),
     ids = new Set();
@@ -933,12 +971,20 @@ export function readUiDump(file) {
     for (const t of shownTexts(src)) if (/\p{L}/u.test(t)) texts.add(t);
     for (const m of src.matchAll(/\s(?:id|data-testid)="([^"]+)"/g))
       ids.add(m[1]);
-  } else for (const line of src.split(/\r?\n/)) add(line);
+  } else
+    for (const line of src.split(/\r?\n/)) {
+      // An accessibility tree printed one element a line (`Button 12,40,80,44 "Save" ="on"`): its quoted parts are the
+      // texts. Any other line is one shown text.
+      if (/^\s*[\w-]+\s+-?[\d.]+(,-?[\d.]+){3}(\s|$)/.test(line))
+        for (const m of line.matchAll(/"((?:\\.|[^"\\])*)"/g))
+          add(m[1].replace(/\\(.)/g, "$1"));
+      else add(line);
+    }
   return { texts, ids };
 }
 
 /** @param {string[]} paths @returns {string[]} */
-function listDumps(paths) {
+export function listDumps(paths) {
   /** @type {string[]} */
   const out = [];
   for (const p of paths) {
@@ -997,14 +1043,14 @@ export async function captureWeb(url, file, { wait = 1500 } = {}) {
 // ---------- matching ----------
 
 /** Content words of a text: no stop words, numbers or short words. @param {string} n normalized */
-function contentWords(n) {
+export function contentWords(n) {
   return n
     .split(" ")
     .filter((w) => w.length >= 3 && /\p{L}/u.test(w) && !STOP.has(w));
 }
 
 /** Two words are one when their first five letters agree and their lengths are close (a crude stem for inflected languages). @param {string} a @param {string} b */
-function sameWord(a, b) {
+export function sameWord(a, b) {
   // A short word ("аудио") is one with a much longer one ("аудиовыход") only as an inflection, not a compound.
   if (Math.min(a.length, b.length) <= 5 && Math.abs(a.length - b.length) > 3)
     return false;
@@ -1014,15 +1060,34 @@ function sameWord(a, b) {
 }
 
 /**
+ * The code the app is read in. The folders asked for, which `--code` may have named, are the app's here.
+ * @param {WorkspaceConfig} cfg
+ * @param {AppOptions} opts
+ */
+export function appView(cfg, opts) {
+  const asked = { ...cfg.import, app: { ...cfg.import?.app, code: opts.code } };
+  return codeView({ ...cfg, import: asked }, { ref: opts.ref });
+}
+
+/**
  * Reads the app once: every file under its folders with its shown texts, element ids, feature codes, dictionary
  * entries and imports; the dictionaries as aliases; the import graph; and the screens each file is part of.
  * @param {WorkspaceConfig} cfg
  * @param {AppOptions} opts
  */
 export function readApp(cfg, opts) {
-  const root = evidenceRoot(cfg) || path.resolve(cfg.__dir);
+  const view = appView(cfg, opts);
+  const { root } = view;
+  const code = opts.code.map(view.at);
+  // Saved screens the config names are where the code is; those of `--ui` are read as given.
+  const named = opts.uiTyped ? [] : opts.ui;
+  const ui = opts.uiTyped ? opts.ui : named.map((p) => sourceAt(cfg, view, p));
+  const missing = notThere(cfg, view, [...opts.code, ...named]);
   /** @param {string} p */
-  const relp = (p) => path.relative(root, p).split(path.sep).join("/");
+  const relp = (p) => {
+    const [from, to] = [root, view.real(p)].map(cfg.__moved || ((f) => f));
+    return path.relative(from, to).split(path.sep).join("/");
+  };
   const features = loadFeatures(cfg);
   /** @type {Map<string, string>} */
   const byCode = new Map();
@@ -1037,7 +1102,7 @@ export function readApp(cfg, opts) {
   // Read the app.
   /** @type {SourceFile[]} */
   const files = [];
-  for (const abs of listSources(opts.code, opts.exclude)) {
+  for (const abs of listSources(code, opts.exclude)) {
     const f = readSource(abs, relp(abs), codeRe);
     if (f) files.push(f);
   }
@@ -1087,7 +1152,7 @@ export function readApp(cfg, opts) {
       if (spec.startsWith("."))
         bases.push(path.resolve(path.dirname(f.abs), spec));
       else if (/^[@~]\//.test(spec))
-        for (const d of opts.code)
+        for (const d of code)
           bases.push(
             path.join(d, spec.slice(2)),
             path.join(d, "src", spec.slice(2)),
@@ -1136,8 +1201,11 @@ export function readApp(cfg, opts) {
     return list;
   };
   return {
+    view,
     root,
     relp,
+    ui,
+    missing,
     features,
     byCode,
     codeRe,
@@ -1151,17 +1219,37 @@ export function readApp(cfg, opts) {
   };
 }
 
+const STRONG = new Set(["code", "test", "label", "bound", "phrase"]);
+
+/** What the matches alone say. @param {AppHit[]} hits @returns {AppState} */
+function matchOf(hits) {
+  if (hits.some((h) => h.kind === "ui")) return "ui";
+  if (hits.some((h) => STRONG.has(h.kind) && !h.neg)) return "code";
+  return hits.some((h) => h.kind === "term") ? "mention" : "none";
+}
+
 /**
  * Runs the app check.
  * @param {WorkspaceConfig} cfg
- * @param {{ options?: AppOptions | null, bindings?: BindingIndex }} [given]
+ * @param {{ options?: AppOptions | null, bindings?: BindingIndex, limit?: number, app?: ReturnType<typeof readApp> }} [given]
+ *   limit: how many places to keep per feature; app: the app, when it was already read
  * @returns {AppReport | null}  null when the check is off
  */
 export function gatherApp(cfg, given = {}) {
   const opts = given.options === undefined ? appOptions(cfg) : given.options;
   if (!opts) return null;
-  const { root, relp, features, byCode, files, variants, lexicon, screensOf } =
-    readApp(cfg, opts);
+  const {
+    view,
+    relp,
+    ui,
+    missing,
+    features,
+    byCode,
+    files,
+    variants,
+    lexicon,
+    screensOf,
+  } = given.app || readApp(cfg, opts);
 
   // Where each shown text is used: source and tests, not dictionaries.
   /** @type {Map<string, Array<{ f: SourceFile, line: number, text: string }>>} */
@@ -1190,7 +1278,7 @@ export function gatherApp(cfg, given = {}) {
     Math.max(6, sourceFiles * 0.08);
 
   // Built-app screens.
-  const dumps = listDumps(opts.ui).map((p) => ({
+  const dumps = listDumps(ui).map((p) => ({
     path: p,
     name: path.basename(p).replace(/\.[^.]+$/, ""),
     ...readUiDump(p),
@@ -1374,24 +1462,31 @@ export function gatherApp(cfg, given = {}) {
 
   // States, screens and the features that share the app's files.
   const verdicts = readVerdicts(cfg);
-  const STRONG = new Set(["code", "test", "label", "bound", "phrase"]);
+  /** @type {Map<string, ReturnType<typeof readAnswer>>} */
+  const answers = new Map();
+  for (const [id, r] of Object.entries(byFeature)) {
+    r.auto = matchOf(r.hits);
+    answers.set(id, readAnswer(verdicts[id], { auto: r.auto, view }));
+  }
   /** @type {Map<string, Set<string>>} */
   const inFile = new Map();
   const fileByPath = new Map(files.map((f) => [f.path, f]));
+  const limits = compareLimits(
+    features,
+    (id) => [
+      ...byFeature[id].hits.filter((h) => !h.neg),
+      ...placesHeld(answers.get(id)),
+    ],
+    files,
+  );
+  for (const [id, l] of limits) byFeature[id].limits = l;
   for (const [id, r] of Object.entries(byFeature)) {
     const strong = r.hits.filter((h) => STRONG.has(h.kind) && !h.neg);
-    r.auto = r.hits.some((h) => h.kind === "ui")
-      ? "ui"
-      : strong.length
-        ? "code"
-        : r.hits.some((h) => h.kind === "term")
-          ? "mention"
-          : "none";
-    const v = verdicts[id];
-    if (v) {
-      r.verdict = v;
+    const { verdict: v } = Object.assign(r, answers.get(id));
+    // An answer to check again counts for nothing: the feature is judged as if nobody had answered.
+    if (v)
       r.state = v.state === "in" ? (r.auto === "ui" ? "ui" : "code") : v.state;
-    } else r.state = r.auto;
+    else r.state = r.auto;
     /** @type {Set<string>} */
     const scr = new Set();
     for (const h of strong) {
@@ -1421,7 +1516,7 @@ export function gatherApp(cfg, given = {}) {
         rank[a.kind] - rank[b.kind] ||
         (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line),
     );
-    r.hits = r.hits.slice(0, 12);
+    r.hits = r.hits.slice(0, given.limit ?? 12);
   }
   /** @type {Map<string, Map<string, number>>} */
   const pairs = new Map();
@@ -1440,24 +1535,6 @@ export function gatherApp(cfg, given = {}) {
       .slice(0, 8)
       .map(([x]) => x);
 
-  /** @type {AppReport["counts"]} */
-  const counts = {
-    ui: 0,
-    code: 0,
-    partial: 0,
-    mention: 0,
-    missing: 0,
-    removed: 0,
-    none: 0,
-    inApp: 0,
-    features: features.length,
-    checked: 0,
-  };
-  for (const r of Object.values(byFeature)) {
-    counts[r.state]++;
-    if (inApp(r.state)) counts.inApp++;
-    if (r.verdict) counts.checked++;
-  }
   return {
     dirs: opts.code.map(relp),
     files: {
@@ -1473,9 +1550,38 @@ export function gatherApp(cfg, given = {}) {
       path: relp(d.path),
       texts: d.texts.size,
     })),
+    ...(missing.length ? { missing } : {}),
     byFeature,
-    counts,
+    counts: countStates(byFeature, features.length),
   };
+}
+
+/**
+ * @param {Record<string, AppFeature>} byFeature
+ * @param {number} features  how many the list has
+ * @returns {AppReport["counts"]}
+ */
+export function countStates(byFeature, features) {
+  const counts = {
+    ui: 0,
+    code: 0,
+    partial: 0,
+    mention: 0,
+    missing: 0,
+    removed: 0,
+    none: 0,
+    inApp: 0,
+    features,
+    checked: 0,
+    words: 0,
+  };
+  for (const r of Object.values(byFeature)) {
+    counts[r.state]++;
+    if (r.state === "code" && !r.verdict) counts.words++;
+    if (inApp(r.state)) counts.inApp++;
+    if (r.verdict) counts.checked++;
+  }
+  return counts;
 }
 
 /**
@@ -1483,10 +1589,17 @@ export function gatherApp(cfg, given = {}) {
  * @param {AppReport} r
  */
 export function pageApp(r) {
-  /** @type {Record<string, { s: AppState, a: AppState, w: string[], h: Array<[string, string, number, string, number]>, r: string[], v?: { s: VerdictState, n?: string, by?: string, at?: string, f?: string[] } }>} */
+  /** @type {Record<string, { s: AppState, a: AppState, w: string[], h: Array<[string, string, number, string, number]>, r: string[], o?: string, m?: AppState, on?: AppFeature["on"] } & ReturnType<typeof pageAnswer>>} */
   const by = {};
   for (const [id, x] of Object.entries(r.byFeature)) {
-    if (x.state === "none" && !x.hits.length && !x.verdict) continue;
+    if (
+      x.state === "none" &&
+      !x.hits.length &&
+      !x.verdict &&
+      !x.earlier &&
+      !x.on
+    )
+      continue;
     by[id] = {
       s: x.state,
       a: x.auto,
@@ -1501,17 +1614,10 @@ export function pageApp(r) {
           h.neg ? 1 : 0,
         ]),
       r: x.related,
-      ...(x.verdict
-        ? {
-            v: {
-              s: x.verdict.state,
-              n: x.verdict.note,
-              by: x.verdict.by,
-              at: x.verdict.at,
-              f: x.verdict.files,
-            },
-          }
-        : {}),
+      ...pageAnswer(x),
+      ...(x.only ? { o: x.only } : {}),
+      ...(x.only && x.main ? { m: x.main } : {}),
+      ...(x.on ? { on: x.on } : {}),
     };
   }
   return { by, dirs: r.dirs, ui: r.ui.map((u) => u.name), counts: r.counts };
@@ -1519,7 +1625,8 @@ export function pageApp(r) {
 
 /**
  * Places the features the app has and the list leaves without a phase, when the project names a phase for them
- * (`import.app.phase`): on the page only, marked as coming from the app check; the list itself is unchanged.
+ * (`import.app.phase`): on the page only, marked as coming from the app check; the list itself is unchanged. What only
+ * another branch has is not in the app yet.
  * @param {Array<{ id: string, phase: string, phaseFrom?: string }>} rows
  * @param {AppReport} r
  * @param {string} phase
@@ -1530,7 +1637,11 @@ export function placeByApp(rows, r, phase) {
   /** @type {string[]} */
   const placed = [];
   for (const row of rows)
-    if (row.phase === "-" && inApp(r.byFeature[row.id]?.state)) {
+    if (
+      row.phase === "-" &&
+      inApp(r.byFeature[row.id]?.state) &&
+      !r.byFeature[row.id].only
+    ) {
       row.phase = phase;
       row.phaseFrom = "app";
       placed.push(row.id);

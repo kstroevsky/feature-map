@@ -199,6 +199,68 @@
      },
      "regions": {
       "type": "string"
+     },
+     "marks": {
+      "type": "object",
+      "description": "What the canvas marks its boards with, where its own legend does not say.",
+      "properties": {
+       "colors": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "string",
+         "enum": [
+          "done",
+          "partial",
+          "agreed",
+          "discuss",
+          "later",
+          "refused"
+         ]
+        }
+       },
+       "boards": {
+        "type": "object",
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "type": "string",
+           "enum": [
+            "done",
+            "partial",
+            "agreed",
+            "discuss",
+            "later",
+            "refused"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "k": {
+             "type": "string",
+             "enum": [
+              "done",
+              "partial",
+              "agreed",
+              "discuss",
+              "later",
+              "refused"
+             ]
+            },
+            "why": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "k"
+           ],
+           "additionalProperties": false
+          }
+         ]
+        }
+       }
+      },
+      "additionalProperties": false
      }
     },
     "additionalProperties": false,
@@ -284,6 +346,25 @@
        "items": {
         "type": "string"
        }
+      },
+      "ref": {
+       "type": "string",
+       "description": "The branch or commit to read the project from: the app, the documents, the checklist, the test runs and the parity document. Without it, the checked-out files."
+      },
+      "branches": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "minLength": 1
+       },
+       "description": "The other branches the product is being built on, beside the main line in ref: a feature counts when any of them has it, and the page says where it is. Only the app is read there; the rest comes from ref."
+      },
+      "skipRefs": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "Branches whose newer code does not count, * for a family."
       }
      },
      "required": [
@@ -332,6 +413,26 @@
     }
    },
    "additionalProperties": false
+  },
+  "skipDesigns": {
+   "type": "array",
+   "description": "Other designs of the product that do not belong on the map, and why.",
+   "items": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "url",
+     "why"
+    ],
+    "additionalProperties": false
+   }
   }
  },
  "additionalProperties": false,

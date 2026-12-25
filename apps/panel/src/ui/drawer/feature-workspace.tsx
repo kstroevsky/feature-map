@@ -270,7 +270,7 @@ export function FeatureWorkspace({
   const answerKind =
     kindLabels[assistant.saveKind] || kindLabels.idea || "Idea";
   const handoffStatus =
-    assistant.taskNotice ||
+    (assistant.taskNotice && t(assistant.taskNotice)) ||
     (assistant.sent
       ? t("Sent to " + (taskDestination?.label || "the destination") + ".")
       : assistant.can && assistant.can !== "available"

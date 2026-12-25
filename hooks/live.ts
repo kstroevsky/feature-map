@@ -133,6 +133,35 @@ export function buildParts(build: string) {
   };
 }
 
+/**
+ * Two builds of one map in a row, as one: the later one says how the map is now, and what changed is what either says.
+ */
+export function joinBuilds(earlier: string, later: string): string {
+  const [head = "", ...rest] = later.split("\n");
+  // The binding problems of the earlier one may be gone: the later one names those that are left.
+  const changed = earlier
+    .split("\n")
+    .filter((l) =>
+      /^\s+([·+−]|» (?!Bindings |Ways no longer |No change to any ))/.test(l),
+    )
+    .filter((l) => !rest.includes(l));
+  if (!changed.length) return later;
+  const none = /^\s+» No change to any feature\.$/;
+  return [head, ...changed, ...rest.filter((l) => !none.test(l))].join("\n");
+}
+
+/**
+ * The canvas notes a build says are new, reworded or gone: they are not on the map, so someone has to read them. By
+ * name only: their words go through the tool as text to read, never into a prompt sent in the person's place.
+ */
+export function notesToRead(build: string): string[] {
+  const head = "Canvas notes to read: ";
+  const line = buildParts(build).report.find((l) => l.startsWith(head)) || "";
+  return [
+    ...line.slice(head.length).matchAll(/(\S{1,120}) (new|changed|gone) “/g),
+  ].map((m) => `${m[1]} (${m[2]})`);
+}
+
 /** Lines of an agent's report that hand a call back to the person. */
 export function callsIn(report: string): string[] {
   return report

@@ -3,6 +3,7 @@ import {
   type createQueryExecutors,
   type QueryCoreHelpers,
 } from "../../../../../packages/core/src/queries/runtime";
+import { settledStatus } from "../../../../../packages/core/src/decisions/decision-review";
 import type {
   PageQueryTool,
   ProductQuerySnapshot,
@@ -98,6 +99,8 @@ export interface PanelQuerySourceInput {
     }[];
   }[];
   decisions: readonly {
+    outcome?: string;
+    answer?: string;
     id: string;
     question: string;
     assumption?: string;
@@ -105,6 +108,7 @@ export interface PanelQuerySourceInput {
     features?: readonly string[];
   }[];
   conflicts: readonly {
+    outcome?: string;
     id: string;
     title: string;
     quote?: string;
@@ -115,6 +119,7 @@ export interface PanelQuerySourceInput {
     features?: readonly string[];
   }[];
   suggestions: readonly {
+    outcome?: string;
     id: string;
     kind?: string;
     title: string;
@@ -463,8 +468,8 @@ export function buildPanelQuerySnapshot(
         assumption: d.assumption,
         why: d.why,
         features: [...(d.features || [])],
-        status: saved?.status || "open",
-        decision: saved?.text,
+        status: settledStatus(saved?.status, d.outcome) || "open",
+        decision: saved?.text ?? d.answer,
         note: saved?.note,
       };
     }),
@@ -480,7 +485,7 @@ export function buildPanelQuerySnapshot(
         dependsOnDecision: c.decision,
         suggestionId: c.suggestion,
         features: [...(c.features || [])],
-        status: saved?.status || "open",
+        status: settledStatus(saved?.status, c.outcome) || "open",
         note: saved?.note,
       };
     }),
@@ -495,7 +500,7 @@ export function buildPanelQuerySnapshot(
         features: [...(s.features || [])],
         problem: s.problem,
         proposal: s.proposal,
-        status: saved?.status || "",
+        status: settledStatus(saved?.status, s.outcome),
         taskId: s.taskId,
         proposedBy: s.proposedBy,
       };

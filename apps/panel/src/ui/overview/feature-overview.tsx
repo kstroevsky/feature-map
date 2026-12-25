@@ -19,11 +19,17 @@ export interface FeatureOverviewProps<T extends FeatureOverviewRow> {
   currentPhase: string;
   currentPhaseTitle: string;
   currentPhaseSummary: string;
+  /** Which code the page was read from, in English; null when the map cannot say. */
+  codeNote: string | null;
+  /** The other branches a map of several was read from. */
+  codeTitle?: string;
   selectedCategory: string | null;
   selectedFeatureId: string | null;
   showNames: boolean;
   filtersActive: boolean;
   readyText: string;
+  /** Features of the current phase the app has; null when the map has no app check. */
+  inAppCount?: number | null;
   waitingCallsCount: number;
   t: (text: string) => string;
   plural: (count: number, singular: string, plural?: string) => string;
@@ -80,11 +86,14 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
   currentPhase,
   currentPhaseTitle,
   currentPhaseSummary,
+  codeNote,
+  codeTitle,
   selectedCategory,
   selectedFeatureId,
   showNames,
   filtersActive,
   readyText,
+  inAppCount = null,
   waitingCallsCount,
   t,
   plural,
@@ -246,7 +255,7 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
             <b>{tooltip.content.name}</b>
             <span className="m">{tooltip.content.meta}</span>
             {tooltip.content.description ? (
-              <span className="d">{t(tooltip.content.description)}</span>
+              <span className="d">{tooltip.content.description}</span>
             ) : null}
             <span className="k">
               <span className={"ov-sw sw-" + tooltip.content.category.swatch} />
@@ -276,7 +285,7 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
             {tooltip.content.newReasons.length ? (
               <span className="m">
                 {t("New since your last visit")}:{" "}
-                {tooltip.content.newReasons.join("; ")}
+                {t(tooltip.content.newReasons.join("; "))}
               </span>
             ) : null}
           </div>,
@@ -309,7 +318,8 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
               data-fkey="ov-ready"
               onClick={onReadyClick}
             >
-              <b>{projection.currentPhaseReadyCount}</b> {t(readyText)}
+              <b>{inAppCount ?? projection.currentPhaseReadyCount}</b>{" "}
+              {t(inAppCount == null ? readyText : "in the app")}
             </button>
             {waitingCallsCount ? (
               <button
@@ -322,6 +332,11 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
               </button>
             ) : null}
           </p>
+          {codeNote ? (
+            <p className="ov-code" title={codeTitle}>
+              {t(codeNote)}
+            </p>
+          ) : null}
         </div>
       </div>
 
@@ -378,8 +393,9 @@ export function FeatureOverview<T extends FeatureOverviewRow>({
       {filtersActive || picked ? (
         <div className="ov-note" role="status">
           <span>
-            {projection.highlightedCount} {t("of")} {projection.totalCount}{" "}
-            {t("match")}
+            {t(
+              `${projection.highlightedCount} of ${projection.totalCount} match`,
+            )}
           </span>
           <button
             type="button"

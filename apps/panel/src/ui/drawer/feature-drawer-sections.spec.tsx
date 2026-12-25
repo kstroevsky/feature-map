@@ -197,8 +197,11 @@ describe("drawer sections and evidence", () => {
         statusKey="in"
         statusLabel="In the app"
         screens={["Reports"]}
+        where="main: not found · feat/next: built"
         verdictPrefix="Checked by reading the code: "
         verdictNote="Verified"
+        standing={null}
+        earlier={null}
         unverifiedHint={false}
         places={[
           {
@@ -219,6 +222,9 @@ describe("drawer sections and evidence", () => {
     );
     expect(appHtml).toContain('data-fkey="dr-app"');
     expect(appHtml).toContain("app-in");
+    expect(appHtml).toContain(
+      '<p class="who" data-i18n-skip="">main: not found · feat/next: built</p>',
+    );
 
     const refsHtml = renderToStaticMarkup(
       <DrawerReferenceSections
@@ -280,5 +286,135 @@ describe("drawer sections and evidence", () => {
     );
     expect(footerHtml).toContain("1 of 4 in this list");
     expect(footerHtml).toContain("<kbd>j</kbd>");
+  });
+
+  it("shows an answer to check again apart from the current state", () => {
+    const render = (
+      standing: string | null,
+      earlier: {
+        label: string;
+        by: string;
+        note: string;
+        why: string;
+      } | null,
+    ) =>
+      renderToStaticMarkup(
+        <DrawerAppEvidence
+          statusKey="code"
+          statusLabel="In the app's code"
+          screens={[]}
+          where={null}
+          standing={standing}
+          earlier={earlier}
+          verdictPrefix={null}
+          verdictNote={null}
+          unverifiedHint={false}
+          places={[]}
+          totalPlaces={0}
+          expanded={false}
+          related={[]}
+          onToggleExpand={() => {}}
+          t={id}
+        />,
+      );
+    const again = render(null, {
+      label: "Partly in the app",
+      by: "claude · 2026-12-20",
+      note: "Only CSV is exported",
+      why: "The cited line is gone.",
+    });
+    expect(again).toContain("Earlier answer, to check again");
+    expect(again).toContain("Partly in the app");
+    expect(again).toContain("The cited line is gone.");
+    expect(again).toContain("claude · 2026-12-20: Only CSV is exported");
+
+    const held = render(
+      "Nothing has changed in the cited code since someone looked.",
+      null,
+    );
+    expect(held).toContain("Nothing has changed in the cited code");
+    expect(held).not.toContain("Earlier answer, to check again");
+  });
+
+  const appAnswer = (over: Partial<Parameters<typeof DrawerAppEvidence>[0]>) =>
+    renderToStaticMarkup(
+      <DrawerAppEvidence
+        statusKey="none"
+        statusLabel="Not found in the app"
+        screens={[]}
+        where={null}
+        standing={null}
+        earlier={null}
+        verdictPrefix={null}
+        verdictNote={null}
+        unverifiedHint={true}
+        places={[]}
+        totalPlaces={0}
+        expanded={false}
+        related={[]}
+        onToggleExpand={() => {}}
+        t={id}
+        {...over}
+      />,
+    );
+  const earlierAnswer = {
+    label: "Partly in the app",
+    by: "claude",
+    note: "Only CSV is exported",
+    why: "The cited line is gone.",
+  };
+
+  it("does not promise what reading the code will tell when somebody has read it", () => {
+    const hint = "Reading the code will tell";
+    expect(appAnswer({})).toContain(hint);
+    expect(appAnswer({ earlier: earlierAnswer })).not.toContain(hint);
+  });
+
+  it("leaves out the reason of an earlier answer when it is not a known one", () => {
+    const html = appAnswer({ earlier: { ...earlierAnswer, why: "" } });
+    expect(html).toContain("Earlier answer, to check again");
+    expect(html).not.toContain('<p class="who"></p>');
+  });
+
+  it("keeps an earlier answer apart from today's evidence, in a named group", () => {
+    const html = renderToStaticMarkup(
+      <DrawerAppEvidence
+        statusKey="code"
+        statusLabel="In the app's code"
+        screens={[]}
+        where={null}
+        standing={null}
+        earlier={{
+          label: "Partly in the app",
+          by: "claude",
+          note: "Only CSV is exported",
+          why: "The cited line is gone.",
+        }}
+        verdictPrefix={null}
+        verdictNote={null}
+        unverifiedHint={false}
+        places={[
+          {
+            key: "p1",
+            marker: "·",
+            negative: false,
+            kindLabel: "Mentions export",
+            detail: null,
+            location: "src/reports.ts",
+          },
+        ]}
+        totalPlaces={4}
+        expanded={false}
+        related={[{ id: "other", name: "Other feature" }]}
+        onToggleExpand={() => {}}
+        t={id}
+      />,
+    );
+    const group = html.indexOf('role="group"');
+    expect(group).toBeGreaterThan(html.indexOf("Show all 4 places"));
+    expect(group).toBeLessThan(html.indexOf("Built with"));
+    expect(html.indexOf("src/reports.ts")).toBeLessThan(group);
+    const name = /aria-labelledby="(dr-app-[^"]+)"/.exec(html)?.[1];
+    expect(html).toContain(`id="${name}">Earlier answer, to check again<`);
   });
 });
