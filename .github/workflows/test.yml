@@ -1,6 +1,8 @@
 name: tests
+# A branch is tested once, through its pull request; main is tested after each merge.
 on:
   push:
+    branches: [main]
   pull_request:
 jobs:
   workspace:
