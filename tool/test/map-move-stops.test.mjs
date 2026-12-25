@@ -239,3 +239,17 @@ test("the plan has the reasons, too, for whoever calls it", () => {
   p.put("feature-map/new.txt", "x");
   assert.equal(planMove(cfg).stops.length, 1);
 });
+
+test("a person's files among the old tests of the tool are named; those a release brought are not", () => {
+  const p = movable((q) => {
+    q.put("tools/feature-bind/test/cdp.mjs", "// of an old release\n");
+    shipped(q);
+  });
+  assert.doesNotThrow(() => p.run("branch", CFG));
+  p.put("tools/feature-bind/test/mine.test.mjs", "// mine\n");
+  p.commit("a test of my own");
+  assert.match(
+    why(p),
+    /has files of its own[^\n]*: tools\/feature-bind\/test\/mine\.test\.mjs\./,
+  );
+});
