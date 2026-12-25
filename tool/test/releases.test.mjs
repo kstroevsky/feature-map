@@ -203,6 +203,24 @@ test("trust is for these exact files and this repository, and is not on the bran
     changed: ["lib/build.mjs"],
   });
   assert.match(p.run("where"), /lib\/build\.mjs.*where --trust.*plugin/);
+  // The command that is shown is for what is shown.
+  const files = /where --trust --files ([0-9a-f]{12})`/.exec(p.run("where"));
+  assert.equal(files?.[1], shown.digest.slice(0, 12));
+  change(toolIn(p));
+  assert.throws(
+    () => p.run("where", p.root, "--trust", "--files", files[1]),
+    /not accepted: .*changed since/,
+  );
+  assert.throws(
+    () => p.run("where", p.root, "--trust", "--files", ""),
+    /not accepted/,
+  );
+  assert.equal(where().trusted, false);
+  assert.match(
+    p.run("where", p.root, "--trust", "--files", where().digest),
+    /accepted/,
+  );
+  change(toolIn(p));
   assert.match(p.run("where", p.root, "--trust"), /accepted/);
   assert.equal(toolCheck(toolIn(p), { root: p.root }).trusted, true);
   assert.equal(where().trusted, true);

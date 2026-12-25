@@ -1025,6 +1025,30 @@ test("an unknown copy of the tool is not run: its changed files are named, and /
   expect(ranOwn(w.procs)).toBe(true);
 });
 
+test("/designs trust accepts the files that were shown, not others that came since", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { own: true });
+  const unknown = (digest: string) => ({
+    ...{ ...RELEASED, known: false, changed: ["lib/build.mjs"], digest },
+  });
+  w.where.tool = unknown("a".repeat(64));
+  await start($);
+  // Nothing was shown yet.
+  expect(await designs($, "trust")).toContain("a".repeat(12));
+  expect(ran(w, "where").some((p) => p.includes("--trust"))).toBe(false);
+  w.where.tool = unknown("b".repeat(64));
+  expect(await designs($, "trust")).toContain("changed since");
+  expect(w.where.tool.trusted).toBe(false);
+  expect(await designs($, "trust")).toContain("b".repeat(12));
+  expect(await designs($, "trust")).toContain("in step");
+  // The same names with other contents are told anew.
+  w.where.tool = unknown("c".repeat(64));
+  const told = w.prompts.length;
+  await designs($);
+  await clock.advance(5);
+  expect(w.prompts.length).toBe(told + 1);
+});
+
 test("/designs tasks names no command for a copy that is not run, and says why", async ($, on) => {
   mock.clock(on);
   const pmTasks = { t1: { id: "t1", status: "accepted" } };
