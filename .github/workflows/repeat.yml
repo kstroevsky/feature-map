@@ -1,5 +1,5 @@
 name: page tests, repeated
-# Twenty runs of the page tests every night: a failure here is a bug to fix, not bad luck to re-run.
+# Four runs of the page tests every night, about 7 minutes each: a failure here is a bug to fix, not bad luck to re-run.
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -10,11 +10,13 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The tests compare the page with the 0.11.0 one, read from the history.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Twenty runs
-        run: for i in $(seq 1 20); do echo "run $i"; node --test --test-timeout=900000 tool/test/ui.test.mjs || exit 1; done
+      - name: Four runs
+        run: for i in $(seq 1 4); do echo "run $i"; node --test --test-timeout=900000 tool/test/ui.test.mjs || exit 1; done
         env:
           CHROME_PATH: /usr/bin/google-chrome
       - name: Screenshots of the failed run
