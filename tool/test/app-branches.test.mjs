@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { answerCommand } from "../lib/answer-report.mjs";
+import { gatherCoverage } from "../lib/coverage.mjs";
+import { bindLiveRule } from "../lib/layout.mjs";
 import { sourceWarnings } from "../lib/sources.mjs";
 import { CONFIG, LABELS, file, product, shows } from "./helpers/branches.mjs";
 import { builtData } from "./helpers/page-data.mjs";
@@ -478,4 +480,45 @@ test("whoever answers elsewhere is told when the main line still asks about its 
       "the map is made from main, which still asks to look again at the answer given there (in)",
     ],
   );
+});
+
+test("a board marked as built is no dispute when a listed branch has the feature", () => {
+  const p = product([], { "feat/a": ["mx-02"], "feat/b": [], gone: [] });
+  p.git("branch", "-qD", "gone");
+  p.put("design/app/Main.dc.html", "<x-dc><h1>Share a song</h1></x-dc>");
+  p.put("design/app/canvas.json", {
+    boards: { "Main.dc.html": { x: 0, y: 0, w: 400, h: 800, title: "Mixer" } },
+    notes: {
+      a: {
+        ...{ kind: "section", x: -20, y: -20, w: 440, h: 840 },
+        ...{ color: "green", name: "In the app" },
+      },
+    },
+  });
+  bindLiveRule(p.load(), "Main.dc.html", "Share a song", ["mx-02"]);
+  /** @param {{ here?: boolean }} [o]  with the app read, and as a build asks */
+  const disputes = (o) =>
+    [true, false].map((app) =>
+      gatherCoverage(p.load(), { app, ...o })
+        .disagree.filter((d) => d.id === "mx-02")
+        .map((d) => d.text),
+    );
+  const at = file("mx-02") + ":2";
+  p.answer("mx-02", "missing", "main");
+  for (const said of disputes())
+    assert.match(
+      said.join(),
+      /as built.*missing/,
+      "words alone settle nothing",
+    );
+
+  p.answer("mx-02", "partial", "feat/a", at);
+  assert.equal(p.report().byFeature["mx-02"].only, "feat/a");
+  assert.deepEqual(disputes(), [[], []], "it is built, on a branch");
+  for (const said of disputes({ here: true }))
+    assert.match(said.join(), /as built.*missing/, "this checkout lacks it");
+
+  p.commitTo("feat/a", "taken out", shows("mx-02", false));
+  for (const said of disputes())
+    assert.match(said.join(), /as built.*missing/, "the branch lost it");
 });
