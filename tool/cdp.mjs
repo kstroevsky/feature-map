@@ -170,6 +170,29 @@ function waitForSocketOpen(sock) {
   });
 }
 
+/**
+ * A busy machine can leave Chrome's first answer waiting, so a request that times out is made again until the start limit.
+ * Any other failure, such as a refused connection, means Chrome is gone.
+ * @param {string} port @returns {Promise<DevToolsTarget[]>}
+ */
+async function listTargets(port) {
+  const deadline = Date.now() + STARTUP_TIMEOUT_MS;
+  for (;;) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
+        signal: AbortSignal.timeout(DEVTOOLS_TIMEOUT_MS),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      const slow = error instanceof Error && error.name === "TimeoutError";
+      if (slow && Date.now() < deadline) continue;
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`Chrome DevTools /json/list request failed: ${detail}`);
+    }
+  }
+}
+
 /** @param {string} chrome @returns {Promise<CdpClient>} */
 export async function launch(chrome) {
   const profile = fs.mkdtempSync(
@@ -260,18 +283,7 @@ export async function launch(chrome) {
     const browserWs = await browserWsPromise;
 
     const port = new URL(browserWs).port;
-    /** @type {DevToolsTarget[]} */
-    let targets;
-    try {
-      const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
-        signal: AbortSignal.timeout(DEVTOOLS_TIMEOUT_MS),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      targets = await response.json();
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      throw new Error(`Chrome DevTools /json/list request failed: ${detail}`);
-    }
+    const targets = await listTargets(port);
 
     const target = targets.find(
       (item) => item.type === "page" && item.webSocketDebuggerUrl,

@@ -8,7 +8,7 @@ import { launch } from "../cdp.mjs";
 
 test(
   "launch times out and terminates Chrome when DevTools does not answer",
-  { timeout: 10000 },
+  { timeout: 40000 },
   async () => {
     const directory = fs.mkdtempSync(
       path.join(os.tmpdir(), "feature-map-cdp-test-"),
@@ -47,6 +47,38 @@ server.listen(0, "127.0.0.1", () => {
           /* already exited */
         }
       }
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "launch asks again when a slow Chrome leaves the first request unanswered",
+  { timeout: 20000 },
+  async () => {
+    const directory = fs.mkdtempSync(
+      path.join(os.tmpdir(), "feature-map-cdp-test-"),
+    );
+    const executable = path.join(directory, "fake-chrome.mjs");
+    // It has no page to offer, so the second answer is known by the error that follows it.
+    fs.writeFileSync(
+      executable,
+      `#!/usr/bin/env node
+import http from "node:http";
+let asked = 0;
+const server = http.createServer((request, response) => {
+  asked += 1;
+  if (asked > 1) response.end("[]");
+});
+server.listen(0, "127.0.0.1", () => {
+  process.stderr.write("DevTools listening on ws://127.0.0.1:" + server.address().port + "/devtools/browser/test\\n");
+});
+`,
+    );
+    fs.chmodSync(executable, 0o755);
+    try {
+      await assert.rejects(launch(executable), /did not expose a page target/);
+    } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
   },
