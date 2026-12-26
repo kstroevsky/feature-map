@@ -5,7 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { savedAnswers } from "./answer-record.mjs";
+import { builtOnBranch, savedAnswers } from "./answer-record.mjs";
 import { appOptions, gatherApp, readApp } from "./app.mjs";
 import { codeView } from "./code-view.mjs";
 import { limitText } from "./app-limits.mjs";
@@ -206,6 +206,8 @@ export function gatherCoverage(cfg, { checked, app = true, here } = {}) {
   const disagree = [];
   const standing = new Map(boards.map((b) => [b.key, b]));
   const answers = report ? null : savedAnswers(cfg, own);
+  // The map shows what only another of its branches has as built there. This checkout speaks for itself.
+  const elsewhere = here ? () => false : builtOnBranch(cfg);
   for (const f of res.features) {
     // A verdict that says "partly" or "missing" has already said what differs.
     const x = report?.byFeature[f.id];
@@ -224,7 +226,11 @@ export function gatherCoverage(cfg, { checked, app = true, here } = {}) {
         id: f.id,
         text: `drawn only on refused boards (${at}): unbind it or say why it stays`,
       });
-    else if (verdict === "missing" && marks.every((m) => m === "done"))
+    else if (
+      verdict === "missing" &&
+      marks.every((m) => m === "done") &&
+      !elsewhere(f.id)
+    )
       disagree.push({
         id: f.id,
         text: `the canvas marks ${at} as built, the code check says it is missing`,

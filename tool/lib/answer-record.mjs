@@ -7,6 +7,7 @@ import {
   WHY_TEXT,
   citedPlace,
   hashOf,
+  isBuilt,
   isRecorded,
   pickAnswer,
   placeText,
@@ -224,6 +225,30 @@ export function savedAnswers(cfg, read) {
     const note = `${earlier.note || `it said "${earlier.state}"`}; it was read in other code, and ${refOf(cfg)}, which the map is made from, is not in this clone (fetch it first?)`;
     return { ...got, earlier: { ...earlier, note } };
   };
+}
+
+/**
+ * Whether somebody read a feature as built, whole or in part, on one of the other branches the map reads, and that
+ * answer still holds there. A branch is read only when it is asked about.
+ * @param {WorkspaceConfig} cfg
+ * @returns {(id: string) => boolean}
+ */
+export function builtOnBranch(cfg) {
+  const options = appOptions(cfg);
+  const top = repositoryOf(options?.code || [])?.root || "";
+  const on = (options?.branches || [])
+    .filter((ref) => resolveRef(top, ref))
+    .map((ref) => {
+      /** @type {ReturnType<typeof savedAnswers> | undefined} */
+      let answers;
+      return (/** @type {string} */ id) =>
+        (answers ??= savedAnswers(cfg, codeView(cfg, { ref })))(id).verdict;
+    });
+  return (id) =>
+    on.some((read) => {
+      const verdict = read(id);
+      return !!verdict && isBuilt(verdict);
+    });
 }
 
 /** @param {WorkspaceConfig} cfg */
