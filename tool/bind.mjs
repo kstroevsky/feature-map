@@ -1535,14 +1535,14 @@ async function main() {
         },
       );
       console.log(JSON.stringify(row, null, 1));
+      if (file)
+        console.log(
+          `added "${row.name}" to ${path.relative(process.cwd(), file)}`,
+        );
       console.log(
         `app check: ${verdict.state}, read in ${verdict.files?.join(", ") || "the running app"}`,
       );
-      console.log(
-        file
-          ? `added to ${path.relative(process.cwd(), file)}`
-          : "a draft: show it, then add it with --write",
-      );
+      if (!file) console.log("a draft: show it, then add it with --write");
       return;
     }
     // The copy of the branch that is read: what whoever opens the code themselves has to ask Git for.

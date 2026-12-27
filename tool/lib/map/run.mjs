@@ -121,13 +121,26 @@ function oldCopy({ cmd, pos }) {
       };
 }
 
+/**
+ * What a command said, without a record it printed first: that is in the commit itself. `JSON.stringify` with an indent
+ * closes with a line that has only the bracket.
+ * @param {string[]} lines
+ */
+function afterRecord(lines) {
+  const close = { "{": "}", "[": "]" }[lines[0]];
+  const end = close ? lines.indexOf(close) : -1;
+  return lines.slice(end + 1);
+}
+
 /** What a save says: what the command said, or the command itself. @param {string[]} argv @param {string[]} said */
 function messageOf(argv, said) {
   const { cmd, pos, options } = glance(argv);
-  const lines = said
-    .join("\n")
-    .split("\n")
-    .filter((l) => l.trim());
+  const lines = afterRecord(
+    said
+      .join("\n")
+      .split("\n")
+      .filter((l) => l.trim()),
+  );
   if (options.has("json") || !lines.length)
     return [cmd, ...argv.slice(1)]
       .filter((word) => word !== "--json" && word !== pos[0])
