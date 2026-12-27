@@ -82,6 +82,24 @@ test("JSON on stdout stays JSON when the command also saves", async () => {
   assert.match(subject(p), /^propose .*Louder click/);
 });
 
+test("a feature added from the code is saved under its name, without the row that was printed", async () => {
+  const p = one();
+  p.put("src/Undo.tsx", "export const Undo = () => <Text>Undo</Text>;\n");
+  p.commit("undo");
+  const r = await command(p.root, [
+    ...["app", CONFIG, "--code", "src", "--add", "undo-tap", "--write"],
+    ...["--title", "Undo a tap", "--area", "Editor"],
+    ...["--files", "src/Undo.tsx:1"],
+  ]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /^\{\n "id": "undo-tap"/, "the row is still shown");
+  assert.equal(
+    p.git("log", "-1", "--format=%B", "feature-map").trim(),
+    'added "Undo a tap" to .feature-map/product/features.json\n\napp check: in, read in src/Undo.tsx:1',
+  );
+  isLevel(p);
+});
+
 test("a command that names no map works on the project's own, also when it is not open yet", async () => {
   const p = copy(many);
   const r = await command(path.join(p.root, "app"), [
