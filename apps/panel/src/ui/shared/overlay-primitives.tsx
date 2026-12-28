@@ -45,6 +45,7 @@ export type ActionBarButtonSpec =
 export function FloatingActionBar({
   className,
   selectedCount,
+  names,
   buttons,
   clearFkey,
   onClear,
@@ -52,6 +53,7 @@ export function FloatingActionBar({
 }: {
   className: string;
   selectedCount: number;
+  names?: string;
   buttons: readonly ActionBarButtonSpec[];
   clearFkey?: string;
   onClear: () => void;
@@ -64,6 +66,7 @@ export function FloatingActionBar({
       aria-label={t("Actions for the selected features")}
     >
       <b>{t(selectedCount + " selected")}</b>
+      {names ? <span className="names">{names}</span> : null}
       {buttons.map((spec, i) =>
         spec ? (
           <button

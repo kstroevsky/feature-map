@@ -156,12 +156,10 @@ import {
   PM,
   st,
 } from "./ui-state";
-import {
-  renderWsView,
-  unmountWsChromeIslands,
-  wsKey,
-} from "./workspace/chrome";
-import { WS, wsSave, WSV } from "./workspace/scene";
+import { wsKey } from "./workspace/keys";
+import { buildToolbarProps } from "./workspace/panels";
+import { WS } from "./workspace/session";
+import { renderWsView, unmountWorkspace } from "./workspace/view";
 
 interface OverviewEncoding {
   t: string;
@@ -374,6 +372,7 @@ function buildCommandPaletteItems() {
       keywords: list.id,
       onSelect: () => {
         WS.list = list.id;
+        WS.mark = "";
         go("workspace");
       },
     });
@@ -1115,36 +1114,7 @@ function renderOvCtl() {
   if (st.mode === "table") {
     props = { mode: "table", t: T };
   } else if (st.mode === "ws") {
-    const u = WS.undo[WS.undo.length - 1] as { label?: string } | undefined;
-    const rd = WS.redo[WS.redo.length - 1] as { label?: string } | undefined;
-    props = {
-      mode: "ws",
-      menu: WS.menu,
-      railOpen: !!WSV.rail,
-      filterCount,
-      undoLabel: u ? u.label || "" : null,
-      redoLabel: rd ? rd.label || "" : null,
-      onToggleLists: () => {
-        WS.menu = WS.menu === "lists" ? "" : "lists";
-        WS.listQuery = "";
-        WS.confirmDeleteList = "";
-        renderWork();
-        const q = document.querySelector<HTMLElement>('[data-fkey="wl-query"]');
-        if (q) q.focus({ preventScroll: true });
-      },
-      onToggleRail: () => {
-        WSV.rail = !WSV.rail;
-        wsSave();
-        renderWork();
-      },
-      onToggleFilters: () => {
-        WS.menu = WS.menu === "filters" ? "" : "filters";
-        renderWork();
-      },
-      onUndo: wsUndo,
-      onRedo: wsRedo,
-      t: T,
-    };
+    props = buildToolbarProps(filterCount);
   } else if (st.mode === "graph") {
     props = {
       mode: "graph",
@@ -1328,7 +1298,7 @@ export function renderWork(): void {
   byId("gView")!.hidden = !graph;
   if (!graph) unmountGraphIslands();
   byId("wsView")!.hidden = !wsm;
-  if (!wsm) unmountWsChromeIslands();
+  if (!wsm) unmountWorkspace();
   document.body.classList.toggle("ws-on", wsm);
   renderOvCtl();
   byId("work-h")!.textContent = T(
@@ -2068,7 +2038,7 @@ export function showView(v: string): void {
   if (v !== "features") {
     unmountSlot("mountFeatureOverview", byId("ovView")!);
     unmountGraphIslands();
-    unmountWsChromeIslands();
+    unmountWorkspace();
   }
   byId("v-work")!.hidden = !(v === "features" || v === "roadmap");
   for (const k of ["flows", "decisions", "boards"]) {

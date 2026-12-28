@@ -85,25 +85,25 @@ import {
   type GraphPopoverProps,
 } from "../../ui/graph/feature-graph-popovers";
 import {
-  WorkspaceActionBar,
-  WorkspaceKeyPanel,
-  WorkspaceTopBar,
-  type WorkspaceActionBarProps,
-  type WorkspaceKeyPanelProps,
-  type WorkspaceTopBarProps,
-} from "../../ui/workspace/workspace-chrome";
-import {
-  WorkspaceEdgeCard,
-  WorkspacePeekCard,
   WorkspacePopover,
-  type WorkspaceEdgeCardProps,
-  type WorkspacePeekCardProps,
   type WorkspacePopoverProps,
-} from "../../ui/workspace/workspace-overlays";
+} from "../../ui/workspace/workspace-popover";
 import {
-  WorkspaceRail,
-  type WorkspaceRailProps,
-} from "../../ui/workspace/workspace-rail";
+  WorkspaceCard,
+  type WorkspaceCardProps,
+} from "../../ui/workspace/workspace-card";
+import {
+  WorkspaceRow,
+  type WorkspaceRowProps,
+} from "../../ui/workspace/workspace-row";
+import {
+  WorkspaceSide,
+  type WorkspaceSideProps,
+} from "../../ui/workspace/workspace-side";
+import {
+  WorkspaceStage,
+  type WorkspaceStageProps,
+} from "../../ui/workspace/workspace-stage";
 import {
   FeatureFacets,
   type FeatureFacetsProps,
@@ -150,18 +150,14 @@ export const mountGraphPeekCard =
   createSyncMount<GraphPeekCardProps>(GraphPeekCard);
 export const mountGraphPopover =
   createSyncMount<GraphPopoverProps>(GraphPopover);
-export const mountWorkspaceTopBar =
-  createSyncMount<WorkspaceTopBarProps>(WorkspaceTopBar);
-export const mountWorkspaceActionBar =
-  createSyncMount<WorkspaceActionBarProps>(WorkspaceActionBar);
-export const mountWorkspaceKeyPanel =
-  createSyncMount<WorkspaceKeyPanelProps>(WorkspaceKeyPanel);
-export const mountWorkspaceRail =
-  createSyncMount<WorkspaceRailProps>(WorkspaceRail);
-export const mountWorkspacePeekCard =
-  createSyncMount<WorkspacePeekCardProps>(WorkspacePeekCard);
-export const mountWorkspaceEdgeCard =
-  createSyncMount<WorkspaceEdgeCardProps>(WorkspaceEdgeCard);
+export const mountWorkspaceSide =
+  createSyncMount<WorkspaceSideProps>(WorkspaceSide);
+export const mountWorkspaceRow =
+  createSyncMount<WorkspaceRowProps>(WorkspaceRow);
+export const mountWorkspaceStage =
+  createSyncMount<WorkspaceStageProps>(WorkspaceStage);
+export const mountWorkspaceCard =
+  createSyncMount<WorkspaceCardProps>(WorkspaceCard);
 export const mountWorkspacePopover =
   createSyncMount<WorkspacePopoverProps>(WorkspacePopover);
 export const mountFeatureFacets =

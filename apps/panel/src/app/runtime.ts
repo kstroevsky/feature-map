@@ -19,16 +19,12 @@ export let rtViewHash!: () => string;
 export let rtBuildFilterPopover!: (
   onClose: () => void,
 ) => Record<string, unknown>;
-export let rtWsChrome!: () => void;
-export let rtWsKeyRefresh!: () => void;
 export let rtGetWsActiveListId!: () => string;
 export let rtSetWsActiveListId!: (id: string) => void;
 
 export function bindRuntime(
   write: typeof rtWrite,
   operationSequence: typeof rtOperationSequence,
-  wsChrome: typeof rtWsChrome,
-  wsKeyRefresh: typeof rtWsKeyRefresh,
   getActiveListId: typeof rtGetWsActiveListId,
   setActiveListId: typeof rtSetWsActiveListId,
   openDrawer: typeof rtOpenDrawer,
@@ -44,8 +40,6 @@ export function bindRuntime(
 ): void {
   rtWrite = write;
   rtOperationSequence = operationSequence;
-  rtWsChrome = wsChrome;
-  rtWsKeyRefresh = wsKeyRefresh;
   rtGetWsActiveListId = getActiveListId;
   rtSetWsActiveListId = setActiveListId;
   rtOpenDrawer = openDrawer;

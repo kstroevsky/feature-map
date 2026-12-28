@@ -3,74 +3,12 @@ import {
   decisionGroups,
   flowEdges,
   linkEdges,
-  relationshipDegree,
-  screenMates,
   screenGroups,
 } from "./relationships";
 
 const feature = (id: string) => ["a", "b", "c"].includes(id);
 
 describe("core relationship layers", () => {
-  it("counts each directed pair once even when several layers display it", () => {
-    expect(
-      relationshipDegree([
-        { a: "a", b: "b" },
-        { a: "a", b: "b" },
-        { a: "b", b: "a" },
-        { a: "b", b: "c" },
-      ]),
-    ).toEqual({ a: 2, b: 3, c: 1 });
-    expect(relationshipDegree([])).toEqual({});
-  });
-
-  it("handles prototype-like IDs and pairs containing the key separator", () => {
-    const degree = relationshipDegree([
-      { a: "__proto__", b: "constructor" },
-      { a: "__proto__", b: "constructor" },
-      { a: "x|y", b: "z" },
-      { a: "x", b: "y|z" },
-    ]);
-
-    expect(degree).toEqual(
-      Object.fromEntries([
-        ["__proto__", 1],
-        ["constructor", 1],
-        ["x|y", 1],
-        ["z", 1],
-        ["x", 1],
-        ["y|z", 1],
-      ]),
-    );
-    expect(Object.prototype.hasOwnProperty.call(degree, "__proto__")).toBe(
-      true,
-    );
-  });
-
-  it("highlights screen neighbors without the selected features themselves", () => {
-    const groups = [
-      { ids: ["a", "b", "c"] },
-      { ids: ["c", "d"] },
-      { ids: ["e", "f"] },
-    ];
-    expect(screenMates(groups, ["a", "c"])).toEqual({ b: 1, d: 1 });
-    const absentMates = screenMates(groups, ["absent"]);
-    expect(Object.keys(absentMates)).toEqual([]);
-    expect(absentMates.toString).toBeUndefined();
-    expect(absentMates.constructor).toBeUndefined();
-    expect(Object.keys(screenMates(groups, []))).toEqual([]);
-  });
-
-  it("preserves prototype-like feature IDs in screen groups", () => {
-    const mates = screenMates(
-      [{ ids: ["selected", "__proto__", "constructor"] }],
-      ["selected"],
-    );
-
-    expect(Object.keys(mates)).toEqual(["__proto__", "constructor"]);
-    expect(mates["__proto__"]).toBe(1);
-    expect(mates.constructor).toBe(1);
-  });
-
   it("links consecutive flow steps once per directed pair and per flow", () => {
     const flows = [
       {

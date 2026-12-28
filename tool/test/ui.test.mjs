@@ -596,59 +596,10 @@ function uiTest(name, body) {
   });
 }
 
-// The workspace draws with G6 5.1.1. Tests use a local copy, fetched once and checked against the hash pinned by
-// the panel's source script, so they run offline and on exactly the file viewers get.
-const G6_URL = "https://cdn.jsdelivr.net/npm/@antv/g6@5.1.1/dist/g6.min.js";
-let G6_OK = false;
-async function g6Copy(dist) {
-  const cache = path.join(here, ".cache", "g6-5.1.1.min.js");
-  const loaderSource = fs.readFileSync(
-    path.join(
-      here,
-      "..",
-      "..",
-      "apps",
-      "panel",
-      "src",
-      "state",
-      "workspace-graph-library-loader.ts",
-    ),
-    "utf8",
-  );
-  const sri = (/\bG6_SRI\s*=\s*"(sha384-[^"]+)"/.exec(loaderSource) || [])[1];
-  if (!sri)
-    throw new Error(
-      "the graph library loader does not declare a pinned G6 SHA-384 hash",
-    );
-  if (!fs.existsSync(cache)) {
-    try {
-      const r = await fetch(G6_URL);
-      if (r.ok) {
-        fs.mkdirSync(path.dirname(cache), { recursive: true });
-        fs.writeFileSync(cache, Buffer.from(await r.arrayBuffer()));
-      }
-    } catch {
-      /* offline */
-    }
-  }
-  if (!fs.existsSync(cache)) return false;
-  const crypto = await import("node:crypto");
-  const got =
-    "sha384-" +
-    crypto.createHash("sha384").update(fs.readFileSync(cache)).digest("base64");
-  if (got !== sri) {
-    fs.rmSync(cache);
-    throw new Error("the cached G6 does not match the pinned hash");
-  }
-  fs.copyFileSync(cache, path.join(dist, "g6.min.js"));
-  return true;
-}
-
 before(async () => {
   if (skip) return;
   const dist = fixture();
   await prepareOriginalPanel(LOAD(), dist);
-  G6_OK = await g6Copy(dist);
   srv = await serve(dist);
   page = await launch(CHROME);
   await page.send("Emulation.setEmulatedMedia", {
@@ -7326,13 +7277,9 @@ uiTest("regular graph arrow navigation delegates to shared core", async () => {
   assert.equal(await page.eval("window.__directionalTargetCalls"), 1);
 });
 
-// ---------- the workspace (G6) ----------
+// ---------- the workspace ----------
 const wsTest = (name, body) =>
-  test(name, { skip, timeout: 60000 }, async (t) => {
-    if (!G6_OK) {
-      t.skip("no copy of G6 5.1.1 (offline on the first run)");
-      return;
-    }
+  test(name, { skip, timeout: 60000 }, async () => {
     page.errors.length = 0;
     try {
       await body();
@@ -7356,89 +7303,55 @@ const wsTest = (name, body) =>
       throw e;
     }
   });
-const settled = () =>
-  until(
-    () => page.eval("(w => w.drawn && !w.busy)(FeatureMapPanel.ws)"),
-    15000,
-  );
+const settled = () => until(() => page.eval("FeatureMapPanel.ws.drawn"));
 async function wsOpen(hash = "workspace", fresh = false) {
   if (fresh) {
-    await open("?g6=local&l=" + ++loads, "table");
+    await open("?l=" + ++loads, "table");
     await page.eval("localStorage.clear()");
   }
-  await open("?g6=local&l=" + ++loads, hash);
-  const graphReady = await settled();
-  if (!graphReady) {
-    console.log(
-      "workspace init diagnostics",
-      JSON.stringify(
-        await page.eval(`(() => ({
-          lib: FeatureMapPanel.ws.lib,
-          graph: !!FeatureMapPanel.wsGraph(),
-          busy: FeatureMapPanel.ws.busy,
-          level: FeatureMapPanel.ws.level,
-          g6: !!window.G6,
-          g6Graph: !!window.G6?.Graph,
-          scripts: [...document.scripts].map(s => ({ src: s.src, integrity: s.integrity })),
-          resources: performance.getEntriesByType('resource').filter(r => /g6|min\.js/.test(r.name)).map(r => ({ name: r.name, duration: r.duration, size: r.transferSize, state: r.responseStatus })),
-          stateText: document.getElementById('wsState')?.textContent,
-        }))()`),
-        null,
-        2,
-      ),
-      "page errors",
-      JSON.stringify(page.errors, null, 2),
-    );
-  }
-  assert.ok(graphReady, "the graph is drawn");
+  await open("?l=" + ++loads, hash);
+  assert.ok(await settled(), "the map is drawn");
 }
-async function wsOpenWithSystemTheme() {
-  // The builder pins generated pages to dark. Remove that override before the Workspace graph is created.
-  await open("?g6=local&l=" + ++loads, "table");
-  await page.eval("localStorage.clear()");
-  await page.eval("document.documentElement.removeAttribute('data-theme')");
-  await page.eval("location.hash = '#workspace'");
-  assert.ok(await settled(), "the graph is drawn");
-  assert.equal(
-    await page.eval("document.documentElement.hasAttribute('data-theme')"),
-    false,
-    "system theme is not overridden by the published-page default",
-  );
-}
-const nodes = () =>
-  page.eval("FeatureMapPanel.wsGraph().getNodes().map(n => n.id).sort()");
-const at = (gid) =>
-  page.eval(
-    `(() => { const g = FeatureMapPanel.wsGraph(); const c = g.canvasToClient(g.getElementPosition(${JSON.stringify(gid)})); return [c[0], c[1]]; })()`,
-  );
 const wsState = (k) =>
   page.eval(`JSON.parse(JSON.stringify(FeatureMapPanel.ws.${k}))`);
-// Brings the feature to the middle first, as a person scrolls to what they click (panels such as the key overlay the edges).
-async function clickNode(gid, mods = []) {
-  await page.eval(
-    `FeatureMapPanel.wsGraph().focusElement(${JSON.stringify(gid)}, { animate: false })`,
-  );
-  const p = await at(gid);
-  await page.click(p[0], p[1], mods);
-  await until(() => page.eval("!FeatureMapPanel.ws.busy"));
+const TILE_OF = (id) => `document.querySelector('[data-tile="${id}"]')`;
+/**
+ * The middle of a tile on the screen, scrolled to as a person would. The map gets narrower a frame after a list opens
+ * beside it, so aim only once the tile has stood still for a few frames.
+ */
+const tileAt = (id) =>
+  page.eval(`(async () => {
+    const find = () => {
+      const tile = ${TILE_OF(id)};
+      tile.scrollIntoView({ block: "center" });
+      const r = tile.getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + r.height / 2];
+    };
+    let at = find();
+    for (let still = 0, tries = 0; still < 3 && tries < 120; tries++) {
+      await new Promise((done) => requestAnimationFrame(done));
+      const now = find();
+      still = now[0] === at[0] && now[1] === at[1] ? still + 1 : 0;
+      at = now;
+    }
+    return at;
+  })()`);
+async function clickTile(id, mods = []) {
+  const [x, y] = await tileAt(id);
+  await page.click(x, y, mods);
 }
-const press = async (key, o) => {
-  await page.key(key, o);
-  await until(() => page.eval("!FeatureMapPanel.ws.busy"));
-};
-
-const zoomOut = async () => {
-  await page.eval("FeatureMapPanel.wsGraph().zoomTo(0.35, { animate: false })");
-  await until(() => page.eval("FeatureMapPanel.ws.level === 'macro'"));
-  await until(() => page.eval("!FeatureMapPanel.ws.busy"));
-};
-const vis = (gid) =>
+const press = (key, options) => page.key(key, options);
+/** How a tile looks now: its class names and how strongly it shows. */
+const tileLook = (id) =>
+  page.eval(`(tile => ({
+    marks: [...tile.classList],
+    opacity: Number(tile.style.opacity || 1),
+    label: tile.getAttribute("aria-label"),
+  }))(${TILE_OF(id)})`);
+/** The features that stand out: everything the map has not dimmed. */
+const litTiles = () =>
   page.eval(
-    `FeatureMapPanel.wsGraph().getElementVisibility(${JSON.stringify(gid)})`,
-  );
-const states = (gid) =>
-  page.eval(
-    `FeatureMapPanel.wsGraph().getElementStates(${JSON.stringify(gid)})`,
+    "[...document.querySelectorAll('[data-tile]')].filter(n => Number(n.style.opacity || 1) === 1).map(n => n.dataset.tile).sort()",
   );
 const connectDb = async () => {
   await page.eval(FAKE_DB("u1", true));
@@ -7472,7 +7385,7 @@ const readWorkspaceHistory = () =>
   })()`);
 
 wsTest(
-  "Features opens on the workspace; zoomed out it shows areas, a click on an area flies in to its features",
+  "Features opens on the workspace: every feature is a tile in its area, and an area opens as a list and back",
   async () => {
     await wsOpen("features", true);
     assert.equal(
@@ -7481,680 +7394,232 @@ wsTest(
       ),
       "true",
     );
-    await zoomOut();
-    assert.equal(await vis("a:Share"), "visible", "the area's glyph shows");
     assert.equal(
-      await vis("f:export"),
-      "hidden",
-      "features wait until zoomed in",
+      await page.eval("document.querySelectorAll('[data-tile]').length"),
+      7,
+      "no feature waits behind a zoom level",
+    );
+    const share = await page.eval(`(() => {
+      const head = document.querySelector('[data-area=Share]');
+      return {
+        title: head.querySelector('.wn').textContent,
+        count: head.querySelector('.ct').textContent,
+        note: head.querySelector('.nt').textContent,
+        label: head.getAttribute('aria-label'),
+        tiles: [...head.parentElement.querySelectorAll('[data-tile]')].map(n => n.dataset.tile).sort(),
+      };
+    })()`);
+    assert.deepEqual(share.tiles, ["export", "share-link"]);
+    assert.equal(share.title, "Share");
+    assert.equal(share.count, "1/2", "one of its two features is ready");
+    assert.equal(share.note, "1 waiting", "the other one waits for a decision");
+    assert.match(share.label, /^Share 1\/2, 1 waiting\./);
+    assert.match((await tileLook("share-link")).label, /Needs decision/);
+    assert.equal(
+      await page.eval(`${TILE_OF("share-link")}.textContent`),
+      "1?",
+      "a feature that waits shows a number and a question mark, not only a color",
     );
     assert.equal(
       await page.eval(
-        "document.querySelectorAll('#wsTerr > .ws-territory').length",
+        "document.documentElement.scrollWidth <= window.innerWidth",
       ),
-      0,
-      "area backgrounds are hidden in the overview",
+      true,
+      "the whole map fits the width of the window",
     );
-    const mix = await page.eval(
-      "FeatureMapPanel.wsGraph().getNode('a:Share').data.mix",
-    );
+
+    const [x, y] = await tileAt("export");
+    await page.mouse("move", x, y);
     assert.equal(
-      Object.values(mix).reduce((x, y) => x + y, 0),
-      2,
-      "Share holds Export and Share link",
+      await until(() =>
+        page.eval("document.querySelector('.hv b')?.textContent"),
+      ),
+      "Export",
+      "pointing at a tile names its feature",
+    );
+    const head = await page.eval(
+      "(r => [r.x + 20, r.y + 8])(document.querySelector('[data-area=Share]').getBoundingClientRect())",
+    );
+    await page.click(head[0], head[1]);
+    assert.equal(await wsState("area"), "Share");
+    assert.deepEqual(
+      await page.eval(
+        "[...document.querySelectorAll('.wa-list [data-tile] .wn')].map(n => n.textContent)",
+      ),
+      ["Export", "Share link"],
+      "the area is a list of names",
     );
     assert.deepEqual(
       await page.eval(
-        "[...document.querySelectorAll('.ws-area-mix[data-area=Share] .ws-feature-mark')].map(n => n.classList[1]).sort()",
+        "[...document.querySelectorAll('.wa-dock .wn')].map(n => n.textContent).sort()",
       ),
-      ["k-dec", "k-ok"],
-      "the overview shows one status mark per feature",
+      ["Core", "Nav"],
+      "the other areas stay one click away",
     );
-    const dot = await page.eval(
-      "(r => [r.x + r.width / 2, r.y + r.height / 2])(document.querySelector('.ws-feature-mark[data-feature-id=export]').getBoundingClientRect())",
-    );
-    await page.mouse("move", dot[0], dot[1]);
+    await page.eval("document.querySelector('[data-fkey=wa-back]').click()");
     assert.equal(
       await until(() =>
         page.eval(
-          "document.querySelector('.ov-tip:not([hidden]) b')?.textContent",
+          "document.querySelectorAll('[data-tile]').length === 7 && FeatureMapPanel.ws.level",
         ),
       ),
-      "Export",
-      "overview dot identifies its feature",
-    );
-    await page.click(dot[0], dot[1]);
-    assert.equal(
-      await until(() => text(".ws-peek .g-pk-t")),
-      "Export",
-      "overview dot opens the feature card",
-    );
-    assert.equal(
-      await wsState("level"),
       "macro",
-      "inspecting a dot keeps the overview scale",
+      "and one click leads back to the whole map",
     );
-    await press("Escape");
-    const [progress, circumference] = await page.eval(
-      "document.querySelector('.ws-area-mix[data-area=Share] .k-arc').getAttribute('stroke-dasharray').split(' ').map(Number)",
-    );
+    await page.eval("FeatureMapPanel.wsFly('Core')");
     assert.equal(
-      progress / circumference,
-      0.5,
-      "one of the two features is ready",
-    );
-    // A click anywhere on the territory is a click on the area.
-    const box = await page.eval(
-      "(b => { const g = FeatureMapPanel.wsGraph(); const c = g.canvasToClient([b.x1 + 14, b.y2 - 14]); return [c[0], c[1]]; })(FeatureMapPanel.ws.boxes.find(b => b.a === 'Share'))",
-    );
-    await page.click(box[0], box[1]);
-    assert.equal(
-      await until(() =>
-        page.eval(
-          "FeatureMapPanel.ws.level === 'micro' && FeatureMapPanel.ws.level",
-        ),
-      ),
-      "micro",
-    );
-    assert.equal(
-      await until(() => vis("f:export").then((v) => v === "visible" && v)),
-      "visible",
-    );
-    assert.equal(
-      await vis("a:Share"),
-      "hidden",
-      "zoomed in, the area is the background",
-    );
-    assert.equal(
-      await page.eval("document.querySelectorAll('.ws-area-mix').length"),
-      0,
-      "overview marks give way to feature nodes",
-    );
-    assert.ok(
-      await page.eval(
-        "document.querySelector('#wsTerr > path.ws-territory')?.getAttribute('d').includes(' C ')",
-      ),
-      "area backgrounds use curved contours around feature nodes",
-    );
-    const core = await page.eval(
-      "FeatureMapPanel.ws.boxes.find(b => b.a === 'Core').features.map(f => FeatureMapPanel.ws.pos[f.id])",
-    );
-    assert.equal(core.length, 4);
-    assert.equal(
-      new Set(core.map(([, y]) => y)).size,
-      4,
-      "the four-feature ring avoids grid rows",
-    );
-    assert.ok(
-      core[0].every(
-        (v, axis) =>
-          Math.abs(v + core[2][axis] - core[1][axis] - core[3][axis]) < 1,
-      ),
-      "opposite pairs share a center",
-    );
-    const label = await page.eval(
-      "(g => { const s = g.inspect.getElementStyle('f:export'); return [s.labelWordWrap, s.labelMaxWidth, s.labelMaxLines]; })(FeatureMapPanel.wsGraph())",
-    );
-    assert.deepEqual(
-      label,
-      [true, 84, 3],
-      "feature labels use a narrow, three-line wrap",
-    );
-    await page.eval(
-      "FeatureMapPanel.wsGraph().zoomTo(0.70, { animate: false })",
-    );
-    assert.ok(
-      await until(() => wsState("level").then((level) => level === "macro")),
-      "70% stays on the Areas scale",
-    );
-    await page.eval(
-      "FeatureMapPanel.wsGraph().zoomTo(0.76, { animate: false })",
-    );
-    assert.ok(
-      await until(() => wsState("level").then((level) => level === "micro")),
-      "76% switches to Features",
+      await wsState("area"),
+      "Core",
+      "other views can still lead to an area",
     );
   },
 );
 
 wsTest(
-  "workspace arrow navigation selects the nearest node in the requested direction",
+  "workspace arrow navigation selects the nearest tile in the requested direction",
   async () => {
     await wsOpen("workspace", true);
-    await page.eval(
-      "FeatureMapPanel.wsGraph().zoomTo(0.9, { animate: false })",
-    );
-    assert.ok(
-      await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")),
-      "the workspace is showing feature nodes",
-    );
-    await settled();
-
     const scenario = await page.eval(`(() => {
-      const graph = FeatureMapPanel.wsGraph();
-      const positions = graph.getNodes()
-        .map(node => node.id)
-        .filter(id => id.startsWith('f:'))
-        .map(id => {
-          const [x, y] = graph.getElementPosition(id);
-          return { id, x, y };
-        });
-      for (const current of positions) {
-        const expected = window.FMCore.findWorkspaceDirectionalTarget(
-          current,
-          positions,
-          'ArrowRight',
-        );
+      const places = Object.entries(FeatureMapPanel.ws.pos)
+        .map(([id, [x, y]]) => ({ id, x, y }));
+      for (const current of places) {
+        const expected = window.FMCore.findDirectionalTarget(current, places, 'ArrowRight');
         if (expected) return { current: current.id, expected };
       }
       return null;
     })()`);
     assert.ok(scenario, "the fixture has a feature with a right-hand neighbor");
-
-    await clickNode(scenario.current);
+    await clickTile(scenario.current);
+    await press("Escape");
     await press("ArrowRight");
     assert.equal(
       await wsState("focus"),
-      scenario.expected.slice(2),
+      scenario.expected,
       "the panel moves focus to the core-selected feature",
     );
     assert.equal(
       await page.eval("FeatureMapPanel.state.sel"),
-      scenario.expected.slice(2),
+      scenario.expected,
       "the selected feature follows keyboard focus",
     );
+    assert.equal(
+      await page.eval("document.activeElement.dataset.tile"),
+      scenario.expected,
+      "the browser's own focus is on the same tile",
+    );
+    assert.notEqual(
+      await text("#wsLive"),
+      "",
+      "a screen reader hears where the keyboard went",
+    );
+    await press("Enter");
+    assert.equal(await wsState("peek"), scenario.expected, "Enter opens it");
+    await press("Escape");
+    await press(" ");
+    assert.deepEqual(
+      await wsState("sel"),
+      [scenario.expected],
+      "Space selects it, once",
+    );
   },
 );
 
 wsTest(
-  "workspace retains nodes across layer changes and updates visibility, selection and layout",
+  "tiles keep their place and their element when links, filters, selection and saved work change",
   async () => {
     await wsOpen("workspace", true);
-    await zoomOut();
-    const startingPosition = await page.eval(`(() => {
-    const graph = FeatureMapPanel.wsGraph();
-    window.__retainedWorkspaceNode = graph.getNode('f:export');
-    return graph.getElementPosition('f:export');
-  })()`);
-    const isRetained = () =>
+    await connectDb();
+    await page.eval(`window.__tile = ${TILE_OF("export")}`);
+    const places = () =>
       page.eval(
-        "FeatureMapPanel.wsGraph().getNode('f:export') === window.__retainedWorkspaceNode",
+        "Object.fromEntries([...document.querySelectorAll('[data-tile]')].map(n => [n.dataset.tile, [n.parentElement.offsetLeft + n.offsetLeft, n.parentElement.offsetTop + n.offsetTop]]))",
       );
-    const isSettled = () =>
-      until(() =>
-        page.eval("!FeatureMapPanel.ws.busy && !FeatureMapPanel.ws.lod"),
+    const before = await places();
+    const same = async (what) => {
+      assert.deepEqual(await places(), before, `${what} moves no tile`);
+      assert.equal(
+        await page.eval(`${TILE_OF("export")} === window.__tile`),
+        true,
+        `${what} keeps the tile's element`,
       );
-
+    };
     await press("1");
+    await same("switching a kind of link off");
     await press("1");
-    assert.ok(
-      await isRetained(),
-      "a layer round trip keeps the rendered feature instance",
-    );
-    assert.deepEqual(
-      await page.eval(
-        "FeatureMapPanel.wsGraph().getElementPosition('f:export')",
-      ),
-      startingPosition,
-      "layer switches preserve manual and calculated placement",
-    );
-    assert.equal(await vis("f:export"), "hidden");
-    assert.equal(await vis("a:Share"), "visible");
-
-    await page.eval(
-      "FeatureMapPanel.wsGraph().zoomTo(0.9, { animate: false })",
-    );
-    assert.ok(
-      await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")),
-    );
-    assert.ok(await isSettled());
-    assert.equal(await vis("f:export"), "visible");
-    assert.equal(await vis("a:Share"), "hidden");
-
-    await clickNode("f:export", ["shift"]);
+    await clickTile("export", ["shift"]);
+    await same("selecting");
+    await press("a");
     assert.ok(
       await until(() =>
-        states("f:export").then((value) => value.includes("selected")),
+        page.eval("FeatureMapPanel.pm.feat.export?.cond === 'approved'"),
       ),
     );
-    await press("1");
-    assert.ok(await isRetained());
-    assert.ok(
-      (await states("f:export")).includes("selected"),
-      "selection survives a layer update",
+    await same("approving");
+    assert.deepEqual(
+      await wsState("sel"),
+      ["export"],
+      "the selection survives the redraw",
     );
-    assert.equal(
-      await vis("f:export"),
-      "visible",
-      "existing features keep their zoom-level visibility",
+    await press("Escape");
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wkf:st:decision\"]').click()",
     );
-
-    await press("h");
-    assert.ok(await isSettled());
-    assert.ok(
-      await isRetained(),
-      "changing layout updates the existing feature instance",
+    await same("a spotlight");
+    assert.deepEqual(
+      await litTiles(),
+      ["share-link"],
+      "a spotlight dims the other tiles where they are",
     );
-    assert.ok(
-      (
-        await page.eval(
-          "FeatureMapPanel.wsGraph().getElementPosition('f:export')",
-        )
-      ).every(Number.isFinite),
-    );
-
-    await zoomOut();
-    assert.ok(await isSettled());
-    await press("1");
-    assert.equal(
-      await vis("f:export"),
-      "hidden",
-      "zooming out after a layer redraw hides feature shapes",
-    );
-    assert.equal(
-      await vis("a:Share"),
-      "visible",
-      "zooming out restores area glyphs",
-    );
-    assert.ok(await isRetained());
   },
 );
 
 wsTest(
-  "workspace positions persist dragged features per layout and reset independently",
+  "places dragged on the earlier graph stay saved in this browser, though the tile map does not use them",
   async () => {
     await wsOpen("workspace", true);
-
-    const setLayout = async (layout) => {
-      await page.eval(
-        `document.querySelector('[data-fkey="wly:${layout}"]').click()`,
-      );
-      assert.ok(
-        await until(() =>
-          page.eval(
-            `FeatureMapPanel.wsView.layout === ${JSON.stringify(layout)} && !FeatureMapPanel.ws.busy`,
-          ),
-        ),
-        `the ${layout} layout is active`,
-      );
+    const key = "fmap-ui-acme-v2-ws";
+    const old = {
+      layout: "hierarchy",
+      rail: true,
+      layers: {
+        flow: false,
+        decision: false,
+        screen: true,
+        needs: true,
+        related: true,
+      },
+      mpos: { force: { "f:export": [40, 50] } },
+      apos: { hierarchy: { Share: [150, 200] } },
+      lines: true,
+      areaLinks: true,
+      screenLines: true,
+      key: true,
+      flow: "first",
     };
-
-    const dragFeature = async (layout) => {
-      await page.eval(
-        "FeatureMapPanel.wsGraph().zoomTo(0.9, { animate: false })",
-      );
-      assert.ok(
-        await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")),
-        "feature nodes are available for dragging",
-      );
-      await page.eval(
-        "FeatureMapPanel.wsGraph().focusElement('f:export', { animate: false })",
-      );
-      const before = await page.eval(
-        "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
-      );
-      const point = await at("f:export");
-      const clickStateBefore = await page.eval(`({
-        peek: FeatureMapPanel.ws.peek,
-        selected: FeatureMapPanel.state.sel,
-      })`);
-      await page.drag([
-        point,
-        [point[0] + 5, point[1] + 5],
-        [point[0] + 10, point[1] + 10],
-        [point[0] + 15, point[1] + 15],
-      ]);
-      assert.deepEqual(
-        await page.eval(`({
-          peek: FeatureMapPanel.ws.peek,
-          selected: FeatureMapPanel.state.sel,
-        })`),
-        clickStateBefore,
-        "finishing a drag does not trigger a node click",
-      );
-
-      const saved = await page.eval(`(() => {
-          const value = JSON.parse(localStorage.getItem('fmap-ui-acme-v2-ws'));
-          return value?.mpos?.[${JSON.stringify(layout)}]?.['f:export'] || null;
-        })()`);
-      assert.ok(saved, `the ${layout} drag is persisted`);
-      assert.notDeepEqual(
-        saved,
-        before,
-        `the ${layout} drag changes the saved position`,
-      );
-      assert.deepEqual(
-        saved,
-        await page.eval(
-          "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
-        ),
-        `the ${layout} map records the graph's final feature position`,
-      );
-      return saved;
-    };
-
-    const forcePosition = await dragFeature("force");
-    const forceLayoutCache = await page.eval(
-      "JSON.parse(JSON.stringify(FeatureMapPanel.ws.forceLayout))",
-    );
-    assert.ok(
-      forceLayoutCache?.key &&
-        Object.keys(forceLayoutCache.positions).length > 0 &&
-        forceLayoutCache.boxes.length > 0,
-      "the legacy workspace state exposes the populated force-layout cache",
-    );
-    assert.equal(
-      await page.eval(
-        "Object.prototype.propertyIsEnumerable.call(FeatureMapPanel.ws, 'forceLayout')",
-      ),
-      true,
-      "the legacy forceLayout property remains enumerable",
-    );
-    await page.eval("FeatureMapPanel.ws.forceLayout = null");
-    assert.equal(
-      await page.eval("FeatureMapPanel.ws.forceLayout"),
-      null,
-      "the legacy forceLayout setter clears the owned cache",
-    );
     await page.eval(
-      `FeatureMapPanel.ws.forceLayout = ${JSON.stringify(forceLayoutCache)}`,
+      `localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify(old))})`,
     );
+    await wsOpen("workspace");
+    await press("2");
+    const saved = await page.eval(
+      `JSON.parse(localStorage.getItem(${JSON.stringify(key)}))`,
+    );
+    const { links, ...kept } = saved;
     assert.deepEqual(
-      await page.eval(
-        "JSON.parse(JSON.stringify(FeatureMapPanel.ws.forceLayout))",
-      ),
-      forceLayoutCache,
-      "the legacy forceLayout setter restores the cached value",
-    );
-
-    await setLayout("hierarchy");
-    assert.deepEqual(
-      await page.eval(
-        "JSON.parse(JSON.stringify(FeatureMapPanel.ws.forceLayout))",
-      ),
-      forceLayoutCache,
-      "switching to hierarchy leaves the force-layout cache intact",
-    );
-    const hierarchyPosition = await dragFeature("hierarchy");
-
-    await open("?g6=local&l=" + ++loads, "workspace");
-    assert.ok(
-      await settled(),
-      "the workspace restores after saving both layouts",
-    );
-    assert.deepEqual(
-      await page.eval(
-        "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
-      ),
-      hierarchyPosition,
-      "the hierarchy position survives a full reload",
-    );
-
-    await setLayout("force");
-    assert.deepEqual(
-      await page.eval(
-        "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
-      ),
-      forcePosition,
-      "the force position survives the same reload independently",
-    );
-    const forceAreaPositions = await page.eval(
-      "JSON.parse(JSON.stringify(FeatureMapPanel.workspacePositions.getState().apos.force))",
-    );
-
-    await setLayout("hierarchy");
-    await page.eval("document.querySelector('[data-fkey=\"wre\"]').click()");
-    assert.ok(
-      await until(() => page.eval("!FeatureMapPanel.ws.busy")),
-      "the hierarchy layout is rearranged",
-    );
-    assert.deepEqual(
-      await page.eval(
-        "FeatureMapPanel.workspacePositions.getState().mpos.hierarchy",
-      ),
-      {},
-      "Re-arrange clears manual positions for the active layout",
-    );
-    assert.deepEqual(
-      await page.eval(
-        "FeatureMapPanel.workspacePositions.getState().mpos.force['f:export']",
-      ),
-      forcePosition,
-      "Re-arrange preserves manual positions for the other layout",
-    );
-    assert.deepEqual(
-      await page.eval(
-        "FeatureMapPanel.workspacePositions.getState().apos.force",
-      ),
-      forceAreaPositions,
-      "Re-arrange preserves area positions for the other layout",
+      kept,
+      old,
+      "a person who goes back to an earlier version finds the graph as it was",
     );
     assert.equal(
-      await page.eval("FeatureMapPanel.ws.forceLayout"),
-      null,
-      "Re-arrange invalidates the force-layout cache even from hierarchy",
-    );
-
-    await setLayout("force");
-    assert.deepEqual(
-      await page.eval(
-        "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
-      ),
-      forcePosition,
-      "the preserved force position remains active after the reset",
-    );
-
-    await open("?g6=local&l=" + ++loads, "workspace");
-    assert.ok(await settled(), "the workspace restores after reload");
-    assert.deepEqual(
-      await page.eval(
-        "FeatureMapPanel.wsGraph().getElementPosition('f:export').slice(0, 2).map(Math.round)",
-      ),
-      forcePosition,
-      "the force position survives a full reload",
-    );
-    assert.deepEqual(
-      await page.eval("FeatureMapPanel.wsView.mpos.force['f:export']"),
-      forcePosition,
-      "the legacy workspace facade exposes the restored position map",
-    );
-    assert.deepEqual(
-      await page.eval(
-        "FeatureMapPanel.workspacePositions.getState().mpos.hierarchy",
-      ),
-      {},
-      "the hierarchy reset survives a full reload",
+      links.decision,
+      false,
+      "the tile map keeps its own choice of links beside them",
     );
   },
 );
 
 wsTest(
-  "workspace colors follow system theme changes without losing its graph",
-  async () => {
-    const media = (value) =>
-      page.send("Emulation.setEmulatedMedia", {
-        features: [{ name: "prefers-color-scheme", value }],
-      });
-    const labels = () =>
-      page.eval(`(() => {
-    const graph = FeatureMapPanel.wsGraph();
-    const shape = (id) => {
-      const fill = graph.inspect.getShapeAttribute(id, 'label', 'fill');
-      const text = graph.inspect.getShapeAttribute(id, 'label', 'text');
-      return fill === undefined && text === undefined ? undefined : { fill, text };
-    };
-    const featureStates = graph.getElementStates('f:export');
-    const edge = graph.getEdges().find((item) => item.data.kind === 'rel' && item.data.label);
-    const territory = document.querySelector('#wsTerr text');
-    return {
-      areaExpected: graph.inspect.getElementStyle('a:Share')?.labelFill,
-      area: shape('a:Share'),
-      featureExpected: featureStates.includes('near')
-        ? graph.inspect.getStateStyle('f:export', 'near')?.labelFill
-        : graph.inspect.getElementStyle('f:export')?.labelFill,
-      feature: shape('f:export'),
-      edgeExpected: edge && graph.inspect.getElementStyle(edge.id)?.labelFill,
-      edge: edge && shape(edge.id),
-      territoryFill: territory && getComputedStyle(territory).fill,
-    };
-  })()`);
-    await media("light");
-    try {
-      await wsOpenWithSystemTheme();
-      assert.ok(
-        await page.eval(
-          "FeatureMapPanel.wsGraph().inspect.getShapeAttribute('a:Share', 'label', 'text') !== undefined",
-        ),
-        "area labels are rendered by G6",
-      );
-      const areaLabel = () =>
-        page.eval(`(() => {
-      const graph = FeatureMapPanel.wsGraph();
-      return {
-        expected: graph.inspect.getElementStyle('a:Share')?.labelFill,
-        rendered: graph.inspect.getShapeAttribute('a:Share', 'label', 'fill'),
-      };
-    })()`);
-      const areaLight = await areaLabel();
-      assert.equal(
-        areaLight.rendered,
-        areaLight.expected,
-        "area label uses the light-theme color",
-      );
-      await page.screenshot("/tmp/feature-map-theme-area-light.png");
-      await media("dark");
-      assert.ok(
-        await until(() =>
-          areaLabel().then(
-            (value) =>
-              value.expected !== areaLight.expected &&
-              value.rendered === value.expected,
-          ),
-        ),
-        "visible area label follows the dark theme",
-      );
-      await page.screenshot("/tmp/feature-map-theme-area-dark.png");
-      await media("light");
-      assert.ok(
-        await until(() =>
-          areaLabel().then(
-            (value) =>
-              value.expected === areaLight.expected &&
-              value.rendered === value.expected,
-          ),
-        ),
-        "visible area label returns to the light theme",
-      );
-
-      await page.eval(
-        "FeatureMapPanel.wsGraph().zoomTo(0.9, { animate: false })",
-      );
-      assert.ok(
-        await until(() =>
-          page.eval(
-            "FeatureMapPanel.ws.level === 'micro' && !!document.querySelector('#wsTerr text')",
-          ),
-        ),
-        "feature and territory labels are visible at the detail zoom",
-      );
-      const baseFeatureLabel = await page.eval(`(() => {
-      const graph = FeatureMapPanel.wsGraph();
-      return {
-        expected: graph.inspect.getElementStyle('f:export')?.labelFill,
-        rendered: graph.inspect.getShapeAttribute('f:export', 'label', 'fill'),
-      };
-    })()`);
-      assert.equal(
-        baseFeatureLabel.rendered,
-        baseFeatureLabel.expected,
-        "unselected feature label uses the base node style",
-      );
-      await press("3");
-      await page.eval(
-        "document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()",
-      );
-      assert.ok(
-        await until(() =>
-          page.eval(
-            "FeatureMapPanel.wsGraph().getEdges().some(e => e.data.kind === 'rel' && e.data.label)",
-          ),
-        ),
-        "the fixture renders a labelled relationship edge",
-      );
-      await clickNode("f:export", ["shift"]);
-      assert.ok(
-        await until(() =>
-          page.eval(`(() => {
-      const graph = FeatureMapPanel.wsGraph();
-      const edge = graph.getEdges().find((item) => item.data.kind === 'rel' && item.data.label);
-      return edge && graph.getElementStates(edge.id).includes('shown');
-    })()`),
-        ),
-        "selecting a feature exposes its relationship label",
-      );
-
-      const before = await labels();
-      assert.equal(
-        before.area.fill,
-        before.areaExpected,
-        "area label uses the light-theme color",
-      );
-      assert.equal(
-        before.feature.fill,
-        before.featureExpected,
-        "feature label uses the light-theme color",
-      );
-      assert.equal(
-        before.edge.fill,
-        before.edgeExpected,
-        "relationship label uses the light-theme color",
-      );
-      assert.ok(
-        before.territoryFill,
-        "territory label has a computed SVG fill",
-      );
-      await page.screenshot("/tmp/feature-map-theme-features-light.png");
-
-      await media("dark");
-      const dark = await until(() =>
-        labels().then(
-          (value) =>
-            value.area.fill === value.areaExpected &&
-            value.feature.fill === value.featureExpected &&
-            value.edge.fill === value.edgeExpected &&
-            value.territoryFill !== before.territoryFill &&
-            value.areaExpected !== before.areaExpected &&
-            value.featureExpected !== before.featureExpected &&
-            value.edgeExpected !== before.edgeExpected,
-        ),
-      );
-      assert.ok(
-        dark,
-        "G6 node and edge labels plus SVG territory labels follow the dark theme",
-      );
-      await page.screenshot("/tmp/feature-map-theme-features-dark.png");
-
-      await media("light");
-      assert.ok(
-        await until(() =>
-          labels().then(
-            (value) =>
-              value.area.fill === value.areaExpected &&
-              value.feature.fill === value.featureExpected &&
-              value.edge.fill === value.edgeExpected &&
-              value.territoryFill === before.territoryFill,
-          ),
-        ),
-        "all rendered workspace labels return to the light theme",
-      );
-    } finally {
-      await page.send("Emulation.setEmulatedMedia", { features: [] });
-    }
-  },
-);
-
-wsTest(
-  "workspace applies deferred and overlapping system theme changes",
+  "workspace colors follow the system theme, also when it changes behind another view",
   async () => {
     const media = (value) =>
       page.send("Emulation.setEmulatedMedia", {
@@ -8162,192 +7627,46 @@ wsTest(
       });
     const colors = () =>
       page.eval(`(() => {
-    const graph = FeatureMapPanel.wsGraph();
-    return {
-      expected: graph.inspect.getElementStyle('f:export')?.fill,
-      rendered: graph.inspect.getShapeAttribute('f:export', 'key', 'fill'),
-      labelExpected: graph.inspect.getElementStyle('f:export')?.labelFill,
-      labelRendered: graph.inspect.getShapeAttribute('f:export', 'label', 'fill'),
-    };
-  })()`);
+        const of = (node, part) => getComputedStyle(node)[part];
+        const tile = ${TILE_OF("export")};
+        const head = document.querySelector('[data-area=Share] .wn');
+        return {
+          map: of(tile.parentElement, 'backgroundColor'),
+          tile: of(tile, 'backgroundColor'),
+          title: of(head, 'color'),
+        };
+      })()`);
+    const differ = (a, b) => Object.keys(a).every((k) => a[k] !== b[k]);
+    const becomes = (test) =>
+      until(() => colors().then((now) => (test(now) ? now : null)));
     await media("light");
     try {
-      await wsOpenWithSystemTheme();
-      const initial = await colors();
-      assert.equal(
-        initial.labelRendered,
-        initial.labelExpected,
-        "the initial feature label uses the light-theme color",
-      );
-      const camera = await page.eval(`(() => {
-      const graph = FeatureMapPanel.wsGraph();
-      window.__themeGraph = graph;
-      window.__themeNode = graph.getNode('f:export');
-      return { zoom: graph.getCamera().zoom, position: graph.getElementPosition('f:export') };
-    })()`);
-
+      // The builder pins generated pages to dark, so the system's choice shows only without that mark.
+      await open("?l=" + ++loads, "table");
+      await page.eval("localStorage.clear()");
+      await page.eval("document.documentElement.removeAttribute('data-theme')");
+      await page.eval("location.hash = '#workspace'");
+      assert.ok(await settled());
+      const light = await colors();
+      await media("dark");
+      const dark = await becomes((now) => differ(now, light));
+      assert.ok(dark, "the map, its tiles and its titles all turn dark");
       await page.eval("location.hash = '#roadmap'");
       assert.ok(
         await until(() =>
           page.eval("document.getElementById('wsView').hidden"),
         ),
       );
-      await media("dark");
-      assert.ok(
-        await until(() => page.eval("FeatureMapPanel.ws.themeDirty === true")),
-      );
-      assert.equal(
-        (await colors()).rendered,
-        initial.rendered,
-        "hidden Workspace defers its G6 redraw",
-      );
-
+      await media("light");
       await page.eval("location.hash = '#workspace'");
-      assert.ok(
-        await until(() =>
-          colors().then(
-            (c) =>
-              c.expected !== initial.expected &&
-              c.rendered === c.expected &&
-              c.labelExpected !== initial.labelExpected &&
-              c.labelRendered === c.labelExpected,
-          ),
-        ),
-        "returning to Workspace applies the deferred theme",
-      );
-
-      // Keep a genuine scene redraw pending while a new system theme arrives.
-      await page.eval(`(() => {
-      const graph = FeatureMapPanel.wsGraph();
-      const updateScene = graph.updateScene.bind(graph);
-      let holdNextScene = true;
-      graph.updateScene = function (...args) {
-        const drawing = updateScene(...args);
-        if (!holdNextScene) return drawing;
-        holdNextScene = false;
-        return drawing.then(() => new Promise((resolve) => {
-          window.__releaseWorkspaceDraw = resolve;
-        }));
-      };
-    })()`);
-      await page.key("2");
-      assert.ok(
-        await until(() =>
-          page.eval(
-            "!!FeatureMapPanel.ws.busy && typeof window.__releaseWorkspaceDraw === 'function'",
-          ),
-        ),
-        "a relationship-layer redraw remains pending",
-      );
-      await media("light");
-      assert.ok(
-        await until(() => page.eval("FeatureMapPanel.ws.themeDirty === true")),
-        "theme change is queued behind the scene draw",
-      );
-      await page.eval("window.__releaseWorkspaceDraw()");
-      assert.ok(
-        await until(() =>
-          colors().then(
-            (c) =>
-              c.rendered === initial.rendered &&
-              c.expected === c.rendered &&
-              c.labelRendered === initial.labelRendered &&
-              c.labelExpected === c.labelRendered,
-          ),
-        ),
-        "queued theme refresh finishes after the scene draw",
-      );
-
-      await media("dark");
-      await media("light");
-      await media("dark");
-      assert.ok(
-        await until(() =>
-          colors().then(
-            (c) =>
-              c.rendered === c.expected &&
-              c.expected !== initial.expected &&
-              c.labelRendered === c.labelExpected &&
-              c.labelExpected !== initial.labelExpected,
-          ),
-        ),
-        "rapid changes settle on the most recent system theme",
-      );
-      assert.ok(
-        await until(() =>
-          page.eval(
-            "!FeatureMapPanel.ws.busy && !FeatureMapPanel.ws.themeDirty",
-          ),
-        ),
-      );
       assert.deepEqual(
-        await page.eval(`(() => {
-      const graph = FeatureMapPanel.wsGraph();
-      return { zoom: graph.getCamera().zoom, position: graph.getElementPosition('f:export') };
-    })()`),
-        camera,
-        "theme changes preserve camera and node position",
-      );
-      assert.ok(
-        await page.eval(
-          "FeatureMapPanel.wsGraph() === window.__themeGraph && FeatureMapPanel.wsGraph().getNode('f:export') === window.__themeNode",
+        await becomes(
+          (now) => now.map === light.map && now.tile === light.tile,
         ),
-        "theme changes preserve the graph and node instances",
-      );
-
-      await page.eval(
-        "FeatureMapPanel.wsGraph().zoomTo(0.9, { animate: false })",
-      );
-      assert.ok(
-        await until(() => page.eval("FeatureMapPanel.ws.level === 'micro'")),
-      );
-      await clickNode("f:export", ["shift"]);
-      await clickNode("f:settings");
-      const selectedHalo = () =>
-        page.eval(`(() => {
-      const graph = FeatureMapPanel.wsGraph();
-      return {
-        expected: graph.inspect.getStateStyle('f:export', 'selected')?.haloStroke,
-        rendered: graph.inspect.getShapeAttribute('f:export', 'halo', 'stroke'),
-        labelExpected: graph.getElementStates('f:export').includes('near')
-          ? graph.inspect.getStateStyle('f:export', 'near')?.labelFill
-          : graph.inspect.getElementStyle('f:export')?.labelFill,
-        labelRendered: graph.inspect.getShapeAttribute('f:export', 'label', 'fill'),
-        selected: graph.getElementStates('f:export').includes('selected'),
-        focused: graph.getElementStates('f:settings').includes('kfocus'),
-      };
-    })()`);
-      const darkHalo = await selectedHalo();
-      assert.equal(
-        darkHalo.selected && darkHalo.focused,
-        true,
-        "selected and focused node states survive theme changes",
-      );
-      assert.equal(
-        darkHalo.rendered,
-        darkHalo.expected,
-        "selected halo uses the current theme's color",
-      );
-      assert.equal(
-        darkHalo.labelRendered,
-        darkHalo.labelExpected,
-        "selected feature label uses the current theme's color",
-      );
-      await media("light");
-      assert.ok(
-        await until(() =>
-          selectedHalo().then(
-            (halo) =>
-              halo.rendered === halo.expected &&
-              halo.expected !== darkHalo.expected &&
-              halo.labelRendered === halo.labelExpected &&
-              halo.labelExpected !== darkHalo.labelExpected,
-          ),
-        ),
-        "selected halo and feature label are repainted when the theme changes",
+        light,
+        "a change behind another view shows on the way back",
       );
     } finally {
-      await page.eval("window.__releaseWorkspaceDraw?.()");
       await page.send("Emulation.setEmulatedMedia", { features: [] });
     }
   },
@@ -8360,12 +7679,10 @@ wsTest(
     await page.eval(
       "(() => { window.__workspaceSelectionEvents = []; window.__unsubscribeWorkspaceSelection = FeatureMapPanel.workspaceSelection.subscribe(s => window.__workspaceSelectionEvents.push([...s.selectedIds])); })()",
     );
-    await clickNode("f:export");
+    await clickTile("export");
     assert.equal(
       await until(() =>
-        page.eval(
-          "(c => c && c.querySelector('.g-pk-t').textContent)(document.querySelector('.ws-peek'))",
-        ),
+        page.eval("document.querySelector('.wc h3')?.textContent"),
       ),
       "Export",
     );
@@ -8379,13 +7696,13 @@ wsTest(
       false,
       "no selection bar",
     );
-    await clickNode("f:settings", ["shift"]);
-    await clickNode("f:breadcrumbs", ["meta"]);
+    await clickTile("settings", ["shift"]);
+    await clickTile("breadcrumbs", ["meta"]);
     assert.deepEqual((await wsState("sel")).sort(), [
       "breadcrumbs",
       "settings",
     ]);
-    await clickNode("f:settings", ["ctrl"]);
+    await clickTile("settings", ["ctrl"]);
     assert.deepEqual(
       await wsState("sel"),
       ["breadcrumbs"],
@@ -8404,6 +7721,8 @@ wsTest(
       "legacy selection is exactly the canonical immutable store value",
     );
     await page.eval("window.__unsubscribeWorkspaceSelection()");
+    await clickTile("breadcrumbs");
+    assert.equal(await text(".wc h3"), "Breadcrumbs");
     await press("Enter");
     assert.equal(
       await until(() =>
@@ -8425,7 +7744,7 @@ wsTest(
 );
 
 wsTest(
-  "focus: pointing fades what is unrelated, opening all but hides it; related features and the areas stay",
+  "pointing at a tile shows its links and moves nothing; an open card keeps them and dims what is not linked",
   async () => {
     await wsOpen("workspace", true);
     await connectDb();
@@ -8435,90 +7754,55 @@ wsTest(
         "deep-setting": { links: [{ kind: "needs", to: "breadcrumbs" }] },
       }),
     );
-    const primary = "e:needs:settings>deep-setting",
-      preview = "e:needs:deep-setting>breadcrumbs";
+    const [x, y] = await tileAt("settings");
+    await page.mouse("move", x, y);
     assert.ok(
-      await until(() =>
-        page.eval(
-          "!FeatureMapPanel.ws.busy && FeatureMapPanel.wsGraph().getEdges().filter(e => e.data.layer === 'needs').length === 2",
-        ),
-      ),
-    );
-    await page.eval(
-      "FeatureMapPanel.wsGraph().focusElement('f:settings', { animate: false })",
-    );
-    const p = await at("f:settings");
-    await page.mouse("move", p[0], p[1]);
-    assert.ok(
-      await until(() => states("f:export").then((x) => x.includes("dim"))),
-      "pointing: unrelated fade",
+      await until(() => page.eval("!!document.querySelector('.w-near path')")),
+      "a pointer that rests on a tile asks for its links",
     );
     assert.equal(
-      (await states("f:deep-setting")).includes("near"),
-      true,
-      "the linked feature stays",
+      await page.eval("document.querySelectorAll('.wm > .near').length"),
+      1,
+      "the one linked feature is ringed",
     );
-    await page.click(p[0], p[1]);
-    const corner = await page.eval(
-      "(b => [b.left + 4, b.top + 4])(document.getElementById('wsStage').getBoundingClientRect())",
-    );
-    await page.mouse("move", corner[0], corner[1]); // the pointer leaves for empty space: the opened feature keeps the focus
-    assert.ok(
-      await until(() => states("f:export").then((x) => x.includes("ghost"))),
-      "opened: unrelated all but hidden",
-    );
-    await page.eval(
-      "FeatureMapPanel.wsGraph().focusElement('f:export', { animate: false })",
-    );
-    const unrelated = await at("f:export");
-    await page.mouse("move", unrelated[0], unrelated[1]);
     assert.equal(
-      await page.eval("!!document.querySelector('.ov-tip:not([hidden])')"),
-      false,
-      "an unrelated node does not show a tooltip",
+      (await litTiles()).length,
+      7,
+      "pointing dims no tile, so crossing the map stays calm",
     );
-    await page.eval(
-      "FeatureMapPanel.wsGraph().focusElement('f:deep-setting', { animate: false })",
+    await page.click(x, y);
+    assert.equal(await text(".wc h3"), "Settings");
+    assert.ok(
+      await page.eval("!!document.querySelector('.w-pin path')"),
+      "the open card keeps the lines",
     );
-    const related = await at("f:deep-setting");
-    await page.mouse("move", related[0], related[1]);
+    assert.deepEqual(await litTiles(), ["deep-setting", "settings"]);
+    assert.ok((await tileLook("deep-setting")).marks.includes("lk"));
+    const unrelated = (await tileLook("export")).opacity;
+    assert.ok(
+      unrelated < 1 && unrelated >= 0.35,
+      "the rest is dimmed and still readable",
+    );
+    const [dx, dy] = await tileAt("deep-setting");
+    await page.mouse("move", dx, dy);
     assert.equal(
       await until(() =>
-        page.eval(
-          "document.querySelector('.ov-tip:not([hidden]) b')?.textContent",
-        ),
+        page.eval("document.querySelector('.hv b')?.textContent"),
       ),
       "Deep setting",
-      "a related node still shows its tooltip",
-    );
-    assert.ok(
-      await until(() => states(preview).then((s) => s.includes("preview"))),
-      "hovering a neighbor previews its own connections",
+      "a linked tile still says what it is",
     );
     assert.equal(
       await wsState("peek"),
       "settings",
-      "hovering does not replace the open feature",
+      "pointing does not replace the open feature",
     );
-    assert.ok(
-      (await states(primary)).includes("shown"),
-      "the original connection remains visible",
-    );
-    await page.mouse("move", corner[0], corner[1]);
-    assert.ok(
-      await until(() => states(preview).then((s) => !s.includes("preview"))),
-      "the preview clears on pointer leave",
-    );
-    assert.ok(
-      (await states(primary)).includes("shown"),
-      "the selected feature keeps its connections",
-    );
+    await page.click(...(await tileAt("settings")));
+    assert.equal(await wsState("peek"), "", "a second click closes the card");
     assert.equal(
-      await page.eval(
-        "FeatureMapPanel.wsGraph().getNodes().some(n => n.id.startsWith('t:') && FeatureMapPanel.wsGraph().getElementStates(n.id).length)",
-      ),
+      await page.eval("!!document.querySelector('.w-pin')"),
       false,
-      "areas are left as they are",
+      "and takes its lines away",
     );
   },
 );
@@ -8531,8 +7815,8 @@ wsTest(
     await page.eval(
       "(() => { window.__historyEvents = []; window.__unsubscribeHistory = FeatureMapPanel.workspaceHistory.subscribe(s => window.__historyEvents.push([s.undo.length, s.redo.length])); })()",
     );
-    await clickNode("f:export", ["shift"]);
-    await clickNode("f:settings", ["shift"]);
+    await clickTile("export", ["shift"]);
+    await clickTile("settings", ["shift"]);
     assert.deepEqual((await wsState("sel")).sort(), ["export", "settings"]);
     assert.match(await text(".ws-bar"), /2 selected/);
     await press("a");
@@ -8544,7 +7828,7 @@ wsTest(
       ),
     );
     assert.equal(
-      await page.eval("FeatureMapPanel.wsGraph().getNode('f:export').data.by"),
+      (await tileLook("export")).label.includes("You approved"),
       true,
       "marked as set by you",
     );
@@ -8584,22 +7868,18 @@ wsTest(
     );
     await page.eval("window.__unsubscribeHistory()");
     await press("Escape");
-    // The preceding node clicks focus the camera on individual features. Fit the full graph before
-    // testing a viewport-wide lasso so every expected feature is actually inside the polygon.
-    await page.eval(
-      "FeatureMapPanel.wsGraph().fitBoxes([], 0, { animate: false })",
-    );
+    await page.eval("window.scrollTo(0, 0)");
     const r = await page.eval(
-      "(b => [b.left, b.top, b.right, b.bottom])(document.getElementById('wsStage').getBoundingClientRect())",
+      "(b => [b.left, b.top, b.right, b.bottom])(document.querySelector('.wm').getBoundingClientRect())",
     );
+    const empty = await page.eval(`(() => {
+      const [left, top, right, bottom] = ${JSON.stringify(r)};
+      for (let y = top + 2; y < bottom; y += 3)
+        for (let x = left + 2; x < left + 40; x += 3)
+          if (document.elementFromPoint(x, y)?.closest('.wm, button')?.matches('.wm')) return [x, y];
+    })()`);
     await page.drag(
-      [
-        [r[0] + 6, r[1] + 6],
-        [r[2] - 6, r[1] + 6],
-        [r[2] - 6, r[3] - 6],
-        [r[0] + 6, r[3] - 6],
-        [r[0] + 8, r[1] + 8],
-      ],
+      [empty, [r[0] - 5, r[1] - 5], [r[2] - 6, r[3] - 6], [r[2] + 5, r[3] + 5]],
       ["shift"],
     );
     const lassoSelection = await until(() =>
@@ -8618,7 +7898,7 @@ wsTest(
   async () => {
     await wsOpen("workspace", true);
     await connectDb();
-    await clickNode("f:share-link");
+    await clickTile("share-link");
     await press("Enter");
     assert.equal(
       await until(() =>
@@ -8685,7 +7965,7 @@ wsTest(
   async () => {
     await wsOpen("workspace", true);
     await connectDb();
-    await clickNode("f:share-link");
+    await clickTile("share-link");
     await press("Enter");
     assert.equal(
       await until(() =>
@@ -8884,11 +8164,8 @@ wsTest(
         fs.writeFileSync(path.join(planDir, name), JSON.stringify(value)),
       );
       B.build(LOAD(), { out: outDir, dry: true });
-      assert.ok(await g6Copy(outDir), "the pinned G6 library is available");
       draftServer = await serve(outDir);
-      await page.goto(
-        `${draftServer.url}/index.html?g6=local&l=${++loads}#workspace`,
-      );
+      await page.goto(`${draftServer.url}/index.html?l=${++loads}#workspace`);
       assert.ok(await settled(), "the Workspace graph is ready");
       await connectDb();
 
@@ -9079,9 +8356,7 @@ wsTest(
         "JSON.parse(JSON.stringify(window.__docs))",
       );
 
-      await page.goto(
-        `${draftServer.url}/index.html?g6=local&l=${++loads}#decisions`,
-      );
+      await page.goto(`${draftServer.url}/index.html?l=${++loads}#decisions`);
       await until(() =>
         page.eval("!!document.getElementById('count').textContent"),
       );
@@ -9154,14 +8429,11 @@ wsTest(
         (item) => item.feature === exportRule.feature,
       );
       assert.ok(proposal, "the changed design produces a recoverable binding");
-      assert.ok(await g6Copy(outDir), "the pinned G6 library is available");
       draftServer = await serve(outDir);
-      await page.goto(
-        `${draftServer.url}/index.html?g6=local&l=${++loads}#workspace`,
-      );
+      await page.goto(`${draftServer.url}/index.html?l=${++loads}#workspace`);
       assert.ok(await settled(), "the Workspace graph is ready");
       await connectDb();
-      await clickNode("f:export");
+      await clickTile("export");
       await press("Enter");
       assert.equal(
         await until(() =>
@@ -9211,9 +8483,7 @@ wsTest(
         "JSON.parse(JSON.stringify(window.__docs))",
       );
 
-      await page.goto(
-        `${draftServer.url}/index.html?g6=local&l=${++loads}#workspace`,
-      );
+      await page.goto(`${draftServer.url}/index.html?l=${++loads}#workspace`);
       assert.ok(await settled(), "the Workspace graph reloads");
       await page.eval(FAKE_DB("u1", true, "", savedDocuments));
       await until(() =>
@@ -9236,7 +8506,7 @@ wsTest(
   async () => {
     await wsOpen("workspace", true);
     await connectDb();
-    await clickNode("f:export", ["shift"]);
+    await clickTile("export", ["shift"]);
     const append = async (value) => {
       await press("n");
       assert.ok(
@@ -9303,8 +8573,8 @@ wsTest(
   async () => {
     await wsOpen("workspace", true);
     await connectDb();
-    await clickNode("f:settings", ["shift"]);
-    await clickNode("f:deep-setting", ["shift"]);
+    await clickTile("settings", ["shift"]);
+    await clickTile("deep-setting", ["shift"]);
     await press("x");
     assert.ok(
       await until(() =>
@@ -9330,16 +8600,16 @@ wsTest(
       [{ to: "deep-setting", kind: "needs" }],
       "redo restores the link",
     );
-    await clickNode("f:settings");
+    await clickTile("settings");
     assert.ok(
       await until(() =>
         page.eval(
-          '!!document.querySelector(".ws-peek [data-fkey=\\"wpk-details\\"]")',
+          '!!document.querySelector(".wc [data-fkey=\\"wpk:Details\\"]")',
         ),
       ),
     );
     await page.eval(
-      'document.querySelector(".ws-peek [data-fkey=\\"wpk-details\\"]").click()',
+      'document.querySelector(".wc [data-fkey=\\"wpk:Details\\"]").click()',
     );
     assert.ok(
       await until(() =>
@@ -9400,9 +8670,9 @@ wsTest(
     });
     window.__statusReplacements = () => replacements;
   })()`);
-    await clickNode("f:export");
+    await clickTile("export");
     assert.match(
-      await text('.ws-peek select[data-fkey="wpk-st"] option'),
+      await text('.wc select[data-fkey="wpk-st"] option'),
       /From the map/,
     );
     assert.equal(
@@ -9422,7 +8692,7 @@ wsTest(
   async () => {
     await wsOpen("workspace", true);
     await connectDb();
-    await clickNode("f:export", ["shift"]);
+    await clickTile("export", ["shift"]);
     await press("a");
     const saved = await until(() =>
       page.eval(`(() => {
@@ -9492,7 +8762,7 @@ wsTest(
     await wsOpen("workspace", true);
     await connectDb();
     for (const id of ["export", "breadcrumbs", "settings"])
-      await clickNode("f:" + id, ["shift"]);
+      await clickTile(id, ["shift"]);
     await press("l");
     await until(() =>
       page.eval("!!document.querySelector('[data-fkey=\"wm-new\"]')"),
@@ -9522,7 +8792,7 @@ wsTest(
       );
     const first = await until(() => order().then((o) => o.length === 3 && o));
     await press("Escape");
-    await clickNode("f:" + first[2]);
+    await clickTile(first[2]);
     await press("p");
     await until(() =>
       page.eval("!!document.querySelector('[data-fkey=\"wm-pos\"]')"),
@@ -9546,29 +8816,13 @@ wsTest(
       [first[2], first[0], first[1]],
       "undo restores the order before",
     );
-    await until(() =>
-      page.eval(`FeatureMapPanel.pm.pending === 0 &&
-        !FeatureMapPanel.ws.busy && !FeatureMapPanel.ws.again &&
-        !FeatureMapPanel.ws.themeDirty`),
-    );
-    await page.eval(
-      "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
-    );
-    await settled();
+    await until(() => page.eval("FeatureMapPanel.pm.pending === 0"));
     await page.eval(`(() => {
-      const graph = FeatureMapPanel.wsGraph();
-      window.__listRedraws = 0;
-      ["updateScene", "updateNodeStyles"].forEach((method) => {
-        const update = graph[method].bind(graph);
-        graph[method] = (...args) => {
-          window.__listRedraws++;
-          return update(...args);
-        };
-      });
+      window.__mapChanges = 0;
+      new MutationObserver((list) => { window.__mapChanges += list.length; })
+        .observe(document.getElementById('wsMap'), { subtree: true, childList: true, attributes: true });
     })()`);
-    await page.eval(
-      "document.querySelector('[data-fkey=\"wt:lists\"]').click()",
-    );
+    await page.eval("document.querySelector('[data-fkey=wl-find]').click()");
     await page.eval(
       "(q => { q.value = 'Ship'; q.dispatchEvent(new Event('input')); })(document.querySelector('[data-fkey=wl-query]'))",
     );
@@ -9580,9 +8834,9 @@ wsTest(
       "search narrows the chooser",
     );
     assert.equal(
-      await page.eval("window.__listRedraws"),
+      await page.eval("window.__mapChanges"),
       0,
-      "opening and searching the list picker does not redraw the graph",
+      "opening and searching the list picker does not touch the map",
     );
     await press("Enter");
     assert.deepEqual(
@@ -9610,9 +8864,7 @@ wsTest(
       ),
       "phase applies to the whole selection",
     );
-    await page.eval(
-      "document.querySelector('[data-fkey=\"wt:lists\"]').click()",
-    );
+    await page.eval("document.querySelector('[data-fkey=wl-find]').click()");
     await page.eval(
       "document.querySelector('#wsView .g-pop button[title=\"Delete the list\"]').click()",
     );
@@ -9664,8 +8916,8 @@ wsTest(
   async () => {
     await wsOpen("workspace", true);
     await connectDb();
-    await clickNode("f:export", ["shift"]);
-    await clickNode("f:settings", ["shift"]);
+    await clickTile("export", ["shift"]);
+    await clickTile("settings", ["shift"]);
     await press("l");
     assert.ok(
       await until(() =>
@@ -9681,7 +8933,7 @@ wsTest(
       ),
     );
     assert.deepEqual(made.v.ids, ["export", "settings"]);
-    await clickNode("f:breadcrumbs", ["shift"]);
+    await clickTile("breadcrumbs", ["shift"]);
     const chooseList = async (label) => {
       await press("l");
       assert.ok(
@@ -9761,7 +9013,7 @@ wsTest(
     await wsOpen("workspace", true);
     await connectDb();
     for (const id of ["export", "breadcrumbs", "settings"])
-      await clickNode("f:" + id, ["shift"]);
+      await clickTile(id, ["shift"]);
     await press("l");
     assert.ok(
       await until(() =>
@@ -9797,7 +9049,7 @@ wsTest(
       order().then((ids) => ids.length === 3 && ids),
     );
     await press("Escape");
-    await clickNode("f:" + initial[2], ["shift"]);
+    await clickTile(initial[2], ["shift"]);
     assert.deepEqual(await wsState("sel"), [initial[2]]);
     await press("t");
     const expected = [initial[2], initial[0], initial[1]];
@@ -9837,8 +9089,7 @@ wsTest(
   async () => {
     await wsOpen("workspace", true);
     await connectDb();
-    for (const id of ["export", "settings"])
-      await clickNode("f:" + id, ["shift"]);
+    for (const id of ["export", "settings"]) await clickTile(id, ["shift"]);
     await press("c");
     assert.ok(
       await until(() =>
@@ -9882,113 +9133,67 @@ wsTest(
 );
 
 wsTest(
-  "layers: the same screen outlines its features without lines; lines between areas are off by default and say what they carry",
+  "links: a shared screen is off until asked for; the card says why, and an area's title shows what ties it to others",
   async () => {
     await wsOpen("workspace", true);
     await connectDb();
+    await clickTile("export");
+    const linked = () =>
+      page.eval(
+        "[...document.querySelectorAll('.wc-links li')].map(li => [li.querySelector('.wn').textContent, li.querySelector('small').textContent])",
+      );
+    assert.equal(
+      (await linked()).some(([name]) => name === "Breadcrumbs"),
+      false,
+      "the same screen links nothing at first",
+    );
+    assert.match(await text('[data-fkey="wt:links"]'), /4 of 5/);
     await press("3");
-    assert.equal(
-      await page.eval(
-        "FeatureMapPanel.workspaceViewer.getState().layers === FeatureMapPanel.wsView.layers && Object.isFrozen(FeatureMapPanel.wsView.layers)",
-      ),
-      true,
-      "workspace layers have one canonical immutable owner",
+    assert.match(await text('[data-fkey="wt:links"]'), /5 of 5/);
+    const crumbs = await until(() =>
+      linked().then((rows) => rows.find(([name]) => name === "Breadcrumbs")),
     );
-    assert.equal(
-      await page.eval(
-        "FeatureMapPanel.workspaceViewer.getState().layers.screen",
-      ),
-      true,
-      "keyboard layer toggles update Zustand",
+    assert.match(crumbs[1], /Screen: B1 · Export/, "the card names the screen");
+    assert.ok((await tileLook("breadcrumbs")).marks.includes("lk"));
+    await wsOpen("workspace");
+    assert.match(
+      await text('[data-fkey="wt:links"]'),
+      /5 of 5/,
+      "the choice stays after a reload",
     );
-    await clickNode("f:export");
-    assert.ok(
-      await until(() =>
-        states("f:breadcrumbs").then((x) => x.includes("mate")),
-      ),
-      "Breadcrumbs is on Export's board",
-    );
-    assert.equal(
-      await page.eval("FeatureMapPanel.wsGraph().getEdges().length"),
-      0,
-      "and no line is drawn for it",
-    );
-    const screenMate = await at("f:breadcrumbs");
-    await page.mouse("move", screenMate[0], screenMate[1]);
-    assert.equal(
-      await until(() =>
-        page.eval(
-          "document.querySelector('.ov-tip:not([hidden]) b')?.textContent",
-        ),
-      ),
-      "Breadcrumbs",
-      "screen mates remain hoverable while optional screen lines are hidden",
-    );
-    await page.eval(
-      "document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()",
-    );
-    assert.ok(
-      await until(() =>
-        page.eval(
-          "FeatureMapPanel.wsGraph().getEdges().some(e => e.data.layer === 'screen' && e.data.why[0].board)",
-        ),
-      ),
-      "dotted screen lines are optional and name their board",
-    );
-    await page.eval(
-      "document.querySelector('[data-fkey=\"wsw:screenLines\"]').click()",
-    );
-    await press("Escape");
     await press("3");
-    await new Promise((r) => setTimeout(r, 600)); // past the double-click window: the next click on Export is a new one
-    // A link across areas, then the summary line between them, zoomed out.
-    await clickNode("f:export", ["shift"]);
-    await clickNode("f:settings", ["shift"]);
+
+    // A link across areas, and what the title of the area then says.
+    await connectDb();
+    await clickTile("export", ["shift"]);
+    await clickTile("settings", ["shift"]);
     await press("x");
     await until(() => page.eval("!!document.querySelector('.g-menu button')"));
     await page.eval("document.querySelector('.g-menu button').click()");
     await press("Escape");
     assert.equal(
-      await page.eval(
-        "FeatureMapPanel.wsGraph().getEdges().some(e => e.id.startsWith('ae:'))",
-      ),
+      await page.eval("!!document.querySelector('.w-tie')"),
       false,
-      "off by default",
+      "no line between areas until one is pointed at",
     );
-    await press("7");
-    const ae = await until(() =>
-      page.eval(
-        "(e => e && e.data.label)(FeatureMapPanel.wsGraph().getEdges().find(e => e.id.startsWith('ae:')))",
-      ),
+    const head = await page.eval(
+      "(r => [r.x + 20, r.y + 8])(document.querySelector('[data-area=Share]').getBoundingClientRect())",
     );
-    assert.equal(ae, "1 need");
-    await zoomOut();
+    await page.mouse("move", head[0], head[1]);
     assert.ok(
-      await until(() =>
-        page.eval(
-          "FeatureMapPanel.wsGraph().getEdges().filter(e => e.id.startsWith('ae:')).every(e => FeatureMapPanel.wsGraph().getElementStates(e.id).includes('lod'))",
-        ),
-      ),
-      "shown when zoomed out",
+      await until(() => page.eval("!!document.querySelector('.w-tie path')")),
+      "pointing at the title draws what ties the area to others",
     );
-    const points = await page.eval(`(() => {
-    const g = FeatureMapPanel.wsGraph(), edge = g.getEdges().find(e => e.data.kind === 'area' && e.data.layer === 'needs');
-    const at = (t) => { const point = g.inspect.getPathPoint(edge.id, 'key', t); return point && g.canvasToClient(point); };
-    return [0.35, 0.5, 0.65].map(t => {
-      const [x,y] = at(t), [a,b] = at(t - 0.02), [c,d] = at(t + 0.02), length = Math.hypot(c-a,d-b);
-      return [x + 4*(d-b)/length, y - 4*(c-a)/length];
-    });
-  })()`);
-    let tooltip = "";
-    for (const [x, y] of points) {
-      await page.mouse("move", x, y);
-      tooltip = await text(".ov-tip:not([hidden])");
-      if (tooltip.includes("1 need")) break;
-    }
     assert.match(
-      tooltip,
-      /1 need/,
-      "the relationship can be inspected four pixels from the line",
+      await page.eval(
+        "[...document.querySelectorAll('.wm > .tie b')].map(n => n.textContent).join(' ')",
+      ),
+      /1 link of yours/,
+    );
+    await page.mouse("move", 2, 2);
+    assert.ok(
+      await until(() => page.eval("!document.querySelector('.w-tie')")),
+      "and they go when the pointer leaves",
     );
   },
 );
@@ -10045,7 +9250,7 @@ uiTest(
 );
 
 wsTest(
-  "named flows isolate shared links and number steps without changing the other layers",
+  "a user flow draws its path and numbers its steps; the features outside it stay in place, dimmed",
   async () => {
     const cfg = LOAD(),
       file = path.join(cfg.__dir, cfg.plan, "flows.json"),
@@ -10075,62 +9280,42 @@ wsTest(
       B.build(cfg);
       await wsOpen("workspace", true);
       await page.eval(
-        "(s => { s.value = 'first'; s.dispatchEvent(new Event('change')); })(document.querySelector('[data-fkey=wflow]'))",
-      );
-      assert.ok(
-        await until(() =>
-          page.eval(
-            "(g => g.getNode('f:settings').data.flowSteps[0] === 3 && !g.getNode('f:share-link').data.lit)(FeatureMapPanel.wsGraph())",
-          ),
-        ),
-      );
-      const sources = await page.eval(
-        "FeatureMapPanel.wsGraph().getEdges().filter(e => e.data.layer === 'flow' && e.data.kind === 'rel').map(e => e.data.why.map(w => w.flow))",
-      );
-      assert.deepEqual(sources, [["first"], ["first"]]);
-      await zoomOut();
-      assert.ok(
-        await page.eval(
-          "FeatureMapPanel.wsGraph().getEdges().some(e => e.data.kind === 'area' && e.data.layer === 'flow')",
-        ),
-        "a chosen flow connects its areas by default",
-      );
-      await connectDb();
-      await page.eval(
-        PUSH("pmFeatures", {
-          export: { links: [{ kind: "needs", to: "breadcrumbs" }] },
-        }),
-      );
-      await press("7");
-      const areaLayers = await until(() =>
-        page.eval(
-          "((layers) => layers.includes('needs') && layers)(FeatureMapPanel.wsGraph().getEdges().filter(e => e.data.kind === 'area' && [e.source, e.target].includes('a:Share') && [e.source, e.target].includes('a:Nav')).map(e => e.data.layer).sort())",
-        ),
+        "document.querySelector('[data-fkey=\"wl:smart:flow:first\"]').click()",
       );
       assert.deepEqual(
-        areaLayers,
-        ["flow", "needs"],
-        "two relationship layers get separate lines between the same areas",
+        await until(() =>
+          litTiles().then((lit) => (lit.length === 3 ? lit : null)),
+        ),
+        ["breadcrumbs", "export", "settings"],
+        "the steps of the chosen flow only, though it shares two with another one",
       );
+      assert.deepEqual(
+        await page.eval(`(() => {
+          const near = (stop) => Object.entries(FeatureMapPanel.ws.pos)
+            .map(([id, [x, y]]) => [Math.hypot(x - stop.offsetLeft, y - stop.offsetTop), id])
+            .sort((a, b) => a[0] - b[0])[0][1];
+          return [...document.querySelectorAll('.wm .step')].map(n => n.textContent + ' ' + near(n));
+        })()`),
+        ["1 export", "2 breadcrumbs", "3 settings"],
+        "each number stands at the feature of its step",
+      );
+      assert.ok(
+        await page.eval("!!document.querySelector('.w-path path')"),
+        "a line leads from step to step",
+      );
+      assert.match(await text("#fhead"), /first/, "the toolbar names the flow");
       await press("1");
       assert.ok(
-        await until(() =>
-          page.eval(
-            "FeatureMapPanel.wsGraph().getNode('f:share-link').data.lit && !FeatureMapPanel.wsGraph().getEdges().some(e => e.data.layer === 'flow')",
-          ),
-        ),
-        "turning off Flow clears the highlight and edges",
+        await page.eval("!!document.querySelector('.w-path path')"),
+        "a chosen flow shows even when the links of flows are switched off",
       );
-      assert.ok(
-        await page.eval(
-          "FeatureMapPanel.wsGraph().getEdges().some(e => e.data.layer === 'needs')",
-        ),
-        "the Needs layer stays visible",
-      );
+      await press("1");
+      await press("Escape");
+      assert.equal((await litTiles()).length, 7);
       assert.equal(
-        await page.eval("document.querySelector('[data-fkey=wflow]').value"),
-        "first",
-        "the chooser remembers the flow",
+        await page.eval("!!document.querySelector('.w-path')"),
+        false,
+        "Escape puts the flow away",
       );
       await open("", "flows");
       await page.eval(`(() => {
@@ -10191,162 +9376,116 @@ wsTest(
 );
 
 wsTest(
-  "the Workspace key moves onto the stage when the list rail is hidden",
+  "the left column folds away and gives its room to the map; the choice stays after a reload",
   async () => {
     await wsOpen("workspace", true);
-    assert.equal(
-      await page.eval("!!document.querySelector('.ws-rail > .ws-key')"),
-      true,
-      "the key starts under the lists",
-    );
+    const width = () =>
+      page.eval("document.getElementById('wsMain').clientWidth");
+    const shown = () =>
+      page.eval("document.getElementById('wsSide').offsetWidth > 0");
+    assert.equal(await shown(), true, "the lists and the key start open");
+    const before = await width();
     await page.eval(
       "document.querySelector('[data-fkey=\"wt:rail\"]').click()",
     );
+    assert.ok(await until(() => shown().then((x) => !x)));
+    assert.ok((await width()) > before, "the map is wider");
     assert.equal(
-      await until(() =>
-        page.eval(
-          "!!document.querySelector('#wsStage > .ws-overlay > .ws-key')",
-        ),
-      ),
-      true,
-      "the key moves into the stage overlay",
+      await page.eval("document.querySelectorAll('[data-tile]').length"),
+      7,
     );
-    const key = await page.eval(`(() => {
-      const element = document.querySelector('#wsStage > .ws-overlay > .ws-key');
-      const style = getComputedStyle(element);
-      return { position: style.position, left: style.left, top: style.top, width: style.width };
-    })()`);
-    assert.deepEqual(key, {
-      position: "absolute",
-      left: "10px",
-      top: "10px",
-      width: "248px",
-    });
+    await wsOpen("workspace");
+    assert.equal(await shown(), false, "still folded after a reload");
   },
 );
 
 wsTest(
-  "the key, under the lists, explains every mark for the level on screen; a status in it filters; folded, it stays folded",
+  "the key names every mark; a row lights its features while pointed at and keeps them lit when clicked; folded, it stays folded",
   async () => {
     await wsOpen("workspace", true);
-    assert.equal(
-      await page.eval("!!document.querySelector('.ws-key .ws-key-row')"),
-      true,
-      "open at first",
-    );
-    const openSecs = () =>
+    const rows = () =>
       page.eval(
-        "[...document.querySelectorAll('.ws-key-sh')].map(h => h.dataset.fkey.slice(4) + ':' + h.getAttribute('aria-expanded'))",
+        "[...document.querySelectorAll('.ws-side .ws-key [data-fkey^=\"wkf:\"]')].map(n => n.textContent)",
       );
-    const lv = await page.eval("FeatureMapPanel.ws.level");
     assert.deepEqual(
-      await openSecs(),
-      lv === "micro"
-        ? ["areas:false", "feats:true"]
-        : ["areas:true", "feats:false"],
+      (await rows()).map((x) => x.replace(/^(\d*\?|\+)/, "")),
+      [
+        "Ready",
+        "You approved",
+        "Decide",
+        "Idea",
+        "Update",
+        "Experiment",
+        "Refine",
+        "New",
+        "Feature",
+        "Quality",
+        "0 links",
+        "1–5",
+        "6+",
+      ],
     );
-    assert.equal(
-      await page.eval(
-        "!!document.querySelector('.ws-rail > .ws-key') && !document.querySelector('#wsStage .ws-key')",
-      ),
-      true,
-      "under the lists, not over the graph",
+    const decide = "document.querySelector('[data-fkey=\"wkf:st:decision\"]')";
+    const [x, y] = await page.eval(
+      `(r => [r.x + r.width / 2, r.y + r.height / 2])((${decide}.scrollIntoView({ block: "center" }), ${decide}).getBoundingClientRect())`,
     );
-    await page.eval(`(() => {
-      const store = FeatureMapPanel.stores.find(candidate => {
-        const state = candidate.getState?.();
-        return state && Object.hasOwn(state, "f") && Object.hasOwn(state, "only");
-      });
-      window.__featureFilterUpdates = [];
-      window.__featureFilterUnsubscribe = store.subscribe(state => {
-        window.__featureFilterUpdates.push([...state.f.cond]);
-      });
-    })()`);
-    if (lv !== "micro") {
-      await page.eval(
-        "document.querySelector('[data-fkey=\"wks:feats\"]').click()",
-      );
-    }
-    await page.eval(
-      "document.querySelector('[data-fkey=\"wkf:decision\"]').click()",
-    );
-    assert.equal(
+    await page.mouse("move", x, y);
+    assert.deepEqual(
       await until(() =>
-        page.eval(
-          "FeatureMapPanel.wsGraph().getNode('f:export').data.lit === false",
-        ),
+        litTiles().then((lit) => (lit.length === 1 ? lit : null)),
       ),
-      true,
-      "only features that need a decision stay lit",
+      ["share-link"],
+      "pointing at a row lights what it means",
+    );
+    assert.equal(await wsState("mark"), "", "and changes nothing");
+    await page.click(x, y);
+    await page.mouse("move", 2, 2);
+    assert.deepEqual(await litTiles(), ["share-link"], "a click keeps it lit");
+    assert.equal(
+      await page.eval(`${decide}.getAttribute('aria-pressed')`),
+      "true",
     );
     assert.deepEqual(
-      await page.eval("window.__featureFilterUpdates"),
-      [["decision"]],
-      "the filter store publishes the status selection",
+      await page.eval("FeatureMapPanel.state.f.cond"),
+      [],
+      "a spotlight is not a saved filter: the table still shows everything",
     );
+    await press("Escape");
     assert.equal(
-      await page.eval(
-        "FeatureMapPanel.wsGraph().getNode('f:share-link').data.lit",
-      ),
+      await until(() => litTiles().then((lit) => lit.length === 7)),
       true,
+      "Escape lights every feature again",
     );
-    await page.eval(
-      "document.querySelector('[data-fkey=\"wkf:decision\"]').click()",
-    );
-    assert.equal(
-      await until(() =>
-        page.eval(
-          "FeatureMapPanel.wsGraph().getNode('f:export').data.lit === true",
-        ),
-      ),
-      true,
-      "a second click shows every feature again",
-    );
-    assert.deepEqual(
-      await page.eval("window.__featureFilterUpdates"),
-      [["decision"], []],
-      "the filter store publishes the cleared status selection",
-    );
-    await page.eval("window.__featureFilterUnsubscribe?.()");
     await page.eval("document.querySelector('[data-fkey=\"wkey\"]').click()");
-    assert.equal(
-      await until(() =>
-        page.eval("!document.querySelector('.ws-key .ws-key-row')"),
-      ),
-      true,
-      "folded",
-    );
+    assert.deepEqual(await rows(), [], "folded");
     await wsOpen("workspace");
+    assert.deepEqual(await rows(), [], "still folded after a reload");
     assert.equal(
       await page.eval(
-        "!document.querySelector('.ws-key .ws-key-row') && document.querySelector('.ws-key-h').getAttribute('aria-expanded')",
+        "document.querySelector('.ws-key-h').getAttribute('aria-expanded')",
       ),
       "false",
-      "still folded after a reload",
     );
   },
 );
 
 wsTest("a search dims the rest; filters wait behind their button", async () => {
   await wsOpen("workspace", true);
-  await page.eval(
-    `(q => { q.value = 'export'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`,
+  const search = (words) =>
+    page.eval(
+      `(q => { q.value = ${JSON.stringify(words)}; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`,
+    );
+  await search("export");
+  assert.deepEqual(
+    await until(() => litTiles().then((lit) => (lit.length < 7 ? lit : null))),
+    ["export"],
   );
   assert.equal(
-    await until(() =>
-      page.eval(
-        "FeatureMapPanel.wsGraph().getNode('f:share-link').data.lit === false",
-      ),
-    ),
-    true,
+    await page.eval("document.querySelectorAll('[data-tile]').length"),
+    7,
+    "what does not match stays in its place, dimmed",
   );
-  assert.equal(
-    await page.eval("FeatureMapPanel.wsGraph().getNode('a:Nav').data.lit"),
-    0,
-  );
-  await page.eval(
-    `(q => { q.value = ''; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`,
-  );
+  await search("");
   assert.equal(
     await page.eval("!!document.querySelector('#wsView .g-pop')"),
     false,
@@ -10367,166 +9506,173 @@ wsTest(
   async () => {
     await wsOpen("workspace", true);
     const preferences = () =>
-      page.eval(`(() => {
-        const { layout, rail, lines, areaLinks, screenLines, key } = FeatureMapPanel.workspaceViewer.getState();
-        return { layout, rail, lines, areaLinks, screenLines, key };
-      })()`);
-
-    assert.deepEqual(await preferences(), {
-      layout: "force",
-      rail: true,
-      lines: false,
-      areaLinks: false,
-      screenLines: false,
-      key: true,
-    });
+      page.eval(
+        "(({ rail, key, links }) => ({ rail, key, links }))(FeatureMapPanel.wsView)",
+      );
+    const links = {
+      flow: true,
+      decision: true,
+      screen: false,
+      needs: true,
+      related: true,
+    };
+    assert.deepEqual(await preferences(), { rail: true, key: true, links });
 
     await page.eval(`localStorage.setItem("fmap-ui-acme-v2-ws", JSON.stringify({
-      layout: "hierarchy", rail: false, lines: null, screenLines: null, key: null
+      rail: false, key: null, links: "nonsense"
     }))`);
-    await open("?g6=local&l=" + ++loads, "workspace");
-    assert.ok(
-      await settled(),
-      "the graph restores the saved viewer preferences",
-    );
-    assert.deepEqual(await preferences(), {
-      layout: "hierarchy",
-      rail: false,
-      lines: false,
-      areaLinks: false,
-      screenLines: false,
-      key: true,
-    });
-
-    await press("6");
-    await press("7");
-    await press("3");
-    await page.eval(
-      "document.querySelectorAll('input[data-fkey]').forEach(e => { if (e.dataset.fkey === 'wsw:screenLines') e.click(); })",
-    );
-    await page.eval(
-      "document.querySelectorAll('button[data-fkey]').forEach(e => { if (e.dataset.fkey === 'wkey') e.click(); })",
-    );
-
-    assert.deepEqual(await preferences(), {
-      layout: "hierarchy",
-      rail: false,
-      lines: true,
-      areaLinks: true,
-      screenLines: true,
-      key: false,
-    });
+    await wsOpen("workspace");
     assert.deepEqual(
-      await page.eval(`(() => {
-        const { layout, rail, lines, areaLinks, screenLines, key } =
-          JSON.parse(localStorage.getItem("fmap-ui-acme-v2-ws"));
-        return { layout, rail, lines, areaLinks, screenLines, key };
-      })()`),
-      {
-        layout: "hierarchy",
-        rail: false,
-        lines: true,
-        areaLinks: true,
-        screenLines: true,
-        key: false,
-      },
-      "each viewer preference is saved without overwriting existing preferences",
+      await preferences(),
+      { rail: false, key: true, links },
+      "a missing or broken choice falls back to the default one",
     );
 
-    await open("?g6=local&l=" + ++loads, "workspace");
-    assert.ok(await settled(), "the graph reloads with the saved preferences");
-    assert.deepEqual(await preferences(), {
-      layout: "hierarchy",
+    await press("3");
+    await page.eval("document.querySelector('[data-fkey=\"wkey\"]').click()");
+    const chosen = {
       rail: false,
-      lines: true,
-      areaLinks: true,
-      screenLines: true,
       key: false,
-    });
+      links: { ...links, screen: true },
+    };
+    assert.deepEqual(await preferences(), chosen);
+    await wsOpen("workspace");
+    assert.deepEqual(await preferences(), chosen, "each choice is kept");
   },
 );
 
-wsTest("the hierarchy layout gives each area a lane", async () => {
-  await wsOpen("workspace", true);
-  await page.eval(
-    "(() => { window.__viewerLayoutEvents = []; window.__unsubscribeViewer = FeatureMapPanel.workspaceViewer.subscribe(s => window.__viewerLayoutEvents.push(s.layout)); })()",
-  );
-  await press("h");
-  assert.equal(await page.eval("FeatureMapPanel.wsView.layout"), "hierarchy");
-  assert.deepEqual(
-    await page.eval("window.__viewerLayoutEvents"),
-    ["hierarchy"],
-    "the layout command publishes one store update",
-  );
-  assert.equal(
-    await page.eval(
-      "FeatureMapPanel.workspaceViewer.getState().layout === FeatureMapPanel.wsView.layout",
-    ),
-    true,
-    "legacy layout reads the canonical value",
-  );
-  assert.equal(
-    await page.eval(
-      "JSON.parse(localStorage.getItem('fmap-ui-acme-v2-ws')).layout",
-    ),
-    "hierarchy",
-    "layout persists under the historical key",
-  );
-  await page.eval("window.__unsubscribeViewer()");
-  await until(() => page.eval("!FeatureMapPanel.ws.busy"));
-  const boxes = await page.eval(
-    "FeatureMapPanel.ws.boxes.map(({ a, x1, y1, x2, y2 }) => ({ a, x1, y1, x2, y2 }))",
-  );
-  assert.ok(boxes.length >= 2, "hierarchy contains multiple area territories");
-  for (const box of boxes) {
-    assert.ok(
-      [box.x1, box.y1, box.x2, box.y2].every(Number.isFinite) &&
-        box.x1 < box.x2 &&
-        box.y1 < box.y2,
-      `territory ${box.a} has valid bounds: ${JSON.stringify(box)}`,
-    );
-  }
-  for (let i = 0; i < boxes.length; i++)
-    for (let j = i + 1; j < boxes.length; j++) {
-      const a = boxes[i],
-        b = boxes[j];
-      assert.ok(
-        a.x2 <= b.x1 || b.x2 <= a.x1 || a.y2 <= b.y1 || b.y2 <= a.y1,
-        `hierarchy territories ${a.a} and ${b.a} do not overlap: ${JSON.stringify([a, b])}`,
+wsTest(
+  "on a phone the map fits the screen, the lists start closed and the card is a sheet at the bottom",
+  async () => {
+    await page.send("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    try {
+      await wsOpen("workspace", true);
+      const fits = () =>
+        page.eval(
+          "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
+        );
+      assert.equal(await fits(), true, "nothing to scroll sideways");
+      assert.equal(
+        await page.eval("document.getElementById('wsSide').offsetWidth"),
+        0,
+        "the lists do not cover the map",
       );
+      const small = await page.eval(
+        "[...document.querySelectorAll('[data-tile]')].filter(n => n.offsetWidth < 24 || n.offsetHeight < 24).length",
+      );
+      assert.equal(small, 0, "every tile is large enough for a finger");
+      await clickTile("export");
+      const card = await page.eval(
+        "(r => ({ left: r.left, right: r.right, bottom: r.bottom, top: r.top }))(document.querySelector('.wc').getBoundingClientRect())",
+      );
+      const view = await page.eval("[innerWidth, innerHeight]");
+      assert.ok(card.left >= 0 && card.right <= view[0]);
+      assert.ok(card.bottom <= view[1] + 1 && card.top > 0);
+      assert.ok(card.bottom >= view[1] - 24, "it sits at the bottom edge");
+      assert.equal(await fits(), true);
+    } finally {
+      await page.send("Emulation.clearDeviceMetricsOverride");
     }
-  const xs = await page.eval(
-    "(g => ['export', 'breadcrumbs', 'settings'].map(id => g.getElementPosition('f:' + id)[0]))(FeatureMapPanel.wsGraph())",
-  );
-  assert.ok(
-    xs[0] !== xs[1] && xs[1] !== xs[2],
-    "Share, Nav and Core in separate lanes: " + xs,
-  );
-});
+  },
+);
 
 wsTest(
-  "when the graph library cannot load, the workspace says so and points to the other views",
+  "the workspace needs no outside library, and says when there is nothing to edit with",
   async () => {
-    const dist = path.join(root, "feature-map", "dist"),
-      f = path.join(dist, "g6.min.js"),
-      away = f + ".away";
-    fs.renameSync(f, away);
-    try {
-      await open("?g6=local&l=" + ++loads, "workspace");
-      assert.match(
-        await until(() =>
-          page
-            .eval(
-              "(s => s && !s.hidden && s.textContent)(document.getElementById('wsState'))",
-            )
-            .then((t) => /could not load/.test(t || "") && t),
-        ),
-        /could not load/,
+    await wsOpen("workspace", true);
+    assert.deepEqual(
+      await page.eval(
+        "performance.getEntriesByType('resource').filter(r => r.initiatorType === 'script').map(r => r.name).filter(n => !n.startsWith(location.origin))",
+      ),
+      [],
+      "no script is asked of another server",
+    );
+    await clickTile("export");
+    assert.equal(
+      await page.eval(
+        "document.querySelector('[data-fkey=\"wpk-st\"]').disabled && !document.querySelector('[data-fkey=\"wpk-approve\"]')",
+      ),
+      true,
+      "without edit access the card shows its facts and offers no change",
+    );
+    await press("Escape");
+    await clickTile("export", ["shift"]);
+    await press("a");
+    assert.equal(
+      await page.eval("FeatureMapPanel.pm.feat.export?.cond == null"),
+      true,
+      "the keyboard changes nothing either",
+    );
+  },
+);
+
+wsTest(
+  "details replace the card; Escape closes them and brings the card back",
+  async () => {
+    await wsOpen("workspace", true);
+    await clickTile("export");
+    const card = () =>
+      page.eval(
+        "(c => !!c && c.offsetWidth > 0 && c.dataset.id)(document.querySelector('.wc'))",
       );
-      page.errors.length = 0;
-    } finally {
-      fs.renameSync(away, f);
-    }
+    assert.equal(await card(), "export");
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wpk:Details\"]').click()",
+    );
+    assert.ok(
+      await until(() => page.eval("!document.getElementById('drawer').hidden")),
+    );
+    assert.equal(
+      await card(),
+      false,
+      "one place at a time says what Export is",
+    );
+    await clickTile("breadcrumbs");
+    assert.equal(
+      await until(() => page.eval("location.hash === '#f-breadcrumbs'")),
+      true,
+      "with the details open, a click on another tile shows that one's",
+    );
+    await press("Escape");
+    assert.equal(
+      await until(() => card()),
+      "breadcrumbs",
+      "the card of the last feature is back",
+    );
+  },
+);
+
+wsTest(
+  "Decide first: an open item lights the features that wait for it, and the full list opens it",
+  async () => {
+    await wsOpen("workspace", true);
+    const first = "document.querySelector('.wq-i')";
+    assert.match(await page.eval(`${first}.textContent`), /Share link/);
+    assert.match(await page.eval(`${first}.textContent`), /1 feature waits/);
+    await page.eval(`${first}.click()`);
+    assert.deepEqual(await litTiles(), ["share-link"]);
+    assert.match(
+      await text("#fhead"),
+      /Share link/,
+      "the toolbar says what is lit",
+    );
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:clear\"]').click()",
+    );
+    assert.equal((await litTiles()).length, 7);
+    await page.eval("document.querySelector('[data-fkey=\"wq:all\"]').click()");
+    await until(() => page.eval("!!document.querySelector('.ws-open li')"));
+    await page.eval("document.querySelector('.ws-open li .linkbtn').click()");
+    assert.equal(
+      await until(() => page.eval("location.hash === '#f-share-link'")),
+      true,
+      "a way to choose opens on the feature it belongs to",
+    );
   },
 );
 
@@ -10684,17 +9830,73 @@ uiTest(
         ),
         [],
       );
-      if (G6_OK) {
-        await open("?g6=local&l=" + ++loads, "workspace");
-        await until(
-          () => page.eval("(w => w.drawn && !w.busy)(FeatureMapPanel.ws)"),
-          15000,
+      // The workspace: everything it writes, says aloud or shows in a hint, apart from the project's own words.
+      const own =
+        /Export|Breadcrumbs|Share link|Settings|Fast with long sessions|Deep setting|Save on the phone|Share|Nav|Core|B\d · Tabs|phase-check|Copy a link|Export the session|MVP|Later|iOS|Android|[Vv]erified everywhere|Claude|Enter|Shift|Esc|Alt|App/g;
+      const spoken = async () =>
+        english(
+          (
+            await page.eval(`(() => {
+              const said = [];
+              for (const root of document.querySelectorAll('#wsView, #fhead')) {
+                for (const node of root.querySelectorAll('*')) {
+                  if (node.closest('[hidden]')) continue;
+                  for (const child of node.childNodes)
+                    if (child.nodeType === 3) said.push(child.textContent);
+                  for (const name of ['title', 'aria-label', 'placeholder'])
+                    if (node.hasAttribute(name)) said.push(node.getAttribute(name));
+                }
+              }
+              return [...new Set(said)];
+            })()`)
+          ).map((words) => words.replace(own, "")),
         );
-        const wk = await page.eval(
-          "[...document.querySelectorAll('.ws-top button, .ws-rail h3, .ws-rail .linkbtn, .ws-key-row .lab, .ws-key-sh, .ws-key-h, #ovCtl button')].map(e => e.textContent.replace(/MVP|verified everywhere|Enter|Shift|Esc|Alt|⌘Z/g, '').trim()).filter(t => /[A-Za-z]{3}/.test(t))",
+      const untranslated = {};
+      const nothing = async (where) => {
+        const words = await spoken();
+        if (words.length) untranslated[where] = words;
+      };
+      await wsOpen("workspace");
+      await connectDb();
+      await nothing("the map, the lists and the key");
+      await page.mouse("move", ...(await tileAt("export")));
+      await until(() => page.eval("!!document.querySelector('.hv')"));
+      await nothing("the words under a tile");
+      await clickTile("share-link");
+      await nothing("the card");
+      await press("Escape");
+      await clickTile("export", ["shift"]);
+      await clickTile("settings", ["shift"]);
+      await nothing("the selection bar");
+      for (const key of ["m", "l", "p", "n", "c", "x", "."]) {
+        await press(key);
+        await until(() =>
+          page.eval("!!document.querySelector('#wsPop .g-pop')"),
         );
-        assert.deepEqual(wk, [], "no English left in the workspace's controls");
+        await nothing(`the menu of ${key}`);
+        await page.eval("document.activeElement?.blur()");
+        await press("Escape");
       }
+      await press("Escape");
+      for (const button of ["wt:links", "wq:all", "wl-find"]) {
+        await page.eval(
+          `document.querySelector('[data-fkey="${button}"]').click()`,
+        );
+        await until(() =>
+          page.eval("!!document.querySelector('#wsPop .g-pop')"),
+        );
+        await nothing(`the menu of ${button}`);
+        await page.eval("document.activeElement?.blur()");
+        await press("Escape");
+      }
+      await page.eval("FeatureMapPanel.wsFly('Core')");
+      await nothing("an area as a list");
+      await page.eval("FeatureMapPanel.wsFly('')");
+      await page.eval(
+        "document.querySelector('[data-fkey=\"wl:smart:decision\"]').click()",
+      );
+      await nothing("an open list");
+      assert.deepEqual(untranslated, {}, "no English left in the workspace");
     } finally {
       fs.writeFileSync(PROJ, JSON.stringify(proj));
       fs.writeFileSync(flowsFile, flows);
@@ -10765,7 +9967,7 @@ wsTest(
   async () => {
     await wsOpen("workspace", true);
     await connectDb();
-    await clickNode("f:share-link");
+    await clickTile("share-link");
     await press("Enter");
     const add = `document.querySelector('[data-fkey="an:vari:share-link"]')`;
     const note = `document.querySelector('[data-fkey="ta:vari:share-link"]')`;

@@ -53,25 +53,20 @@ import {
   toggleKeys,
   viewHash,
 } from "./views-controller";
-import { wsChrome, wsKeyRefresh } from "./workspace/chrome";
+import { wsOpenArea } from "./workspace/actions";
 import {
-  initWorkspaceScene,
-  workspaceGraphLibrary,
-  workspaceGraphRuntime,
+  initWorkspaceSession,
   workspacePositions,
   WS,
-  wsFlyArea,
   wsSelection,
   WSV,
   wsViewer,
-} from "./workspace/scene";
+} from "./workspace/session";
 
 function bootPanel(): void {
   bindRuntime(
     write,
     currentOperationSequence,
-    wsChrome,
-    wsKeyRefresh,
     () => WS.list,
     (id) => {
       WS.list = id;
@@ -92,7 +87,7 @@ function bootPanel(): void {
   initSelectors();
   initCommands();
   initPmSync();
-  initWorkspaceScene();
+  initWorkspaceSession();
   initGraphController();
   initDrawerController();
   initViewsController();
@@ -226,8 +221,6 @@ function bootPanel(): void {
     workspacePositions,
     workspaceSelection: wsSelection,
     workspaceViewer: wsViewer,
-    workspaceGraphRuntime,
-    workspaceGraphLibrary,
     workspaceHistory: historyStore,
     writeForTest: (
       kind: string,
@@ -237,8 +230,9 @@ function bootPanel(): void {
     ) => {
       write(kind, id, patch, remove);
     },
-    wsGraph: () => WS.graph,
-    wsFly: (area: string) => wsFlyArea(area),
+    // The workspace is plain HTML since ADR 0005; both names stay for scripts that call them (C6).
+    wsGraph: () => null,
+    wsFly: (area: string) => wsOpenArea(area),
     exportBaseline: () =>
       exportBaseline({
         layout: WSV.layout,

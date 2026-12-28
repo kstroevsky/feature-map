@@ -64,6 +64,7 @@ import {
   SUG,
   VAR,
   WORDS,
+  WSGROUPS,
   WSTAT,
   type VariantInfo,
 } from "./project-data";
@@ -330,6 +331,23 @@ export function wsSetBy(r: AppFeatureRow): boolean {
   return !!pmF(r.id).cond;
 }
 
+/** What a tile says: "needs decision" split into a call that blocks the feature and a mere suggestion about it. */
+export function tileStatusOf(r: AppFeatureRow) {
+  return fmCore().tileStatus({
+    status: wsStatus(r),
+    setBy: wsSetBy(r),
+    openCalls: openCount(r) + Number(needsVariant(r)),
+    suggestionKinds: r.sugg.filter((s) => !suggStatus(s.id)).map((s) => s.kind),
+  });
+}
+
+/** The workspace status that lists and the filter use; it agrees with the tiles. */
+export function wsGroup(r: AppFeatureRow): string {
+  const status = tileStatusOf(r);
+  if (status === "ready") return "approved";
+  return status === "idea" || status === "update" ? "ideas" : status;
+}
+
 export function wsShown(): AppFeatureRow[] {
   const f = st.f.cond || [];
   return feats.filter((r) => wsStatus(r) !== "out" || f.includes("out"));
@@ -522,11 +540,13 @@ export function projectListsFor(opts: {
 }
 
 function wsListsRaw(): WorkspaceListView[] {
+  const features = wsShown();
+  const ideas = features.some((r) => wsGroup(r) === "ideas");
   return projectListsFor({
     savedLists: myLists(),
-    statusDefinitions: WSTAT,
-    features: wsShown(),
-    statusOf: wsStatus,
+    statusDefinitions: ideas ? WSGROUPS : WSTAT,
+    features,
+    statusOf: wsGroup,
     savedOrders: PM.list,
   });
 }
@@ -1449,8 +1469,8 @@ export function initSelectors(): void {
       {
         k: "cond",
         t: "Workspace status",
-        vals: WSTAT,
-        get: (r: AppFeatureRow) => [wsStatus(r)],
+        vals: WSGROUPS,
+        get: (r: AppFeatureRow) => [wsGroup(r)],
       },
       {
         k: "phase",

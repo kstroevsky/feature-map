@@ -8,13 +8,10 @@ export interface WorkspaceSessionFields {
   confirmDeleteList: string;
   listQuery?: string;
   menuFocus?: boolean;
-  afocus?: string;
-  level?: "macro" | "micro";
-  keyFlip?: Readonly<Record<string, boolean>>;
 }
 
 const sessionFields =
-  "peek focus list menu confirmDeleteList listQuery menuFocus afocus level keyFlip".split(
+  "peek focus list menu confirmDeleteList listQuery menuFocus".split(
     " ",
   ) as (keyof WorkspaceSessionFields)[];
 

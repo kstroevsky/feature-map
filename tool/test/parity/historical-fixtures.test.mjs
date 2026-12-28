@@ -90,10 +90,7 @@ async function replayKeyboard(page, url) {
         workspace: {
           selection: panel.ws.sel.slice(),
           menu: panel.ws.menu,
-          layout: panel.wsView.layout,
-          layers: { ...panel.wsView.layers },
-          lines: !!panel.wsView.lines,
-          areaLinks: !!panel.wsView.areaLinks,
+          links: { ...(panel.wsView.links || panel.wsView.layers) },
         },
       };
     })()`);
@@ -274,54 +271,29 @@ async function replayKeyboard(page, url) {
     const deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
       const ws = FeatureMapPanel.ws;
-      if (ws.graph && ws.drawn && !ws.busy && !ws.again && ws.level) return true;
+      if (ws.drawn && !ws.busy && !ws.again && ws.level) return true;
       await new Promise(resolve => setTimeout(resolve, 25));
     }
-    throw new Error("Workspace graph did not finish initial rendering");
+    throw new Error("Workspace did not finish initial rendering");
   })()`);
   const workspace = await record("workspace-initial");
   assert.equal(workspace.mode, "ws");
-  await page.key("f");
-  assert.equal(
-    (await record("workspace-force-layout")).workspace.layout,
-    "force",
-  );
-  await page.key("h");
-  assert.equal(
-    (await record("workspace-hierarchy-layout")).workspace.layout,
-    "hierarchy",
-  );
-  await page.key("1");
-  assert.equal(
-    (await record("workspace-flow-layer")).workspace.layers.flow,
-    !workspace.workspace.layers.flow,
-  );
-  await page.key("2");
-  assert.equal(
-    (await record("workspace-decision-layer")).workspace.layers.decision,
-    !workspace.workspace.layers.decision,
-  );
-  for (const [key, layer] of [
+  // The tile map has one layout and no permanent lines, so F, H, 6 and 7 of 0.11.0 are not replayed.
+  for (const [key, link] of [
+    ["1", "flow"],
+    ["2", "decision"],
     ["3", "screen"],
     ["4", "needs"],
     ["5", "related"],
   ]) {
     await page.key(key);
+    const now = await record(`workspace-${link}-links`);
     assert.equal(
-      (await record(`workspace-${layer}-layer`)).workspace.layers[layer],
-      !workspace.workspace.layers[layer],
+      now.workspace.links[link],
+      !workspace.workspace.links[link],
+      `${key} switches ${link}`,
     );
   }
-  await page.key("6");
-  assert.notEqual(
-    (await record("workspace-all-lines")).workspace.lines,
-    workspace.workspace.lines,
-  );
-  await page.key("7");
-  assert.notEqual(
-    (await record("workspace-area-links")).workspace.areaLinks,
-    workspace.workspace.areaLinks,
-  );
   await page.key(".");
   assert.equal(
     (await record("workspace-filters-open")).workspace.menu,
@@ -355,6 +327,18 @@ async function replayKeyboard(page, url) {
     0,
   );
   assert.deepEqual(page.errors, []);
+  // Shared decisions start switched on now, so what each key changed is compared, not where it started.
+  const start = workspace.workspace.links;
+  for (const seen of Object.values(observations)) {
+    const { links } = seen.workspace;
+    seen.workspace.links = Object.keys(start).filter(
+      (k) => links[k] !== start[k],
+    );
+    if (seen.mode !== "ws") continue;
+    // The map walks area by area; 0.11.0 kept the order of the view before it until its second draw.
+    seen.nav.sort();
+    delete seen.index;
+  }
   return observations;
 }
 
@@ -471,7 +455,7 @@ async function replayWritableQueue(page, url) {
     const deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
       const ws = FeatureMapPanel.ws;
-      if (FeatureMapPanel.state.mode === "ws" && ws.graph && ws.drawn && !ws.busy && !ws.again) return;
+      if (FeatureMapPanel.state.mode === "ws" && ws.drawn && !ws.busy && !ws.again) return;
       await new Promise(resolve => setTimeout(resolve, 25));
     }
     throw new Error("Writable Workspace did not finish drawing");

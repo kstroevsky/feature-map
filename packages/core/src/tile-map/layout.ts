@@ -6,6 +6,9 @@ export const TILE_PITCH = 37;
 export const TILE_BOX_PAD = 14;
 const GAP = 10;
 const ROW_GAP = 8;
+/** The bar of a normal box and the space between it and a note on its line. */
+const BAR = 108;
+const NOTE_GAP = 10;
 const SMALL_AREA = 15;
 /** From the top of a box to its first tile: a small area stacks its title, bar and note. */
 const HEAD = { normal: 45, small: 78 };
@@ -29,6 +32,8 @@ export interface TileMapBox {
   w: number;
   h: number;
   small: boolean;
+  /** Title and note do not fit in one line: the note goes to the line of the bar. */
+  long: boolean;
 }
 
 export interface TileMapLayout {
@@ -58,8 +63,11 @@ function measure(area: TileMapArea, width: number): Measured {
     fit,
     Math.max(2, Math.ceil(count / (small ? 4 : 5))),
   );
-  const head = small ? area.titleWidth : area.titleWidth + 10 + area.noteWidth;
   const tiles = columns * TILE_PITCH - (TILE_PITCH - TILE) - 4;
+  // A title may take the whole line; the note then stands beside the bar.
+  const head = small
+    ? area.titleWidth
+    : Math.max(area.titleWidth, BAR + NOTE_GAP + area.noteWidth);
   return {
     ...area,
     small,
@@ -139,7 +147,16 @@ export function layoutTileMap(
       const share = Math.round(box.need + (spare * box.ids.length) / count);
       const last = index === row.length - 1;
       const w = Math.min(most, last ? width - x : share);
-      boxes.push({ area: box.area, x, y, w, h: height, small: box.small });
+      const line = box.titleWidth + NOTE_GAP + box.noteWidth;
+      boxes.push({
+        area: box.area,
+        x,
+        y,
+        w,
+        h: height,
+        small: box.small,
+        long: !box.small && line > w - 2 * TILE_BOX_PAD,
+      });
       const top = y + (box.small ? HEAD.small : HEAD.normal);
       // Whole columns first; the last row is the short one, so every column starts at the top.
       const full = box.ids.length - (box.rows - 1) * box.columns;

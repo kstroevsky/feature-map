@@ -1,0 +1,70 @@
+// Where every area and every tile stands.
+import { T } from "../../dom";
+import { fmCore } from "../../globals";
+import { AREAS, feats } from "../../project-data";
+
+export type Point = { x: number; y: number };
+export type Layout = ReturnType<ReturnType<typeof fmCore>["layoutTileMap"]>;
+
+export const TILE = 30;
+
+let ruler: CanvasRenderingContext2D | null = null;
+export function textWidth(text: string, font: string): number {
+  ruler ||= document.createElement("canvas").getContext("2d");
+  if (!ruler) return text.length * 7;
+  ruler.font = `${font} ${getComputedStyle(document.body).fontFamily}`;
+  return Math.ceil(ruler.measureText(text).width);
+}
+
+let placed: { key: string; layout: Layout } | null = null;
+
+/** The same width always gives the same places: filters, lists, approvals and open cards never move a tile. */
+export function layoutFor(width: number): Layout {
+  // The words are part of the key: a change of language changes how much room titles need.
+  const key = [width, feats.length, T("No decisions")].join("|");
+  if (placed?.key === key) return placed.layout;
+  const note = Math.max(
+    textWidth(T("No decisions"), "400 12px"),
+    textWidth(T("99 waiting"), "400 12px"),
+  );
+  const byArea = new Map<string, string[]>();
+  for (const r of feats) {
+    const ids = byArea.get(r.area) || [];
+    byArea.set(r.area, ids);
+    ids.push(r.id);
+  }
+  const names = [...new Set([...AREAS, ...byArea.keys()])];
+  const layout = fmCore().layoutTileMap(
+    names.map((area) => {
+      const ids = byArea.get(area) || [];
+      return {
+        area,
+        ids,
+        titleWidth:
+          textWidth(T(area), "500 13.5px") +
+          8 +
+          textWidth(`${ids.length}/${ids.length}`, "400 12.5px"),
+        noteWidth: note,
+      };
+    }),
+    width,
+  );
+  placed = { key, layout };
+  return layout;
+}
+
+const center = (p: Point): Point => ({
+  x: p.x + TILE / 2,
+  y: p.y + TILE / 2,
+});
+
+export function centersOf(layout: Layout): Record<string, Point> {
+  return Object.fromEntries(
+    Object.entries(layout.tiles).map(([id, p]) => [id, center(p)]),
+  );
+}
+
+/** Measure again on the next draw. */
+export function forgetPlaces(): void {
+  placed = null;
+}

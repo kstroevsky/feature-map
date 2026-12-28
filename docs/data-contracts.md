@@ -30,11 +30,11 @@ Keep `#workspace`, `#graph`, `#overview`, `#table`, `#features`, `#roadmap`, `#f
 
 ## C5 — Local browser storage
 
-The main key is `project.storeKey` or `fmap-ui-<slug>-v2`, with a `-ws` companion and a `-seen` visit marker. Main fields include `f`, `sugg`, `group`, `sort`, `dir`, `collapsed`, `sugFilter`, `rphase`, `fold`, `ovColor`, `ovNames`, `mode`, `layers`, `flowsOff`, and `qOpen`. Workspace fields include `layout`, `layers`, `rail`, `apos`, `mpos`, `lines`, `areaLinks`, `key`, `flow`, and `screenLines`. New formats must upgrade existing keys before writing.
+The main key is `project.storeKey` or `fmap-ui-<slug>-v2`, with a `-ws` companion and a `-seen` visit marker. Main fields include `f`, `sugg`, `group`, `sort`, `dir`, `collapsed`, `sugFilter`, `rphase`, `fold`, `ovColor`, `ovNames`, `mode`, `layers`, `flowsOff`, and `qOpen`. Workspace fields include `layout`, `layers`, `rail`, `apos`, `mpos`, `lines`, `areaLinks`, `key`, `flow`, and `screenLines`. Since [ADR 0005](adr/0005-tile-map-workspace.md) there is also `links`, the kinds of links the tile map shows (`flow`, `decision`, `screen`, `needs`, `related`); the fields only the graph used are kept as they were stored. New formats must upgrade existing keys before writing.
 
 ## C6 — Browser test API
 
-Keep `window.FeatureMapPanel.state`, `.pm`, `.ws`, `.wsView`, `.wsGraph()`, `.wsFly(area)`, and `.connectWith(db,user)` and the existing `[data-fkey]` selectors. Browser tests currently read `state.gsel`, `state.layers`, `pm.canWrite`, `pm.feat`, `pm.list`, `pm.loaded`, `ws.boxes`, `ws.busy`, `ws.level`, and `ws.pos`. Preserve `FeatureBind` behavior and selectors used elsewhere in the tests. The extra `.exportBaseline()` gives an independently captured projection from the legacy calculations. Golden files are in `tool/test/fixtures/` for the local and PM-overridden cases.
+Keep `window.FeatureMapPanel.state`, `.pm`, `.ws`, `.wsView`, `.wsGraph()`, `.wsFly(area)`, and `.connectWith(db,user)` and the existing `[data-fkey]` selectors. Browser tests currently read `state.gsel`, `state.layers`, `pm.canWrite`, `pm.feat`, `pm.list`, `pm.loaded`, `ws.boxes`, `ws.busy`, `ws.level`, and `ws.pos`. `.wsGraph()` returns `null` since the workspace is no longer drawn by a graph library. Preserve `FeatureBind` behavior and selectors used elsewhere in the tests. The extra `.exportBaseline()` gives an independently captured projection from the legacy calculations. Golden files are in `tool/test/fixtures/` for the local and PM-overridden cases.
 
 ## C7 — Project localization
 
@@ -68,7 +68,7 @@ Also additive and optional, on each answer in `plan/app.json`: `commit` (the com
 
 ## C12 — Graph runtime
 
-The workspace lazy-loads exactly `@antv/g6@5.1.1` with `G6_SRI`. Tests can load a local cached copy only after verifying the same SHA-384 SRI. Keep the existing layout and interaction workarounds. The dependency is deliberately pinned pending provenance/security review of later versions.
+The panel loads no graph library since [ADR 0005](adr/0005-tile-map-workspace.md): the workspace is drawn by the panel itself. If G6 is ever loaded again, it must be exactly `@antv/g6@5.1.1` from jsDelivr with its verified SHA-384 hash. 5.2.1 and 5.3.1 are malicious (MAL-2026-3982) and must never be used; any other version needs a provenance and security review first.
 
 ## Baseline acceptance and unresolved checks
 

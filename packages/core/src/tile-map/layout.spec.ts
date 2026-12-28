@@ -75,6 +75,16 @@ describe("tile map layout", () => {
     expect(at(3)).toEqual({ x: at(0).x + TILE_PITCH, y: at(0).y });
   });
 
+  it("moves the note to the line of the bar rather than widen a box for a long title", () => {
+    const wide = { ...area("One", 44), titleWidth: 300, noteWidth: 80 };
+    const short = { ...area("Two", 44), titleWidth: 120, noteWidth: 80 };
+    const { boxes } = layoutTileMap([wide, short], 720);
+    expect(boxes.map((box) => [box.y, box.long])).toEqual([
+      [0, true],
+      [0, false],
+    ]);
+  });
+
   it("does not stretch a few features across a wide screen", () => {
     const { boxes } = layoutTileMap([area("One", 4), area("Two", 3)], 1300);
     expect(boxes.map((box) => box.w < 220)).toEqual([true, true]);
