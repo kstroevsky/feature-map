@@ -113,6 +113,8 @@ export function WorkspaceMap(props: WorkspaceMapProps) {
   const near = info && hover.resting && !props.pin && !props.path ? info : null;
 
   const shown = previewed || ties?.ids;
+  // A preview takes the place of the user flow as a whole: its line, its numbers and the marks under them.
+  const path = shown ? null : props.path;
   const map = useMemo(() => {
     const lit = shown && new Set(shown);
     const unseen = previewed ? UNSEEN.preview : UNSEEN.tied;
@@ -165,7 +167,7 @@ export function WorkspaceMap(props: WorkspaceMapProps) {
 
   return (
     <div
-      className={"wm" + (lasso.box ? " drawing" : "")}
+      className={"wm" + (lasso.box ? " drawing" : "") + (path ? " steps" : "")}
       style={{ width, height }}
       onPointerDown={lasso.start}
       onPointerOver={(event) => {
@@ -208,7 +210,7 @@ export function WorkspaceMap(props: WorkspaceMapProps) {
     >
       {map}
       <svg className="wires" width={width} height={height} aria-hidden="true">
-        {props.path ? <Wires wire={props.path} kind="path" /> : null}
+        {path ? <Wires wire={path} kind="path" /> : null}
         {props.pin && !previewed && !ties ? (
           <Wires wire={props.pin} kind="pin" />
         ) : null}
@@ -226,9 +228,7 @@ export function WorkspaceMap(props: WorkspaceMapProps) {
               />
             ))
         : null}
-      {props.path && !previewed && !ties ? (
-        <FlowPath path={props.path} />
-      ) : null}
+      {path ? <FlowPath path={path} /> : null}
       {previewed || ties
         ? null
         : props.pills.map((pill) => (

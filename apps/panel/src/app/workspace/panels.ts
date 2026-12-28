@@ -109,9 +109,9 @@ export function buildSideProps() {
     },
     onMark: wsSpotlight,
     onPreviewMark: (key: string) =>
-      showPreview(key ? wsMark(key)?.ids || null : null),
+      showPreview((key !== WS.mark && wsMark(key)?.ids) || null),
     onPreviewList: (id: string) =>
-      showPreview(id ? wsList(id)?.ids || null : null),
+      showPreview((id !== WS.list && wsList(id)?.ids) || null),
     onFind: () => wsMenu("lists"),
     onNewList: () => {
       if (!wsTargets().length) {
@@ -204,7 +204,8 @@ export const workView = (item: ReturnType<typeof openWork>[number]) => {
     on: WS.mark === "ask:" + item.id,
     onMark: () => wsSpotlight("ask:" + item.id),
     onOpen: item.open,
-    onPreview: (enter: boolean) => showPreview(enter ? item.ids : null),
+    onPreview: (enter: boolean) =>
+      showPreview(enter && WS.mark !== "ask:" + item.id ? item.ids : null),
   };
 };
 

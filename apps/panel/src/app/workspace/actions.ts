@@ -7,6 +7,7 @@ import { wsList } from "../selectors";
 import { st } from "../ui-state";
 import { TILE_NAMES, wsLit } from "./marks";
 import { wsTiles } from "./model";
+import { showPreview } from "./preview";
 import { WS, WSV, wsSave, wsSelection } from "./session";
 
 export function wsSelect(ids: readonly string[], addTo?: boolean): void {
@@ -75,6 +76,8 @@ export function wsFocusList(id: string, additive: boolean): void {
   }
   WS.list = WS.list === id ? "" : id;
   WS.mark = "";
+  // The pointer still rests on the row that was clicked: show what was chosen, not the preview of it.
+  showPreview(null);
   rtRenderWork();
 }
 
@@ -83,6 +86,7 @@ export function wsSpotlight(key: string): void {
   WS.mark = WS.mark === key ? "" : key;
   WS.list = "";
   WS.menu = "";
+  showPreview(null);
   rtRenderWork();
 }
 

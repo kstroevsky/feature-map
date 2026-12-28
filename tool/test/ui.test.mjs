@@ -9408,6 +9408,43 @@ wsTest(
         false,
         "Escape puts the flow away",
       );
+      // The same with a real pointer, which stays on the row after the click.
+      const rest = async (fkey, click) => {
+        const [x, y] = await page.eval(`(() => {
+          const row = document.querySelector('[data-fkey="${fkey}"]');
+          row.scrollIntoView({ block: "nearest" });
+          const r = row.getBoundingClientRect();
+          return [r.x + 20, r.y + r.height / 2];
+        })()`);
+        await page.mouse("move", x, y);
+        await page.eval("new Promise((done) => setTimeout(done, 250))");
+        if (click) await page.click(x, y);
+        await page.eval("new Promise((done) => setTimeout(done, 250))");
+      };
+      const drawn = () =>
+        page.eval(`({
+          steps: document.querySelectorAll('.wm .step').length,
+          line: !!document.querySelector('.w-path path'),
+          blank: [...document.querySelectorAll('[data-tile] > *')]
+            .filter(n => getComputedStyle(n).visibility === 'hidden').length > 0,
+        })`);
+      const whole = { steps: 3, line: true, blank: true };
+      await rest("wl:smart:flow:first", true);
+      assert.deepEqual(
+        await drawn(),
+        whole,
+        "the numbers show at once, while the pointer is still on the flow",
+      );
+      await rest("wl:smart:flow:second");
+      assert.deepEqual(
+        await drawn(),
+        { steps: 0, line: false, blank: false },
+        "a preview of another flow leaves no half of the first one behind",
+      );
+      await rest("wl:smart:flow:first");
+      assert.deepEqual(await drawn(), whole, "and the chosen flow comes back");
+      await page.mouse("move", 5, 5);
+      await press("Escape");
       await open("", "flows");
       await page.eval(`(() => {
       const pm = FeatureMapPanel.pm;

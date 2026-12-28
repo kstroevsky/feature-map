@@ -128,6 +128,25 @@ describe("the tile map", () => {
     expect(flow).toContain("Share a link");
   });
 
+  it("puts a user flow away as a whole while something else is previewed", () => {
+    const path = {
+      line: "M0 0L9 9",
+      head: "",
+      stops: [{ id: "a", n: 1, x: 0, y: 0 }],
+      tags: [{ x: 4, y: 4, text: "Share a link" }],
+    };
+    const tiles = [tile("a", { ring: " sp" }), tile("b")];
+    expect(draw(tiles, { path })).toContain('class="wm steps"');
+    const other = draw(tiles, {
+      path,
+      preview: { get: () => ["b"], subscribe: () => none },
+    });
+    expect(other).toContain('class="wm"');
+    expect(other).not.toContain('class="w-path"');
+    expect(other).not.toContain('class="step"');
+    expect(other).not.toContain("Share a link");
+  });
+
   it("dims the rest while a list is pointed at, without moving a tile", () => {
     const tiles = [tile("a"), tile("b", { x: 60 })];
     const pills = [{ id: "a", n: 1, x: 5, y: 5, opacity: 1 }];
