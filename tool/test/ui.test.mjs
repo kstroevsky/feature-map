@@ -7574,7 +7574,7 @@ wsTest(
       page.eval(`document.querySelector('[data-fkey="${fkey}"]').click()`);
     const fly = (area) => page.eval(`FeatureMapPanel.wsFly('${area}')`);
     try {
-      for (const width of [1440, 1180, 1024, 390]) {
+      for (const width of [1440, 1280, 1024, 390]) {
         await page.viewport(width, 900);
         await wsOpen("workspace", true);
         await connectDb();
@@ -7608,6 +7608,16 @@ wsTest(
           await tap("wkf:st:decision");
           await same("a spotlight");
           await tap("wkf:st:decision");
+          await page.eval(`(() => {
+            const { pm } = FeatureMapPanel;
+            pm.list.long = { title: "Everything to show on the first call with the new team", ids: ["export"] };
+            pm.ver++;
+          })()`);
+          await fly("");
+          await tap("wl:long");
+          assert.match(await text("#fhead"), /Everything to show/);
+          await same("opening a list with a long name");
+          await press("Escape");
           await press("1");
           await same("switching a kind of link off");
           await press("1");
