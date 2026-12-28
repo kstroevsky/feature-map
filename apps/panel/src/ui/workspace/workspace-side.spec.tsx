@@ -193,12 +193,15 @@ describe("the row above the map", () => {
     onClear: none,
   });
 
-  it("names what to decide first, and leaves the room to the map when nothing waits", () => {
+  it("names what to decide first, and says so when nothing waits", () => {
     const html = draw(null);
     expect(html).toContain("All 12 open items");
     expect(html).toContain("<b>#1</b>");
     expect(html).toContain("6 features wait • Share");
-    expect(draw(null, [], 0)).toBe("");
+    const quiet = draw(null, [], 0);
+    expect(quiet).toContain("Decide first");
+    expect(quiet).toContain("No open items");
+    expect(quiet).not.toContain("<button");
   });
 
   it("becomes the actions of a selection; two features can be linked", () => {
@@ -206,5 +209,20 @@ describe("the row above the map", () => {
       / disabled/.test(tag(draw(selected(count)), 'data-fkey="wb:Link"')!);
     expect(draw(selected(2))).not.toContain("Decide first");
     expect([off(1), off(2), off(3)]).toEqual([true, false, true]);
+  });
+
+  it("takes features off the open list with a short button, whatever the list is called", () => {
+    const html = draw({
+      ...selected(1),
+      rmList: "A very long name of a list",
+    });
+    const button = tag(
+      html,
+      'data-fkey="wb:Remove from “A very long name of a list”"',
+    );
+    expect(button).toBeDefined();
+    expect(html).toContain("Remove from the list");
+    expect(html).not.toContain(">Remove from “");
+    expect(draw(selected(1))).not.toContain("Remove from");
   });
 });

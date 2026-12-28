@@ -42,10 +42,10 @@ export type ViewModeControlsProps =
       menu: string;
       sideOpen: boolean;
       filterCount: number;
-      /** The list or the group of features that is lit; null when the whole map is. */
+      /** The list, the group or the filters that light a part of the map; null when the whole map is lit. */
       now: {
         title: string;
-        count: number;
+        count: number | null;
         onOpen: (() => void) | null;
       } | null;
       summary: string;

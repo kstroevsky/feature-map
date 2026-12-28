@@ -1,12 +1,8 @@
 import { renderToStaticMarkup } from "../../test/render-markup";
 import { describe, expect, it } from "vitest";
 import type { TileLook } from "./tile";
-import {
-  WorkspaceMap,
-  type MapBox,
-  type MapTile,
-  type WorkspaceMapProps,
-} from "./workspace-map";
+import type { MapBox, MapTile, WorkspaceMapProps } from "./workspace-map";
+import { WorkspaceStage } from "./workspace-stage";
 
 const look = (status: string, more: Partial<TileLook> = {}): TileLook => ({
   status,
@@ -50,7 +46,7 @@ const box = (tiles: MapTile[], more: Partial<MapBox> = {}): MapBox => ({
 const none = () => {};
 const draw = (tiles: MapTile[], more: Partial<WorkspaceMapProps> = {}) =>
   renderToStaticMarkup(
-    <WorkspaceMap
+    <WorkspaceStage
       view="map"
       width={400}
       height={300}
@@ -146,6 +142,12 @@ describe("the tile map", () => {
     expect(places(one(lit, "b"))).toEqual(places(one(calm, "b")));
     expect(calm).toContain('class="pn"');
     expect(lit).not.toContain('class="pn"');
+  });
+
+  it("says so when the product has no features yet", () => {
+    expect(draw([], { boxes: [] })).toBe(
+      '<p class="g-empty">No features yet.</p>',
+    );
   });
 
   it("gives an area its count, what waits there and room for a long title", () => {

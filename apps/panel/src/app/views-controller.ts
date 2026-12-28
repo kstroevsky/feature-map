@@ -1114,7 +1114,7 @@ function renderOvCtl() {
   if (st.mode === "table") {
     props = { mode: "table", t: T };
   } else if (st.mode === "ws") {
-    props = buildToolbarProps(filterCount);
+    props = buildToolbarProps(filterCount, clearAll);
   } else if (st.mode === "graph") {
     props = {
       mode: "graph",

@@ -851,7 +851,8 @@
   "Open it": "Открыть",
   "In the workspace": "В рабочем месте",
   "An open question, a conflict or a way to choose waits for a call": "Ждёт решения: открытый вопрос, противоречие или выбор варианта",
-  "Nothing blocks it; a suggestion about it waits for a call": "Ничего не мешает, но есть предложение, которое ждёт вашего решения"
+  "Nothing blocks it; a suggestion about it waits for a call": "Ничего не мешает, но есть предложение, которое ждёт вашего решения",
+  "No open items": "Открытых вопросов нет"
  },
  "phrases": {
   "changed on the design": "изменилось в дизайне",

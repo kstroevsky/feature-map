@@ -61,6 +61,13 @@ function SelectionBar(
     kbd: string,
     run: () => void,
   ): ActionBarButtonSpec => ["wb:" + label, t(label), kbd, run];
+  /** The open list is named on the left, so the button stays short and the bar stays one line. */
+  const remove = (list: string): ActionBarButtonSpec => [
+    "wb:Remove from “" + list + "”",
+    t("Remove from the list"),
+    "",
+    props.onRmList,
+  ];
   return (
     <FloatingActionBar
       className="ws-bar"
@@ -72,9 +79,7 @@ function SelectionBar(
         pop("Priority…", "⇧1–4", "prio"),
         pop("Phase…", "", "phase"),
         pop("Add to list…", "l", "add"),
-        ...(props.rmList
-          ? [act("Remove from “" + props.rmList + "”", "", props.onRmList)]
-          : []),
+        ...(props.rmList ? [remove(props.rmList)] : []),
         pop("Position…", "p", "pos"),
         act("To the top", "t", props.onTop),
         pop("Note", "n", "note"),
@@ -92,7 +97,16 @@ function SelectionBar(
 export function WorkspaceRow(props: WorkspaceRowProps) {
   const { t, selection } = props;
   if (selection) return <SelectionBar {...selection} t={t} />;
-  if (!props.total) return null;
+  if (!props.total) {
+    return (
+      <div className="wq">
+        <div className="wq-h">
+          <h2 className="eyebrow">{t("Decide first")}</h2>
+        </div>
+        <p>{t("No open items")}</p>
+      </div>
+    );
+  }
   return (
     <div className="wq">
       <div className="wq-h">

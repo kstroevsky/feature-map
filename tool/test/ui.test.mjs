@@ -7315,26 +7315,13 @@ async function wsOpen(hash = "workspace", fresh = false) {
 const wsState = (k) =>
   page.eval(`JSON.parse(JSON.stringify(FeatureMapPanel.ws.${k}))`);
 const TILE_OF = (id) => `document.querySelector('[data-tile="${id}"]')`;
-/**
- * The middle of a tile on the screen, scrolled to as a person would. The map gets narrower a frame after a list opens
- * beside it, so aim only once the tile has stood still for a few frames.
- */
+/** The middle of a tile on the screen, scrolled to as a person would. */
 const tileAt = (id) =>
-  page.eval(`(async () => {
-    const find = () => {
-      const tile = ${TILE_OF(id)};
-      tile.scrollIntoView({ block: "center" });
-      const r = tile.getBoundingClientRect();
-      return [r.x + r.width / 2, r.y + r.height / 2];
-    };
-    let at = find();
-    for (let still = 0, tries = 0; still < 3 && tries < 120; tries++) {
-      await new Promise((done) => requestAnimationFrame(done));
-      const now = find();
-      still = now[0] === at[0] && now[1] === at[1] ? still + 1 : 0;
-      at = now;
-    }
-    return at;
+  page.eval(`(() => {
+    const tile = ${TILE_OF(id)};
+    tile.scrollIntoView({ block: "center" });
+    const r = tile.getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + r.height / 2];
   })()`);
 async function clickTile(id, mods = []) {
   const [x, y] = await tileAt(id);
@@ -7570,6 +7557,110 @@ wsTest(
       ["share-link"],
       "a spotlight dims the other tiles where they are",
     );
+  },
+);
+
+wsTest(
+  "the map stands still on the page while features, lists and areas are chosen",
+  async () => {
+    // Where a tile is on the page itself: a row that grows above the map would push every tile from under the pointer.
+    const place = () =>
+      page.eval(`(async () => {
+        for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame);
+        const r = ${TILE_OF("export")}.getBoundingClientRect();
+        return [Math.round(r.x + scrollX), Math.round(r.y + scrollY)];
+      })()`);
+    const tap = (fkey) =>
+      page.eval(`document.querySelector('[data-fkey="${fkey}"]').click()`);
+    const fly = (area) => page.eval(`FeatureMapPanel.wsFly('${area}')`);
+    try {
+      for (const width of [1440, 1180, 1024, 390]) {
+        await page.viewport(width, 900);
+        await wsOpen("workspace", true);
+        await connectDb();
+        for (const view of ["", "Share"]) {
+          await fly(view);
+          const before = await place();
+          const same = async (what) =>
+            assert.deepEqual(
+              await place(),
+              before,
+              `${what} moves no tile at ${width} px${view ? " in an open area" : ""}`,
+            );
+          await clickTile("export", ["shift"]);
+          await same("selecting a feature");
+          assert.equal(
+            await page.eval("!!document.querySelector('.ws-bar')"),
+            true,
+            "the actions for the selection are there",
+          );
+          if (view) {
+            await press("Escape");
+            await same("clearing the selection");
+            continue;
+          }
+          await tap("wl:smart:queue");
+          await same("opening the queue with a feature selected");
+          await press("Escape");
+          await same("clearing the selection with the queue open");
+          await press("Escape");
+          await same("closing the queue");
+          await tap("wkf:st:decision");
+          await same("a spotlight");
+          await tap("wkf:st:decision");
+          await press("1");
+          await same("switching a kind of link off");
+          await press("1");
+        }
+      }
+    } finally {
+      await page.viewport(1440, 900);
+    }
+  },
+);
+
+wsTest(
+  "a search says how many features it leaves lit, also when it leaves none",
+  async () => {
+    await wsOpen("workspace", true);
+    const search = (words) =>
+      page.eval(
+        `(q => { q.value = ${JSON.stringify(words)}; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`,
+      );
+    const now = () =>
+      page.eval(
+        "document.querySelector('.ws-now')?.textContent.trim() ?? null",
+      );
+    const says = async (words) =>
+      assert.equal(
+        await until(() => now().then((t) => t === words && t)),
+        words,
+        `the toolbar says it, not ${await now()}`,
+      );
+    assert.equal(
+      await now(),
+      null,
+      "nothing to say while the whole map is lit",
+    );
+    await search("export");
+    const lit = await until(() =>
+      litTiles().then((ids) => ids.length < 7 && ids),
+    );
+    assert.ok(lit.includes("export"));
+    await says(`${lit.length} of 7 match`);
+    await search("no feature is called this");
+    await says("No features match these filters.");
+    assert.deepEqual(await litTiles(), []);
+    await page.eval(
+      "document.querySelector('[data-fkey=\"wt:clear\"]').click()",
+    );
+    assert.equal(
+      await until(() => litTiles().then((ids) => ids.length === 7)),
+      true,
+      "the cross lights the whole map again",
+    );
+    assert.equal(await page.eval("document.getElementById('q').value"), "");
+    assert.equal(await now(), null);
   },
 );
 
@@ -8993,7 +9084,7 @@ wsTest(
     );
 
     await page.eval(
-      "[...document.querySelectorAll('.ws-bar button')].find(b => b.textContent.includes('Remove from “Team focus”')).click()",
+      `document.querySelector('[data-fkey="wb:Remove from “Team focus”"]').click()`,
     );
     assert.deepEqual(
       await until(() => members().then((ids) => ids.length === 0 && ids)),

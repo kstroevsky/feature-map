@@ -12,7 +12,7 @@ import {
 import { T, toast } from "../dom";
 import { BYID, feats, WREL } from "../project-data";
 import { rtGo, rtRenderWork } from "../runtime";
-import { splitWsLists, wsList } from "../selectors";
+import { match, splitWsLists, wsList } from "../selectors";
 import { featureFilters, PM } from "../ui-state";
 import {
   wsFocusList,
@@ -209,8 +209,9 @@ export const workView = (item: ReturnType<typeof openWork>[number]) => {
 };
 
 export function buildRowProps() {
-  // An area opened as a list shows its own open items.
-  const work = WS.area ? [] : openWork();
+  // An area opened as a list shows its own open items, so there the row is only for a selection.
+  if (!feats.length || (WS.area && !WS.sel.length)) return null;
+  const work = WS.sel.length ? [] : openWork();
   return {
     selection: WS.sel.length ? selectionProps() : null,
     first: work.slice(0, 3).map(workView),
@@ -222,7 +223,7 @@ export function buildRowProps() {
 }
 
 /** What the map shows right now, with a way back to everything. */
-function nowShowing() {
+function nowShowing(filterCount: number) {
   const L = WS.list ? wsList(WS.list) : null;
   if (L) {
     return {
@@ -232,12 +233,25 @@ function nowShowing() {
     };
   }
   const mark = wsMark();
-  if (!mark) return null;
-  const item = openWork().find((x) => "ask:" + x.id === WS.mark);
-  return { ...mark, count: mark.ids.length, onOpen: item?.open || null };
+  if (mark) {
+    const item = openWork().find((x) => "ask:" + x.id === WS.mark);
+    return { ...mark, count: mark.ids.length, onOpen: item?.open || null };
+  }
+  if (!filterCount || !feats.length) return null;
+  const n = feats.filter((r) => match(r)).length;
+  return {
+    title: T(
+      n ? `${n} of ${feats.length} match` : "No features match these filters.",
+    ),
+    count: null,
+    onOpen: null,
+  };
 }
 
-export function buildToolbarProps(filterCount: number) {
+export function buildToolbarProps(
+  filterCount: number,
+  clearFilters: () => void,
+) {
   const undo = WS.undo.at(-1) as { label?: string } | undefined;
   const redo = WS.redo.at(-1) as { label?: string } | undefined;
   const tiles = Object.values(wsTiles()).filter((x) => x.status !== "out");
@@ -249,7 +263,7 @@ export function buildToolbarProps(filterCount: number) {
     menu: WS.menu,
     sideOpen: !!WSV.rail,
     filterCount,
-    now: nowShowing(),
+    now: nowShowing(filterCount),
     summary: feats.length
       ? T(`${ready.length} of ${tiles.length} ready or approved`)
       : "",
@@ -258,6 +272,7 @@ export function buildToolbarProps(filterCount: number) {
     undoLabel: undo ? undo.label || "" : null,
     redoLabel: redo ? redo.label || "" : null,
     onClearNow: () => {
+      if (!WS.list && !WS.mark) return clearFilters();
       WS.list = "";
       WS.mark = "";
       rtRenderWork();
