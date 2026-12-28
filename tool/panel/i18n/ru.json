@@ -781,7 +781,77 @@
   "Before the last design change": "До последнего изменения дизайна",
   "No design board is bound to this way.": "К этому варианту не привязан ни один макет.",
   "The design did not load here; open it on the design.": "Дизайн здесь не загрузился; откройте его в просмотре дизайна.",
-  "The design did not load here.": "Дизайн здесь не загрузился."
+  "The design did not load here.": "Дизайн здесь не загрузился.",
+  "Ready": "Готово",
+  "You approved": "Вы одобрили",
+  "Decide": "Решить",
+  "Update": "Обновление",
+  "Refine": "Доработать",
+  "Experiment": "Эксперимент",
+  "Ready to approve": "Готово к одобрению",
+  "Idea to consider": "Идея на рассмотрение",
+  "Update to consider": "Обновление на рассмотрение",
+  "Ready or approved": "Готово или одобрено",
+  "Ideas & updates": "Идеи и обновления",
+  "Quality spec": "Требование к качеству",
+  "No links": "Нет связей",
+  "Some links": "Мало связей",
+  "Many links": "Много связей",
+  "Links are hidden": "Связи скрыты",
+  "Needed by this one": "Нужна этой функции",
+  "Needs this one": "Зависит от этой функции",
+  "Related by you": "Связали вы",
+  "Choose a way for": "Выберите вариант для",
+  "Lists and key": "Списки и обозначения",
+  "No decisions": "Нет вопросов",
+  "ready or approved": "готово или одобрено",
+  "ideas & updates": "идеи и обновления",
+  "need refinement": "на доработке",
+  "experimental": "эксперименты",
+  "Design changed since you approved it": "Дизайн изменился после вашего одобрения",
+  "The design changed since you approved this. Look at it again.": "Дизайн изменился после вашего одобрения. Посмотрите ещё раз.",
+  "Step": "Шаг",
+  "Linked to": "Связи с разделами:",
+  "Linked inside this area": "Связей внутри раздела",
+  "Other areas": "Другие разделы",
+  "All areas": "Все разделы",
+  "Show features by status": "Показать функции по статусу",
+  "Waiting here": "Ждут здесь",
+  "Linked areas": "Связанные разделы",
+  "in your queue": "в вашей очереди",
+  "Remove from the list": "Убрать из списка",
+  "Linked features": "Связанные функции",
+  "Open the area as a list": "Открыть раздел списком",
+  "Set by you": "Задано вами",
+  "Show less": "Свернуть",
+  "Show all": "Показать всё",
+  "Show fewer": "Показать меньше",
+  "State": "Состояние",
+  "Show it on the map": "Показать на карте",
+  "Add note": "Заметка",
+  "Add to list": "В список",
+  "See the design": "Открыть дизайн",
+  "Close the list": "Закрыть список",
+  "Drag a row to move it": "Перетащите строку, чтобы переставить",
+  "Move up": "Выше",
+  "Move down": "Ниже",
+  "Kinds of links": "Виды связей",
+  "Open items": "Открытые вопросы",
+  "Light up the features that wait for it": "Показать на карте функции, которые этого ждут",
+  "Features that do not match stay on the map, dimmed.": "Неподходящие функции остаются на карте, приглушёнными.",
+  "Decide first": "Решить сначала",
+  "Click to light it on the map; Shift-click to select its features": "Нажмите, чтобы подсветить на карте; Shift и щелчок выделят функции списка",
+  "Show the whole map": "Показать всю карту",
+  "Show or hide the lists and the key": "Показать или скрыть списки и обозначения",
+  "Go to the next tile": "Перейти к соседней плитке",
+  "Open an area as a list, and back": "Открыть раздел списком и вернуться",
+  "Status; place in the list": "Статус; место в списке",
+  "Add to a list; note; comment": "Добавить в список; заметка; комментарий",
+  "Undo; redo": "Отменить; повторить",
+  "Open it": "Открыть",
+  "In the workspace": "В рабочем месте",
+  "An open question, a conflict or a way to choose waits for a call": "Ждёт решения: открытый вопрос, противоречие или выбор варианта",
+  "Nothing blocks it; a suggestion about it waits for a call": "Ничего не мешает, но есть предложение, которое ждёт вашего решения"
  },
  "phrases": {
   "changed on the design": "изменилось в дизайне",
@@ -1965,6 +2035,62 @@
   [
    "^(.+) needs (.+)$",
    "$1 зависит от $2"
+  ],
+  [
+   "^(\\d+) of (\\d+) ready or approved$",
+   "Готово или одобрено: $1 из $2"
+  ],
+  [
+   "^Links: (\\d+) of (\\d+)$",
+   "Связи: $1 из $2"
+  ],
+  [
+   "^(\\d+) waiting$",
+   "{plural $1|ждёт|ждут|ждут} $1"
+  ],
+  [
+   "^(\\d+) features? waits?$",
+   "{plural $1|ждёт|ждут|ждут} $1 {plural $1|функция|функции|функций}"
+  ],
+  [
+   "^(\\d+) user flows?$",
+   "$1 {plural $1|общий сценарий|общих сценария|общих сценариев}"
+  ],
+  [
+   "^(\\d+) shared decisions?$",
+   "$1 {plural $1|общее решение|общих решения|общих решений}"
+  ],
+  [
+   "^(\\d+) common screens?$",
+   "$1 {plural $1|общий экран|общих экрана|общих экранов}"
+  ],
+  [
+   "^(\\d+) links? of yours$",
+   "$1 {plural $1|ваша связь|ваши связи|ваших связей}"
+  ],
+  [
+   "^All (\\d+) open items$",
+   "Все открытые вопросы: $1"
+  ],
+  [
+   "^All (\\d+) with reasons$",
+   "Все с причинами: $1"
+  ],
+  [
+   "^And (\\d+) more$",
+   "И ещё $1"
+  ],
+  [
+   "^Phase of (.+)$",
+   "Этап: $1"
+  ],
+  [
+   "^(\\d+) more about no feature on the map: Decisions$",
+   "Ещё $1 не о функциях на карте: «Решения»"
+  ],
+  [
+   "^Priority of (.+)$",
+   "Приоритет: $1"
   ]
  ]
 }
