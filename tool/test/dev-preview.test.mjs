@@ -1323,9 +1323,11 @@ test(
           /^Показать \d+ функц(?:ию|ии|ий) на макете /,
         );
         assert.match(labels.bound, /^\d+ привязанных элемента$/);
-        assert.match(
-          labels.walkthrough,
-          /^\d+ проход(?: по шагам|а по шагам|ов по шагам)$/,
+        // This board has no walkthroughs, and a zero is not worth a word.
+        assert.equal(labels.walkthrough, undefined);
+        assert.equal(
+          await page.eval('FeatureMapI18n.tr("2 walkthroughs")'),
+          "2 прохода по шагам",
         );
         assert.equal(labels.unbound, "Нет привязки");
         assert.equal(labels.link, "Открыть в Claude");

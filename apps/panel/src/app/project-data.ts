@@ -416,6 +416,8 @@ export let BOARDS!: Array<{
   canvas?: string;
   files?: string[];
 }>;
+/** The ids of the boards that a drawn file of a canvas stands on. */
+export let boardsOf!: (canvasId: string, file: string) => readonly string[];
 export let BMAP!: Record<
   string,
   {
@@ -676,6 +678,7 @@ export function initProjectData(): void {
   BOARDS = DESIGN_CATALOGUE.boards as typeof BOARDS;
   BMAP = DESIGN_CATALOGUE.boardById as typeof BMAP;
   SCREENS = DESIGN_CATALOGUE.screens as typeof SCREENS;
+  boardsOf = DESIGN_CATALOGUE.boardsOf;
 
   const resolveSources = core.createFeatureSourceResolver({
     boards: DESIGN_CATALOGUE.boards,
@@ -733,6 +736,7 @@ export function initProjectData(): void {
     boards: DESIGN_CATALOGUE.boards as unknown as Parameters<
       typeof core.buildFeatureRows
     >[0]["boards"],
+    boardsOf,
     bindingsByFeature: bindingsByFeature as Parameters<
       typeof core.buildFeatureRows
     >[0]["bindingsByFeature"],

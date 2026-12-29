@@ -179,6 +179,11 @@ function fixture(language) {
   write(path.join(dir, "plan", "flows.json"), FLOWS);
   for (const [kind, items] of Object.entries(CALLS))
     write(path.join(dir, "plan", `${kind}.json`), items);
+  // The way a project sorts what it drew: by files, with no word about their canvas.
+  write(path.join(dir, "plan", "boards.json"), [
+    { id: "b-write", title: "Writing", files: ["Editor.html"] },
+    { id: "b-share", title: "Sending", files: ["Share.html", "Empty.html"] },
+  ]);
   const load = () => ({ ...read(cfgFile), __dir: dir, __file: cfgFile });
   for (const [board, list] of [
     ["Editor.html", FEATURES.slice(0, 11)],
@@ -544,3 +549,83 @@ tabTest(
     }
   },
 );
+
+tabTest(
+  "Boards: a board that names its files counts what is bound on them, and its number leads to those features",
+  async () => {
+    await open("boards", 1440, "#boardTable tbody tr");
+    assert.deepEqual(
+      await browser.eval(`[...document.querySelectorAll('#boardTable tbody tr')].map((row) => [
+        row.querySelector('.tt').textContent,
+        row.cells[3].innerText.trim(),
+        row.cells[4].innerText.trim(),
+      ])`),
+      [
+        ["Writing", "11", "11 bound"],
+        ["Sending", "1", "1 bound"],
+      ],
+    );
+    await browser.eval(
+      "document.querySelector('#boardTable tbody .linkbtn').click()",
+    );
+    assert.ok(
+      await until(() =>
+        browser.eval(
+          "document.querySelectorAll('#v-work .ft tr.fr').length === 11",
+        ),
+      ),
+      "the eleven features of the board",
+    );
+  },
+);
+
+tabTest(
+  "Boards: a screen takes one line, and the ones without features wait behind one button",
+  async () => {
+    await open("boards", 1440, "#covTable tbody tr");
+    const rows = () =>
+      browser.eval(`[...document.querySelectorAll('#covTable tbody tr')].map((row) => ({
+        text: row.innerText.replace(/\\s+/g, ' ').trim(),
+        height: row.offsetHeight,
+      }))`);
+    const [editor, share, rest, ...more] = await rows();
+    assert.match(editor.text, /^Editor .*11 features/);
+    assert.match(share.text, /^Share .*Share by link/);
+    assert.match(rest.text, /^1 screen without features$/);
+    assert.equal(more.length, 0);
+    assert.ok(editor.height < 80, `one line, not ${editor.height} px`);
+
+    await browser.eval(
+      "document.querySelector('#covTable tr:first-child summary').click()",
+    );
+    assert.equal(
+      await browser.eval(
+        "[...document.querySelectorAll('#covTable tr:first-child .fchip')].filter((e) => e.offsetHeight >= 24).length",
+      ),
+      11,
+      "every feature is there, large enough to press",
+    );
+    await browser.eval(
+      "document.querySelector('[data-fkey=\"cov:rest\"]').click()",
+    );
+    assert.ok(
+      await until(async () =>
+        (await rows()).some((x) => /^Empty /.test(x.text)),
+      ),
+    );
+  },
+);
+
+tabTest("Boards on a phone: nothing is read sideways", async () => {
+  for (const width of [390, 320]) {
+    await open("boards", width, "#covTable tbody tr");
+    assert.deepEqual(
+      await browser.eval(`['covTable', 'boardTable'].filter((id) => {
+        const table = document.getElementById(id);
+        return [table, ...table.querySelectorAll('td, td *')].some((e) => e.getBoundingClientRect().right > innerWidth);
+      })`),
+      [],
+      `at ${width} px`,
+    );
+  }
+});

@@ -7024,7 +7024,7 @@ uiTest(
         page.eval(`(() => {
           // What is settled waits behind a button in each of the two lists.
           document
-            .querySelectorAll('.dfold[aria-expanded="false"]')
+            .querySelectorAll('.dgrid > .gbtn[aria-expanded="false"]')
             .forEach((fold) => fold.click());
           const question = document.querySelector('#d-question .sts')?.textContent?.trim();
           const conflict = document.querySelector('#d-conflict .sts')?.textContent?.trim();

@@ -7,6 +7,12 @@ export interface BoardTableProps {
   t: (text: string) => string;
 }
 
+const drawnIn = (board: BoardSummary) => (
+  <span className="sub mono" data-i18n-skip="">
+    {board.subtitle}
+  </span>
+);
+
 /** Read-only board summary. Navigation stays with the owning panel controller. */
 export function BoardTableBody({ rows, onSelectBoard, t }: BoardTableProps) {
   return (
@@ -22,18 +28,29 @@ export function BoardTableBody({ rows, onSelectBoard, t }: BoardTableProps) {
                 </span>
               )}
             </span>
-            <span className="sub mono" data-i18n-skip="">
-              {board.subtitle}
-            </span>
+            {board.files.length > 2 ? (
+              <details className="dd">
+                <summary data-i18n-skip="">
+                  {t(`${board.files.length} files`)}
+                </summary>
+                {drawnIn(board)}
+              </details>
+            ) : (
+              drawnIn(board)
+            )}
           </td>
           <td className="t" data-i18n-skip="">
             {board.use}
             {board.note && <span className="sub">{board.note}</span>}
           </td>
-          <td className="mono t" data-i18n-skip="">
+          <td
+            className={`mono t${board.screens === "—" ? " none" : ""}`}
+            data-l={t("Screens")}
+            data-i18n-skip=""
+          >
             {board.screens}
           </td>
-          <td className="r">
+          <td className="r" data-l={t("Features")}>
             {board.featureCount ? (
               <button
                 type="button"
@@ -50,15 +67,17 @@ export function BoardTableBody({ rows, onSelectBoard, t }: BoardTableProps) {
               <span className="muted">0</span>
             )}
           </td>
-          <td>
+          <td data-l={t("On the design")}>
             {board.boundCount ? (
               <span className="cov">
                 <span className="num">{t(`${board.boundCount} bound`)}</span>
-                <span className="who">
-                  {t(
-                    `${board.walkthroughCount} walkthrough${board.walkthroughCount === 1 ? "" : "s"}`,
-                  )}
-                </span>
+                {board.walkthroughCount > 0 && (
+                  <span className="who">
+                    {t(
+                      `${board.walkthroughCount} walkthrough${board.walkthroughCount === 1 ? "" : "s"}`,
+                    )}
+                  </span>
+                )}
               </span>
             ) : (
               <span className="muted">{t("Not bound")}</span>

@@ -317,7 +317,7 @@ describe("Boards sync, drift, and coverage views", () => {
       </table>,
     );
     expect(markup).toContain(
-      '<span class="cellrow"><span class="tt">Home</span><span class="tier t1" title="the legend">Agreed</span></span>',
+      '<span class="tt">Home</span><span class="cellrow"><span class="sub mono">Main</span><span class="tier t1" title="the legend">Agreed</span></span>',
     );
     expect(markup).toContain('<span class="tier">Refused</span>');
     expect(markup.match(/class="tier/g)).toHaveLength(2);

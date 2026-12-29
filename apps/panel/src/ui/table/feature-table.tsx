@@ -5,7 +5,7 @@ import {
   FeatureFlags,
   FeatureStatusBadge,
   StatusBar,
-  SvgIcon,
+  FoldButton,
 } from "../shared/feature-badges";
 
 export interface FeatureTableFlag {
@@ -285,14 +285,11 @@ export function FeatureTableBody({
           {group.key ? (
             <tr className="gh">
               <th colSpan={7} scope="rowgroup">
-                <button
-                  type="button"
-                  className="gbtn"
-                  aria-expanded={!group.collapsed}
-                  data-fkey={"g:" + groupBy + ":" + group.key}
-                  onClick={() => onToggleGroup(group.key)}
+                <FoldButton
+                  open={!group.collapsed}
+                  fkey={"g:" + groupBy + ":" + group.key}
+                  onToggle={() => onToggleGroup(group.key)}
                 >
-                  <SvgIcon name="i-chev" className="icon chev" />
                   {groupBy === "area" ? group.label : t(group.label)}
                   <span className="n">{group.rows.length}</span>
                   {group.subtitle ? (
@@ -302,7 +299,7 @@ export function FeatureTableBody({
                     counts={group.statusCounts}
                     total={group.rows.length}
                   />
-                </button>
+                </FoldButton>
               </th>
             </tr>
           ) : null}

@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { SvgIcon } from "../shared/feature-badges";
+import { FoldButton } from "../shared/feature-badges";
 import {
   DisclosureNoteSlot,
   FeatureChipList,
@@ -65,18 +65,14 @@ export function DecisionsCardList({
       {[...shown, null, ...(unfolded ? settled : [])].map((card) => {
         if (!card)
           return settled.length ? (
-            <button
+            <FoldButton
               key="settled"
-              type="button"
-              className="gbtn dfold"
-              aria-expanded={unfolded}
-              data-fkey={`dd:${settled[0]!.kind}`}
-              data-i18n-skip=""
-              onClick={() => setUnfolded(!unfolded)}
+              open={unfolded}
+              fkey={`dd:${settled[0]!.kind}`}
+              onToggle={() => setUnfolded(!unfolded)}
             >
-              <SvgIcon name="i-chev" className="icon chev" />
               {t(`${settled.length} settled`)}
-            </button>
+            </FoldButton>
           ) : null;
         const isDec = card.kind === "dec";
         const statusOptions = [

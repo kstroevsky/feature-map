@@ -3,15 +3,20 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 export interface FeatureChipItem {
   id: string;
   name: string;
+  /** The steps of its walkthrough on the design. */
+  steps?: number;
 }
 
-/** Shared list of clickable feature chips that delegate navigation to the drawer. */
+/** Shared list of clickable feature chips; the caller says where a press leads. */
 export function FeatureChipList({
   features,
   onOpenFeature,
+  t,
 }: {
   features: readonly FeatureChipItem[];
   onOpenFeature: (featureId: string) => void;
+  /** Needed only for chips that show their steps. */
+  t?: (text: string) => string;
 }) {
   return (
     <div className="fchips">
@@ -24,6 +29,11 @@ export function FeatureChipList({
           onClick={() => onOpenFeature(feature.id)}
         >
           {feature.name}
+          {t && feature.steps ? (
+            <i
+              aria-label={t(`${feature.steps} steps`)}
+            >{`▶ ${feature.steps}`}</i>
+          ) : null}
         </button>
       ))}
     </div>

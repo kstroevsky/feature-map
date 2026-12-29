@@ -802,7 +802,7 @@ a.tag { text-decoration: none; }
 .dcard.flash { animation: flash 1.4s ease; }
 @keyframes flash { from { box-shadow: 0 0 0 2px var(--accent); } to { box-shadow: 0 0 0 0 transparent; } }
 .fchips { display: flex; flex-wrap: wrap; gap: .35rem; }
-.fchip { all: unset; cursor: pointer; display: inline-flex; gap: .35rem; align-items: center; padding: .18rem .6rem; border-radius: 999px; background: var(--s2); border: 1px solid var(--line); font-size: .76rem; color: var(--ink-2); white-space: nowrap; }
+.fchip { all: unset; box-sizing: border-box; min-height: 1.5rem; cursor: pointer; display: inline-flex; gap: .35rem; align-items: center; padding: .18rem .6rem; border-radius: 999px; background: var(--s2); border: 1px solid var(--line); font-size: .76rem; color: var(--ink-2); white-space: nowrap; }
 .fchip:hover { color: var(--accent-text); border-color: var(--accent); }
 .fchip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .fchip i { font-style: normal; font: 500 .72rem/1 var(--font-mono); color: var(--accent-text); }
@@ -828,10 +828,13 @@ table.gt { width: 100%; border-collapse: collapse; font-size: .84rem; }
 .gt tr.done td { opacity: .62; }
 .sgt { min-width: 980px; table-layout: fixed; } .sgt .fchip { white-space: normal; }
 .sgt col.c1 { width: 24%; } .sgt col.c4 { width: 6rem; } .sgt col.c5 { width: 17rem; } .sgt .seg { flex-wrap: nowrap; }
-.dfold { grid-column: 1 / -1; justify-self: start; }
+.dgrid > .gbtn { grid-column: 1 / -1; }
 .bt { min-width: 900px; }
+#covTable { min-width: 720px; }
 .cov { display: flex; align-items: baseline; gap: .6rem; white-space: nowrap; }
-#covTable td:first-child { width: 15rem; }
+#covTable td:first-child { width: 26rem; }
+.gt .dd { margin-top: -.2rem; } .gt .dd .fchips { padding: .5rem 0 .25rem; }
+.gt summary, .gt .linkbtn, .gt .ext { min-height: 1.5rem; line-height: 1.5rem; } .gt .linkbtn { display: inline-block; min-width: 1.5rem; }
 .cov .sbar { width: 70px; margin: 0; }
 
 /* ---------- product and about ---------- */
@@ -1071,10 +1074,11 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   .flist { position: static; max-height: none; }
   .linkbtn.fl-all { display: flex; }
   .fchip { white-space: normal; }
-  .sgt { min-width: 0; } table.sgt, .sgt tbody, .sgt tr, .sgt td { display: block; }
-  .sgt thead, .sgt colgroup { display: none; }
-  .sgt tr { padding: .85rem .9rem; border-bottom: 1px solid var(--line); } .sgt td { padding: .2rem 0; border: 0; }
-  .sgt td[data-l]::before { content: attr(data-l); display: block; color: var(--ink-3); font-size: .76rem; }
+  table.gt, #covTable { min-width: 0; } table.gt, .gt tbody, .gt tr, .gt td { display: block; } #covTable td:first-child { width: auto; }
+  .gt thead, .gt colgroup, .gt .none { display: none; }
+  .gt tr { padding: .85rem .9rem; border-bottom: 1px solid var(--line); } .gt tr:last-child { border: 0; } .gt td { padding: .2rem 0; border: 0; overflow-wrap: anywhere; }
+  .gt td[data-l]::before { content: attr(data-l); display: block; color: var(--ink-3); font-size: .76rem; }
+  .gt td.r[data-l] { display: flex; gap: .5rem; align-items: baseline; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
@@ -1247,7 +1251,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     </div>
     <div class="dsec">
       <div class="dsec-h"><h2>Screens that open here</h2><p>Every outlined element and walkthrough on these screens. Click a feature to see it on the design.</p></div>
-      <div class="card gscroll"><table class="gt" id="covTable" style="min-width:720px">
+      <div class="card gscroll"><table class="gt" id="covTable">
         <thead><tr><th scope="col">Screen</th><th scope="col">Features bound on it</th><th scope="col" class="r">Elements</th><th scope="col">Not bound</th><th scope="col">Last design change</th></tr></thead>
         <tbody></tbody>
       </table></div>

@@ -4,8 +4,8 @@ import {
   FeatureDesignControl,
   FeatureFlags,
   FeatureStatusBadge,
+  FoldButton,
   StatusBar,
-  SvgIcon,
 } from "../shared/feature-badges";
 import type {
   FeatureTableDesign,
@@ -280,16 +280,13 @@ export function FeatureRoadmap({
     const open = !!unfolded[column.id];
     return (
       <>
-        <button
-          type="button"
-          className="gbtn"
-          data-fkey={"rb:" + column.id}
-          aria-expanded={open}
-          onClick={() => setUnfolded({ ...unfolded, [column.id]: !open })}
+        <FoldButton
+          open={open}
+          fkey={"rb:" + column.id}
+          onToggle={() => setUnfolded({ ...unfolded, [column.id]: !open })}
         >
-          <SvgIcon name="i-chev" className="icon chev" />
           {t(`${count} built`)}
-        </button>
+        </FoldButton>
         {open ? cards(column, true) : null}
       </>
     );
