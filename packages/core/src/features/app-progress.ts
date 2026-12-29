@@ -38,7 +38,10 @@ export function appProgressOf(facts: AppProgressFacts): AppProgress {
   }
 }
 
-/** The app has all of it, as far as is known: what is left to build does not include it. */
+/**
+ * The app has all of it, as far as is known: what is left to build does not include it. A match by words alone is in
+ * here too; `appProgressOf` tells it apart as `found`.
+ */
 export function isBuilt(state: string | null | undefined): boolean {
   return state === "ui" || state === "code";
 }

@@ -769,7 +769,7 @@ test(
       const srv = await serve(dir);
       try {
         await page.goto(srv.url + "/index.html#table");
-        return await page.eval(`new Promise((done) => {
+        const table = await page.eval(`new Promise((done) => {
           const t0 = Date.now();
           const q = (key) => document.querySelector('[data-fkey="' + key + '"]');
           const tick = () => {
@@ -779,6 +779,8 @@ test(
               app: app && app.textContent,
               parts: [...document.querySelectorAll('[data-fkey^="rc:app:"]')].map((e) => e.dataset.fkey.slice(7)),
               statuses: [...document.querySelectorAll('.st[class*=" in-"]')].map((e) => e.textContent.trim()),
+              ready: Object.fromEntries(window.FeatureMapPanel.exportBaseline().features.map((f) => [f.id, f.ready])),
+              filters: document.querySelector("#facets")?.textContent || "",
             };
             if (!app) return done(got);
             q("rc:app:partial").click();
@@ -789,6 +791,18 @@ test(
           };
           tick();
         })`);
+        await page.goto("about:blank");
+        await page.goto(srv.url + "/index.html#overview");
+        const overview = await page.eval(`new Promise((done) => {
+          const t0 = Date.now();
+          const tick = () => {
+            const now = document.querySelector('[data-fkey="ov-ready"]');
+            if (!now && Date.now() - t0 < 8000) return setTimeout(tick, 100);
+            done(now && now.textContent);
+          };
+          tick();
+        })`);
+        return { ...table, overview };
       } finally {
         srv.close();
       }
@@ -798,7 +812,10 @@ test(
       assert.equal(old.app, null, "no app check, no claim about the app");
       assert.deepEqual([old.parts, old.statuses], [[], []]);
       const got = await read(out);
-      assert.match(got.app, /in the app/i);
+      // One was read by someone; the ones found by their words are shown beside it, not counted in it.
+      assert.match(got.app, /MVP1 of \d+ confirmed in the app/);
+      assert.equal(got.overview, "1 confirmed in the app");
+      assert.ok(got.parts.includes("found"));
       assert.ok(got.parts.includes("partial") && got.parts.includes("missing"));
       for (const label of ["Built", "Partly built", "Not built"])
         assert.ok(
@@ -807,6 +824,13 @@ test(
         );
       assert.equal(got.partly.length, 1);
       assert.match(got.partly[0], /Cycle ride cells/);
+      // Read by someone: built. Matched by its words: found, a kind of its own in the readiness filter.
+      assert.deepEqual(got.ready["ex-01"], ["built"]);
+      assert.deepEqual(got.ready["ex-02"], ["found"]);
+      assert.match(
+        got.filters,
+        /Ready to build.*Already in the app\s*1.*Found in the code\s*\d/s,
+      );
     } finally {
       await page.close();
     }

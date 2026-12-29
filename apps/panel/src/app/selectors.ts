@@ -243,13 +243,17 @@ function readinessOf(r: AppFeatureRow, built: boolean) {
     ...assessmentFacts(r),
     built,
     onBranch: appFacts(r).onBranch,
+    unconfirmed: progressOf(r) === "found",
     priority: prio(r),
     hasPlatforms: !!PLATS.length,
     fullyChecked: core.allPlatformsWork(PLATS, CHECKS[r.id] || {}),
   });
 }
 
-/** What keeps a feature from being built; ["built"] when the app already has it, ["branch"] when only a branch does. */
+/**
+ * What keeps a feature from being built; ["built"] when the app already has it, ["branch"] when only a branch does,
+ * ["found"] when only its words are in the code.
+ */
 export function blockersOf(r: AppFeatureRow) {
   return readinessOf(r, fmCore().isBuilt(appState(r)));
 }

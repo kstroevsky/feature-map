@@ -635,6 +635,7 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
       ...assessmentFacts,
       priority,
       built: isBuilt(resolvedAppState),
+      unconfirmed: resolvedAppState === "code" && !activeVerdict,
       hasPlatforms: vocab.platforms.length > 0,
       fullyChecked: allPlatformsWork(
         vocab.platforms,

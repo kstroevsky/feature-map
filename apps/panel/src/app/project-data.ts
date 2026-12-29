@@ -616,7 +616,7 @@ export function initProjectData(): void {
     ...(APPD
       ? [
           { k: "built", t: "Already in the app" },
-          ...progressShown().filter((x) => x.k === "branch"),
+          ...progressShown().filter((x) => x.k === "found" || x.k === "branch"),
         ]
       : []),
   ];

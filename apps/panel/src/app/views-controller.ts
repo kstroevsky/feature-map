@@ -623,7 +623,7 @@ function renderKpis(): void {
     ? fmCore().summarizeAppProgress(scope.map(appFacts))
     : null;
   const appPreset = (keys: string[]) => ({ phase: [k], app: keys });
-  const appP = appPreset(["built", "found"]);
+  const appP = appPreset(["built"]);
   const mainP = preset(["ready"]);
   const mainOn = presetEq(mainP);
   const phaseMeta = PH[k]!;
@@ -1236,7 +1236,7 @@ function renderOverview() {
     inAppCount: APPD
       ? fmCore().summarizeAppProgress(
           feats.filter((r) => effPhase(r) === CURRENT).map(appFacts),
-        ).inApp
+        ).counts.built
       : null,
     waitingCallsCount: needCall().all,
     t: T,
@@ -2201,9 +2201,11 @@ export function initViewsController(): void {
                 k: "built",
                 t: "Already in the app",
                 s: "Nothing left to get ready",
-                sw: "found",
+                sw: "ink3",
               },
-              ...progressShown().filter((x) => x.k === "branch"),
+              ...progressShown().filter(
+                (x) => x.k === "found" || x.k === "branch",
+              ),
             ]
           : []),
         {
