@@ -180,3 +180,70 @@ tabTest(
     }
   },
 );
+
+const cardsIn = (phase) =>
+  browser.eval(
+    `[...document.querySelectorAll('#rm [data-phase-id="${phase}"] .rc .rname')].map((e) => e.textContent)`,
+  );
+
+tabTest(
+  "Roadmap: what is left comes first, and what the app has waits behind one button",
+  async () => {
+    await open("roadmap", 1440, "#rm .rc");
+    const left = [
+      "Export to a sheet",
+      "Offline drafts",
+      "Share by link",
+      "Version history",
+    ];
+    assert.deepEqual(
+      (await cardsIn("P0")).sort(),
+      left,
+      "words found in the code are no proof, so those cards stay",
+    );
+    const head = (phase) =>
+      browser.eval(
+        `document.querySelector('#rm [data-phase-id="${phase}"] .colh').textContent`,
+      );
+    assert.match(await head("P0"), /10 of 14 built/);
+    assert.match(await head("P1"), /0 of 2 built/);
+    assert.equal((await cardsIn("P1")).length, 2);
+    const fold = `document.querySelector('#rm [data-fkey="rb:P0"]')`;
+    assert.deepEqual(
+      await browser.eval(
+        `[${fold}.textContent, ${fold}.getAttribute('aria-expanded')]`,
+      ),
+      ["10 built", "false"],
+    );
+    await browser.eval(`${fold}.click()`);
+    assert.ok(await until(async () => (await cardsIn("P0")).length === 14));
+    assert.equal(
+      await browser.eval(`${fold}.getAttribute('aria-expanded')`),
+      "true",
+    );
+    await browser.eval(`${fold}.click()`);
+    assert.ok(await until(async () => (await cardsIn("P0")).length === 4));
+
+    // A search looks through all of them: nothing it finds stays behind the button.
+    await browser.eval(
+      `(q => { q.value = 'Finished part 3'; q.dispatchEvent(new Event('input', { bubbles: true })); })(document.getElementById('q'))`,
+    );
+    assert.ok(
+      await until(async () =>
+        (await cardsIn("P0")).includes("Finished part 3 of the editor"),
+      ),
+      "a card the search finds is shown",
+    );
+  },
+);
+
+tabTest(
+  "Roadmap: a card names a platform only once somebody checked it there",
+  async () => {
+    await open("roadmap", 1440, "#rm .rc");
+    assert.equal(
+      await browser.eval("document.querySelectorAll('#rm .plat').length"),
+      0,
+    );
+  },
+);

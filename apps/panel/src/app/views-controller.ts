@@ -26,7 +26,6 @@ import {
   replaceHash,
   restoreFocus,
   T,
-  toast,
 } from "./dom";
 import {
   closeDrawer,
@@ -115,20 +114,17 @@ import {
   FACETS,
   featureChips,
   featureTableGroup,
-  featureTableRow,
   filtersOn,
   flowPhase,
   flowRelatedItems,
   flowState,
   grouped,
   match,
-  moved,
   myLists,
   needCall,
   NEWS,
   newsWhat,
   pmF,
-  PRANK,
   presetEq,
   prio,
   priorityLabel,
@@ -136,7 +132,6 @@ import {
   queue,
   readyBucket,
   roNoteText,
-  sorted,
   suggStatus,
   variantsOf,
   visible,
@@ -156,6 +151,7 @@ import {
   PM,
   st,
 } from "./ui-state";
+import { renderRoad } from "./tabs/roadmap";
 import { wsKey } from "./workspace/keys";
 import { buildToolbarProps } from "./workspace/panels";
 import { WS } from "./workspace/session";
@@ -1004,102 +1000,6 @@ function renderList() {
     `${nf} of ${feats.length} features${na ? ` · ${na} suggested` : ""}`,
   );
   byId("empty")!.hidden = list.length > 0;
-  seqBound(nav);
-}
-
-function renderRoad() {
-  const core = fmCore();
-  const box = byId("rm")!;
-  const list = core.sorted(
-    sorted(visible()),
-    (r) => [PRANK[prio(r)] ?? 99, AREAS.indexOf(r.area), r.i],
-    1,
-  );
-  const nav = list.map((r) => r.id);
-  const columns = core.groupRowsByOrder(
-    list,
-    PHASES.map((p) => p.k),
-    effPhase,
-    true,
-  );
-
-  mountSlot("mountFeatureRoadmap", box, {
-    columns: PHASES.map((p, index) => {
-      const rows = columns[index]!.rows;
-      const statusCounts: Record<string, number> = {
-        live: 0,
-        clickable: 0,
-        drawn: 0,
-      };
-      const projectedRows = rows.map((r) => {
-        const row = featureTableRow(r);
-        const priorityValue = prio(r);
-        if (Object.prototype.hasOwnProperty.call(statusCounts, r.status)) {
-          statusCounts[r.status] = (statusCounts[r.status] || 0) + 1;
-        }
-        return {
-          id: row.id,
-          kind: row.kind,
-          name: row.name,
-          area: row.area,
-          inferredTitle: row.phase.inferredTitle,
-          movedTitle: moved(r)
-            ? `Moved by you from ${PH[r.phase] ? PH[r.phase]!.t : r.phase}`
-            : undefined,
-          status: row.status,
-          // A card is narrow: the icon and the count, without the words.
-          design:
-            row.design.kind === "bound"
-              ? { ...row.design, text: String(r.steps || r.bound) }
-              : row.design,
-          priority: priorityValue
-            ? {
-                className: "prio-t " + priorityValue,
-                text: priorityLabel(priorityValue),
-              }
-            : undefined,
-          flags: row.flags,
-        };
-      });
-      return {
-        id: p.k,
-        title: p.t,
-        summary: p.s,
-        ariaLabel: `${p.t}, ${plural(rows.length, "feature")}`,
-        emptyText: "Nothing here with these filters.",
-        rows: projectedRows,
-        statusCounts,
-      };
-    }),
-    selectedFeatureId: st.sel || null,
-    canWrite: !!PM.canWrite,
-    onOpenFeature: openFeature,
-    onOpenDesign: openDesign,
-    onMoveFeature: (featureId: string, phaseId: string) => {
-      const feature = BYID[featureId];
-      const phase = PH[phaseId];
-      if (!PM.canWrite || !feature || !phase || effPhase(feature) === phaseId) {
-        return;
-      }
-      wsFeatureCommand(`Move “${feature.name}” to ${phase.t}`, {
-        type: "feature.moveToPhase",
-        featureIds: [featureId],
-        phaseId,
-      });
-      toast(`${feature.name} → ${phase.t}`);
-    },
-    t: T,
-  });
-  st.nav = nav;
-  const nf = list.filter((r) => r.kind === "feature").length;
-  byId("count")!.textContent = T(`${nf} of ${feats.length} features`);
-  byId("rmHint")!.textContent = T(
-    PM.canWrite
-      ? "Drag a card to another phase to move it. Moves are saved for everyone with edit access and shown with a dashed phase."
-      : PM.mode === "local"
-        ? "Open this page in Claude to move features between phases."
-        : "Moving features between phases needs edit access to this page.",
-  );
   seqBound(nav);
 }
 
