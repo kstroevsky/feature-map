@@ -1,10 +1,11 @@
 // What a tile looks like and what it says when it is pointed at or read aloud.
 import { T } from "../../dom";
+import { fmCore } from "../../globals";
 import { pmF } from "../../selectors";
 import { openWork, TILE_NAMES } from "../marks";
-import { wsTiles, type WsTile } from "../model";
+import { linksOf, wsTiles, type WsTile } from "../model";
 import { WSV } from "../session";
-import { shownFlow, wires } from "./lines";
+import { shownFlow, tieWords, wires } from "./lines";
 import type { Point } from "./places";
 
 /** Lines a hover draws at most; the card draws more. */
@@ -55,6 +56,17 @@ export const tileLabel = (tile: WsTile): string =>
     .filter(Boolean)
     .join(", ");
 
+/** What the dot says when it is pointed at: how many features are linked, and through what. */
+function countOf(id: string) {
+  const links = linksOf(id);
+  const hidden = !Object.values(WSV.links).some(Boolean);
+  const ties = tieWords(fmCore().linkTies(links)).join(", ");
+  return {
+    count: hidden ? "" : String(links.length),
+    ties: ties ? `${T("Linked features")}: ${links.length} (${ties})` : "",
+  };
+}
+
 export function hoverOf(centers: Record<string, Point>) {
   return (id: string) => {
     const tile = wsTiles()[id];
@@ -91,6 +103,7 @@ export function hoverOf(centers: Record<string, Point>) {
                 ? "No links"
                 : "Links are hidden",
             ),
+      ...countOf(id),
       note: note ? `${T("Note")}: ${note.slice(0, 60)}` : "",
       ids: wire.ids,
       line: wire.line,

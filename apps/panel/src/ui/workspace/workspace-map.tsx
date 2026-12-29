@@ -175,6 +175,7 @@ export function WorkspaceMap(props: WorkspaceMapProps) {
         hover.enter(
           idUnder(event.target, "tile"),
           idUnder(event.target, "area"),
+          !!(event.target as Element).closest(".td"),
         );
       }}
       onPointerLeave={() => hover.enter("", "")}
@@ -255,8 +256,23 @@ export function WorkspaceMap(props: WorkspaceMapProps) {
             </span>
           ))
         : null}
+      {info && at && hover.dot && info.count ? (
+        <span
+          className={"dn s-" + at.look.status + (at.look.quality ? " q" : "")}
+          aria-hidden="true"
+          style={{ left: at.x + 5, top: at.y + 5 }}
+        >
+          {info.count}
+        </span>
+      ) : null}
       {info && at ? (
-        <HoverCard info={info} at={at} width={width} height={height} />
+        <HoverCard
+          info={info}
+          dot={hover.dot}
+          at={at}
+          width={width}
+          height={height}
+        />
       ) : null}
       {lasso.box ? (
         <i

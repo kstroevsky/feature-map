@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorkspaceRelationship } from "../graph/relationships/workspace";
-import { areaTies, reachedAreas, tileLinks } from "./links";
+import { areaTies, linkTies, reachedAreas, tileLinks } from "./links";
 
 const all = {
   flow: true,
@@ -52,6 +52,16 @@ describe("tile links", () => {
       ["c1", "b1"],
     );
     expect(tileLinks("a1", edges, screens, {})).toEqual([]);
+  });
+
+  it("counts what links a feature as user flows and decisions, however many features they reach", () => {
+    expect(linkTies(tileLinks("a1", edges, screens, all))).toEqual({
+      needs: 1,
+      decision: 1,
+      flow: 1,
+      screen: 1,
+    });
+    expect(linkTies([])).toEqual({});
   });
 
   it("reaches each other area once, through its nearest linked tile", () => {

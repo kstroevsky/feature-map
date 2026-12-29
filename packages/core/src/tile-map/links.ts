@@ -72,6 +72,20 @@ export function tileLinks(
   return links.sort((a, b) => rank(a) - rank(b));
 }
 
+/** What links a feature, counted as things a reader can name: one user flow counts once, however many features it reaches. */
+export function linkTies(
+  links: readonly TileLink[],
+): Partial<Record<WorkspaceRelationshipLayer, number>> {
+  const things: Partial<Record<WorkspaceRelationshipLayer, Set<unknown>>> = {};
+  for (const { layer, why } of links.flatMap((link) => link.reasons)) {
+    const known = (things[layer] ||= new Set());
+    for (const one of why) known.add(one.flow ?? one.g ?? one.board ?? one);
+  }
+  return Object.fromEntries(
+    Object.entries(things).map(([layer, known]) => [layer, known.size]),
+  );
+}
+
 export interface AreaReach {
   area: string;
   count: number;

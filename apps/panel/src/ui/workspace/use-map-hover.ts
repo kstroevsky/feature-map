@@ -1,12 +1,24 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 
-const WAIT = { tile: 90, nextTile: 15, area: 160, nextArea: 30, leave: 60 };
+const WAIT = {
+  tile: 90,
+  nextTile: 15,
+  dot: 120,
+  area: 160,
+  nextArea: 30,
+  leave: 60,
+};
 /** A pointer that stays this long asks for the lines too. */
 const REST = 280;
 
-/** Which tile or area title the pointer or the keyboard rests on, after a short wait so that crossing the map is calm. */
+/** Which tile, dot in it or area title the pointer or the keyboard rests on, after a short wait so that crossing the map is calm. */
 export function useMapHover() {
-  const [at, setAt] = useState({ tile: "", area: "", resting: false });
+  const [at, setAt] = useState({
+    tile: "",
+    area: "",
+    resting: false,
+    dot: false,
+  });
   const now = useRef(at);
   const aim = useRef("");
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -20,17 +32,21 @@ export function useMapHover() {
     if (
       last.tile === next.tile &&
       last.area === next.area &&
-      last.resting === next.resting
+      last.resting === next.resting &&
+      last.dot === next.dot
     ) {
       return;
     }
     now.current = next;
     setAt(next);
   };
-  const enter = (tile: string, area: string) => {
-    if (aim.current === tile + "|" + area) return;
-    aim.current = tile + "|" + area;
+  const enter = (tile: string, area: string, dot = false) => {
+    const next = [tile, area, dot].join("|");
+    if (aim.current === next) return;
+    aim.current = next;
     stop();
+    // Between a tile and its own dot the lines stay as they are.
+    const resting = () => now.current.tile === tile && now.current.resting;
     const wait = tile
       ? now.current.tile
         ? WAIT.nextTile
@@ -41,11 +57,17 @@ export function useMapHover() {
           : WAIT.area
         : WAIT.leave;
     timers.current.push(
-      setTimeout(() => show({ tile, area, resting: false }), wait),
+      setTimeout(
+        () => show({ tile, area, resting: !!tile && resting(), dot: false }),
+        wait,
+      ),
     );
     if (tile) {
       timers.current.push(
-        setTimeout(() => show({ tile, area, resting: true }), REST),
+        setTimeout(
+          () => show({ tile, area, resting: true, dot }),
+          dot ? WAIT.dot : REST,
+        ),
       );
     }
   };

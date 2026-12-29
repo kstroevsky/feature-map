@@ -7909,6 +7909,81 @@ wsTest(
 );
 
 wsTest(
+  "the number of links shows on the dot of a tile, and only while the pointer is on the dot",
+  async () => {
+    await wsOpen("workspace", true);
+    await connectDb();
+    await page.eval(
+      PUSH("pmFeatures", {
+        settings: { links: [{ kind: "needs", to: "deep-setting" }] },
+        "deep-setting": { links: [{ kind: "needs", to: "breadcrumbs" }] },
+      }),
+    );
+    const number = () =>
+      page.eval("document.querySelector('.wm .dn')?.textContent ?? null");
+    const card = () => text(".hv");
+    const settled = () =>
+      page.eval("new Promise((done) => setTimeout(done, 450))");
+    const beside = async (id) => {
+      const [x, y] = await tileAt(id);
+      await page.mouse("move", x - 11, y - 11);
+    };
+
+    await beside("settings");
+    await settled();
+    assert.match(await card(), /^Settings/, "the tile says what it is");
+    assert.ok(
+      await page.eval("!!document.querySelector('.w-near path')"),
+      "and shows its links",
+    );
+    assert.equal(await number(), null, "but no number beside the dot");
+    assert.doesNotMatch(await card(), /Linked features/);
+
+    await page.mouse("move", ...(await tileAt("settings")));
+    assert.equal(await until(number), "1", "the dot says how many links");
+    assert.match(await card(), /Linked features: 1 \(1 link of yours\)/);
+    assert.ok(
+      await page.eval("!!document.querySelector('.w-near path')"),
+      "the lines stay",
+    );
+
+    await beside("settings");
+    assert.equal(
+      await until(async () => (await number()) === null),
+      true,
+      "leaving the dot takes the number away",
+    );
+    assert.match(await card(), /^Settings/, "while the tile keeps its words");
+    assert.ok(await page.eval("!!document.querySelector('.w-near path')"));
+
+    await page.mouse("move", ...(await tileAt("deep-setting")));
+    assert.equal(
+      await until(async () => (await number()) === "2"),
+      true,
+      "straight from one tile to the dot of another",
+    );
+    assert.match(await card(), /Linked features: 2 \(2 links of yours\)/);
+
+    await page.mouse("move", ...(await tileAt("export")));
+    assert.equal(await until(async () => (await number()) === "0"), true);
+    assert.match(await card(), /No links/);
+    assert.doesNotMatch(await card(), /Linked features/);
+
+    await page.mouse("move", ...(await tileAt("share-link")));
+    await settled();
+    assert.match(await card(), /^Share link/);
+    assert.equal(await number(), null, "a tile with a question has no dot");
+
+    await page.mouse("move", 2, 2);
+    for (const kind of ["1", "2", "4", "5"]) await press(kind);
+    await page.mouse("move", ...(await tileAt("settings")));
+    await settled();
+    assert.match(await card(), /Links are hidden/);
+    assert.equal(await number(), null, "hidden links are not counted as none");
+  },
+);
+
+wsTest(
   "several selected (Shift-click, lasso): a bulk status change, and undo and redo put it back and forth",
   async () => {
     await wsOpen("workspace", true);
@@ -9997,8 +10072,13 @@ uiTest(
       await wsOpen("workspace");
       await connectDb();
       await nothing("the map, the lists and the key");
+      await page.eval(
+        PUSH("pmFeatures", {
+          export: { links: [{ kind: "needs", to: "settings" }] },
+        }),
+      );
       await page.mouse("move", ...(await tileAt("export")));
-      await until(() => page.eval("!!document.querySelector('.hv')"));
+      await until(() => page.eval("!!document.querySelector('.wm .dn')"));
       await nothing("the words under a tile");
       await clickTile("share-link");
       await nothing("the card");

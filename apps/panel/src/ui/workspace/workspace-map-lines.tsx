@@ -80,21 +80,26 @@ export interface HoverView extends WireView {
   status: string;
   ask: string;
   links: string;
+  /** For the dot: the number of linked features, empty while links are hidden, and what links them. */
+  count: string;
+  ties: string;
   note: string;
   ids: readonly string[];
 }
 
 const CARD_WIDTH = 290;
-const CARD_ROOM = 160;
+const CARD_ROOM = 180;
 
 /** The few words under a tile the pointer rests on. A screen reader hears the tile's own label instead. */
 export function HoverCard({
   info,
+  dot,
   at,
   width,
   height,
 }: {
   info: HoverView;
+  dot: boolean;
   at: { x: number; y: number };
   width: number;
   height: number;
@@ -118,6 +123,7 @@ export function HoverCard({
       ))}
       <span className={"c-" + info.status}>{info.ask}</span>
       <span>{info.links}</span>
+      {dot && info.ties ? <span className="hi">{info.ties}</span> : null}
       {info.note ? <span className="hi">{info.note}</span> : null}
     </div>
   );
