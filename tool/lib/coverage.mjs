@@ -165,23 +165,24 @@ export function gatherCoverage(cfg, { checked, app = true, here } = {}) {
       bindings: res.bindings,
       limit: Infinity,
     });
+  const units =
+    options && read && report
+      ? discoverApp(cfg, options, { app: read, report })
+      : null;
   /** @type {CoverageReport["app"]} */
   const screens =
-    options && read && report
-      ? unlistedUnits(discoverApp(cfg, options, { app: read, report })).map(
-          (u) => {
-            const why = reasons.app?.[u.key];
-            return {
-              key: u.key,
-              title: u.title,
-              path: u.path,
-              features: u.features,
-              ...(why ? { why } : {}),
-              how: why ? "explained" : "open",
-            };
-          },
-        )
-      : null;
+    units &&
+    unlistedUnits(units).map((u) => {
+      const why = reasons.app?.[u.key];
+      return {
+        key: u.key,
+        title: u.title,
+        path: u.path,
+        features: u.features,
+        ...(why ? { why } : {}),
+        how: why ? "explained" : "open",
+      };
+    });
 
   // Features the project's documents define and the list does not have.
   /** @type {CoverageReport["docs"]} */
@@ -314,6 +315,7 @@ export function gatherCoverage(cfg, { checked, app = true, here } = {}) {
     boards,
     notes,
     app: screens,
+    screensRead: units ? units.length : 0,
     docs,
     disagree: disputes,
     stale,

@@ -303,7 +303,14 @@ async function sync($: any, reason: string): Promise<string> {
         );
       const rc = await node($, c, ["render-check", c.cfgPath], 300000);
       if (rc.exitCode === 0)
-        runtimeNote = ` The design's runtime changed; ${/no Chrome/.test(rc.stdout) ? "no Chrome here to check the boards with." : "every board still renders with the map's own runtime."}`;
+        // An older copy of the tool in the project calls no board at all "every board (0 checked)".
+        runtimeNote = ` The design's runtime changed; ${
+          /no Chrome/.test(rc.stdout)
+            ? "no Chrome here to check the boards with."
+            : /nothing checked|\(0 checked\)/.test(rc.stdout)
+              ? "no board has a bound element to check it on."
+              : "every board still renders with the map's own runtime."
+        }`;
       else {
         runtimeNote =
           " The design's runtime changed and some boards no longer render: Claude was asked.";

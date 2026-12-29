@@ -437,6 +437,8 @@ export interface CoverageReport {
     why?: string;
     how: "explained" | "open";
   }> | null;
+  /** How many screens, sheets and panels of the app were recognised: with none, nothing was compared with the list. */
+  screensRead: number;
   /** Feature codes the project's documents use and the list does not have. */
   docs: Array<{
     key: string;

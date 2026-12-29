@@ -572,6 +572,33 @@ test("a board missing locally and a copy nobody compared are said", () => {
   assert.match(of(w, "sync")[0], /last compared 50 days ago/);
 });
 
+test("nothing newer is said only of what was compared", () => {
+  const p = project();
+  p.edit((c) => (c.import.app.skipRefs = ["feat/*"]));
+  p.put("feature-map/log/sync.json", {
+    checkedAt: new Date().toISOString(),
+    canvases: [{ id: "app", version: "v1", files: {} }],
+  });
+  recordDesigns(p.load(), []);
+  const said = () => p.run("sources", CONFIG).trim();
+  assert.equal(
+    said(),
+    "nothing newer or missing found: the app, the designs and their copies are as the map has them",
+  );
+  p.edit((c) => delete c.canvases[0].url);
+  assert.equal(
+    said(),
+    "nothing newer or missing found in the app's code; not compared: the designs (none has a link and a local copy)",
+  );
+  p.edit((c) => (c.canvases = []));
+  assert.match(said(), /found in the app's code; not compared: the designs/);
+  p.edit((c) => delete c.import);
+  assert.equal(
+    said(),
+    "nothing was compared: no app code under Git is named (import.app.code), and no design has a link and a local copy",
+  );
+});
+
 test("other designs of the product are found in a list of artifacts, until each has a place", () => {
   const p = project();
   assert.match(

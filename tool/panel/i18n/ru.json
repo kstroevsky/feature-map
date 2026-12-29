@@ -502,7 +502,7 @@
   "partly built": "сделано частично",
   "not built": "не сделано",
   "not found yet": "пока не найдено",
-  "in the app": "в приложении",
+  "confirmed in the app": "подтверждено в приложении",
   "Seen in the built app": "Видно в собранном приложении",
   "In the app's code": "В коде приложения",
   "Partly in the app": "Частично в приложении",
@@ -851,8 +851,8 @@
    "$1 из $2 оставшихся"
   ],
   [
-   "^ of (\\d+) in the app$",
-   " из $1 в приложении"
+   "^ of (\\d+) confirmed in the app$",
+   " из $1 подтверждено в приложении"
   ],
   [
    "^(\\d+) to decide$",

@@ -105,8 +105,8 @@ export function FeatureKpis({
           >
             <span className="k">{t(phaseTitle)}</span>
             <span className="rd-num">
-              <b>{app.inApp}</b>
-              {t(` of ${app.total} in the app`)}
+              <b>{app.confirmed}</b>
+              {t(` of ${app.total} confirmed in the app`)}
             </span>
             <span className="rd-bar" aria-hidden="true">
               <i style={{ width: percent(app.confirmed, app.total) }} />

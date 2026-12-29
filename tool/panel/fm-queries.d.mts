@@ -217,6 +217,7 @@ export function blockersOf(
     priority: string;
     hasPlatforms: boolean;
     built?: boolean;
+    unconfirmed?: boolean;
     fullyChecked: boolean;
   },
 ): string[] | null;

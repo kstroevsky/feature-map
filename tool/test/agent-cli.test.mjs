@@ -772,8 +772,8 @@ test("app verdict in plan/app.json and packed appData.by override log/app.json m
     assert.equal(clearedFeat.appEvidence.status, "code");
     assert.equal(clearedFeat.appEvidence.verdictNote, undefined);
     assert.equal(clearedFeat.feature.excluded, undefined);
-    // In the app's code again: left out of what is still to build, and not called ready to build.
-    assert.deepEqual(clearedFeat.feature.blockers, ["built"]);
+    // Its words are in the app's code again, but nobody has read it: not called built, and not ready to build.
+    assert.deepEqual(clearedFeat.feature.blockers, ["found"]);
     assert.equal(clearedFeat.feature.ready, false);
 
     // import.app.phase places unphased features found in the app, matching placeByApp.
@@ -807,7 +807,7 @@ test("app verdict in plan/app.json and packed appData.by override log/app.json m
     ]);
     assert.equal(appPlaced.feature.phase, "1");
     assert.equal(appPlaced.feature.inferred, true);
-    assert.deepEqual(appPlaced.feature.blockers, ["built"]);
+    assert.deepEqual(appPlaced.feature.blockers, ["found"]);
     assert.equal(appPlaced.feature.ready, false);
 
     // Packed appData.by ({ s: "removed" }) is also read accurately when no plan/app.json overrides it.

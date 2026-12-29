@@ -56,7 +56,8 @@ describe("Feature KPIs React presentation", () => {
     const markup = renderToStaticMarkup(
       <FeatureKpis {...props} ready={0} total={2} app={app} />,
     );
-    expect(markup).toContain("<b>8</b> of 10 in the app");
+    // Two of the eight are there by their words alone: the bar shows them, the number does not claim them.
+    expect(markup).toContain("<b>6</b> of 10 confirmed in the app");
     expect(markup).toContain('style="width:60%"');
     expect(markup).toContain('class="found" style="width:20%"');
     expect(markup).toContain('data-fkey="rc:app:partial"');

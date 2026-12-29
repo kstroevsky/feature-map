@@ -386,6 +386,22 @@ describe("core condition and readiness selectors", () => {
     expect(Object.keys(summary.blockerCounts)).toEqual(["noprio"]);
   });
 
+  it("keeps a feature found only by its words apart: not built, and not work left to get ready", () => {
+    const facts = { ...ready, priority: "", built: true, unconfirmed: true };
+    const found = blockersOf({ ...feature, status: "none" }, facts);
+    expect(found).toEqual(["found"]);
+    expect(readyKeys(found)).toEqual(["found"]);
+    expect(readyBucket(found)).toBe("found");
+    expect(blockersOf(feature, { ...facts, onBranch: true })).toEqual([
+      "branch",
+    ]);
+    expect(
+      blockersOf(feature, { ...ready, built: false, unconfirmed: true }),
+    ).toEqual([]);
+    const summary = summarizeReadiness([found, ["noprio"], []]);
+    expect([summary.total, summary.ready]).toEqual([2, 1]);
+  });
+
   it("keeps overview buckets based on blocker precedence and platform outcomes", () => {
     expect(readyBucket(null)).toBe("out");
     expect(readyBucket([])).toBe("ready");

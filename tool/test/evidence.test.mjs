@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import * as B from "../bind.mjs";
 import {
   applyEvidence,
@@ -21,6 +23,10 @@ import { findChrome, launch, serve } from "../cdp.mjs";
 import { builtData } from "./helpers/page-data.mjs";
 import { nestedProject, project as repository } from "./helpers/repo.mjs";
 
+const BIND = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../bind.mjs",
+);
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "feature-evidence-"));
 
 // One board: a heading and a button written in the file, two buttons its script draws.
@@ -725,6 +731,44 @@ test("a rule that a present document and a missing one led to stays while the mi
 });
 
 const chrome = findChrome();
+test(
+  "a check of the rendered boards vouches only for the boards it opened",
+  { skip: !chrome && "no Chrome (set CHROME_PATH)", timeout: 60000 },
+  () => {
+    // A Claude Design board with no bound element: there is nothing to look for on it.
+    const p = repository();
+    const config = path.join("feature-map", "config.json");
+    assert.equal(
+      p.run("render-check", config).trim(),
+      "nothing checked: no Claude Design board has a bound element to look for",
+    );
+    p.put("candidate.js", "// a runtime nobody has seen render a board\n");
+    const before = fs.readFileSync(path.join(p.root, config), "utf8");
+    assert.throws(
+      () => p.run("runtime", config, "--try", "candidate.js"),
+      (/** @type {any} */ e) =>
+        /not adopted: no board .* a runtime is never switched unchecked/.test(
+          e.stdout,
+        ),
+    );
+    assert.equal(fs.readFileSync(path.join(p.root, config), "utf8"), before);
+
+    // A board that is plain HTML is not opened by this check, so its new rules are not called found.
+    const { root, dir } = project();
+    const said = execFileSync(
+      "node",
+      [BIND, "evidence", path.join(dir, "config.json"), "--bind"],
+      { cwd: root, encoding: "utf8" },
+    );
+    assert.match(said, /bound [1-9]/);
+    assert.match(
+      said,
+      /the new rules were not checked on the rendered boards: only Claude Design boards are opened/,
+    );
+    assert.doesNotMatch(said, /every rule finds its element/);
+  },
+);
+
 test(
   "a text rule's script tags the element the board's script renders",
   { skip: !chrome && "no Chrome (set CHROME_PATH)", timeout: 60000 },

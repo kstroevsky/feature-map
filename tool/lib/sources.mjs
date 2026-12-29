@@ -205,6 +205,37 @@ export function recordDesigns(cfg, listing, now = new Date().toISOString()) {
 }
 
 /**
+ * The line for no warning at all: it vouches only for what there was to compare.
+ * @param {WorkspaceConfig} cfg
+ */
+export function nothingNewer(cfg) {
+  const app = !!newerBranches(cfg);
+  const all = cfg.canvases || [];
+  const designs = all.filter(
+    (c) => c.url && fs.existsSync(rel(cfg, c.dir)),
+  ).length;
+  if (!app && !designs)
+    return "nothing was compared: no app code under Git is named (import.app.code), and no design has a link and a local copy";
+  if (app && designs && designs === all.length)
+    return "nothing newer or missing found: the app, the designs and their copies are as the map has them";
+  const seen = [
+    app && "the app's code",
+    designs &&
+      (designs === all.length
+        ? "the designs"
+        : `${designs} of ${all.length} designs`),
+  ].filter(Boolean);
+  const left = [
+    !app && "the app (no code under Git is named in import.app.code)",
+    !designs && "the designs (none has a link and a local copy)",
+    designs &&
+      designs < all.length &&
+      "the other designs (no link or no local copy)",
+  ].filter(Boolean);
+  return `nothing newer or missing found in ${seen.join(" and ")}; not compared: ${left.join(", ")}`;
+}
+
+/**
  * What may be missing from, or older than, what the map is built from.
  * @param {WorkspaceConfig} cfg
  * @param {{ now?: number }} [options]

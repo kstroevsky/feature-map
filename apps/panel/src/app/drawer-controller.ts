@@ -36,7 +36,7 @@ import {
 import {
   APPD,
   appRec,
-  appState,
+  appShown,
   APPV,
   pageCode,
   progressOf,
@@ -1021,8 +1021,7 @@ export function renderDrawer(): void {
 
   if (APPD) {
     const appRecord = appRec(r);
-    const appSt = appState(r) || "none";
-    const appDef = APPV.find((x) => x.k === appSt) || APPV[6]!;
+    const shown = appShown(r);
     const places: Array<[string, string, number, string, number]> = appRecord
       ? (appRecord.h || [])
           .filter(
@@ -1036,8 +1035,8 @@ export function renderDrawer(): void {
     }
     const allApp = !!st.allEls["app:" + r.id];
     drawerBag.mount("mountDrawerAppEvidence", drawerSlot(drawer), {
-      statusKey: appRecord?.o ? "branch" : appSt,
-      statusLabel: appRecord?.o ? "Only on a branch" : appDef.t,
+      statusKey: appRecord?.o ? "branch" : shown.k,
+      statusLabel: appRecord?.o ? "Only on a branch" : shown.t,
       where: whereBuilt(appRecord, pageCode()?.branch || "", T),
       screens: appRecord && Array.isArray(appRecord.w) ? appRecord.w : [],
       standing: answerStanding(appRecord?.v),
@@ -1053,7 +1052,7 @@ export function renderDrawer(): void {
           (appRecord.v.n ? ": " : ".")
         : null,
       verdictNote: appRecord?.v?.n ? appRecord.v.n : null,
-      unverifiedHint: appSt === "none" || appSt === "mention",
+      unverifiedHint: ["none", "mention", "found"].includes(shown.k),
       places: places.slice(0, allApp ? places.length : 3).map((h, idx) => ({
         key: `${h[0]}:${h[1]}:${h[2]}:${idx}`,
         marker: h[0] === "checked" ? "✓" : h[4] ? "✗" : "·",

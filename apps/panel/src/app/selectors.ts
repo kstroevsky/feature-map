@@ -14,7 +14,7 @@ import {
   appRec,
   appFacts,
   appState,
-  APPV,
+  appShown,
   AREAS,
   BOARDS,
   boardTitleOf,
@@ -243,13 +243,17 @@ function readinessOf(r: AppFeatureRow, built: boolean) {
     ...assessmentFacts(r),
     built,
     onBranch: appFacts(r).onBranch,
+    unconfirmed: progressOf(r) === "found",
     priority: prio(r),
     hasPlatforms: !!PLATS.length,
     fullyChecked: core.allPlatformsWork(PLATS, CHECKS[r.id] || {}),
   });
 }
 
-/** What keeps a feature from being built; ["built"] when the app already has it, ["branch"] when only a branch does. */
+/**
+ * What keeps a feature from being built; ["built"] when the app already has it, ["branch"] when only a branch does,
+ * ["found"] when only its words are in the code.
+ */
 export function blockersOf(r: AppFeatureRow) {
   return readinessOf(r, fmCore().isBuilt(appState(r)));
 }
@@ -992,10 +996,9 @@ export function ideasOf(id: string) {
 function appEvidenceOf(r: AppFeatureRow, limit: number) {
   if (!APPD) return null;
   const ap = appRec(r);
-  const st0 = APPV.find((x) => x.k === appState(r));
   return {
     status: statusText(
-      st0 ? st0.t : "not found",
+      appShown(r).t,
       ap,
       pageCode()?.branch || "the main line",
     ),

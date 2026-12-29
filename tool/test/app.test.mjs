@@ -677,7 +677,8 @@ test(
         };
         tick();
       })`);
-      assert.match(got.drawer, /In the app's code/);
+      // Nobody has read that code yet: found there, not said to be in the app.
+      assert.match(got.drawer, /In the appFound in the app's code/);
       assert.match(got.drawer, /app\/src\/state\/history\.ts:1/);
       const cond = Object.fromEntries(
         got.rows.map(([id, ph, c]) => [id, ph + " " + c]),
@@ -711,6 +712,40 @@ test(
 );
 
 test(
+  "the one file to share shows a design when it is opened straight at its link",
+  { skip: !findChrome() && "no Chrome (CHROME_PATH)" },
+  async () => {
+    const { load } = project();
+    B.bindRule(load(), "Board.html", { attr: 'id="tap"' }, ["ex-01"]);
+    const built = B.build(load(), { out: tmp(), dry: true });
+    // Alone, as someone it was sent to has it: nothing beside it can answer a request.
+    const alone = tmp();
+    fs.copyFileSync(built.standalone, path.join(alone, "map.html"));
+    const page = await launch(/** @type {string} */ (findChrome()));
+    let srv;
+    try {
+      srv = await serve(alone);
+      await page.goto(srv.url + "/map.html#design-ex-01");
+      const shown = await page.eval(`new Promise((done) => {
+        const t0 = Date.now();
+        const tick = () => {
+          // Drawn around the element once the board, which answers from its own frame, says where it is.
+          const outlined = document.querySelectorAll(".fb-board .fb-ov .fb-box").length;
+          const failed = [...document.querySelectorAll(".fb-failed, .fb-pfail")].some((e) => e.offsetParent);
+          if (outlined || failed || Date.now() - t0 > 8000) return done({ outlined, failed });
+          setTimeout(tick, 100);
+        };
+        tick();
+      })`);
+      assert.deepEqual(shown, { outlined: 1, failed: false });
+    } finally {
+      await page.close();
+      srv?.close();
+    }
+  },
+);
+
+test(
   "the page leads with what is built when it has an app to compare with, and looks as before when it has none",
   { skip: !findChrome() && "no Chrome (CHROME_PATH)" },
   async () => {
@@ -735,7 +770,7 @@ test(
       const srv = await serve(dir);
       try {
         await page.goto(srv.url + "/index.html#table");
-        return await page.eval(`new Promise((done) => {
+        const table = await page.eval(`new Promise((done) => {
           const t0 = Date.now();
           const q = (key) => document.querySelector('[data-fkey="' + key + '"]');
           const tick = () => {
@@ -745,6 +780,8 @@ test(
               app: app && app.textContent,
               parts: [...document.querySelectorAll('[data-fkey^="rc:app:"]')].map((e) => e.dataset.fkey.slice(7)),
               statuses: [...document.querySelectorAll('.st[class*=" in-"]')].map((e) => e.textContent.trim()),
+              ready: Object.fromEntries(window.FeatureMapPanel.exportBaseline().features.map((f) => [f.id, f.ready])),
+              filters: document.querySelector("#facets")?.textContent || "",
             };
             if (!app) return done(got);
             q("rc:app:partial").click();
@@ -755,6 +792,57 @@ test(
           };
           tick();
         })`);
+        await page.goto("about:blank");
+        await page.goto(srv.url + "/index.html#overview");
+        const overview = await page.eval(`new Promise((done) => {
+          const t0 = Date.now();
+          const tick = () => {
+            const now = document.querySelector('[data-fkey="ov-ready"]');
+            if (!now && Date.now() - t0 < 8000) return setTimeout(tick, 100);
+            done(now && now.textContent);
+          };
+          tick();
+        })`);
+        // One feature opened: its label under "In the app", and what Claude is told when it is asked about it.
+        /** @param {string} id */
+        const opened = async (id) => {
+          await page.goto("about:blank");
+          await page.goto(srv.url + "/index.html#f-" + id);
+          return page.eval(`(async () => {
+            const until = async (find) => {
+              for (const t0 = Date.now(); Date.now() - t0 < 8000; ) {
+                const got = find();
+                if (got) return got;
+                await new Promise((next) => setTimeout(next, 50));
+              }
+              return null;
+            };
+            const tag = await until(() => document.querySelector("#drawer .appst"));
+            if (!tag) return null;
+            const seen = {
+              label: tag.textContent,
+              color: getComputedStyle(tag).color,
+              section: tag.closest("section").textContent,
+            };
+            let told = "";
+            window.FeatureMapPanel.pm.sample = async (messages) => {
+              told = messages[0].content;
+              return { text: "ok" };
+            };
+            document.querySelector('.dr-tabs [data-fkey="dt:work"]').click();
+            (await until(() => document.querySelector('[data-fkey^="ws-p:"]')))?.click();
+            await until(() => told);
+            return { ...seen, told: told.match(/^In the app: .*$/m)?.[0] };
+          })()`);
+        };
+        return {
+          ...table,
+          overview,
+          ...(table.app && {
+            readBySomeone: await opened("ex-01"),
+            byWords: await opened("ex-02"),
+          }),
+        };
       } finally {
         srv.close();
       }
@@ -764,7 +852,20 @@ test(
       assert.equal(old.app, null, "no app check, no claim about the app");
       assert.deepEqual([old.parts, old.statuses], [[], []]);
       const got = await read(out);
-      assert.match(got.app, /in the app/i);
+      // One was read by someone; the ones found by their words are shown beside it, not counted in it.
+      assert.match(got.app, /MVP1 of \d+ confirmed in the app/);
+      assert.equal(got.overview, "1 confirmed in the app");
+      // The same for one feature, in its details and in what Claude is told about it.
+      const { readBySomeone, byWords } = got;
+      assert.equal(readBySomeone.label, "In the app's code");
+      assert.match(readBySomeone.told, /^In the app: In the app's code/);
+      assert.equal(byWords.label, "Found in the app's code");
+      assert.match(byWords.told, /^In the app: Found in the app's code/);
+      assert.notEqual(byWords.color, readBySomeone.color, "not as a built one");
+      const hint = "Reading the code will tell whether it is there.";
+      assert.ok(byWords.section.includes(hint));
+      assert.ok(!readBySomeone.section.includes(hint));
+      assert.ok(got.parts.includes("found"));
       assert.ok(got.parts.includes("partial") && got.parts.includes("missing"));
       for (const label of ["Built", "Partly built", "Not built"])
         assert.ok(
@@ -773,6 +874,13 @@ test(
         );
       assert.equal(got.partly.length, 1);
       assert.match(got.partly[0], /Cycle ride cells/);
+      // Read by someone: built. Matched by its words: found, a kind of its own in the readiness filter.
+      assert.deepEqual(got.ready["ex-01"], ["built"]);
+      assert.deepEqual(got.ready["ex-02"], ["found"]);
+      assert.match(
+        got.filters,
+        /Ready to build.*Already in the app\s*1.*Found in the code\s*\d/s,
+      );
     } finally {
       await page.close();
     }

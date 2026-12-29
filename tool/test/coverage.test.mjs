@@ -19,6 +19,8 @@ const BIND = path.resolve(
   "../bind.mjs",
 );
 
+const utf8 = /** @type {const} */ ({ encoding: "utf8" });
+
 /** @param {string} body */
 const dc = (body) =>
   `<!doctype html><html><body><x-dc>${body}</x-dc></body></html>`;
@@ -398,6 +400,34 @@ test("a build records marks and notes that changed; the page hears of the marks 
     fs.readFileSync(path.join(p.root, "feature-map/DESIGNS.md"), "utf8"),
     /\| Board \| Mark \|/,
   );
+});
+
+test("an app with no recognised screen is not called fully described", () => {
+  const p = project();
+  p.put(
+    "app/src/feature-roadmap.tsx",
+    "export const Roadmap = () => <Button>Move to phase</Button>;",
+  );
+  const config = JSON.parse(fs.readFileSync(p.file, "utf8"));
+  config.import = { app: { code: ["../app/src"] } };
+  p.put("feature-map/config.json", config);
+  const said = () => execFileSync("node", [BIND, "coverage", p.file], utf8);
+  assert.match(said(), /no app screen was recognised, so none was compared/);
+  assert.doesNotMatch(said(), /every screen/);
+
+  p.put(
+    "app/src/MixerScreen.tsx",
+    "export const MixerScreen = () => <Button>Mute the drum</Button>;",
+  );
+  execFileSync(
+    "node",
+    [
+      ...[BIND, "app", p.file, "--verdict", "mx-01", "--state", "in"],
+      ...["--files", "app/src/MixerScreen.tsx:1"],
+    ],
+    utf8,
+  );
+  assert.match(said(), /every screen of the app is described .*\(1 read\)/);
 });
 
 test("the command prints the gaps, and a build names them in one line", () => {

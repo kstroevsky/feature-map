@@ -222,16 +222,20 @@ export interface ReadinessFacts extends AssessmentFacts {
   built?: boolean;
   /** What has it is another branch of the code, not the main line. */
   onBranch?: boolean;
+  /** Only its words were found in the code: nobody has seen the feature or read that code. */
+  unconfirmed?: boolean;
 }
 
 /** The one key a built feature carries in place of blockers, so no count or filter takes it for work left to do. */
 export const BUILT_KEY = "built";
 /** The same for one that only another branch has. */
 export const BRANCH_KEY = "branch";
+/** The same for one found by its words alone: whether it is built is still to be confirmed. */
+export const FOUND_KEY = "found";
 
-/** Either of the two: not a blocker. */
+/** Any of the three: not a blocker. */
 export const isBuiltKey = (key: string): boolean =>
-  key === BUILT_KEY || key === BRANCH_KEY;
+  key === BUILT_KEY || key === BRANCH_KEY || key === FOUND_KEY;
 
 export interface ReadinessSummary {
   /** Rows that participate in readiness after excluded, built and non-feature rows are removed. */
@@ -245,7 +249,10 @@ export function blockersOf(
   facts: ReadinessFacts,
 ): string[] | null {
   if (row.kind !== "feature" || facts.excluded) return null;
-  if (facts.built) return [facts.onBranch ? BRANCH_KEY : BUILT_KEY];
+  if (facts.built) {
+    if (facts.onBranch) return [BRANCH_KEY];
+    return [facts.unconfirmed ? FOUND_KEY : BUILT_KEY];
+  }
   const blockers: string[] = [];
   if (facts.phase === "-") blockers.push("unplaced");
   if (!facts.priority) blockers.push("noprio");
