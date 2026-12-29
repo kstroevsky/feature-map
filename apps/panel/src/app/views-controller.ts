@@ -84,6 +84,7 @@ import {
   phShort,
   PLATS,
   PRIO,
+  PROGRESS,
   progressOf,
   pageCode,
   progressShown,
@@ -1708,6 +1709,10 @@ function flowMarkdown(fl: ResolvedFlow) {
   );
 }
 
+/** How much of a feature the app has, for the marks beside its name; null on a map whose app was not checked. */
+const inApp = (id: string) =>
+  APPD ? PROGRESS.find((x) => x.k === progressOf({ id }))! : null;
+
 function flowListItemView(fl: ResolvedFlow) {
   const phase = flowPhase(fl);
   const counts = fmCore().countFlowStepStates(fl.steps);
@@ -1716,7 +1721,11 @@ function flowListItemView(fl: ResolvedFlow) {
   return {
     id: fl.id,
     title: fl.title,
-    persona: fl.persona,
+    // One person for every flow tells no two of them apart: the open flow says who it is.
+    persona: FLOWS.some((x) => x.persona !== fl.persona) ? fl.persona : "",
+    builtText: APPD
+      ? `${fl.featureIds.filter((id) => inApp(id)!.k === "built").length} of ${plural(fl.featureIds.length, "feature")} built`
+      : "",
     phaseClass: phCls(phase.phase),
     phaseShort: phShort(phase.phase),
     playCount: counts.play,
@@ -1823,12 +1832,15 @@ function flowDetailView(fl: ResolvedFlow | undefined) {
         features: step.features.map((id) => {
           const feature = BYID[id]!;
           const featurePhase = effPhase(feature);
+          const app = inApp(id);
           return {
             id,
             name: feature.name,
-            status: feature.status,
-            statusTitle: `${STAT[feature.status]!.t} · ${phaseTitle(featurePhase)}`,
-            phaseLabel: featurePhase === "-" ? "—" : "P" + featurePhase,
+            status: app ? "in-" + app.k : feature.status,
+            statusTitle: `${(app || STAT[feature.status]!).t} · ${phaseTitle(featurePhase)}`,
+            phaseLabel:
+              phShort(featurePhase) +
+              (app && app.k !== "built" ? " · " + T(app.t) : ""),
           };
         }),
       };
@@ -1841,9 +1853,10 @@ function selectFlow(id: string) {
   st.flow = id;
   replaceHash(id);
   renderFlows();
-  const d = byId("flowDetail");
-  if (d && d.getBoundingClientRect().top < 0)
-    d.scrollIntoView({ block: "start" });
+  const d = byId("flowDetail")!;
+  const { top } = d.getBoundingClientRect();
+  // On a phone the flow stands below the whole list: go to it, or nothing seems to happen.
+  if (top < 0 || top > innerHeight / 2) d.scrollIntoView({ block: "start" });
 }
 
 export function showFlow(id: string, step?: number): void {
@@ -1871,6 +1884,12 @@ function renderFlows() {
       selectedId: st.flow,
       flow: flowDetailView(FLOWBY[st.flow]),
       onSelectFlow: selectFlow,
+      onShowList: () => {
+        const item =
+          byId("flowList")!.querySelector<HTMLElement>("[aria-current]");
+        item?.focus({ preventScroll: true });
+        item?.scrollIntoView({ block: "center" });
+      },
       onPlayFlow: (id: string) => {
         if (FLOWBY[id]) FB?.open(id);
       },

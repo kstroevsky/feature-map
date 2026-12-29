@@ -12,6 +12,10 @@ import { findChrome, launch, serve } from "../cdp.mjs";
 const CHROME = findChrome();
 const skip = !CHROME && "no Chrome or Chromium found (set CHROME_PATH)";
 
+const idOf = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+const LONG =
+  "Drafts written without a network are sent as soon as the phone finds one";
+
 /** Fourteen features of the first phase, ten of them in the app, and two of the next one. */
 const FEATURES = [
   ...Array.from({ length: 10 }, (_, i) => ({
@@ -20,12 +24,44 @@ const FEATURES = [
   })),
   { name: "Export to a sheet", app: { s: "partial", v: { state: "partial" } } },
   { name: "Share by link", app: { s: "missing", v: { state: "missing" } } },
-  { name: "Offline drafts", app: { s: "code" } },
+  { name: LONG, app: { s: "code" } },
   { name: "Version history", app: null },
   { name: "Comments", phase: "P1", app: null },
   { name: "Mentions", phase: "P1", app: null },
 ];
-const idOf = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+const FLOWS = [
+  {
+    id: "fl-share",
+    title: "Share a finished note",
+    persona: "A person who writes on a phone",
+    goal: "Send it to someone",
+    steps: [
+      {
+        title: "Finish the note",
+        does: "Edits it one last time.",
+        features: ["finished-part-1-of-the-editor", idOf(LONG)],
+      },
+      {
+        title: "Send it",
+        does: "Chooses who gets it.",
+        features: ["share-by-link", "export-to-a-sheet"],
+      },
+    ],
+  },
+  ...Array.from({ length: 9 }, (_, i) => ({
+    id: `fl-more-${i + 1}`,
+    title: `Another way through the editor ${i + 1}`,
+    persona: "A person who writes on a phone",
+    goal: "Get things done",
+    steps: [
+      {
+        title: "Open it",
+        does: "Opens the editor.",
+        features: [`finished-part-${i + 1}-of-the-editor`],
+      },
+    ],
+  })),
+];
 
 let root, srv, browser;
 
@@ -85,6 +121,7 @@ function fixture() {
       { k: "android", t: "Android" },
     ],
   });
+  write(path.join(dir, "plan", "flows.json"), FLOWS);
   const load = () => ({ ...read(cfgFile), __dir: dir, __file: cfgFile });
   for (const [board, list] of [
     ["Editor.html", FEATURES.slice(0, 11)],
@@ -191,8 +228,8 @@ tabTest(
   async () => {
     await open("roadmap", 1440, "#rm .rc");
     const left = [
+      LONG,
       "Export to a sheet",
-      "Offline drafts",
       "Share by link",
       "Version history",
     ];
@@ -244,6 +281,86 @@ tabTest(
     assert.equal(
       await browser.eval("document.querySelectorAll('#rm .plat').length"),
       0,
+    );
+  },
+);
+
+tabTest(
+  "Flows: a step names the phase of its features, and says which of them the app lacks",
+  async () => {
+    await open("fl-share", 1440, "#flowDetail .fchip");
+    assert.deepEqual(
+      await browser.eval(
+        "[...document.querySelectorAll('#flowDetail .fchip')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())",
+      ),
+      [
+        "Finished part 1 of the editor P0",
+        `${LONG} P0 · Found in the code`,
+        "Share by link P0 · Not built",
+        "Export to a sheet P0 · Partly built",
+      ],
+    );
+    const cards = await browser.eval(
+      "[...document.querySelectorAll('#flowList .fl-item')].map((e) => e.innerText)",
+    );
+    assert.match(cards[0], /1 of 4 features built/);
+    assert.match(cards[1], /1 of 1 features? built/);
+    assert.ok(
+      cards.every((text) => !text.includes("A person who writes")),
+      "one person for every flow is said once, above the open flow",
+    );
+    assert.match(
+      await browser.eval("document.getElementById('flowDetail').innerText"),
+      /a person who writes on a phone/i,
+    );
+  },
+);
+
+tabTest(
+  "Flows on a phone: a chosen flow comes into view, the list is one press away, and nothing runs off the side",
+  async () => {
+    for (const width of [390, 320]) {
+      await open("flows", width, "#flowDetail .fchip");
+      assert.ok(
+        await browser.eval(
+          "document.documentElement.scrollWidth <= innerWidth",
+        ),
+        `the page fits at ${width} px`,
+      );
+      const top = () =>
+        browser.eval(
+          "Math.round(document.querySelector('#flowDetail h2').getBoundingClientRect().top)",
+        );
+      assert.ok((await top()) > 900, "the flow is far below the list");
+      await browser.eval(
+        "document.querySelector('[data-fkey=\"fl:fl-more-2\"]').click()",
+      );
+      assert.ok(
+        await until(async () => {
+          const at = await top();
+          return at > 100 && at < 300;
+        }),
+        `the chosen flow is in view at ${width} px`,
+      );
+      await browser.eval(
+        "document.querySelector('[data-fkey=\"fl-all\"]').click()",
+      );
+      assert.ok(
+        await until(() =>
+          browser.eval(
+            "(() => { const r = document.querySelector('.fl-item[aria-current]').getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight && document.activeElement.dataset.fkey === 'fl:fl-more-2'; })()",
+          ),
+        ),
+        "back at the flow in the list",
+      );
+    }
+    await open("flows", 1440, "#flowDetail .fchip");
+    assert.equal(
+      await browser.eval(
+        "document.querySelector('[data-fkey=\"fl-all\"]').offsetHeight",
+      ),
+      0,
+      "beside the list there is no need for a way back",
     );
   },
 );

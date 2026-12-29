@@ -999,6 +999,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 .legend i.play { background: var(--accent); }
 .legend i.none { background: transparent; box-shadow: inset 0 0 0 1px var(--ink-4); }
 .fdetail { display: grid; gap: 1.25rem; min-width: 0; }
+.linkbtn.fl-all { display: none; align-items: center; gap: .35rem; justify-self: start; }
 .fl-head { display: grid; gap: .5rem; }
 .fl-head h2 { font-size: 1.45rem; font-weight: 600; letter-spacing: -.03em; line-height: 1.15; }
 .fl-head .goal { color: var(--ink-2); font-size: .95rem; max-width: 75ch; }
@@ -1067,6 +1068,8 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   .pmgrid { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
   .flows { grid-template-columns: minmax(0, 1fr); }
   .flist { position: static; max-height: none; }
+  .linkbtn.fl-all { display: flex; }
+  .fchip { white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
