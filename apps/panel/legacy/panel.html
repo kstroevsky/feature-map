@@ -70,7 +70,7 @@ kbd { font: 500 .7rem/1 var(--font-mono); padding: .16rem .36rem; border: 1px so
 .nav a[aria-current="page"] { color: var(--ink); background: var(--s2); }
 .nav .n { font: 500 .72rem/1 var(--font-mono); padding: .2rem .38rem; border-radius: 999px; background: var(--s3); color: var(--ink-3); }
 .nav .n.hot { background: var(--accent-soft); color: var(--accent-text); }
-.search { margin-left: auto; position: relative; display: flex; align-items: center; width: min(340px, 28vw); flex: none; }
+.search { margin-left: auto; position: relative; display: flex; align-items: center; flex: 0 99 min(340px, 28vw); min-width: 11rem; }
 .search input { width: 100%; font: inherit; font-size: .85rem; padding: .48rem 2.2rem .48rem 2.05rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
 .search input::placeholder { color: var(--ink-3); }
 .search input::-webkit-search-cancel-button { display: none; }
@@ -678,8 +678,8 @@ tr.gh th { background: var(--s2); padding: 0; border-bottom: 1px solid var(--lin
 
 /* ---------- roadmap ---------- */
 .rm-scroll { overflow-x: auto; padding-bottom: .25rem; }
-.rm { display: grid; grid-template-columns: repeat(6, minmax(190px, 1fr)); gap: .6rem; align-items: start; }
-.col { background: var(--s2); border: 1px solid var(--line); border-radius: 12px; padding: .55rem; display: grid; gap: .4rem; align-content: start; min-height: 10rem; }
+.rm { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(13.5rem, 1fr); gap: .6rem; align-items: start; }
+.col { background: var(--s2); border: 1px solid var(--line); border-radius: 12px; padding: .55rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; align-content: start; min-height: 10rem; }
 .col.drop { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .colh { display: grid; gap: .35rem; padding: .25rem .3rem .45rem; }
 .colh-top { display: flex; align-items: baseline; gap: .5rem; }
@@ -696,7 +696,7 @@ tr.gh th { background: var(--s2); padding: 0; border-bottom: 1px solid var(--lin
 .rname:hover { color: var(--accent-text); }
 .rname:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 .rmeta { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .55rem; font-size: .76rem; color: var(--ink-3); }
-.rmeta .st { font-size: .76rem; }
+.rmeta .st { font-size: .76rem; } .rmeta .cellrow { flex-wrap: wrap; }
 .rmeta .prio-t { font-size: .76rem; }
 .col-empty { font-size: .78rem; color: var(--ink-4); padding: .4rem .3rem; }
 .hint { margin-top: .75rem; font-size: .8rem; color: var(--ink-3); }
@@ -802,7 +802,7 @@ a.tag { text-decoration: none; }
 .dcard.flash { animation: flash 1.4s ease; }
 @keyframes flash { from { box-shadow: 0 0 0 2px var(--accent); } to { box-shadow: 0 0 0 0 transparent; } }
 .fchips { display: flex; flex-wrap: wrap; gap: .35rem; }
-.fchip { all: unset; cursor: pointer; display: inline-flex; gap: .35rem; align-items: center; padding: .18rem .6rem; border-radius: 999px; background: var(--s2); border: 1px solid var(--line); font-size: .76rem; color: var(--ink-2); white-space: nowrap; }
+.fchip { all: unset; box-sizing: border-box; min-height: 1.5rem; cursor: pointer; display: inline-flex; gap: .35rem; align-items: center; padding: .18rem .6rem; border-radius: 999px; background: var(--s2); border: 1px solid var(--line); font-size: .76rem; color: var(--ink-2); white-space: nowrap; }
 .fchip:hover { color: var(--accent-text); border-color: var(--accent); }
 .fchip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .fchip i { font-style: normal; font: 500 .72rem/1 var(--font-mono); color: var(--accent-text); }
@@ -826,11 +826,15 @@ table.gt { width: 100%; border-collapse: collapse; font-size: .84rem; }
 .gt .tt { font-weight: 500; color: var(--ink); }
 .gt .sub { display: block; color: var(--ink-3); font-size: .76rem; margin-top: .15rem; }
 .gt tr.done td { opacity: .62; }
-.sgt { min-width: 980px; }
-.sgt col.c1 { width: 22%; } .sgt col.c2 { width: 27%; } .sgt col.c3 { width: 29%; } .sgt col.c4 { width: 7%; } .sgt col.c5 { width: 15%; }
+.sgt { min-width: 980px; table-layout: fixed; } .sgt .fchip { white-space: normal; }
+.sgt col.c1 { width: 24%; } .sgt col.c4 { width: 6rem; } .sgt col.c5 { width: 17rem; } .sgt .seg { flex-wrap: nowrap; }
+.dgrid > .gbtn { grid-column: 1 / -1; }
 .bt { min-width: 900px; }
+#covTable { min-width: 720px; }
 .cov { display: flex; align-items: baseline; gap: .6rem; white-space: nowrap; }
-#covTable td:first-child { width: 15rem; }
+#covTable td:first-child { width: 26rem; }
+.gt .dd { margin-top: -.2rem; } .gt .dd .fchips { padding: .5rem 0 .25rem; }
+.gt summary, .gt .linkbtn, .gt .ext { min-height: 1.5rem; line-height: 1.5rem; } .gt .linkbtn { display: inline-block; min-width: 1.5rem; }
 .cov .sbar { width: 70px; margin: 0; }
 
 /* ---------- product and about ---------- */
@@ -874,6 +878,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 .srcs div { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 1rem; padding-block: .65rem; border-top: 1px solid var(--line); font-size: .85rem; }
 .srcs div:first-child { border-top: 0; }
 .srcs span { color: var(--ink-3); }
+#v-map { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); gap: 0 1.5rem; align-items: start; }
+#v-map .prose-sec { margin-bottom: 2rem; }
+#v-map .srcs > div { grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); } #v-map b { font-weight: 500; overflow-wrap: anywhere; } #v-map b:only-child { grid-column: 1 / -1; }
 .foot { color: var(--ink-3); font-size: .8rem; padding-top: 1.5rem; border-top: 1px solid var(--line); max-width: 90ch; }
 
 /* ---------- readiness strip ---------- */
@@ -999,6 +1006,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 .legend i.play { background: var(--accent); }
 .legend i.none { background: transparent; box-shadow: inset 0 0 0 1px var(--ink-4); }
 .fdetail { display: grid; gap: 1.25rem; min-width: 0; }
+.linkbtn.fl-all { display: none; align-items: center; gap: .35rem; justify-self: start; }
 .fl-head { display: grid; gap: .5rem; }
 .fl-head h2 { font-size: 1.45rem; font-weight: 600; letter-spacing: -.03em; line-height: 1.15; }
 .fl-head .goal { color: var(--ink-2); font-size: .95rem; max-width: 75ch; }
@@ -1028,19 +1036,18 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 /* ---------- narrower screens ---------- */
 @media (max-width: 1280px) {
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .rm { grid-template-columns: repeat(6, 210px); }
-  .search { width: 220px; }
+  .search { flex-basis: 220px; }
 }
 @media (max-width: 1100px) {
   .loop { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .dgrid { grid-template-columns: minmax(0, 1fr); }
-  .sync span { display: none; }
+  .sync span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 880px) {
   :root { --top-h: 98px; }
   .top-in { flex-wrap: wrap; min-height: 0; padding-block: .5rem; row-gap: .45rem; gap: .75rem; }
-  .nav { order: 3; width: 100%; }
-  .search { width: auto; flex: 1 1 10rem; margin-left: 0; }
+  .nav { order: 3; width: 100%; padding-right: 24px; mask-image: linear-gradient(90deg, #000 calc(100% - 24px), #0000); } .nav a { padding-inline: .55rem; }
+  .search { flex: 1 1 6rem; min-width: 0; margin-left: 0; }
   .search kbd { display: none; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rd-main { max-width: 100%; grid-template-columns: minmax(0, 1fr); grid-template-areas: "k" "n" "bar"; }
@@ -1059,14 +1066,24 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   .ft .c-area-td { display: none; }
   .ft tr.fr td.c-flags-td { justify-self: end; }
   .drawer { width: 100vw; border-left: 0; }
-  .dtiles { grid-template-columns: minmax(0, 1fr); }
+  .rm { grid-auto-flow: row; grid-auto-columns: auto; }
+  .col { min-height: 0; }
+  .dtiles { grid-template-columns: minmax(0, 1fr); } .dtiles .kpi { grid-template-columns: 1fr auto; } .dtiles b { grid-area: 1 / 2 / span 2; align-self: center; }
   .dcard dl { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
   .dcard dd { margin-bottom: .4rem; }
-  .changes li, .srcs div { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+  .changes li, .srcs div, #v-map .srcs > div { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
   .pmgrid { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
   .flows { grid-template-columns: minmax(0, 1fr); }
   .flist { position: static; max-height: none; }
+  .linkbtn.fl-all { display: flex; }
+  .fchip { white-space: normal; }
+  table.gt, #covTable { min-width: 0; } table.gt, .gt tbody, .gt tr, .gt td { display: block; } #covTable td:first-child { width: auto; }
+  .gt thead, .gt colgroup, .gt .none { display: none; }
+  .gt tr { padding: .85rem .9rem; border-bottom: 1px solid var(--line); } .gt tr:last-child { border: 0; } .gt td { padding: .2rem 0; border: 0; overflow-wrap: anywhere; }
+  .gt td[data-l]::before { content: attr(data-l); display: block; color: var(--ink-3); font-size: .76rem; }
+  .gt td.r[data-l] { display: flex; gap: .5rem; align-items: baseline; }
 }
+@media (max-width: 360px) { .brand span:last-child { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 
@@ -1196,12 +1213,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     <div class="vhead">
       <h1 id="dec-h">Decisions</h1>
       <p>Everything that needs a product call: features drawn more than one way, questions the materials leave open, places where boards disagree, and Claude's suggestions. What you record here is saved in this page for everyone with edit access, and Claude reads it back when you ask it to update the feature list.</p>
+      <p class="ro-note" id="decRo" hidden></p>
     </div>
     <div class="dtiles" id="dtiles"></div>
-    <div class="dsec" id="sec-activity">
-      <div class="dsec-h"><h2>Recent calls</h2><p>The latest priorities, phase moves, triage, decisions and flow reviews recorded on this page, newest first.</p></div>
-      <ul class="qlist" id="activity"></ul>
-    </div>
     <div class="dsec" id="sec-variants" hidden>
       <div class="dsec-h"><h2>Ways to choose between</h2><p>Features drawn more than one way. Compare them on the design and choose the one to build; walkthroughs and user flows then play it. Claude records the choice in the bindings when you ask it to update the feature list.</p></div>
       <div class="dgrid" id="varList"></div>
@@ -1223,6 +1237,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         <tbody></tbody>
       </table></div>
     </div>
+    <div class="dsec" id="sec-activity">
+      <div class="dsec-h"><h2>Recent calls</h2><p>The latest priorities, phase moves, triage, decisions and flow reviews recorded on this page, newest first.</p></div>
+      <ul class="qlist" id="activity"></ul>
+    </div>
   </section>
 
   <section class="view" id="v-boards" hidden aria-labelledby="boards-h">
@@ -1237,7 +1255,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     </div>
     <div class="dsec">
       <div class="dsec-h"><h2>Screens that open here</h2><p>Every outlined element and walkthrough on these screens. Click a feature to see it on the design.</p></div>
-      <div class="card gscroll"><table class="gt" id="covTable" style="min-width:720px">
+      <div class="card gscroll"><table class="gt" id="covTable">
         <thead><tr><th scope="col">Screen</th><th scope="col">Features bound on it</th><th scope="col" class="r">Elements</th><th scope="col">Not bound</th><th scope="col">Last design change</th></tr></thead>
         <tbody></tbody>
       </table></div>
@@ -1252,6 +1270,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   </section>
 
   <!-- @project-reference -->
+  <section class="view" id="v-map" hidden aria-label="How to read this map" data-i18n-skip></section>
 </div>
 
 <aside class="drawer" id="drawer" hidden aria-label="Feature details"></aside>

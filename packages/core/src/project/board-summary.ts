@@ -1,4 +1,4 @@
-import type { ProjectDesignBoard } from "./design-catalogue";
+import type { DesignCatalogue, ProjectDesignBoard } from "./design-catalogue";
 
 export interface BoardSummaryFeature {
   id: string;
@@ -8,6 +8,7 @@ export interface BoardSummaryFeature {
 
 export interface BoardSummaryBinding {
   canvas: string;
+  board?: string;
 }
 
 export interface BoardSummary {
@@ -16,6 +17,8 @@ export interface BoardSummary {
   tier: string;
   primaryTier: boolean;
   subtitle: string;
+  /** The drawn files the board names. */
+  files: readonly string[];
   use: string;
   note: string;
   screens: string;
@@ -31,6 +34,8 @@ export interface BoardSummaryOptions {
   bindings: Readonly<
     Record<string, readonly BoardSummaryBinding[] | undefined>
   >;
+  /** The boards a drawn file stands on; without it only a board that names its canvas is counted. */
+  boardsOf?: DesignCatalogue["boardsOf"];
   links: Readonly<Record<string, string | undefined>>;
   primaryTier?: string;
 }
@@ -53,6 +58,7 @@ export function projectBoardSummaries({
   boards,
   features,
   bindings,
+  boardsOf,
   links,
   primaryTier,
 }: BoardSummaryOptions): BoardSummary[] {
@@ -60,14 +66,16 @@ export function projectBoardSummaries({
     const featureCount = features.filter((feature) =>
       feature.boardIds.includes(board.id),
     ).length;
-    const onDesign = board.canvas
-      ? features.filter((feature) =>
-          (Object.prototype.hasOwnProperty.call(bindings, feature.id)
-            ? bindings[feature.id] || []
-            : []
-          ).some((binding) => binding.canvas === board.canvas),
-        )
-      : [];
+    const onDesign = features.filter((feature) =>
+      (Object.prototype.hasOwnProperty.call(bindings, feature.id)
+        ? bindings[feature.id] || []
+        : []
+      ).some((binding) =>
+        boardsOf && binding.board
+          ? boardsOf(binding.canvas, binding.board).includes(board.id)
+          : !!board.canvas && binding.canvas === board.canvas,
+      ),
+    );
 
     return {
       id: board.id,
@@ -76,6 +84,7 @@ export function projectBoardSummaries({
       primaryTier: !!board.tier && board.tier === primaryTier,
       subtitle:
         (board.files || []).join(", ") || (board.auto ? "Mirrored design" : ""),
+      files: board.files || [],
       use: board.use || "",
       note: typeof board.note === "string" ? board.note : "",
       screens: (board.screens || []).join(" ") || "—",

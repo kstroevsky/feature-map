@@ -23,9 +23,11 @@ import { APP_DIR, build } from "../tool/lib/build.mjs";
 // code: weight moved from the page to the islands and the first load did not
 // grow. The islands cap went up by 11,500 raw / 3,500 gzip, the page cap went
 // down by the same amount, and the firstLoad cap stayed.
+// Per ADR 0006, Roadmap, Flows, Decisions, Boards and Reference show what is
+// left first: the raw firstLoad cap went up by 4,000, every other cap stayed.
 export const PAGE_BUDGET = { raw: 423_500, gzip: 131_500 };
 export const ISLAND_BUDGET = { raw: 150_500, gzip: 45_000 };
-export const FIRST_LOAD_BUDGET = { raw: 568_000, gzip: 176_000 };
+export const FIRST_LOAD_BUDGET = { raw: 572_000, gzip: 176_000 };
 
 const measure = (contents) => ({
   raw: contents.byteLength,

@@ -32,6 +32,8 @@ export interface FlowListItemView {
   id: string;
   title: string;
   persona: string;
+  /** How many of its features the app has, on a map whose app was checked. */
+  builtText?: string;
   phaseClass: string;
   phaseShort: string;
   playCount: number;
@@ -90,6 +92,8 @@ export interface FlowDetailActions {
   onOpenNote: (flowId: string) => void;
   onSelectStep: (flowId: string, stepNumber: number) => void;
   onOpenFeature: (featureId: string) => void;
+  /** Back from the flow to the list above it, on a narrow screen. */
+  onShowList: () => void;
 }
 
 export interface FlowDetailProps extends FlowDetailActions {
@@ -236,6 +240,9 @@ export function FlowList({
             <span data-i18n-skip="">
               {t(flow.playCount + " of " + flow.stepCount + " steps play")}
             </span>
+            {flow.builtText ? (
+              <span data-i18n-skip="">{t(flow.builtText)}</span>
+            ) : null}
             <span className={reviewClass(flow.reviewStatus)} data-i18n-skip="">
               {t(flow.reviewLabel)}
             </span>
@@ -275,12 +282,22 @@ export function FlowDetailTop({
   onSetReviewStatus,
   onSetReviewNote,
   onOpenNote,
+  onShowList,
   t,
 }: FlowDetailProps) {
   if (!flow) return null;
 
   return (
     <>
+      <button
+        type="button"
+        className="linkbtn fl-all"
+        data-fkey="fl-all"
+        onClick={onShowList}
+      >
+        <Icon name="up" />
+        {t("All flows")}
+      </button>
       <div className="fl-head">
         <span className="eyebrow" data-i18n-skip="">
           {t("User flow")}

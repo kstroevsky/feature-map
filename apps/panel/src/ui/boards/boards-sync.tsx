@@ -1,4 +1,6 @@
-import { SvgIcon } from "../shared/feature-badges";
+import { useState } from "preact/hooks";
+import { FeatureChipList } from "../shared/review-controls";
+import { FoldButton, SvgIcon } from "../shared/feature-badges";
 
 export interface MirrorCanvasCardView {
   id: string;
@@ -279,83 +281,125 @@ function ControlMiniList({
   );
 }
 
-/** Per-board binding coverage table body for the Boards view. */
+/** More of them than fit beside the name of a screen wait behind their number. */
+const FEW = 2;
+
+function screenRow(
+  row: BoardsCoverageRowView,
+  { onOpenDesign, t }: Pick<BoardsCoverageProps, "onOpenDesign" | "t">,
+) {
+  // A plain call, not an element: these few need no state of their own.
+  const chips = FeatureChipList({
+    features: row.features,
+    onOpenFeature: onOpenDesign,
+    t,
+  });
+  return (
+    <tr key={row.key} data-boards-coverage-island="">
+      <td data-i18n-skip="">
+        <span className="tt">{row.boardTitle}</span>
+        <span className="cellrow">
+          <span className="sub mono">{row.canvasTitle}</span>
+          {row.standing && (
+            <span
+              className={`tier${/^(done|partial|agreed)$/.test(row.standing.k) ? " t1" : ""}`}
+              title={row.standing.why}
+            >
+              {row.standing.t}
+            </span>
+          )}
+        </span>
+      </td>
+      <td>
+        {row.features.length > FEW ? (
+          <details className="dd">
+            <summary data-i18n-skip="">
+              {t(plural(row.features.length, "feature"))}
+            </summary>
+            {chips}
+          </details>
+        ) : row.features.length ? (
+          chips
+        ) : (
+          <span className="muted">{t("None yet")}</span>
+        )}
+      </td>
+      <td className="r num" data-l={t("Elements")}>
+        {row.elementCount}
+      </td>
+      <td data-l={t("Not bound")} className={row.unbound.length ? "" : "none"}>
+        {row.unbound.length ? (
+          <details className="dd">
+            <summary>{t(plural(row.unbound.length, "control"))}</summary>
+            <ControlMiniList items={row.unbound} t={t} />
+          </details>
+        ) : (
+          <span className="muted">—</span>
+        )}
+      </td>
+      <td
+        data-l={t("Last design change")}
+        className={row.changed ? "" : "none"}
+      >
+        {row.changed &&
+        (row.changed.added.length || row.changed.removed.length) ? (
+          <details className="dd">
+            <summary>
+              {`+${row.changed.added.length} / −${row.changed.removed.length}${row.changed.when ? ` · ${row.changed.when}` : ""}`}
+            </summary>
+            <ControlMiniList items={row.changed.added} sign="+ " t={t} />
+            <ControlMiniList items={row.changed.removed} sign="− " t={t} />
+          </details>
+        ) : (
+          <span className="muted">
+            {row.changed ? t("Changed, same controls") : "—"}
+          </span>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function ScreensWithoutFeatures({
+  rows,
+  onOpenDesign,
+  t,
+}: BoardsCoverageProps) {
+  const [unfolded, setUnfolded] = useState(false);
+  return (
+    <>
+      <tr data-boards-coverage-island="">
+        <td colSpan={5}>
+          <FoldButton
+            open={unfolded}
+            fkey="cov:rest"
+            onToggle={() => setUnfolded(!unfolded)}
+          >
+            {t(`${plural(rows.length, "screen")} without features`)}
+          </FoldButton>
+        </td>
+      </tr>
+      {unfolded && rows.map((row) => screenRow(row, { onOpenDesign, t }))}
+    </>
+  );
+}
+
+/** Per-board binding coverage table body for the Boards view: what shows features or changed comes first. */
 export function BoardsCoverageBody({
   rows,
   onOpenDesign,
   t,
 }: BoardsCoverageProps) {
+  const first = rows.filter((row) => row.features.length || row.changed);
+  const rest = rows.filter((row) => !first.includes(row));
   return (
     <>
-      {rows.map((row) => (
-        <tr key={row.key} data-boards-coverage-island="">
-          <td data-i18n-skip="">
-            <span className="cellrow">
-              <span className="tt">{row.boardTitle}</span>
-              {row.standing && (
-                <span
-                  className={`tier${/^(done|partial|agreed)$/.test(row.standing.k) ? " t1" : ""}`}
-                  title={row.standing.why}
-                >
-                  {row.standing.t}
-                </span>
-              )}
-            </span>
-            <span className="sub mono">{row.canvasTitle}</span>
-          </td>
-          <td>
-            {row.features.length ? (
-              <div className="fchips">
-                {row.features.map((feat) => (
-                  <button
-                    key={feat.id}
-                    type="button"
-                    className="fchip"
-                    data-i18n-skip=""
-                    onClick={() => onOpenDesign(feat.id)}
-                  >
-                    {feat.name}
-                    {feat.steps > 0 && (
-                      <i aria-label={t(`${feat.steps} steps`)}>
-                        {`▶ ${feat.steps}`}
-                      </i>
-                    )}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <span className="muted">{t("None yet")}</span>
-            )}
-          </td>
-          <td className="r num">{row.elementCount}</td>
-          <td>
-            {row.unbound.length ? (
-              <details className="dd">
-                <summary>{t(plural(row.unbound.length, "control"))}</summary>
-                <ControlMiniList items={row.unbound} t={t} />
-              </details>
-            ) : (
-              <span className="muted">—</span>
-            )}
-          </td>
-          <td>
-            {row.changed &&
-            (row.changed.added.length || row.changed.removed.length) ? (
-              <details className="dd">
-                <summary>
-                  {`+${row.changed.added.length} / −${row.changed.removed.length}${row.changed.when ? ` · ${row.changed.when}` : ""}`}
-                </summary>
-                <ControlMiniList items={row.changed.added} sign="+ " t={t} />
-                <ControlMiniList items={row.changed.removed} sign="− " t={t} />
-              </details>
-            ) : (
-              <span className="muted">
-                {row.changed ? t("Changed, same controls") : "—"}
-              </span>
-            )}
-          </td>
-        </tr>
-      ))}
+      {(first.length ? first : rest).map((row) =>
+        screenRow(row, { onOpenDesign, t }),
+      )}
+      {first.length > 0 && rest.length > 0 && (
+        <ScreensWithoutFeatures rows={rest} onOpenDesign={onOpenDesign} t={t} />
+      )}
     </>
   );
 }

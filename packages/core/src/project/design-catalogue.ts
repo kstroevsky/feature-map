@@ -53,6 +53,8 @@ export interface DesignCatalogue {
   boards: ProjectDesignBoard[];
   boardById: Record<string, ProjectDesignBoard>;
   screens: Record<string, ProjectScreen>;
+  /** The ids of the boards that a drawn file of a canvas stands on. */
+  boardsOf: (canvasId: string, file: string) => readonly string[];
 }
 
 /** Combine project board definitions with boards discovered in the designs. */
@@ -141,7 +143,53 @@ export function buildDesignCatalogue(
     }
   });
 
-  return { boards, boardById, screens };
+  return { boards, boardById, screens, boardsOf: membership(boards, options) };
+}
+
+/**
+ * A board holds the whole canvas it names, or, naming none, the files it lists.
+ * A file name can repeat on another canvas: it goes with the other files of the board.
+ */
+function membership(
+  boards: readonly ProjectDesignBoard[],
+  { canvases }: DesignCatalogueOptions,
+): DesignCatalogue["boardsOf"] {
+  const files = new Map(
+    canvases.map((canvas) => [
+      canvas.id,
+      new Set(canvas.boards.map((board) => board.file)),
+    ]),
+  );
+  const has = (canvasId: string, file: string) =>
+    !!files.get(canvasId)?.has(file);
+  const homes = new Map(
+    boards.map((board) => {
+      const shared = (canvasId: string) =>
+        (board.files || []).filter((file) => has(canvasId, file)).length;
+      const [home] = [...files.keys()].sort((a, b) => shared(b) - shared(a));
+      return [board.id, home];
+    }),
+  );
+  const known = new Map<string, readonly string[]>();
+  return (canvasId, file) => {
+    const key = `${canvasId}\n${file}`;
+    let ids = known.get(key);
+    if (!ids) {
+      ids = boards
+        .filter((board) => {
+          if (board.canvas) return board.canvas === canvasId;
+          const home = homes.get(board.id);
+          return (
+            !!board.files?.includes(file) &&
+            has(canvasId, file) &&
+            (canvasId === home || !home || !has(home, file))
+          );
+        })
+        .map((board) => board.id);
+      known.set(key, ids);
+    }
+    return ids;
+  };
 }
 
 function isLiveBinding(

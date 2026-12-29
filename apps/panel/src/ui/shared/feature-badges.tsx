@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import type {
   FeatureTableDesign,
   FeatureTableFlag,
@@ -15,6 +16,33 @@ export function SvgIcon({
     <svg className={className} aria-hidden="true">
       <use href={"#" + name} />
     </svg>
+  );
+}
+
+/** A row that says how much waits behind it, and shows or hides it. */
+export function FoldButton({
+  open,
+  fkey,
+  onToggle,
+  children,
+}: {
+  open: boolean;
+  fkey: string;
+  onToggle: () => void;
+  children: ComponentChildren;
+}) {
+  return (
+    <button
+      type="button"
+      className="gbtn"
+      aria-expanded={open}
+      data-fkey={fkey}
+      data-i18n-skip=""
+      onClick={onToggle}
+    >
+      <SvgIcon name="i-chev" className="icon chev" />
+      {children}
+    </button>
   );
 }
 

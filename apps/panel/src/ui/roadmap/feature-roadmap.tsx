@@ -4,6 +4,7 @@ import {
   FeatureDesignControl,
   FeatureFlags,
   FeatureStatusBadge,
+  FoldButton,
   StatusBar,
 } from "../shared/feature-badges";
 import type {
@@ -17,6 +18,8 @@ export interface FeatureRoadmapRow {
   kind: "feature" | "add";
   name: string;
   area: string;
+  /** The app has all of it, and someone confirmed that: it waits behind the column's "built" button. */
+  built?: boolean;
   inferredTitle?: string;
   movedTitle?: string;
   status: FeatureTableStatus;
@@ -32,6 +35,8 @@ export interface FeatureRoadmapColumn {
   ariaLabel: string;
   emptyText: string;
   rows: readonly FeatureRoadmapRow[];
+  /** What the head says in place of the number of cards. */
+  count?: string;
   statusCounts: Readonly<Record<"live" | "clickable" | "drawn", number>>;
 }
 
@@ -39,6 +44,8 @@ export interface FeatureRoadmapProps {
   columns: readonly FeatureRoadmapColumn[];
   selectedFeatureId: string | null;
   canWrite: boolean;
+  /** Built features stay folded until asked for; a search or a filter shows whatever it finds. */
+  foldBuilt?: boolean;
   onOpenFeature: (featureId: string) => void;
   onOpenDesign: (featureId: string) => void;
   onMoveFeature: (featureId: string, phaseId: string) => void;
@@ -136,11 +143,15 @@ export function FeatureRoadmap({
   columns,
   selectedFeatureId,
   canWrite,
+  foldBuilt = false,
   onOpenFeature,
   onOpenDesign,
   onMoveFeature,
   t = identity,
 }: FeatureRoadmapProps) {
+  const [unfolded, setUnfolded] = useState<Readonly<Record<string, boolean>>>(
+    {},
+  );
   const draggingId = useRef<string | null>(null);
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
@@ -243,6 +254,44 @@ export function FeatureRoadmap({
     }
   };
 
+  const cards = (column: FeatureRoadmapColumn, built: boolean) =>
+    column.rows
+      .filter((row) => !!row.built === built)
+      .map((row) => (
+        <FeatureCard
+          key={row.id}
+          row={row}
+          selected={selectedFeatureId === row.id}
+          canWrite={canWrite}
+          dragging={activeDragId === row.id}
+          phaseId={column.id}
+          onOpenFeature={onOpenFeature}
+          onOpenDesign={onOpenDesign}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+          onKeyDown={handleKeyDown}
+          t={t}
+        />
+      ));
+  const builtPart = (column: FeatureRoadmapColumn) => {
+    const count = column.rows.filter((row) => row.built).length;
+    if (!count) return null;
+    if (!foldBuilt) return cards(column, true);
+    const open = !!unfolded[column.id];
+    return (
+      <>
+        <FoldButton
+          open={open}
+          fkey={"rb:" + column.id}
+          onToggle={() => setUnfolded({ ...unfolded, [column.id]: !open })}
+        >
+          {t(`${count} built`)}
+        </FoldButton>
+        {open ? cards(column, true) : null}
+      </>
+    );
+  };
+
   return (
     <>
       {columns.map((column) => (
@@ -273,7 +322,9 @@ export function FeatureRoadmap({
           <div className="colh">
             <div className="colh-top">
               <b>{t(column.title)}</b>
-              <span className="cnt">{column.rows.length}</span>
+              <span className="cnt">
+                {column.count ? t(column.count) : column.rows.length}
+              </span>
             </div>
             <span className="s">{t(column.summary)}</span>
             <StatusBar
@@ -281,24 +332,9 @@ export function FeatureRoadmap({
               total={column.rows.length}
             />
           </div>
-          {column.rows.length ? (
-            column.rows.map((row) => (
-              <FeatureCard
-                key={row.id}
-                row={row}
-                selected={selectedFeatureId === row.id}
-                canWrite={canWrite}
-                dragging={activeDragId === row.id}
-                phaseId={column.id}
-                onOpenFeature={onOpenFeature}
-                onOpenDesign={onOpenDesign}
-                onDragStart={handleDragStart}
-                onDragEnd={handleDragEnd}
-                onKeyDown={handleKeyDown}
-                t={t}
-              />
-            ))
-          ) : (
+          {cards(column, false)}
+          {builtPart(column)}
+          {column.rows.length ? null : (
             <p className="col-empty">{t(column.emptyText)}</p>
           )}
         </section>

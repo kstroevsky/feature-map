@@ -39,6 +39,7 @@ describe("projectBoardSummaries", () => {
         tier: "source",
         primaryTier: true,
         subtitle: "account.html",
+        files: ["account.html"],
         use: "Account settings",
         note: "First draft",
         screens: "S1 S2",
@@ -53,6 +54,7 @@ describe("projectBoardSummaries", () => {
         tier: "",
         primaryTier: false,
         subtitle: "Mirrored design",
+        files: [],
         use: "",
         note: "",
         screens: "—",
@@ -67,6 +69,7 @@ describe("projectBoardSummaries", () => {
         tier: "",
         primaryTier: false,
         subtitle: "",
+        files: [],
         use: "",
         note: "",
         screens: "—",
@@ -76,6 +79,30 @@ describe("projectBoardSummaries", () => {
         externalUrl: "",
       },
     ]);
+  });
+
+  it("counts what stands on a board that names its files and no canvas", () => {
+    expect(
+      projectBoardSummaries({
+        boards: [{ id: "a", title: "Built", files: ["Main", "Share"] }],
+        features: [
+          { id: "one", boardIds: ["a"], steps: 2 },
+          { id: "two", boardIds: [], steps: 0 },
+        ],
+        bindings: {
+          one: [{ canvas: "design", board: "Share" }],
+          two: [{ canvas: "design", board: "Loop" }],
+        },
+        boardsOf: (canvas, file) =>
+          canvas === "design" && file !== "Loop" ? ["a"] : [],
+        links: {},
+      })[0],
+    ).toMatchObject({
+      featureCount: 1,
+      boundCount: 1,
+      walkthroughCount: 1,
+      files: ["Main", "Share"],
+    });
   });
 
   it("handles missing binding records and special feature ids", () => {

@@ -50,6 +50,45 @@ describe("buildDesignCatalogue", () => {
     expect(catalogue.boardById.legacy).toBe(projectBoards[1]);
   });
 
+  it("says on which boards a drawn file stands, for a board that names files and no canvas too", () => {
+    const { boardsOf } = buildDesignCatalogue({
+      projectBoards: [
+        { id: "whole", title: "Whole canvas", canvas: "one" },
+        { id: "built", title: "Built", files: ["Main", "Share", "Tempo"] },
+        { id: "tried", title: "Tried", files: ["Main", "Loop", "Stage"] },
+      ],
+      canvases: [
+        {
+          id: "one",
+          title: "One",
+          kind: "dc",
+          boards: ["Main", "Share", "Tempo"].map((file) => ({
+            file,
+            title: file,
+          })),
+        },
+        {
+          id: "two",
+          title: "Two",
+          kind: "dc",
+          boards: ["Main", "Loop", "Stage"].map((file) => ({
+            file,
+            title: file,
+          })),
+        },
+      ],
+      designScreens: [],
+      slug,
+    });
+
+    expect(boardsOf("one", "Share")).toEqual(["whole", "built"]);
+    expect(boardsOf("two", "Loop")).toEqual(["tried", "auto-two"]);
+    // Both canvases have a file of this name: it goes with the other files of the board.
+    expect(boardsOf("one", "Main")).toEqual(["whole", "built"]);
+    expect(boardsOf("two", "Main")).toEqual(["tried", "auto-two"]);
+    expect(boardsOf("three", "Main")).toEqual([]);
+  });
+
   it("preserves first-match precedence and explicit-canvas fallback without metadata", () => {
     const catalogue = buildDesignCatalogue({
       projectBoards: [

@@ -23,6 +23,7 @@ import {
   VIEWS,
 } from "./project-data";
 import { bindRuntime } from "./runtime";
+import { showDecision, showSuggestion } from "./tabs/decisions";
 import { exportBaseline, initSelectors } from "./selectors";
 import {
   featureFilters,
@@ -46,9 +47,7 @@ import {
   renderWork,
   route,
   scheduleRender,
-  showDecision,
   showFlow,
-  showSuggestion,
   showView,
   toggleKeys,
   viewHash,

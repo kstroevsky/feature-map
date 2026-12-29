@@ -153,6 +153,7 @@ describe("User Flows React presentation", () => {
           onOpenNote={noop}
           onSelectStep={noop}
           onOpenFeature={noop}
+          onShowList={noop}
           t={t}
         />
         <FlowDetailBottom
@@ -165,6 +166,7 @@ describe("User Flows React presentation", () => {
           onOpenNote={noop}
           onSelectStep={noop}
           onOpenFeature={noop}
+          onShowList={noop}
           t={t}
         />
       </div>,
@@ -224,6 +226,7 @@ describe("User Flows React presentation", () => {
           onOpenNote={noop}
           onSelectStep={noop}
           onOpenFeature={noop}
+          onShowList={noop}
           t={t}
         />
         <FlowDetailBottom
@@ -236,6 +239,7 @@ describe("User Flows React presentation", () => {
           onOpenNote={noop}
           onSelectStep={noop}
           onOpenFeature={noop}
+          onShowList={noop}
           t={t}
         />
       </>,
@@ -256,6 +260,7 @@ describe("User Flows React presentation", () => {
       onOpenNote: noop,
       onSelectStep: noop,
       onOpenFeature: noop,
+      onShowList: () => {},
     };
     const markup = renderToStaticMarkup(
       <FlowDetailTop
@@ -287,6 +292,7 @@ describe("User Flows React presentation", () => {
         onOpenNote={noop}
         onSelectStep={noop}
         onOpenFeature={noop}
+        onShowList={noop}
         t={t}
       />,
     );

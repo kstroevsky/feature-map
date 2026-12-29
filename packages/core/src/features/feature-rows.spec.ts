@@ -166,6 +166,29 @@ describe("buildFeatureRows", () => {
     });
   });
 
+  it("puts a feature on every board its drawings stand on", () => {
+    const rows = buildFeatureRows({
+      rows: [{ id: "one", area: "A", name: "One" }],
+      slug: (name) => name,
+      resolveSources: () => [],
+      boards: [{ id: "built" }],
+      boardsOf: (canvas, file) =>
+        canvas === "design" && file === "Share" ? ["built"] : [],
+      bindingsByFeature: {
+        one: {
+          bound: 1,
+          steps: 0,
+          bindings: [{ canvas: "design", board: "Share" }],
+        },
+      },
+      suggestions: [],
+      decisions: [],
+      conflicts: [],
+    });
+
+    expect(rows[0]?.boardIds).toEqual(["built"]);
+  });
+
   it("preserves duplicate feature rows and their original indexes", () => {
     const rows = buildFeatureRows({
       rows: [

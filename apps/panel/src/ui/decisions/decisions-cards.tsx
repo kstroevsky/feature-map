@@ -1,3 +1,5 @@
+import { useState } from "preact/hooks";
+import { FoldButton } from "../shared/feature-badges";
 import {
   DisclosureNoteSlot,
   FeatureChipList,
@@ -28,7 +30,6 @@ export interface DecisionsCardListProps {
   cards: readonly DecisionsCardItem[];
   designsAssumeLabel: string;
   canWrite: boolean;
-  readOnlyMessage: string;
   onOpenFeature: (featureId: string) => void;
   onShowDecision: (decisionId: string) => void;
   onShowSuggestion: (suggestionId: string) => void;
@@ -47,7 +48,6 @@ export function DecisionsCardList({
   cards,
   designsAssumeLabel,
   canWrite,
-  readOnlyMessage,
   onOpenFeature,
   onShowDecision,
   onShowSuggestion,
@@ -56,9 +56,24 @@ export function DecisionsCardList({
   onSaveNote,
   t,
 }: DecisionsCardListProps) {
+  const [unfolded, setUnfolded] = useState(false);
+  // One that is settled or opened here stays where it is; the rest are out of the way.
+  const settled = cards.filter((card) => !card.isOpen && !card.noteOpen);
+  const shown = cards.filter((card) => !settled.includes(card));
   return (
     <>
-      {cards.map((card) => {
+      {[...shown, null, ...(unfolded ? settled : [])].map((card) => {
+        if (!card)
+          return settled.length ? (
+            <FoldButton
+              key="settled"
+              open={unfolded}
+              fkey={`dd:${settled[0]!.kind}`}
+              onToggle={() => setUnfolded(!unfolded)}
+            >
+              {t(`${settled.length} settled`)}
+            </FoldButton>
+          ) : null;
         const isDec = card.kind === "dec";
         const statusOptions = [
           { key: "open", label: "Open" },
@@ -175,9 +190,6 @@ export function DecisionsCardList({
                 onOpen={() => onOpenNote(card.id)}
                 onSave={(value) => onSaveNote(card.id, card.kind, value)}
               />
-              {readOnlyMessage ? (
-                <p className="ro-note">{t(readOnlyMessage)}</p>
-              ) : null}
             </div>
           </article>
         );

@@ -87,6 +87,7 @@ The development preview uses dry builds in temporary directories, leaving projec
 ```
 node --test tool/test/bind.test.mjs                              # the tool
 node --test --test-timeout=900000 tool/test/ui.test.mjs           # the map in a headless Chrome (CHROME_PATH if not found)
+node --test --test-timeout=300000 tool/test/tabs.test.mjs         # its other tabs, on wide and narrow screens
 FEATURE_MAP_CONFIG=<project>/feature-map/config.json \
   node --test tool/test/bind.test.mjs                            # plus checks on a real project
 claude plugin test .                                             # the mod: its loop against a fake project, its readers

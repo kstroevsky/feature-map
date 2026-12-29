@@ -1,10 +1,6 @@
 // Topbar, news, KPIs, facets, active filters, Table, Roadmap, Overview, Decisions, Boards, Flows, and routing controller.
 import {
-  acceptDesignMatch,
   historyStore,
-  saveDecisionNote,
-  setDecisionStatus,
-  setSuggestionCall,
   workspaceCommandController,
   wsFeatureCommand,
   wsRedo,
@@ -16,17 +12,14 @@ import {
   clearSearch,
   copyText,
   dict,
-  el,
   fmtDate,
   fmtWhen,
   focusKey,
   hideTip,
-  ownProp,
   plural,
   replaceHash,
   restoreFocus,
   T,
-  toast,
 } from "./dom";
 import {
   closeDrawer,
@@ -36,8 +29,6 @@ import {
   renderDrawer,
   rowFocus,
   scrollToSel,
-  unmountDecisionVariantIslands,
-  variantBlock,
 } from "./drawer-controller";
 import {
   fmCore,
@@ -61,7 +52,6 @@ import {
   APPD,
   appFacts,
   BMAP,
-  BOARDS,
   BYID,
   CONF,
   CURRENT,
@@ -85,6 +75,7 @@ import {
   phShort,
   PLATS,
   PRIO,
+  PROGRESS,
   progressOf,
   pageCode,
   progressShown,
@@ -96,55 +87,37 @@ import {
   STAT,
   STATE_TEXT,
   STATUS,
-  SUG,
-  TIERS,
   VIEWS,
-  WORDS,
   WSTK,
 } from "./project-data";
 import {
-  activity,
   approvalOutdated,
   blockersOf,
   checkBucket,
-  choiceOf,
-  decState,
   decisionReviewState,
   effPhase,
   excluded,
   FACETS,
-  featureChips,
   featureTableGroup,
-  featureTableRow,
   filtersOn,
   flowPhase,
   flowRelatedItems,
   flowState,
   grouped,
   match,
-  moved,
   myLists,
   needCall,
   NEWS,
   newsWhat,
   pmF,
-  PRANK,
   presetEq,
   prio,
   priorityLabel,
-  projectHeals,
   queue,
   readyBucket,
   roNoteText,
-  sorted,
-  suggStatus,
-  variantsOf,
   visible,
-  vState,
-  vTitle,
-  settledLine,
   whoLineText,
-  type HealProposalInput,
 } from "./selectors";
 import {
   featureFilters,
@@ -156,6 +129,10 @@ import {
   PM,
   st,
 } from "./ui-state";
+import { renderBoards } from "./tabs/boards";
+import { renderDecisions, showDecision } from "./tabs/decisions";
+import { renderReference } from "./tabs/reference";
+import { renderRoad } from "./tabs/roadmap";
 import { wsKey } from "./workspace/keys";
 import { buildToolbarProps } from "./workspace/panels";
 import { WS } from "./workspace/session";
@@ -178,20 +155,6 @@ interface SyncData {
     version?: string;
     changedInLastSync?: string[];
   }>;
-}
-
-interface BoardChangeRecord {
-  canvas: string;
-  board: string;
-  added?: string[];
-  removed?: string[];
-  at?: string;
-}
-
-interface BoardUnboundRecord {
-  canvas: string;
-  board: string;
-  items: unknown[];
 }
 
 let raf = 0;
@@ -1007,102 +970,6 @@ function renderList() {
   seqBound(nav);
 }
 
-function renderRoad() {
-  const core = fmCore();
-  const box = byId("rm")!;
-  const list = core.sorted(
-    sorted(visible()),
-    (r) => [PRANK[prio(r)] ?? 99, AREAS.indexOf(r.area), r.i],
-    1,
-  );
-  const nav = list.map((r) => r.id);
-  const columns = core.groupRowsByOrder(
-    list,
-    PHASES.map((p) => p.k),
-    effPhase,
-    true,
-  );
-
-  mountSlot("mountFeatureRoadmap", box, {
-    columns: PHASES.map((p, index) => {
-      const rows = columns[index]!.rows;
-      const statusCounts: Record<string, number> = {
-        live: 0,
-        clickable: 0,
-        drawn: 0,
-      };
-      const projectedRows = rows.map((r) => {
-        const row = featureTableRow(r);
-        const priorityValue = prio(r);
-        if (Object.prototype.hasOwnProperty.call(statusCounts, r.status)) {
-          statusCounts[r.status] = (statusCounts[r.status] || 0) + 1;
-        }
-        return {
-          id: row.id,
-          kind: row.kind,
-          name: row.name,
-          area: row.area,
-          inferredTitle: row.phase.inferredTitle,
-          movedTitle: moved(r)
-            ? `Moved by you from ${PH[r.phase] ? PH[r.phase]!.t : r.phase}`
-            : undefined,
-          status: row.status,
-          // A card is narrow: the icon and the count, without the words.
-          design:
-            row.design.kind === "bound"
-              ? { ...row.design, text: String(r.steps || r.bound) }
-              : row.design,
-          priority: priorityValue
-            ? {
-                className: "prio-t " + priorityValue,
-                text: priorityLabel(priorityValue),
-              }
-            : undefined,
-          flags: row.flags,
-        };
-      });
-      return {
-        id: p.k,
-        title: p.t,
-        summary: p.s,
-        ariaLabel: `${p.t}, ${plural(rows.length, "feature")}`,
-        emptyText: "Nothing here with these filters.",
-        rows: projectedRows,
-        statusCounts,
-      };
-    }),
-    selectedFeatureId: st.sel || null,
-    canWrite: !!PM.canWrite,
-    onOpenFeature: openFeature,
-    onOpenDesign: openDesign,
-    onMoveFeature: (featureId: string, phaseId: string) => {
-      const feature = BYID[featureId];
-      const phase = PH[phaseId];
-      if (!PM.canWrite || !feature || !phase || effPhase(feature) === phaseId) {
-        return;
-      }
-      wsFeatureCommand(`Move “${feature.name}” to ${phase.t}`, {
-        type: "feature.moveToPhase",
-        featureIds: [featureId],
-        phaseId,
-      });
-      toast(`${feature.name} → ${phase.t}`);
-    },
-    t: T,
-  });
-  st.nav = nav;
-  const nf = list.filter((r) => r.kind === "feature").length;
-  byId("count")!.textContent = T(`${nf} of ${feats.length} features`);
-  byId("rmHint")!.textContent = T(
-    PM.canWrite
-      ? "Drag a card to another phase to move it. Moves are saved for everyone with edit access and shown with a dashed phase."
-      : PM.mode === "local"
-        ? "Open this page in Claude to move features between phases."
-        : "Moving features between phases needs edit access to this page.",
-  );
-  seqBound(nav);
-}
-
 function renderOvCtl() {
   const box = byId("ovCtl")!;
   const filterCount =
@@ -1330,457 +1197,6 @@ export function renderWork(): void {
   restoreFocus(f);
 }
 
-function jumpToSuggestionRow(id: string) {
-  featureFilters.setSuggestionFilter("all");
-  renderDecisions();
-  const n = byId("s-" + id);
-  if (n) n.scrollIntoView({ block: "center" });
-}
-
-function projectDecisionCard(x: PlanDecision, kind: "dec" | "conf") {
-  const review = decisionReviewState(
-    x.id,
-    kind === "dec" ? "question" : "conflict",
-  );
-  const stt = decState(x.id);
-  const dq = x.decision ? DEC.find((d) => d.id === x.decision) || null : null;
-  const sq = x.suggestion
-    ? SUG.find((s) => s.id === x.suggestion) || null
-    : null;
-  return {
-    id: x.id,
-    kind,
-    heading: kind === "dec" ? x.question : x.title,
-    isOpen: review.status === "open",
-    status: stt,
-    statusBadge:
-      review.status === "open"
-        ? "Open"
-        : kind === "dec"
-          ? "Decided"
-          : "Resolved",
-    assumption: x.assumption,
-    why: x.why,
-    quote: x.quote,
-    where: x.where,
-    resolution: x.resolution,
-    dependsOn: dq ? { id: dq.id, question: dq.question } : null,
-    suggestion: sq ? { id: sq.id, title: sq.title } : null,
-    features: featureChips(x.features),
-    whoLine: settledLine(
-      x,
-      PM.dec[x.id],
-      review.status === "open"
-        ? "Changed"
-        : kind === "dec"
-          ? "Decided"
-          : "Resolved",
-    ),
-    noteText: PM.dec[x.id]?.text ?? x.answer ?? "",
-    noteOpen: !!st.openTA["dec:" + x.id],
-  };
-}
-
-function renderDecisions() {
-  const f = focusKey();
-  const nc = needCall();
-  const tiles = byId("dtiles")!;
-  const vfeats = feats.filter((r) => variantsOf(r.id).length > 1);
-  const tile = (id: string, title: string, count: number, total: number) => ({
-    id,
-    title,
-    count,
-    summary: `${total} in all`,
-    targetId: id,
-  });
-  const tileItems = [
-    ...(vfeats.length
-      ? [tile("sec-variants", "Ways to choose", nc.variants, vfeats.length)]
-      : []),
-    tile(
-      "sec-suggestions",
-      "Suggestions to triage",
-      nc.suggestions,
-      SUG.length,
-    ),
-    tile("sec-decisions", "Open questions", nc.decisions, DEC.length),
-    tile("sec-conflicts", "Open conflicts", nc.conflicts, CONF.length),
-  ];
-  const act = byId("activity")!;
-  mountSlot("mountDecisionsOverview", [tiles, act], {
-    tiles: tileItems,
-    activity: activity(),
-    names: PM.names,
-    uid: PM.uid,
-    seenBase: getSeen().base,
-    formatDate: fmtDate,
-    localMode: PM.mode === "local",
-    expanded: !!st.actAll,
-    onToggleActivityExpanded: () => {
-      panelDisclosureState.toggleActivityExpanded();
-      renderDecisions();
-    },
-    t: T,
-  });
-  const vl = byId("varList")!;
-  unmountDecisionVariantIslands();
-  vl.textContent = "";
-  byId("sec-variants")!.hidden = !vfeats.length;
-  for (const r of vfeats) {
-    const c = choiceOf(r.id);
-    const ph = effPhase(r);
-    vl.appendChild(
-      el("article", { class: "card dcard", id: "v-" + r.id }, [
-        el("div", { class: "dcard-h" }, [
-          el("h3", null, [
-            el("button", {
-              type: "button",
-              class: "linkbtn tt",
-              text: r.name,
-              onclick: () => openFeature(r.id),
-            }),
-          ]),
-          el("span", {
-            class: "sts" + (c.chosen ? " done" : ""),
-            text: c.chosen
-              ? `${T("Chosen")}: ${vTitle(r.id, c.chosen)}`
-              : T("Open"),
-          }),
-        ]),
-        el("p", {
-          class: "who",
-          text: `${r.area} · ${PH[ph] ? T(PH[ph]!.t) : ph}`,
-        }),
-        variantBlock(r, "dv"),
-      ]),
-    );
-  }
-  const cardSource = dict<PlanDecision>();
-  mountSlot("mountDecisionsCards", [byId("decList")!, byId("confList")!], {
-    questions: DEC.map((d) => {
-      cardSource["dec:" + d.id] = d;
-      return projectDecisionCard(d, "dec");
-    }),
-    conflicts: CONF.map((c) => {
-      cardSource["conf:" + c.id] = c;
-      return projectDecisionCard(c, "conf");
-    }),
-    designsAssumeLabel: WORDS.designsAssume,
-    canWrite: !!PM.canWrite,
-    readOnlyMessage: roNoteText(),
-    onOpenFeature: openFeature,
-    onShowDecision: showDecision,
-    onShowSuggestion: jumpToSuggestionRow,
-    onSetStatus: (id: string, kind: "dec" | "conf", status: string) => {
-      const item = cardSource[`${kind}:${id}`];
-      if (item) setDecisionStatus(item, kind, status);
-    },
-    onOpenNote: (id: string) =>
-      panelDisclosureState.markTextAreaOpen("dec:" + id),
-    onSaveNote: (id: string, kind: "dec" | "conf", text: string) => {
-      const item = cardSource[`${kind}:${id}`];
-      return item ? saveDecisionNote(item, text) : false;
-    },
-    t: T,
-  });
-
-  const sugCounts = dict<number>();
-  for (const s of SUG) {
-    const k = suggStatus(s.id) || "untriaged";
-    sugCounts[k] = (sugCounts[k] || 0) + 1;
-  }
-  const filterOptions = (
-    [
-      ["untriaged", "Waiting for you"],
-      ["accepted", "Accepted"],
-      ["later", "Later"],
-      ["rejected", "Rejected"],
-      ["all", "All"],
-    ] as const
-  ).map(([key, label]) => ({
-    key,
-    label,
-    count: key === "all" ? SUG.length : sugCounts[key] || 0,
-  }));
-  const list = SUG.filter(
-    (s) =>
-      st.sugFilter === "all" ||
-      (suggStatus(s.id) || "untriaged") === st.sugFilter,
-  );
-  const SUG_KIND: Record<string, string> = {
-    improve: "Improves",
-    "feature-change": "Feature change",
-    relationship: "Relationship",
-    decision: "Decision proposal",
-  };
-  const sugById = dict<(typeof SUG)[number]>();
-  const suggestionRows = list.map((s) => {
-    sugById[s.id] = s;
-    const by = s.proposedBy ? " · " + s.proposedBy : "";
-    return {
-      id: s.id,
-      kind: s.kind,
-      title: s.title,
-      subtext:
-        s.kind === "add"
-          ? `New feature${s.area ? " · " + s.area : ""}${by}`
-          : `${ownProp(SUG_KIND, s.kind) || s.kind || "Proposal"}${by}`,
-      features: featureChips(s.features),
-      problem: s.problem,
-      proposal: s.proposal,
-      phaseBadge:
-        s.phase != null && s.phase !== ""
-          ? {
-              className: phCls(String(s.phase)),
-              text:
-                String(s.phase) === "-" ? "Later" : phShort(String(s.phase)),
-            }
-          : null,
-      status: suggStatus(s.id),
-      whoLine: settledLine(s, PM.sugg[s.id], "Set"),
-    };
-  });
-  mountSlot(
-    "mountDecisionsSuggestions",
-    [byId("sugFilter")!, document.querySelector("#sugTable tbody")!],
-    {
-      options: filterOptions,
-      activeFilter: st.sugFilter,
-      onSelectFilter: (k: string) => {
-        featureFilters.setSuggestionFilter(k);
-        persist();
-        renderDecisions();
-      },
-      rows: suggestionRows,
-      canWrite: !!PM.canWrite,
-      onSelectAddFeature: (id: string) => {
-        if (!st.sugg) {
-          featureFilters.setSuggestionsIncluded(true);
-          const sw = byId<HTMLInputElement>("showSugg");
-          if (sw) sw.checked = true;
-          persist();
-        }
-        openDrawer(id, true);
-      },
-      onOpenFeature: (id: string) => openDrawer(id, true),
-      onSetStatus: (id: string, status: string) => {
-        const s = sugById[id];
-        if (s) setSuggestionCall(s, status);
-      },
-      t: T,
-    },
-  );
-  restoreFocus(f);
-}
-
-function flashRow(id: string, focus: boolean) {
-  requestAnimationFrame(() => {
-    const n = byId(id);
-    if (!n) return;
-    n.scrollIntoView({ block: "center" });
-    n.classList.remove("flash");
-    void n.offsetWidth;
-    n.classList.add("flash");
-    if (focus) {
-      const t = n.querySelector<HTMLTextAreaElement>("textarea");
-      if (t && !t.disabled) t.focus({ preventScroll: true });
-    }
-  });
-}
-
-function goDecisionsAndFlash(id: string, focus: boolean) {
-  const same = location.hash.slice(1) === "decisions";
-  go("decisions");
-  closeDrawer(false);
-  if (same) flashRow(id, focus);
-  else {
-    window.addEventListener("hashchange", () => flashRow(id, focus), {
-      once: true,
-    });
-  }
-}
-
-export function showDecision(id: string): void {
-  goDecisionsAndFlash("d-" + id, true);
-}
-
-export function showSuggestion(id: string): void {
-  featureFilters.setSuggestionFilter("all");
-  persist();
-  goDecisionsAndFlash("s-" + id, false);
-}
-
-function showBoardFeatures(id: string) {
-  featureFilters.clearFacets();
-  st.source = id;
-  st.q = "";
-  featureFilters.clearOnlyFilter();
-  clearSearch();
-  go("table");
-}
-
-function renderMirror() {
-  const box = byId("mirror")!;
-  const dl = byId("driftList")!;
-  const sy = (hasFB ? FBD?.sync : undefined) as SyncData | undefined;
-  const canvases = sy
-    ? (sy.canvases || []).map((c, idx) => ({
-        id: c.id || c.title || String(idx),
-        title: c.title,
-        url: c.url,
-        fileCount: Object.keys(c.files || {}).length,
-        version: c.version || "unknown",
-        changedFiles: c.changedInLastSync || [],
-      }))
-    : [];
-  const unboundList =
-    (hasFB && (FBD?.unbound as BoardUnboundRecord[] | undefined)) || [];
-  const unboundControlCount = sy
-    ? unboundList.reduce((n, u) => n + u.items.length, 0)
-    : 0;
-  const variantsGoneRaw =
-    (hasFB &&
-      (FBD?.variantsGone as
-        | Array<{ id: string; variant: string }>
-        | undefined)) ||
-    [];
-  const variantsGone = sy
-    ? variantsGoneRaw
-        .filter((x) => !!BYID[x.id])
-        .map((x) => ({
-          featureId: x.id,
-          featureName: BYID[x.id]!.name,
-          variantTitle: vTitle(x.id, x.variant),
-          rejected: vState(x.id, x.variant) === "rejected",
-        }))
-    : [];
-  const problemsRaw =
-    (hasFB &&
-      (FBD?.problems as
-        | Array<{ id: string; kind: string; detail: string }>
-        | undefined)) ||
-    [];
-  const probs = sy
-    ? problemsRaw
-        .filter((x) => x.kind === "broken" || x.kind === "shifted")
-        .map((x) => {
-          const ids = fmCore()
-            .featureIdsFromReference(x.id)
-            .filter((id) => !!BYID[id]);
-          return {
-            id: x.id,
-            firstFeatureId: ids[0] || null,
-            label: ids.map((id) => BYID[id]!.name).join(", ") || x.id,
-            detail: x.detail,
-            kind: x.kind,
-          };
-        })
-    : [];
-  const rawHeals = sy
-    ? (hasFB && (FBD?.heal as HealProposalInput[] | undefined)) || []
-    : [];
-  const heals = projectHeals(rawHeals);
-  mountSlot("mountBoardsSync", [box, dl], {
-    synced: !!sy,
-    canvases,
-    unboundControlCount,
-    variantsGone,
-    problems: probs,
-    ruleCount: (hasFB && (FBD?.rules as number)) || 0,
-    syncedWhen: sy ? fmtWhen(sy.syncedAt) : "",
-    heals,
-    onOpenFeatureDrawer: openFeature,
-    onAcceptHeal: acceptDesignMatch,
-    t: T,
-  });
-}
-
-function renderBoards() {
-  renderMirror();
-  const cov = document.querySelector("#covTable tbody")!;
-  const covRows: Array<Record<string, unknown>> = [];
-  if (hasFB && FBD) {
-    const unboundList = (FBD.unbound || []) as BoardUnboundRecord[];
-    const changesList = (FBD.changes || []) as BoardChangeRecord[];
-    for (const c of FBD.canvases || []) {
-      for (const b of c.boards) {
-        const here: AppFeatureRow[] = [];
-        const seen = dict<number>();
-        let els = 0;
-        for (const r of feats) {
-          const recs = (
-            (FBD.bindings?.[r.id] || []) as Array<{
-              canvas: string;
-              board: string;
-              order: number;
-            }>
-          ).filter((x) => x.canvas === c.id && x.board === b.file);
-          if (recs.length) here.push(r);
-          for (const x of recs) {
-            if (!seen[x.order]) {
-              seen[x.order] = 1;
-              els += 1;
-            }
-          }
-        }
-        const ub = (
-          unboundList.find((u) => u.canvas === c.id && u.board === b.file) || {
-            items: [],
-          }
-        ).items;
-        const chg = changesList.find(
-          (u) => u.canvas === c.id && u.board === b.file,
-        );
-        covRows.push({
-          key: `${c.id}\n${b.file}`,
-          boardTitle: b.title,
-          canvasTitle: c.title,
-          standing: b.standing || null,
-          features: here.map((r) => ({
-            id: r.id,
-            name: r.name,
-            steps: r.steps || 0,
-          })),
-          elementCount: els,
-          unbound: ub,
-          changed: chg
-            ? {
-                added: chg.added || [],
-                removed: chg.removed || [],
-                when: chg.at ? fmtWhen(chg.at) : "",
-              }
-            : null,
-        });
-      }
-    }
-  }
-  mountSlot("mountBoardsCoverage", cov, {
-    rows: covRows,
-    onOpenDesign: openDesign,
-    t: T,
-  });
-  const bt = document.querySelector("#boardTable tbody")!;
-  const core = fmCore();
-  const boardRows = core.projectBoardSummaries({
-    boards: BOARDS as unknown as Parameters<
-      typeof core.projectBoardSummaries
-    >[0]["boards"],
-    features: feats as unknown as Parameters<
-      typeof core.projectBoardSummaries
-    >[0]["features"],
-    bindings: ((hasFB && FBD?.bindings) || {}) as unknown as Parameters<
-      typeof core.projectBoardSummaries
-    >[0]["bindings"],
-    links: LINKS,
-    primaryTier: TIERS[0],
-  } as Parameters<typeof core.projectBoardSummaries>[0]);
-  mountSlot("mountBoardTable", bt, {
-    rows: boardRows,
-    onSelectBoard: showBoardFeatures,
-    t: T,
-  });
-}
-
 function names(ids: readonly string[], n: number) {
   const a = ids.slice(0, n).map((id) => BYID[id]!.name);
   return (
@@ -1808,6 +1224,10 @@ function flowMarkdown(fl: ResolvedFlow) {
   );
 }
 
+/** How much of a feature the app has, for the marks beside its name; null on a map whose app was not checked. */
+const inApp = (id: string) =>
+  APPD ? PROGRESS.find((x) => x.k === progressOf({ id }))! : null;
+
 function flowListItemView(fl: ResolvedFlow) {
   const phase = flowPhase(fl);
   const counts = fmCore().countFlowStepStates(fl.steps);
@@ -1816,7 +1236,11 @@ function flowListItemView(fl: ResolvedFlow) {
   return {
     id: fl.id,
     title: fl.title,
-    persona: fl.persona,
+    // One person for every flow tells no two of them apart: the open flow says who it is.
+    persona: FLOWS.some((x) => x.persona !== fl.persona) ? fl.persona : "",
+    builtText: APPD
+      ? `${fl.featureIds.filter((id) => inApp(id)!.k === "built").length} of ${plural(fl.featureIds.length, "feature")} built`
+      : "",
     phaseClass: phCls(phase.phase),
     phaseShort: phShort(phase.phase),
     playCount: counts.play,
@@ -1923,12 +1347,15 @@ function flowDetailView(fl: ResolvedFlow | undefined) {
         features: step.features.map((id) => {
           const feature = BYID[id]!;
           const featurePhase = effPhase(feature);
+          const app = inApp(id);
           return {
             id,
             name: feature.name,
-            status: feature.status,
-            statusTitle: `${STAT[feature.status]!.t} · ${phaseTitle(featurePhase)}`,
-            phaseLabel: featurePhase === "-" ? "—" : "P" + featurePhase,
+            status: app ? "in-" + app.k : feature.status,
+            statusTitle: `${(app || STAT[feature.status]!).t} · ${phaseTitle(featurePhase)}`,
+            phaseLabel:
+              phShort(featurePhase) +
+              (app && app.k !== "built" ? " · " + T(app.t) : ""),
           };
         }),
       };
@@ -1941,9 +1368,10 @@ function selectFlow(id: string) {
   st.flow = id;
   replaceHash(id);
   renderFlows();
-  const d = byId("flowDetail");
-  if (d && d.getBoundingClientRect().top < 0)
-    d.scrollIntoView({ block: "start" });
+  const d = byId("flowDetail")!;
+  const { top } = d.getBoundingClientRect();
+  // On a phone the flow stands below the whole list: go to it, or nothing seems to happen.
+  if (top < 0 || top > innerHeight / 2) d.scrollIntoView({ block: "start" });
 }
 
 export function showFlow(id: string, step?: number): void {
@@ -1971,6 +1399,12 @@ function renderFlows() {
       selectedId: st.flow,
       flow: flowDetailView(FLOWBY[st.flow]),
       onSelectFlow: selectFlow,
+      onShowList: () => {
+        const item =
+          byId("flowList")!.querySelector<HTMLElement>("[aria-current]");
+        item?.focus({ preventScroll: true });
+        item?.scrollIntoView({ block: "center" });
+      },
       onPlayFlow: (id: string) => {
         if (FLOWBY[id]) FB?.open(id);
       },
@@ -2030,6 +1464,7 @@ export function renderAll(): void {
   if (st.view === "decisions") renderDecisions();
   if (st.view === "boards") renderBoards();
   if (st.view === "flows") renderFlows();
+  if (st.view === "reference") renderReference();
   if (st.drawer) renderDrawer();
 }
 
@@ -2044,11 +1479,17 @@ export function showView(v: string): void {
   for (const k of ["flows", "decisions", "boards"]) {
     byId("v-" + k)!.hidden = v !== k;
   }
-  for (const k of ["v-product", "v-about"]) {
+  for (const k of ["v-product", "v-about", "v-map"]) {
     const n = byId(k);
     if (n) n.hidden = v !== "reference";
   }
   renderTopbar();
+  // Where the tabs do not all fit, the one that is open is still seen.
+  const nav = byId("nav");
+  const tab = nav?.querySelector<HTMLElement>("[aria-current]");
+  if (nav && tab)
+    nav.scrollLeft =
+      tab.offsetLeft - nav.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2;
   document.title =
     (v === "features" ? "" : T(v[0]!.toUpperCase() + v.slice(1)) + " · ") +
     (PROJECT.name ? PROJECT.name + " " : "") +
