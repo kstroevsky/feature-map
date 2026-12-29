@@ -14,7 +14,7 @@ import {
   appRec,
   appFacts,
   appState,
-  APPV,
+  appShown,
   AREAS,
   BOARDS,
   boardTitleOf,
@@ -996,10 +996,9 @@ export function ideasOf(id: string) {
 function appEvidenceOf(r: AppFeatureRow, limit: number) {
   if (!APPD) return null;
   const ap = appRec(r);
-  const st0 = APPV.find((x) => x.k === appState(r));
   return {
     status: statusText(
-      st0 ? st0.t : "not found",
+      appShown(r).t,
       ap,
       pageCode()?.branch || "the main line",
     ),

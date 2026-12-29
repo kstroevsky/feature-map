@@ -106,6 +106,7 @@ export const HMODE: Record<string, string> = {
 export const APPV = [
   { k: "ui", t: "Seen in the built app" },
   { k: "code", t: "In the app's code" },
+  { k: "found", t: "Found in the app's code" },
   { k: "partial", t: "Partly in the app" },
   { k: "mention", t: "Possibly in the code" },
   { k: "missing", t: "Not in the app" },
@@ -451,6 +452,13 @@ export function appState(r: { id: string }): string | null | undefined {
 export function appFacts(r: { id: string }) {
   const rec = appRec(r);
   return { state: appState(r), checked: !!rec?.v, onBranch: !!rec?.o };
+}
+
+/** What the app check says about one feature, in words: a match by words alone does not read as code it has. */
+export function appShown(r: { id: string }): (typeof APPV)[number] {
+  const { state, checked } = appFacts(r);
+  const k = state === "code" && !checked ? "found" : state;
+  return APPV.find((x) => x.k === k) || APPV[APPV.length - 1]!;
 }
 
 /** The code the page was read from; null when the map cannot say. */
