@@ -1,3 +1,4 @@
+import type { DesignCatalogue } from "../project/design-catalogue";
 import type { ResolvedFeatureSource } from "../project/sources";
 
 export interface FeatureRowInput {
@@ -22,6 +23,7 @@ export interface FeatureRowBoard {
 
 export interface FeatureRowBinding {
   canvas: string;
+  board?: string;
 }
 
 export interface FeatureRowBindingFacts {
@@ -82,6 +84,8 @@ export interface BuildFeatureRowsOptions<
   slug: (name: string) => string;
   resolveSources: (source: string) => readonly ResolvedFeatureSource[];
   boards: readonly FeatureRowBoard[];
+  /** The boards a drawn file stands on; without it only a board that names its canvas is found. */
+  boardsOf?: DesignCatalogue["boardsOf"];
   bindingsByFeature: Readonly<
     Record<string, FeatureRowBindingFacts | undefined>
   >;
@@ -121,6 +125,9 @@ export function buildFeatureRows<
         for (const board of options.boards) {
           if (board.canvas === binding.canvas) boardIds.add(board.id);
         }
+        if (options.boardsOf && binding.board)
+          for (const id of options.boardsOf(binding.canvas, binding.board))
+            boardIds.add(id);
       }
     }
 
