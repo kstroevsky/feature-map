@@ -137,8 +137,12 @@ export function DecisionsSuggestionTableBody({
               </>
             )}
           </td>
-          <td className="t">{row.problem}</td>
-          <td className="t">{row.proposal}</td>
+          <td className="t" data-l={t("What is weak or missing")}>
+            {row.problem}
+          </td>
+          <td className="t" data-l={t("Proposal")}>
+            {row.proposal}
+          </td>
           <td>
             {row.phaseBadge ? (
               <span className={row.phaseBadge.className}>

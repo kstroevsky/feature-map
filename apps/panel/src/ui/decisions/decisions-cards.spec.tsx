@@ -47,7 +47,6 @@ describe("DecisionsCardList", () => {
           cards={[questionCard]}
           designsAssumeLabel="The designs assume"
           canWrite
-          readOnlyMessage=""
           onOpenFeature={() => {}}
           onShowDecision={() => {}}
           onShowSuggestion={() => {}}
@@ -77,7 +76,6 @@ describe("DecisionsCardList", () => {
           cards={[questionCard]}
           designsAssumeLabel="The designs assume"
           canWrite={false}
-          readOnlyMessage="Recording decisions needs edit access to this page."
           onOpenFeature={() => {}}
           onShowDecision={() => {}}
           onShowSuggestion={() => {}}
@@ -90,9 +88,6 @@ describe("DecisionsCardList", () => {
     );
     expect(readOnly).toContain("disabled");
     expect(readOnly).not.toContain('data-fkey="an:dec:q-format"');
-    expect(readOnly).toContain(
-      "Recording decisions needs edit access to this page.",
-    );
   });
 
   it("renders conflict cards with quote, dependency links, done badge, and open textarea", () => {
@@ -102,7 +97,6 @@ describe("DecisionsCardList", () => {
           cards={[conflictCard]}
           designsAssumeLabel="The designs assume"
           canWrite
-          readOnlyMessage=""
           onOpenFeature={() => {}}
           onShowDecision={() => {}}
           onShowSuggestion={() => {}}

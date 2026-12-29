@@ -62,11 +62,65 @@ const FLOWS = [
     ],
   })),
 ];
+/** What waits for a call, and what the project's materials already settled. */
+const CALLS = {
+  decisions: [
+    {
+      id: "q-settled",
+      question: "Do drafts keep their history?",
+      assumption: "They do.",
+      why: "People go back.",
+      features: ["version-history"],
+      outcome: "decided",
+      outcomeFrom: "the design notes",
+      answer: "Thirty days.",
+    },
+    {
+      id: "q-small",
+      question: "Which sheet format comes first?",
+      assumption: "A plain one.",
+      why: "It opens everywhere.",
+      features: ["export-to-a-sheet"],
+    },
+    {
+      id: "q-large",
+      question: "Who may open a shared note?",
+      assumption: "Anyone with the link.",
+      why: "It decides what sharing means.",
+      features: ["share-by-link", "comments", "mentions"],
+    },
+  ],
+  conflicts: [
+    {
+      id: "c-settled",
+      title: "Two names for one button",
+      quote: "Send",
+      where: "Share",
+      resolution: "Call it Share.",
+      features: ["share-by-link"],
+      outcome: "resolved",
+    },
+  ],
+  suggestions: [
+    {
+      id: "s-first",
+      kind: "improve",
+      title: "Say when a draft was sent",
+      problem: "Nobody knows whether it left the phone.",
+      proposal: "Show the time beside the title.",
+      features: [idOf(LONG)],
+      phase: "P0",
+    },
+  ],
+};
 
-let root, srv, browser;
+let srv, browser;
+const roots = [];
 
-function fixture() {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-tabs-"));
+/** The map of the synthetic project, built with its interface in the given language. */
+function fixture(language) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-tabs-"));
+  roots.push(root);
   B.init("feature-map", {
     name: "Acme",
     canvases: [{ id: "app", url: "https://example.invalid/app", kind: "html" }],
@@ -116,12 +170,15 @@ function fixture() {
       { k: "P1", t: "P1", s: "Working together" },
     ],
     currentPhase: "P0",
+    language,
     platforms: [
       { k: "ios", t: "iOS" },
       { k: "android", t: "Android" },
     ],
   });
   write(path.join(dir, "plan", "flows.json"), FLOWS);
+  for (const [kind, items] of Object.entries(CALLS))
+    write(path.join(dir, "plan", `${kind}.json`), items);
   const load = () => ({ ...read(cfgFile), __dir: dir, __file: cfgFile });
   for (const [board, list] of [
     ["Editor.html", FEATURES.slice(0, 11)],
@@ -150,7 +207,7 @@ before(async () => {
 after(async () => {
   await browser?.close();
   srv?.close();
-  if (root) fs.rmSync(root, { recursive: true, force: true });
+  for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
 });
 
 async function until(read, timeout = 8000) {
@@ -163,11 +220,11 @@ async function until(read, timeout = 8000) {
 
 let loads = 0;
 /** Opens a tab afresh in a window of the given width, with nothing remembered from an earlier visit. */
-async function open(tab, width = 1440, ready = "main") {
+async function open(tab, width = 1440, ready = "main", at = srv) {
   await browser.viewport(width, 900);
-  await browser.goto(`${srv.url}/index.html?l=${++loads}#${tab}`);
+  await browser.goto(`${at.url}/index.html?l=${++loads}#${tab}`);
   await browser.eval("localStorage.clear()");
-  await browser.goto(`${srv.url}/index.html?l=${++loads}#${tab}`);
+  await browser.goto(`${at.url}/index.html?l=${++loads}#${tab}`);
   assert.ok(
     await until(() =>
       browser.eval(`!!document.querySelector(${JSON.stringify(ready)})`),
@@ -362,5 +419,128 @@ tabTest(
       0,
       "beside the list there is no need for a way back",
     );
+  },
+);
+
+const cardIds = (list) =>
+  browser.eval(
+    `[...document.querySelectorAll('#${list} .dcard')].map((e) => e.id)`,
+  );
+
+tabTest(
+  "Decisions: what waits comes first, most awaited on top, and what is settled is folded away",
+  async () => {
+    await open("decisions", 1440, "#decList .dcard");
+    assert.deepEqual(await cardIds("decList"), ["d-q-large", "d-q-small"]);
+    assert.deepEqual(await cardIds("confList"), []);
+    const fold = (kind) => `document.querySelector('[data-fkey="dd:${kind}"]')`;
+    assert.deepEqual(
+      await browser.eval(
+        `[${fold("dec")}.textContent, ${fold("dec")}.getAttribute('aria-expanded'), ${fold("conf")}.textContent]`,
+      ),
+      ["1 settled", "false", "1 settled"],
+    );
+    await browser.eval(`${fold("dec")}.click()`);
+    assert.ok(
+      await until(
+        async () =>
+          (await cardIds("decList")).join() ===
+          "d-q-large,d-q-small,d-q-settled",
+      ),
+    );
+
+    // The numbers on top lead down the page in its own order, and the record of past calls comes last.
+    const order = await browser.eval(`(() => {
+      const tiles = [...document.querySelectorAll('#dtiles .kpi .k')].map((e) => e.textContent);
+      const parts = [...document.querySelectorAll('#v-decisions .dsec')].filter((e) => !e.hidden).map((e) => e.id);
+      return { tiles, parts };
+    })()`);
+    assert.deepEqual(order.tiles, [
+      "Open questions",
+      "Open conflicts",
+      "Suggestions to triage",
+    ]);
+    assert.deepEqual(order.parts, [
+      "sec-decisions",
+      "sec-conflicts",
+      "sec-suggestions",
+      "sec-activity",
+    ]);
+  },
+);
+
+tabTest(
+  "Decisions: a link to a settled question unfolds it, and that nothing can be recorded is said once",
+  async () => {
+    await open("f-version-history", 1440, "#drawer .dr-tabs");
+    const link = `[...document.querySelectorAll('#drawer button')].find((b) => b.textContent.includes('Do drafts keep their history?'))`;
+    if (!(await browser.eval(`!!${link}`)))
+      await browser.eval(
+        `[...document.querySelectorAll('#drawer .dr-tabs button')].at(-1).click()`,
+      );
+    assert.ok(
+      await until(() => browser.eval(`!!${link}`)),
+      "the question is linked",
+    );
+    await browser.eval(`${link}.click()`);
+    assert.ok(
+      await until(() =>
+        browser.eval(
+          "(() => { const r = document.getElementById('d-q-settled')?.getBoundingClientRect(); return !!r && r.top > 0 && r.top < innerHeight; })()",
+        ),
+      ),
+      "the settled question is in view",
+    );
+    assert.equal(
+      await browser.eval(
+        "[...document.querySelectorAll('#v-decisions .ro-note')].filter((e) => e.offsetHeight).length",
+      ),
+      1,
+    );
+  },
+);
+
+tabTest(
+  "Decisions on a phone: a suggestion is read from top to bottom, not sideways",
+  async () => {
+    for (const width of [390, 320]) {
+      await open("decisions", width, "#sugTable tbody tr");
+      const seen = await browser.eval(`(() => {
+        const row = document.querySelector('#sugTable tbody tr');
+        return {
+          page: document.documentElement.scrollWidth <= innerWidth,
+          table: [...row.querySelectorAll('td *')].every((e) => e.getBoundingClientRect().right <= innerWidth),
+        };
+      })()`);
+      assert.ok(seen.page, `the page fits at ${width} px`);
+      assert.ok(seen.table, `the row fits at ${width} px`);
+    }
+  },
+);
+
+tabTest(
+  "Decisions: the three answers to a suggestion stand in one line, in both languages",
+  async () => {
+    const russian = await serve(fixture("ru"));
+    try {
+      for (const at of [srv, russian]) {
+        await open("decisions", 1440, "#sugTable .seg", at);
+        const said = await browser.eval(
+          "document.querySelector('#sugTable .seg').innerText.replace(/\\s+/g, ' ')",
+        );
+        assert.equal(said.includes("Accept"), at === srv, said);
+        assert.ok(
+          await browser.eval(`(() => {
+            const seg = document.querySelector('#sugTable .seg');
+            const cell = seg.closest('td').getBoundingClientRect();
+            const tops = new Set([...seg.children].map((e) => e.offsetTop));
+            return tops.size === 1 && seg.getBoundingClientRect().right <= cell.right;
+          })()`),
+          said,
+        );
+      }
+    } finally {
+      russian.close?.();
+    }
   },
 );

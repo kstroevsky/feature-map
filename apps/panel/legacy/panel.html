@@ -826,8 +826,9 @@ table.gt { width: 100%; border-collapse: collapse; font-size: .84rem; }
 .gt .tt { font-weight: 500; color: var(--ink); }
 .gt .sub { display: block; color: var(--ink-3); font-size: .76rem; margin-top: .15rem; }
 .gt tr.done td { opacity: .62; }
-.sgt { min-width: 980px; }
-.sgt col.c1 { width: 22%; } .sgt col.c2 { width: 27%; } .sgt col.c3 { width: 29%; } .sgt col.c4 { width: 7%; } .sgt col.c5 { width: 15%; }
+.sgt { min-width: 980px; table-layout: fixed; } .sgt .fchip { white-space: normal; }
+.sgt col.c1 { width: 24%; } .sgt col.c4 { width: 6rem; } .sgt col.c5 { width: 17rem; } .sgt .seg { flex-wrap: nowrap; }
+.dfold { grid-column: 1 / -1; justify-self: start; }
 .bt { min-width: 900px; }
 .cov { display: flex; align-items: baseline; gap: .6rem; white-space: nowrap; }
 #covTable td:first-child { width: 15rem; }
@@ -1061,7 +1062,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   .drawer { width: 100vw; border-left: 0; }
   .rm { grid-auto-flow: row; grid-auto-columns: auto; }
   .col { min-height: 0; }
-  .dtiles { grid-template-columns: minmax(0, 1fr); }
+  .dtiles { grid-template-columns: minmax(0, 1fr); } .dtiles .kpi { grid-template-columns: 1fr auto; } .dtiles b { grid-area: 1 / 2 / span 2; align-self: center; }
   .dcard dl { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
   .dcard dd { margin-bottom: .4rem; }
   .changes li, .srcs div { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
@@ -1070,6 +1071,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   .flist { position: static; max-height: none; }
   .linkbtn.fl-all { display: flex; }
   .fchip { white-space: normal; }
+  .sgt { min-width: 0; } table.sgt, .sgt tbody, .sgt tr, .sgt td { display: block; }
+  .sgt thead, .sgt colgroup { display: none; }
+  .sgt tr { padding: .85rem .9rem; border-bottom: 1px solid var(--line); } .sgt td { padding: .2rem 0; border: 0; }
+  .sgt td[data-l]::before { content: attr(data-l); display: block; color: var(--ink-3); font-size: .76rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
@@ -1200,12 +1205,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
     <div class="vhead">
       <h1 id="dec-h">Decisions</h1>
       <p>Everything that needs a product call: features drawn more than one way, questions the materials leave open, places where boards disagree, and Claude's suggestions. What you record here is saved in this page for everyone with edit access, and Claude reads it back when you ask it to update the feature list.</p>
+      <p class="ro-note" id="decRo" hidden></p>
     </div>
     <div class="dtiles" id="dtiles"></div>
-    <div class="dsec" id="sec-activity">
-      <div class="dsec-h"><h2>Recent calls</h2><p>The latest priorities, phase moves, triage, decisions and flow reviews recorded on this page, newest first.</p></div>
-      <ul class="qlist" id="activity"></ul>
-    </div>
     <div class="dsec" id="sec-variants" hidden>
       <div class="dsec-h"><h2>Ways to choose between</h2><p>Features drawn more than one way. Compare them on the design and choose the one to build; walkthroughs and user flows then play it. Claude records the choice in the bindings when you ask it to update the feature list.</p></div>
       <div class="dgrid" id="varList"></div>
@@ -1226,6 +1228,10 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
         <thead><tr><th scope="col">Suggestion</th><th scope="col">What is weak or missing</th><th scope="col">Proposal</th><th scope="col">Phase</th><th scope="col">Your call</th></tr></thead>
         <tbody></tbody>
       </table></div>
+    </div>
+    <div class="dsec" id="sec-activity">
+      <div class="dsec-h"><h2>Recent calls</h2><p>The latest priorities, phase moves, triage, decisions and flow reviews recorded on this page, newest first.</p></div>
+      <ul class="qlist" id="activity"></ul>
     </div>
   </section>
 

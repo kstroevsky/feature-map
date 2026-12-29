@@ -2165,7 +2165,7 @@ test(
           await until(() =>
             page.eval(`(() => {
               const buttons = Array.from(document.querySelectorAll("#decList .seg button, #confList .seg button"));
-              return buttons.length === 4 && buttons.every((b) => b.disabled) && !!document.querySelector("#d-q-format .ro-note");
+              return buttons.length === 4 && buttons.every((b) => b.disabled) && !!document.querySelector("#v-decisions .ro-note:not([hidden])");
             })()`),
           ),
           "read-only mode disables all decision status buttons and shows ro-note",
