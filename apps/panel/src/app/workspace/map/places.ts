@@ -39,13 +39,6 @@ let placed: { key: string; layout: Layout } | null = null;
 
 /** The same width always gives the same places: filters, lists, approvals and open cards never move a tile. */
 export function layoutFor(width: number): Layout {
-  // The words are part of the key: a change of language changes how much room titles need.
-  const key = [width, feats.length, T("No decisions")].join("|");
-  if (placed?.key === key) return placed.layout;
-  const note = Math.max(
-    textWidth(T("No decisions"), "400 12px"),
-    textWidth(T("99 waiting"), "400 12px"),
-  );
   const byArea = new Map<string, string[]>();
   for (const r of feats) {
     const ids = byArea.get(r.area) || [];
@@ -53,6 +46,18 @@ export function layoutFor(width: number): Layout {
     ids.push(r.id);
   }
   const names = [...new Set([...AREAS, ...byArea.keys()])];
+  // The words are part of the key: another title, or another language, needs another box.
+  const key = [
+    width,
+    feats.length,
+    T("No decisions"),
+    ...names.map(titleOf),
+  ].join("|");
+  if (placed?.key === key) return placed.layout;
+  const note = Math.max(
+    textWidth(T("No decisions"), "400 12px"),
+    textWidth(T("99 waiting"), "400 12px"),
+  );
   const layout = fmCore().layoutTileMap(
     names.map((area) => {
       const ids = byArea.get(area) || [];

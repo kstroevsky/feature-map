@@ -7644,6 +7644,13 @@ wsTest(
         const tr = i18n.tr || ((text) => text);
         i18n.tr = (text) => names[text] || tr(text);
       })()`);
+      // A redraw at the same width places the boxes again for the new titles.
+      await page.eval(`(q => {
+        for (const text of ['export', '']) {
+          q.value = text;
+          q.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      })(document.getElementById('q'))`);
       let broken = 0;
       for (const width of [1440, 700, 640, 600, 560, 520, 480, 440, 390, 340]) {
         await page.viewport(width, 900);
