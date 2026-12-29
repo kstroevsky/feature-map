@@ -110,6 +110,8 @@ export function WorkspaceMap(props: WorkspaceMapProps) {
   );
   const all = boxes.flatMap((box) => box.tiles);
   const at = info && all.find((tile) => tile.id === pointed);
+  const count = (info && hover.dot && info.count) || "";
+  const counted = count && pointed;
   const near = info && hover.resting && !props.pin && !props.path ? info : null;
 
   const shown = previewed || ties?.ids;
@@ -158,12 +160,15 @@ export function WorkspaceMap(props: WorkspaceMapProps) {
               opacity: lit ? (lit.has(tile.id) ? 1 : unseen) : tile.opacity,
             }}
           >
-            <TileMark look={tile.look} />
+            <TileMark
+              look={tile.look}
+              count={tile.id === counted ? count : ""}
+            />
           </button>
         ))}
       </section>
     ));
-  }, [boxes, shown, previewed, ties]);
+  }, [boxes, shown, previewed, ties, counted, count]);
 
   return (
     <div
@@ -256,15 +261,6 @@ export function WorkspaceMap(props: WorkspaceMapProps) {
             </span>
           ))
         : null}
-      {info && at && hover.dot && info.count ? (
-        <span
-          className={"dn s-" + at.look.status + (at.look.quality ? " q" : "")}
-          aria-hidden="true"
-          style={{ left: at.x + 5, top: at.y + 5 }}
-        >
-          {info.count}
-        </span>
-      ) : null}
       {info && at ? (
         <HoverCard
           info={info}

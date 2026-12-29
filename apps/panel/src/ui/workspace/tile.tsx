@@ -16,11 +16,12 @@ export const tileClass = (look: TileLook, extra = ""): string =>
   (look.outdated ? " od" : "") +
   extra;
 
-/** Shape says the status without color: a number to decide, a plus or lines for a suggestion, else a dot. */
-export function TileMark({ look }: { look: TileLook }) {
+/** Shape says the status without color: a number to decide, a plus or lines for a suggestion, else a dot, or the count of links it stands for. */
+export function TileMark({ look, count }: { look: TileLook; count?: string }) {
   if (look.status === "decision") return <>{(look.calls || "") + "?"}</>;
   if (look.status === "idea") return <>+</>;
-  return <i className={look.status === "update" ? "ln" : "td z" + look.size} />;
+  if (look.status === "update") return <i className="ln" />;
+  return <i className={"td z" + look.size + (count ? " n" : "")}>{count}</i>;
 }
 
 export function MiniTile({ look }: { look: TileLook }) {

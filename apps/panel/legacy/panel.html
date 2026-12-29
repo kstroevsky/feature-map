@@ -191,15 +191,16 @@ body.ws-on { --pick: light-dark(#14181e, #f6f8fa); --sel: light-dark(#2f62c9, #a
 .wm .stag { height: 23px; padding: 0 8px; border: 1px solid var(--lift-line); border-radius: 6px; background: var(--lift); font-size: 12px; line-height: 21px; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
 .wm .pn { min-width: 17px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--wire); color: var(--bg); font: 500 11.5px/16px var(--font-body); text-align: center; font-variant-numeric: tabular-nums; }
 .wm .tie { transform: translate(-50%, -50%); padding: 3px 8px; border: 1px solid var(--lift-line); border-radius: 6px; background: var(--lift); font-size: 12px; line-height: 16px; } .tie b { display: block; font-weight: 400; }
-/* The dot answers a pointer from a little farther than it is drawn, and says how many links it stands for. */
+/* The dot answers a pointer from a little farther than it is drawn, and gives its place to the number of links it stands for. */
 .wm .td { position: relative; } .wm .td::before { content: ""; position: absolute; inset: calc((var(--z) - 16px) / 2); }
-.dn { position: absolute; z-index: 2; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--h); color: var(--s1); font: 600 12px/1 var(--font-body); font-variant-numeric: tabular-nums; pointer-events: none; } .dn.q { border-radius: 4px; }
+.wm .td.n { display: grid; place-content: center; border: 0; background: none; font-style: normal; }
 .hv { position: absolute; z-index: 4; width: max-content; max-width: 290px; display: grid; gap: 2px; padding: 8px 12px 9px; border: 1px solid var(--lift-line); border-radius: 6px; background: var(--lift); box-shadow: var(--shadow); pointer-events: none; font-size: 12px; line-height: 17px; color: var(--ink-3); }
 .hv b { font-size: 13.5px; font-weight: 500; color: var(--ink); } .hv .hi { color: var(--ink-2); }
 .lasso { position: absolute; border: 1px dashed var(--sel); background: color-mix(in oklab, var(--sel) 12%, transparent); pointer-events: none; }
 @media (hover: hover) {
   .wm .tl:hover { background: color-mix(in oklab, var(--h) 32%, var(--s1)); border-color: var(--h); --m: light-dark(color-mix(in oklab, var(--h) 80%, #000), color-mix(in oklab, var(--h) 30%, #fff)); }
   .wm .tl.s-approved:hover { background: #3b9273; --m: #fff; }
+  .wm .tl.s-approved:has(.n) { background: #2f7a5f; }
   .ah:hover .wn { text-decoration: underline; text-underline-offset: 3px; }
 }
 .tl:active { scale: .96; }

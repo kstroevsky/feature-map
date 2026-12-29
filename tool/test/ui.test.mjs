@@ -7920,7 +7920,7 @@ wsTest(
       }),
     );
     const number = () =>
-      page.eval("document.querySelector('.wm .dn')?.textContent ?? null");
+      page.eval("document.querySelector('.wm .td.n')?.textContent ?? null");
     const card = () => text(".hv");
     const settled = () =>
       page.eval("new Promise((done) => setTimeout(done, 450))");
@@ -7942,6 +7942,15 @@ wsTest(
     await page.mouse("move", ...(await tileAt("settings")));
     assert.equal(await until(number), "1", "the dot says how many links");
     assert.match(await card(), /Linked features: 1 \(1 link of yours\)/);
+    assert.deepEqual(
+      await page.eval(`(() => {
+        const dot = document.querySelector('.wm .td.n');
+        const look = getComputedStyle(dot);
+        return [dot.closest('[data-tile]').dataset.tile, look.backgroundColor, look.borderTopWidth];
+      })()`),
+      ["settings", "rgba(0, 0, 0, 0)", "0px"],
+      "the number stands in the tile instead of the dot, with nothing drawn behind it",
+    );
     assert.ok(
       await page.eval("!!document.querySelector('.w-near path')"),
       "the lines stay",
@@ -7966,6 +7975,17 @@ wsTest(
 
     await page.mouse("move", ...(await tileAt("export")));
     assert.equal(await until(async () => (await number()) === "0"), true);
+    const off = await page.eval(`(() => {
+      const dot = document.querySelector('.wm .td.n');
+      const words = document.createRange();
+      words.selectNodeContents(dot);
+      const [a, b] = [words, dot.closest('[data-tile]')].map((x) => x.getBoundingClientRect());
+      return Math.max(
+        Math.abs(a.x + a.width / 2 - b.x - b.width / 2),
+        Math.abs(a.y + a.height / 2 - b.y - b.height / 2),
+      );
+    })()`);
+    assert.ok(off <= 1, `in the middle of the tile, not ${off} px beside it`);
     assert.match(await card(), /No links/);
     assert.doesNotMatch(await card(), /Linked features/);
 
@@ -10078,7 +10098,7 @@ uiTest(
         }),
       );
       await page.mouse("move", ...(await tileAt("export")));
-      await until(() => page.eval("!!document.querySelector('.wm .dn')"));
+      await until(() => page.eval("!!document.querySelector('.wm .td.n')"));
       await nothing("the words under a tile");
       await clickTile("share-link");
       await nothing("the card");
