@@ -1,6 +1,12 @@
 {
  "lang": "ru",
  "exact": {
+  "Phases": "Этапы",
+  "Rules": "Правила",
+  "Made from": "Из чего сделана",
+  "Feature list": "Список функций",
+  "now": "сейчас",
+  "How to read this map": "Как читать эту карту",
   "Features": "Функции",
   "Roadmap": "План",
   "Flows": "Сценарии",

@@ -26,7 +26,7 @@ A map on a branch of its own ([ADR 0004](adr/0004-map-branch.md)) keeps its copy
 
 ## C4 — Existing routes
 
-Keep `#workspace`, `#graph`, `#overview`, `#table`, `#features`, `#roadmap`, `#flows`, `#decisions`, `#boards`, `#reference`, aliases `#product` and `#about`, and deep links `#f-<id>`, `#flow-<id>`, and `#design-<id>`. The panel's `route`, `MODEH`, and viewer own the behavior. Existing UI tests exercise navigation and deep links. The configured `product/reference.html` is trusted project-owned HTML inserted at build time. It may contain multiple top-level view sections, including `#v-product` and `#v-about`. When Reference is active, show every section present and preserve its markup and IDs.
+Keep `#workspace`, `#graph`, `#overview`, `#table`, `#features`, `#roadmap`, `#flows`, `#decisions`, `#boards`, `#reference`, aliases `#product` and `#about`, and deep links `#f-<id>`, `#flow-<id>`, and `#design-<id>`. The panel's `route`, `MODEH`, and viewer own the behavior. Existing UI tests exercise navigation and deep links. The configured `product/reference.html` is trusted project-owned HTML inserted at build time. It may contain multiple top-level view sections, including `#v-product` and `#v-about`. When Reference is active, show every section present and preserve its markup and IDs. Below them the panel fills its own `#v-map` with what the phases and marks mean and what the map was made from.
 
 ## C5 — Local browser storage
 

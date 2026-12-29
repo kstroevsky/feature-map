@@ -131,6 +131,7 @@ import {
 } from "./ui-state";
 import { renderBoards } from "./tabs/boards";
 import { renderDecisions, showDecision } from "./tabs/decisions";
+import { renderReference } from "./tabs/reference";
 import { renderRoad } from "./tabs/roadmap";
 import { wsKey } from "./workspace/keys";
 import { buildToolbarProps } from "./workspace/panels";
@@ -1463,6 +1464,7 @@ export function renderAll(): void {
   if (st.view === "decisions") renderDecisions();
   if (st.view === "boards") renderBoards();
   if (st.view === "flows") renderFlows();
+  if (st.view === "reference") renderReference();
   if (st.drawer) renderDrawer();
 }
 
@@ -1477,7 +1479,7 @@ export function showView(v: string): void {
   for (const k of ["flows", "decisions", "boards"]) {
     byId("v-" + k)!.hidden = v !== k;
   }
-  for (const k of ["v-product", "v-about"]) {
+  for (const k of ["v-product", "v-about", "v-map"]) {
     const n = byId(k);
     if (n) n.hidden = v !== "reference";
   }

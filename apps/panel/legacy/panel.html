@@ -878,6 +878,9 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 .srcs div { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 1rem; padding-block: .65rem; border-top: 1px solid var(--line); font-size: .85rem; }
 .srcs div:first-child { border-top: 0; }
 .srcs span { color: var(--ink-3); }
+#v-map { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); gap: 0 1.5rem; align-items: start; }
+#v-map .prose-sec { margin-bottom: 2rem; }
+#v-map .srcs > div { grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); } #v-map b { font-weight: 500; overflow-wrap: anywhere; } #v-map b:only-child { grid-column: 1 / -1; }
 .foot { color: var(--ink-3); font-size: .8rem; padding-top: 1.5rem; border-top: 1px solid var(--line); max-width: 90ch; }
 
 /* ---------- readiness strip ---------- */
@@ -1068,7 +1071,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   .dtiles { grid-template-columns: minmax(0, 1fr); } .dtiles .kpi { grid-template-columns: 1fr auto; } .dtiles b { grid-area: 1 / 2 / span 2; align-self: center; }
   .dcard dl { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
   .dcard dd { margin-bottom: .4rem; }
-  .changes li, .srcs div { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+  .changes li, .srcs div, #v-map .srcs > div { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
   .pmgrid { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
   .flows { grid-template-columns: minmax(0, 1fr); }
   .flist { position: static; max-height: none; }
@@ -1266,6 +1269,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   </section>
 
   <!-- @project-reference -->
+  <section class="view" id="v-map" hidden aria-label="How to read this map" data-i18n-skip></section>
 </div>
 
 <aside class="drawer" id="drawer" hidden aria-label="Feature details"></aside>

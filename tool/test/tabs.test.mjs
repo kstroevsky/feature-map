@@ -170,6 +170,7 @@ function fixture(language) {
       { k: "P1", t: "P1", s: "Working together" },
     ],
     currentPhase: "P0",
+    rules: ["A note is never lost"],
     language,
     platforms: [
       { k: "ios", t: "iOS" },
@@ -629,3 +630,43 @@ tabTest("Boards on a phone: nothing is read sideways", async () => {
     );
   }
 });
+
+tabTest(
+  "Reference: the map explains its own phases and marks, and says what it was made from",
+  async () => {
+    for (const width of [1440, 390, 320]) {
+      await open("reference", width, "#v-map h2");
+      const said = await browser.eval(`(() => {
+        const part = document.getElementById('v-map');
+        return {
+          parts: Object.fromEntries([...part.querySelectorAll('.prose-sec')].map((sec) => [
+            sec.querySelector('h2').textContent,
+            [...sec.querySelectorAll('.srcs > div')].map((row) => row.innerText.replace(/\\s+/g, ' ').trim()),
+          ])),
+          fits: document.documentElement.scrollWidth <= innerWidth,
+          own: !document.getElementById('v-product').hidden,
+        };
+      })()`);
+      assert.ok(said.fits, `the page fits at ${width} px`);
+      assert.ok(said.own, "what the project wrote stands above");
+      assert.deepEqual(said.parts.Phases, [
+        "P0 · now Measurements and what exists · 14 features",
+        "P1 Working together · 2 features",
+      ]);
+      assert.ok(
+        said.parts["In the app"].includes(
+          "Built Seen in the running app, or confirmed by reading its code · 10 features",
+        ),
+        said.parts["In the app"].join("\\n"),
+      );
+      assert.match(said.parts.Design.join("\n"), / · 16 features$/);
+      assert.ok(said.parts.Rules.includes("A note is never lost"));
+      assert.match(said.parts["Made from"].join("\\n"), /16 features/);
+    }
+    await open("boards", 1440, "#covTable tbody tr");
+    assert.equal(
+      await browser.eval("document.getElementById('v-map').hidden"),
+      true,
+    );
+  },
+);
