@@ -254,6 +254,10 @@ mark as well as a color. Focus is always visible, also in forced colors, and mot
 - **Drawing** (`apps/panel/src/ui/workspace/`): Preact components; tiles are HTML buttons, lines are one SVG over them.
 - A tile is 30 px with 7 px between tiles. Areas pack into rows for a width between 280 and 1500 px. Titles are
   measured in the page's font, so the map is placed again once the font has arrived.
+- A long title may break into two or three lines, so its box can be as narrow as its tiles. The map is placed with
+  titles of one, two and three lines, and the lowest one wins: titles break only where that saves a row, and a row with
+  room to spare keeps them whole. On a very narrow screen a title takes as many lines as it needs and is never cut. All
+  tiles of a row start at one height. The count stays with the last word, and a dash with the word before it.
 - Pointing at things changes only what is lit. It never goes through the store or redraws the page around the map.
 - AntV G6 is not loaded any more. [ADR 0005](adr/0005-tile-map-workspace.md) has the reasons; if anything loads it again,
   it is 5.1.1 with its verified hash, never 5.2.1 or 5.3.1 (malicious, MAL-2026-3982).
