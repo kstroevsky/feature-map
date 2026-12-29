@@ -670,3 +670,30 @@ tabTest(
     );
   },
 );
+
+tabTest(
+  "The header keeps the tab you are on in view, and stays two rows on a phone",
+  async () => {
+    for (const width of [1440, 390, 320])
+      for (const tab of ["features", "decisions", "boards", "reference"]) {
+        await open(
+          tab,
+          width,
+          `#nav a[data-view="${tab}"][aria-current="page"]`,
+        );
+        const seen = await browser.eval(`(() => {
+          const nav = document.getElementById('nav').getBoundingClientRect();
+          const tab = document.querySelector('#nav a[aria-current="page"]').getBoundingClientRect();
+          const middle = (n) => { const r = document.querySelector(n).getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+          return {
+            whole: tab.left >= nav.left - 1 && tab.right <= nav.right + 1,
+            rows: new Set(['.brand', '.search', '#sync', '#nav'].map((n) => Math.round(middle(n) / 20))).size,
+            scrolled: scrollY,
+          };
+        })()`);
+        assert.ok(seen.whole, `${tab} is whole in the header at ${width} px`);
+        assert.ok(seen.rows <= (width < 881 ? 2 : 1), `${width}: ${seen.rows}`);
+        assert.equal(seen.scrolled, 0);
+      }
+  },
+);

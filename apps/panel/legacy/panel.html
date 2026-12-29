@@ -70,7 +70,7 @@ kbd { font: 500 .7rem/1 var(--font-mono); padding: .16rem .36rem; border: 1px so
 .nav a[aria-current="page"] { color: var(--ink); background: var(--s2); }
 .nav .n { font: 500 .72rem/1 var(--font-mono); padding: .2rem .38rem; border-radius: 999px; background: var(--s3); color: var(--ink-3); }
 .nav .n.hot { background: var(--accent-soft); color: var(--accent-text); }
-.search { margin-left: auto; position: relative; display: flex; align-items: center; width: min(340px, 28vw); flex: none; }
+.search { margin-left: auto; position: relative; display: flex; align-items: center; flex: 0 99 min(340px, 28vw); min-width: 11rem; }
 .search input { width: 100%; font: inherit; font-size: .85rem; padding: .48rem 2.2rem .48rem 2.05rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
 .search input::placeholder { color: var(--ink-3); }
 .search input::-webkit-search-cancel-button { display: none; }
@@ -1036,18 +1036,18 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
 /* ---------- narrower screens ---------- */
 @media (max-width: 1280px) {
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .search { width: 220px; }
+  .search { flex-basis: 220px; }
 }
 @media (max-width: 1100px) {
   .loop { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .dgrid { grid-template-columns: minmax(0, 1fr); }
-  .sync span { display: none; }
+  .sync span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 880px) {
   :root { --top-h: 98px; }
   .top-in { flex-wrap: wrap; min-height: 0; padding-block: .5rem; row-gap: .45rem; gap: .75rem; }
-  .nav { order: 3; width: 100%; }
-  .search { width: auto; flex: 1 1 10rem; margin-left: 0; }
+  .nav { order: 3; width: 100%; padding-right: 24px; mask-image: linear-gradient(90deg, #000 calc(100% - 24px), #0000); } .nav a { padding-inline: .55rem; }
+  .search { flex: 1 1 6rem; min-width: 0; margin-left: 0; }
   .search kbd { display: none; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rd-main { max-width: 100%; grid-template-columns: minmax(0, 1fr); grid-template-areas: "k" "n" "bar"; }
@@ -1083,6 +1083,7 @@ code { font: 400 .78rem/1.5 var(--font-mono); background: var(--s2); border: 1px
   .gt td[data-l]::before { content: attr(data-l); display: block; color: var(--ink-3); font-size: .76rem; }
   .gt td.r[data-l] { display: flex; gap: .5rem; align-items: baseline; }
 }
+@media (max-width: 360px) { .brand span:last-child { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 

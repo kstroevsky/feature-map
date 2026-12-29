@@ -1484,6 +1484,12 @@ export function showView(v: string): void {
     if (n) n.hidden = v !== "reference";
   }
   renderTopbar();
+  // Where the tabs do not all fit, the one that is open is still seen.
+  const nav = byId("nav");
+  const tab = nav?.querySelector<HTMLElement>("[aria-current]");
+  if (nav && tab)
+    nav.scrollLeft =
+      tab.offsetLeft - nav.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2;
   document.title =
     (v === "features" ? "" : T(v[0]!.toUpperCase() + v.slice(1)) + " · ") +
     (PROJECT.name ? PROJECT.name + " " : "") +
