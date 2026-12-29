@@ -145,6 +145,7 @@ choosing a feature never pushes the map from under the pointer.
 | Trigger | Result |
 |---|---|
 | point at a tile | its name under it (after 90 ms; 15 ms from one tile to the next), and its links once the pointer rests for 280 ms |
+| point at the dot in a tile | the dot turns into the number of linked features, and the words under the tile say what links them (after 120 ms, with the lines); beside the dot the tile answers as above. The dot answers within 16 px whatever its size. `1?`, `+` and lines are not dots and give no number, nor does any dot while all links are hidden. The same number is in the card, for keys and touch |
 | point at the title of an area | the areas and features it is linked with (after 160 ms) |
 | click a tile | its card opens beside it, with its links drawn |
 | Shift, ⌘ or Ctrl + click a tile | adds it to the selection or takes it out |
