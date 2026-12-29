@@ -711,6 +711,40 @@ test(
 );
 
 test(
+  "the one file to share shows a design when it is opened straight at its link",
+  { skip: !findChrome() && "no Chrome (CHROME_PATH)" },
+  async () => {
+    const { load } = project();
+    B.bindRule(load(), "Board.html", { attr: 'id="tap"' }, ["ex-01"]);
+    const built = B.build(load(), { out: tmp(), dry: true });
+    // Alone, as someone it was sent to has it: nothing beside it can answer a request.
+    const alone = tmp();
+    fs.copyFileSync(built.standalone, path.join(alone, "map.html"));
+    const page = await launch(/** @type {string} */ (findChrome()));
+    let srv;
+    try {
+      srv = await serve(alone);
+      await page.goto(srv.url + "/map.html#design-ex-01");
+      const shown = await page.eval(`new Promise((done) => {
+        const t0 = Date.now();
+        const tick = () => {
+          // Drawn around the element once the board, which answers from its own frame, says where it is.
+          const outlined = document.querySelectorAll(".fb-board .fb-ov .fb-box").length;
+          const failed = [...document.querySelectorAll(".fb-failed, .fb-pfail")].some((e) => e.offsetParent);
+          if (outlined || failed || Date.now() - t0 > 8000) return done({ outlined, failed });
+          setTimeout(tick, 100);
+        };
+        tick();
+      })`);
+      assert.deepEqual(shown, { outlined: 1, failed: false });
+    } finally {
+      await page.close();
+      srv?.close();
+    }
+  },
+);
+
+test(
   "the page leads with what is built when it has an app to compare with, and looks as before when it has none",
   { skip: !findChrome() && "no Chrome (CHROME_PATH)" },
   async () => {

@@ -1211,11 +1211,17 @@ export function standalonePage(html, files) {
         JSON.stringify(read(k)).replace(/<\//g, "<\\/") +
         "</script>",
     );
+  // The files come after the page, so one that opens at a link asks for its board before they are read: a request with
+  // no answer yet waits until the whole page is in, and only then goes out as an ordinary one.
   const shim =
-    "<script>(function(){var f=window.fetch;window.fetch=function(u){" +
-    'var k=typeof u==="string"&&[].find.call(document.querySelectorAll("script[data-fm-file]"),function(s){return s.getAttribute("data-fm-file")===u;});' +
-    "if(k)return Promise.resolve(new Response(JSON.parse(k.textContent),{status:200}));" +
-    "return f.apply(this,arguments);};})();</script>";
+    "<script>(function(){var f=window.fetch;" +
+    'function own(u){var k=[].find.call(document.querySelectorAll("script[data-fm-file]"),function(s){return s.getAttribute("data-fm-file")===u;});' +
+    "return k&&new Response(JSON.parse(k.textContent),{status:200});}" +
+    "window.fetch=function(u){var w=this,a=arguments;" +
+    'var r=typeof u==="string"&&own(u);if(r)return Promise.resolve(r);' +
+    'if(typeof u!=="string"||document.readyState!=="loading")return f.apply(w,a);' +
+    'return new Promise(function(y){document.addEventListener("DOMContentLoaded",y,{once:true});})' +
+    ".then(function(){return own(u)||f.apply(w,a);});};})();</script>";
   return (
     page.replace(/<meta charset="utf-8">/, (m) => m + "\n" + shim) +
     "\n" +
