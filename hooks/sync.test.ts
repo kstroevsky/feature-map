@@ -63,6 +63,7 @@ type World = {
   upgradeTestOut: string; // results from the project's post-upgrade tests
   runtimeChanged: boolean; // `status` says the design's runtime changed
   renderOk: boolean; // `render-check` passes
+  renderOut: string; // what it prints then
   pmTasks: Record<string, any>; // live map `pmTasks` documents returned by ArtifactData list
   own: boolean; // the map has a branch of its own, opened in .feature-map/
   where: any; // what `where --json` of the plugin's tool prints
@@ -162,6 +163,7 @@ function world(on: any, init: Partial<World> = {}): World {
     upgradeTestOut: "# pass 48\n# fail 0",
     runtimeChanged: false,
     renderOk: true,
+    renderOut: "every board renders (7 checked)",
     pmTasks: {},
     own: false,
     where: structuredClone(init.own ? OWN : IN_CODE),
@@ -256,7 +258,7 @@ function world(on: any, init: Partial<World> = {}): World {
     if (cmd === "render-check")
       return ok(
         w.renderOk
-          ? "every board renders (7 checked)"
+          ? w.renderOut
           : "  ✗ app · B6.dc.html: 0 of 11 bound elements appear\n1 board(s) do not render their elements",
         w.renderOk ? 0 : 1,
       );
@@ -848,6 +850,24 @@ test("a change to the design's runtime is checked by rendering every board; only
   await clock.advance(5);
   expect(w.prompts.length).toBe(1);
   expect(w.prompts[0]).toContain("no longer render");
+});
+
+test("boards that were not checked with the new runtime are not said to render", async ($, on) => {
+  mock.clock(on);
+  const w = world(on, { runtimeChanged: true });
+  // The second is how a project's older copy of the tool says it.
+  for (const out of [
+    "nothing checked: no Claude Design board has a bound element to look for",
+    "every board renders (0 checked)",
+  ]) {
+    w.renderOut = out;
+    await start($);
+    await designs($);
+    const said = await designs($, "status");
+    expect(said).toContain("no board has a bound element to check it on");
+    expect(said).not.toContain("every board still renders");
+  }
+  expect(w.prompts.length).toBe(0);
 });
 
 test("a project that asks for issues gets them from gh and imported with the rest", async ($, on) => {

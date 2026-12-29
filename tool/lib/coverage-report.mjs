@@ -62,9 +62,11 @@ export function coverageLines(r, { all = false } = {}) {
   }
   if (r.app) {
     out.push(
-      r.app.length
-        ? `app screens the list does not describe: ${r.open.app} open, ${r.app.length - r.open.app} explained`
-        : "every screen of the app is described by the list",
+      !r.screensRead
+        ? "no app screen was recognised, so none was compared with the list: they are found by file names such as MixerScreen, HomePage or ExportSheet, and among saved screens (import.app.ui)"
+        : r.app.length
+          ? `app screens the list does not describe: ${r.open.app} open, ${r.app.length - r.open.app} explained`
+          : `every screen of the app is described by the list (${r.screensRead} read)`,
     );
     for (const u of r.app)
       if (u.how === "open")

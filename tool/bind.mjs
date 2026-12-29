@@ -47,7 +47,7 @@ import {
   scan,
   unboundOf,
 } from "./lib/project.mjs";
-import { recordDesigns, sourceWarnings } from "./lib/sources.mjs";
+import { nothingNewer, recordDesigns, sourceWarnings } from "./lib/sources.mjs";
 import { compareVersions, init, vendor, versionAt } from "./lib/setup.mjs";
 import {
   checklistAreas,
@@ -886,6 +886,12 @@ async function main() {
       console.log(
         `  ${RENDERS(b) ? "✓" : "✗"} ${b.canvas} · ${b.board}: ${b.rendered} of ${b.expected} bound elements appear${b.live ? ` · text rules: ${b.liveFound} of ${b.live} shown on opening${b.liveMissing && b.liveMissing.length ? " (not yet: " + b.liveMissing.join(", ") + ")" : ""}` : ""}`,
       );
+    if (!r.boards.length) {
+      console.log(
+        "nothing checked: no Claude Design board has a bound element to look for",
+      );
+      return;
+    }
     const bad = r.boards.filter((b) => !RENDERS(b));
     console.log(
       bad.length
@@ -932,6 +938,14 @@ async function main() {
       selectedCanvas ||
       cfg.canvases?.find((c) => (c.kind || "dc") === "dc")?.id;
     if (!canvasId) throw new Error("no Claude Design canvas is configured");
+    const compared = cand.boards.filter((b) => b.canvas === canvasId).length;
+    if (!compared) {
+      console.log(
+        `not adopted: no board of ${canvasId} has a bound element to compare, and a runtime is never switched unchecked`,
+      );
+      process.exitCode = 1;
+      return;
+    }
     const dest = rel(
       cfg,
       path.join(cfg.runtimeDir || "runtime", canvasId + ".js"),
@@ -944,7 +958,7 @@ async function main() {
         c.runtime = path.relative(cfg.__dir, dest).split(path.sep).join("/");
     fs.writeFileSync(cfg.__file, JSON.stringify(raw, null, 2) + "\n");
     console.log(
-      `adopted: every board renders at least as well (${cand.boards.length} checked); ${canvasId} now uses ${path.relative(process.cwd(), dest)}`,
+      `adopted: every board renders at least as well (${compared} of ${canvasId} checked); ${canvasId} now uses ${path.relative(process.cwd(), dest)}`,
     );
     return;
   }
@@ -1183,7 +1197,7 @@ async function main() {
       console.log(
         warnings.length
           ? `${warnings.length} thing${warnings.length === 1 ? "" : "s"} to settle before relying on the map`
-          : "nothing newer or missing found: the app, the designs and their copies are as the map has them",
+          : nothingNewer(cfg),
       );
     }
     return;
@@ -1348,10 +1362,18 @@ async function main() {
         const sc = scan(cfg);
         /** @type {Set<string>} */
         const drop = new Set();
+        const opened = new Set(rc.boards.map((b) => b.canvas + "|" + b.board));
+        let looked = 0;
+        let unopened = 0;
         for (const list of Object.values(sc.bindings))
           for (const x of list) {
             if (!String(x.note || "").startsWith(EVIDENCE_NOTE)) continue;
             const at = x.canvas + "|" + x.board + "|";
+            if (!opened.has(x.canvas + "|" + x.board)) {
+              unopened += 1;
+              continue;
+            }
+            looked += 1;
             if (!gone.has(at + x.order)) continue;
             if (x.step != null && x.step > 1) {
               const first = list.find(
@@ -1363,11 +1385,16 @@ async function main() {
             drop.add(at + x.note);
           }
         const n = dropEvidenceRules(cfg, drop);
-        console.log(
-          n
-            ? `checked on the rendered boards: removed ${n} rules whose element does not appear (it sits behind a menu or state the docs do not name)`
-            : "checked on the rendered boards: every rule finds its element",
-        );
+        if (looked)
+          console.log(
+            n
+              ? `checked on the rendered boards: removed ${n} rules whose element does not appear (it sits behind a menu or state the docs do not name)`
+              : "checked on the rendered boards: every rule finds its element",
+          );
+        if (unopened)
+          console.log(
+            `${looked ? `${unopened} of ` : ""}the new rules were not checked on the rendered boards: only Claude Design boards are opened`,
+          );
       }
     }
     console.log(`wrote ${path.relative(process.cwd(), evidencePath(cfg))}`);
