@@ -2516,14 +2516,14 @@ test(
       assert.ok(
         await until(() =>
           page.eval(
-            "window.FeatureMapPanel?.stores?.length === 9 && !!window.FeatureMapPanel?.state?.rendered",
+            "window.FeatureMapPanel?.stores?.length === 7 && !!window.FeatureMapPanel?.state?.rendered",
           ),
         ),
       );
 
       const result = await page.eval(`(() => {
-        const { state, ws, stores, pm, databaseStore, workspaceGraphRuntime: exposedWorkspaceGraphRuntime, workspaceGraphLibrary: exposedWorkspaceGraphLibrary } = window.FeatureMapPanel;
-        const [navigationStore, featureFilters, panelViewState, panelGraphInteraction, panelDisclosureState, workspaceSession, workspaceGraphRuntime, workspaceGraphLibrary, panelAssistantState] = stores;
+        const { state, ws, stores, pm, databaseStore } = window.FeatureMapPanel;
+        const [navigationStore, featureFilters, panelViewState, panelGraphInteraction, panelDisclosureState, workspaceSession, panelAssistantState] = stores;
         const fields = ["view", "mode", "drawer", "drTab", "sel", "q", "source", "sort", "dir", "group", "rphase", "flow", "flowStep"];
         const initialNavigationValues = {
           drTab: state.drTab,
@@ -2657,38 +2657,16 @@ test(
         const legacySessionValues = {
           peek: "legacy-peek", focus: "legacy-focus", list: "legacy-list",
           menu: "legacy-menu", confirmDeleteList: "legacy-delete",
-          listQuery: "legacy-query", menuFocus: true, afocus: "legacy-area",
-          level: "macro", keyFlip: { areas: true }
+          listQuery: "legacy-query", menuFocus: true
         };
         for (const [field, value] of Object.entries(legacySessionValues)) ws[field] = value;
         const sessionStoreValues = Object.fromEntries(Object.keys(legacySessionValues).map((field) => [field, workspaceSession.getState()[field]]));
         const nextSessionValues = {
           peek: "store-peek", focus: "store-focus", list: "store-list",
           menu: "store-menu", confirmDeleteList: "store-delete",
-          listQuery: "store-query", menuFocus: false, afocus: "store-area",
-          level: "micro", keyFlip: { features: false }
+          listQuery: "store-query", menuFocus: false
         };
         workspaceSession.setState(nextSessionValues);
-        const legacyGraphValues = {
-          hover: "legacy-hover",
-          edge: { source: "legacy-source", target: "legacy-target" },
-          lasso: true
-        };
-        for (const [field, value] of Object.entries(legacyGraphValues)) ws[field] = value;
-        const graphStoreValues = {
-          hover: workspaceGraphRuntime.getState().hover,
-          edge: workspaceGraphRuntime.getState().edge,
-          lasso: workspaceGraphRuntime.getState().lasso
-        };
-        const nextGraphValues = {
-          hover: "store-hover",
-          edge: { source: "store-source", target: "store-target" },
-          lasso: false
-        };
-        workspaceGraphRuntime.setState(nextGraphValues);
-        ws.lib = "loading";
-        const graphLibraryStoreValue = workspaceGraphLibrary.getState().status;
-        workspaceGraphLibrary.getState().setStatus("failed");
         const legacyDatabaseValues = {
           mode: "live", canWrite: true, pending: 3,
           feat: { legacy: { note: "legacy update" } }
@@ -2724,22 +2702,12 @@ test(
           assistantDefaultValues,
           sessionStoreValues,
           sessionStateValues: Object.fromEntries(Object.keys(nextSessionValues).map((field) => [field, ws[field]])),
-          graphStoreValues,
-          graphStateValues: {
-            hover: ws.hover,
-            edge: ws.edge,
-            lasso: ws.lasso
-          },
-          graphLibraryStoreValue,
-          graphLibraryLegacyValue: ws.lib,
-          graphRuntimeStoreRegistered: stores[6] === exposedWorkspaceGraphRuntime,
-          graphLibraryStoreRegistered: stores[7] === exposedWorkspaceGraphLibrary,
-          assistantStoreRegistered: stores[8] === panelAssistantState,
+          assistantStoreRegistered: stores[6] === panelAssistantState,
           databaseStoreValues,
           databaseStateValues: {
             mode: pm.mode, canWrite: pm.canWrite, pending: pm.pending, feat: pm.feat
           },
-          enumerable: [...fields, "ovPick", "ws", ...Object.keys(legacyGraphInteractionValues), ...Object.keys(legacyDisclosureValues)].every((field) => Object.keys(state).includes(field)) && Object.keys(legacySessionValues).every((field) => Object.keys(ws).includes(field)) && Object.keys(ws).includes("lib")
+          enumerable: [...fields, "ovPick", "ws", ...Object.keys(legacyGraphInteractionValues), ...Object.keys(legacyDisclosureValues)].every((field) => Object.keys(state).includes(field)) && Object.keys(legacySessionValues).every((field) => Object.keys(ws).includes(field))
         };
       })()`);
 
@@ -2892,9 +2860,6 @@ test(
         confirmDeleteList: "legacy-delete",
         listQuery: "legacy-query",
         menuFocus: true,
-        afocus: "legacy-area",
-        level: "macro",
-        keyFlip: { areas: true },
       });
       assert.deepEqual(result.sessionStateValues, {
         peek: "store-peek",
@@ -2904,24 +2869,7 @@ test(
         confirmDeleteList: "store-delete",
         listQuery: "store-query",
         menuFocus: false,
-        afocus: "store-area",
-        level: "micro",
-        keyFlip: { features: false },
       });
-      assert.deepEqual(result.graphStoreValues, {
-        hover: "legacy-hover",
-        edge: { source: "legacy-source", target: "legacy-target" },
-        lasso: true,
-      });
-      assert.deepEqual(result.graphStateValues, {
-        hover: "store-hover",
-        edge: { source: "store-source", target: "store-target" },
-        lasso: false,
-      });
-      assert.equal(result.graphLibraryStoreValue, "loading");
-      assert.equal(result.graphLibraryLegacyValue, "failed");
-      assert.equal(result.graphRuntimeStoreRegistered, true);
-      assert.equal(result.graphLibraryStoreRegistered, true);
       assert.deepEqual(result.databaseStoreValues, {
         mode: "live",
         canWrite: true,
@@ -5106,55 +5054,39 @@ test(
 );
 
 test(
-  "React Workspace chrome translates under ru and handles non-bubbling list search, filters, and key toggles",
+  "Workspace translates under ru and handles non-bubbling list search, filters, and folding its key",
   { skip: !chrome, timeout: 45000 },
   async () => {
     await withPreview("localized", async (page, url) => {
       await page.goto(url.replace("#table", "#ws"));
       assert.ok(
         await until(() =>
-          page.eval('!!document.querySelector("#wsView .ws-top")'),
+          page.eval('!!document.querySelector("#wsMap [data-tile]")'),
         ),
-        "Workspace view mounts React top bar",
+        "Workspace draws its map",
       );
 
-      const chromeText = await page.eval(`(() => {
-        const top = document.querySelector("#wsView .ws-top")?.textContent || "";
-        const rail = document.querySelector("#wsView .ws-rail")?.textContent || "";
-        const key = document.querySelector("#wsView .ws-key")?.textContent || "";
-        return { top, rail, key };
-      })()`);
-      assert.ok(
-        chromeText.top.includes("Все линии") &&
-          !chromeText.top.includes("All lines"),
-        `Workspace top bar translates under ru: ${chromeText.top}`,
-      );
-      assert.ok(
-        !chromeText.key.includes("Areas"),
-        `Workspace key panel translates under ru: ${chromeText.key}`,
-      );
+      const words = await page.eval(`({
+        toolbar: document.querySelector('[data-fkey="wt:links"]').textContent,
+        side: document.getElementById("wsSide").textContent,
+      })`);
+      assert.match(words.toolbar, /Связи: 4 из 5/);
+      assert.match(words.side, /Ваши списки.*Готово.*Решить.*Эксперимент/);
+      assert.doesNotMatch(words.side, /Your lists|Ready|Decide|Experiment/);
 
-      // Toggle Key panel section without breaking rail layout (both directions).
-      const beforeKey = await page.eval(
-        'document.querySelector("#wsView [data-fkey=\\"wks:feats\\"]")?.getAttribute("aria-expanded")',
-      );
-      assert.ok(
-        beforeKey === "true" || beforeKey === "false",
-        `Workspace key section exposes aria-expanded: ${beforeKey}`,
-      );
-      await page.eval(
-        'document.querySelector("#wsView [data-fkey=\\"wks:feats\\"]").click()',
-      );
-      const expectedToggled = beforeKey === "true" ? "false" : "true";
-      assert.equal(
-        await until(() =>
-          page.eval(
-            `document.querySelector('#wsView [data-fkey="wks:feats"]')?.getAttribute("aria-expanded") === "${expectedToggled}" ? "${expectedToggled}" : null`,
+      // Fold the key and open it again.
+      for (const expected of ["false", "true"]) {
+        await page.eval(
+          "document.querySelector('#wsSide [data-fkey=wkey]').click()",
+        );
+        assert.equal(
+          await page.eval(
+            "document.querySelector('#wsSide [data-fkey=wkey]').getAttribute('aria-expanded')",
           ),
-        ),
-        expectedToggled,
-        "Workspace key section toggles cleanly via React refresh",
-      );
+          expected,
+          "the key folds and opens again",
+        );
+      }
 
       // Open Workspace Filters popover and verify Russian translation.
       await page.eval(
@@ -5162,7 +5094,7 @@ test(
       );
       const wsFilterText = await until(() =>
         page.eval(
-          'document.querySelector("#wsView .g-pop.at-left")?.textContent || ""',
+          'document.querySelector("#wsView .g-pop")?.textContent || ""',
         ),
       );
       assert.ok(
@@ -5171,9 +5103,7 @@ test(
       );
 
       // Open Workspace Lists popover and verify non-bubbling input event filters rows.
-      await page.eval(
-        'document.querySelector("[data-fkey=\\"wt:lists\\"]").click()',
-      );
+      await page.eval('document.querySelector("[data-fkey=wl-find]").click()');
       assert.ok(
         await until(() =>
           page.eval(
@@ -5324,7 +5254,7 @@ test(
         await page.eval('location.hash = "#workspace"');
         assert.ok(
           await until(() =>
-            page.eval('!!document.querySelector("#wsView .ws-top")'),
+            page.eval('!!document.querySelector("#wsMap [data-tile]")'),
           ),
           "Workspace mounts",
         );
@@ -5717,7 +5647,7 @@ test(
         await page.eval('location.hash = "#workspace"');
         assert.ok(
           await until(() =>
-            page.eval('!!document.querySelector("#wsView .ws-top")'),
+            page.eval('!!document.querySelector("#wsMap [data-tile]")'),
           ),
           "localized workspace mounts",
         );

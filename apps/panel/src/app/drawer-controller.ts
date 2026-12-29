@@ -115,6 +115,7 @@ import {
   type HealProposalInput,
 } from "./selectors";
 import { panelAssistantState, panelDisclosureState, PM, st } from "./ui-state";
+import { WS } from "./workspace/session";
 
 const APPK: Record<string, string> = {
   code: "Code names it",
@@ -1327,8 +1328,9 @@ export function openDrawer(id: string, focus?: boolean): void {
   const pk = document.querySelector<HTMLElement>(".g-peek");
   if (pk) pk.hidden = true;
   if (st.view === "features" && st.mode === "ws") {
-    const wv = byId("wsView");
-    if (wv) wv.classList.add("docked");
+    // The details take the place of the small card, and the map follows them.
+    WS.peek = WS.focus = id;
+    rtRenderWork();
   }
   if (focus) {
     const t = drawer.querySelector<HTMLElement>(".dr-title");

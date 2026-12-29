@@ -180,11 +180,10 @@ describe("generated Artifact template", () => {
         ),
       ).toBe(true);
       expect(
-        context.window.FMCore.computeWorkspaceLayout({
-          mode: "force",
-          areas: [{ area: "Core", features: [{ id: "f1" }] }],
-          labelWidth: 84,
-        }).positions,
+        context.window.FMCore.layoutTileMap(
+          [{ area: "Core", ids: ["f1"], words: [80], space: 4, noteWidth: 60 }],
+          600,
+        ).tiles,
       ).toHaveProperty("f1");
       const activity = context.window.FMCore.projectActivityFeed({
         ideas: { idea: { at: "2026-01-01", f: "f1", text: "Saved" } },

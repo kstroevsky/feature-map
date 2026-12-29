@@ -37,21 +37,8 @@ import { createDocumentSnapshotRefreshController } from "./document-snapshot-ref
 import { createQueuedWriteBaseRefresher } from "./queued-write-base-refresh";
 import { createDocumentWriteCoordinator } from "./document-write-coordinator";
 import { createDocumentOverwriteNoticePlanner } from "./document-overwrite-notices";
-import { createWorkspaceSceneController } from "./workspace-scene-controller";
-import { createWorkspaceGraphAdapter } from "./workspace-graph-adapter";
-import { createWorkspaceG6Styles } from "./workspace-g6-styles";
-import {
-  applyWorkspaceG6Placement,
-  createWorkspaceG6Scene,
-} from "./workspace-g6-scene";
 import { createCollectionSnapshotApplier } from "./collection-snapshot-applier";
 import { createCollectionSubscriptionController } from "./collection-subscription-controller";
-import { createWorkspaceGraphRuntime } from "./workspace-graph-runtime";
-import { createWorkspaceForceLayoutCache } from "./workspace-force-layout-cache";
-import { createWorkspaceGraphLibrary } from "./workspace-graph-library";
-import { createWorkspaceGraphLibraryController } from "./workspace-graph-library-controller";
-import { createWorkspaceGraphLibraryLoader } from "./workspace-graph-library-loader";
-import { createWorkspaceGraphLayers } from "./workspace-graph-layers";
 
 const state = Object.freeze({
   createDocumentOperationClock,
@@ -63,17 +50,6 @@ const state = Object.freeze({
   createQueuedWriteBaseRefresher,
   createDocumentWriteCoordinator,
   createDocumentOverwriteNoticePlanner,
-  createWorkspaceSceneController,
-  createWorkspaceGraphAdapter,
-  createWorkspaceG6Styles,
-  createWorkspaceG6Scene,
-  applyWorkspaceG6Placement,
-  createWorkspaceForceLayoutCache,
-  createWorkspaceGraphRuntime,
-  createWorkspaceGraphLibrary,
-  createWorkspaceGraphLibraryController,
-  createWorkspaceGraphLibraryLoader,
-  createWorkspaceGraphLayers,
   createCollectionSnapshotApplier,
   createCollectionSubscriptionController,
   createDocumentWriteFailureStore,

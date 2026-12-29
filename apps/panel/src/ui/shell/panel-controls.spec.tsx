@@ -29,31 +29,50 @@ describe("panel controls", () => {
       "",
     );
 
-    const wsHtml = renderToStaticMarkup(
-      <ViewModeControls
-        mode="ws"
-        menu="lists"
-        railOpen={true}
-        filterCount={2}
-        undoLabel="Approve"
-        redoLabel={null}
-        onToggleLists={() => {}}
-        onToggleRail={() => {}}
-        onToggleFilters={() => {}}
-        onUndo={() => {}}
-        onRedo={() => {}}
-        t={id}
-      />,
-    );
-    expect(wsHtml).toContain('data-fkey="wt:lists"');
-    expect(wsHtml).toContain('aria-expanded="true"');
+    const workspace = {
+      mode: "ws",
+      menu: "links",
+      sideOpen: true,
+      filterCount: 2,
+      now: null,
+      summary: "12 of 30 ready or approved",
+      linksOn: 4,
+      linksAll: 5,
+      undoLabel: "Approve",
+      redoLabel: null,
+      onClearNow: () => {},
+      onToggleSide: () => {},
+      onToggleFilters: () => {},
+      onToggleLinks: () => {},
+      onUndo: () => {},
+      onRedo: () => {},
+      t: id,
+    } as const;
+    const wsHtml = renderToStaticMarkup(<ViewModeControls {...workspace} />);
+    expect(wsHtml).toContain("12 of 30 ready or approved");
+    expect(wsHtml).not.toContain('data-fkey="wt:clear"');
     expect(wsHtml).toContain('data-fkey="wt:rail"');
     expect(wsHtml).toContain('aria-pressed="true"');
+    expect(wsHtml).toContain('data-fkey="wt:links"');
+    expect(wsHtml).toContain("Links: 4 of 5");
+    expect(wsHtml).toContain('aria-expanded="true"');
     expect(wsHtml).toContain('data-fkey="wt:filters"');
     expect(wsHtml).toContain('<span class="n mono">2</span>');
     expect(wsHtml).toContain('title="Undo: Approve (⌘Z)"');
     expect(wsHtml).toContain('data-fkey="wt:redo"');
     expect(wsHtml).toContain('title="Nothing to redo"');
+
+    // What is lit takes the place of the summary, with a way back to the whole map.
+    const litHtml = renderToStaticMarkup(
+      <ViewModeControls
+        {...workspace}
+        now={{ title: "Needs decision", count: 7, onOpen: null }}
+      />,
+    );
+    expect(litHtml).toContain("Needs decision");
+    expect(litHtml).toContain('aria-label="Show the whole map"');
+    expect(litHtml).not.toContain("ready or approved");
+    expect(litHtml).not.toContain('data-fkey="wt:open"');
 
     const graphHtml = renderToStaticMarkup(
       <ViewModeControls
@@ -103,6 +122,7 @@ describe("panel controls", () => {
       />,
     );
     expect(html).toContain("<h2>Сочетания клавиш</h2>");
+    expect(html).toContain('<h2 class="keys-sub">In the workspace</h2>');
     expect(html).toContain('<h2 class="keys-sub">On the graph</h2>');
     expect(html).toContain("<kbd>/</kbd>");
     expect(html).toContain("<kbd>Shift</kbd>");

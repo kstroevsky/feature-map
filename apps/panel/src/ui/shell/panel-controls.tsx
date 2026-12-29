@@ -40,13 +40,23 @@ export type ViewModeControlsProps =
   | {
       mode: "ws";
       menu: string;
-      railOpen: boolean;
+      sideOpen: boolean;
       filterCount: number;
+      /** The list, the group or the filters that light a part of the map; null when the whole map is lit. */
+      now: {
+        title: string;
+        count: number | null;
+        onOpen: (() => void) | null;
+      } | null;
+      summary: string;
+      linksOn: number;
+      linksAll: number;
       undoLabel: string | null;
       redoLabel: string | null;
-      onToggleLists: () => void;
-      onToggleRail: () => void;
+      onClearNow: () => void;
+      onToggleSide: () => void;
       onToggleFilters: () => void;
+      onToggleLinks: () => void;
       onUndo: () => void;
       onRedo: () => void;
       t: (text: string) => string;
@@ -127,20 +137,40 @@ export function ViewModeControls(props: ViewModeControlsProps) {
   if (props.mode === "ws") {
     return (
       <>
-        <ModeButton
-          fkey="wt:lists"
-          label="Lists"
-          icon="i-list"
-          expanded={props.menu === "lists"}
-          onClick={props.onToggleLists}
-          t={t}
-        />
+        {props.now ? (
+          <span className="ws-now">
+            <b>{props.now.title}</b> {props.now.count}
+            {props.now.onOpen ? (
+              <button
+                type="button"
+                className="linkbtn"
+                data-fkey="wt:open"
+                onClick={props.now.onOpen}
+              >
+                {t("Open it")}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="ib"
+              data-fkey="wt:clear"
+              aria-label={t("Show the whole map")}
+              title={t("Show the whole map")}
+              onClick={props.onClearNow}
+            >
+              <SvgIcon name="i-x" />
+            </button>
+          </span>
+        ) : (
+          <span className="ws-sum">{props.summary}</span>
+        )}
         <ModeButton
           fkey="wt:rail"
-          label="Order"
-          pressed={props.railOpen}
-          title={t("Show or hide the list order")}
-          onClick={props.onToggleRail}
+          label="Lists"
+          icon="i-list"
+          pressed={props.sideOpen}
+          title={t("Show or hide the lists and the key")}
+          onClick={props.onToggleSide}
           t={t}
         />
         <ModeButton
@@ -152,6 +182,14 @@ export function ViewModeControls(props: ViewModeControlsProps) {
           count={props.filterCount}
           kbd="."
           onClick={props.onToggleFilters}
+          t={t}
+        />
+        <ModeButton
+          fkey="wt:links"
+          label={"Links: " + props.linksOn + " of " + props.linksAll}
+          pop
+          expanded={props.menu === "links"}
+          onClick={props.onToggleLinks}
           t={t}
         />
         <ModeButton
@@ -268,6 +306,23 @@ const GENERAL_SHORTCUTS: readonly (readonly [string, string])[] = [
   ["Close", "«Esc»"],
 ];
 
+const WORKSPACE_SHORTCUTS: readonly (readonly [string, string])[] = [
+  ["Read a feature, then its details", "click, «Enter»"],
+  ["Go to the next tile", "«←» «→» «↑» «↓»"],
+  ["Select more", "«Shift»-click, drag, «Space»"],
+  ["Select every feature lit", "«⌘» «A»"],
+  ["Open an area as a list, and back", "«e»"],
+  ["Kinds of links", "«1»–«5»"],
+  ["Approve", "«a»"],
+  ["Status; place in the list", "«m» «p»"],
+  ["Move to the top of your queue", "«t»"],
+  ["Must, Should, Could, Won't, none", "«Shift» «1»–«4», «0»"],
+  ["Add to a list; note; comment", "«l» «n» «c»"],
+  ["Link two features", "«x»"],
+  ["Filters", "«.»"],
+  ["Undo; redo", "«⌘» «Z», «⌘» «Y»"],
+];
+
 const GRAPH_SHORTCUTS: readonly (readonly [string, string])[] = [
   ["Read a feature, then its details", "click, «Enter»"],
   ["Select more", "«Shift»-click, drag, «Space»"],
@@ -315,6 +370,8 @@ export function KeyboardHelpDialog({ t }: KeyboardHelpDialogProps) {
     <>
       <h2>{t("Keyboard shortcuts")}</h2>
       {GENERAL_SHORTCUTS.map(([label, spec]) => renderKeyRow(label, spec, t))}
+      <h2 className="keys-sub">{t("In the workspace")}</h2>
+      {WORKSPACE_SHORTCUTS.map(([label, spec]) => renderKeyRow(label, spec, t))}
       <h2 className="keys-sub">{t("On the graph")}</h2>
       {GRAPH_SHORTCUTS.map(([label, spec]) => renderKeyRow(label, spec, t))}
     </>

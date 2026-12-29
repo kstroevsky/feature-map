@@ -19,8 +19,12 @@ import { APP_DIR, build } from "../tool/lib/build.mjs";
 // (233,000 gzip cap), staying 5,439 gzip bytes below pre-Phase-8 (238,439).
 // Per ADR 0003, Preact replaced React: islands 134,053/40,064, firstLoad
 // 551,367/170,483. The islands and firstLoad caps are that plus about 3%.
-export const PAGE_BUDGET = { raw: 435_000, gzip: 135_000 };
-export const ISLAND_BUDGET = { raw: 139_000, gzip: 41_500 };
+// Per ADR 0005, the Workspace is drawn by islands instead of AntV G6 and page
+// code: weight moved from the page to the islands and the first load did not
+// grow. The islands cap went up by 11,500 raw / 3,500 gzip, the page cap went
+// down by the same amount, and the firstLoad cap stayed.
+export const PAGE_BUDGET = { raw: 423_500, gzip: 131_500 };
+export const ISLAND_BUDGET = { raw: 150_500, gzip: 45_000 };
 export const FIRST_LOAD_BUDGET = { raw: 568_000, gzip: 176_000 };
 
 const measure = (contents) => ({

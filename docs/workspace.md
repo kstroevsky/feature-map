@@ -3,7 +3,10 @@
 The fourth way the Features view shows a product, beside Graph, Overview and Table, which all stay. It is a place to
 work, not a report: see how features relate, decide what each one needs, and keep exact orders of work.
 
-## 1. What exists (inspected before designing)
+Since revision 4 it is a **tile map**: every feature is one small tile in a fixed place. §§3–7 describe what is built.
+§§1–2 and 8–9 are the history of the graph it replaced, and §10 says what changed and why.
+
+## 1. What existed (history: inspected before the first design)
 
 **Data, read-only in the page** (built from the project's files):
 
@@ -27,7 +30,7 @@ page state object (`st`), one store of calls (`PM`), one detail drawer, one face
 **What the Graph view could not do:** zoom and pan, collapse an area, a hierarchical layout, an order per list,
 undo, a docked drawer, filters by status or list.
 
-## 2. Three directions
+## 2. Three directions (history: the graph, replaced in revision 4)
 
 **A. Atlas: areas first, features on demand.** The workspace opens on one cluster per area, sized by its features,
 with its status mix and the typed connections between areas (thickness = how many). Expanding an area (a click on it,
@@ -70,182 +73,196 @@ links inside each area, and as the status filter.
 | Priority (Must…Won't) | the PM | `pmFeatures.priority` | order |
 | List | the PM's own, or computed | `pmLists/<id> {title, ids}`; computed lists are code | membership of other lists |
 | Order within a list | the PM | manual list: the order of `ids`; computed list: `pmLists/smart:<key>.order`; Your queue: `pmFeatures.rank` | other lists' orders |
-| View state | each viewer | this browser (layout kind, expanded areas, layers, zoom, node positions per layout) | feature data: a position is never written to a feature |
-| Session state | this page | memory: selection, focused list, open panels, undo history | stored data |
+| View state | each viewer | this browser (kinds of links, left column, key; the graph's own fields stay as stored) | feature data |
+| Session state | this page | memory: selection, open list, spotlight, open area, open card and menu, undo history | stored data |
 
-One store holds the session and view state and derives everything else from the data and the calls; the graph,
-the lists rail, the filters, the selection bar and the panels read from it and send actions to it. An action that
+One store holds the session and view state and derives everything else from the data and the calls; the map,
+the left column, the row above the map, the card and the menus read from it and send actions to it. An action that
 changes calls is a command with its inverse, which is what undo and redo replay.
 
 ## 4. Statuses (design and decision maturity, not code)
 
-| Status | Computed when | Mark |
+| Status | When | Tile |
 |---|---|---|
-| Approved / implementation-ready | designed, nothing open, in a phase | filled green when you approved it; green ring when only computed |
-| Needs decision | an open question, conflict, way to choose or suggestion to triage | filled accent |
-| Needs refinement | not designed yet, or its design changed under it | hollow, dark outline |
-| Experimental | not in a phase, or marked so | amber diamond |
+| Ready | designed, nothing open, in a phase | green outline and dot |
+| You approved | a person approved it | filled green |
+| Needs decision | an open question or conflict, or a way to choose | filled amber, with the number of open items and `?` |
+| Idea | nothing blocks it; a suggestion about it waits | amber outline, `+` |
+| Update | the same, and every suggestion is a change of a feature | amber outline, lines |
+| Needs refinement | not designed yet, or its design changed under it | dashed violet outline |
+| Experimental | not in a phase, or marked so | blue circle |
+| Left out | won't do or retired | very faint; not counted |
 
-Your override always wins and is marked "set by you". Won't-do and retired features are left out unless a filter
-asks for them.
+A person's choice always wins and the card says "Set by you"; choosing "From the map" there gives the status back to
+the map. The rules are in `packages/core/src/tile-map/status.ts`.
 
-## 5. Relationship types (layers)
+Three more marks go on any tile: a square dot is a quality of the product, not a feature; the size of the dot is how
+many links the feature has (none, 1–5, 6 or more); a small dot in the corner says it is new since the last visit. An
+approved tile gets a dashed amber border when its design changed after the approval.
 
-| Layer | Meaning | Direction | Edge |
-|---|---|---|---|
-| Flow | consecutive steps of a user flow | yes | solid, ink, arrow |
-| Decision | touched by the same question, conflict or suggestion | no | undirected lines between every affected feature pair |
-| Screen | bound on the same board | no | outline by default; optional dotted minimum-spanning-tree path |
-| Needs | the PM's "A needs B" | yes | thick ink, arrow |
-| Related | the PM's "related" | no | thick ink, no arrow |
+## 5. Kinds of links
 
-Each layer switches on its own (keys `1`–`5` while the workspace has focus). A shared question connects every pair of
-features it touches. The Screen layer outlines the other visible features on the same board. Its optional Screen lines
-control draws a minimum spanning tree over those visible features. Between collapsed areas, edges of a layer are
-aggregated into one, as thick as their count, labelled with it. Every edge stays inspectable: pointing names it,
-clicking pins a card listing each connection, with links to its features.
+| Key | Kind | Meaning | Direction | On at first |
+|---|---|---|---|---|
+| `1` | Flow | consecutive steps of a user flow | yes | yes |
+| `2` | Decision | touched by the same question, conflict or suggestion | no | yes |
+| `3` | Screen | bound on the same board | no | no |
+| `4` | Needs | the PM's "A needs B" | yes | yes |
+| `5` | Related | the PM's "related" | no | yes |
+
+The map draws no lines at rest. Lines appear for one feature (pointed at or open) or one user flow (its steps numbered
+in order, one path). Pointing at an area names how it is linked with the others. The card lists every link with its
+reason, and removes the PM's own.
 
 ## 6. Interaction specification
 
-### Layout of the screen (≥1280 px)
+### Layout of the screen
 
 ```
-┌ mode switch · layout (Force | Hierarchy) · layers 1-5 · Filters (n) · Undo Redo ───────────┐
-│ Lists rail │ graph canvas (zoom, pan, minimap)                         │ docked drawer    │
-│ (240 px)   │   clusters / nodes / typed edges                          │ (on open, 440px) │
-│            │   quick-preview card beside the focused node              │                  │
-│            │                       selection bar (bottom, contextual)  │                  │
-└──────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Workspace | Graph | Overview | Table · what is lit (✕) · Filters · Links: 4 of 5 · Undo · Redo · Lists ┐
+│ Your lists     │ Decide first: #1 · #2 · #3        (or: N selected · what to do with them)   │          │
+│ Smart lists    ├──────────────────────────────────────────────────────────────────────────────┤ docked   │
+│ User flows     │ ┌ area 35/44 ─────────┐ ┌ area 26/28 ────┐                                   │ drawer   │
+│ (open list:    │ │ ▢ ▢ ▣ ▢ ▢ ▢ ▢ ▢ ▢ │ │ ▢ ▢ ▢ ▢ ▢ ▢   │   ┌ card ─┐                       │ (when    │
+│  its order)    │ │ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢   │ │ ▢ ▢ ▢ ▢ ▢     │   │       │                       │ details  │
+│ Key            │ └─────────────────────┘ └────────────────┘   └───────┘                       │ are open)│
+└────────────────┴──────────────────────────────────────────────────────────────────────────────┴──────────┘
 ```
 
-900–1280 px: the rail folds to its toggle, the drawer overlays. Under 900 px: the canvas takes the width; the rail and
-filters open as sheets; the table stays the recommended place for bulk work on a phone.
+| Width | What changes |
+|---|---|
+| 901 px and up | the left column stays; the drawer docks and the map scrolls just enough to keep the open feature in sight |
+| up to 1100 px | the summary of an open area goes under its list |
+| up to 900 px | the left column opens over the map; "Decide first" shows one item; the actions of a selection take two lines |
+| up to 700 px | the card is a sheet at the bottom |
 
-### Canvas
+**Nothing moves the tiles.** The same features and the same width always give the same map. Links, lists, filters,
+spotlights and changes of status only light and dim tiles. The row above the map has one height whatever it shows, so
+choosing a feature never pushes the map from under the pointer.
 
-| Trigger | Result | Feedback |
-|---|---|---|
-| drag on empty canvas | pan | cursor grab |
-| wheel / pinch, `+` `-` | zoom at the pointer | zoom % in the corner |
-| `0` | fit everything visible | animated 250 ms (instant with reduced motion) |
-| Shift + drag on empty canvas | lasso; selects visible features inside (adds) | lasso path, count in the bar |
-| click on empty canvas | clears the preview; selection stays | — |
-| `Esc` | closes the top layer: menu → preview → selection | — |
-
-### Area cluster
+### The map
 
 | Trigger | Result |
 |---|---|
-| hover | tooltip: name, count, status mix |
-| click | expands it: its features appear and the view moves to them |
-| Shift-click | selects the area's visible features (adds) |
-| double-click an expanded area | collapses it |
-| `E` | expand all; again collapses all |
+| point at a tile | its name under it (after 90 ms; 15 ms from one tile to the next), and its links once the pointer rests for 280 ms |
+| point at the dot in a tile | the dot turns into the number of linked features, and the words under the tile say what links them (after 120 ms, with the lines); beside the dot the tile answers as above. The dot answers within 16 px whatever its size. `1?`, `+` and lines are not dots and give no number, nor does any dot while all links are hidden. The same number is in the card, for keys and touch |
+| point at the title of an area | the areas and features it is linked with (after 160 ms) |
+| click a tile | its card opens beside it, with its links drawn |
+| Shift, ⌘ or Ctrl + click a tile | adds it to the selection or takes it out |
+| double-click a tile | the docked drawer |
+| click the title of an area | the area as a list of names |
+| Shift + click the title of an area | selects its lit features |
+| drag on empty space | a frame that selects the lit features in it; Shift, ⌘ or Ctrl adds to the selection |
+| click on empty space | closes the menu or the card; with neither open, clears the selection |
 
-### Feature node
+### An area as a list
 
-| Trigger | Result | Feedback |
-|---|---|---|
-| hover (or keyboard focus) | neighbours on the active layers light up, others dim to 20% | 120 ms fade |
-| click | selects it alone and opens the quick preview beside it | ring + card |
-| Shift / ⌘ click | adds or removes it from the selection | ring; count in the bar |
-| double-click, `Enter` | opens the docked drawer on it | drawer slides in 220 ms |
-| `Space` | toggles it in the selection | — |
-| arrows | focus moves to the nearest node in that direction | focus ring |
+The names of its features in one or two columns, tabs by status, and a summary: what waits here and which areas it is
+linked with. The other areas stay above as small bars, one click away. A selection's actions lie over the first line of
+those bars. "All areas", `E` and `Esc` lead back to the map.
 
-### Quick preview (without leaving the graph)
+### The card
 
-Name, area · phase, status (with "set by you"), position in the focused list, priority, design status with
-"Show on the design", what it waits on, its relationships by type, a note line. Buttons: Details (`Enter`), Approve
-(`A`). Closes on `Esc`, on click elsewhere, or when the drawer opens.
+Name and area; status, priority and phase, each changed in place; its place in the open list; the description; what it
+waits on and the open items about it; the note; its links with their reasons; the user flows and screens it is in.
+Buttons: Approve (`A`), To the top (`T`), Add note (`N`), Comment (`C`), Add to list (`L`), See the design (`S`),
+Details (`Enter`). Closes on `Esc` and when the drawer opens.
 
-### Docked drawer
+### The docked drawer
 
-The existing details drawer, docked to the right so the graph stays usable: structured facts, how it looks (a live
+The existing details drawer, docked to the right so the map stays usable: structured facts, how it looks (a live
 preview of its board with its elements outlined), the walkthrough (the prototype), relationships by type with the
-PM's links (add, remove), comments (`pmIdeas`) and the note. It follows the selection when pinned.
+PM's links (add, remove), comments (`pmIdeas`) and the note. Next and previous go through the area, then to the next one.
 
-### Lists rail
+### The left column
 
 | Section | Contents |
 |---|---|
-| Your lists | the PM's own, in their order; `+ New list` |
-| Smart lists | Your queue; each status; current phase; new since last visit; with notes; not on the design; each user flow |
+| Your lists | Your queue and the PM's own lists; find a list; `+ New` |
+| Smart lists | Ready or approved; Needs decision; Ideas & updates; Needs refinement; Experimental; the current phase; new since the last visit; with notes; not on the design |
+| User flows | each flow; opening one draws its path |
+| Key | every mark as the map draws it; a row lights its features |
 
-Click a list: it becomes the **focused list**: its features light up (their clusters expand), the rail shows its
-members in order with their position numbers, and order commands act on it. Shift-click selects its features.
-Members reorder by drag, `Alt ↑/↓`, or "Move to position…" (`P`, a number). Removing from a manual list is in the
-member's menu and the selection bar.
+Pointing at a list previews it on the map. A click opens it: its features stay lit and numbered, its members stand in
+order beside the map, and order commands act on it. Another click closes it. Shift + click selects its features. Members
+reorder by drag, `Alt ↑/↓`, or a position number (`P`).
 
-### Selection bar (contextual, bottom centre, when one or more features are selected)
+### The row above the map
 
-`N selected` · Approve (`A`) · Status ▾ (`M`) · Priority ▾ (`Shift 1–4`, `Shift 0`) · Add to list ▾ (`L`, also makes a
-new list) · Remove from the focused list · Position… (`P`) · To the top (`T`) · Note (`N`) · Comment (`C`) · Link (`X`,
-two selected) · Table · ✕ (`Esc`).
+Without a selection: the first three open items, and a menu with all of them. Decisions come before suggestions, then
+the item that most features wait for. A click lights the features that wait for the item; "Open it" goes to the
+decision.
+
+With a selection: `N selected` · Approve (`A`) · Status (`M`) · Priority (`Shift 1–4`, `Shift 0`) · Phase · Add to
+list (`L`, also makes a new list) · Remove from the list (when one is open) · Position (`P`) · To the top (`T`) · Note
+(`N`) · Comment (`C`) · Link (`X`, two selected) · Table · ✕ (`Esc`). On a narrow screen the row scrolls sideways, and
+✕ stays in sight.
 
 ### Undo and redo
 
 Every change made in Workspace to status, priority, phase, list membership, list order, queue, links, notes,
 comments, or variant decisions (choose, reject or restore, clear, rationale) is one command. `⌘Z` undoes it by
-writing back what it replaced, `⇧⌘Z` redoes. The toolbar names the next undo ("Undo: approve 3 features"). History
+writing back what it replaced, `⇧⌘Z` redoes. The Undo button names the next undo in its tooltip. History
 lasts for the page session; the change trail in `pmLog` keeps everything regardless.
 
-### Filters (collapsed by default, independent of layers)
+### Filters (behind a button)
 
 Search, status, area, phase, list membership, design status, priority, ready to build, flags, user flow. Features
-that do not match dim; their clusters show "3 of 9 match". The count of active filters stays on the button.
+that do not match dim. The button shows how many filters are on, and the toolbar says how many features match, with ✕
+to clear them.
 
-### Keyboard map (workspace focused)
+### Keyboard map
 
 | Key | Action | Key | Action |
 |---|---|---|---|
-| `1`–`5` | layer on / off | `E` | expand / collapse all |
-| `F` | Force layout | `H` | Hierarchy layout |
-| `0` | fit | `+` `-` | zoom |
-| `A` | approve selection | `M` | status menu |
-| `Shift 1–4`, `0` | priority | `T` | to top of the focused list |
-| `Alt ↑/↓` | one place up / down | `P` | move to position… |
-| `L` | add to list | `N` | note |
+| arrows | nearest feature that way | `Space` | add it to the selection, or take it out |
+| `Enter` | card, then details | `Esc` | close one thing: menu, card, selection, spotlight, list, area |
+| `1`–`5` | a kind of link on or off | `E` | the area as a list, and back |
+| `A` | approve | `M` | status |
+| `Shift 1–4`, `0` | priority | `T` | to the top of the open list, or of your queue |
+| `Alt ↑/↓` | one place up or down | `P` | position… |
+| `L` | add to a list | `N` | note |
 | `C` | comment | `X` | link two |
-| `⌘A` | select every visible feature | `⌘Z`, `⇧⌘Z` | undo, redo |
+| `⌘A` | select every lit feature | `⌘Z`, `⇧⌘Z`, `⌘Y` | undo, redo |
 | `/` | search | `.` | filters |
-| `Enter` | preview, then details | `Esc` | close the top layer |
-| arrows | nearest feature that way | `Space` | toggle it in the selection |
 
-(The page's own `1`–`6` view keys stay outside the workspace canvas; inside it digits switch layers, as the help
-says.)
+`A`, `M`, `T`, `P`, `L`, `N`, `C` and `X` act on the selection, or on the feature that is open. The page's own `1`–`6`
+keys work in the other views; here digits switch links. `F`, `H`, `0`, `+` and `-` did something only on the graph.
 
 ### States
 
 | State | Shown |
 |---|---|
-| graph library loading | the canvas skeleton with "Loading the graph…" (it loads only when the workspace opens) |
-| library failed (offline, blocked) | "The graph could not load here" with Overview and Table as the way on |
-| no features | empty state with the way to add them |
-| nothing matches the filters | the clusters dim, a bar says so with Clear |
-| view only / not connected | actions disabled with the reason in their tooltip |
+| no features | "No features yet." |
+| nothing matches the filters | every tile dim, "No features match these filters." in the toolbar with ✕ |
+| nothing to decide | "No open items" in the row above the map |
+| view only / not connected | everything can be read; the card and the lists leave their actions out, and an action from the row or a key says why nothing was saved |
 | saving / failed save | the page's sync chip; a failed command is dropped from undo |
 
 ### Accessibility
 
-Every action is reachable by keyboard; the canvas has a text alternative (the focused list and the table), status is
-shape plus colour plus label, focus is always visible, motion follows `prefers-reduced-motion`.
+Every action works from the keyboard, and Tab reaches one tile, from which the arrows go on. A tile is read out with
+its feature's name, status, number of open items and marks, and a move by arrow is announced. Status is a shape and a
+mark as well as a color. Focus is always visible, also in forced colors, and motion follows `prefers-reduced-motion`.
 
 ## 7. Engineering
 
-- **G6 5.1.1** from jsDelivr, pinned with a subresource-integrity hash, loaded only when the workspace opens.
-  5.2.1 and 5.3.1 are malicious (MAL-2026-3982) and must never be used.
-- Expanded areas are G6 combos (rounded boxes); collapsed areas are donut nodes with aggregated edges computed by the
-  workspace, so what an edge means never depends on the library's rerouting.
-- Layouts are computed by the workspace and handed to G6 as positions; G6 draws, animates, zooms, pans and reports
-  pointer events. G6's own combo layouts were tried first: combo-combined made expanded areas overlap and dagre with
-  combos collapsed into one column. Force packs areas as boxes, starting from where each was last, so expanding one
-  nudges its neighbours; Hierarchy ranks features by flow order and "needs" links (cycle-safe) in a lane per area,
-  three wide. A node the PM drags keeps its place until Re-arrange; positions are view state, never feature data.
-- The lasso is drawn by the workspace over the canvas (G6's lasso behaviour did not report a selection in 5.1.1).
-- Tests run the workspace against a local copy of the verified library file, so they run offline.
+- **Rules** (`packages/core/src/tile-map/`): pure functions for places, links, statuses, curves and labels. The same
+  features and the same width give the same map, whatever is lit.
+- **Wiring** (`apps/panel/src/app/workspace/`): turns the project's data, the calls and the session into plain props, and
+  runs commands. `keys.ts` is the keyboard map.
+- **Drawing** (`apps/panel/src/ui/workspace/`): Preact components; tiles are HTML buttons, lines are one SVG over them.
+- A tile is 30 px with 7 px between tiles. Areas pack into rows for a width between 280 and 1500 px. Titles are
+  measured in the page's font, so the map is placed again once the font has arrived.
+- A long title may break into two or three lines, so its box can be as narrow as its tiles. The map is placed with
+  titles of one, two and three lines, and the lowest one wins: titles break only where that saves a row, and a row with
+  room to spare keeps them whole. On a very narrow screen a title takes as many lines as it needs and is never cut. All
+  tiles of a row start at one height. The count stays with the last word, and a dash with the word before it.
+- Pointing at things changes only what is lit. It never goes through the store or redraws the page around the map.
+- AntV G6 is not loaded any more. [ADR 0005](adr/0005-tile-map-workspace.md) has the reasons; if anything loads it again,
+  it is 5.1.1 with its verified hash, never 5.2.1 or 5.3.1 (malicious, MAL-2026-3982).
 
-## 8. Revision 2 (after review on the live map)
+## 8. Revision 2 (history: the graph, after review on the live map)
 
 What changed, and why:
 
@@ -275,7 +292,7 @@ facet). It folds to a "Key" row, remembered per viewer.
 the stage (beside the key when it floats).
 
 
-## 9. Revision 3 (0.11.0)
+## 9. Revision 3 (history: the graph of 0.11.0)
 
 | Change | What it does |
 |---|---|
@@ -287,3 +304,19 @@ the stage (beside the key when it floats).
 | Focus | With a feature opened or selected, only its direct neighbours preview further relationships on hover. |
 | Lists | "Lists" opens a searchable popover (select, add to the selection, delete your own lists with a second press); "Order" shows or hides the rail with the list order. Bulk "Move to phase". |
 | Motion | Camera and state changes are instant; only changed element states are written; the scene redraws only when its inputs change. |
+
+## 10. Revision 4: the tile map
+
+| Problem with the graph | Change |
+|---|---|
+| Links could not be read from the first view | Pointing at an area names the areas it is linked with; a feature or a user flow draws only its own lines, with the reasons in the card |
+| Most of the screen was empty space | Every feature is a 30 px tile: 336 features take 1,169 × 1,207 px in a window 1,440 px wide, with nothing to zoom |
+| Places moved when an area opened | Places depend only on the features and the width |
+| One status covered both "blocked" and "someone suggested something" | "Needs decision" only holds what blocks a feature; suggestions are ideas and updates |
+| What to do first was not said anywhere | "Decide first" puts decisions before suggestions, then ranks by how many features wait |
+
+Left out on purpose: the Force and Hierarchy layouts, dragging features, Re-arrange, zoom, the mini-map, "Between areas",
+"All lines" and "Screen lines". Choices saved for the graph stay in the browser as they were.
+
+Changed meaning: a row of the key lights its status for now, where it used to set a filter; the status filter is behind
+the Filters button. Features left out stay on the map, very faint, where they used to be hidden.

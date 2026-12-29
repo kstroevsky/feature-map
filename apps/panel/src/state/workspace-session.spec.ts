@@ -12,7 +12,6 @@ const initial: WorkspaceSessionFields = {
   confirmDeleteList: "",
   listQuery: "",
   menuFocus: false,
-  afocus: "",
 };
 
 describe("workspace session", () => {
@@ -52,33 +51,5 @@ describe("workspace session", () => {
       focus: "export",
     });
     expect(second.getState()).toMatchObject({ list: "", focus: "" });
-  });
-
-  it("keeps semantic zoom level linked to the legacy workspace field", () => {
-    const legacyState = { ...initial };
-    const session = bindWorkspaceSession(legacyState);
-
-    expect(session.getState().level).toBeUndefined();
-    legacyState.level = "macro";
-    expect(session.getState().level).toBe("macro");
-
-    session.setState({ level: "micro" });
-
-    expect(legacyState.level).toBe("micro");
-    expect(Object.keys(legacyState)).toContain("level");
-  });
-
-  it("keeps key-section visibility linked through immutable updates", () => {
-    const legacyState = { ...initial };
-    const session = bindWorkspaceSession(legacyState);
-
-    legacyState.keyFlip = { areas: true };
-    expect(session.getState().keyFlip).toEqual({ areas: true });
-
-    session.setState({
-      keyFlip: { ...session.getState().keyFlip, features: true },
-    });
-
-    expect(legacyState.keyFlip).toEqual({ areas: true, features: true });
   });
 });

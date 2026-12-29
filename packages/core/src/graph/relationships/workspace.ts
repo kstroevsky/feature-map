@@ -1,5 +1,3 @@
-import { minimumSpanningTree, type Point } from "../minimum-spanning-tree";
-
 export type WorkspaceRelationshipLayer =
   | "flow"
   | "decision"
@@ -25,12 +23,6 @@ export interface WorkspaceRelationship {
   b: string;
   dir: boolean;
   why: WorkspaceRelationshipReason[];
-}
-
-export interface WorkspaceRelationshipLabelOptions {
-  activeFlow: boolean;
-  flowTitleFor: (flowId: string) => string | undefined;
-  translate: (text: string) => string;
 }
 
 /** Project the visible feature relationships, preserving every reason for a pair. */
@@ -96,86 +88,4 @@ export function projectWorkspaceRelationships(
     byKey[key]!.why.push(...edge.why);
   });
   return projected;
-}
-
-/** Apply layer and active-flow visibility, then derive optional screen paths. */
-export function visibleWorkspaceRelationships(
-  relationships: readonly WorkspaceRelationship[],
-  shown: readonly { id: string }[],
-  layers: Readonly<Record<string, boolean>>,
-  activeFlowId: string | null,
-  screenLines: boolean,
-  screenGroups: readonly { ids: readonly string[]; t: string }[],
-  positions: Record<string, Point>,
-): WorkspaceRelationship[] {
-  const links: WorkspaceRelationship[] = [];
-  relationships.forEach((edge) => {
-    if (!layers[edge.layer]) return;
-    const why =
-      activeFlowId && edge.layer === "flow"
-        ? edge.why.filter((reason) => reason.flow === activeFlowId)
-        : edge.why;
-    if (why.length) links.push({ ...edge, why });
-  });
-
-  if (layers.screen && screenLines) {
-    const valid = new Set(shown.map((row) => row.id));
-    const pairs = new Map<string, WorkspaceRelationship>();
-    screenGroups.forEach((board) => {
-      const ids = board.ids.filter((id) => valid.has(id));
-      if (ids.length < 2) return;
-      minimumSpanningTree(ids, positions).forEach((pair) => {
-        pair.sort();
-        const key = pair.join("|");
-        if (!pairs.has(key)) {
-          pairs.set(key, {
-            layer: "screen",
-            a: pair[0]!,
-            b: pair[1]!,
-            dir: false,
-            why: [],
-          });
-        }
-        pairs.get(key)!.why.push({ board: board.t });
-      });
-    });
-    links.push(...pairs.values());
-  }
-  return links;
-}
-
-/** Project a visible relationship's reasons into its concise graph label. */
-export function workspaceRelationshipLabel(
-  relationship: Pick<WorkspaceRelationship, "layer" | "why">,
-  options: WorkspaceRelationshipLabelOptions,
-): string {
-  const suffix =
-    relationship.why.length > 1 ? " +" + (relationship.why.length - 1) : "";
-
-  if (relationship.layer === "flow") {
-    if (options.activeFlow) {
-      const labels = new Set<string>();
-      relationship.why.forEach(({ s }) => {
-        if (s !== undefined) labels.add(s);
-      });
-      return Array.from(labels).join(" · ");
-    }
-
-    const flowId = relationship.why[0]?.flow;
-    const title = flowId ? options.flowTitleFor(flowId) : undefined;
-    return (title || "Flow") + suffix;
-  }
-
-  if (relationship.layer === "decision") {
-    const title = relationship.why[0]?.g?.t || "";
-    return (title.length > 34 ? title.slice(0, 33) + "…" : title) + suffix;
-  }
-
-  if (relationship.layer === "screen") {
-    return (relationship.why[0]?.board || "") + suffix;
-  }
-
-  return options.translate(
-    relationship.layer === "needs" ? "needs" : "related",
-  );
 }

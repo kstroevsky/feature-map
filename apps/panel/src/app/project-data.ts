@@ -278,6 +278,24 @@ export const WSTAT = [
   },
 ] as const;
 
+/** The same, with features that wait only for a suggestion told apart from those a question blocks. */
+export const WSGROUPS = WSTAT.flatMap(
+  (x): { k: string; t: string; s: string }[] =>
+    x.k === "decision"
+      ? [
+          {
+            ...x,
+            s: "An open question, a conflict or a way to choose waits for a call",
+          },
+          {
+            k: "ideas",
+            t: "Ideas & updates",
+            s: "Nothing blocks it; a suggestion about it waits for a call",
+          },
+        ]
+      : [x.k === "approved" ? { ...x, t: "Ready or approved" } : x],
+);
+
 export const WSTK: Record<string, (typeof WSTAT)[number]> = Object.fromEntries(
   WSTAT.map((x) => [x.k, x]),
 );

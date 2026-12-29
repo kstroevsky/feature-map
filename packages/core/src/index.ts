@@ -48,13 +48,11 @@ export * from "./graph/directional-navigation";
 export * from "./graph/geometry";
 export * from "./graph/relationships/workspace";
 export * from "./graph/force-layout";
-export * from "./graph/workspace/ranks";
-export * from "./graph/workspace/area-edges";
-export * from "./graph/workspace/graph-nodes";
-export * from "./graph/workspace/layout";
-export * from "./graph/workspace/placement";
-export * from "./graph/workspace/geometry";
-export * from "./graph/workspace/visual-state";
+export * from "./tile-map/status";
+export * from "./tile-map/layout";
+export * from "./tile-map/links";
+export * from "./tile-map/curves";
+export * from "./tile-map/tags";
 // Command planners (commands/workspace-*-commands, commands/lists/*,
 // commands/workspace-replay-validation) and write-failure/rebasing helpers
 // (persistence/document-operation, persistence/write-failures) are bundled
