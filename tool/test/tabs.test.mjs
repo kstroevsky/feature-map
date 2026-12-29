@@ -1,0 +1,182 @@
+// The five tabs beside Features (Roadmap, Flows, Decisions, Boards, Reference) on a map whose app was checked, in a
+// headless Chrome: a small project set up with this copy of the tool, with what an app check records added to its page.
+// Run: node --test tool/test/tabs.test.mjs   (skipped when no Chrome is found; set CHROME_PATH)
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import * as B from "../bind.mjs";
+import { findChrome, launch, serve } from "../cdp.mjs";
+
+const CHROME = findChrome();
+const skip = !CHROME && "no Chrome or Chromium found (set CHROME_PATH)";
+
+/** Fourteen features of the first phase, ten of them in the app, and two of the next one. */
+const FEATURES = [
+  ...Array.from({ length: 10 }, (_, i) => ({
+    name: `Finished part ${i + 1} of the editor`,
+    app: { s: "code", v: { state: "code" } },
+  })),
+  { name: "Export to a sheet", app: { s: "partial", v: { state: "partial" } } },
+  { name: "Share by link", app: { s: "missing", v: { state: "missing" } } },
+  { name: "Offline drafts", app: { s: "code" } },
+  { name: "Version history", app: null },
+  { name: "Comments", phase: "P1", app: null },
+  { name: "Mentions", phase: "P1", app: null },
+];
+const idOf = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+let root, srv, browser;
+
+function fixture() {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-tabs-"));
+  B.init("feature-map", {
+    name: "Acme",
+    canvases: [{ id: "app", url: "https://example.invalid/app", kind: "html" }],
+    root,
+    phases: ["P0"],
+    current: "P0",
+  });
+  const dir = path.join(root, "feature-map");
+  const cfgFile = path.join(dir, "config.json");
+  const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
+  const write = (file, value) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(value, null, 1));
+  };
+  const cfg = read(cfgFile);
+  cfg.canvases[0].dir = "../design";
+  cfg.canvases[0].boards = [
+    { file: "Editor.html", title: "Editor", w: 400, h: 300 },
+    { file: "Share.html", title: "Share", w: 400, h: 300 },
+    { file: "Empty.html", title: "Empty", w: 400, h: 300 },
+  ];
+  write(cfgFile, cfg);
+  fs.mkdirSync(path.join(root, "design"));
+  for (const [file, words] of [
+    ["Editor.html", FEATURES.slice(0, 11).map((f) => f.name)],
+    ["Share.html", ["Share by link"]],
+    ["Empty.html", []],
+  ])
+    fs.writeFileSync(
+      path.join(root, "design", file),
+      `<!doctype html><html><head><title>b</title></head><body>${words.map((w) => `<p>${w}.</p>`).join("")}</body></html>`,
+    );
+  write(
+    path.join(dir, cfg.features.file),
+    FEATURES.map((f, i) => ({
+      name: f.name,
+      area: ["Editing and formatting", "Sharing"][i % 2],
+      phase: f.phase || "P0",
+      status: "drawn",
+    })),
+  );
+  const projFile = path.join(dir, "product", "project.json");
+  write(projFile, {
+    ...read(projFile),
+    phases: [
+      { k: "P0", t: "P0", s: "Measurements and what exists" },
+      { k: "P1", t: "P1", s: "Working together" },
+    ],
+    currentPhase: "P0",
+    platforms: [
+      { k: "ios", t: "iOS" },
+      { k: "android", t: "Android" },
+    ],
+  });
+  const load = () => ({ ...read(cfgFile), __dir: dir, __file: cfgFile });
+  for (const [board, list] of [
+    ["Editor.html", FEATURES.slice(0, 11)],
+    ["Share.html", [FEATURES[11]]],
+  ])
+    for (const f of list)
+      B.bindRule(load(), board, { text: `${f.name}.` }, [idOf(f.name)]);
+  B.build(load());
+  const dist = path.join(dir, "dist");
+  // What the app check writes beside the bindings, for the features it looked for.
+  const by = Object.fromEntries(
+    FEATURES.map((f) => [idOf(f.name), f.app || { s: "none" }]),
+  );
+  fs.appendFileSync(
+    path.join(dist, "data", "feature-bind.js"),
+    `\nwindow.FEATURE_BIND.app = ${JSON.stringify({ by })};\n`,
+  );
+  return dist;
+}
+
+before(async () => {
+  if (!CHROME) return;
+  srv = await serve(fixture());
+  browser = await launch(CHROME);
+});
+after(async () => {
+  await browser?.close();
+  srv?.close();
+  if (root) fs.rmSync(root, { recursive: true, force: true });
+});
+
+async function until(read, timeout = 8000) {
+  for (const end = Date.now() + timeout; ; ) {
+    const value = await read();
+    if (value || Date.now() > end) return value;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+let loads = 0;
+/** Opens a tab afresh in a window of the given width, with nothing remembered from an earlier visit. */
+async function open(tab, width = 1440, ready = "main") {
+  await browser.viewport(width, 900);
+  await browser.goto(`${srv.url}/index.html?l=${++loads}#${tab}`);
+  await browser.eval("localStorage.clear()");
+  await browser.goto(`${srv.url}/index.html?l=${++loads}#${tab}`);
+  assert.ok(
+    await until(() =>
+      browser.eval(`!!document.querySelector(${JSON.stringify(ready)})`),
+    ),
+    `${tab} is drawn`,
+  );
+}
+
+const tabTest = (name, body) =>
+  test(name, { skip, timeout: 60000 }, async () => {
+    browser.errors.length = 0;
+    await body();
+    assert.deepEqual(
+      browser.errors.filter((e) => !/ResizeObserver/.test(e)),
+      [],
+      "no errors in the page",
+    );
+  });
+
+tabTest(
+  "Roadmap: every phase has a column of the same width, and no card is wider than its column",
+  async () => {
+    for (const width of [1440, 1100, 760, 390, 320]) {
+      await open("roadmap", width, "#rm .rc");
+      const seen = await browser.eval(`(() => {
+        const box = (e) => e.getBoundingClientRect();
+        const cols = [...document.querySelectorAll('#rm .col')];
+        const over = [];
+        for (const col of cols)
+          for (const e of col.querySelectorAll('.rc, .rc *'))
+            if (box(e).right > box(col).right + 0.5) over.push(e.className || e.tagName);
+        const board = box(document.querySelector('#rm').parentElement);
+        return {
+          over,
+          widths: cols.map((c) => Math.round(box(c).width)),
+          free: Math.round(board.right - Math.max(...cols.map((c) => box(c).right))),
+          sideways: document.documentElement.scrollWidth - innerWidth,
+        };
+      })()`);
+      assert.deepEqual(seen.over, [], `nothing sticks out at ${width} px`);
+      assert.equal(new Set(seen.widths).size, 1, `alike at ${width} px`);
+      assert.ok(
+        seen.free < 4,
+        `the columns take the whole width at ${width} px: ${seen.free} px left`,
+      );
+      assert.ok(seen.sideways <= 0, `the page fits at ${width} px`);
+    }
+  },
+);
