@@ -32,6 +32,7 @@ const box = (tiles: MapTile[], more: Partial<MapBox> = {}): MapBox => ({
   w: 200,
   h: 120,
   small: false,
+  rowLines: 1,
   long: false,
   title: "Share",
   ready: 1,

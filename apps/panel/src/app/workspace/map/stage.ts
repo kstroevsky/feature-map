@@ -9,7 +9,14 @@ import { wsTiles, type WsTile } from "../model";
 import { preview } from "../preview";
 import { WS } from "../session";
 import { flowPath, tiesFrom, wires } from "./lines";
-import { centersOf, layoutFor, TILE, type Layout, type Point } from "./places";
+import {
+  centersOf,
+  layoutFor,
+  TILE,
+  titleOf,
+  type Layout,
+  type Point,
+} from "./places";
 import { hoverOf, lookOf, tileLabel } from "./words";
 
 /** Numbers on every tile of a longer list would hide the statuses. */
@@ -26,7 +33,7 @@ export function areaBoxes(layout: Layout) {
     const waits = n.waiting ? T(`${n.waiting} waiting`) : T("No decisions");
     return {
       ...box,
-      title: T(box.area),
+      title: titleOf(box.area),
       ready: n.ready,
       total: n.total,
       waiting: n.waiting,

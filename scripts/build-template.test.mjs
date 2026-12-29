@@ -181,7 +181,7 @@ describe("generated Artifact template", () => {
       ).toBe(true);
       expect(
         context.window.FMCore.layoutTileMap(
-          [{ area: "Core", ids: ["f1"], titleWidth: 80, noteWidth: 60 }],
+          [{ area: "Core", ids: ["f1"], words: [80], space: 4, noteWidth: 60 }],
           600,
         ).tiles,
       ).toHaveProperty("f1");

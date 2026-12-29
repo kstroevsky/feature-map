@@ -7630,6 +7630,72 @@ wsTest(
 );
 
 wsTest(
+  "a long title of an area breaks between words, and its count stays with the last one",
+  async () => {
+    try {
+      await wsOpen("workspace", true);
+      await page.eval(`(() => {
+        const names = {
+          Share: "Everything about sending a session to other people",
+          Nav: "Finding the way — breadcrumbs",
+          Core: "Settings and limits — settings",
+        };
+        const i18n = (window.FeatureMapI18n ||= {});
+        const tr = i18n.tr || ((text) => text);
+        i18n.tr = (text) => names[text] || tr(text);
+      })()`);
+      let broken = 0;
+      for (const width of [1440, 700, 640, 600, 560, 520, 480, 440, 390, 340]) {
+        await page.viewport(width, 900);
+        const boxes = await page.eval(`(async () => {
+          for (let i = 0; i < 12; i++) await new Promise(requestAnimationFrame);
+          return [...document.querySelectorAll('.bx')].map((box) => {
+            const rect = (q) => box.querySelector(q).getBoundingClientRect();
+            const name = box.querySelector('.wn');
+            const last = [...name.getClientRects()].pop();
+            const dash = document.createRange();
+            const at = name.textContent.indexOf('—');
+            dash.setStart(name.firstChild, Math.max(0, at));
+            dash.setEnd(name.firstChild, Math.max(0, at) + 1);
+            const title = rect('.tt');
+            return {
+              title: name.textContent,
+              lines: Math.round(title.height / 18),
+              countBeside: Math.abs(rect('.ct').bottom - last.bottom) < 6,
+              aboveBar: title.bottom <= rect('.pb').top,
+              inside: title.right <= box.getBoundingClientRect().right - 13,
+              dashFirst: at > 0 && dash.getBoundingClientRect().left - title.left < 5,
+              tiles: Math.round(rect('.tl').top - rect('.pb').bottom),
+            };
+          });
+        })()`);
+        assert.equal(boxes.length, 3);
+        for (const box of boxes) {
+          const where = `${box.title} at ${width} px`;
+          assert.equal(box.countBeside, true, "the count of " + where);
+          assert.equal(box.aboveBar, true, "room for every line of " + where);
+          assert.equal(box.inside, true, "nothing cut off in " + where);
+          assert.equal(
+            box.dashFirst,
+            false,
+            "no line starts with a dash: " + where,
+          );
+          assert.equal(
+            box.tiles,
+            boxes[0].tiles,
+            "bars and tiles keep apart alike: " + where,
+          );
+          if (box.lines > 1) broken++;
+        }
+      }
+      assert.ok(broken > 5, "titles break on narrow screens");
+    } finally {
+      await page.viewport(1440, 900);
+    }
+  },
+);
+
+wsTest(
   "a search says how many features it leaves lit, also when it leaves none",
   async () => {
     await wsOpen("workspace", true);

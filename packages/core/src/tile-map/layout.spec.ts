@@ -10,8 +10,18 @@ import {
 const area = (name: string, count: number): TileMapArea => ({
   area: name,
   ids: Array.from({ length: count }, (_, i) => `${name}-${i}`),
-  titleWidth: name.length * 7 + 44,
+  // Seven pixels a letter; the count stands with the last word.
+  words: name
+    .split(" ")
+    .map((word, i, all) => word.length * 7 + (i === all.length - 1 ? 44 : 0)),
+  space: 7,
   noteWidth: 68,
+});
+/** 42 features need 354 pixels for their tiles; this title needs 440 on one line and 232 on two. */
+const wordy = (name: string): TileMapArea => ({
+  ...area(name, 42),
+  words: [100, 100, 100, 100],
+  space: 4,
 });
 /** Fifteen areas and 336 features: the size the grid was drawn for. */
 const big = [21, 44, 14, 42, 42, 25, 8, 19, 28, 10, 4, 26, 7, 27, 19].map(
@@ -76,13 +86,50 @@ describe("tile map layout", () => {
   });
 
   it("moves the note to the line of the bar rather than widen a box for a long title", () => {
-    const wide = { ...area("One", 44), titleWidth: 300, noteWidth: 80 };
-    const short = { ...area("Two", 44), titleWidth: 120, noteWidth: 80 };
+    const wide = { ...area("One", 44), words: [300], noteWidth: 80 };
+    const short = { ...area("Two", 44), words: [120], noteWidth: 80 };
     const { boxes } = layoutTileMap([wide, short], 720);
     expect(boxes.map((box) => [box.y, box.long])).toEqual([
       [0, true],
       [0, false],
     ]);
+  });
+
+  it("breaks long titles when that saves a row, and starts all tiles of the row at one height", () => {
+    const map = layoutTileMap([wordy("One"), area("Two", 42)], 740);
+    expect(map.boxes.map((box) => [box.y, box.lines])).toEqual([
+      [0, 2],
+      [0, 1],
+    ]);
+    expect(map.height).toBe(235 + 18);
+    expect(map.tiles["One-0"]!.y).toBe(45 + 18);
+    expect(map.tiles["Two-0"]!.y).toBe(45 + 18);
+  });
+
+  it("keeps titles on one line when breaking them saves no row", () => {
+    const both = [wordy("One"), wordy("Two")];
+    const wide = layoutTileMap(both, 900);
+    expect(wide.boxes.map((box) => box.lines)).toEqual([1, 1]);
+    expect(wide.height).toBe(235);
+    // One box a row either way: a broken title would only add to the height.
+    expect(layoutTileMap(both, 600).height).toBe(235 * 2 + 8);
+  });
+
+  it("gives spare width to a long title before it breaks one", () => {
+    const four = [wordy("A"), area("B", 42), wordy("C"), wordy("D")];
+    const { boxes, height } = layoutTileMap(four, 810);
+    expect(boxes.map((box) => box.lines)).toEqual([1, 1, 2, 2]);
+    expect(boxes[0]!.w).toBeGreaterThanOrEqual(440);
+    expect(height).toBe(235 + 8 + 235 + 18);
+  });
+
+  it("makes room for every line of a title on a narrow screen", () => {
+    const map = layoutTileMap([wordy("One")], 200);
+    expect(map.boxes[0]!.lines).toBe(4);
+    expect(map.tiles["One-0"]!.y).toBe(45 + 3 * 18);
+    // A word wider than the box takes lines of its own.
+    const word = { ...wordy("One"), words: [60, 400] };
+    expect(layoutTileMap([word], 200).boxes[0]!.lines).toBe(4);
   });
 
   it("does not stretch a few features across a wide screen", () => {

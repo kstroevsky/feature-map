@@ -34,6 +34,8 @@ export interface MapBox {
   w: number;
   h: number;
   small: boolean;
+  /** Lines of the longest title in its row of boxes: all tiles of a row start at one height. */
+  rowLines: number;
   /** The title fills the head, so the note moves to the line of the bar. */
   long: boolean;
   title: string;
@@ -128,7 +130,13 @@ export function WorkspaceMap(props: WorkspaceMapProps) {
           (box.small ? " sm" : box.long ? " lg" : "") +
           (ties ? (ties.areas.includes(box.area) ? " on" : " off") : "")
         }
-        style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+        style={{
+          left: box.x,
+          top: box.y,
+          width: box.w,
+          height: box.h,
+          "--more": box.rowLines - 1,
+        }}
       >
         <button
           type="button"
@@ -137,9 +145,12 @@ export function WorkspaceMap(props: WorkspaceMapProps) {
           data-fkey={"wa:" + box.area}
           aria-label={box.label}
         >
-          <span className="wn">{box.title}</span>{" "}
-          <span className="ct">
-            {box.ready}/{box.total}
+          <span className="tt">
+            <span className="wn">{box.title}</span>
+            {"\u00a0"}
+            <span className="ct">
+              {box.ready}/{box.total}
+            </span>
           </span>
           <AreaBar parts={box.parts} />
           <span className={"nt" + (box.waiting ? " hot" : "")}>{box.note}</span>
