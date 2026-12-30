@@ -788,35 +788,36 @@ export function initProjectData(): void {
   const featIds = dict<number>();
   for (const f of feats) featIds[f.id] = 1;
 
-  adds = SUG.filter((s) => s.kind === "add" && !featIds[slug(s.title)]).map(
-    (s, k) => {
-      if (s.area && !AREAS.includes(s.area)) AREAS.push(s.area);
-      return {
-        kind: "add",
-        i: 1000 + k,
-        id: s.id,
-        area: s.area || "",
-        name: s.title,
-        desc: s.proposal || "",
-        phase: s.phase != null && s.phase !== "" ? String(s.phase) : "-",
-        inf: false,
-        proto: "none",
-        pnote: "",
-        src: "",
-        status: "none",
-        gap: false,
-        srcs: [],
-        boardIds: [],
-        bound: 0,
-        steps: 0,
-        design: "unbound",
-        sugg: [s],
-        decs: [],
-        confs: [],
-        s,
-      };
-    },
-  );
+  // As the fold names the row it adds: by the title, or by the suggestion when the title makes no id.
+  adds = SUG.filter(
+    (s) => s.kind === "add" && !featIds[slug(s.title) || slug(s.id)],
+  ).map((s, k) => {
+    if (s.area && !AREAS.includes(s.area)) AREAS.push(s.area);
+    return {
+      kind: "add",
+      i: 1000 + k,
+      id: s.id,
+      area: s.area || "",
+      name: s.title,
+      desc: s.proposal || "",
+      phase: s.phase != null && s.phase !== "" ? String(s.phase) : "-",
+      inf: false,
+      proto: "none",
+      pnote: "",
+      src: "",
+      status: "none",
+      gap: false,
+      srcs: [],
+      boardIds: [],
+      bound: 0,
+      steps: 0,
+      design: "unbound",
+      sugg: [s],
+      decs: [],
+      confs: [],
+      s,
+    };
+  });
 
   ALL = feats.concat(adds);
   BYID = dict();

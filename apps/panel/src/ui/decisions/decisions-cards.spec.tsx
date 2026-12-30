@@ -31,7 +31,7 @@ describe("DecisionsCardList", () => {
     statusBadge: "Resolved",
     quote: "Download CSV now",
     where: "Header toolbar",
-    resolution: "Keep the single Export menu.",
+    recommendation: "Keep the single Export menu.",
     dependsOn: { id: "q-format", question: "Which export format is default?" },
     suggestion: { id: "sug-1", title: "Merge export controls" },
     features: [{ id: "report-export", name: "Export report" }],
@@ -39,6 +39,54 @@ describe("DecisionsCardList", () => {
     noteText: "Kept one primary button.",
     noteOpen: true,
   };
+
+  const render = (card: DecisionsCardItem, canWrite = true) =>
+    renderToStaticMarkup(
+      <DecisionsCardList
+        cards={[card]}
+        designsAssumeLabel="The designs assume"
+        canWrite={canWrite}
+        onOpenFeature={() => {}}
+        onShowDecision={() => {}}
+        onShowSuggestion={() => {}}
+        onSetStatus={() => {}}
+        onAccept={() => {}}
+        onOpenNote={() => {}}
+        onSaveNote={() => {}}
+        t={(text) => text}
+      />,
+    );
+  const ACCEPT = 'data-fkey="ar:q-format"';
+
+  it("shows a question's recommended answer with a button that accepts it", () => {
+    const html = render({ ...questionCard, recommendation: "CSV, for now" });
+    expect(html).toContain("<dt>Recommendation</dt><dd>CSV, for now");
+    expect(html).toContain(ACCEPT);
+    expect(render(questionCard)).not.toContain("Recommendation");
+    expect(render(questionCard)).not.toContain(ACCEPT);
+  });
+
+  it("offers to accept only where that would not replace an answer", () => {
+    const card = { ...questionCard, recommendation: "CSV, for now" };
+    expect(render(card, false)).not.toContain(ACCEPT);
+    expect(render({ ...card, noteText: "PDF" })).not.toContain(ACCEPT);
+    expect(render({ ...card, noteOpen: true })).not.toContain(ACCEPT);
+    expect(
+      render({ ...card, isOpen: false, status: "decided", noteOpen: true }),
+    ).not.toContain(ACCEPT);
+  });
+
+  it("offers a conflict's recommendation the same way", () => {
+    expect(
+      render({
+        ...conflictCard,
+        isOpen: true,
+        status: "open",
+        noteText: "",
+        noteOpen: false,
+      }),
+    ).toContain('data-fkey="ar:c-overlap"');
+  });
 
   it("renders open question cards with C6 hooks, CTA button, and read-only note", () => {
     const writable = renderToStaticMarkup(
@@ -51,6 +99,7 @@ describe("DecisionsCardList", () => {
           onShowDecision={() => {}}
           onShowSuggestion={() => {}}
           onSetStatus={() => {}}
+          onAccept={() => {}}
           onOpenNote={() => {}}
           onSaveNote={() => {}}
           t={(text) => (text === "Open" ? "Открыто" : text)}
@@ -80,6 +129,7 @@ describe("DecisionsCardList", () => {
           onShowDecision={() => {}}
           onShowSuggestion={() => {}}
           onSetStatus={() => {}}
+          onAccept={() => {}}
           onOpenNote={() => {}}
           onSaveNote={() => {}}
           t={(text) => text}
@@ -101,6 +151,7 @@ describe("DecisionsCardList", () => {
           onShowDecision={() => {}}
           onShowSuggestion={() => {}}
           onSetStatus={() => {}}
+          onAccept={() => {}}
           onOpenNote={() => {}}
           onSaveNote={() => {}}
           t={(text) => text}

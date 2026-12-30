@@ -54,6 +54,26 @@ describe("workspace review commands", () => {
     ]);
   });
 
+  it("writes an answer and its status in one write, so one undo takes back both", () => {
+    expect(
+      planWorkspaceReviewCommand(
+        {
+          type: "review.setDecisionText",
+          id: "decision-1",
+          text: "Only this bar",
+          status: "decided",
+        },
+        createContext(),
+      ),
+    ).toEqual([
+      {
+        kind: "dec",
+        id: "decision-1",
+        patch: { text: "Only this bar", status: "decided" },
+      },
+    ]);
+  });
+
   it("preserves decision text and flow review notes", () => {
     const context = createContext();
     expect(

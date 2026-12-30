@@ -17,7 +17,8 @@ export interface DecisionsCardItem {
   why?: string;
   quote?: string;
   where?: string;
-  resolution?: string;
+  /** The answer the plan recommends. */
+  recommendation?: string;
   dependsOn?: { id: string; question: string } | null;
   suggestion?: { id: string; title: string } | null;
   features: readonly FeatureChipItem[];
@@ -34,6 +35,7 @@ export interface DecisionsCardListProps {
   onShowDecision: (decisionId: string) => void;
   onShowSuggestion: (suggestionId: string) => void;
   onSetStatus: (id: string, kind: "dec" | "conf", status: string) => void;
+  onAccept: (card: DecisionsCardItem) => void;
   onOpenNote: (id: string) => void;
   onSaveNote: (
     id: string,
@@ -52,6 +54,7 @@ export function DecisionsCardList({
   onShowDecision,
   onShowSuggestion,
   onSetStatus,
+  onAccept,
   onOpenNote,
   onSaveNote,
   t,
@@ -111,10 +114,26 @@ export function DecisionsCardList({
                   <dd className="q">{card.quote}</dd>
                   <dt>{t("Where")}</dt>
                   <dd>{card.where}</dd>
-                  <dt>{t("Recommendation")}</dt>
-                  <dd>{card.resolution}</dd>
                 </>
               )}
+              {card.recommendation ? (
+                <>
+                  <dt>{t("Recommendation")}</dt>
+                  <dd>
+                    {card.recommendation}{" "}
+                    {canWrite && !card.noteText && !card.noteOpen && (
+                      <button
+                        type="button"
+                        className="btn"
+                        data-fkey={`ar:${card.id}`}
+                        onClick={() => onAccept(card)}
+                      >
+                        {t("Accept")}
+                      </button>
+                    )}
+                  </dd>
+                </>
+              ) : null}
               {card.dependsOn ? (
                 <>
                   <dt>{t("Depends on")}</dt>

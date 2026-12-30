@@ -31,6 +31,7 @@ async function withPreview(
     suggestions,
     decisions,
     conflicts,
+    features,
   } = {},
 ) {
   const fixture = developmentFixture(scenario);
@@ -47,6 +48,15 @@ async function withPreview(
       ? JSON.parse(fs.readFileSync(file, "utf8"))
       : [];
     fs.writeFileSync(file, JSON.stringify([...existing, ...items], null, 2));
+  }
+  if (features) {
+    const config = JSON.parse(fs.readFileSync(fixture.configFile, "utf8"));
+    const file = path.resolve(
+      path.dirname(fixture.configFile),
+      config.features.file,
+    );
+    const rows = JSON.parse(fs.readFileSync(file, "utf8"));
+    fs.writeFileSync(file, JSON.stringify([...rows, ...features], null, 2));
   }
   if (variantChoices) {
     const config = loadConfig(fixture.configFile);
@@ -1874,6 +1884,94 @@ test(
             problem: "Default format is ambiguous.",
             proposal: "Highlight the active export format.",
           },
+        ],
+      },
+    );
+  },
+);
+
+test(
+  "a question's recommended answer is accepted with one click and taken back with one undo",
+  { skip: !chrome, timeout: 30000 },
+  async () => {
+    await withPreview(
+      "conflicting-designs",
+      async (page, url) => {
+        await page.goto(url.replace("#table", "#decisions"));
+        const accept = `document.querySelector('#d-q-scope [data-fkey="ar:q-scope"]')`;
+        assert.ok(
+          await until(() =>
+            page.eval(
+              `window.FeatureMapPanel?.pm?.canWrite === true && !!${accept}`,
+            ),
+          ),
+          "the card offers to accept the recommendation",
+        );
+        assert.match(
+          await page.eval('document.querySelector("#d-q-scope dl").innerText'),
+          /Только в этом такте/,
+        );
+        await page.eval(`${accept}.click()`);
+        assert.ok(
+          await until(() =>
+            page.eval(`(() => {
+              const saved = window.FeatureMapPanel.pm.dec["q-scope"];
+              return saved?.status === "decided" &&
+                saved.text === "Только в этом такте" &&
+                !${accept} &&
+                document.querySelector("#d-q-scope .sts")?.classList.contains("done");
+            })()`),
+          ),
+          "one click decides the question and writes the answer",
+        );
+        // Undo is a key of the Workspace.
+        await page.eval('location.hash = "#ws"');
+        assert.ok(
+          await until(() =>
+            page.eval(
+              'window.FeatureMapPanel.state.view === "features" && window.FeatureMapPanel.state.mode === "ws"',
+            ),
+          ),
+        );
+        await page.eval(
+          'void document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, bubbles: true }))',
+        );
+        assert.ok(
+          await until(() =>
+            page.eval(`(() => {
+              const saved = window.FeatureMapPanel.pm.dec["q-scope"];
+              return !saved?.text && saved?.status !== "decided";
+            })()`),
+          ),
+          "one undo takes back both",
+        );
+        // A feature that the fold added under its suggestion's id is that suggestion, not a second, proposed one.
+        await page.eval(`(() => {
+          window.FeatureMapPanel.state.sugg = true;
+          location.hash = "#table";
+        })()`);
+        const named = `Array.from(document.querySelectorAll("#ft tbody tr.fr"))
+          .filter((row) => row.textContent.includes("Пюпитр")).length`;
+        assert.ok(await until(() => page.eval(`${named} > 0`)));
+        assert.equal(await page.eval(named), 1);
+        assert.deepEqual(page.errors, []);
+      },
+      {
+        hostMode: "concurrent-modification",
+        language: "ru",
+        decisions: [
+          {
+            id: "q-scope",
+            question: "Один такт или все дальше?",
+            default: "Только в этом такте",
+            features: ["report-export"],
+          },
+        ],
+        suggestions: [
+          { id: "ux-stand", kind: "add", title: "Пюпитр", area: "Reports" },
+        ],
+        features: [
+          { id: "ux-stand", name: "Пюпитр", area: "Reports", phase: "-" },
         ],
       },
     );
