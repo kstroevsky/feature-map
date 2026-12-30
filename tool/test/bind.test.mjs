@@ -783,6 +783,72 @@ test("fold moves phases and adds accepted suggestions, keeping the file's format
   );
 });
 
+test("an accepted suggestion whose name has no Latin letters gets the suggestion's id, and the list still loads", () => {
+  const dir = tmp();
+  fs.writeFileSync(
+    path.join(dir, "features.json"),
+    '[\n {"name":"Export","area":"Share","phase":"1"}\n]\n',
+  );
+  const add = (id, title) => ({ id, kind: "add", title, area: "Share" });
+  fs.writeFileSync(
+    path.join(dir, "pm-data.js"),
+    `window.PM_DATA = ${JSON.stringify({ suggestions: [add("ux-loop", "Петля по тактам"), add("ux-stand", "Пюпитр")] })};`,
+  );
+  const cfg = {
+    __dir: dir,
+    features: { file: "features.json" },
+    pmData: "pm-data.js",
+  };
+  const pm = {
+    pmSuggestions: {
+      "ux-loop": { status: "accepted" },
+      "ux-stand": { status: "accepted" },
+    },
+  };
+  assert.deepEqual(
+    B.fold(cfg, pm, { write: true }).changes.map((c) => c.id),
+    ["ux-loop", "ux-stand"],
+  );
+  assert.deepEqual(
+    B.loadFeatures(cfg).map((f) => [f.id, f.name]),
+    [
+      ["export", "Export"],
+      ["ux-loop", "Петля по тактам"],
+      ["ux-stand", "Пюпитр"],
+    ],
+  );
+  assert.deepEqual(B.fold(cfg, pm, { write: true }).changes, []);
+});
+
+test("a list in columns that has none for ids is left as it is when an accepted name makes no id, and the fold says so", () => {
+  const dir = tmp();
+  const src =
+    'window.FEATURES = [\n  ["A","One","d","1",0,"drawn","",""]\n];\n';
+  fs.writeFileSync(path.join(dir, "features.js"), src);
+  fs.writeFileSync(
+    path.join(dir, "pm-data.js"),
+    'window.PM_DATA = { suggestions: [{ id: "ux-loop", kind: "add", title: "Петля", area: "A" }] };',
+  );
+  const cfg = {
+    __dir: dir,
+    features: {
+      file: "features.js",
+      columns: { area: 0, name: 1, desc: 2, phase: 3, inferred: 4 },
+    },
+    pmData: "pm-data.js",
+  };
+  const pm = { pmSuggestions: { "ux-loop": { status: "accepted" } } };
+  const r = B.fold(cfg, pm, { write: true });
+  assert.deepEqual(r.changes, []);
+  assert.deepEqual(r.left, [{ id: "ux-loop", title: "Петля" }]);
+  assert.equal(fs.readFileSync(path.join(dir, "features.js"), "utf8"), src);
+  // With a column for ids there is a place for one.
+  cfg.features.columns.id = 5;
+  B.fold(cfg, pm, { write: true });
+  assert.ok(B.loadFeatures(cfg).some((f) => f.id === "ux-loop"));
+  assert.deepEqual(B.fold(cfg, pm, { write: true }).changes, []);
+});
+
 test("heal offers the closest element for a lost binding and applies it", () => {
   const { dir, load } = project();
   fs.writeFileSync(

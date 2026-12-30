@@ -76,7 +76,8 @@ export { loadProject } from "./settings.mjs";
  *   | { kind: "variant", id: string, chosen: string, rejected: string[] }
  * } FoldChange
  */
-/** @typedef {{ changes: FoldChange[], file: string, snapshot: boolean }} FoldResult */
+/** `left`: accepted suggestions the list has no way to hold, since neither the name nor the list gives them an id. */
+/** @typedef {{ changes: FoldChange[], file: string, snapshot: boolean, left: Array<{ id: string, title: string }> }} FoldResult */
 /** @typedef {{ rules: BindingRule[], [key: string]: unknown }} RuleFile */
 
 // ---------- the project's files, in folders by who writes them ----------
@@ -992,11 +993,13 @@ export function fold(cfg, pm, { write = false } = {}) {
       if (col[k] != null) r[col[k]] = v;
     } else r[k] = v;
   };
+  /** The id the list is read with. @param {FeatureSourceRow} r */
+  const idOf = (r) => slug(get(r, "id") || "") || slug(get(r, "name"));
   /** @type {FoldChange[]} */
   const changes = [];
   const feats = pm.pmFeatures || {};
   for (const r of rows) {
-    const id = (!Array.isArray(r) && slug(r.id || "")) || slug(get(r, "name"));
+    const id = idOf(r);
     const d = feats[id];
     if (d && d.phase && String(d.phase) !== String(get(r, "phase"))) {
       changes.push({ kind: "phase", id, from: get(r, "phase"), to: d.phase });
@@ -1005,24 +1008,31 @@ export function fold(cfg, pm, { write = false } = {}) {
     }
   }
   const pmData = loadPlan(cfg);
-  const have = new Set(
-    rows.map(
-      (r) => (!Array.isArray(r) && slug(r.id || "")) || slug(get(r, "name")),
-    ),
-  );
+  const have = new Set(rows.map(idOf));
+  /** @type {FoldResult["left"]} */
+  const left = [];
   for (const sg of pmData.suggestions || []) {
+    // A name in another alphabet makes no id: the row then takes the suggestion's own, which the page knows it by.
+    const named = slug(sg.title),
+      id = named || slug(sg.id);
     if (
       sg.kind !== "add" ||
       ((pm.pmSuggestions || {})[sg.id] || {}).status !== "accepted" ||
-      have.has(slug(sg.title))
+      have.has(id)
     )
       continue;
+    const inColumns = Array.isArray(rows[0]) || (!rows.length && !isJson);
+    if (!id || (!named && inColumns && col.id == null)) {
+      left.push({ id: sg.id, title: sg.title });
+      continue;
+    }
     /** @type {FeatureSourceRow} */
     let row;
-    if (Array.isArray(rows[0]) || (!rows.length && !isJson)) {
+    if (inColumns) {
       row = [];
       const n = Math.max(...Object.values(col)) + 1;
       for (let i = 0; i < n; i++) row.push("");
+      if (!named) set(row, "id", id);
       set(row, "area", sg.area || "");
       set(row, "name", sg.title);
       set(row, "desc", sg.proposal || "");
@@ -1033,6 +1043,7 @@ export function fold(cfg, pm, { write = false } = {}) {
       set(row, "src", "Accepted suggestion");
     } else
       row = {
+        ...(named ? {} : { id }),
         area: sg.area || "",
         name: sg.title,
         desc: sg.proposal || "",
@@ -1046,7 +1057,7 @@ export function fold(cfg, pm, { write = false } = {}) {
     rows.splice(lastOfArea < 0 ? rows.length : lastOfArea + 1, 0, row);
     changes.push({
       kind: "added",
-      id: slug(sg.title),
+      id,
       area: sg.area,
       phase: sg.phase,
     });
@@ -1111,5 +1122,5 @@ export function fold(cfg, pm, { write = false } = {}) {
     }
     fs.writeFileSync(file, out);
   }
-  return { changes, file, snapshot };
+  return { changes, file, snapshot, left };
 }

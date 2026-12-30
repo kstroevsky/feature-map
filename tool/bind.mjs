@@ -2088,6 +2088,10 @@ async function main() {
         ? `${r.changes.length} change(s) ${opts.write ? "written to " + path.relative(process.cwd(), r.file) : "(dry run: add --write)"}`
         : "nothing to fold",
     );
+    for (const x of r.left)
+      console.log(
+        `not added: “${x.title}” (${x.id}) needs an id, and the feature list has no column for one: name it in the config's features.columns.id`,
+      );
     if (r.snapshot)
       console.log(
         `snapshot of the map's calls written to ${path.relative(process.cwd(), snapshotPath(cfg))}`,
