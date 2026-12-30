@@ -849,6 +849,81 @@ test("a list in columns that has none for ids is left as it is when an accepted 
   assert.deepEqual(B.fold(cfg, pm, { write: true }).changes, []);
 });
 
+test("fold lists each answer the map holds once, and again only when it changes", () => {
+  const { dir, load } = project();
+  fs.writeFileSync(
+    path.join(dir, "pm-data.js"),
+    `window.PM_DATA = ${JSON.stringify({
+      decisions: [
+        { id: "q1", question: "One bar or all?", default: "One bar" },
+        { id: "q2", question: "Which tab?" },
+      ],
+      conflicts: [{ id: "c1", title: "Two buttons", resolution: "Keep one" }],
+      suggestions: [
+        { id: "s1", kind: "improve", title: "Zoom", proposal: "Three steps" },
+        { id: "s2", kind: "add", title: "Audit log", area: "Share" },
+      ],
+    })};`,
+  );
+  const cfg = () => ({ ...load(), pmData: "pm-data.js" });
+  const pm = {
+    pmDecisions: {
+      q1: { status: "decided" },
+      q2: { status: "open", text: "Still thinking" },
+      c1: { status: "resolved", text: "Keep the menu" },
+      gone: { status: "decided", text: "Not in the plan any more" },
+    },
+    pmSuggestions: { s1: { status: "accepted" }, s2: { status: "accepted" } },
+  };
+  const fold = () => B.fold(cfg(), pm, { write: true }).answers;
+  assert.deepEqual(fold(), [
+    {
+      id: "q1",
+      kind: "question",
+      title: "One bar or all?",
+      status: "decided",
+      text: "",
+      plan: "One bar",
+    },
+    {
+      id: "c1",
+      kind: "conflict",
+      title: "Two buttons",
+      status: "resolved",
+      text: "Keep the menu",
+      plan: "Keep one",
+    },
+    {
+      id: "s1",
+      kind: "suggestion",
+      title: "Zoom",
+      status: "accepted",
+      text: "",
+      plan: "Three steps",
+    },
+  ]);
+  assert.deepEqual(fold(), [], "told once");
+  pm.pmDecisions.q1.at = "2026-12-30T10:00:00Z";
+  assert.deepEqual(fold(), [], "a new date is no new answer");
+  pm.pmDecisions.q1.text = "All bars";
+  pm.pmDecisions.c1.status = "open";
+  pm.pmSuggestions.s1.status = "later";
+  assert.deepEqual(
+    fold().map((a) => [a.id, a.status, a.text]),
+    [
+      ["q1", "decided", "All bars"],
+      ["c1", "open", "Keep the menu"],
+      ["s1", "later", ""],
+    ],
+    "a reworded answer and one taken back are told too",
+  );
+  assert.deepEqual(
+    B.fold(cfg(), { pmFeatures: {} }).answers,
+    [],
+    "an export without the answers takes none back",
+  );
+});
+
 test("heal offers the closest element for a lost binding and applies it", () => {
   const { dir, load } = project();
   fs.writeFileSync(
