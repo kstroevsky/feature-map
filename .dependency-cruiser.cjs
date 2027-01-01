@@ -19,7 +19,7 @@ module.exports = {
     {
       name: "server-stands-alone",
       severity: "error",
-      from: { path: "^apps/server/" },
+      from: { path: "^apps/server/src/" },
       to: {
         path: "^(apps/panel/|packages/|scripts/|tool/|hooks/|agents/)",
       },

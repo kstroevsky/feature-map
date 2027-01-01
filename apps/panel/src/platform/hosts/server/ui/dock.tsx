@@ -1,3 +1,4 @@
+import type { ComponentProps, RefObject } from "preact";
 import { useEffect, useReducer, useRef, useState } from "preact/hooks";
 import type { ServerLink } from "../link";
 import { Comments } from "./comments";
@@ -23,21 +24,64 @@ function look() {
   };
 }
 
-/** The map changes its address without an event, so an open panel looks again and again. */
-function useLook(active: boolean) {
+/** The map changes its address without an event, so open comments look again and again. */
+function useLook() {
   const [seen, setSeen] = useState(look);
   useEffect(() => {
-    if (!active) return;
-    const update = () =>
-      setSeen((last) => {
-        const next = look();
-        return JSON.stringify(next) === JSON.stringify(last) ? last : next;
-      });
-    update();
-    const timer = setInterval(update, 250);
+    const timer = setInterval(
+      () =>
+        setSeen((last) => {
+          const next = look();
+          return JSON.stringify(next) === JSON.stringify(last) ? last : next;
+        }),
+      250,
+    );
     return () => clearInterval(timer);
-  }, [active]);
+  }, []);
   return seen;
+}
+
+/** What was pressed can disappear, as "Resolve" does. The keyboard then stays in the comments, and does not fall back to the map. */
+function useKeptFocus(panel: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const element = panel.current!;
+    element.focus();
+    let held = true;
+    const leave = () => {
+      held = false;
+    };
+    const timer = setInterval(() => {
+      if (element.matches(":focus-within")) held = true;
+      else if (document.activeElement !== document.body) held = false;
+      else if (held) element.focus();
+    }, 250);
+    document.addEventListener("pointerdown", leave);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("pointerdown", leave);
+    };
+  }, [panel]);
+}
+
+/** Comments beside what is open. They exist only while shown, so they always start from the right place. */
+function CommentsPanel(
+  props: Omit<ComponentProps<typeof Comments>, "place" | "title">,
+) {
+  const { place, title, right } = useLook();
+  const panel = useRef<HTMLDivElement>(null);
+  useKeptFocus(panel);
+  return (
+    <div
+      className="pop"
+      ref={panel}
+      role="dialog"
+      aria-label={props.t("Comments")}
+      tabIndex={-1}
+      style={{ right: `${right}px` }}
+    >
+      <Comments {...props} place={place} title={title} />
+    </div>
+  );
 }
 
 const initials = (name: string) =>
@@ -81,14 +125,11 @@ export function Dock(props: {
     comments: useRef<HTMLButtonElement>(null),
     me: useRef<HTMLButtonElement>(null),
   };
-  const panel = useRef<HTMLDivElement>(null);
-  const seen = useLook(open === "comments");
+  const menu = useRef<HTMLDivElement>(null);
   useEffect(() => link.onChange(() => refresh(0)), [link]);
   useEffect(() => {
-    if (open) panel.current?.focus();
-  }, [open]);
-  useEffect(() => {
     if (open !== "me") return;
+    menu.current?.focus();
     const close = () => setOpen(null);
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
@@ -136,29 +177,18 @@ export function Dock(props: {
         </button>
       </div>
       {open === "comments" && (
-        <div
-          className="pop"
-          ref={panel}
-          role="dialog"
-          aria-label={t("Comments")}
-          tabIndex={-1}
-          style={{ right: `${seen.right}px` }}
-        >
-          <Comments
-            threads={comments}
-            names={names}
-            me={me}
-            place={seen.place}
-            title={seen.title}
-            language={language}
-            t={t}
-            send={link.request}
-            onClose={close}
-          />
-        </div>
+        <CommentsPanel
+          threads={comments}
+          names={names}
+          me={me}
+          language={language}
+          t={t}
+          send={link.request}
+          onClose={close}
+        />
       )}
       {open === "me" && (
-        <div className="menu" ref={panel} tabIndex={-1}>
+        <div className="menu" ref={menu} tabIndex={-1}>
           <p>
             <strong>{me.name}</strong>
             <small>{t(ROLES[me.role])}</small>

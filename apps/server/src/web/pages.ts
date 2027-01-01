@@ -15,7 +15,7 @@ label { display: grid; gap: .3rem; font-size: .9rem; font-weight: 500; }
 input, select, button { font: inherit; color: inherit; min-height: 2.5rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); padding: .4rem .75rem; max-width: 100%; }
 button { cursor: pointer; font-weight: 500; background: none; } button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } a { color: var(--accent); }
-.row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; } .row > label { flex: 1 1 10rem; }
+.row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; } .row > label { flex: 1 1 10rem; } .row > form:first-child { flex: 1 1 15rem; }
 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
 summary { cursor: pointer; color: var(--soft); font-size: .9rem; width: max-content; } details[open] > * + * { margin-top: .6rem; }
 `;
