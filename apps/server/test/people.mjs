@@ -30,6 +30,8 @@ export async function runServer(dir, args, env = {}) {
       throw new Error(`The server did not start: ${said}`);
     await nap(50);
   }
+  // The link to join comes in the lines right after the address.
+  await nap(50);
   return {
     link: () => /http\S+\/join\/\S+/.exec(said)?.[0],
     stop: () => {

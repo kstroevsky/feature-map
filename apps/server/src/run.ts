@@ -126,13 +126,13 @@ export async function start(
     );
   }
 
+  const first = people.firstOwnerLink();
   say(`The map is open at ${origin}`);
   if (asker) {
     say(
       `Owners and editors can ask Claude (${options.model ?? DEFAULT_MODEL}), paid with this server's key.`,
     );
   }
-  const first = people.firstOwnerLink();
   if (first) {
     say(
       `Nobody has joined yet. Open this link to become the owner (it works once, for 7 days):\n  ${origin}/join/${first}`,
