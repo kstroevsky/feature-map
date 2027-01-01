@@ -66,7 +66,9 @@ export function renderReference(): void {
     title: string;
     boards: unknown[];
   }>;
-  byId("v-map")!.replaceChildren(
+  const view = byId("v-map")!;
+  view.ariaLabel = T("How to read this map");
+  view.replaceChildren(
     ...[
       part(
         "Phases",

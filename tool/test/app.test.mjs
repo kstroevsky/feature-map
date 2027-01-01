@@ -757,6 +757,15 @@ test(
     own.language = "ru";
     own.phases.find((phase) => phase.k === "-").t = "Без фазы";
     fs.writeFileSync(settings, JSON.stringify(own));
+    const flow = {
+      id: "play",
+      title: "Play",
+      steps: [{ title: "Tap", features: ["ex-01"] }],
+    };
+    fs.writeFileSync(
+      path.join(path.dirname(cfgFile), "plan/flows.json"),
+      JSON.stringify([flow]),
+    );
     writeVerdict(load(), "ex-01", { state: "in", note: "", by: "claude" });
     const unplaced = tmp();
     B.build(load(), { out: unplaced, dry: true });
@@ -786,6 +795,21 @@ test(
         })`);
         assert.equal(String(above).split(" · ").at(-1), phase);
       }
+      await page.goto(servers[1].url + "/index.html?flows#flows");
+      const hint = await page.eval(`new Promise((done) => {
+        const t0 = Date.now();
+        const tick = () => {
+          const chip = document.querySelector(".fchip")?.title;
+          if (chip || Date.now() - t0 > 8000) return done(chip);
+          setTimeout(tick, 50);
+        };
+        tick();
+      })`);
+      assert.equal(
+        hint,
+        `Сделано · ${placed.t}`,
+        "a flow's hint is in the map's language",
+      );
     } finally {
       await page.close();
       for (const srv of servers) srv.close();

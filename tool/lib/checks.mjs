@@ -65,7 +65,7 @@ export async function renderCheck(cfg, { runtime = null } = {}) {
       await new Promise((r) => { f.onload = r; f.srcdoc = FeatureBind.withRuntime(b.html, window.__rc.rt, c.runtimeRef); });
       let rendered = 0;
       for (let k = 0; k < 40; k++) { rendered = f.contentDocument.querySelectorAll("[data-fb-key]").length; if (rendered >= expected + live.length) break; await new Promise((r) => setTimeout(r, 100)); }
-      const has = (k) => !!f.contentDocument.querySelector('[data-fb-key="' + k + '"]');
+      const has = (k) => !!f.contentDocument.querySelector('[data-fb-key~="' + k + '"]');
       const liveMissing = live.filter((x) => !has(x[0])).map((x) => x[1]);
       // Every key the board should show and does not, written in the file or looked for by a text rule.
       const keys = [...new Set([...(b.html.match(/data-fb-key="\\d+"/g) || []).map((x) => x.slice(13, -1)), ...live.map((x) => x[0])])];

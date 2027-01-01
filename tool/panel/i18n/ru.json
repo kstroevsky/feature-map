@@ -781,7 +781,7 @@
   "This board did not render here.": "Этот макет здесь не отобразился.",
   "Its runtime could not start inside this page. The list on the right still shows what is bound; open the canvas in Claude to see it.": "Он не смог запуститься внутри этой страницы. Справа всё равно видно, что привязано; чтобы увидеть макет, откройте холст в Claude.",
   "Numbered elements form the walkthrough; buttons and links with a number are pressed during playback. Elements marked · are bound without a step. You can also click the board itself. The element names here were written by Claude when binding; the boards are the designers'.": "Элементы с номерами составляют проход по шагам; кнопки и ссылки с номером нажимаются при проигрывании. Элементы с точкой · привязаны без шага. Можно нажимать и на сам макет. Названия элементов написал Claude при привязке; макеты — дизайнеров.",
-  "Every bound element is outlined. This feature has no walkthrough steps; Tour visits each element.": "Все привязанные элементы обведены. У этой функции нет шагов; «Показать элементы» обойдёт их по очереди.",
+  "Every bound element this screen shows is outlined. This feature has no walkthrough steps; Tour visits each element.": "Обведены все привязанные элементы, которые видны на этом экране. У этой функции нет шагов; «Показать элементы» обойдёт их по очереди.",
   "Each way is zoomed to its own elements. Zoom out to see both whole boards; drag or scroll to move one. Play one to walk through it.": "Каждый вариант приближен к своим элементам. Уменьшите масштаб, чтобы увидеть оба макета целиком; двигайте макет мышью или прокруткой. Проиграйте один, чтобы пройти его по шагам.",
   "The board as it was before the last change. Outlines show on the current design only.": "Макет до последнего изменения. Обводка видна только на текущем дизайне.",
   "Before the last design change": "До последнего изменения дизайна",
@@ -1956,8 +1956,8 @@
    "Элемент $1 из $2"
   ],
   [
-   "^Every bound element is outlined\\. Press Play to walk through (\\d+) steps?\\.$",
-   "Все привязанные элементы обведены. Нажмите «Проиграть шаги», чтобы пройти $1 {plural $1|шаг|шага|шагов}."
+   "^Every bound element this screen shows is outlined\\. Press Play to walk through (\\d+) steps?\\.$",
+   "Обведены все привязанные элементы, которые видны на этом экране. Нажмите «Проиграть шаги», чтобы пройти $1 {plural $1|шаг|шага|шагов}."
   ],
   [
    "^Done · (\\d+) steps?\\. Play again, or click any element on the right\\.$",

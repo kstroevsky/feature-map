@@ -321,7 +321,7 @@ describe("design-preview opaque-origin sandbox bridge", () => {
 
     const btnEl = {
       isConnected: true,
-      getAttribute: (k: string) => (k === "data-fb-key" ? "1" : null),
+      getAttribute: (k: string) => (k === "data-fb-key" ? "0 1" : null),
       getBoundingClientRect: () => ({
         left: 10,
         top: 20,
@@ -454,23 +454,21 @@ describe("design-preview opaque-origin sandbox bridge", () => {
       sandboxWin as unknown as MessageEventSource,
       nonce,
     );
+    // Two features share the button, so both get its place.
+    const place = {
+      x: 10,
+      y: 20,
+      w: 80,
+      h: 30,
+      inst: 0,
+      hit: true,
+      clickable: true,
+      isLink: false,
+    };
     expect(first).toEqual({
       type: "measure",
       ready: true,
-      rects: {
-        "1": [
-          {
-            x: 10,
-            y: 20,
-            w: 80,
-            h: 30,
-            inst: 0,
-            hit: true,
-            clickable: true,
-            isLink: false,
-          },
-        ],
-      },
+      rects: { "0": [place], "1": [place] },
     });
 
     // Spoofed command (wrong nonce or wrong source) must NOT click or reveal.

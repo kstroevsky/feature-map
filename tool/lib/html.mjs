@@ -563,7 +563,7 @@ export function liveScript(list) {
     "var deeper=false;for(var c=e.firstElementChild;c;c=c.nextElementSibling)if(own(c)===t){deeper=true;break;}if(deeper)continue;" +
     "var up=e.closest&&e.closest(CTRL);if(up&&up!==e&&own(up).length<=t.length*2+40)e=up;if(out.indexOf(e)<0)out.push(e);}return out;}" +
     "function run(){for(var i=0;i<L.length;i++){var k=L[i][0],hit=find(L[i][1],L[i][2]);" +
-    "for(var j=0;j<hit.length;j++){var cur=hit[j].getAttribute('data-fb-key');if(cur==null)hit[j].setAttribute('data-fb-key',k);}}}" +
+    "for(var j=0;j<hit.length;j++){var cur=hit[j].getAttribute('data-fb-key');if(cur==null||(' '+cur+' ').indexOf(' '+k+' ')<0)hit[j].setAttribute('data-fb-key',cur==null?k:cur+' '+k);}}}" +
     "var p=false;function soon(){if(p)return;p=true;(window.requestAnimationFrame||setTimeout)(function(){p=false;run();});}" +
     "function start(){run();try{new MutationObserver(soon).observe(document.body||document.documentElement,{subtree:true,childList:true,characterData:true});}catch(e){}}" +
     "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();[300,1000,2500].forEach(function(ms){setTimeout(run,ms);});})();</script>"
