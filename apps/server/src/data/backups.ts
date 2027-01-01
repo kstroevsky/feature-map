@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { Comments, Thread } from "./comments";
+import { isThreads, type Comments, type Thread } from "./comments";
 import { COLLECTIONS, type Documents, type DocumentStore } from "./documents";
 import { writeFileAtomic } from "./files";
 import type { People, SavedPeople } from "./people";
@@ -107,6 +107,14 @@ export function restore(
   const isBackup = isObject(given) && given.kind === "feature-map-backup";
   if (isBackup && given.version !== 1) {
     throw new Error(`${file} was saved by a newer server.`);
+  }
+  const isWhole =
+    isBackup &&
+    isThreads(given.comments) &&
+    isObject(given.people) &&
+    Array.isArray(given.people.people);
+  if (isBackup && !isWhole) {
+    throw new Error(`${file} is not whole: something is missing in it.`);
   }
   const from = isBackup ? given.documents : given;
   const names: readonly string[] = COLLECTIONS;

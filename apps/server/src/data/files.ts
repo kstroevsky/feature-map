@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -17,6 +18,18 @@ export function writeFileAtomic(file: string, text: string): void {
   } catch (error) {
     fs.rmSync(draft, { force: true });
     throw error;
+  }
+}
+
+/** A server that was killed while it was saving leaves its draft behind. */
+export function removeDrafts(dir: string): void {
+  for (const name of fs.readdirSync(dir, {
+    encoding: "utf8",
+    recursive: true,
+  })) {
+    if (/\.json\.[0-9a-f]{12}\.tmp$/.test(name)) {
+      fs.rmSync(path.join(dir, name), { force: true });
+    }
   }
 }
 
@@ -47,28 +60,53 @@ function isRunning(pid: number): boolean {
   }
 }
 
+/** Differs each time the computer starts. Empty where nothing tells. */
+function bootId(): string {
+  try {
+    return process.platform === "darwin"
+      ? execFileSync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], {
+          encoding: "utf8",
+        }).trim()
+      : fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
+interface Owner {
+  pid: number;
+  isRunning: (pid: number) => boolean;
+  boot?: string;
+}
+
 /** Two servers on one folder would save over each other. Returns the release. */
 export function lockFolder(
   dir: string,
-  owner: { pid: number; isRunning: (pid: number) => boolean } = {
+  { pid: own, isRunning: runs, boot = "" }: Owner = {
     pid: process.pid,
     isRunning,
+    boot: bootId(),
   },
 ): () => void {
   const file = path.join(dir, "server.lock");
-  const holder = () => Number(fs.readFileSync(file, "utf8"));
+  const holder = () => {
+    const [pid, since = ""] = fs.readFileSync(file, "utf8").split(" ");
+    return { pid: Number(pid), since };
+  };
   if (fs.existsSync(file)) {
-    const pid = holder();
+    const { pid, since } = holder();
+    // After a power cut another program may have the number of the server that was here.
+    const isFromBefore = since !== "" && boot !== "" && since !== boot;
     // In a container every start has the same number: then the lock is this server's own, from before.
-    if (pid && pid !== owner.pid && owner.isRunning(pid)) {
+    if (pid && pid !== own && !isFromBefore && runs(pid)) {
       throw new Error(
         `${dir} is already in use by a running server (process ${pid}). Stop it first.`,
       );
     }
     fs.rmSync(file, { force: true });
   }
-  fs.writeFileSync(file, String(owner.pid), { flag: "wx", mode: 0o600 });
+  fs.writeFileSync(file, `${own} ${boot}`, { flag: "wx", mode: 0o600 });
   return () => {
-    if (fs.existsSync(file) && holder() === owner.pid) fs.rmSync(file);
+    if (fs.existsSync(file) && holder().pid === own) fs.rmSync(file);
   };
 }

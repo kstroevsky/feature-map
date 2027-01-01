@@ -118,6 +118,25 @@ describe("Backups", () => {
     });
   });
 
+  it("changes nothing when a copy is not whole", () => {
+    const { documents, comments, people, backups } = open();
+    documents.set("pmFeatures", "a", { note: "kept" }, "p");
+    const file = path.join(dir, "half.json");
+    const copy = { kind: "feature-map-backup", version: 1 };
+    const pmFeatures = { a: { note: "other" } };
+    for (const rest of [
+      { documents: { pmFeatures }, people: { people: [] } },
+      { documents: { pmFeatures }, comments: [] },
+      { documents: { pmFeatures }, comments: [{}], people: { people: [] } },
+    ]) {
+      fs.writeFileSync(file, JSON.stringify({ ...copy, ...rest }));
+      expect(() =>
+        restore(file, { documents, comments, people }, backups),
+      ).toThrow(/not whole/);
+      expect(documents.get("pmFeatures", "a")?.note).toBe("kept");
+    }
+  });
+
   it("changes nothing when the file is something else", () => {
     const fresh = open();
     fresh.documents.set("pmFeatures", "a", { note: "kept" }, "p");

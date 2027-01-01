@@ -74,6 +74,19 @@ describe("start", () => {
     expect(linkIn(lines.join("\n"))).toBeUndefined();
   });
 
+  it("asks browsers to come back only over https, when it has such an address", async () => {
+    await launch("--url", "https://map.example.com");
+    const page = await fetch(`http://127.0.0.1:${port}/sign-in`);
+    expect(page.headers.get("strict-transport-security")).toMatch(/max-age/);
+  });
+
+  it("keeps a connection open longer than the proxies that use it again", async () => {
+    await launch();
+    const page = await fetch(`http://127.0.0.1:${port}/sign-in`);
+    const seconds = /timeout=(\d+)/.exec(page.headers.get("keep-alive")!)![1];
+    expect(Number(seconds)).toBeGreaterThan(120);
+  });
+
   it("keeps its folder closed to other accounts of the computer", async () => {
     await launch();
     expect(fs.statSync(`${dir}/data`).mode & 0o777).toBe(0o700);
@@ -98,6 +111,20 @@ describe("start", () => {
     await expect(launch("--data", `${dir}/map/data`)).rejects.toThrow(
       /inside the map/,
     );
+    // Also when a link leads there, to a folder that does not exist yet.
+    fs.symlinkSync(`${dir}/map`, `${dir}/elsewhere`);
+    await expect(launch("--data", `${dir}/elsewhere/new/data`)).rejects.toThrow(
+      /inside the map/,
+    );
+  });
+
+  it("clears away what a killed server was writing", async () => {
+    await launch();
+    await running.pop()!.close();
+    const draft = `${dir}/data/people.json.0123456789ab.tmp`;
+    fs.writeFileSync(draft, "{");
+    await launch();
+    expect(fs.existsSync(draft)).toBe(false);
   });
 
   it("frees the folder when the port is taken", async () => {

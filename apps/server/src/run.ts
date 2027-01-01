@@ -5,7 +5,7 @@ import { createAsker, DEFAULT_MODEL } from "./ask/ask";
 import { Backups, restore, type Data } from "./data/backups";
 import { Comments } from "./data/comments";
 import { DocumentStore } from "./data/documents";
-import { lockFolder } from "./data/files";
+import { lockFolder, removeDrafts } from "./data/files";
 import { People } from "./data/people";
 import type { Options } from "./options";
 import { createApp } from "./web/app";
@@ -25,6 +25,7 @@ function open(folder: string) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const release = lockFolder(dir);
   try {
+    removeDrafts(dir);
     const data: Data = {
       documents: new DocumentStore(dir),
       comments: new Comments(dir),
@@ -37,6 +38,16 @@ function open(folder: string) {
   }
 }
 
+/** Where a path really leads, also when its end does not exist yet. */
+function realPath(file: string): string {
+  const full = path.resolve(file);
+  if (fs.existsSync(full)) return fs.realpathSync(full);
+  const parent = path.dirname(full);
+  return parent === full
+    ? full
+    : path.join(realPath(parent), path.basename(full));
+}
+
 function checkFolders(map: string, data: string): void {
   for (const file of ["index.html", "data/project.js"]) {
     if (!fs.existsSync(path.join(map, file))) {
@@ -45,7 +56,7 @@ function checkFolders(map: string, data: string): void {
       );
     }
   }
-  const inside = path.relative(path.resolve(map), path.resolve(data));
+  const inside = path.relative(realPath(map), realPath(data));
   if (!inside.startsWith("..") && !path.isAbsolute(inside)) {
     throw new Error(
       "--data is inside the map's folder, where everyone who signs in could read it. Name another folder.",
@@ -88,6 +99,8 @@ export async function start(
     asker,
   });
   const server = http.createServer((req, res) => void app.handle(req, res));
+  // Longer than a proxy keeps it: otherwise a change may be sent just as it closes, and is lost.
+  server.keepAliveTimeout = 125_000;
   const close = async () => {
     clearInterval(daily);
     app.close();

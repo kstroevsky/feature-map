@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { lockFolder, readJson, writeFileAtomic } from "./files";
+import { lockFolder, readJson, removeDrafts, writeFileAtomic } from "./files";
 
 let dir: string;
 beforeEach(() => {
@@ -56,5 +56,39 @@ describe("lockFolder", () => {
     expect(() => lockFolder(dir, { pid: 9, isRunning: () => true })).toThrow(
       /already in use/,
     );
+  });
+
+  it("takes over after the computer started again, whoever has the number now", () => {
+    const isRunning = () => true;
+    lockFolder(dir, { pid: 7, isRunning, boot: "monday" });
+    expect(() =>
+      lockFolder(dir, { pid: 8, isRunning, boot: "monday" }),
+    ).toThrow(/already in use/);
+    lockFolder(dir, { pid: 8, isRunning, boot: "tuesday" });
+    // Where the computer does not say, the number alone decides.
+    expect(() => lockFolder(dir, { pid: 9, isRunning, boot: "" })).toThrow(
+      /already in use/,
+    );
+  });
+});
+
+describe("removeDrafts", () => {
+  it("removes what a killed server was writing, and nothing else", () => {
+    fs.mkdirSync(path.join(dir, "documents"));
+    for (const name of [
+      "people.json",
+      "people.json.0123456789ab.tmp",
+      "mine.tmp",
+      "documents/pmFeatures.json.ba9876543210.tmp",
+    ]) {
+      fs.writeFileSync(path.join(dir, name), "");
+    }
+    removeDrafts(dir);
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      "documents",
+      "mine.tmp",
+      "people.json",
+    ]);
+    expect(fs.readdirSync(path.join(dir, "documents"))).toEqual([]);
   });
 });
