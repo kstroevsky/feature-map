@@ -10,6 +10,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { findMap } from "../lib/map/branch.mjs";
 import { withFolderLock, withFolderLockSync } from "../lib/map/lock.mjs";
+import { makeStore, swapLock } from "../lib/map/store.mjs";
 import {
   copy,
   folder,
@@ -180,6 +181,53 @@ test("`where --checkout` answers while another command works on, before the plug
   assert.match(
     map.notes.join(),
     new RegExp(`process ${busy.child.pid}\\b.* is still working on the map`),
+  );
+});
+
+test("a lock that another command took and gave back at that moment is waited for: nothing is broken", () => {
+  const dir = place();
+  const store = path.join(dir, "store");
+  makeStore(store);
+  /** @param {string[]} args @param {string} [input] */
+  const git = (args, input) =>
+    spawnSync("git", [`--git-dir=${store}`, ...args], {
+      input,
+      encoding: "utf8",
+    }).stdout.trim();
+  const [free, theirs] = ["", "1 2 3"].map((value) =>
+    git(["hash-object", "-w", "--stdin"], value),
+  );
+  git(["update-ref", "refs/lock", free]);
+  // A Git that lets the other command have the lock just while this one asks for it.
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" });
+  const ref = path.join(store, "refs/lock");
+  const bin = path.join(dir, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(
+    path.join(bin, "git"),
+    `#!/bin/sh
+case "$*" in *update-ref*) ;; *) exec "${real.stdout.trim()}" "$@" ;; esac
+echo ${theirs} > "${ref}"
+"${real.stdout.trim()}" "$@"
+code=$?
+echo ${free} > "${ref}"
+exit $code
+`,
+    { mode: 0o755 },
+  );
+  const before = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${before}`;
+  try {
+    assert.equal(
+      swapLock(store, "refs/lock", "4 5 6", () => true),
+      false,
+    );
+  } finally {
+    process.env.PATH = before;
+  }
+  assert.equal(
+    swapLock(store, "refs/lock", "4 5 6", () => true),
+    true,
   );
 });
 

@@ -746,6 +746,78 @@ test(
 );
 
 test(
+  "above a design stands the phase the map shows, in the map's own words",
+  { skip: !findChrome() && "no Chrome (CHROME_PATH)" },
+  async () => {
+    const { load, cfgFile } = project();
+    B.bindRule(load(), "Board.html", { attr: 'id="tap"' }, ["ex-01"]);
+    const settings = path.join(path.dirname(cfgFile), "product/project.json");
+    const own = JSON.parse(fs.readFileSync(settings, "utf8"));
+    const placed = own.phases[0];
+    own.language = "ru";
+    own.phases.find((phase) => phase.k === "-").t = "Без фазы";
+    fs.writeFileSync(settings, JSON.stringify(own));
+    const flow = {
+      id: "play",
+      title: "Play",
+      steps: [{ title: "Tap", features: ["ex-01"] }],
+    };
+    fs.writeFileSync(
+      path.join(path.dirname(cfgFile), "plan/flows.json"),
+      JSON.stringify([flow]),
+    );
+    writeVerdict(load(), "ex-01", { state: "in", note: "", by: "claude" });
+    const unplaced = tmp();
+    B.build(load(), { out: unplaced, dry: true });
+    // The list names no phase; the app has the feature, so the map shows it in this one.
+    setApp(cfgFile, { code: ["../app/src"], phase: placed.k });
+    const inApp = tmp();
+    B.build(load(), { out: inApp, dry: true });
+    const page = await launch(/** @type {string} */ (findChrome()));
+    /** @type {any[]} */
+    const servers = [];
+    try {
+      for (const [out, phase] of [
+        [unplaced, "Без фазы"],
+        [inApp, placed.t],
+      ]) {
+        const srv = await serve(out);
+        servers.push(srv);
+        await page.goto(srv.url + "/index.html#design-ex-01");
+        const above = await page.eval(`new Promise((done) => {
+          const t0 = Date.now();
+          const tick = () => {
+            const text = document.querySelector(".fb-eyebrow")?.textContent;
+            if (text || Date.now() - t0 > 8000) return done(text);
+            setTimeout(tick, 50);
+          };
+          tick();
+        })`);
+        assert.equal(String(above).split(" · ").at(-1), phase);
+      }
+      await page.goto(servers[1].url + "/index.html?flows#flows");
+      const hint = await page.eval(`new Promise((done) => {
+        const t0 = Date.now();
+        const tick = () => {
+          const chip = document.querySelector(".fchip")?.title;
+          if (chip || Date.now() - t0 > 8000) return done(chip);
+          setTimeout(tick, 50);
+        };
+        tick();
+      })`);
+      assert.equal(
+        hint,
+        `Сделано · ${placed.t}`,
+        "a flow's hint is in the map's language",
+      );
+    } finally {
+      await page.close();
+      for (const srv of servers) srv.close();
+    }
+  },
+);
+
+test(
   "the page leads with what is built when it has an app to compare with, and looks as before when it has none",
   { skip: !findChrome() && "no Chrome (CHROME_PATH)" },
   async () => {

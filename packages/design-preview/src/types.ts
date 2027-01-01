@@ -74,7 +74,8 @@ export interface FeatureBindData {
 }
 
 export interface FeatureBindOptions {
-  phaseName?: (phase: string) => string;
+  /** The phase as the page shows it. `id` is the feature: the page may know a later phase than the design data. */
+  phaseName?: (phase: string, id: string) => string;
   variantOf?: (id: string) => VariantChoice | null | undefined;
 }
 

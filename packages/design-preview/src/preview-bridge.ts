@@ -394,10 +394,6 @@ function previewBridgeRuntime(C: SerializedBridgeConfig | 0): void {
       const r = el.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) anyVis = true;
       if (r.width < 1 || r.height < 1) continue;
-      const k = el.getAttribute("data-fb-key") || "";
-      const rl = rects[k] || (rects[k] = []);
-      const nl = nodes[k] || (nodes[k] = []);
-      const inst = rl.length;
       const cx = r.left + r.width / 2;
       const cy = r.top + r.height / 2;
       let hit = false;
@@ -419,17 +415,23 @@ function previewBridgeRuntime(C: SerializedBridgeConfig | 0): void {
       } catch {
         /* ignore */
       }
-      nl.push(el);
-      rl.push({
-        x: r.left,
-        y: r.top,
-        w: r.width,
-        h: r.height,
-        inst,
-        hit,
-        clickable: clk,
-        isLink: lnk,
-      });
+      // Features can share an element: it then has the key of each.
+      el.getAttribute("data-fb-key")!
+        .split(" ")
+        .forEach((k) => {
+          const list = rects[k] || (rects[k] = []);
+          (nodes[k] || (nodes[k] = [])).push(el);
+          list.push({
+            x: r.left,
+            y: r.top,
+            w: r.width,
+            h: r.height,
+            inst: list.length,
+            hit,
+            clickable: clk,
+            isLink: lnk,
+          });
+        });
     }
     last = nodes;
     const ready = anyVis || (C.v && els.length > 0);
@@ -444,20 +446,9 @@ function previewBridgeRuntime(C: SerializedBridgeConfig | 0): void {
     return ready;
   };
 
-  const findNode = (k: string, inst: number): Element | null => {
-    const nl = last[k];
-    if (nl && nl[inst] && nl[inst]!.isConnected) return nl[inst]!;
-    const els = qsa("[data-fb-key]");
-    let n = 0;
-    for (let i = 0; i < els.length; i++) {
-      const el = els[i]!;
-      if ((el.getAttribute("data-fb-key") || "") !== k) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 1 || r.height < 1) continue;
-      if (n === inst) return el;
-      n++;
-    }
-    return null;
+  const findNode = (k: string, inst: number): Element | undefined => {
+    if (!last[k]?.[inst]?.isConnected) measure();
+    return last[k]?.[inst];
   };
 
   const act = (k: string, inst: number, kind: string) => {
