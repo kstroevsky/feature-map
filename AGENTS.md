@@ -14,6 +14,7 @@ Feature Map is a modular monolith evolving along three independent layers:
 | `apps/panel/src/state/` | Zustand stores, write coordinator, workspace session, controllers. Must depend on `ports/`, never `platform/`. Compiled to `tool/panel/fm-state.js`. |
 | `apps/panel/src/ui/`, `apps/panel/src/entries/` | Preact views (ADR 0003; import from `preact`, not `react`) and Artifact/development island mounts. Compiled to `tool/panel/fm-islands.js`. |
 | `apps/panel/src/app/` | Modular TypeScript panel application shell (bootstrap, routing, selectors, commands, PM sync, views, drawer, Graph, the Workspace tile map, `window.FeatureMapPanel`). Compiled to `tool/panel/fm-panel.js`. |
+| `apps/server/` | The self-hosted server ([docs/self-hosting.md](docs/self-hosting.md), ADR 0007): sign-in, live documents, comments, backups, asking Claude. Stands alone; its page script is `apps/panel/src/platform/hosts/server/`. Built by `pnpm build:server` into `apps/server/dist/` (not tracked). |
 | `apps/panel/legacy/` | Editable HTML template & stylesheet (`panel.html`). Never hand-edit generated files in `tool/panel/`. |
 | `apps/panel/dev/`, `packages/fixtures/` | Local dev host (`mock-host.js`, `legacy-preview.mjs`) and synthetic fixtures (`pnpm dev`). Never imported by production `apps/panel/src/` or `tool/`. |
 | `tool/` | Zero-dependency, self-contained CLI (`bind.mjs`, `lib/*.mjs`, `viewer.js`, `runtime/`, `schemas/`, generated `panel/`). Copied into consumer projects as `tools/feature-bind/`, or as `tool/` on a map's own branch (C3). Type-checked via `tsc --checkJs --strict`. |
@@ -29,6 +30,7 @@ Feature Map is a modular monolith evolving along three independent layers:
 - `tool/` (excluding `tool/test/`) must not import `apps/`, `packages/`, `hooks/`, `agents/`, or `scripts/`.
 - `hooks/` must not import `apps/`, `tool/`, `scripts/`, or `packages/fixtures/`.
 - `scripts/` must not import `apps/panel/src/`.
+- `apps/server/src/` must not import anything else in this repository, and nothing may import `apps/server/` except its own tests.
 
 ## 2. Hard Invariants & Contracts (C1–C12)
 
@@ -65,6 +67,7 @@ pnpm test:unit
 pnpm test:cli
 pnpm test:cdp
 pnpm test:browser
+pnpm test:server
 pnpm check:reproducibility
 git diff --check
 ```

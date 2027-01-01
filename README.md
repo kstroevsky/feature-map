@@ -50,6 +50,8 @@ Commands: `/designs` (check now), `/designs status`, `/designs log` (the map's h
 
 **A design edited from this session is checked at once.** When Claude publishes to one of the project's canvases, the mod checks the designs a moment later instead of at the next interval. Before a board is changed, `bind.mjs impact` says which bindings the draft would break.
 
+**A team without Claude accounts can have the map on its own server.** People sign in with a name and a password, decide together live, comment, and can ask Claude with the server's own key. See [docs/self-hosting.md](docs/self-hosting.md).
+
 **Renamed boards are followed; the runtime is never swapped blindly.** When a board disappears and most of its rules find their elements on exactly one new board, the rules move there; a board that is just gone is reported. Each sync records the runtime a canvas ships, and a new one is adopted only if every board still renders its bound elements (`bind.mjs render-check`, `runtime --try`).
 
 **Nothing is kept only in the map.** Every call recorded in the map goes to `feature-map/decisions/snapshot.json` at each fold; every change in the map also goes to a change trail (`pmLog`) with the value it replaced, and someone who changes what you just changed is named on your screen. With `"commit": true` in `.feature-map.json`, each sync is committed on the current branch (only the feature map's folder and the design copies, with what changed as the message), so every design version and every call has a history. With `"commit": "<branch>"` the commits go to that branch instead, through a separate index: the working tree and the checked-out branch are not touched. Only one Claude Code session per project syncs at a time.
@@ -88,6 +90,7 @@ The development preview uses dry builds in temporary directories, leaving projec
 node --test tool/test/bind.test.mjs                              # the tool
 node --test --test-timeout=900000 tool/test/ui.test.mjs           # the map in a headless Chrome (CHROME_PATH if not found)
 node --test --test-timeout=300000 tool/test/tabs.test.mjs         # its other tabs, on wide and narrow screens
+pnpm test:server                                                 # the self-hosted server with three browsers
 FEATURE_MAP_CONFIG=<project>/feature-map/config.json \
   node --test tool/test/bind.test.mjs                            # plus checks on a real project
 claude plugin test .                                             # the mod: its loop against a fake project, its readers
