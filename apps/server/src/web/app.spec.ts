@@ -153,6 +153,20 @@ describe("signing in", () => {
     );
   });
 
+  it("tells people apart by the address that the proxy in front gives", async () => {
+    await person("Anna", "owner");
+    const from = (address: string, password: string) =>
+      fetch(`${origin}/sign-in`, {
+        method: "POST",
+        redirect: "manual",
+        headers: { origin, "x-forwarded-for": `203.0.113.9, ${address}` },
+        body: new URLSearchParams({ name: "Anna", password }),
+      }).then((response) => response.status);
+    for (let i = 0; i < 10; i++) await from("192.0.2.1", "guess");
+    expect(await from("192.0.2.1", PASSWORD)).toBe(400);
+    expect(await from("192.0.2.2", PASSWORD)).toBe(303);
+  });
+
   it("asks the first owner for their name too", async () => {
     const link = people.firstOwnerLink()!;
     expect(await (await call(`/join/${link}`)).text()).toContain('name="name"');

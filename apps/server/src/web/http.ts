@@ -99,3 +99,16 @@ export function readCookie(req: IncomingMessage, name: string): string {
   }
   return "";
 }
+
+/**
+ * Where a request comes from, as the proxy in front says: the last address is the
+ * one it added itself. Empty when a proxy on this computer says nothing.
+ */
+export function addressOf(req: IncomingMessage): string {
+  const told = String(req.headers["x-forwarded-for"] ?? "");
+  const last = told.split(",").at(-1)!.trim() || req.socket.remoteAddress || "";
+  if (/^(::1|(::ffff:)?127\.)/.test(last)) return "";
+  // One home or office has a whole /64 of IPv6 addresses.
+  const isV6 = last.includes(":") && !last.includes(".");
+  return isV6 ? last.split(":").slice(0, 4).join(":") : last.slice(0, 60);
+}

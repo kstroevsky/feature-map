@@ -1,7 +1,7 @@
 import type { ServerResponse } from "node:http";
 import type { People, Person, Role } from "../data/people";
 import { Refusal } from "../refusal";
-import { readForm, redirect, secure, send, STATUS } from "./http";
+import { addressOf, readForm, redirect, secure, send, STATUS } from "./http";
 import { PAGE_POLICY, pages } from "./pages";
 import { arrived, type Visit } from "./visit";
 
@@ -36,7 +36,11 @@ export function createAccess(options: {
     if (method === "GET") return sendPage(res, 200, say().signIn());
     const field = await readForm(req);
     try {
-      const session = await people.signIn(field("name"), field("password"));
+      const session = await people.signIn(
+        field("name"),
+        field("password"),
+        addressOf(req),
+      );
       setCookie(res, session, SESSION_SECONDS);
       redirect(res, "/");
     } catch (error) {

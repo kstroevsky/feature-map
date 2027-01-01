@@ -128,6 +128,82 @@ describe("People", () => {
     await expect(people.signIn("name 50", "guess")).rejects.toThrow(/right/);
   });
 
+  it("does not hold a right password against anyone while it is too busy to check it", async () => {
+    const people = open();
+    await joined(people, "Anna", "owner");
+    const others = Array.from({ length: 16 }, (_, i) =>
+      people.signIn(`name ${i}`, "guess").catch(() => {}),
+    );
+    for (let i = 0; i < 12; i++) {
+      await expect(people.signIn("Anna", PASSWORD)).rejects.toThrow(/busy/);
+    }
+    await Promise.all(others);
+    await people.signIn("Anna", PASSWORD);
+  });
+
+  it("checks one password at a time for a link, however often it is sent", async () => {
+    const people = open();
+    await joined(people, "Anna", "owner");
+    const { link } = people.add("Boris", "editor");
+    const again = open();
+    const joins = Promise.allSettled(
+      Array.from({ length: 24 }, () => again.join(link, PASSWORD)),
+    );
+    // The first sign-in after a start, while the links are being used.
+    await again.signIn("Anna", PASSWORD);
+    expect(
+      (await joins).filter((one) => one.status === "fulfilled"),
+    ).toHaveLength(1);
+    await expect(again.signIn("Nobody", PASSWORD)).rejects.toThrow(/right/);
+  });
+
+  it("stops the address that guesses, not the person whose name it uses", async () => {
+    const people = open();
+    await joined(people, "Anna", "owner");
+    for (let i = 0; i < 10; i++) {
+      await expect(people.signIn("Anna", "guess", "192.0.2.1")).rejects.toThrow(
+        /right/,
+      );
+    }
+    await expect(people.signIn("Anna", PASSWORD, "192.0.2.1")).rejects.toThrow(
+      /15 minutes/,
+    );
+    await people.signIn("Anna", PASSWORD, "192.0.2.2");
+  });
+
+  it("stops an address that tries many names, and a name that many addresses try", async () => {
+    const people = open();
+    await joined(people, "Anna", "owner");
+    for (let i = 0; i < 100; i++) {
+      await expect(
+        people.signIn(`name ${i}`, "guess", "192.0.2.1"),
+      ).rejects.toThrow(/right/);
+      await expect(
+        people.signIn("Anna", "guess", `198.51.100.${i}`),
+      ).rejects.toThrow(/right/);
+    }
+    await expect(people.signIn("new", "guess", "192.0.2.1")).rejects.toThrow(
+      /15 minutes/,
+    );
+    await expect(people.signIn("Anna", PASSWORD, "192.0.2.9")).rejects.toThrow(
+      /15 minutes/,
+    );
+  });
+
+  it("opens nothing with an old password that was still being checked when it changed", async () => {
+    const people = open();
+    const { person } = await joined(people, "Anna", "owner");
+    let password = PASSWORD;
+    for (let i = 0; i < 12; i++) {
+      const next = `another password ${i}`;
+      const change = people.join(people.newLink(person.id), next);
+      const old = people.signIn("Anna", password).catch(() => "");
+      await change;
+      expect(people.bySession(await old)).toBeNull();
+      password = next;
+    }
+  });
+
   it("ends a session on sign-out and after 30 days", async () => {
     const people = open();
     const { session } = await joined(people, "Anna", "owner");

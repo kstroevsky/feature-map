@@ -1,6 +1,7 @@
 /** Counts what happened under a key within a time window, in memory. */
 export class Limiter {
   readonly #seen = new Map<string, number[]>();
+  #added = 0;
 
   constructor(
     readonly max: number,
@@ -16,7 +17,14 @@ export class Limiter {
     const recent = this.#recent(key);
     recent.push(this.now());
     this.#seen.set(key, recent);
-    if (this.#seen.size > 10_000) this.#forgetOld();
+    // Now and then: looking through all of them each time would itself be a burden.
+    this.#added += 1;
+    if (this.#added % 1000 === 0) this.#forgetOld();
+  }
+
+  /** It turned out not to count. */
+  takeBack(key: string): void {
+    this.#seen.get(key)?.pop();
   }
 
   clear(key: string): void {

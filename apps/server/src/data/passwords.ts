@@ -14,10 +14,15 @@ export const PASSWORD_COST = 2 ** 15;
 const AT_ONCE = 16;
 let running = 0;
 
-function derive(password: string, salt: Buffer, cost: number): Promise<Buffer> {
+/** Before anything is counted against the person who asks. */
+export function checkNotBusy(): void {
   if (running >= AT_ONCE) {
     throw new Refusal("unavailable", "The server is busy. Try again shortly.");
   }
+}
+
+function derive(password: string, salt: Buffer, cost: number): Promise<Buffer> {
+  checkNotBusy();
   running += 1;
   return new Promise<Buffer>((resolve, reject) => {
     scrypt(
@@ -54,3 +59,10 @@ export async function isPassword(
   const hash = await derive(password, salt, saved.cost);
   return timingSafeEqual(hash, Buffer.from(saved.hash, "base64url"));
 }
+
+/** Fits no password, and takes as long to check as a real one. */
+export const noPassword = (cost: number): PasswordHash => ({
+  salt: randomBytes(16).toString("base64url"),
+  hash: randomBytes(32).toString("base64url"),
+  cost,
+});

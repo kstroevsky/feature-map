@@ -1,11 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
-import { Limiter } from "../limiter";
 import { Refusal } from "../refusal";
 import { readJson, writeFileAtomic } from "./files";
+import { Guesses } from "./guesses";
 import {
+  checkNotBusy,
   hashPassword,
   isPassword,
+  noPassword,
   PASSWORD_COST,
   type PasswordHash,
 } from "./passwords";
@@ -67,11 +69,13 @@ export class People {
   readonly #file: string;
   readonly #now: () => number;
   readonly #cost: number;
-  readonly #failures: Limiter;
+  readonly #guesses: Guesses;
+  /** Checked when nobody has the name, so that the answer takes as long. */
+  readonly #nobody: PasswordHash;
+  /** People whose new password is being hashed right now. */
+  readonly #joining = new Set<string>();
   readonly #listeners = new Set<(person: string) => void>();
   #saved: SavedPeople;
-  /** Checked when nobody has the name, so that the answer takes as long. */
-  #nobody: Promise<PasswordHash> | null = null;
 
   constructor(
     dir: string,
@@ -80,7 +84,8 @@ export class People {
     this.#file = path.join(dir, "people.json");
     this.#now = options.now ?? Date.now;
     this.#cost = options.passwordCost ?? PASSWORD_COST;
-    this.#failures = new Limiter(10, 15 * 60 * 1000, this.#now);
+    this.#nobody = noPassword(this.#cost);
+    this.#guesses = new Guesses(this.#now);
     this.#saved = readJson<SavedPeople>(this.#file, {
       people: [],
       links: [],
@@ -174,8 +179,12 @@ export class People {
     ) {
       throw refuse("The password must have 12 to 200 characters.");
     }
-    const hash = await hashPassword(password, this.#cost);
-    // Someone else may have used the link while this password was being hashed.
+    if (this.#joining.has(invited.id)) throw refuse(gone);
+    this.#joining.add(invited.id);
+    const hash = await hashPassword(password, this.#cost).finally(() =>
+      this.#joining.delete(invited.id),
+    );
+    // The person may have been removed while this password was being hashed.
     const person = this.byLink(link);
     if (!person) throw refuse(gone);
     const session = this.#newSecret(person.id, SESSION_LIFE);
@@ -187,28 +196,24 @@ export class People {
       links: this.#saved.links.filter(others),
       sessions: [...this.#saved.sessions.filter(others), session.saved],
     });
-    this.#failures.clear(nameKey(given));
     this.#tell(person.id);
     return session.secret;
   }
 
-  async signIn(name: string, password: string): Promise<string> {
+  async signIn(name: string, password: string, address = ""): Promise<string> {
     const person = this.#active().find((one) => sameName(one.name, name));
-    const key = nameKey(name).slice(0, 100);
-    if (this.#failures.isFull(key)) {
-      throw refuse("Too many wrong passwords. Try again in 15 minutes.");
-    }
+    checkNotBusy();
+    const isRight = this.#guesses.count(nameKey(name).slice(0, 100), address);
     const given = password.slice(0, PASSWORD_LENGTH.max + 1);
-    this.#nobody ??= hashPassword(randomBytes(16).toString("hex"), this.#cost);
-    const known = person?.password ?? (await this.#nobody);
-    // Counted before the check: many guesses sent at once are not free.
-    this.#failures.add(key);
+    const known = person?.password ?? this.#nobody;
     const right = await isPassword(given, known);
-    if (!person?.password || !right) {
+    // The password may have changed, or the person may be gone, since the check began.
+    const now = this.#active().find((one) => one.id === person?.id);
+    if (!right || now?.password !== known) {
       throw refuse("The name or the password is not right.");
     }
-    this.#failures.clear(key);
-    const session = this.#newSecret(person.id, SESSION_LIFE);
+    isRight();
+    const session = this.#newSecret(now.id, SESSION_LIFE);
     this.#save({ sessions: [...this.#saved.sessions, session.saved] });
     return session.secret;
   }

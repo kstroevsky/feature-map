@@ -25,7 +25,7 @@ export async function runServer(dir, args, env = {}) {
   child.stdout.on("data", (chunk) => (said += chunk));
   child.stderr.on("data", (chunk) => (said += chunk));
   const ended = new Promise((done) => child.once("exit", done));
-  for (let i = 0; !/http:\/\//.test(said); i++) {
+  for (let i = 0; !/https?:\/\//.test(said); i++) {
     if (i > 200 || child.exitCode !== null)
       throw new Error(`The server did not start: ${said}`);
     await nap(50);
