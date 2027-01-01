@@ -32,3 +32,17 @@ it("gives a slow connection the time to read a big map, but not endless changes"
   for (let i = 0; i < 10; i++) live.tell("change", { text: "x".repeat(MB) });
   expect(res.destroyed).toBe(true);
 });
+
+it("keeps one person from holding connections without end", () => {
+  live = new Live(() => true);
+  const add = (who: Person) => {
+    const res = stuck();
+    live.add(res as unknown as ServerResponse, who, "s", {});
+    return res;
+  };
+  const first = add(vera);
+  for (let i = 1; i < 50; i++) add(vera);
+  expect(() => add(vera)).toThrow(/too many/i);
+  add({ ...vera, id: "b" });
+  expect(first.destroyed).toBe(false);
+});

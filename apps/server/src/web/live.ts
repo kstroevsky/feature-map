@@ -1,5 +1,6 @@
 import type { ServerResponse } from "node:http";
 import type { Person } from "../data/people";
+import { Refusal } from "../refusal";
 
 interface Listener {
   person: string;
@@ -11,6 +12,9 @@ interface Listener {
 
 /** Waiting bytes of changes, on top of the whole state that each connection begins with. */
 const TOO_FAR_BEHIND = 8 * 1024 * 1024;
+
+/** Open pages of one person. Each holds the whole state until its browser has read it. */
+const PAGES = 50;
 
 const block = (event: string, data: unknown, at: number) =>
   `id: ${at}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -41,6 +45,10 @@ export class Live {
     session: string,
     state: unknown,
   ): void {
+    const open = [...this.#listeners].filter((one) => one.person === person.id);
+    if (open.length >= PAGES) {
+      throw new Refusal("quota_exceeded", "Too many pages of the map are open");
+    }
     res.writeHead(200, {
       "content-type": "text/event-stream; charset=utf-8",
       "cache-control": "no-store, no-transform",

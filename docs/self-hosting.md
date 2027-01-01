@@ -111,7 +111,7 @@ Add `--ask-claude` and put an API key in the server's environment as `ANTHROPIC_
 - One server process per data folder; a second one refuses to start.
 - It is made for a team, not for the public: every page that is open holds one connection.
 - On plain http (this computer only) a browser allows six open tabs of the map at a time. With https there is no such limit.
-- Each kind of decision, and all comments together, may take 16 MB. One person may write 60 comments in 10 minutes.
+- Each kind of decision, and all comments together, may take 16 MB. One person may write 60 comments in 10 minutes and have the map open in 50 tabs.
 - The designs in the map are web pages with their own scripts. Each runs in a closed frame: it can read and change nothing on the server, and cannot act as the person who is looking.
 - The map itself runs at its address with the rights of whoever is looking, so serve only builds you trust, and give the map an address that nothing else uses.
 - The page loads its fonts from Google, so Google sees the address of everyone who opens the map.
