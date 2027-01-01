@@ -36,7 +36,7 @@ export function createApi(options: AppOptions, live: Live) {
     } else {
       documents.remove(collection, id);
     }
-    res.writeHead(204).end();
+    sendJson(res, 200, { at: live.last });
   }
 
   async function discuss(

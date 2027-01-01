@@ -8,3 +8,5 @@ tool/test/.artifacts/
 tool/test/.cache/
 .codegraph
 .playwright-mcp/
+
+apps/server/dist/

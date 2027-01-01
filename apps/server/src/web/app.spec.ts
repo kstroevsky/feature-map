@@ -269,7 +269,7 @@ describe("decisions", () => {
       method: "PUT",
       json: { priority: "high", by: "anna" },
     });
-    expect(put.status).toBe(204);
+    expect(await put.json()).toEqual({ at: expect.any(Number) });
     await call(url, { cookie, method: "PATCH", json: { note: "x" } });
     expect(documents.get("pmFeatures", "вход/1")).toEqual({
       priority: "high",
@@ -337,7 +337,7 @@ async function listen(cookie: string) {
   return {
     status: response.status,
     stop: () => stop.abort(),
-    async next(): Promise<{ event: string; data: unknown } | null> {
+    async next(): Promise<{ id: number; event: string; data: unknown } | null> {
       for (;;) {
         const end = text.indexOf("\n\n");
         if (end >= 0) {
@@ -350,7 +350,11 @@ async function listen(cookie: string) {
               ?.slice(name.length + 2);
           const data = field("data");
           if (!data) continue;
-          return { event: field("event") ?? "", data: JSON.parse(data) };
+          return {
+            id: Number(field("id")),
+            event: field("event") ?? "",
+            data: JSON.parse(data),
+          };
         }
         const { done, value } = await reader.read();
         if (done) return null;
@@ -381,6 +385,7 @@ describe("live changes", () => {
       json: { note: "x" },
     });
     expect(await live.next()).toEqual({
+      id: expect.any(Number),
       event: "change",
       data: {
         collection: "pmFeatures",
@@ -388,6 +393,21 @@ describe("live changes", () => {
         value: { priority: "high", note: "x", by: anna.id },
       },
     });
+    live.stop();
+  });
+
+  it("numbers each change, so that the writer knows when it has come back", async () => {
+    const anna = await person("Anna", "owner");
+    const live = await listen(anna.cookie);
+    const start = (await live.next())!.id;
+    const saved = await call("/api/db/pmFeatures/a", {
+      cookie: anna.cookie,
+      method: "PUT",
+      json: {},
+    });
+    const { at } = (await saved.json()) as { at: number };
+    expect(at).toBe(start + 1);
+    expect((await live.next())!.id).toBe(at);
     live.stop();
   });
 

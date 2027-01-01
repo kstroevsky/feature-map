@@ -10,13 +10,14 @@ interface Listener {
 /** Waiting bytes after which a browser is too slow: it reconnects and starts afresh. */
 const TOO_FAR_BEHIND = 8 * 1024 * 1024;
 
-const block = (event: string, data: unknown) =>
-  `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+const block = (event: string, data: unknown, at: number) =>
+  `id: ${at}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 
 /** Open connections that hear of every change, as server-sent events. */
 export class Live {
   readonly #listeners = new Set<Listener>();
   readonly #beat: NodeJS.Timeout;
+  #last = 0;
 
   constructor(
     readonly isSignedIn: (session: string) => boolean,
@@ -25,6 +26,11 @@ export class Live {
     // Proxies close a connection on which nothing happens.
     this.#beat = setInterval(() => this.#check(), beatMs);
     this.#beat.unref();
+  }
+
+  /** The number of the last change told. Whoever wrote it waits to hear it. */
+  get last(): number {
+    return this.#last;
   }
 
   add(
@@ -41,11 +47,12 @@ export class Live {
     const listener = { person: person.id, session, res };
     this.#listeners.add(listener);
     res.on("close", () => this.#listeners.delete(listener));
-    res.write(`retry: 2000\n\n${block("state", state)}`);
+    res.write(`retry: 2000\n\n${block("state", state, this.#last)}`);
   }
 
   tell(event: string, data: unknown): void {
-    const text = block(event, data);
+    this.#last += 1;
+    const text = block(event, data, this.#last);
     for (const { res } of this.#listeners) {
       if (res.writableLength > TOO_FAR_BEHIND) res.destroy();
       else res.write(text);
