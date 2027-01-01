@@ -49,9 +49,13 @@ before(async () => {
   };
   turns.push({ model: "claude-opus-5-6" });
   server = await serve();
-  [anna, boris, vera] = await Promise.all(
+  const opened = await Promise.allSettled(
     ["Anna", "Boris", "Vera"].map((name) => openBrowser(chrome, name)),
   );
+  // Those that did open are closed at the end, also when another did not.
+  [anna, boris, vera] = opened.map((one) => one.value);
+  const failed = opened.find((one) => one.status === "rejected");
+  if (failed) throw failed.reason;
 });
 
 after(async () => {
