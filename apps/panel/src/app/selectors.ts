@@ -1453,14 +1453,15 @@ export function initSelectors(): void {
   layoutCache = null;
 
   registerFlows();
-  if (hasFB && FB?.configure) {
-    FB.configure({
-      phaseName: (k) =>
-        k === "-" ? "not phased" : PH[k] ? PH[k]!.t : k ? "Phase " + k : "",
-      variantOf: (id) => {
-        const c = choiceOf(id);
-        return { chosen: c.chosen, rejected: c.rejected };
+  if (hasFB) {
+    FB!.configure({
+      // The design data has the list's phase only, not the app check's or the one chosen in the map.
+      phaseName: (listed, id) => {
+        const k = BYID[id] ? effPhase(BYID[id]!) : listed;
+        const title = PH[k]?.t || k;
+        return k === "-" ? T(title) : title;
       },
+      variantOf: choiceOf,
     });
   }
 

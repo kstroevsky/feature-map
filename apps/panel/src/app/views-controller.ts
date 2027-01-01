@@ -1352,7 +1352,7 @@ function flowDetailView(fl: ResolvedFlow | undefined) {
             id,
             name: feature.name,
             status: app ? "in-" + app.k : feature.status,
-            statusTitle: `${(app || STAT[feature.status]!).t} · ${phaseTitle(featurePhase)}`,
+            statusTitle: `${T((app || STAT[feature.status]!).t)} · ${T(phaseTitle(featurePhase))}`,
             phaseLabel:
               phShort(featurePhase) +
               (app && app.k !== "built" ? " · " + T(app.t) : ""),

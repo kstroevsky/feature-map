@@ -781,6 +781,8 @@ test(
         liveScript([
           { key: 7, text: "Copy link" },
           { key: 8, text: "Later" },
+          // Another feature on the same button: both are tagged.
+          { key: 9, text: "Copy link", tag: "button" },
         ]) + "</body>",
       ),
     );
@@ -799,7 +801,7 @@ test(
         got = await tagged();
         if (!got.length) await new Promise((r) => setTimeout(r, 100));
       }
-      assert.deepEqual(got, ["7 Copy link"]);
+      assert.deepEqual(got, ["7 9 Copy link"]);
       // Drawn later (a menu opening): tagged when it appears.
       await page.eval(
         `document.body.insertAdjacentHTML("beforeend", "<button>Later</button>")`,
@@ -809,7 +811,7 @@ test(
         later = await tagged();
         if (later.length < 2) await new Promise((r) => setTimeout(r, 100));
       }
-      assert.deepEqual(later, ["7 Copy link", "8 Later"]);
+      assert.deepEqual(later, ["7 9 Copy link", "8 Later"]);
       assert.deepEqual(page.errors, []);
     } finally {
       await page.close();

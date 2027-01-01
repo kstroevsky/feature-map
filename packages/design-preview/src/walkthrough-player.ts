@@ -62,11 +62,11 @@ export function overviewCaption(ctx: ViewerContext): void {
   ui.capMeta.textContent = tr("Overview");
   ui.cap.textContent = tr(
     st
-      ? "Every bound element is outlined. Press Play to walk through " +
+      ? "Every bound element this screen shows is outlined. Press Play to walk through " +
           st +
           (st === 1 ? " step" : " steps") +
           "."
-      : "Every bound element is outlined. This feature has no walkthrough steps; Tour visits each element.",
+      : "Every bound element this screen shows is outlined. This feature has no walkthrough steps; Tour visits each element.",
   );
 }
 

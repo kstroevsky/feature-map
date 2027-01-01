@@ -161,6 +161,11 @@ test(
       ),
       "Anna",
     );
+    await vera.is(
+      "Anna's name in what is new",
+      `/Since your last visit:\\s*Anna/.test(document.getElementById("drawer").textContent)`,
+      3000,
+    );
   },
 );
 

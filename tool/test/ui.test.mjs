@@ -10114,6 +10114,11 @@ uiTest(
         await text("#flowDetail .fl-head .note-box"),
         "Также нужна 1 функция без этапа: Deep setting.",
       );
+      await open("", "reference");
+      assert.equal(
+        await page.eval("document.getElementById('v-map').ariaLabel"),
+        "Как читать эту карту",
+      );
       await open("", "roadmap");
       const hints = () =>
         page.eval(

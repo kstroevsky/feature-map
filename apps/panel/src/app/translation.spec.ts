@@ -44,8 +44,8 @@ describe("the page in Russian", () => {
       "К этому варианту не привязан ни один макет.",
     ],
     [
-      "Every bound element is outlined. Press Play to walk through 2 steps.",
-      "Все привязанные элементы обведены. Нажмите «Проиграть шаги», чтобы пройти 2 шага.",
+      "Every bound element this screen shows is outlined. Press Play to walk through 2 steps.",
+      "Обведены все привязанные элементы, которые видны на этом экране. Нажмите «Проиграть шаги», чтобы пройти 2 шага.",
     ],
     [" of 4 ready to build", " из 4 готово к разработке"],
     [" of 8 designed and decided", " из 8 нарисованы и решены"],

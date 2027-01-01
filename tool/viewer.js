@@ -1387,10 +1387,6 @@
 				const r = el.getBoundingClientRect();
 				if (r.width > 0 && r.height > 0) anyVis = true;
 				if (r.width < 1 || r.height < 1) continue;
-				const k = el.getAttribute("data-fb-key") || "";
-				const rl = rects[k] || (rects[k] = []);
-				const nl = nodes[k] || (nodes[k] = []);
-				const inst = rl.length;
 				const cx = r.left + r.width / 2;
 				const cy = r.top + r.height / 2;
 				let hit = false;
@@ -1406,16 +1402,19 @@
 					clk = el.matches(CLICK) || typeof el.onclick === "function";
 					lnk = el.matches("a[href]");
 				} catch {}
-				nl.push(el);
-				rl.push({
-					x: r.left,
-					y: r.top,
-					w: r.width,
-					h: r.height,
-					inst,
-					hit,
-					clickable: clk,
-					isLink: lnk
+				el.getAttribute("data-fb-key").split(" ").forEach((k) => {
+					const list = rects[k] || (rects[k] = []);
+					(nodes[k] || (nodes[k] = [])).push(el);
+					list.push({
+						x: r.left,
+						y: r.top,
+						w: r.width,
+						h: r.height,
+						inst: list.length,
+						hit,
+						clickable: clk,
+						isLink: lnk
+					});
 				});
 			}
 			last = nodes;
@@ -1431,19 +1430,8 @@
 			return ready;
 		};
 		const findNode = (k, inst) => {
-			const nl = last[k];
-			if (nl && nl[inst] && nl[inst].isConnected) return nl[inst];
-			const els = qsa("[data-fb-key]");
-			let n = 0;
-			for (let i = 0; i < els.length; i++) {
-				const el = els[i];
-				if ((el.getAttribute("data-fb-key") || "") !== k) continue;
-				const r = el.getBoundingClientRect();
-				if (r.width < 1 || r.height < 1) continue;
-				if (n === inst) return el;
-				n++;
-			}
-			return null;
+			if (!last[k]?.[inst]?.isConnected) measure();
+			return last[k]?.[inst];
 		};
 		const act = (k, inst, kind) => {
 			const el = findNode(k, inst);
@@ -2019,7 +2007,7 @@
 		const ui = ctx.ui;
 		const st = cur.steps.some((x) => x.step != null) ? new Set(cur.steps.map((x) => x.step)).size : 0;
 		ui.capMeta.textContent = tr("Overview");
-		ui.cap.textContent = tr(st ? "Every bound element is outlined. Press Play to walk through " + st + (st === 1 ? " step" : " steps") + "." : "Every bound element is outlined. This feature has no walkthrough steps; Tour visits each element.");
+		ui.cap.textContent = tr(st ? "Every bound element this screen shows is outlined. Press Play to walk through " + st + (st === 1 ? " step" : " steps") + "." : "Every bound element this screen shows is outlined. This feature has no walkthrough steps; Tour visits each element.");
 	}
 	function performAction(fr, key, q, action) {
 		postBridgeCommand(fr.ifr.contentWindow, fr.nonce, {
@@ -2490,8 +2478,7 @@
 				prevHash: keep ? keep.prevHash : hashNow.indexOf(HASH) === 0 ? "" : hashNow
 			};
 			renderSequenceNav(ctx);
-			const phase = f.phase || "";
-			chrome.eyebrow.textContent = [f.area, ctx.opts.phaseName ? ctx.opts.phaseName(phase) : phase === "-" ? "not phased" : phase ? "Phase " + phase : ""].filter(Boolean).join(" · ");
+			showPlace(id);
 			chrome.title.textContent = f.name;
 			const bs = boardsFor(ctx.data, id, cmp ? "" : variant);
 			const total = countBindings(ctx.data, id);
@@ -2575,8 +2562,17 @@
 			};
 			return true;
 		}
+		/** The feature's area and phase, above its name. */
+		function showPlace(id) {
+			const { area, phase = "" } = ctx.data.features[id] || {};
+			ensureChrome().eyebrow.textContent = [area, ctx.opts.phaseName ? ctx.opts.phaseName(phase, id) : phase === "-" ? "not phased" : phase && "Phase " + phase].filter(Boolean).join(" · ");
+		}
 		function configure(nextOpts) {
-			ctx.opts = Object.assign({}, ctx.opts, nextOpts || {});
+			ctx.opts = {
+				...ctx.opts,
+				...nextOpts
+			};
+			if (ctx.cur) showPlace(ctx.cur.fid);
 		}
 		function preview(id, host, options) {
 			return renderStillPreview(ctx.data, ctx.opts, ctx.loader, id, host, options);
