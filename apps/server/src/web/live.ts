@@ -1,0 +1,80 @@
+import type { ServerResponse } from "node:http";
+import type { Person } from "../data/people";
+
+interface Listener {
+  person: string;
+  session: string;
+  res: ServerResponse;
+}
+
+/** Waiting bytes after which a browser is too slow: it reconnects and starts afresh. */
+const TOO_FAR_BEHIND = 8 * 1024 * 1024;
+
+const block = (event: string, data: unknown) =>
+  `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
+/** Open connections that hear of every change, as server-sent events. */
+export class Live {
+  readonly #listeners = new Set<Listener>();
+  readonly #beat: NodeJS.Timeout;
+
+  constructor(
+    readonly isSignedIn: (session: string) => boolean,
+    beatMs = 25_000,
+  ) {
+    // Proxies close a connection on which nothing happens.
+    this.#beat = setInterval(() => this.#check(), beatMs);
+    this.#beat.unref();
+  }
+
+  add(
+    res: ServerResponse,
+    person: Person,
+    session: string,
+    state: unknown,
+  ): void {
+    res.writeHead(200, {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-store, no-transform",
+      "x-accel-buffering": "no",
+    });
+    const listener = { person: person.id, session, res };
+    this.#listeners.add(listener);
+    res.on("close", () => this.#listeners.delete(listener));
+    res.write(`retry: 2000\n\n${block("state", state)}`);
+  }
+
+  tell(event: string, data: unknown): void {
+    const text = block(event, data);
+    for (const { res } of this.#listeners) {
+      if (res.writableLength > TOO_FAR_BEHIND) res.destroy();
+      else res.write(text);
+    }
+  }
+
+  endPerson(person: string): void {
+    this.#end((one) => one.person === person);
+  }
+
+  endSession(session: string): void {
+    this.#end((one) => one.session === session);
+  }
+
+  close(): void {
+    clearInterval(this.#beat);
+    this.#end(() => true);
+  }
+
+  #check(): void {
+    this.#end((one) => !this.isSignedIn(one.session));
+    for (const { res } of this.#listeners) res.write(": still here\n\n");
+  }
+
+  #end(which: (listener: Listener) => boolean): void {
+    for (const listener of [...this.#listeners]) {
+      if (!which(listener)) continue;
+      this.#listeners.delete(listener);
+      listener.res.end();
+    }
+  }
+}
