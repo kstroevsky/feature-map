@@ -164,12 +164,14 @@ export interface PlanSuggestion {
 }
 
 export interface PlanDecision {
+  default?: string;
   id: string;
   question: string;
   features?: string[];
 }
 
 export interface PlanConflict {
+  resolution?: string;
   id: string;
   title: string;
   features?: string[];

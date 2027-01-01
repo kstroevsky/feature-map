@@ -24,7 +24,8 @@
     }
    },
    "default": {
-    "type": "string"
+    "type": "string",
+    "description": "The answer you recommend. The card shows it, and one click accepts it, so write it as an answer."
    },
    "outcome": {
     "type": "string",

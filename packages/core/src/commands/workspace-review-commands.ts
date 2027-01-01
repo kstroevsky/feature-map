@@ -21,6 +21,8 @@ export type WorkspaceReviewCommand =
       type: "review.setDecisionText";
       id: string;
       text: string;
+      /** Written with the text when the text settles the question, so one undo takes back both. */
+      status?: "decided" | "resolved";
     }
   | {
       type: "review.setFlowStatus";
@@ -96,7 +98,16 @@ export function planWorkspaceReviewCommand(
       if (typeof command.text !== "string") {
         throw new TypeError("Decision text must be a string");
       }
-      return [{ kind: "dec", id: command.id, patch: { text: command.text } }];
+      return [
+        {
+          kind: "dec",
+          id: command.id,
+          patch: {
+            text: command.text,
+            ...(command.status && { status: command.status }),
+          },
+        },
+      ];
 
     case "review.setFlowStatus":
       requireRecord("flow", command.id, context.isFlow);

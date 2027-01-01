@@ -783,6 +783,147 @@ test("fold moves phases and adds accepted suggestions, keeping the file's format
   );
 });
 
+test("an accepted suggestion whose name has no Latin letters gets the suggestion's id, and the list still loads", () => {
+  const dir = tmp();
+  fs.writeFileSync(
+    path.join(dir, "features.json"),
+    '[\n {"name":"Export","area":"Share","phase":"1"}\n]\n',
+  );
+  const add = (id, title) => ({ id, kind: "add", title, area: "Share" });
+  fs.writeFileSync(
+    path.join(dir, "pm-data.js"),
+    `window.PM_DATA = ${JSON.stringify({ suggestions: [add("ux-loop", "Петля по тактам"), add("ux-stand", "Пюпитр")] })};`,
+  );
+  const cfg = {
+    __dir: dir,
+    features: { file: "features.json" },
+    pmData: "pm-data.js",
+  };
+  const pm = {
+    pmSuggestions: {
+      "ux-loop": { status: "accepted" },
+      "ux-stand": { status: "accepted" },
+    },
+  };
+  assert.deepEqual(
+    B.fold(cfg, pm, { write: true }).changes.map((c) => c.id),
+    ["ux-loop", "ux-stand"],
+  );
+  assert.deepEqual(
+    B.loadFeatures(cfg).map((f) => [f.id, f.name]),
+    [
+      ["export", "Export"],
+      ["ux-loop", "Петля по тактам"],
+      ["ux-stand", "Пюпитр"],
+    ],
+  );
+  assert.deepEqual(B.fold(cfg, pm, { write: true }).changes, []);
+});
+
+test("a list in columns that has none for ids is left as it is when an accepted name makes no id, and the fold says so", () => {
+  const dir = tmp();
+  const src =
+    'window.FEATURES = [\n  ["A","One","d","1",0,"drawn","",""]\n];\n';
+  fs.writeFileSync(path.join(dir, "features.js"), src);
+  fs.writeFileSync(
+    path.join(dir, "pm-data.js"),
+    'window.PM_DATA = { suggestions: [{ id: "ux-loop", kind: "add", title: "Петля", area: "A" }] };',
+  );
+  const cfg = {
+    __dir: dir,
+    features: {
+      file: "features.js",
+      columns: { area: 0, name: 1, desc: 2, phase: 3, inferred: 4 },
+    },
+    pmData: "pm-data.js",
+  };
+  const pm = { pmSuggestions: { "ux-loop": { status: "accepted" } } };
+  const r = B.fold(cfg, pm, { write: true });
+  assert.deepEqual(r.changes, []);
+  assert.deepEqual(r.left, [{ id: "ux-loop", title: "Петля" }]);
+  assert.equal(fs.readFileSync(path.join(dir, "features.js"), "utf8"), src);
+  // With a column for ids there is a place for one.
+  cfg.features.columns.id = 5;
+  B.fold(cfg, pm, { write: true });
+  assert.ok(B.loadFeatures(cfg).some((f) => f.id === "ux-loop"));
+  assert.deepEqual(B.fold(cfg, pm, { write: true }).changes, []);
+});
+
+test("fold lists each answer the map holds once, and again only when it changes", () => {
+  const { dir, load } = project();
+  fs.writeFileSync(
+    path.join(dir, "pm-data.js"),
+    `window.PM_DATA = ${JSON.stringify({
+      decisions: [
+        { id: "q1", question: "One bar or all?", default: "One bar" },
+        { id: "q2", question: "Which tab?" },
+      ],
+      conflicts: [{ id: "c1", title: "Two buttons", resolution: "Keep one" }],
+      suggestions: [
+        { id: "s1", kind: "improve", title: "Zoom", proposal: "Three steps" },
+        { id: "s2", kind: "add", title: "Audit log", area: "Share" },
+      ],
+    })};`,
+  );
+  const cfg = () => ({ ...load(), pmData: "pm-data.js" });
+  const pm = {
+    pmDecisions: {
+      q1: { status: "decided" },
+      q2: { status: "open", text: "Still thinking" },
+      c1: { status: "resolved", text: "Keep the menu" },
+      gone: { status: "decided", text: "Not in the plan any more" },
+    },
+    pmSuggestions: { s1: { status: "accepted" }, s2: { status: "accepted" } },
+  };
+  const fold = () => B.fold(cfg(), pm, { write: true }).answers;
+  assert.deepEqual(fold(), [
+    {
+      id: "q1",
+      kind: "question",
+      title: "One bar or all?",
+      status: "decided",
+      text: "",
+      plan: "One bar",
+    },
+    {
+      id: "c1",
+      kind: "conflict",
+      title: "Two buttons",
+      status: "resolved",
+      text: "Keep the menu",
+      plan: "Keep one",
+    },
+    {
+      id: "s1",
+      kind: "suggestion",
+      title: "Zoom",
+      status: "accepted",
+      text: "",
+      plan: "Three steps",
+    },
+  ]);
+  assert.deepEqual(fold(), [], "told once");
+  pm.pmDecisions.q1.at = "2026-12-30T10:00:00Z";
+  assert.deepEqual(fold(), [], "a new date is no new answer");
+  pm.pmDecisions.q1.text = "All bars";
+  pm.pmDecisions.c1.status = "open";
+  pm.pmSuggestions.s1.status = "later";
+  assert.deepEqual(
+    fold().map((a) => [a.id, a.status, a.text]),
+    [
+      ["q1", "decided", "All bars"],
+      ["c1", "open", "Keep the menu"],
+      ["s1", "later", ""],
+    ],
+    "a reworded answer and one taken back are told too",
+  );
+  assert.deepEqual(
+    B.fold(cfg(), { pmFeatures: {} }).answers,
+    [],
+    "an export without the answers takes none back",
+  );
+});
+
 test("heal offers the closest element for a lost binding and applies it", () => {
   const { dir, load } = project();
   fs.writeFileSync(

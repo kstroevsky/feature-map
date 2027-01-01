@@ -68,7 +68,7 @@ export { loadProject } from "./settings.mjs";
 /** @typedef {{ canvas: string, board: string, title: string, standing?: string, inside: string[], items: Array<{ tag: string, kind: "heading" | "control", label: string, bound: string[] | null, find: FindLocator }> }} BoardInventory */
 /** @typedef {TagOptions & { canvas?: string, variant?: string, view?: string }} BindRuleOptions */
 /** @typedef {{ board?: string, variant?: string }} UnbindRuleOptions */
-/** @typedef {{ [key: string]: unknown, pmFeatures?: Record<string, { phase?: string | number }>, pmSuggestions?: Record<string, { status?: string }>, pmVariants?: Record<string, { chosen?: string, rejected?: string[], why?: string, at?: string }> }} FoldData */
+/** @typedef {{ [key: string]: unknown, pmFeatures?: Record<string, { phase?: string | number }>, pmSuggestions?: Record<string, { status?: string }>, pmDecisions?: Record<string, { status?: string, text?: string }>, pmVariants?: Record<string, { chosen?: string, rejected?: string[], why?: string, at?: string }> }} FoldData */
 /**
  * @typedef {
  *   | { kind: "phase", id: string, from: unknown, to: unknown }
@@ -76,10 +76,64 @@ export { loadProject } from "./settings.mjs";
  *   | { kind: "variant", id: string, chosen: string, rejected: string[] }
  * } FoldChange
  */
-/** @typedef {{ changes: FoldChange[], file: string, snapshot: boolean }} FoldResult */
+/** What the product manager answered in the map. `plan` is what the plan recommends or proposes, to read beside it. */
+/** @typedef {{ id: string, kind: "question" | "conflict" | "suggestion", title: string, status: string, text: string, plan: string }} FoldAnswer */
+/** `answers`: those the last snapshot did not have, or had otherwise. `left`: accepted suggestions the list has no way to hold, since neither the name nor the list gives them an id. */
+/** @typedef {{ changes: FoldChange[], file: string, snapshot: boolean, left: Array<{ id: string, title: string }>, answers: FoldAnswer[] }} FoldResult */
 /** @typedef {{ rules: BindingRule[], [key: string]: unknown }} RuleFile */
 
 // ---------- the project's files, in folders by who writes them ----------
+
+/**
+ * Answers in the map that the last snapshot did not have, or had otherwise; one taken back counts. Nothing in the
+ * files follows from them by itself, so somebody has to be told. An accepted addition is left out: it becomes a row.
+ * @param {PlanData} plan @param {FoldData} pm @param {FoldData} before @returns {FoldAnswer[]}
+ */
+function newAnswers(plan, pm, before) {
+  /** @type {FoldAnswer[]} */
+  const answers = [];
+  /**
+   * @param {FoldAnswer["kind"]} kind @param {string} settled
+   * @param {Record<string, { status?: string, text?: string }> | undefined} now
+   * @param {Record<string, { status?: string, text?: string }> | undefined} then
+   * @param {{ id: string }} item @param {unknown} title @param {unknown} said
+   */
+  const add = (kind, settled, now, then, item, title, said) => {
+    // An export without the collection says nothing about it.
+    if (!now) return;
+    const a = now[item.id] || {},
+      b = (then || {})[item.id] || {};
+    const text = a.text || "";
+    const same = a.status === b.status && text === (b.text || "");
+    if (same || (a.status !== settled && b.status !== settled)) return;
+    answers.push({
+      id: item.id,
+      kind,
+      title: String(title || item.id),
+      status: a.status || "open",
+      text,
+      plan: String(said || ""),
+    });
+  };
+  const now = pm.pmDecisions,
+    then = before.pmDecisions;
+  for (const q of plan.decisions || [])
+    add("question", "decided", now, then, q, q.question, q.default);
+  for (const c of plan.conflicts || [])
+    add("conflict", "resolved", now, then, c, c.title, c.resolution);
+  for (const s of plan.suggestions || [])
+    if (s.kind !== "add")
+      add(
+        "suggestion",
+        "accepted",
+        pm.pmSuggestions,
+        before.pmSuggestions,
+        s,
+        s.title,
+        s.proposal,
+      );
+  return answers;
+}
 
 /**
  * Where each file of a feature map lives (config `layout: 2`), relative to its folder. One folder per writer:
@@ -992,11 +1046,13 @@ export function fold(cfg, pm, { write = false } = {}) {
       if (col[k] != null) r[col[k]] = v;
     } else r[k] = v;
   };
+  /** The id the list is read with. @param {FeatureSourceRow} r */
+  const idOf = (r) => slug(get(r, "id") || "") || slug(get(r, "name"));
   /** @type {FoldChange[]} */
   const changes = [];
   const feats = pm.pmFeatures || {};
   for (const r of rows) {
-    const id = (!Array.isArray(r) && slug(r.id || "")) || slug(get(r, "name"));
+    const id = idOf(r);
     const d = feats[id];
     if (d && d.phase && String(d.phase) !== String(get(r, "phase"))) {
       changes.push({ kind: "phase", id, from: get(r, "phase"), to: d.phase });
@@ -1005,24 +1061,31 @@ export function fold(cfg, pm, { write = false } = {}) {
     }
   }
   const pmData = loadPlan(cfg);
-  const have = new Set(
-    rows.map(
-      (r) => (!Array.isArray(r) && slug(r.id || "")) || slug(get(r, "name")),
-    ),
-  );
+  const have = new Set(rows.map(idOf));
+  /** @type {FoldResult["left"]} */
+  const left = [];
   for (const sg of pmData.suggestions || []) {
+    // A name in another alphabet makes no id: the row then takes the suggestion's own, which the page knows it by.
+    const named = slug(sg.title),
+      id = named || slug(sg.id);
     if (
       sg.kind !== "add" ||
       ((pm.pmSuggestions || {})[sg.id] || {}).status !== "accepted" ||
-      have.has(slug(sg.title))
+      have.has(id)
     )
       continue;
+    const inColumns = Array.isArray(rows[0]) || (!rows.length && !isJson);
+    if (!id || (!named && inColumns && col.id == null)) {
+      left.push({ id: sg.id, title: sg.title });
+      continue;
+    }
     /** @type {FeatureSourceRow} */
     let row;
-    if (Array.isArray(rows[0]) || (!rows.length && !isJson)) {
+    if (inColumns) {
       row = [];
       const n = Math.max(...Object.values(col)) + 1;
       for (let i = 0; i < n; i++) row.push("");
+      if (!named) set(row, "id", id);
       set(row, "area", sg.area || "");
       set(row, "name", sg.title);
       set(row, "desc", sg.proposal || "");
@@ -1033,6 +1096,7 @@ export function fold(cfg, pm, { write = false } = {}) {
       set(row, "src", "Accepted suggestion");
     } else
       row = {
+        ...(named ? {} : { id }),
         area: sg.area || "",
         name: sg.title,
         desc: sg.proposal || "",
@@ -1046,7 +1110,7 @@ export function fold(cfg, pm, { write = false } = {}) {
     rows.splice(lastOfArea < 0 ? rows.length : lastOfArea + 1, 0, row);
     changes.push({
       kind: "added",
-      id: slug(sg.title),
+      id,
       area: sg.area,
       phase: sg.phase,
     });
@@ -1082,9 +1146,14 @@ export function fold(cfg, pm, { write = false } = {}) {
     writeBindings(cfg, store);
   // Every call the map holds, not only the ones folded into the files: the map's database alone is no record.
   let snapshot = false;
+  const f = snapshotPath(cfg);
+  const answers = newAnswers(
+    pmData,
+    pm,
+    fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {},
+  );
   if (write && pm && Object.keys(pm).length) {
-    const f = snapshotPath(cfg),
-      text = stableJson(pm);
+    const text = stableJson(pm);
     if (!fs.existsSync(f) || fs.readFileSync(f, "utf8") !== text) {
       fs.mkdirSync(path.dirname(f), { recursive: true });
       fs.writeFileSync(f, text);
@@ -1111,5 +1180,5 @@ export function fold(cfg, pm, { write = false } = {}) {
     }
     fs.writeFileSync(file, out);
   }
-  return { changes, file, snapshot };
+  return { changes, file, snapshot, left, answers };
 }

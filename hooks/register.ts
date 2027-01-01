@@ -63,6 +63,7 @@ import {
 import type { Handed } from "./runtime/agents";
 import { editsIn } from "./runtime/newest";
 import {
+  answersWait,
   applyAcceptedFixes,
   foldInto,
   foldHead,
@@ -329,7 +330,15 @@ async function sync($: any, reason: string): Promise<string> {
       foldNote = "",
       imported: string[] | null = null;
     const featuresBefore = await readFeatures($, c);
-    if (reason === "session start" || startWaits || pulled.length) {
+    const starts = reason === "session start" || startWaits;
+    let answered = false;
+    if (!starts && !pulled.length)
+      try {
+        answered = await answersWait($, c, reason === "scheduled");
+      } catch (err: any) {
+        foldNote = ` Could not look for new answers in the map: ${err && err.message ? err.message : err}.`;
+      }
+    if (starts || pulled.length || answered) {
       startWaits = false;
       try {
         folded = await foldInto($, c);

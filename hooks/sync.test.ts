@@ -72,6 +72,7 @@ type World = {
   stops?: (argv: string[]) => boolean; // the commands that end with an error, having done nothing more
   saveStopped: string; // why `save` stops; '' = it saves
   pmHeal: Record<string, any>; // the matches accepted in the live map
+  pmDecisions?: Record<string, any>; // the answers given in the live map
   log: string[]; // processes, listings and agents, in the order they came
   timers: number[]; // the periods asked of the clock (without mock.clock)
 };
@@ -355,7 +356,9 @@ function world(on: any, init: Partial<World> = {}): World {
                 ? w.pmTasks
                 : a.collection === "pmHeal"
                   ? w.pmHeal
-                  : {},
+                  : a.collection === "pmDecisions"
+                    ? w.pmDecisions || {}
+                    : {},
             ).map(([id, data]) => ({ id, data })),
           },
         },
@@ -534,6 +537,77 @@ test("the product manager's calls fold at session start: phase moves need no pub
   expect(JSON.parse(w.files[excerpt]!)).toEqual([
     { name: "Print", area: "Share", phase: "1" },
   ]);
+});
+
+const ANSWERED = [
+  "nothing to fold",
+  "snapshot of the map's calls written to feature-map/pm-snapshot.json",
+  `new answers: ${JSON.stringify([
+    {
+      id: "q1",
+      kind: "question",
+      title: "One bar or all?",
+      status: "decided",
+      text: "One bar",
+      plan: "One bar",
+    },
+    {
+      id: "c1",
+      kind: "conflict",
+      title: "Two buttons",
+      status: "resolved",
+      text: "",
+      plan: "Keep one",
+    },
+  ])}`,
+].join("\n");
+
+test("answers given in the map reach Claude at session start, with nothing to publish", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { fold: ANSWERED });
+  await start($);
+  await clock.advance(20_010);
+  expect(w.prompts).toHaveLength(1);
+  expect(w.prompts[0]).toContain("One bar or all?” (q1): decided: “One bar”");
+  expect(w.prompts[0]).toContain(
+    "Two buttons” (c1): resolved, with nothing written. The plan says: “Keep one”",
+  );
+  expect(w.prompts[0]).toContain("Ask me before you change");
+  expect(w.spawns).toEqual([]);
+});
+
+test("an answer given during a session reaches Claude once it stays the same for one check", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { fold: "nothing to fold" });
+  await start($);
+  await clock.advance(20_000);
+  expect(ran(w, "fold")).toHaveLength(1);
+  await clock.advance(10 * 60_000);
+  expect(ran(w, "fold")).toHaveLength(1);
+  w.pmDecisions = { q1: { status: "decided" } };
+  w.fold = ANSWERED;
+  await clock.advance(5 * 60_000);
+  expect(ran(w, "fold")).toHaveLength(1);
+  w.pmDecisions = { q1: { status: "decided", text: "One bar" } };
+  await clock.advance(5 * 60_000);
+  expect(ran(w, "fold")).toHaveLength(1);
+  await clock.advance(5 * 60_000);
+  expect(ran(w, "fold")).toHaveLength(2);
+  expect(w.prompts).toHaveLength(1);
+  await clock.advance(15 * 60_000);
+  expect(ran(w, "fold")).toHaveLength(2);
+  expect(w.prompts).toHaveLength(1);
+});
+
+test("/designs fold tells Claude the new answers too", async ($, on) => {
+  const clock = mock.clock(on);
+  const w = world(on, { fold: "nothing to fold" });
+  await start($);
+  await clock.advance(20_000);
+  w.fold = ANSWERED;
+  expect(await designs($, "fold")).toContain("2 new answer(s)");
+  await clock.advance(10);
+  expect(w.prompts).toHaveLength(1);
 });
 
 // ---------- checking that a publish reached the map ----------

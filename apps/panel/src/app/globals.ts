@@ -92,6 +92,8 @@ export interface PlanDecision {
   question?: string;
   title?: string;
   assumption?: string;
+  /** The answer the plan recommends. */
+  default?: string;
   why?: string;
   quote?: string;
   where?: string;

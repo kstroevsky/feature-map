@@ -1,5 +1,6 @@
 // Decisions: what waits for a call comes first, and what is settled is folded away.
 import {
+  acceptRecommendation,
   saveDecisionNote,
   setDecisionStatus,
   setSuggestionCall,
@@ -96,7 +97,7 @@ function projectDecisionCard(x: PlanDecision, kind: "dec" | "conf") {
     why: x.why,
     quote: x.quote,
     where: x.where,
-    resolution: x.resolution,
+    recommendation: x.default || x.resolution,
     dependsOn: dq ? { id: dq.id, question: dq.question } : null,
     suggestion: sq ? { id: sq.id, title: sq.title } : null,
     features: featureChips(x.features),
@@ -209,6 +210,10 @@ export function renderDecisions() {
     onSetStatus: (id: string, kind: "dec" | "conf", status: string) => {
       const item = cardSource[`${kind}:${id}`];
       if (item) setDecisionStatus(item, kind, status);
+    },
+    onAccept: ({ id, kind }: { id: string; kind: "dec" | "conf" }) => {
+      const item = cardSource[`${kind}:${id}`];
+      if (item) acceptRecommendation(item, kind);
     },
     onOpenNote: (id: string) =>
       panelDisclosureState.markTextAreaOpen("dec:" + id),

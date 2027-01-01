@@ -550,6 +550,25 @@ export function setDecisionStatus(
   );
 }
 
+/** Answers with what the plan recommends; an answer already written is never replaced. */
+export function acceptRecommendation(
+  item: PlanDecision,
+  kind: "dec" | "conf",
+): void {
+  const text = item.default || item.resolution;
+  if (!text || PM.dec[item.id]?.text) return;
+  panelDisclosureState.markTextAreaOpen("dec:" + item.id);
+  workspaceCommandController.applyReviewCommand(
+    `Update status of “${item.question || item.title || item.id}”`,
+    {
+      type: "review.setDecisionText",
+      id: item.id,
+      status: kind === "dec" ? "decided" : "resolved",
+      text,
+    },
+  );
+}
+
 export function saveDecisionNote(item: PlanDecision, text: string): boolean {
   if (!PM.canWrite) return false;
   workspaceCommandController.applyReviewCommand(
