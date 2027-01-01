@@ -54,6 +54,18 @@ export function slug(name) {
 }
 
 /**
+ * The id of an accepted addition: made from its title, or the suggestion's own when the title has letters
+ * outside a–z. What is left of such a title names nothing: "Тур из 4 шагов" -> "4". The page does the same
+ * (apps/panel/src/app/dom.ts).
+ */
+/** @param {{ id?: unknown, title?: unknown }} suggestion */
+export function additionId({ id, title }) {
+  const named = slug(title || ""),
+    foreign = /(?![a-z])\p{L}/iu.test(String(title || ""));
+  return (!foreign && named) || slug(id || "") || named;
+}
+
+/**
  * "export:2 audit-log export:1~compact" -> [{ id: "export", step: 2 }, { id: "audit-log", step: null },
  * { id: "export", step: 1, variant: "compact" }]. A variant names one of several ways a feature is drawn.
  */

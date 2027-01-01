@@ -11,7 +11,7 @@ import { readCode } from "./map/code.mjs";
 import { evidenceRoot } from "./paths.mjs";
 import { evidencePath, gatherEvidence } from "./evidence.mjs";
 import { screensOf, variantGroups } from "./heal.mjs";
-import { slug } from "./html.mjs";
+import { additionId, slug } from "./html.mjs";
 import { checksPath } from "./imports.mjs";
 import { repositoryOf } from "./git.mjs";
 import { holds, resolveRef } from "./ref.mjs";
@@ -713,15 +713,16 @@ export function buildProjectQuerySnapshot(cfg, { pmFile } = {}) {
   });
 
   // Include suggested additions (`kind: "add"`) not yet folded into features.json
-  // and deduplicated against both existing feature IDs and title slugs.
+  // and deduplicated against existing feature IDs, the id the fold would give, and names.
+  const featureNames = new Set(checked.features.map((feature) => feature.name));
   for (const suggestion of planSuggestions) {
     if (suggestion.kind !== "add") continue;
     const suggestionId = typeof suggestion.id === "string" ? suggestion.id : "";
-    const titleSlug = slug(suggestion.title || "");
     if (
       !suggestionId ||
       seenFeatureIds.has(suggestionId) ||
-      (titleSlug && seenFeatureIds.has(titleSlug))
+      seenFeatureIds.has(additionId(suggestion)) ||
+      featureNames.has(suggestion.title)
     ) {
       continue;
     }

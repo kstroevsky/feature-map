@@ -4,7 +4,15 @@ import type {
   FeatureBindData,
 } from "../../../../packages/design-preview/src/types";
 import { progressKinds, type PageCode } from "./app-code";
-import { byId, dict, localizeStaticShell, ownProp, slug, uniq } from "./dom";
+import {
+  additionId,
+  byId,
+  dict,
+  localizeStaticShell,
+  ownProp,
+  slug,
+  uniq,
+} from "./dom";
 import {
   fmCore,
   panelWindow,
@@ -785,12 +793,12 @@ export function initProjectData(): void {
     }
   }
 
-  const featIds = dict<number>();
-  for (const f of feats) featIds[f.id] = 1;
+  const listed = dict<number>();
+  for (const f of feats) listed[f.id] = listed[f.name] = 1;
 
-  // As the fold names the row it adds: by the title, or by the suggestion when the title makes no id.
+  // An addition is in the list under the id the fold gives it, or, from an earlier fold, under its name.
   adds = SUG.filter(
-    (s) => s.kind === "add" && !featIds[slug(s.title) || slug(s.id)],
+    (s) => s.kind === "add" && !listed[additionId(s)] && !listed[s.title],
   ).map((s, k) => {
     if (s.area && !AREAS.includes(s.area)) AREAS.push(s.area);
     return {

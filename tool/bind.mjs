@@ -2093,7 +2093,7 @@ async function main() {
       console.log(`new answers: ${JSON.stringify(r.answers)}`);
     for (const x of r.left)
       console.log(
-        `not added: “${x.title}” (${x.id}) needs an id, and the feature list has no column for one: name it in the config's features.columns.id`,
+        `not added: “${x.title}” (${x.id}) needs an id that no other feature has: give the suggestion another id, or name the column for ids of a list in columns (features.columns.id in the config)`,
       );
     if (r.snapshot)
       console.log(

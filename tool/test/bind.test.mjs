@@ -820,6 +820,83 @@ test("an accepted suggestion whose name has no Latin letters gets the suggestion
   assert.deepEqual(B.fold(cfg, pm, { write: true }).changes, []);
 });
 
+/** A project with one feature and these suggestions, all accepted. */
+function accepted(suggestions, rows = [{ name: "Export", area: "Share" }]) {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "features.json"), JSON.stringify(rows));
+  fs.writeFileSync(
+    path.join(dir, "pm-data.js"),
+    `window.PM_DATA = ${JSON.stringify({
+      suggestions: suggestions.map(([id, title]) => ({
+        id,
+        kind: "add",
+        title,
+        area: "Share",
+      })),
+    })};`,
+  );
+  const cfg = {
+    __dir: dir,
+    features: { file: "features.json" },
+    pmData: "pm-data.js",
+  };
+  const pm = {
+    pmSuggestions: Object.fromEntries(
+      suggestions.map(([id]) => [id, { status: "accepted" }]),
+    ),
+  };
+  return { cfg, fold: () => B.fold(cfg, pm, { write: true }) };
+}
+
+test("accepted names that share their only digit get ids of their own, and the list still loads", () => {
+  const { cfg, fold } = accepted([
+    ["cv-tour", "Первый запуск и тур из 4 шагов"],
+    ["cv-tips", "Ещё 4 подсказки"],
+    ["ux-abc", "Форма A–B–A"],
+  ]);
+  fold();
+  assert.deepEqual(
+    B.loadFeatures(cfg).map((f) => f.id),
+    ["export", "cv-tour", "cv-tips", "ux-abc"],
+  );
+  assert.deepEqual(fold().changes, [], "folding twice adds nothing");
+});
+
+test("a feature that an earlier version added as what was left of its name is not added again", () => {
+  const { cfg, fold } = accepted(
+    [
+      ["cv-tour", "Тур из 4 шагов"],
+      ["cv-tips", "Ещё 4 подсказки"],
+    ],
+    [{ name: "Тур из 4 шагов", area: "Share" }],
+  );
+  assert.deepEqual(
+    fold().changes.map((c) => c.id),
+    ["cv-tips"],
+  );
+  assert.deepEqual(
+    B.loadFeatures(cfg).map((f) => f.id),
+    ["4", "cv-tips"],
+  );
+});
+
+test("two accepted names that differ only in brackets are both added, and the list still loads", () => {
+  const { cfg, fold } = accepted([
+    ["ux-click", "Metronome (click)"],
+    ["ux-flash", "Metronome (flash)"],
+  ]);
+  fold();
+  assert.deepEqual(
+    B.loadFeatures(cfg).map((f) => [f.id, f.name]),
+    [
+      ["export", "Export"],
+      ["metronome", "Metronome (click)"],
+      ["ux-flash", "Metronome (flash)"],
+    ],
+  );
+  assert.deepEqual(fold().changes, []);
+});
+
 test("a list in columns that has none for ids is left as it is when an accepted name makes no id, and the fold says so", () => {
   const dir = tmp();
   const src =
@@ -842,6 +919,30 @@ test("a list in columns that has none for ids is left as it is when an accepted 
   assert.deepEqual(r.changes, []);
   assert.deepEqual(r.left, [{ id: "ux-loop", title: "Петля" }]);
   assert.equal(fs.readFileSync(path.join(dir, "features.js"), "utf8"), src);
+  // What is left of a name is an id only while nothing else has it.
+  fs.writeFileSync(
+    path.join(dir, "pm-data.js"),
+    `window.PM_DATA = { suggestions: [
+      { id: "ux-loop", kind: "add", title: "Петля", area: "A" },
+      { id: "cv-tour", kind: "add", title: "Тур из 4 шагов", area: "A" },
+      { id: "cv-tips", kind: "add", title: "Ещё 4 подсказки", area: "A" }
+    ] };`,
+  );
+  const both = {
+    pmSuggestions: {
+      "cv-tour": { status: "accepted" },
+      "cv-tips": { status: "accepted" },
+    },
+  };
+  for (const added of [1, 0]) {
+    const again = B.fold(cfg, both, { write: true });
+    assert.equal(again.changes.length, added);
+    assert.deepEqual(again.left, [{ id: "cv-tips", title: "Ещё 4 подсказки" }]);
+  }
+  assert.deepEqual(
+    B.loadFeatures(cfg).map((f) => f.id),
+    ["one", "4"],
+  );
   // With a column for ids there is a place for one.
   cfg.features.columns.id = 5;
   B.fold(cfg, pm, { write: true });

@@ -539,6 +539,14 @@ test("search filters by derived status, readiness, suggestions, and deduplicates
       area: "Auth",
       phase: "2",
     });
+    // What is left of a name in another alphabet does not make it the feature "sign-in".
+    existing.push({
+      id: "ux-enter",
+      kind: "add",
+      title: "Вход (sign in) и sign in",
+      area: "Auth",
+      phase: "2",
+    });
     fs.writeFileSync(suggPath, JSON.stringify(existing, null, 2) + "\n");
 
     const searchRes = runJson(ws.root, BIND_BIN, [
@@ -554,6 +562,7 @@ test("search filters by derived status, readiness, suggestions, and deduplicates
       "export-pdf",
       "sign-in",
       "sug-csv",
+      "ux-enter",
     ]);
 
     const clickable = runJson(ws.root, BIND_BIN, [

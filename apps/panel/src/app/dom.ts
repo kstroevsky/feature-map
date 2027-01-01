@@ -56,6 +56,11 @@ export function slug(name: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+/** The id the fold gives an accepted addition, as additionId in tool/lib/html.mjs, which says why. */
+export function additionId({ id, title }: { id: string; title: string }) {
+  return /(?![a-z])\p{L}/iu.test(title) ? slug(id) : slug(title) || slug(id);
+}
+
 export function add<T extends Node>(
   parent: T,
   kids?: ElementChild | readonly ElementChild[],
