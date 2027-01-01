@@ -107,6 +107,32 @@ test(
 );
 
 test(
+  "the buttons for comments and the account appear also when the browser draws late",
+  { skip },
+  async () => {
+    // As on a busy computer, or in a tab behind another: the server answers first.
+    const { identifier } = await vera.page.send(
+      "Page.addScriptToEvaluateOnNewDocument",
+      {
+        source: `(() => {
+          const wait = window.setTimeout.bind(window);
+          window.setTimeout = (run, ms = 0, ...rest) => wait(run, ms < 100 ? 1500 : ms, ...rest);
+          window.requestAnimationFrame = (run) => wait(() => run(performance.now()), 1500);
+        })()`,
+      },
+    );
+    await vera.page.goto(url);
+    await vera.page.send("Page.removeScriptToEvaluateOnNewDocument", {
+      identifier,
+    });
+    await vera.connected();
+    await vera.sees(".dock button");
+    await vera.page.goto(url);
+    await vera.connected();
+  },
+);
+
+test(
   "a decision reaches everyone at once, with the name of who made it",
   { skip },
   async () => {

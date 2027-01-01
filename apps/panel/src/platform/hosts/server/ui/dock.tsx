@@ -1,5 +1,11 @@
 import type { ComponentProps, RefObject } from "preact";
-import { useEffect, useReducer, useRef, useState } from "preact/hooks";
+import {
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "preact/hooks";
 import type { ServerLink } from "../link";
 import { Comments } from "./comments";
 import { countOpen, placeOf } from "./threads";
@@ -126,7 +132,8 @@ export function Dock(props: {
     me: useRef<HTMLButtonElement>(null),
   };
   const menu = useRef<HTMLDivElement>(null);
-  useEffect(() => link.onChange(() => refresh(0)), [link]);
+  // Not useEffect: it waits for the browser to draw, and the server may have answered by then.
+  useLayoutEffect(() => link.onChange(() => refresh(0)), [link]);
   useEffect(() => {
     if (open !== "me") return;
     menu.current?.focus();
