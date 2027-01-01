@@ -73,7 +73,13 @@ node tools/feature-bind/bind.mjs build feature-map/config.json
 
 Copy the new `dist` over the server's map folder. It is live without a restart; pages that are open show it after a reload. Comments stay on the server: `fold` does not read them.
 
-To move here from an Artifact, export its decisions and run `node server.mjs restore <export> --data ./map-data` before the first start.
+**To move here from an Artifact**, bring its decisions into the project with `/designs fold`, then give the server the snapshot that wrote, before its first start:
+
+```sh
+node server.mjs restore feature-map/decisions/snapshot.json --data ./map-data
+```
+
+Decisions made in the Artifact keep their dates, but not the names of who made them: those belong to Claude accounts.
 
 ## Copies
 
