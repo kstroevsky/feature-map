@@ -174,7 +174,7 @@ import {
 } from "./lib/agent.mjs";
 
 /** This tool's version. A project keeps its own copy in tools/feature-bind; `upgrade` replaces it with a newer one. */
-export const VERSION = "0.13.0";
+export const VERSION = "0.14.0";
 
 export {
   AUTO_FIX,
@@ -2093,7 +2093,7 @@ async function main() {
       console.log(`new answers: ${JSON.stringify(r.answers)}`);
     for (const x of r.left)
       console.log(
-        `not added: “${x.title}” (${x.id}) needs an id, and the feature list has no column for one: name it in the config's features.columns.id`,
+        `not added: “${x.title}” (${x.id}) needs an id that no other feature has: give the suggestion another id, or name the column for ids of a list in columns (features.columns.id in the config)`,
       );
     if (r.snapshot)
       console.log(

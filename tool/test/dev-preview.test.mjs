@@ -1954,6 +1954,12 @@ test(
           .filter((row) => row.textContent.includes("Пюпитр")).length`;
         assert.ok(await until(() => page.eval(`${named} > 0`)));
         assert.equal(await page.eval(named), 1);
+        // Sharing a digit with a feature does not make a suggestion that feature.
+        assert.equal(
+          await page.eval(`Array.from(document.querySelectorAll("#ft tbody tr.fr"))
+            .filter((row) => /Тур из 4 шагов|Ещё 4 подсказки/.test(row.textContent)).length`),
+          2,
+        );
         assert.deepEqual(page.errors, []);
       },
       {
@@ -1969,9 +1975,22 @@ test(
         ],
         suggestions: [
           { id: "ux-stand", kind: "add", title: "Пюпитр", area: "Reports" },
+          {
+            id: "cv-tour",
+            kind: "add",
+            title: "Тур из 4 шагов",
+            area: "Reports",
+          },
+          {
+            id: "cv-tips",
+            kind: "add",
+            title: "Ещё 4 подсказки",
+            area: "Reports",
+          },
         ],
         features: [
           { id: "ux-stand", name: "Пюпитр", area: "Reports", phase: "-" },
+          { id: "4", name: "Тур из 4 шагов", area: "Reports", phase: "-" },
         ],
       },
     );

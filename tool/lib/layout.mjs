@@ -6,6 +6,7 @@ import path from "node:path";
 import vm from "node:vm";
 import crypto from "node:crypto";
 import {
+  additionId,
   findTarget,
   labelOf,
   liveNorm,
@@ -1061,31 +1062,39 @@ export function fold(cfg, pm, { write = false } = {}) {
     }
   }
   const pmData = loadPlan(cfg);
-  const have = new Set(rows.map(idOf));
+  const have = new Set(rows.map(idOf)),
+    names = new Set(rows.map((r) => get(r, "name"))),
+    /** @type {Set<string>} */
+    added = new Set();
   /** @type {FoldResult["left"]} */
   const left = [];
   for (const sg of pmData.suggestions || []) {
-    // A name in another alphabet makes no id: the row then takes the suggestion's own, which the page knows it by.
-    const named = slug(sg.title),
-      id = named || slug(sg.id);
     if (
       sg.kind !== "add" ||
       ((pm.pmSuggestions || {})[sg.id] || {}).status !== "accepted" ||
-      have.has(id)
+      names.has(sg.title) ||
+      have.has(additionId(sg))
     )
       continue;
     const inColumns = Array.isArray(rows[0]) || (!rows.length && !isJson);
-    if (!id || (!named && inColumns && col.id == null)) {
+    const named = slug(sg.title);
+    // Two names of one fold that make the same id are two features, so the second takes the suggestion's own.
+    let id = added.has(additionId(sg)) ? slug(sg.id) : additionId(sg);
+    // With no place for an id, the name has to make it.
+    if (inColumns && col.id == null) id = named;
+    if (!id || have.has(id) || added.has(id)) {
       left.push({ id: sg.id, title: sg.title });
       continue;
     }
+    added.add(id);
+    names.add(sg.title);
     /** @type {FeatureSourceRow} */
     let row;
     if (inColumns) {
       row = [];
       const n = Math.max(...Object.values(col)) + 1;
       for (let i = 0; i < n; i++) row.push("");
-      if (!named) set(row, "id", id);
+      if (id !== named) set(row, "id", id);
       set(row, "area", sg.area || "");
       set(row, "name", sg.title);
       set(row, "desc", sg.proposal || "");
@@ -1096,7 +1105,7 @@ export function fold(cfg, pm, { write = false } = {}) {
       set(row, "src", "Accepted suggestion");
     } else
       row = {
-        ...(named ? {} : { id }),
+        ...(id === named ? {} : { id }),
         area: sg.area || "",
         name: sg.title,
         desc: sg.proposal || "",
