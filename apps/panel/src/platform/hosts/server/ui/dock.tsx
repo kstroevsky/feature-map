@@ -1,0 +1,180 @@
+import { useEffect, useReducer, useRef, useState } from "preact/hooks";
+import type { ServerLink } from "../link";
+import { Comments } from "./comments";
+import { countOpen, placeOf } from "./threads";
+import type { Translate } from "./words";
+
+const ROLES = { owner: "Owner", editor: "Editor", viewer: "Viewer" } as const;
+const WIDTH = 360;
+
+/** What is open on the map now, and where there is room beside it. */
+function look() {
+  const drawer = document.getElementById("drawer");
+  const details = drawer && !drawer.hidden ? drawer : null;
+  const place = placeOf(location.hash);
+  const title =
+    details?.querySelector(".dr-title") ??
+    document.querySelector('#nav a[aria-current="page"]');
+  const beside = (details?.offsetWidth ?? 0) + 8;
+  return {
+    place,
+    title: title?.firstChild?.textContent?.trim() || place,
+    right: innerWidth - beside > WIDTH + 8 ? beside : 8,
+  };
+}
+
+/** The map changes its address without an event, so an open panel looks again and again. */
+function useLook(active: boolean) {
+  const [seen, setSeen] = useState(look);
+  useEffect(() => {
+    if (!active) return;
+    const update = () =>
+      setSeen((last) => {
+        const next = look();
+        return JSON.stringify(next) === JSON.stringify(last) ? last : next;
+      });
+    update();
+    const timer = setInterval(update, 250);
+    return () => clearInterval(timer);
+  }, [active]);
+  return seen;
+}
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => [...word][0] ?? "")
+    .join("")
+    .toUpperCase();
+
+function Notice({ link, t }: { link: ServerLink; t: Translate }) {
+  if (link.status() === "signed-out") {
+    return (
+      <div className="notice" role="alert">
+        {t("You are signed out, so nothing you change is saved.")}
+        <a href={`/sign-in${location.hash}`}>{t("Sign in")}</a>
+      </div>
+    );
+  }
+  if (!link.roleChanged()) return null;
+  return (
+    <div className="notice" role="alert">
+      {t("Your access to this map has changed.")}
+      <button type="button" onClick={() => location.reload()}>
+        {t("Reload the page")}
+      </button>
+    </div>
+  );
+}
+
+/** What the server adds to the map: comments, and the person who is signed in. */
+export function Dock(props: {
+  link: ServerLink;
+  language: string;
+  t: Translate;
+}) {
+  const { link, language, t } = props;
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  const [open, setOpen] = useState<"comments" | "me" | null>(null);
+  const buttons = {
+    comments: useRef<HTMLButtonElement>(null),
+    me: useRef<HTMLButtonElement>(null),
+  };
+  const panel = useRef<HTMLDivElement>(null);
+  const seen = useLook(open === "comments");
+  useEffect(() => link.onChange(() => refresh(0)), [link]);
+  useEffect(() => {
+    if (open) panel.current?.focus();
+  }, [open]);
+  useEffect(() => {
+    if (open !== "me") return;
+    const close = () => setOpen(null);
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+
+  const state = link.state();
+  if (!state) return null;
+  const { me, names, comments } = state;
+  const n = countOpen(comments);
+  const close = () => {
+    if (open) buttons[open].current?.focus();
+    setOpen(null);
+  };
+  const button = (which: "comments" | "me") => ({
+    ref: buttons[which],
+    type: "button" as const,
+    "aria-expanded": open === which,
+    onClick: () => setOpen(open === which ? null : which),
+  });
+  return (
+    <div
+      onKeyDown={(event) => {
+        if (event.key === "Escape") close();
+      }}
+      // The dock is part of the page, and the page's own menus listen for clicks outside them.
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <div className="dock">
+        <button
+          {...button("comments")}
+          aria-label={t("Comments, open: {n}", { n })}
+          title={t("Comments")}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M3 4.5h14v9.5H9.5L6 17v-3H3z" />
+          </svg>
+          {n > 0 && <span className="n">{n}</span>}
+        </button>
+        <button
+          {...button("me")}
+          aria-label={t("{name}: account", { name: me.name })}
+          title={me.name}
+        >
+          {initials(me.name)}
+        </button>
+      </div>
+      {open === "comments" && (
+        <div
+          className="pop"
+          ref={panel}
+          role="dialog"
+          aria-label={t("Comments")}
+          tabIndex={-1}
+          style={{ right: `${seen.right}px` }}
+        >
+          <Comments
+            threads={comments}
+            names={names}
+            me={me}
+            place={seen.place}
+            title={seen.title}
+            language={language}
+            t={t}
+            send={link.request}
+            onClose={close}
+          />
+        </div>
+      )}
+      {open === "me" && (
+        <div className="menu" ref={panel} tabIndex={-1}>
+          <p>
+            <strong>{me.name}</strong>
+            <small>{t(ROLES[me.role])}</small>
+          </p>
+          {me.role === "owner" && <a href="/people">{t("People")}</a>}
+          {me.role !== "viewer" && (
+            <a href="/api/export" download>
+              {t("Download decisions")}
+            </a>
+          )}
+          <form method="post" action="/sign-out">
+            <button>{t("Sign out")}</button>
+          </form>
+        </div>
+      )}
+      <Notice link={link} t={t} />
+    </div>
+  );
+}
