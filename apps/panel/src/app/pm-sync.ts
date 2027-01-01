@@ -354,14 +354,11 @@ function resolveNames(isCurrentConnection: () => boolean) {
   PM.user.profiles(ids).then(
     (ps) => {
       if (!isCurrentConnection()) return;
-      if (ps) {
-        const names: Record<string, string> = {};
-        for (const id of ids) {
-          const entry = ps[id];
-          if (entry) names[id] = entry.name || "";
-        }
-        pmDatabase.mergeNames(names);
-      }
+      const names: Record<string, string> = {};
+      for (const id of ids) if (ps?.[id]) names[id] = ps[id].name || "";
+      pmDatabase.mergeNames(names);
+      // What is new was put into words without them.
+      pmDatabase.bumpVersion();
       rtScheduleRender();
     },
     () => {

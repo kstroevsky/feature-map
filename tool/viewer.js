@@ -2490,8 +2490,7 @@
 				prevHash: keep ? keep.prevHash : hashNow.indexOf(HASH) === 0 ? "" : hashNow
 			};
 			renderSequenceNav(ctx);
-			const phase = f.phase || "";
-			chrome.eyebrow.textContent = [f.area, ctx.opts.phaseName ? ctx.opts.phaseName(phase) : phase === "-" ? "not phased" : phase ? "Phase " + phase : ""].filter(Boolean).join(" · ");
+			showPlace(id);
 			chrome.title.textContent = f.name;
 			const bs = boardsFor(ctx.data, id, cmp ? "" : variant);
 			const total = countBindings(ctx.data, id);
@@ -2575,8 +2574,17 @@
 			};
 			return true;
 		}
+		/** The feature's area and phase, above its name. */
+		function showPlace(id) {
+			const { area, phase = "" } = ctx.data.features[id] || {};
+			ensureChrome().eyebrow.textContent = [area, ctx.opts.phaseName ? ctx.opts.phaseName(phase, id) : phase === "-" ? "not phased" : phase && "Phase " + phase].filter(Boolean).join(" · ");
+		}
 		function configure(nextOpts) {
-			ctx.opts = Object.assign({}, ctx.opts, nextOpts || {});
+			ctx.opts = {
+				...ctx.opts,
+				...nextOpts
+			};
+			if (ctx.cur) showPlace(ctx.cur.fid);
 		}
 		function preview(id, host, options) {
 			return renderStillPreview(ctx.data, ctx.opts, ctx.loader, id, host, options);

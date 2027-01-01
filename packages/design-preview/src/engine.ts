@@ -654,19 +654,7 @@ export function createDesignPreviewEngine(
           : hashNow,
     };
     renderSequenceNav(ctx);
-    const phase = f.phase || "";
-    chrome.eyebrow.textContent = [
-      f.area,
-      ctx.opts.phaseName
-        ? ctx.opts.phaseName(phase)
-        : phase === "-"
-          ? "not phased"
-          : phase
-            ? "Phase " + phase
-            : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    showPlace(id);
     chrome.title.textContent = f.name;
     const bs = boardsFor(ctx.data, id, cmp ? "" : variant);
     const total = countBindings(ctx.data, id);
@@ -775,8 +763,25 @@ export function createDesignPreviewEngine(
     return true;
   }
 
+  /** The feature's area and phase, above its name. */
+  function showPlace(id: string): void {
+    const { area, phase = "" } = ctx.data!.features[id] || {};
+    ensureChrome().eyebrow.textContent = [
+      area,
+      ctx.opts.phaseName
+        ? ctx.opts.phaseName(phase, id)
+        : phase === "-"
+          ? "not phased"
+          : phase && "Phase " + phase,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
   function configure(nextOpts?: FeatureBindOptions): void {
-    ctx.opts = Object.assign({}, ctx.opts, nextOpts || {});
+    ctx.opts = { ...ctx.opts, ...nextOpts };
+    // A link straight to a design opens it before the page says how it names phases.
+    if (ctx.cur) showPlace(ctx.cur.fid);
   }
 
   function preview(
