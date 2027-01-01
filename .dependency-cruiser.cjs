@@ -4,7 +4,7 @@ module.exports = {
       name: "no-circular-imports",
       severity: "error",
       from: {
-        path: "^(apps/panel/|packages/|hooks/|scripts/|tool/)",
+        path: "^(apps/panel/|apps/server/|packages/|hooks/|scripts/|tool/)",
       },
       to: { circular: true },
     },
@@ -15,6 +15,20 @@ module.exports = {
       to: {
         path: "^(apps/panel/dev/|packages/fixtures/|scripts/|tool/|hooks/|agents/)",
       },
+    },
+    {
+      name: "server-stands-alone",
+      severity: "error",
+      from: { path: "^apps/server/" },
+      to: {
+        path: "^(apps/panel/|packages/|scripts/|tool/|hooks/|agents/)",
+      },
+    },
+    {
+      name: "only-the-server-depends-on-the-server",
+      severity: "error",
+      from: { path: "^(apps/panel/|packages/|scripts/|tool/|hooks/)" },
+      to: { path: "^apps/server/" },
     },
     {
       name: "application-state-depends-on-ports-not-platform-adapters",
