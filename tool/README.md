@@ -271,7 +271,7 @@ If you pushed it, also `git push origin --delete feature-map`, and remove it fro
 
 ## The design runtime
 
-Claude Design boards run on a runtime the map carries (`runtime/dc-support.js`, or one adopted per canvas). Each sync records the runtime the canvas ships; when it changes, the plugin says so. `node $B render-check $CFG` opens every Claude Design board with bound elements in headless Chrome and counts those that appear, or says that there was nothing to check; `node $B runtime $CFG --try <file>` adopts a new runtime only if every board renders at least as many as with the current one, and never when no board could be compared. A runtime is never switched unchecked.
+Claude Design boards run on a runtime the map carries (`runtime/dc-support.js`, or one adopted per canvas). Each sync records the runtime the canvas ships; when it changes, the plugin says so. `node $B render-check $CFG` opens every Claude Design board with bound elements in headless Chrome and counts those that appear, or says that there was nothing to check. A board can draw other boards inside itself (`<dc-import name="Presets">` draws `Presets.dc.html`): the build gives their files to the map, and `render-check` names the ones that are missing beside the board or that the runtime did not draw, without failing. `node $B runtime $CFG --try <file>` adopts a new runtime only if every board renders at least as many as with the current one, and never when no board could be compared. A runtime is never switched unchecked.
 
 ## A coded checklist as the feature list; test runs, issues and parity
 

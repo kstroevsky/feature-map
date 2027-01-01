@@ -1019,11 +1019,23 @@
 	/**
 	* A board's HTML with the design runtime inlined and preview CSP hardening applied,
 	* as the viewer renders it (used by `bind.mjs render-check` as well as iframe srcdoc playback).
+	*
+	* The boards drawn inside it (`inside`, found in `boards`) go in as the runtime's own bundled files, since a sandboxed
+	* frame cannot fetch them. The runtime reads them once React is there, after this script. Their element keys belong to
+	* the board they come from, so they are left out.
 	*/
-	function withRuntime(html, rt, ref) {
+	function withRuntime(html, rt, ref, boards, inside) {
 		if (!html) return html;
 		let result = html;
 		if (rt) {
+			if (inside) {
+				const js = JSON.stringify;
+				const parts = Object.keys(inside).map((url) => {
+					const { html } = boards.find((x) => x.file === inside[url]);
+					return `${js(url)}:new Blob([${js(html.replace(/ data-fb-key="\d+"/g, ""))}])`;
+				});
+				rt += `\nwindow.__resourceBlobs={${parts.join()}}`.replace(/</g, "\\u003c");
+			}
 			const s = rt ? "script" : "";
 			const tag = `<${s}>${rt.replace(/<\/script/gi, "<\\/script")}</${s}>`;
 			const name = String(ref || "support.js").replace(/^\.?\//, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1033,46 +1045,35 @@
 		return hardenBoardHtml(result);
 	}
 	function createRuntimeLoader(getData, fetchFn = (...args) => fetch(...args)) {
-		let runtimeText = null;
-		const canvasCache = /* @__PURE__ */ new Map();
-		function getCanvas(cid) {
-			let pending = canvasCache.get(cid);
-			if (!pending) {
-				const def = canvasDef(getData(), cid);
-				if (!def) return Promise.reject(/* @__PURE__ */ new Error("canvas missing: " + cid));
-				const req = fetchFn(def.src).then((response) => {
-					if (!response.ok) throw new Error("boards file " + response.status);
-					return response.json();
+		const cache = /* @__PURE__ */ new Map();
+		/** Fetches a file once; a failed request is forgotten, so the next ask tries again. */
+		function load(url, what, read) {
+			let req = cache.get(url);
+			if (!req) {
+				const fresh = fetchFn(url).then((response) => {
+					if (!response.ok) throw new Error(what + response.status);
+					return read(response);
 				});
-				req.catch(() => {
-					if (canvasCache.get(cid) === req) canvasCache.delete(cid);
+				fresh.catch(() => {
+					if (cache.get(url) === fresh) cache.delete(url);
 				});
-				canvasCache.set(cid, req);
-				pending = req;
+				cache.set(url, req = fresh);
 			}
-			return pending;
+			return req;
+		}
+		function getCanvas(cid) {
+			const def = canvasDef(getData(), cid);
+			return def ? load(def.src, "boards file ", (response) => response.json()) : Promise.reject(/* @__PURE__ */ new Error("canvas missing: " + cid));
 		}
 		function getRuntime() {
-			const data = getData();
-			const runtimeUrl = data && data.runtime;
-			if (!runtimeUrl) return Promise.resolve("");
-			if (!runtimeText) {
-				const req = fetchFn(runtimeUrl).then((response) => {
-					if (!response.ok) throw new Error("runtime " + response.status);
-					return response.text();
-				});
-				req.catch(() => {
-					if (runtimeText === req) runtimeText = null;
-				});
-				runtimeText = req;
-			}
-			return runtimeText;
+			const url = getData()?.runtime;
+			return url ? load(url, "runtime ", (response) => response.text()) : Promise.resolve("");
 		}
-		function loadBoardHtml(canvas, file) {
+		function loadBoardHtml(canvas, file, before) {
 			return Promise.all([getCanvas(canvas.id), canvas.kind === "html" ? Promise.resolve("") : getRuntime()]).then(([payload, runtime]) => {
 				const entry = payload.boards.find((x) => x.file === file);
 				if (!entry) throw new Error("board missing");
-				return withRuntime(entry.html, runtime, canvas.runtimeRef);
+				return withRuntime(before && entry.prev || entry.html, runtime, canvas.runtimeRef, payload.boards, entry.inside);
 			});
 		}
 		function prevOf(cid, file) {
@@ -1085,8 +1086,7 @@
 			}).catch(() => null);
 		}
 		function reset() {
-			runtimeText = null;
-			canvasCache.clear();
+			cache.clear();
 		}
 		return {
 			getCanvas,
@@ -2112,9 +2112,9 @@
 					w.appendChild(i);
 					ctx.ui.fit.appendChild(w);
 					fr.prevWrap = w;
-					(c.kind === "html" ? Promise.resolve("") : ctx.loader.getRuntime()).then((rt) => {
+					ctx.loader.loadBoardHtml(c, fr.file, true).then((html) => {
 						if (!ctx.cur || ctx.cur.active !== fr || fr.prevWrap !== w) return;
-						i.srcdoc = injectStorageShim(withRuntime(p.html, rt, c.runtimeRef));
+						i.srcdoc = injectStorageShim(html);
 					});
 				}
 				ctx.cur.before = true;

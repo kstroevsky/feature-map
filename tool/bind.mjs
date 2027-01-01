@@ -878,6 +878,16 @@ async function main() {
   }
   if (cmd === "render-check") {
     const r = await renderCheck(cfg, { runtime: opts.runtime || null });
+    // Said, not failed: the design may have the same hole.
+    for (const m of r.missingScreens)
+      console.log(
+        `  ! ${m.canvas} · ${m.board}: embedded screen missing, its place stays empty: ${m.names.map((n) => n + ".dc.html").join(", ")}`,
+      );
+    for (const b of r.boards)
+      if (b.undrawn?.length)
+        console.log(
+          `  ! ${b.canvas} · ${b.board}: embedded screen not drawn by the runtime: ${b.undrawn.join(", ")}`,
+        );
     if (!r.chrome) {
       console.log("no Chrome found (set CHROME_PATH): nothing checked");
       return;

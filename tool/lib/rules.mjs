@@ -284,44 +284,67 @@ export function applyJsRules(src, rules) {
 }
 
 /**
- * The design files a board shows inside itself: `<dc-import name="Presets">` draws Presets.dc.html there, so the words
- * on that screen are not in the board's own file.
+ * The screens a board's markup draws inside itself: `<dc-import name="Presets">` draws Presets.dc.html there. What
+ * stands in a comment draws nothing.
+ * @param {string} src
+ * @returns {string[]}
+ */
+function importedNames(src) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  const tags = src
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .matchAll(/<dc-import\b((?:[^>"']|"[^"]*"|'[^']*')*)>/g);
+  for (const [, attrs] of tags) {
+    const a = parseAttrs(attrs);
+    const name = (a.name || a.component || "").trim();
+    if (name && !/[{}]/.test(name)) out.add(name);
+  }
+  return [...out];
+}
+
+/** The file of a screen drawn by its name, if it is there. @param {string} dir @param {string} name */
+const importedFile = (dir, name) =>
+  [name + ".dc.html", name + ".html"]
+    .map((f) => path.resolve(dir, f))
+    .find(
+      (f) => f.startsWith(path.resolve(dir) + path.sep) && fs.existsSync(f),
+    );
+
+/**
+ * Every screen a board draws inside itself, those drawn inside them included: each name with its file, and the names no
+ * file answers to. The design runtime looks for all of them beside the board it opened, whichever board names them.
  * @param {string} dir  the folder the board's own file is in
  * @param {string} src
- * @returns {Array<{ name: string, path: string }>}
+ * @returns {{ files: Map<string, string>, missing: string[] }}
  */
-export function importedFiles(dir, src) {
+export function embeddedScreens(dir, src) {
   /** @type {Map<string, string>} */
-  const out = new Map();
-  for (const m of src.matchAll(/<dc-import\b[^>]*?\sname\s*=\s*"([^"{}]+)"/g)) {
-    const name = m[1].trim();
-    if (out.has(name)) continue;
-    const file = [name + ".dc.html", name + ".html"]
-      .map((f) => path.resolve(dir, f))
-      .find(
-        (f) => f.startsWith(path.resolve(dir) + path.sep) && fs.existsSync(f),
-      );
-    if (file) out.set(name, file);
-  }
-  return [...out].map(([name, file]) => ({ name, path: file }));
+  const files = new Map();
+  /** @type {Set<string>} */
+  const missing = new Set();
+  /** @param {string} html */
+  const follow = (html) => {
+    for (const name of importedNames(html)) {
+      if (files.has(name) || missing.has(name)) continue;
+      const file = importedFile(dir, name);
+      if (!file) {
+        missing.add(name);
+        continue;
+      }
+      files.set(name, file);
+      follow(fs.readFileSync(file, "utf8"));
+    }
+  };
+  follow(src);
+  return { files, missing: [...missing] };
 }
 
 /** Every whole text a board can show, with what the boards inside it show. @param {string} dir @param {string} src */
 export function textsShown(dir, src) {
   const out = shownTexts(src);
-  /** @type {Set<string>} */
-  const seen = new Set();
-  /** @param {string} from @param {string} html */
-  const follow = (from, html) => {
-    for (const { path: file } of importedFiles(from, html)) {
-      if (seen.has(file)) continue;
-      seen.add(file);
-      const inner = fs.readFileSync(file, "utf8");
-      for (const t of shownTexts(inner)) out.add(t);
-      follow(path.dirname(file), inner);
-    }
-  };
-  follow(dir, src);
+  for (const file of embeddedScreens(dir, src).files.values())
+    for (const t of shownTexts(fs.readFileSync(file, "utf8"))) out.add(t);
   return out;
 }
 
@@ -333,9 +356,10 @@ export const boardTexts = (c, b) =>
 export const boardsInside = (c, b) =>
   b.image || b.missing
     ? []
-    : importedFiles(path.dirname(b.path), readBoard(c, b)).flatMap((x) =>
-        c.boards.filter((o) => o.path === x.path && o !== b),
-      );
+    : importedNames(readBoard(c, b)).flatMap((name) => {
+        const file = importedFile(path.dirname(b.path), name);
+        return c.boards.filter((o) => o.path === file && o !== b);
+      });
 
 /** A board's HTML as the tool reads it: the file itself, or for a screenshot the page made from its regions. */
 /** @param {LoadedCanvas} c @param {LoadedBoard} b */

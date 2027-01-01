@@ -9,7 +9,7 @@ import { collectBoard } from "./board.mjs";
 import { shortHash } from "./fingerprint.mjs";
 export { shortHash, elementPrint } from "./fingerprint.mjs";
 export { withKeys } from "./html.mjs";
-import { boundSource, loadRules } from "./rules.mjs";
+import { boundSource, embeddedScreens, loadRules } from "./rules.mjs";
 import {
   check,
   elementChanges,
@@ -697,12 +697,35 @@ export function build(
     const meta = fs.existsSync(path.join(hdir, ".meta.json"))
       ? JSON.parse(fs.readFileSync(path.join(hdir, ".meta.json"), "utf8"))
       : {};
+    /** Screens drawn inside a board that are no board of the canvas. @type {Map<string, string>} */
+    const parts = new Map();
+    /**
+     * What the board draws inside itself: the address the design runtime asks for each screen at, and its entry in this
+     * payload. A board inside itself is left out, as the runtime draws nothing there.
+     * @param {(typeof c.boards)[number]} b
+     * @param {string} src
+     */
+    const insideOf = (b, src) => {
+      /** @type {Record<string, string>} */
+      const inside = {};
+      for (const [name, file] of embeddedScreens(path.dirname(b.path), src)
+        .files) {
+        if (file === b.path) continue;
+        const board = c.boards.find((o) => o.path === file);
+        const entry =
+          board?.file ?? path.relative(c.dir, file).split(path.sep).join("/");
+        if (!board) parts.set(entry, file);
+        inside["./" + encodeURIComponent(name) + ".dc.html"] = entry;
+      }
+      return Object.keys(inside).length ? inside : undefined;
+    };
+    /** @type {{ id: string, boards: Array<{file: string, html: string | undefined, prev?: string, prevAt?: string, inside?: Record<string, string>}> }} */
     const payload = {
       id: c.id,
       boards: c.boards
         .filter((b) => !b.missing)
         .map((b) => {
-          /** @type {{file: string, html: string | undefined, prev?: string, prevAt?: string}} */
+          /** @type {(typeof payload.boards)[number]} */
           const entry = {
             file: b.file,
             html: collectBoard(c, b, { build: true, ctx }).html,
@@ -730,6 +753,11 @@ export function build(
               });
             }
           }
+          if (c.kind === "dc" && !b.image)
+            entry.inside = insideOf(
+              b,
+              fs.readFileSync(b.path, "utf8") + (entry.prev || ""),
+            );
           unbound.push({
             canvas: c.id,
             board: b.file,
@@ -745,6 +773,8 @@ export function build(
           return entry;
         }),
     };
+    for (const [file, from] of parts)
+      payload.boards.push({ file, html: fs.readFileSync(from, "utf8") });
     const name = "boards/" + c.id + ".json";
     fs.writeFileSync(path.join(out, name), JSON.stringify(payload));
     for (const b of c.boards.filter((x) => x.image && !x.missing)) {

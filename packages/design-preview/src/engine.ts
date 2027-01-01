@@ -205,11 +205,9 @@ export function createDesignPreviewEngine(
         w.appendChild(i);
         ctx.ui.fit.appendChild(w);
         fr.prevWrap = w;
-        void (
-          c.kind === "html" ? Promise.resolve("") : ctx.loader.getRuntime()
-        ).then((rt) => {
+        void ctx.loader.loadBoardHtml(c, fr.file, true).then((html) => {
           if (!ctx.cur || ctx.cur.active !== fr || fr.prevWrap !== w) return;
-          i.srcdoc = injectStorageShim(withRuntime(p.html, rt, c.runtimeRef));
+          i.srcdoc = injectStorageShim(html);
         });
       }
       ctx.cur.before = true;
