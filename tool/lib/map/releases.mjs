@@ -32,12 +32,23 @@ export const digestOf = (files) =>
 
 /**
  * The digest of each release's files. `node scripts/release-digest.mjs <commit>` prints the line for one.
- * @type {Record<string, string>}
+ * 0.13.0 has one for each merge that followed it: main said 0.13.0 until 0.14.0, and projects took their copy from main.
+ * @type {Record<string, string | string[]>}
  */
 export const RELEASES = {
   "0.11.0": digestOf(legacyVendorHashes["0.11.0"]),
   "0.12.0": "eebf591ce43862dcf5530349600f0434b751be050b77be845880537cfa577399",
   "0.12.1": "9ae07cf2dde9846ab9f86a9984b7d91f65736b6370a998a4461504463fe9da57",
+  "0.13.0": [
+    "13192907105abd970b5743c5e443c09adf525caf0c78b6e58c1968290ad27346",
+    "35396e24a99b400966d4cc241a111c9784f22d0500a9d4eaf22325ef11909bac",
+    "2ad790f479668c38d5166f997278a506980298959a263f5e99294358b279ce42",
+    "a2b8f96e9832805f78c602c59df0956cd50626714e58ba885c17dc5778b6e412",
+    "0fb3b82039fd96148a921335e29a863f9e6b43c909b445c5d2f09841de6fb78a",
+    "d496228865e1780b16a22c10e3eacbecda2852dc84bf1062e0378f57cf1da647",
+    "2201d37900c9592c8f0042547cb5ffcf4c0c39abf75d5a45d1b1957721575bfa",
+    "2cac11e158b776da90a8eadd769f540c52d2cc68e2b7b75395099edc786a7270",
+  ],
 };
 
 /** @type {Files | undefined} */
@@ -58,7 +69,8 @@ export function rememberSelf() {
 const isKnown = (files) => {
   const digest = digestOf(files);
   return (
-    Object.values(RELEASES).includes(digest) || digest === digestOf(ownFiles())
+    Object.values(RELEASES).flat().includes(digest) ||
+    digest === digestOf(ownFiles())
   );
 };
 

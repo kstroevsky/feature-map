@@ -2,6 +2,7 @@
 // Run: node --test tool/test/releases.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -99,6 +100,24 @@ test("this copy and the stored 0.11.0 one are known; one changed file is named",
     );
   });
   assert.equal(RELEASES["0.11.0"], digestOf(legacyVendorHashes["0.11.0"]));
+});
+
+test("each copy that main had while it said 0.13.0 is known, since any of them may be on a map's branch", () => {
+  const repo = path.resolve(import.meta.dirname, "../..");
+  for (const commit of [
+    ...["25ff3df", "9c80301", "d610547", "5a4850e"],
+    ...["2b29aec", "09f27f5", "902ec41", "df70f09"],
+  ]) {
+    const dir = place();
+    fs.mkdirSync(dir);
+    const tar = execFileSync("git", ["archive", commit, "tool"], {
+      cwd: repo,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    execFileSync("tar", ["-xf", "-", "-C", dir], { input: tar });
+    const { version, known, changed } = toolCheck(path.join(dir, "tool"));
+    assert.deepEqual([version, known, changed], ["0.13.0", true, []], commit);
+  }
 });
 
 test("a manifest rewritten to match the change does not help", () => {
