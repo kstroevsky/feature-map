@@ -105,17 +105,38 @@ export class People {
   }
 
   add(name: string, role: Role): { person: Person; link: string } {
-    const given = name.trim().replace(/\s+/g, " ");
-    if (!given || given.length > 60) {
-      throw refuse("The name must have 1 to 60 characters.");
-    }
     this.#checkRole(role);
-    if (this.#active().some((one) => sameName(one.name, given))) {
-      throw refuse("Someone with this name is already here.");
+    return this.#add(this.#freeName(name), role);
+  }
+
+  /** While nobody has joined: a link for the first owner, who chooses their name with it. */
+  firstOwnerLink(): string | null {
+    const [first, ...others] = this.#active();
+    if (!first) return this.#add("", "owner").link;
+    return others.length || first.name ? null : this.newLink(first.id);
+  }
+
+  /** For whoever runs the server: a link for an owner, new or locked out. */
+  ownerLink(name?: string): string {
+    if (name !== undefined) {
+      const known = this.#active().find((one) => sameName(one.name, name));
+      if (!known) return this.add(name, "owner").link;
+      if (known.role !== "owner") this.setRole(known.id, "owner");
+      return this.newLink(known.id);
     }
+    const first = this.firstOwnerLink();
+    if (first) return first;
+    const owners = this.#active().filter((one) => one.role === "owner");
+    if (owners.length === 1) return this.newLink(owners[0]!.id);
+    throw new Error(
+      `Say whose link with --name. Owners: ${owners.map((one) => one.name).join(", ")}.`,
+    );
+  }
+
+  #add(name: string, role: Role): { person: Person; link: string } {
     const person: SavedPerson = {
       id: `p-${randomBytes(9).toString("base64url")}`,
-      name: given,
+      name,
       role,
       password: null,
     };
@@ -142,9 +163,11 @@ export class People {
   }
 
   /** Use a link: choose the password and sign in. */
-  async join(link: string, password: string): Promise<string> {
+  async join(link: string, password: string, name = ""): Promise<string> {
     const gone = "This link no longer works. Ask an owner for a new one.";
-    if (!this.byLink(link)) throw refuse(gone);
+    const invited = this.byLink(link);
+    if (!invited) throw refuse(gone);
+    const given = invited.name || this.#freeName(name);
     if (
       password.length < PASSWORD_LENGTH.min ||
       password.length > PASSWORD_LENGTH.max
@@ -159,12 +182,12 @@ export class People {
     const others = (secret: Secret) => secret.person !== person.id;
     this.#save({
       people: this.#saved.people.map((one) =>
-        one.id === person.id ? { ...one, password: hash } : one,
+        one.id === person.id ? { ...one, name: given, password: hash } : one,
       ),
       links: this.#saved.links.filter(others),
       sessions: [...this.#saved.sessions.filter(others), session.saved],
     });
-    this.#failures.clear(nameKey(person.name));
+    this.#failures.clear(nameKey(given));
     this.#tell(person.id);
     return session.secret;
   }
@@ -237,6 +260,17 @@ export class People {
       throw new Error("There are already people on this server.");
     }
     this.#save(saved);
+  }
+
+  #freeName(name: string): string {
+    const given = name.trim().replace(/\s+/g, " ");
+    if (!given || given.length > 60) {
+      throw refuse("The name must have 1 to 60 characters.");
+    }
+    if (this.#active().some((one) => sameName(one.name, given))) {
+      throw refuse("Someone with this name is already here.");
+    }
+    return given;
   }
 
   #active(): SavedPerson[] {

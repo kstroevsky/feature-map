@@ -5,6 +5,7 @@ const RU: Record<string, string> = {
   Password: "Пароль",
   "Forgot the password? Ask an owner of the map for a new link.":
     "Забыли пароль? Попросите новую ссылку у владельца карты.",
+  Welcome: "Здравствуйте",
   "Welcome, {name}": "Здравствуйте, {name}",
   "Choose a password of 12 characters or more. You will sign in with your name and this password.":
     "Придумайте пароль не короче 12 символов. Входить вы будете по имени и этому паролю.",

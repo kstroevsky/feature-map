@@ -85,8 +85,8 @@ export function pages(language: string) {
 
     join: (name: string, error = "") =>
       page(
-        t("Welcome, {name}", { name }),
-        `<form method="post" class="card">${alert(error)}<p>${t("Choose a password of 12 characters or more. You will sign in with your name and this password.")}</p><label>${t("Name")}<input value="${escape(name)}" autocomplete="username" readonly></label><label>${t("Password")}<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required autofocus></label><button class="main">${t("Open the map")}</button></form>`,
+        name ? t("Welcome, {name}", { name }) : t("Welcome"),
+        `<form method="post" class="card">${alert(error)}<p>${t("Choose a password of 12 characters or more. You will sign in with your name and this password.")}</p><label>${t("Name")}<input ${name ? `value="${escape(name)}" readonly` : 'name="name" maxlength="60" required autofocus'} autocomplete="username"></label><label>${t("Password")}<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="200" required${name ? " autofocus" : ""}></label><button class="main">${t("Open the map")}</button></form>`,
       ),
 
     people: (

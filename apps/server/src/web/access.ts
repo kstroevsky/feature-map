@@ -62,7 +62,7 @@ export function createAccess(options: {
     try {
       setCookie(
         res,
-        await people.join(link, field("password")),
+        await people.join(link, field("password"), field("name")),
         SESSION_SECONDS,
       );
       redirect(res, "/");

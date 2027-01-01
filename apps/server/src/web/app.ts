@@ -84,6 +84,8 @@ export function createApp(options: AppOptions): App {
   }
 
   function fail(req: IncomingMessage, res: ServerResponse, error: unknown) {
+    // The browser left before it got an answer.
+    if (res.destroyed) return;
     const known = error instanceof Refusal || error instanceof Foreign;
     if (!known) console.error("A request failed:", error);
     if (res.headersSent) return res.destroy();

@@ -153,6 +153,15 @@ describe("signing in", () => {
     );
   });
 
+  it("asks the first owner for their name too", async () => {
+    const link = people.firstOwnerLink()!;
+    expect(await (await call(`/join/${link}`)).text()).toContain('name="name"');
+    const wrong = await call(`/join/${link}`, { form: { password: PASSWORD } });
+    expect(wrong.status).toBe(400);
+    await call(`/join/${link}`, { form: { name: "Anna", password: PASSWORD } });
+    expect(people.list()).toMatchObject([{ name: "Anna", role: "owner" }]);
+  });
+
   it("speaks the language of the map", async () => {
     fs.writeFileSync(
       path.join(dir, "map/data/project.js"),

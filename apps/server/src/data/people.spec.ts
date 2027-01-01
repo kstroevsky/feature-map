@@ -187,6 +187,49 @@ describe("People", () => {
     people.remove(invited.id);
   });
 
+  it("lets the first owner choose their name with their link", async () => {
+    const people = open();
+    const link = people.firstOwnerLink()!;
+    expect(people.byLink(link)).toMatchObject({ name: "", role: "owner" });
+    await expect(people.join(link, PASSWORD)).rejects.toThrow(/name/i);
+    const session = await people.join(link, PASSWORD, " Anna ");
+    expect(people.bySession(session)).toMatchObject({
+      name: "Anna",
+      role: "owner",
+    });
+    expect(people.firstOwnerLink()).toBeNull();
+  });
+
+  it("gives the first owner a new link at each start until they join", () => {
+    const people = open();
+    const first = people.firstOwnerLink()!;
+    const second = people.firstOwnerLink()!;
+    expect(people.byLink(first)).toBeNull();
+    expect(people.byLink(second)).not.toBeNull();
+    expect(people.list()).toHaveLength(1);
+  });
+
+  it("keeps the name that an owner gave, whatever the link's page sends", async () => {
+    const people = open();
+    const { link } = people.add("Boris", "editor");
+    const session = await people.join(link, PASSWORD, "Anna");
+    expect(people.bySession(session)?.name).toBe("Boris");
+  });
+
+  it("gives an owner a link from the server's own command line", async () => {
+    const people = open();
+    const anna = people.ownerLink("Anna");
+    await people.join(anna, PASSWORD);
+    expect(people.byLink(people.ownerLink())?.name).toBe("Anna");
+    people.add("Boris", "viewer");
+    expect(people.byLink(people.ownerLink("boris"))).toMatchObject({
+      name: "Boris",
+      role: "owner",
+    });
+    await people.join(people.ownerLink("Boris"), PASSWORD);
+    expect(() => people.ownerLink()).toThrow(/Anna, Boris/);
+  });
+
   it("refuses a second person with the same name, an empty name and an unknown role", () => {
     const people = open();
     people.add("Anna", "owner");
