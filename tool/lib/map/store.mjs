@@ -43,7 +43,7 @@ const inStore = (store, args, input) =>
     store,
     // A person may have Git keep a history of every ref: here it would only grow.
     [`--git-dir=${store}`, "-c", "core.logAllRefUpdates=false", ...args],
-    { input },
+    { input, env: { LC_ALL: "C" } }, // what it says is read below
   );
 
 /** Makes an object of a value. @param {string} store @param {string} value */
@@ -121,6 +121,9 @@ export function swapLock(store, ref, mine, free) {
     inStore(store, ["update-ref", ref, next, id || "0".repeat(next.length)]);
   } catch (e) {
     drop(store, next);
+    // A free lock always looks the same. Who was faster may have given it back by now, and only Git saw them.
+    const { stderr } = /** @type {{ stderr?: Buffer }} */ (e);
+    if (/ but expected /.test(String(stderr))) return false;
     if (mend(file) || now() !== before || fs.existsSync(`${file}.lock`))
       return false;
     throw e; // nobody was faster: Git cannot change it
