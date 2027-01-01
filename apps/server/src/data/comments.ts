@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
+import { Limiter } from "../limiter";
 import { Refusal } from "../refusal";
 import { readJson, writeFileAtomic } from "./files";
 import type { Person } from "./people";
@@ -27,20 +28,46 @@ const LIMITS = {
   title: 200,
   threads: 5000,
   answers: 500,
+  bytes: 16 * 1024 * 1024,
+  /** From one person in ten minutes. */
+  recent: 60,
 };
 const refuse = (message: string) => new Refusal("invalid_argument", message);
 const newId = () => randomBytes(9).toString("base64url");
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+/** Whether what a copy holds can be shown and answered. */
+export const isThreads = (given: unknown): given is Thread[] =>
+  Array.isArray(given) &&
+  given.every(
+    (one) =>
+      isObject(one) &&
+      typeof one.id === "string" &&
+      typeof one.place === "string" &&
+      Array.isArray(one.messages) &&
+      one.messages.every((message) => isObject(message)),
+  );
 
 /** Conversations about a place in the map. They stay on this server: `fold` does not read them. */
 export class Comments {
   readonly #file: string;
   readonly #now: () => number;
   readonly #listeners = new Set<(id: string, thread: Thread | null) => void>();
+  readonly #recent: Limiter;
+  readonly #bytes: number;
   #threads: Thread[];
 
-  constructor(dir: string, now: () => number = Date.now) {
+  constructor(
+    dir: string,
+    now: () => number = Date.now,
+    limits: { bytes?: number } = {},
+  ) {
     this.#file = path.join(dir, "comments.json");
     this.#now = now;
+    this.#recent = new Limiter(LIMITS.recent, 10 * 60 * 1000, now);
+    this.#bytes = limits.bytes ?? LIMITS.bytes;
     this.#threads = readJson<Thread[]>(this.#file, []);
   }
 
@@ -134,6 +161,13 @@ export class Comments {
     if (given.length > LIMITS.text) {
       throw refuse("The comment is too long: 4,000 characters at most.");
     }
+    if (this.#recent.isFull(person.id)) {
+      throw new Refusal("quota_exceeded", "Wait a few minutes, then go on.");
+    }
+    if (JSON.stringify(this.#threads).length + given.length > this.#bytes) {
+      throw new Refusal("quota_exceeded", "There are too many comments.");
+    }
+    this.#recent.add(person.id);
     const at = new Date(this.#now()).toISOString();
     return { id: newId(), by: person.id, at, text: given };
   }

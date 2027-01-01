@@ -29,6 +29,7 @@ export interface Change {
 
 const UNSAFE = new Set(["__proto__", "constructor", "prototype"]);
 const KEY_LENGTH = 200;
+const MB = 1024 * 1024;
 
 const isObject = (value: unknown): value is Document =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -54,23 +55,53 @@ function merge(current: Document, patch: Document): Document {
   return out;
 }
 
+const isText = (value: unknown) => typeof value === "string";
+
+/** Lists that every page goes through: one that is no list would stop the page for everyone. */
+function checkLists(collection: string, id: string, value: Document): void {
+  const isList = (list: unknown, item: (one: unknown) => boolean) =>
+    list === undefined ||
+    list === null ||
+    (Array.isArray(list) && list.every(item));
+  const wrong =
+    collection === "pmFeatures" &&
+    !isList(value.links, (one) => isObject(one) && isText(one.to))
+      ? "links"
+      : collection === "pmLists" && !isList(value.ids, isText)
+        ? "ids"
+        : null;
+  if (wrong) {
+    const text = `${wrong} of "${id}" in ${collection} is not a usable list`;
+    throw new Refusal("invalid_argument", text);
+  }
+}
+
 /** The team's calls, one file per collection, written before anyone is told of a change. */
 export class DocumentStore {
   readonly #folder: string;
   readonly #log: string;
   readonly #documentBytes: number;
   readonly #documents: number;
+  readonly #collectionBytes: number;
+  readonly #logBytes: number;
   readonly #listeners = new Set<(change: Change) => void>();
   #all = new Map<string, Map<string, Document>>();
 
   constructor(
     dir: string,
-    limits: { documentBytes?: number; documents?: number } = {},
+    limits: {
+      documentBytes?: number;
+      documents?: number;
+      collectionBytes?: number;
+      logBytes?: number;
+    } = {},
   ) {
     this.#folder = path.join(dir, "documents");
     this.#log = path.join(dir, "log.jsonl");
     this.#documentBytes = limits.documentBytes ?? 256 * 1024;
     this.#documents = limits.documents ?? 20_000;
+    this.#collectionBytes = limits.collectionBytes ?? 16 * MB;
+    this.#logBytes = limits.logBytes ?? 50 * MB;
     fs.mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
     for (const name of COLLECTIONS) {
       const saved = readJson<Record<string, Document>>(this.#file(name), {});
@@ -94,7 +125,7 @@ export class DocumentStore {
   }
 
   set(collection: string, id: string, value: unknown, person: string): void {
-    const next = this.#valid(id, value);
+    const next = this.#valid(collection, id, value);
     if (collection === LOG) {
       this.#append({ key: id, ...next, by: person });
       return;
@@ -103,7 +134,7 @@ export class DocumentStore {
   }
 
   update(collection: string, id: string, patch: unknown, person: string): void {
-    const changes = this.#valid(id, patch);
+    const changes = this.#valid(collection, id, patch);
     const before = this.#collection(collection).get(id);
     if (!before) {
       throw new Refusal("invalid_argument", "There is no such document");
@@ -124,7 +155,9 @@ export class DocumentStore {
       const entries = Object.entries(documents[name] ?? {});
       return [
         name,
-        new Map(entries.map(([id, value]) => [id, this.#valid(id, value)])),
+        new Map(
+          entries.map(([id, value]) => [id, this.#valid(name, id, value)]),
+        ),
       ] as const;
     });
     for (const [name, docs] of checked) this.#write(name, docs);
@@ -140,13 +173,14 @@ export class DocumentStore {
     return docs;
   }
 
-  #valid(id: string, value: unknown): Document {
+  #valid(collection: string, id: string, value: unknown): Document {
     if (!id || id.length > KEY_LENGTH || UNSAFE.has(id)) {
       throw new Refusal("invalid_argument", "Unusable document name");
     }
     if (!isObject(value)) {
       throw new Refusal("invalid_argument", "A document must be an object");
     }
+    checkLists(collection, id, value);
     return clean(value) as Document;
   }
 
@@ -170,20 +204,31 @@ export class DocumentStore {
     if (value === null) {
       docs.delete(id);
     } else {
-      if (Buffer.byteLength(JSON.stringify(value)) > this.#documentBytes) {
+      const size = Buffer.byteLength(JSON.stringify(value));
+      if (size > this.#documentBytes) {
         throw new Refusal("quota_exceeded", "The document is too big");
       }
       if (!docs.has(id) && docs.size >= this.#documents) {
         throw new Refusal("quota_exceeded", "The collection is full");
       }
+      const before = docs.get(id);
       docs.set(id, value);
+      // A full one can still be made smaller.
+      const grows = size > Buffer.byteLength(JSON.stringify(before ?? null));
+      if (grows && this.#textOf(docs).length > this.#collectionBytes) {
+        throw new Refusal("quota_exceeded", "The collection is full");
+      }
     }
     this.#write(collection, docs);
     for (const tell of this.#listeners) tell({ collection, id, value });
   }
 
+  #textOf(docs: Map<string, Document>): string {
+    return JSON.stringify(Object.fromEntries(docs), null, 1);
+  }
+
   #write(collection: string, docs: Map<string, Document>): void {
-    const text = JSON.stringify(Object.fromEntries(docs), null, 1);
+    const text = this.#textOf(docs);
     this.#onDisk(() => writeFileAtomic(this.#file(collection), text));
     this.#all.set(collection, docs);
   }
@@ -193,9 +238,13 @@ export class DocumentStore {
     if (Buffer.byteLength(line) > this.#documentBytes) {
       throw new Refusal("quota_exceeded", "The log entry is too big");
     }
-    this.#onDisk(() =>
-      fs.appendFileSync(this.#log, `${line}\n`, { mode: 0o600 }),
-    );
+    this.#onDisk(() => {
+      const size = fs.statSync(this.#log, { throwIfNoEntry: false })?.size ?? 0;
+      if (size > this.#logBytes) {
+        fs.renameSync(this.#log, this.#log.replace(/jsonl$/, "before.jsonl"));
+      }
+      fs.appendFileSync(this.#log, `${line}\n`, { mode: 0o600 });
+    });
   }
 
   #onDisk(write: () => void): void {

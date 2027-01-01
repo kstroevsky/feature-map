@@ -103,4 +103,21 @@ describe("Comments", () => {
       [id, 0],
     ]);
   });
+
+  it("takes sixty comments in ten minutes from one person, and has an end", () => {
+    let now = Date.parse("2027-01-01T10:00:00Z");
+    const comments = new Comments(dir, () => now, { bytes: 20_000 });
+    const say = (who: Person, text = "x") =>
+      comments.start(who, { place: "a", title: "", text });
+    for (let i = 0; i < 60; i++) say(vera);
+    expect(() => say(vera)).toThrow(/wait/i);
+    say(boris);
+    now += 10 * 60 * 1000 + 1;
+    say(vera);
+    const before = comments.all().length;
+    expect(() => {
+      for (let i = 0; i < 10; i++) say(anna, "y".repeat(3000));
+    }).toThrow(/too many comments/);
+    expect(comments.all().length).toBeLessThan(before + 10);
+  });
 });

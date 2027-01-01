@@ -168,4 +168,47 @@ describe("DocumentStore", () => {
     expect(store.all()).not.toHaveProperty("pmLog");
     expect(code(() => store.remove("pmLog", "op-1"))).toBe("invalid_argument");
   });
+
+  it("does not let one collection grow without end", () => {
+    const store = new DocumentStore(dir, { collectionBytes: 1000 });
+    store.set("pmIdeas", "a", { text: "x".repeat(600) }, "anna");
+    expect(() =>
+      store.set("pmIdeas", "b", { text: "x".repeat(600) }, "anna"),
+    ).toThrow(/full/);
+    store.set("pmFeatures", "b", { note: "x".repeat(600) }, "anna");
+    expect(store.get("pmIdeas", "b")).toBeNull();
+    store.set("pmIdeas", "a", { text: "short" }, "anna");
+  });
+
+  it("refuses lists that would stop the page for everyone", () => {
+    const store = new DocumentStore(dir);
+    for (const links of ["x", [null], [{ kind: "needs" }]]) {
+      expect(() => store.set("pmFeatures", "a", { links }, "anna")).toThrow(
+        /links/,
+      );
+    }
+    expect(() => store.set("pmLists", "a", { ids: 5 }, "anna")).toThrow(/ids/);
+    expect(() => store.set("pmLists", "a", { ids: [5] }, "anna")).toThrow(
+      /ids/,
+    );
+    const links = [{ to: "b", kind: "needs" }];
+    store.set("pmFeatures", "a", { links }, "anna");
+    store.set("pmFeatures", "b", { links: null }, "anna");
+    store.set("pmLists", "a", { title: "Mine", ids: ["a"] }, "anna");
+    expect(() => store.update("pmLists", "a", { ids: {} }, "anna")).toThrow(
+      /ids/,
+    );
+  });
+
+  it("starts the log anew when it is big, and keeps the one before", () => {
+    const store = new DocumentStore(dir, { logBytes: 500 });
+    for (let i = 0; i < 30; i++) store.set("pmLog", `op-${i}`, { i }, "anna");
+    const files = fs.readdirSync(dir).filter((name) => /^log/.test(name));
+    expect(files.sort()).toEqual(["log.before.jsonl", "log.jsonl"]);
+    const size = files.reduce(
+      (sum, name) => sum + fs.statSync(path.join(dir, name)).size,
+      0,
+    );
+    expect(size).toBeLessThan(1200);
+  });
 });
