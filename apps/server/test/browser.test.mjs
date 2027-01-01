@@ -207,6 +207,23 @@ test(
     await anna.page.eval(`void (location.hash = "decisions")`);
     await anna.sees(".dock .n", "1");
     await anna.press(".dock button");
+    await anna.sees("article a", "Review a feature");
+    const kept = await anna.page.eval(`(async () => {
+      const dock = document.querySelector("#server-dock").shadowRoot;
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+      let kept = 0;
+      for (let i = 0; i < 6; i++) {
+        dock.querySelector("article a").click();
+        await wait(50);
+        [...dock.querySelectorAll("article button")].find((one) => one.textContent === "Reply").click();
+        await wait(350);
+        if (dock.querySelector("article textarea")) kept++;
+        location.hash = "decisions";
+        await wait(300 + i * 30);
+      }
+      return kept;
+    })()`);
+    assert.equal(kept, 6, "a reply begun right after a link stays open");
     await anna.press("article a", "Review a feature");
     await anna.is("the feature", `!document.getElementById("drawer").hidden`);
     await anna.press("article button", "Reply");

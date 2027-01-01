@@ -30,19 +30,23 @@ function look() {
   };
 }
 
-/** The map changes its address without an event, so open comments look again and again. */
+/** The map often changes its address without an event, so open comments look again and again. */
 function useLook() {
   const [seen, setSeen] = useState(look);
-  useEffect(() => {
-    const timer = setInterval(
-      () =>
-        setSeen((last) => {
-          const next = look();
-          return JSON.stringify(next) === JSON.stringify(last) ? last : next;
-        }),
-      250,
-    );
-    return () => clearInterval(timer);
+  useLayoutEffect(() => {
+    const again = () =>
+      setSeen((last) => {
+        const next = look();
+        return JSON.stringify(next) === JSON.stringify(last) ? last : next;
+      });
+    const timer = setInterval(again, 250);
+    // A link does tell. Following it late would close a reply that was just begun,
+    // so this listens from the start, and not only once the browser has drawn.
+    window.addEventListener("hashchange", again);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("hashchange", again);
+    };
   }, []);
   return seen;
 }
