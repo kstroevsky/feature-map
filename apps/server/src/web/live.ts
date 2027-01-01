@@ -5,9 +5,11 @@ interface Listener {
   person: string;
   session: string;
   res: ServerResponse;
+  /** Waiting bytes after which this browser is too slow: it reconnects and starts afresh. */
+  patience: number;
 }
 
-/** Waiting bytes after which a browser is too slow: it reconnects and starts afresh. */
+/** Waiting bytes of changes, on top of the whole state that each connection begins with. */
 const TOO_FAR_BEHIND = 8 * 1024 * 1024;
 
 const block = (event: string, data: unknown, at: number) =>
@@ -44,17 +46,19 @@ export class Live {
       "cache-control": "no-store, no-transform",
       "x-accel-buffering": "no",
     });
-    const listener = { person: person.id, session, res };
+    const text = `retry: 2000\n\n${block("state", state, this.#last)}`;
+    const patience = Buffer.byteLength(text) + TOO_FAR_BEHIND;
+    const listener = { person: person.id, session, res, patience };
     this.#listeners.add(listener);
     res.on("close", () => this.#listeners.delete(listener));
-    res.write(`retry: 2000\n\n${block("state", state, this.#last)}`);
+    res.write(text);
   }
 
   tell(event: string, data: unknown): void {
     this.#last += 1;
     const text = block(event, data, this.#last);
-    for (const { res } of this.#listeners) {
-      if (res.writableLength > TOO_FAR_BEHIND) res.destroy();
+    for (const { res, patience } of this.#listeners) {
+      if (res.writableLength > patience) res.destroy();
       else res.write(text);
     }
   }

@@ -8,10 +8,19 @@ export const STATUS: Record<RefusalCode, number> = {
   unavailable: 503,
 };
 
+/** What every answer says to the browser. */
+export function protect(res: ServerResponse, origin: string): void {
+  // A site on the same domain would get these with the person's cookie.
+  res.setHeader("cross-origin-resource-policy", "same-origin");
+  res.setHeader("x-content-type-options", "nosniff");
+  if (origin.startsWith("https:")) {
+    res.setHeader("strict-transport-security", "max-age=2592000");
+  }
+}
+
 /** Only the map itself may show its files in a frame, and nobody the map. */
 export function secure(res: ServerResponse, policy: string): void {
   res.setHeader("content-security-policy", policy);
-  res.setHeader("x-content-type-options", "nosniff");
   // Not "no-referrer": with it browsers send forms with `Origin: null`.
   res.setHeader("referrer-policy", "same-origin");
 }

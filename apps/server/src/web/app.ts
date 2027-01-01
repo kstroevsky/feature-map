@@ -3,7 +3,15 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { Refusal } from "../refusal";
 import { createAccess, sendPage } from "./access";
 import { createApi } from "./api";
-import { readCookie, redirect, secure, send, sendJson, STATUS } from "./http";
+import {
+  protect,
+  readCookie,
+  redirect,
+  secure,
+  send,
+  sendJson,
+  STATUS,
+} from "./http";
 import { Live } from "./live";
 import { MapFiles } from "./map-files";
 import { pages } from "./pages";
@@ -48,7 +56,9 @@ export function createApp(options: AppOptions): App {
         : files.find(path);
     if (!file) throw new Missing();
     const isMap = path === "/" || path === "/index.html";
-    secure(res, `frame-ancestors ${isMap ? "'none'" : "'self'"}`);
+    // A picture can hold scripts, which run when it is opened by itself.
+    const sandbox = file.type === "image/svg+xml" ? "; sandbox" : "";
+    secure(res, `frame-ancestors ${isMap ? "'none'" : "'self'"}${sandbox}`);
     // Kept by the browser, but asked about each time: a new build shows at once.
     res.setHeader("cache-control", "private, no-cache");
     if (file.etag) {
@@ -122,6 +132,7 @@ export function createApp(options: AppOptions): App {
   return {
     async handle(req, res) {
       try {
+        protect(res, origin);
         const path = (req.url ?? "/").split("?")[0]!;
         await route({
           req,

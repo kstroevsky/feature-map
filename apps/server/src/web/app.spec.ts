@@ -275,6 +275,27 @@ describe("the map's files", () => {
     });
   });
 
+  it("runs no script of a picture that is opened by itself", async () => {
+    const { cookie } = await person("Vera", "viewer");
+    fs.writeFileSync(path.join(dir, "map/logo.svg"), "<svg/>");
+    const svg = await call("/logo.svg", { cookie });
+    expect(svg.headers.get("content-security-policy")).toContain("sandbox");
+    const page = await call("/", { cookie });
+    expect(page.headers.get("content-security-policy")).not.toContain(
+      "sandbox",
+    );
+  });
+
+  it("lets no other site load them, not even one on the same domain", async () => {
+    const { cookie } = await person("Vera", "viewer");
+    for (const url of ["/data/project.js", "/", "/api/me", "/sign-in"]) {
+      const { headers } = await call(url, { cookie });
+      expect(headers.get("cross-origin-resource-policy")).toBe("same-origin");
+      expect(headers.get("x-content-type-options")).toBe("nosniff");
+      expect(headers.get("strict-transport-security")).toBeNull();
+    }
+  });
+
   it("serves a rebuilt map at once, and an unchanged file only once", async () => {
     const { cookie } = await person("Anna", "viewer");
     const first = await call("/app/fm-panel.js", { cookie });
@@ -523,6 +544,12 @@ describe("live changes", () => {
     expect((await call("/api/live", { cookie: boris.cookie })).status).toBe(
       401,
     );
+  });
+
+  it("only says that it is there when a program asks for no more", async () => {
+    const { cookie } = await person("Vera", "viewer");
+    const head = await call("/api/live", { cookie, method: "HEAD" });
+    expect(head.status).toBe(404);
   });
 
   it("ends when the person signs out", async () => {

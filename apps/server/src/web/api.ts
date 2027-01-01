@@ -101,6 +101,8 @@ export function createApi(options: AppOptions, live: Live) {
       case "me":
         return sendJson(res, 200, me(person));
       case "live":
+        // Never answered otherwise: there is no end to wait for.
+        if (req.method === "HEAD") throw new Missing();
         return live.add(res, person, session, {
           me: me(person),
           names: people.names(),
