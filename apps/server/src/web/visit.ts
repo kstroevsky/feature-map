@@ -40,3 +40,18 @@ export class Missing extends Refusal {
     super("invalid_argument", "There is no such page.");
   }
 }
+
+/**
+ * Waits for what a request brings, and then looks who sent it. It may arrive
+ * slowly, and by then the person may have lost the access they began with.
+ */
+export async function arrived<T>(
+  people: People,
+  session: string,
+  body: Promise<T>,
+): Promise<{ body: T; person: Person }> {
+  const read = await body;
+  const person = people.bySession(session);
+  if (!person) throw new Refusal("revoked", "You are signed out.");
+  return { body: read, person };
+}

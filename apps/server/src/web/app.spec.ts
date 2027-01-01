@@ -296,6 +296,39 @@ describe("decisions", () => {
     }
   });
 
+  it("saves nothing from someone who lost access while their request was arriving", async () => {
+    await person("Anna", "owner");
+    const boris = await person("Boris", "editor");
+    const request = http.request(`${origin}/api/db/pmFeatures/a`, {
+      method: "PUT",
+      headers: { origin, cookie: boris.cookie },
+    });
+    const answered = new Promise<number | undefined>((done) =>
+      request.once("response", (response) => {
+        response.resume();
+        done(response.statusCode);
+      }),
+    );
+    request.write('{"note":');
+    await new Promise((done) => setTimeout(done, 50));
+    people.setRole(boris.id, "viewer");
+    request.end('"late"}');
+    expect(await answered).toBe(403);
+    expect(documents.get("pmFeatures", "a")).toBeNull();
+  });
+
+  it("removes a decision only when asked to, not for a kind of request it does not know", async () => {
+    const boris = await person("Boris", "editor");
+    documents.set("pmFeatures", "a", { note: "kept" }, boris.id);
+    const answer = await call("/api/db/pmFeatures/a", {
+      cookie: boris.cookie,
+      method: "POST",
+      json: {},
+    });
+    expect(answer.ok).toBe(false);
+    expect(documents.get("pmFeatures", "a")).toMatchObject({ note: "kept" });
+  });
+
   it("answers broken and oversized requests without saving anything", async () => {
     const { cookie } = await person("Boris", "editor");
     const headers = { cookie, origin, "content-type": "application/json" };

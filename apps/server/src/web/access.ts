@@ -3,7 +3,7 @@ import type { People, Person, Role } from "../data/people";
 import { Refusal } from "../refusal";
 import { readForm, redirect, secure, send, STATUS } from "./http";
 import { PAGE_POLICY, pages } from "./pages";
-import type { Visit } from "./visit";
+import { arrived, type Visit } from "./visit";
 
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 
@@ -73,16 +73,20 @@ export function createAccess(options: {
   }
 
   async function managePeople(
-    { req, res, method }: Visit,
-    person: Person,
+    { req, res, method, session }: Visit,
+    asked: Person,
   ): Promise<void> {
-    if (person.role !== "owner") {
+    const mustOwn = ({ role }: Person) => {
+      if (role === "owner") return;
       throw new Refusal("revoked", "Only owners manage people.");
-    }
+    };
+    mustOwn(asked);
     if (method === "GET") {
       return sendPage(res, 200, say().people(people.list()));
     }
-    const field = await readForm(req);
+    const sent = await arrived(people, session, readForm(req));
+    mustOwn(sent.person);
+    const field = sent.body;
     const id = field("id");
     const invite = (name: string, link: string) => {
       const invited = { name, url: `${origin}/join/${link}` };

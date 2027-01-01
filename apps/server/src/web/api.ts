@@ -2,7 +2,7 @@ import type { Person } from "../data/people";
 import { Refusal } from "../refusal";
 import { readFields, readJsonBody, sendJson } from "./http";
 import type { Live } from "./live";
-import { Missing, type AppOptions, type Visit } from "./visit";
+import { arrived, Missing, type AppOptions, type Visit } from "./visit";
 
 /** What the page asks for: decisions, comments, live changes, and Claude. */
 export function createApi(options: AppOptions, live: Live) {
@@ -21,42 +21,52 @@ export function createApi(options: AppOptions, live: Live) {
   };
 
   async function database(
-    { req, res, method, parts }: Visit,
-    person: Person,
+    { req, res, method, parts, session }: Visit,
+    asked: Person,
   ): Promise<void> {
     const [, , collection = "", id = ""] = parts;
     if (method === "GET") {
       return sendJson(res, 200, { value: documents.get(collection, id) });
     }
-    mayDecide(person);
-    if (method === "PUT") {
-      documents.set(collection, id, await readJsonBody(req), person.id);
-    } else if (method === "PATCH") {
-      documents.update(collection, id, await readJsonBody(req), person.id);
-    } else {
+    mayDecide(asked);
+    if (method === "DELETE") {
       documents.remove(collection, id);
+    } else {
+      const sent = await arrived(people, session, readJsonBody(req));
+      mayDecide(sent.person);
+      if (method === "PUT") {
+        documents.set(collection, id, sent.body, sent.person.id);
+      } else if (method === "PATCH") {
+        documents.update(collection, id, sent.body, sent.person.id);
+      } else {
+        throw new Missing();
+      }
     }
     sendJson(res, 200, { at: live.last });
   }
 
   async function discuss(
-    { req, res, method, parts }: Visit,
-    person: Person,
+    { req, res, method, parts, session }: Visit,
+    asked: Person,
   ): Promise<void> {
     const [, , id, answers, message] = parts;
+    if (method === "DELETE" && id !== undefined && message) {
+      comments.remove(asked, id, message);
+      res.writeHead(204).end();
+      return;
+    }
+    const { body, person } = await arrived(people, session, readFields(req));
     if (method === "POST" && id === undefined) {
-      const { place, title, text } = await readFields(req);
+      const { place, title, text } = body;
       return sendJson(res, 200, {
         id: comments.start(person, { place, title, text }).id,
       });
     }
     if (id === undefined) throw new Missing();
     if (method === "POST" && answers) {
-      comments.reply(person, id, (await readFields(req)).text);
+      comments.reply(person, id, body.text);
     } else if (method === "PATCH" && !answers) {
-      comments.resolve(person, id, (await readFields(req)).resolved === true);
-    } else if (method === "DELETE" && message) {
-      comments.remove(person, id, message);
+      comments.resolve(person, id, body.resolved === true);
     } else {
       throw new Missing();
     }
