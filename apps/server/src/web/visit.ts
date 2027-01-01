@@ -6,9 +6,11 @@ import { Refusal } from "../refusal";
 
 /** Answers questions with the server's own key. Null when asking is off. */
 export interface Asker {
-  ask(person: Person, req: IncomingMessage, res: ServerResponse): Promise<void>;
+  ask(person: Person, question: unknown, res: ServerResponse): Promise<void>;
   /** What the browser's own tools found, for a question under way. */
   results(person: Person, id: string, results: unknown): void;
+  /** The person with this id lost access: their questions end now. */
+  stop(person: string): void;
 }
 
 export interface AppOptions {

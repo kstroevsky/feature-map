@@ -32,6 +32,7 @@ export function createApp(options: AppOptions): App {
     people.onAccessChange((person) => {
       // The browser connects again and hears what it may do now.
       live.endPerson(person);
+      options.asker?.stop(person);
       live.tell("names", people.names());
     }),
   ];

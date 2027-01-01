@@ -4,7 +4,6 @@ import type { ServerResponse } from "node:http";
 import type { Person } from "../data/people";
 import { Limiter } from "../limiter";
 import { Refusal } from "../refusal";
-import { readJsonBody } from "../web/http";
 import type { Asker } from "../web/visit";
 import { readQuestion, readResults, type ToolResult } from "./request";
 
@@ -41,12 +40,16 @@ export interface AskOptions {
 interface Running {
   person: string;
   give: ((results: ToolResult[]) => void) | null;
+  /** How many more characters Claude gets from the page's tools. */
+  room: number;
+  stop: () => void;
 }
 
 export const DEFAULT_MODEL = "claude-opus-5-6";
 export const DEFAULT_LIMITS = { perHour: 30, perDay: 200 };
 const ROUNDS = 10;
-const QUESTION_BYTES = 400 * 1024;
+/** The biggest answer of a tool on a map with 200 features is 150,000. */
+const RESULT_CHARACTERS = 600_000;
 const QUESTION_MS = 10 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
 
@@ -96,7 +99,12 @@ export function createAsker(options: AskOptions): Asker & {
     });
     question.give = null;
     return calls.map(({ id }) => {
-      const result = found.find((one) => one.id === id);
+      let result = found.find((one) => one.id === id);
+      if (result && result.content.length > question.room) {
+        const content = "This is too much to read. Ask for less.";
+        result = { id, content, isError: true };
+      }
+      question.room -= result?.content.length ?? 0;
       return {
         type: "tool_result",
         tool_use_id: id,
@@ -153,8 +161,7 @@ export function createAsker(options: AskOptions): Asker & {
   }
 
   return {
-    async ask(person, req, res) {
-      const body = await readJsonBody(req, QUESTION_BYTES);
+    async ask(person, body, res) {
       readQuestion(body);
       const id = randomBytes(12).toString("base64url");
       const say = writer(res);
@@ -170,14 +177,18 @@ export function createAsker(options: AskOptions): Asker & {
         left.signal,
         AbortSignal.timeout(QUESTION_MS),
       ]);
-      const question: Running = { person: person.id, give: null };
+      const question: Running = {
+        person: person.id,
+        give: null,
+        room: RESULT_CHARACTERS,
+        stop: () => left.abort(),
+      };
       running.set(id, question);
       try {
         await answer(question, body, signal, say);
       } catch (error) {
-        if (!left.signal.aborted) {
-          say({ type: "error", code: codeOf(error) });
-        }
+        const code = left.signal.aborted ? "not_granted" : codeOf(error);
+        say({ type: "error", code });
       } finally {
         running.delete(id);
         res.end();
@@ -190,6 +201,12 @@ export function createAsker(options: AskOptions): Asker & {
         throw new Refusal("invalid_argument", "Nobody waits for this answer");
       }
       question.give(readResults(results));
+    },
+
+    stop(person) {
+      for (const question of running.values()) {
+        if (question.person === person) question.stop();
+      }
     },
 
     running: () => running.size,

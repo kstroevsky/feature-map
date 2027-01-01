@@ -2,6 +2,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Person } from "../data/people";
+import { readJsonBody } from "../web/http";
 import { createAsker, type AskEvent, type AskOptions } from "./ask";
 import { startStandIn, type Turn } from "./stand-in";
 
@@ -41,8 +42,10 @@ async function start(turns: Turn[], options: Partial<AskOptions> = {}) {
     ...options,
   });
   const server = http.createServer((req, res) => {
-    asker
-      .ask(person(String(req.headers["x-person"])), req, res)
+    readJsonBody(req)
+      .then((question) =>
+        asker.ask(person(String(req.headers["x-person"])), question, res),
+      )
       .catch((error: { code?: string }) => {
         res.writeHead(400).end(JSON.stringify({ code: error.code }));
       });
@@ -292,6 +295,44 @@ describe("asking Claude", () => {
     stop.abort();
     await asked;
     await vi.waitFor(() => expect(asker.running()).toBe(0));
+  });
+
+  it("stops at once when the person loses access, and says so", async () => {
+    const { asker, ask } = await start(["silence", "silence"]);
+    const events = ask(QUESTION, "anna", (event) => {
+      if (event.type === "start") setTimeout(() => asker.stop("anna"), 50);
+    });
+    expect(last(await events)).toEqual({ type: "error", code: "not_granted" });
+    expect(asker.running()).toBe(0);
+  });
+
+  it("sends Claude no more from the page's tools than a map needs", async () => {
+    const { api, asker, ask } = await start([
+      { stop: "tool_use", content: [call("t1")] },
+      { stop: "tool_use", content: [call("t2"), call("t3")] },
+      { stop: "end_turn", content: [text("Enough.")] },
+    ]);
+    let id = "";
+    await ask({ ...QUESTION, tools: [TOOL] }, "anna", (event) => {
+      if (event.type === "start") id = event.id;
+      if (event.type !== "tools") return;
+      const content = "x".repeat(400_000);
+      asker.results(
+        person("anna"),
+        id,
+        event.calls.map((one) => ({ id: one.id, content })),
+      );
+    });
+    expect(JSON.stringify(api.sent[1]!.body).length).toBeGreaterThan(400_000);
+    expect(JSON.stringify(api.sent[2]!.body).length).toBeLessThan(600_000);
+    expect(api.sent[2]!.body.messages.at(-1)!.content).toEqual(
+      ["t2", "t3"].map((tool_use_id) => ({
+        type: "tool_result",
+        tool_use_id,
+        content: "This is too much to read. Ask for less.",
+        is_error: true,
+      })),
+    );
   });
 
   it("finds out at the start that the key or the model is wrong", async () => {

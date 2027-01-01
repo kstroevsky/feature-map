@@ -4,6 +4,8 @@ import { readFields, readJsonBody, sendJson } from "./http";
 import type { Live } from "./live";
 import { arrived, Missing, type AppOptions, type Visit } from "./visit";
 
+const QUESTION_BYTES = 400 * 1024;
+
 /** What the page asks for: decisions, comments, live changes, and Claude. */
 export function createApi(options: AppOptions, live: Live) {
   const { documents, comments, people, asker } = options;
@@ -79,9 +81,18 @@ export function createApi(options: AppOptions, live: Live) {
     if (what === "db" && parts.length === 4) return database(visit, person);
     if (what === "comments") return discuss(visit, person);
     if (what === "ask" && method === "POST" && asker) {
-      if (!canAsk(person)) throw new Refusal("revoked", "Viewers cannot ask");
-      if (parts.length === 2) return asker.ask(person, req, res);
-      asker.results(person, parts[2] ?? "", await readJsonBody(req));
+      const mayAsk = (one: Person) => {
+        if (!canAsk(one)) throw new Refusal("revoked", "Viewers cannot ask");
+      };
+      mayAsk(person);
+      const body = readJsonBody(
+        req,
+        parts.length === 2 ? QUESTION_BYTES : undefined,
+      );
+      const sent = await arrived(people, session, body);
+      mayAsk(sent.person);
+      if (parts.length === 2) return asker.ask(sent.person, sent.body, res);
+      asker.results(sent.person, parts[2] ?? "", sent.body);
       res.writeHead(204).end();
       return;
     }

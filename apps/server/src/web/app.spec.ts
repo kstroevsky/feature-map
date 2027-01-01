@@ -17,6 +17,7 @@ let origin: string;
 let people: People;
 let documents: DocumentStore;
 let comments: Comments;
+let asked: unknown[];
 
 beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "fm-server-app-"));
@@ -43,6 +44,7 @@ beforeEach(async () => {
   server = http.createServer((req, res) => void app.handle(req, res));
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  asked = [];
   app = createApp({
     origin,
     map,
@@ -50,7 +52,14 @@ beforeEach(async () => {
     documents,
     comments,
     people,
-    asker: null,
+    asker: {
+      ask: async (who, question, res) => {
+        asked.push([who.name, question]);
+        res.end();
+      },
+      results: () => {},
+      stop: (id) => asked.push(["stopped", id]),
+    },
   });
 });
 afterEach(async () => {
@@ -85,6 +94,29 @@ function call(url: string, ask: Ask = {}): Promise<Response> {
     redirect: "manual",
     ...(body === undefined ? {} : { body }),
   });
+}
+/** A request whose body arrives in two parts, and what happens in between. */
+async function slowly(
+  method: string,
+  url: string,
+  cookie: string,
+  between: () => void,
+): Promise<number | undefined> {
+  const request = http.request(origin + url, {
+    method,
+    headers: { origin, cookie },
+  });
+  const answered = new Promise<number | undefined>((done) =>
+    request.once("response", (response) => {
+      response.resume();
+      done(response.statusCode);
+    }),
+  );
+  request.write('{"note":');
+  await new Promise((done) => setTimeout(done, 50));
+  between();
+  request.end('"late"}');
+  return answered;
 }
 const cookieOf = (response: Response) =>
   (response.headers.get("set-cookie") ?? "").split(";")[0]!;
@@ -313,21 +345,10 @@ describe("decisions", () => {
   it("saves nothing from someone who lost access while their request was arriving", async () => {
     await person("Anna", "owner");
     const boris = await person("Boris", "editor");
-    const request = http.request(`${origin}/api/db/pmFeatures/a`, {
-      method: "PUT",
-      headers: { origin, cookie: boris.cookie },
-    });
-    const answered = new Promise<number | undefined>((done) =>
-      request.once("response", (response) => {
-        response.resume();
-        done(response.statusCode);
-      }),
+    const late = await slowly("PUT", "/api/db/pmFeatures/a", boris.cookie, () =>
+      people.setRole(boris.id, "viewer"),
     );
-    request.write('{"note":');
-    await new Promise((done) => setTimeout(done, 50));
-    people.setRole(boris.id, "viewer");
-    request.end('"late"}');
-    expect(await answered).toBe(403);
+    expect(late).toBe(403);
     expect(documents.get("pmFeatures", "a")).toBeNull();
   });
 
@@ -410,6 +431,34 @@ async function listen(cookie: string) {
     },
   };
 }
+
+describe("asking Claude", () => {
+  it("is for editors and owners", async () => {
+    const boris = await person("Boris", "editor");
+    const vera = await person("Vera", "viewer");
+    const ask = (cookie: string) => call("/api/ask", { cookie, json: ["?"] });
+    expect((await ask(vera.cookie)).status).toBe(403);
+    expect((await ask(boris.cookie)).status).toBe(200);
+    expect(asked.at(-1)).toEqual(["Boris", ["?"]]);
+  });
+
+  it("does not ask for someone who lost access while the question was arriving", async () => {
+    await person("Anna", "owner");
+    const boris = await person("Boris", "editor");
+    const late = await slowly("POST", "/api/ask", boris.cookie, () =>
+      people.setRole(boris.id, "viewer"),
+    );
+    expect(late).toBe(403);
+    expect(asked).not.toContainEqual(["Boris", expect.anything()]);
+  });
+
+  it("stops the questions of someone who loses access", async () => {
+    await person("Anna", "owner");
+    const boris = await person("Boris", "editor");
+    people.remove(boris.id);
+    expect(asked.at(-1)).toEqual(["stopped", boris.id]);
+  });
+});
 
 describe("live changes", () => {
   it("starts with everything and then tells each person what others change", async () => {
