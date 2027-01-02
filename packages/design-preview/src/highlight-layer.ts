@@ -70,6 +70,22 @@ export function padded(fr: ViewerFrame, q: Box): Box | null {
   return x2 > x1 && y2 > y1 ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : null;
 }
 
+/** One box around the elements that are on the board, or null when none is. */
+function boxAround(fr: ViewerFrame, recs: BindingRecord[]): Box | null {
+  const on = recs
+    .map((rec) => pickInstance(fr, rec))
+    .filter((q): q is RectInstance => !!q && inBoard(fr, q));
+  if (!on.length) return null;
+  const x = Math.min(...on.map((q) => q.x));
+  const y = Math.min(...on.map((q) => q.y));
+  return {
+    x,
+    y,
+    w: Math.max(...on.map((q) => q.x + q.w)) - x,
+    h: Math.max(...on.map((q) => q.y + q.h)) - y,
+  };
+}
+
 /** Boxes for an item: a group of elements is one box; one repeated element is a box per visible instance. */
 export function boxesFor(
   fr: ViewerFrame,
@@ -77,23 +93,8 @@ export function boxesFor(
   acting: boolean,
 ): Box[] {
   if (it.recs.length > 1) {
-    let x1 = Infinity;
-    let y1 = Infinity;
-    let x2 = -Infinity;
-    let y2 = -Infinity;
-    let count = 0;
-    it.recs.forEach((rec) => {
-      const q = pickInstance(fr, rec);
-      if (!q || !inBoard(fr, q)) return;
-      count++;
-      x1 = Math.min(x1, q.x);
-      y1 = Math.min(y1, q.y);
-      x2 = Math.max(x2, q.x + q.w);
-      y2 = Math.max(y2, q.y + q.h);
-    });
-    const union = count
-      ? padded(fr, { x: x1, y: y1, w: x2 - x1, h: y2 - y1 })
-      : null;
+    const box = boxAround(fr, it.recs);
+    const union = box && padded(fr, box);
     return union ? [union] : [];
   }
   const rec = it.recs[0];
@@ -122,26 +123,16 @@ export function focusBox(session: ViewerSession, fr: ViewerFrame): Box | null {
     );
   let items = mine(false);
   if (!items.length) items = mine(true);
-  let x1 = Infinity;
-  let y1 = Infinity;
-  let x2 = -Infinity;
-  let y2 = -Infinity;
-  items.forEach((it) => {
-    it.recs.forEach((rec) => {
-      const q = pickInstance(fr, rec);
-      if (!q || !inBoard(fr, q)) return;
-      x1 = Math.min(x1, q.x);
-      y1 = Math.min(y1, q.y);
-      x2 = Math.max(x2, q.x + q.w);
-      y2 = Math.max(y2, q.y + q.h);
-    });
-  });
-  if (!isFinite(x1)) return null;
-  const margin = Math.max(140, Math.max(x2 - x1, y2 - y1) * 0.6);
-  x1 = Math.max(0, x1 - margin);
-  y1 = Math.max(0, y1 - margin);
-  x2 = Math.min(fr.b.w, x2 + margin);
-  y2 = Math.min(fr.b.h, y2 + margin);
+  const box = boxAround(
+    fr,
+    items.flatMap((it) => it.recs),
+  );
+  if (!box) return null;
+  const margin = Math.max(140, Math.max(box.w, box.h) * 0.6);
+  const x1 = Math.max(0, box.x - margin);
+  const y1 = Math.max(0, box.y - margin);
+  const x2 = Math.min(fr.b.w, box.x + box.w + margin);
+  const y2 = Math.min(fr.b.h, box.y + box.h + margin);
   return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
 }
 

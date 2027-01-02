@@ -119,6 +119,8 @@ export interface CanvasBoardPayload {
   html: string;
   prev?: string;
   prevAt?: string;
+  /** Boards drawn inside this one: the address the design runtime asks for each at, and its `file` here. */
+  inside?: Record<string, string>;
 }
 
 export interface CanvasPayload {
@@ -280,7 +282,11 @@ export interface ViewerContext {
   loader: {
     getCanvas: (cid: string) => Promise<CanvasPayload>;
     getRuntime: () => Promise<string>;
-    loadBoardHtml: (canvas: CanvasDef, file: string) => Promise<string>;
+    loadBoardHtml: (
+      canvas: CanvasDef,
+      file: string,
+      before?: boolean,
+    ) => Promise<string>;
     prevOf: (
       cid: string,
       file: string,
@@ -305,7 +311,13 @@ export interface FeatureBindApi {
   variants: (id: string) => VariantDef[];
   close: () => void;
   isOpen: () => boolean;
-  withRuntime: (html: string, runtime: string, ref?: string) => string;
+  withRuntime: (
+    html: string,
+    runtime: string,
+    ref?: string,
+    boards?: CanvasBoardPayload[],
+    inside?: Record<string, string>,
+  ) => string;
   preview: (
     id: string,
     host: Element | null | undefined,

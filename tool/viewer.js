@@ -620,29 +620,24 @@
 			h: y2 - y1
 		} : null;
 	}
+	/** One box around the elements that are on the board, or null when none is. */
+	function boxAround(fr, recs) {
+		const on = recs.map((rec) => pickInstance(fr, rec)).filter((q) => !!q && inBoard(fr, q));
+		if (!on.length) return null;
+		const x = Math.min(...on.map((q) => q.x));
+		const y = Math.min(...on.map((q) => q.y));
+		return {
+			x,
+			y,
+			w: Math.max(...on.map((q) => q.x + q.w)) - x,
+			h: Math.max(...on.map((q) => q.y + q.h)) - y
+		};
+	}
 	/** Boxes for an item: a group of elements is one box; one repeated element is a box per visible instance. */
 	function boxesFor(fr, it, acting) {
 		if (it.recs.length > 1) {
-			let x1 = 1e400;
-			let y1 = 1e400;
-			let x2 = -1e400;
-			let y2 = -1e400;
-			let count = 0;
-			it.recs.forEach((rec) => {
-				const q = pickInstance(fr, rec);
-				if (!q || !inBoard(fr, q)) return;
-				count++;
-				x1 = Math.min(x1, q.x);
-				y1 = Math.min(y1, q.y);
-				x2 = Math.max(x2, q.x + q.w);
-				y2 = Math.max(y2, q.y + q.h);
-			});
-			const union = count ? padded(fr, {
-				x: x1,
-				y: y1,
-				w: x2 - x1,
-				h: y2 - y1
-			}) : null;
+			const box = boxAround(fr, it.recs);
+			const union = box && padded(fr, box);
 			return union ? [union] : [];
 		}
 		const rec = it.recs[0];
@@ -660,26 +655,13 @@
 		const mine = (shared) => session.items.filter((it) => it.canvas === fr.cid && it.board === fr.file && (shared ? !it.variant : it.variant === fr.variant));
 		let items = mine(false);
 		if (!items.length) items = mine(true);
-		let x1 = 1e400;
-		let y1 = 1e400;
-		let x2 = -1e400;
-		let y2 = -1e400;
-		items.forEach((it) => {
-			it.recs.forEach((rec) => {
-				const q = pickInstance(fr, rec);
-				if (!q || !inBoard(fr, q)) return;
-				x1 = Math.min(x1, q.x);
-				y1 = Math.min(y1, q.y);
-				x2 = Math.max(x2, q.x + q.w);
-				y2 = Math.max(y2, q.y + q.h);
-			});
-		});
-		if (!isFinite(x1)) return null;
-		const margin = Math.max(140, Math.max(x2 - x1, y2 - y1) * .6);
-		x1 = Math.max(0, x1 - margin);
-		y1 = Math.max(0, y1 - margin);
-		x2 = Math.min(fr.b.w, x2 + margin);
-		y2 = Math.min(fr.b.h, y2 + margin);
+		const box = boxAround(fr, items.flatMap((it) => it.recs));
+		if (!box) return null;
+		const margin = Math.max(140, Math.max(box.w, box.h) * .6);
+		const x1 = Math.max(0, box.x - margin);
+		const y1 = Math.max(0, box.y - margin);
+		const x2 = Math.min(fr.b.w, box.x + box.w + margin);
+		const y2 = Math.min(fr.b.h, box.y + box.h + margin);
 		return {
 			x: x1,
 			y: y1,
@@ -1037,11 +1019,23 @@
 	/**
 	* A board's HTML with the design runtime inlined and preview CSP hardening applied,
 	* as the viewer renders it (used by `bind.mjs render-check` as well as iframe srcdoc playback).
+	*
+	* The boards drawn inside it (`inside`, found in `boards`) go in as the runtime's own bundled files, since a sandboxed
+	* frame cannot fetch them. The runtime reads them once React is there, after this script. Their element keys belong to
+	* the board they come from, so they are left out.
 	*/
-	function withRuntime(html, rt, ref) {
+	function withRuntime(html, rt, ref, boards, inside) {
 		if (!html) return html;
 		let result = html;
 		if (rt) {
+			if (inside) {
+				const js = JSON.stringify;
+				const parts = Object.keys(inside).map((url) => {
+					const { html } = boards.find((x) => x.file === inside[url]);
+					return `${js(url)}:new Blob([${js(html.replace(/ data-fb-key="\d+"/g, ""))}])`;
+				});
+				rt += `\nwindow.__resourceBlobs={${parts.join()}}`.replace(/</g, "\\u003c");
+			}
 			const s = rt ? "script" : "";
 			const tag = `<${s}>${rt.replace(/<\/script/gi, "<\\/script")}</${s}>`;
 			const name = String(ref || "support.js").replace(/^\.?\//, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1051,46 +1045,35 @@
 		return hardenBoardHtml(result);
 	}
 	function createRuntimeLoader(getData, fetchFn = (...args) => fetch(...args)) {
-		let runtimeText = null;
-		const canvasCache = /* @__PURE__ */ new Map();
-		function getCanvas(cid) {
-			let pending = canvasCache.get(cid);
-			if (!pending) {
-				const def = canvasDef(getData(), cid);
-				if (!def) return Promise.reject(/* @__PURE__ */ new Error("canvas missing: " + cid));
-				const req = fetchFn(def.src).then((response) => {
-					if (!response.ok) throw new Error("boards file " + response.status);
-					return response.json();
+		const cache = /* @__PURE__ */ new Map();
+		/** Fetches a file once; a failed request is forgotten, so the next ask tries again. */
+		function load(url, what, read) {
+			let req = cache.get(url);
+			if (!req) {
+				const fresh = fetchFn(url).then((response) => {
+					if (!response.ok) throw new Error(what + response.status);
+					return read(response);
 				});
-				req.catch(() => {
-					if (canvasCache.get(cid) === req) canvasCache.delete(cid);
+				fresh.catch(() => {
+					if (cache.get(url) === fresh) cache.delete(url);
 				});
-				canvasCache.set(cid, req);
-				pending = req;
+				cache.set(url, req = fresh);
 			}
-			return pending;
+			return req;
+		}
+		function getCanvas(cid) {
+			const def = canvasDef(getData(), cid);
+			return def ? load(def.src, "boards file ", (response) => response.json()) : Promise.reject(/* @__PURE__ */ new Error("canvas missing: " + cid));
 		}
 		function getRuntime() {
-			const data = getData();
-			const runtimeUrl = data && data.runtime;
-			if (!runtimeUrl) return Promise.resolve("");
-			if (!runtimeText) {
-				const req = fetchFn(runtimeUrl).then((response) => {
-					if (!response.ok) throw new Error("runtime " + response.status);
-					return response.text();
-				});
-				req.catch(() => {
-					if (runtimeText === req) runtimeText = null;
-				});
-				runtimeText = req;
-			}
-			return runtimeText;
+			const url = getData()?.runtime;
+			return url ? load(url, "runtime ", (response) => response.text()) : Promise.resolve("");
 		}
-		function loadBoardHtml(canvas, file) {
+		function loadBoardHtml(canvas, file, before) {
 			return Promise.all([getCanvas(canvas.id), canvas.kind === "html" ? Promise.resolve("") : getRuntime()]).then(([payload, runtime]) => {
 				const entry = payload.boards.find((x) => x.file === file);
 				if (!entry) throw new Error("board missing");
-				return withRuntime(entry.html, runtime, canvas.runtimeRef);
+				return withRuntime(before && entry.prev || entry.html, runtime, canvas.runtimeRef, payload.boards, entry.inside);
 			});
 		}
 		function prevOf(cid, file) {
@@ -1103,8 +1086,7 @@
 			}).catch(() => null);
 		}
 		function reset() {
-			runtimeText = null;
-			canvasCache.clear();
+			cache.clear();
 		}
 		return {
 			getCanvas,
@@ -1120,22 +1102,12 @@
 	var MAX_BRIDGE_KEYS = 2e3;
 	var MAX_BRIDGE_INSTANCES = 200;
 	var MAX_HREF_LENGTH = 512;
-	var fallbackNonceSeq = 0;
 	/**
 	* Generates a per-frame 128-bit nonce used alongside `event.source` and opaque
 	* `"null"` origin checks to bind bridge messages to one preview frame instance.
 	*/
 	function createPreviewNonce() {
-		const cryptoObj = typeof globalThis !== "undefined" ? globalThis.crypto : void 0;
-		if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
-			const bytes = /* @__PURE__ */ new Uint8Array(16);
-			cryptoObj.getRandomValues(bytes);
-			let out = "";
-			for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, "0");
-			return out;
-		}
-		fallbackNonceSeq += 1;
-		return Date.now().toString(16) + "-" + fallbackNonceSeq.toString(16) + "-" + Math.random().toString(16).slice(2, 14) + Math.random().toString(16).slice(2, 14);
+		return Array.from(crypto.getRandomValues(/* @__PURE__ */ new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 	}
 	function isPlainRecord(value) {
 		return !!value && typeof value === "object" && !Array.isArray(value);
@@ -2128,9 +2100,9 @@
 					w.appendChild(i);
 					ctx.ui.fit.appendChild(w);
 					fr.prevWrap = w;
-					(c.kind === "html" ? Promise.resolve("") : ctx.loader.getRuntime()).then((rt) => {
+					ctx.loader.loadBoardHtml(c, fr.file, true).then((html) => {
 						if (!ctx.cur || ctx.cur.active !== fr || fr.prevWrap !== w) return;
-						i.srcdoc = injectStorageShim(withRuntime(p.html, rt, c.runtimeRef));
+						i.srcdoc = injectStorageShim(html);
 					});
 				}
 				ctx.cur.before = true;

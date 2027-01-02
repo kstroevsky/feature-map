@@ -230,6 +230,52 @@ describe("design-preview runtime loader", () => {
     );
   });
 
+  it("gives the runtime the boards drawn inside a board as its own bundled files", async () => {
+    const boards = [
+      {
+        file: "Outer.dc.html",
+        html: "<x-dc>now</x-dc>",
+        prev: "<x-dc>before</x-dc>",
+        inside: { "./In%20ner.dc.html": "In ner.dc.html" },
+      },
+      {
+        file: "In ner.dc.html",
+        html: '<!-- <script> --><b data-fb-key="0" id="x">$& "hi"</b></script>',
+      },
+    ];
+    const mockFetch = vi.fn(
+      async (input: RequestInfo | URL) =>
+        ({
+          ok: true,
+          status: 200,
+          text: async () => "window.__rt = 1; // end",
+          json: async () => ({ boards }),
+          url: String(input),
+        }) as unknown as Response,
+    ) as unknown as typeof fetch;
+    const loader = createRuntimeLoader(() => DATA, mockFetch);
+    const canvas = DATA.canvases[0]!;
+
+    const html = await loader.loadBoardHtml(canvas, "Outer.dc.html");
+    const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
+    // Nothing in the embedded board can end the script it travels in, or open a comment there.
+    expect(script.match(/</g)).toBeNull();
+    const win: { __resourceBlobs?: Record<string, Blob> } = {};
+    new Function("window", script)(win);
+    expect(Object.keys(win.__resourceBlobs!)).toEqual(["./In%20ner.dc.html"]);
+    expect(await win.__resourceBlobs!["./In%20ner.dc.html"]!.text()).toBe(
+      '<!-- <script> --><b id="x">$& "hi"</b></script>',
+    );
+
+    const before = await loader.loadBoardHtml(canvas, "Outer.dc.html", true);
+    expect(before).toContain("<x-dc>before</x-dc>");
+    expect(before).toContain("__resourceBlobs");
+    // A board with nothing inside it gets the runtime alone.
+    expect(await loader.loadBoardHtml(canvas, "In ner.dc.html")).not.toContain(
+      "__resourceBlobs",
+    );
+  });
+
   it("caches successful canvas and runtime fetches and evicts failures for retry", async () => {
     let runtimeAttempts = 0;
     let canvasAttempts = 0;

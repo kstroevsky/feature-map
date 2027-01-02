@@ -49,33 +49,14 @@ export type BridgeToParentMessage =
     }
   | { type: "navigate"; href: string };
 
-let fallbackNonceSeq = 0;
-
 /**
  * Generates a per-frame 128-bit nonce used alongside `event.source` and opaque
  * `"null"` origin checks to bind bridge messages to one preview frame instance.
  */
 export function createPreviewNonce(): string {
-  const cryptoObj =
-    typeof globalThis !== "undefined" ? globalThis.crypto : undefined;
-  if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
-    const bytes = new Uint8Array(16);
-    cryptoObj.getRandomValues(bytes);
-    let out = "";
-    for (let i = 0; i < bytes.length; i++) {
-      out += bytes[i]!.toString(16).padStart(2, "0");
-    }
-    return out;
-  }
-  fallbackNonceSeq += 1;
-  return (
-    Date.now().toString(16) +
-    "-" +
-    fallbackNonceSeq.toString(16) +
-    "-" +
-    Math.random().toString(16).slice(2, 14) +
-    Math.random().toString(16).slice(2, 14)
-  );
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {

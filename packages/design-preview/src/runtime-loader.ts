@@ -1,5 +1,10 @@
 import { canvasDef } from "./binding-resolver";
-import type { CanvasDef, CanvasPayload, FeatureBindData } from "./types";
+import type {
+  CanvasBoardPayload,
+  CanvasDef,
+  CanvasPayload,
+  FeatureBindData,
+} from "./types";
 
 /**
  * Non-breaking Phase 10 (§11.1) preview hardening policy: blocks embedded plugins,
@@ -114,11 +119,32 @@ export function hardenBoardHtml(html: string): string {
 /**
  * A board's HTML with the design runtime inlined and preview CSP hardening applied,
  * as the viewer renders it (used by `bind.mjs render-check` as well as iframe srcdoc playback).
+ *
+ * The boards drawn inside it (`inside`, found in `boards`) go in as the runtime's own bundled files, since a sandboxed
+ * frame cannot fetch them. The runtime reads them once React is there, after this script. Their element keys belong to
+ * the board they come from, so they are left out.
  */
-export function withRuntime(html: string, rt: string, ref?: string): string {
+export function withRuntime(
+  html: string,
+  rt: string,
+  ref?: string,
+  boards?: CanvasBoardPayload[],
+  inside?: Record<string, string>,
+): string {
   if (!html) return html;
   let result = html;
   if (rt) {
+    if (inside) {
+      const js = JSON.stringify;
+      const parts = Object.keys(inside).map((url) => {
+        const { html } = boards!.find((x) => x.file === inside[url])!;
+        return `${js(url)}:new Blob([${js(html.replace(/ data-fb-key="\d+"/g, ""))}])`;
+      });
+      rt += `\nwindow.__resourceBlobs={${parts.join()}}`.replace(
+        /</g,
+        "\\u003c",
+      );
+    }
     // Avoid literal HTML script-open tokens in compiled classic bundles so single-file exports stay safe.
     const s = rt ? "script" : "";
     const tag = `<${s}>${rt.replace(/<\/script/gi, "<\\/script")}</${s}>`;
@@ -139,7 +165,12 @@ export function withRuntime(html: string, rt: string, ref?: string): string {
 export interface RuntimeLoader {
   getCanvas: (cid: string) => Promise<CanvasPayload>;
   getRuntime: () => Promise<string>;
-  loadBoardHtml: (canvas: CanvasDef, file: string) => Promise<string>;
+  /** `before` gives the board as it was before its last change. */
+  loadBoardHtml: (
+    canvas: CanvasDef,
+    file: string,
+    before?: boolean,
+  ) => Promise<string>;
   prevOf: (
     cid: string,
     file: string,
@@ -151,54 +182,60 @@ export function createRuntimeLoader(
   getData: () => FeatureBindData | null,
   fetchFn: typeof fetch = (...args) => fetch(...args),
 ): RuntimeLoader {
-  let runtimeText: Promise<string> | null = null;
-  const canvasCache = new Map<string, Promise<CanvasPayload>>();
+  const cache = new Map<string, Promise<unknown>>();
+
+  /** Fetches a file once; a failed request is forgotten, so the next ask tries again. */
+  function load<T>(
+    url: string,
+    what: string,
+    read: (response: Response) => Promise<T>,
+  ): Promise<T> {
+    let req = cache.get(url) as Promise<T> | undefined;
+    if (!req) {
+      const fresh = fetchFn(url).then((response) => {
+        if (!response.ok) throw new Error(what + response.status);
+        return read(response);
+      });
+      fresh.catch(() => {
+        if (cache.get(url) === fresh) cache.delete(url);
+      });
+      cache.set(url, (req = fresh));
+    }
+    return req;
+  }
 
   function getCanvas(cid: string): Promise<CanvasPayload> {
-    let pending = canvasCache.get(cid);
-    if (!pending) {
-      const def = canvasDef(getData(), cid);
-      if (!def) {
-        return Promise.reject(new Error("canvas missing: " + cid));
-      }
-      const req = fetchFn(def.src).then((response) => {
-        if (!response.ok) throw new Error("boards file " + response.status);
-        return response.json() as Promise<CanvasPayload>;
-      });
-      req.catch(() => {
-        if (canvasCache.get(cid) === req) canvasCache.delete(cid);
-      });
-      canvasCache.set(cid, req);
-      pending = req;
-    }
-    return pending;
+    const def = canvasDef(getData(), cid);
+    return def
+      ? load(def.src, "boards file ", (response) => response.json())
+      : Promise.reject(new Error("canvas missing: " + cid));
   }
 
   function getRuntime(): Promise<string> {
-    const data = getData();
-    const runtimeUrl = data && data.runtime;
-    if (!runtimeUrl) return Promise.resolve("");
-    if (!runtimeText) {
-      const req = fetchFn(runtimeUrl).then((response) => {
-        if (!response.ok) throw new Error("runtime " + response.status);
-        return response.text();
-      });
-      req.catch(() => {
-        if (runtimeText === req) runtimeText = null;
-      });
-      runtimeText = req;
-    }
-    return runtimeText;
+    const url = getData()?.runtime;
+    return url
+      ? load(url, "runtime ", (response) => response.text())
+      : Promise.resolve("");
   }
 
-  function loadBoardHtml(canvas: CanvasDef, file: string): Promise<string> {
+  function loadBoardHtml(
+    canvas: CanvasDef,
+    file: string,
+    before?: boolean,
+  ): Promise<string> {
     return Promise.all([
       getCanvas(canvas.id),
       canvas.kind === "html" ? Promise.resolve("") : getRuntime(),
     ]).then(([payload, runtime]) => {
       const entry = payload.boards.find((x) => x.file === file);
       if (!entry) throw new Error("board missing");
-      return withRuntime(entry.html, runtime, canvas.runtimeRef);
+      return withRuntime(
+        (before && entry.prev) || entry.html,
+        runtime,
+        canvas.runtimeRef,
+        payload.boards,
+        entry.inside,
+      );
     });
   }
 
@@ -217,8 +254,7 @@ export function createRuntimeLoader(
   }
 
   function reset(): void {
-    runtimeText = null;
-    canvasCache.clear();
+    cache.clear();
   }
 
   return { getCanvas, getRuntime, loadBoardHtml, prevOf, reset };
